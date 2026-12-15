@@ -233,10 +233,10 @@ export const deliverStandardWebhook = (input: {
   });
 
 /**
- * Syncs Day-1 native-post analytics across all connected workspace channels (`source: "native"`).
+ * Syncs Day-1 native-post analytics across all workspace connections (`source: "native"`).
  */
 export const syncWorkspaceNativeAnalytics = (
-  channels: readonly {
+  connections: readonly {
     readonly credentials: SocialCredentials;
     readonly platform: SocialPlatform;
   }[],
@@ -244,11 +244,11 @@ export const syncWorkspaceNativeAnalytics = (
   Effect.gen(function* () {
     const registry = yield* SocialAdapterRegistry;
     const batches = yield* Effect.forEach(
-      channels,
-      (channel) =>
+      connections,
+      (connection) =>
         registry
-          .get(channel.platform)
-          .fetchNativePosts(channel.credentials, 25)
+          .get(connection.platform)
+          .fetchNativePosts(connection.credentials, 25)
           .pipe(Effect.orElseSucceed(() => [] as readonly NativePostMetricRow[])),
       { concurrency: 4 },
     );

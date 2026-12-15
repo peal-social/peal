@@ -15,13 +15,13 @@ export interface PealTabsOptions<T extends string, M> {
   readonly onSelect: (id: T) => M;
 }
 
-/** Accessible horizontal tab bar with optional badge counts and Peal Blue active underline. */
+/** Effectcn segmented pill tab control: calm muted track with elevated active pill. */
 export const PealTabs = <T extends string, M>(h: Html.H<M>, options: PealTabsOptions<T, M>) =>
   h.div
     .attrs({ "aria-label": options.ariaLabel, role: "tablist" })
     .class(
       cx(
-        "flex items-center gap-1 overflow-x-auto border-b border-neutral-200 pb-px",
+        "inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-zinc-100/90 p-0.5",
         options.className,
       ),
     )
@@ -38,11 +38,9 @@ export const PealTabs = <T extends string, M>(h: Html.H<M>, options: PealTabsOpt
           })
           .class(
             cx(
-              "inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors cursor-pointer",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-1",
-              selected
-                ? "border-[#415eee] text-[#2840bd]"
-                : "border-transparent text-neutral-600 hover:border-neutral-300 hover:text-neutral-950",
+              "inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium transition-all cursor-pointer select-none",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15",
+              selected ? "bg-white text-zinc-950 shadow-2xs" : "text-zinc-600 hover:text-zinc-950",
             ),
           )
           .on("click", options.onSelect(item.id))
@@ -52,8 +50,8 @@ export const PealTabs = <T extends string, M>(h: Html.H<M>, options: PealTabsOpt
               h.span
                 .class(
                   cx(
-                    "rounded-full px-1.5 py-0.5 text-[11px] font-medium",
-                    selected ? "bg-[#eef1fe] text-[#2840bd]" : "bg-neutral-100 text-neutral-600",
+                    "text-[11px] font-medium tabular-nums",
+                    selected ? "text-zinc-500" : "text-zinc-400",
                   ),
                 )
                 .children(item.badge),

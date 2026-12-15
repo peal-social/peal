@@ -84,7 +84,7 @@ export const AppStack = Alchemy.Stack(
       restart: "unless-stopped",
     });
 
-    // 2. Flat USD Stripe catalog ($29 Pro, $49 Agency, $99 Scale — zero per-channel/seat add-ons)
+    // 2. Flat USD Stripe catalog ($29 Pro, $49 Agency, $99 Scale — zero per-connection/seat add-ons)
     const product = yield* Stripe.Product("PealCloudProduct", {
       description:
         "Peal V2 flat USD cloud workspace: 8 social networks, Remote MCP, and Meta/Google Ads Change Sheets.",

@@ -29,7 +29,7 @@ Peal publishes RFC 9728 Protected Resource Metadata at `/.well-known/oauth-prote
 
 Every MCP tool maps 1:1 to an explicitly allowlisted command or view on `PealApi` (`pealMcpExpose`):
 
-- **Workspace & Channels:** `Peal_WorkspaceMembers_get`, `Peal_WorkspaceChannels_get`, `Peal_WorkspaceEntitlements_get`, `Peal_CreateConnectLink_send`
+- **Workspace & Connections:** `Peal_WorkspaceMembers_get`, `Peal_WorkspaceConnections_get`, `Peal_WorkspaceEntitlements_get`, `Peal_CreateConnectLink_send`
 - **Media & Publishing:** `Peal_ReserveMediaUpload_send`, `Peal_MarkMediaReady_send`, `Peal_CreatePost_send`, `Peal_UpdatePost_send`, `Peal_SubmitPostForReview_send`, `Peal_SchedulePost_send`, `Peal_CancelPost_send`, `Peal_ConfigureQueueSlots_send`, `Peal_WorkspacePosts_get`
 - **Agency Reviews:** `Peal_CreateReviewBatch_send`, `Peal_WorkspaceReviews_get`
 - **Analytics & Safety-First Ads:** `Peal_WorkspaceAnalytics_get`, `Peal_WorkspaceAds_get`, `Peal_ProposeAdChange_send`, `Peal_RecordOrganicPostMetrics_send`, `Peal_RecordPaidCampaignSnapshot_send`

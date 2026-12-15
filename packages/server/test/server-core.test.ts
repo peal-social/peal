@@ -485,7 +485,7 @@ describe("Full 7-model PealRuntimeMemory integration", () => {
         );
         expect(created.reply.workspaceId).toBe(wsId);
 
-        // 2. Accounts: connect social channel and trigger expiring-token reconnect email
+        // 2. Accounts: connect social account and trigger expiring-token reconnect email
         yield* accounts.ConnectSocialAccount(
           new ConnectSocialAccount({
             displayName: "Northwind LinkedIn",
@@ -511,10 +511,10 @@ describe("Full 7-model PealRuntimeMemory integration", () => {
         );
         yield* runtime.control.drain;
 
-        const channelsView = yield* accounts.WorkspaceChannels.get(wsId, {
+        const connectionsView = yield* accounts.WorkspaceConnections.get(wsId, {
           headers: ownerHeaders,
         });
-        expect(channelsView?.channels[socialId]?.status).toBe("expiringSoon");
+        expect(connectionsView?.connections[socialId]?.status).toBe("expiringSoon");
 
         const sentEmails = yield* mailer.getSentEmails;
         expect(sentEmails.some((m) => m.email.kind === "accountReconnectRequired")).toBe(true);

@@ -171,6 +171,11 @@ describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Se
         const fernSpecRaw = readFileSync(fernSpecPath, "utf-8");
         expect(fernSpecRaw).toContain('"x-fern-sdk-group-name": "posts"');
         expect(fernSpecRaw).toContain('"x-fern-sdk-method-name": "proposeChange"');
+        expect(fernSpecRaw).toContain('"x-fern-streaming"');
+        expect(fernSpecRaw).toContain('"x-fern-global-headers"');
+        expect(fernSpecRaw).toContain('"$ref": "#/components/schemas/CommandReceipt"');
+        expect(fernSpecRaw).not.toContain('"security": []');
+        expect(fernSpecRaw).not.toContain('"Infinity"');
 
         // DomainHttp.toHttpApi command + read-your-writes view round-trip
         const wsRes = yield* Effect.promise(() =>

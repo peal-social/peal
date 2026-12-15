@@ -12,19 +12,19 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Query } from "effect/ui";
 
-export const ChannelHealth = Schema.Literals(["connected", "expiringSoon", "reconnectRequired"]);
-export type ChannelHealth = typeof ChannelHealth.Type;
+export const ConnectionHealth = Schema.Literals(["connected", "expiringSoon", "reconnectRequired"]);
+export type ConnectionHealth = typeof ConnectionHealth.Type;
 
-export const SampleChannel = Schema.Struct({
+export const SampleConnection = Schema.Struct({
   expiresInDays: Schema.NullOr(Schema.Finite),
   handle: Schema.String,
-  health: ChannelHealth,
+  health: ConnectionHealth,
   id: Schema.String,
   name: Schema.String,
   platform: SocialPlatform,
   xAnalyticsOptIn: Schema.Boolean,
 });
-export type SampleChannel = typeof SampleChannel.Type;
+export type SampleConnection = typeof SampleConnection.Type;
 
 export const PostStatus = Schema.Literals([
   "draft",
@@ -173,8 +173,8 @@ export const SampleWorkspace = Schema.Struct({
   billingCancelled: Schema.Boolean,
   cardOnFile: Schema.NullOr(Schema.String),
   changeProposals: Schema.Array(SampleChangeProposal),
-  channels: Schema.Array(SampleChannel),
   clientConnectLink: Schema.String,
+  connections: Schema.Array(SampleConnection),
   id: Schema.String,
   mediaAssets: Schema.Array(SampleMediaAsset),
   members: Schema.Array(SampleTeamMember),
@@ -315,12 +315,13 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           verificationNote: null,
         },
       ],
-      channels: [
+      clientConnectLink: "https://app.peal.social/connect/tok_northstar_q4_client",
+      connections: [
         {
           expiresInDays: 52,
           handle: "@northstar-robotics",
           health: "connected",
-          id: "ch_linkedin",
+          id: "conn_linkedin",
           name: "Northstar Robotics (Page)",
           platform: "linkedin",
           xAnalyticsOptIn: false,
@@ -329,7 +330,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           expiresInDays: null,
           handle: "@northstarbots",
           health: "connected",
-          id: "ch_x",
+          id: "conn_x",
           name: "Northstar Robotics",
           platform: "x",
           xAnalyticsOptIn: false,
@@ -338,7 +339,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           expiresInDays: 44,
           handle: "@northstar.bots",
           health: "connected",
-          id: "ch_instagram",
+          id: "conn_instagram",
           name: "Northstar Robotics IG",
           platform: "instagram",
           xAnalyticsOptIn: false,
@@ -347,7 +348,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           expiresInDays: 44,
           handle: "NorthstarRoboticsHQ",
           health: "connected",
-          id: "ch_facebook",
+          id: "conn_facebook",
           name: "Northstar Robotics FB",
           platform: "facebook",
           xAnalyticsOptIn: false,
@@ -356,7 +357,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           expiresInDays: 3,
           handle: "@northstarbots",
           health: "expiringSoon",
-          id: "ch_tiktok",
+          id: "conn_tiktok",
           name: "Northstar TikTok",
           platform: "tiktok",
           xAnalyticsOptIn: false,
@@ -365,7 +366,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           expiresInDays: 90,
           handle: "@NorthstarRobotics",
           health: "connected",
-          id: "ch_youtube",
+          id: "conn_youtube",
           name: "Northstar YouTube",
           platform: "youtube",
           xAnalyticsOptIn: false,
@@ -374,7 +375,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           expiresInDays: 41,
           handle: "@northstar.bots",
           health: "connected",
-          id: "ch_threads",
+          id: "conn_threads",
           name: "Northstar Threads",
           platform: "threads",
           xAnalyticsOptIn: false,
@@ -383,13 +384,12 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           expiresInDays: null,
           handle: "northstar.bsky.social",
           health: "connected",
-          id: "ch_bluesky",
+          id: "conn_bluesky",
           name: "Northstar Bluesky",
           platform: "bluesky",
           xAnalyticsOptIn: false,
         },
       ],
-      clientConnectLink: "https://app.peal.social/connect/tok_northstar_q4_client",
       id: "ws_northstar",
       mediaAssets: [
         {
@@ -537,8 +537,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           instagramFormat: "reel",
           linkedAdCampaignId: "cmp_meta_launch",
           liveVerified: true,
-          liveVerifiedNote:
-            "Verified live & publicly visible 5 min after publish across IG, YT, Bluesky",
+          liveVerifiedNote: "Verified public 5 min after publish",
           mediaIds: ["med_reel_01"],
           platforms: ["instagram", "youtube", "bluesky", "linkedin"],
           scheduledAtLabel: "Dec 12 · 10:00 AM EST",
@@ -552,8 +551,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
         {
           dayOfWeek: "Fri",
           draftPreservedOnFailure: true,
-          failureReason:
-            "Facebook Page token returned temporary rate limit (code 32). Your draft text, schedule, and media remain 100% preserved.",
+          failureReason: "Facebook rate limit (code 32). Draft preserved.",
           firstComment: "",
           id: "post_fb_retry",
           instagramFormat: "feed",
@@ -616,12 +614,13 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
       billingCancelled: false,
       cardOnFile: null,
       changeProposals: [],
-      channels: [
+      clientConnectLink: "https://app.peal.social/connect/tok_creator_invite",
+      connections: [
         {
           expiresInDays: null,
           handle: "@maya.builds",
           health: "connected",
-          id: "ch_creator_bsky",
+          id: "conn_creator_bsky",
           name: "Maya Builds (Bluesky)",
           platform: "bluesky",
           xAnalyticsOptIn: false,
@@ -630,13 +629,12 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           expiresInDays: 55,
           handle: "@maya-chen",
           health: "connected",
-          id: "ch_creator_li",
+          id: "conn_creator_li",
           name: "Maya Chen (Personal)",
           platform: "linkedin",
           xAnalyticsOptIn: false,
         },
       ],
-      clientConnectLink: "https://app.peal.social/connect/tok_creator_invite",
       id: "ws_creator",
       mediaAssets: [],
       members: [

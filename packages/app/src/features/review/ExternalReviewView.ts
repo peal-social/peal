@@ -49,24 +49,22 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
   const totalCount = options.decisions.length;
   const nameValid = options.reviewerName.trim().length > 0;
 
-  return h.div.class("min-h-screen bg-[#fafafa] px-4 py-6").children(
+  return h.div.class("min-h-screen bg-zinc-50 px-4 py-8").children(
     h.div.class("mx-auto max-w-2xl space-y-5").children(
       h.header
         .class(
-          "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white px-4 py-3.5 shadow-2xs",
+          "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]",
         )
         .children(
           h.div
             .class("flex items-center gap-2.5")
             .children(
-              PealMarkSvg(h, { idPrefix: "review-header", size: 28 }),
+              PealMarkSvg(h, { idPrefix: "review-header", size: 26 }),
               h.div.children(
                 h.h1
-                  .class("text-base font-semibold text-neutral-950")
-                  .children(`${options.workspaceName} — Weekly Review`),
-                h.p
-                  .class("text-xs text-neutral-500")
-                  .children(`Zero-login batch link · ${options.token}`),
+                  .class("text-sm font-medium tracking-[-0.01em] text-zinc-950")
+                  .children(`${options.workspaceName} — Review`),
+                h.p.class("text-xs text-zinc-500").children(options.token),
               ),
             ),
           h.div.class("flex items-center gap-2").children(
@@ -85,21 +83,19 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
       PealCard(h, {
         children: [
           PealInput(h, {
-            hint: "Recorded in the immutable agency approval audit trail — no account or password required.",
             id: "reviewer-display-name",
-            label: "Your name for the approval log",
+            label: "Your name",
             onInput: options.onChangeReviewerName,
-            placeholder: "e.g., Dana Sterling (Client CMO)",
+            placeholder: "Dana Sterling",
             value: options.reviewerName,
           }),
         ],
-        description: "Sign off from desktop or mobile in one tap",
-        title: "Reviewer identity",
+        title: "Reviewer",
       }),
       !nameValid &&
         PealCallout(h, {
-          body: "Enter your display name above to enable 1-tap Approve and Request Changes buttons.",
-          title: "Add your name to record sign-off",
+          body: "Add your name above to approve or request changes.",
+          title: "Name required",
           tone: "info",
         }),
       h.div.class("space-y-4").children(
@@ -117,28 +113,31 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
             ],
             children: [
               h.div.class("space-y-3").children(
-                h.div
-                  .class("flex flex-wrap gap-1.5")
-                  .children(
-                    post.platforms.map((platform) =>
-                      h.span
-                        .key(`rev-${post.id}-${platform}`)
-                        .class(
-                          `inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${socialPlatformMeta[platform].badgeClass}`,
-                        )
-                        .children(socialPlatformMeta[platform].label),
-                    ),
+                h.div.class("flex flex-wrap gap-1.5").children(
+                  post.platforms.map((platform) =>
+                    h.span
+                      .key(`rev-${post.id}-${platform}`)
+                      .class(
+                        `inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium ${socialPlatformMeta[platform].badgeClass}`,
+                      )
+                      .children(
+                        h.span.class(
+                          `h-1.5 w-1.5 rounded-full ${socialPlatformMeta[platform].dotClass}`,
+                        ),
+                        socialPlatformMeta[platform].label,
+                      ),
                   ),
-                h.p.class("text-sm leading-relaxed text-neutral-900").children(post.text),
+                ),
+                h.p.class("text-[13px] leading-relaxed text-zinc-800").children(post.text),
                 post.firstComment.length > 0 &&
                   h.p
-                    .class("rounded-lg bg-neutral-50 px-3 py-2 text-xs text-neutral-600")
+                    .class("rounded-lg bg-zinc-50 px-3 py-2 text-xs text-zinc-600")
                     .children(`First comment: ${post.firstComment}`),
                 PealInput(h, {
                   id: `review-note-${post.id}`,
-                  label: "Optional feedback or copy tweak",
+                  label: "Comment",
                   onInput: (value) => options.onChangeComment(post.id, value),
-                  placeholder: "Looks great, or suggest a quick edit...",
+                  placeholder: "Optional feedback...",
                   value: commentDraft,
                 }),
                 decision !== undefined &&
@@ -158,7 +157,7 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                     variant: "secondary",
                   }),
                   PealButton(h, {
-                    children: ["Approve post"],
+                    children: ["Approve"],
                     disabled: !nameValid,
                     focusableWhenDisabled: true,
                     onPress: options.onRecordDecision(post.id, "approved"),

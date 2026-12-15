@@ -145,11 +145,11 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
 
     return {
       notifyReconnectRequired: Effect.fn(function* (args) {
-        const reconnectUrl = `${config.appUrl.replace(/\/+$/, "")}/settings/channels?reconnect=${encodeURIComponent(args.socialAccountId)}`;
+        const reconnectUrl = `${config.appUrl.replace(/\/+$/, "")}/settings/connections?reconnect=${encodeURIComponent(args.socialAccountId)}`;
         yield* mailer
           .send({
             email: {
-              channelHandle: args.socialAccountId,
+              connectionHandle: args.socialAccountId,
               kind: "accountReconnectRequired",
               platform: args.platform,
               reason: args.reason,

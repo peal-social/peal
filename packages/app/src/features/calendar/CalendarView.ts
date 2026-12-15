@@ -16,8 +16,8 @@ const weekDays: readonly SamplePost["dayOfWeek"][] = [
 
 const statusLabel: Readonly<Record<PostStatus, string>> = {
   draft: "Draft",
-  failed: "Failed · Draft preserved",
-  inReview: "Client review",
+  failed: "Failed",
+  inReview: "In review",
   published: "Published",
   scheduled: "Scheduled",
 };
@@ -42,7 +42,7 @@ export interface CalendarViewOptions<M> {
   readonly timezone: string;
 }
 
-/** Weekly and monthly scheduling calendar showing all 8 social networks cleanly across desktop and 390px mobile. */
+/** Calm hairline weekly & monthly publishing calendar across all 8 social networks. */
 export const CalendarView = <M>(h: Html.H<M>, options: CalendarViewOptions<M>) =>
   h.div.class("space-y-5").children(
     h.div.class("flex flex-wrap items-center justify-between gap-3").children(
@@ -50,15 +50,15 @@ export const CalendarView = <M>(h: Html.H<M>, options: CalendarViewOptions<M>) =
         active: options.range,
         ariaLabel: "Calendar range",
         items: [
-          { badge: String(options.posts.length), id: "week", label: "Week view" },
-          { id: "month", label: "Month overview" },
+          { badge: String(options.posts.length), id: "week", label: "Week" },
+          { id: "month", label: "Month" },
         ],
         onSelect: options.onSelectRange,
       }),
       h.div.class("flex flex-wrap items-center gap-2").children(
-        PealBadge(h, { label: options.timezone, tone: "neutral" }),
+        h.span.class("text-xs text-zinc-400").children(options.timezone),
         PealButton(h, {
-          children: ["Preview client review link"],
+          children: ["Share review link"],
           onPress: options.onOpenReviewLink,
           size: "sm",
           variant: "secondary",
@@ -66,79 +66,82 @@ export const CalendarView = <M>(h: Html.H<M>, options: CalendarViewOptions<M>) =
       ),
     ),
     options.range === "week" &&
-      h.div.class("grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-7").children(
-        weekDays.map((day) => {
-          const dayPosts = options.posts.filter((post) => post.dayOfWeek === day);
+      h.div
+        .class(
+          "grid grid-cols-1 divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200/80 bg-white md:grid-cols-2 lg:grid-cols-7 lg:divide-x lg:divide-y-0",
+        )
+        .children(
+          weekDays.map((day) => {
+            const dayPosts = options.posts.filter((post) => post.dayOfWeek === day);
 
-          return h.section
-            .key(day)
-            .class(
-              "flex min-h-44 flex-col rounded-xl border border-neutral-200 bg-white p-3 shadow-2xs",
-            )
-            .children(
-              h.header
-                .class("mb-2.5 flex items-center justify-between border-b border-neutral-100 pb-2")
-                .children(
-                  h.span
-                    .class("text-xs font-semibold uppercase tracking-wide text-neutral-700")
-                    .children(day),
+            return h.section
+              .key(day)
+              .class("flex min-h-48 flex-col p-2.5")
+              .children(
+                h.header.class("mb-2.5 flex items-center justify-between px-1").children(
+                  h.span.class("text-xs font-medium text-zinc-500").children(day),
                   h.button
                     .attrs({ "aria-label": `Schedule post on ${day}`, type: "button" })
                     .class(
-                      "rounded-md px-1.5 py-0.5 text-xs font-medium text-[#415eee] hover:bg-[#eef1fe] cursor-pointer",
+                      "inline-flex h-5 w-5 items-center justify-center rounded text-xs text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-900 cursor-pointer",
                     )
                     .on("click", options.onCreateForDay(day))
-                    .children("+ Add"),
+                    .children("+"),
                 ),
-              dayPosts.length === 0 &&
-                h.p
-                  .class("my-auto py-4 text-center text-xs text-neutral-400")
-                  .children("Open slot"),
-              dayPosts.length > 0 &&
-                h.div.class("space-y-2").children(
-                  dayPosts.map((post) =>
-                    h.button
-                      .key(post.id)
-                      .attrs({ type: "button" })
-                      .class(
-                        "w-full rounded-lg border border-neutral-200 bg-neutral-50/70 p-2.5 text-left transition-colors hover:border-[#415eee] hover:bg-[#eef1fe]/40 cursor-pointer",
-                      )
-                      .on("click", options.onOpenPost(post.id))
-                      .children(
-                        h.div.class("flex flex-wrap items-center justify-between gap-1").children(
+                dayPosts.length === 0 &&
+                  h.div
+                    .class("flex flex-1 items-center justify-center py-6")
+                    .children(h.span.class("text-[11px] text-zinc-300").children("—")),
+                dayPosts.length > 0 &&
+                  h.div.class("space-y-2").children(
+                    dayPosts.map((post) =>
+                      h.button
+                        .key(post.id)
+                        .attrs({ type: "button" })
+                        .class(
+                          "group w-full rounded-lg border border-zinc-200/80 bg-zinc-50/40 p-2.5 text-left transition-colors hover:border-zinc-300 hover:bg-zinc-50 cursor-pointer",
+                        )
+                        .on("click", options.onOpenPost(post.id))
+                        .children(
                           PealBadge(h, {
                             label: statusLabel[post.status],
                             tone: statusTone[post.status],
                           }),
-                        ),
-                        h.p
-                          .class("mt-1.5 text-xs font-semibold text-neutral-950 line-clamp-2")
-                          .children(post.title),
-                        h.p
-                          .class("mt-1 text-[11px] text-neutral-500")
-                          .children(post.scheduledAtLabel),
-                        h.div
-                          .class("mt-2 flex flex-wrap gap-1")
-                          .children(
+                          h.p
+                            .class(
+                              "mt-2 text-xs font-medium leading-snug text-zinc-900 line-clamp-2",
+                            )
+                            .children(post.title),
+                          h.p
+                            .class("mt-1 text-[11px] text-zinc-400 tabular-nums")
+                            .children(post.scheduledAtLabel),
+                          h.div.class("mt-2 flex flex-wrap gap-1").children(
                             post.platforms.map((platform) =>
                               h.span
                                 .key(`${post.id}-${platform}`)
                                 .class(
-                                  `inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold ${socialPlatformMeta[platform].badgeClass}`,
+                                  "inline-flex items-center gap-1 rounded border border-zinc-200/80 bg-white px-1.5 py-0.5 text-[10px] font-medium text-zinc-600",
                                 )
-                                .children(socialPlatformMeta[platform].shortLabel),
+                                .children(
+                                  h.span
+                                    .attr("aria-hidden", "true")
+                                    .class(
+                                      `h-1.5 w-1.5 rounded-full ${socialPlatformMeta[platform].dotClass}`,
+                                    ),
+                                  socialPlatformMeta[platform].shortLabel,
+                                ),
                             ),
                           ),
-                      ),
+                        ),
+                    ),
                   ),
-                ),
-            );
-        }),
-      ),
+              );
+          }),
+        ),
     options.range === "month" &&
       PealCard(h, {
         children: [
-          h.div.class("divide-y divide-neutral-100").children(
+          h.div.class("divide-y divide-zinc-100").children(
             options.posts.map((post) =>
               h.div
                 .key(post.id)
@@ -148,7 +151,7 @@ export const CalendarView = <M>(h: Html.H<M>, options: CalendarViewOptions<M>) =
                 .children(
                   h.div.class("min-w-0 space-y-1").children(
                     h.div.class("flex flex-wrap items-center gap-2").children(
-                      h.span.class("text-sm font-semibold text-neutral-950").children(post.title),
+                      h.span.class("text-[13px] font-medium text-zinc-950").children(post.title),
                       PealBadge(h, {
                         label: statusLabel[post.status],
                         tone: statusTone[post.status],
@@ -157,13 +160,13 @@ export const CalendarView = <M>(h: Html.H<M>, options: CalendarViewOptions<M>) =
                         PealBadge(h, { label: "Live verified", tone: "success" }),
                     ),
                     h.p
-                      .class("text-xs text-neutral-600")
+                      .class("text-xs text-zinc-500")
                       .children(
                         `${post.scheduledAtLabel} · ${post.platforms.map((p) => socialPlatformMeta[p].label).join(", ")}`,
                       ),
                   ),
                   PealButton(h, {
-                    children: ["Edit in Composer"],
+                    children: ["Edit"],
                     onPress: options.onOpenPost(post.id),
                     size: "sm",
                     variant: "secondary",
@@ -172,7 +175,6 @@ export const CalendarView = <M>(h: Html.H<M>, options: CalendarViewOptions<M>) =
             ),
           ),
         ],
-        description: "December 2026 queue across all connected social channels",
-        title: "Monthly publishing slate",
+        title: "December 2026",
       }),
   );

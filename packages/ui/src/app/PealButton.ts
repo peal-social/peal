@@ -13,22 +13,23 @@ export type PealButtonVariant =
 export type PealButtonSize = "sm" | "md";
 
 const variantClasses: Readonly<Record<PealButtonVariant, string>> = {
-  danger: "bg-red-600 text-white border border-red-700 hover:bg-red-700 focus-visible:ring-red-500",
+  danger:
+    "border-red-200 bg-white text-red-600 shadow-2xs hover:bg-red-50 hover:border-red-300 focus-visible:ring-red-500/25",
   ghost:
-    "bg-transparent text-neutral-700 border border-transparent hover:bg-neutral-100 hover:text-neutral-950 focus-visible:ring-[#415eee]",
+    "border-transparent bg-transparent text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:ring-zinc-900/15",
   lavender:
-    "bg-[#f5f2ff] text-[#4c1d95] border border-[#dcd2ff] hover:bg-[#e8e1ff] focus-visible:ring-[#9278f5]",
+    "border-zinc-200 bg-white text-[#5b21b6] shadow-2xs hover:bg-[#f5f2ff] hover:border-[#dcd2ff] focus-visible:ring-[#9278f5]/25",
   primary:
-    "bg-[#415eee] text-white border border-[#2840bd] hover:bg-[#2840bd] focus-visible:ring-[#415eee]",
+    "border-zinc-900 bg-zinc-900 text-zinc-50 shadow-2xs hover:bg-zinc-800 focus-visible:ring-zinc-900/20",
   secondary:
-    "bg-white text-neutral-900 border border-neutral-200 hover:bg-neutral-50 hover:border-neutral-300 focus-visible:ring-[#415eee]",
+    "border-zinc-200 bg-white text-zinc-900 shadow-2xs hover:bg-zinc-50 hover:border-zinc-300 focus-visible:ring-zinc-900/15",
   yellow:
-    "bg-[#ffca00] text-neutral-950 border border-[#e3a800] hover:bg-[#ffd84d] focus-visible:ring-[#e3a800]",
+    "border-amber-200 bg-amber-50/70 text-amber-900 shadow-2xs hover:bg-amber-100/80 focus-visible:ring-amber-500/25",
 };
 
 const sizeClasses: Readonly<Record<PealButtonSize, string>> = {
-  md: "h-9 px-3.5 text-sm font-medium rounded-lg gap-2",
-  sm: "h-8 px-2.5 text-xs font-medium rounded-md gap-1.5",
+  md: "h-8.5 px-3.5 text-[13px] font-medium rounded-md gap-1.5",
+  sm: "h-7.5 px-2.5 text-xs font-medium rounded-md gap-1.5",
 };
 
 export interface PealButtonOptions<M, C extends View.Children<M> = []> {
@@ -44,7 +45,7 @@ export interface PealButtonOptions<M, C extends View.Children<M> = []> {
   readonly variant?: PealButtonVariant;
 }
 
-/** Accessible button built on `effect/ui/kit`'s `Button` with Peal's color tokens. */
+/** Calm effectcn-style button built on `effect/ui/kit`'s `Button`. */
 export const PealButton = <M, C extends View.Children<M> = []>(
   h: Html.H<M>,
   options: PealButtonOptions<M, C>,
@@ -60,9 +61,10 @@ export const PealButton = <M, C extends View.Children<M> = []>(
     },
   }).class(
     cx(
-      "inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer",
-      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1",
-      "data-[disabled]:opacity-50 data-[disabled]:cursor-not-allowed",
+      "inline-flex shrink-0 items-center justify-center whitespace-nowrap border select-none cursor-pointer",
+      "transition-[background-color,border-color,color,opacity] duration-150 active:translate-y-px",
+      "focus-visible:outline-none focus-visible:ring-3",
+      "data-[disabled]:opacity-45 data-[disabled]:cursor-not-allowed",
       variantClasses[variant],
       sizeClasses[size],
       options.className,

@@ -44,8 +44,8 @@ export const pealHttpExpose = [
   "SetXAnalyticsOptIn",
   "CreateConnectLink",
   "RevokeConnectLink",
-  "WorkspaceChannels.get",
-  "WorkspaceChannels.watch",
+  "WorkspaceConnections.get",
+  "WorkspaceConnections.watch",
   "InitializeBilling",
   "ChangePlanTier",
   "CancelSubscription",
@@ -105,7 +105,7 @@ export const pealCliExpose = [
   "SetXAnalyticsOptIn",
   "CreateConnectLink",
   "RevokeConnectLink",
-  "WorkspaceChannels.get",
+  "WorkspaceConnections.get",
   "InitializeBilling",
   "ChangePlanTier",
   "CancelSubscription",
@@ -152,7 +152,7 @@ export const pealCliExpose = [
  */
 export const pealMcpExpose = [
   "WorkspaceMembers.get",
-  "WorkspaceChannels.get",
+  "WorkspaceConnections.get",
   "WorkspaceEntitlements.get",
   "WorkspacePosts.get",
   "WorkspaceReviews.get",

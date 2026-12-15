@@ -1,7 +1,6 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { cx } from "../../tokens/cx.ts";
-import { PealBadge } from "../PealBadge.ts";
 import { PealMarkSvg } from "../PealMarkSvg.ts";
 
 /** Exact 7 primary navigation sections of the Peal V2 control plane. */
@@ -49,18 +48,23 @@ export interface AppShellOptions<
 }
 
 const navIconPaths: Readonly<Record<PealNavId, string>> = {
-  ads: "M4 14l4-4 3 3 5-6M14 7h2v2",
-  analytics: "M4 15V9m4 6V5m4 10v-3m4 3V7",
-  calendar: "M4 6h12v10H4V6zm3-3v3m6-3v3M4 10h12",
-  compose: "M4 14.5V17h2.5L15 8.5 12.5 6 4 14.5zM11.5 7l2.5 2.5",
-  media: "M3.5 5.5h13v10h-13v-10zm2.5 8l3-3 2.5 2.5 2-2 2.5 2.5",
-  posts: "M4 6h12M4 10h12M4 14h8",
-  settings: "M10 6.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zm0-3v1.5m0 10v1.5M3.5 10H5m10 0h1.5",
+  ads: "M3.5 14.5l4.5-4.5 3 3 5.5-6M13.5 7h3v3",
+  analytics: "M4 16V10m4 6V5.5m4 10.5v-4m4 4V8",
+  calendar:
+    "M4 5.5h12a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1v-9a1 1 0 011-1zm3-2v3m6-3v3M3 9.5h14",
+  compose: "M4 14.5V17h2.5L15.2 8.3l-2.5-2.5L4 14.5zm7.5-7.5l2.5 2.5",
+  media:
+    "M3.5 5.5h13a1 1 0 011 1v7a1 1 0 01-1 1h-13a1 1 0 01-1-1v-7a1 1 0 011-1zm2 7l2.7-2.7 2.1 2.1 2-2 2.2 2.6",
+  posts: "M4 6h12M4 10h12M4 14h7.5",
+  settings: "M10 7a3 3 0 100 6 3 3 0 000-6zm0-3.5V5m0 10v1.5M3.5 10H5m10 0h1.5",
 };
 
-const renderNavIcon = <M>(h: Html.H<M>, id: PealNavId) =>
+const publishingIds = new Set<PealNavId>(["calendar", "compose", "posts", "media"]);
+const growthIds = new Set<PealNavId>(["ads", "analytics"]);
+
+const renderIcon = <M>(h: Html.H<M>, d: string, className = "h-4 w-4 shrink-0") =>
   h.svg
-    .class("h-4 w-4 shrink-0")
+    .class(className)
     .attrs({
       "aria-hidden": "true",
       fill: "none",
@@ -70,9 +74,59 @@ const renderNavIcon = <M>(h: Html.H<M>, id: PealNavId) =>
       "stroke-width": "1.6",
       viewBox: "0 0 20 20",
     })
-    .children(h.path.attr("d", navIconPaths[id]));
+    .children(h.path.attr("d", d));
 
-const renderNavList = <M>(
+const renderPanelLeftIcon = <M>(h: Html.H<M>) =>
+  renderIcon(h, "M4 4.5h12a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1v-9a1 1 0 011-1zm4 0v11");
+
+const renderNavItem = <M>(
+  h: Html.H<M>,
+  item: PealNavItem,
+  active: boolean,
+  collapsed: boolean,
+  onNavigate: (id: PealNavId) => M,
+) =>
+  h.a
+    .key(item.id)
+    .attrs({
+      "aria-current": active ? "page" : undefined,
+      href: item.href,
+      title: collapsed ? item.label : undefined,
+    })
+    .class(
+      cx(
+        "group flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] transition-colors duration-150",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15",
+        active
+          ? "bg-zinc-200/75 font-medium text-zinc-950"
+          : "font-normal text-zinc-600 hover:bg-zinc-200/45 hover:text-zinc-950",
+        collapsed && "justify-center px-0",
+      ),
+    )
+    .on("click", onNavigate(item.id), { preventDefault: true })
+    .children(
+      renderIcon(
+        h,
+        navIconPaths[item.id],
+        cx(
+          "h-4 w-4 shrink-0",
+          active ? "text-zinc-900" : "text-zinc-400 group-hover:text-zinc-700",
+        ),
+      ),
+      !collapsed && h.span.class("min-w-0 flex-1 truncate").children(item.label),
+      !collapsed &&
+        item.badge !== undefined &&
+        h.span
+          .class(
+            cx(
+              "text-[11px] font-medium tabular-nums",
+              item.badge === "!" ? "text-amber-600" : "text-zinc-400",
+            ),
+          )
+          .children(item.badge),
+    );
+
+const renderSidebarNav = <M>(
   h: Html.H<M>,
   options: {
     readonly activeNav: PealNavId;
@@ -80,231 +134,255 @@ const renderNavList = <M>(
     readonly navItems: readonly PealNavItem[];
     readonly onNavigate: (id: PealNavId) => M;
   },
-) =>
-  h.nav
-    .attr("aria-label", "Primary navigation")
-    .class("flex-1 space-y-1 px-2.5 py-3")
-    .children(
-      options.navItems.map((item) => {
-        const active = item.id === options.activeNav;
+) => {
+  const publishing = options.navItems.filter((item) => publishingIds.has(item.id));
+  const growth = options.navItems.filter((item) => growthIds.has(item.id));
+  const settingsItem = options.navItems.find((item) => item.id === "settings");
 
-        return h.a
-          .key(item.id)
-          .attrs({
-            "aria-current": active ? "page" : undefined,
-            href: item.href,
-            title: options.collapsed ? item.label : undefined,
-          })
-          .class(
-            cx(
-              "group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee]",
-              active
-                ? "bg-[#eef1fe] text-[#2840bd]"
-                : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950",
-              options.collapsed && "justify-center px-2",
+  return h.nav
+    .attr("aria-label", "Primary navigation")
+    .class("flex flex-1 flex-col justify-between gap-4 overflow-y-auto px-2 py-2")
+    .children(
+      h.div
+        .class("space-y-5")
+        .children(
+          h.div
+            .class("space-y-0.5")
+            .children(
+              !options.collapsed &&
+                h.p.class("px-2 pb-1 text-[11px] font-medium text-zinc-400").children("Publishing"),
+              ...publishing.map((item) =>
+                renderNavItem(
+                  h,
+                  item,
+                  item.id === options.activeNav,
+                  options.collapsed,
+                  options.onNavigate,
+                ),
+              ),
             ),
-          )
-          .on("click", options.onNavigate(item.id), { preventDefault: true })
+          h.div
+            .class("space-y-0.5")
+            .children(
+              !options.collapsed &&
+                h.p.class("px-2 pb-1 text-[11px] font-medium text-zinc-400").children("Growth"),
+              ...growth.map((item) =>
+                renderNavItem(
+                  h,
+                  item,
+                  item.id === options.activeNav,
+                  options.collapsed,
+                  options.onNavigate,
+                ),
+              ),
+            ),
+        ),
+      settingsItem !== undefined &&
+        h.div
+          .class("space-y-0.5 border-t border-zinc-200/70 pt-2")
           .children(
-            renderNavIcon(h, item.id),
-            !options.collapsed && h.span.class("min-w-0 flex-1 truncate").children(item.label),
-            !options.collapsed &&
-              item.badge !== undefined &&
-              h.span
-                .class(
-                  cx(
-                    "rounded-full px-1.5 py-0.5 text-[11px] font-medium",
-                    active ? "bg-white text-[#2840bd]" : "bg-neutral-100 text-neutral-600",
-                  ),
-                )
-                .children(item.badge),
-          );
-      }),
+            renderNavItem(
+              h,
+              settingsItem,
+              settingsItem.id === options.activeNav,
+              options.collapsed,
+              options.onNavigate,
+            ),
+          ),
+    );
+};
+
+const renderWorkspaceSelector = <M>(
+  h: Html.H<M>,
+  options: {
+    readonly activeWorkspace: WorkspaceOption;
+    readonly collapsed: boolean;
+    readonly id: string;
+    readonly onNavigateHome: M;
+    readonly onSelectWorkspace: (workspaceId: string) => M;
+    readonly workspaces: readonly WorkspaceOption[];
+  },
+) =>
+  h.div
+    .class(
+      cx("flex h-12 shrink-0 items-center px-2.5", options.collapsed ? "justify-center" : "gap-2"),
+    )
+    .children(
+      h.a
+        .attr("href", "/calendar")
+        .attr("aria-label", "Peal home")
+        .class(
+          "flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-zinc-200/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15",
+        )
+        .on("click", options.onNavigateHome, { preventDefault: true })
+        .children(PealMarkSvg(h, { idPrefix: options.id, size: 22 })),
+      !options.collapsed &&
+        h.div.class("relative min-w-0 flex-1").children(
+          h.label.attr("for", options.id).class("sr-only").children("Workspace"),
+          h.select
+            .attr("id", options.id)
+            .class(
+              "h-8 w-full appearance-none truncate rounded-md border border-transparent bg-transparent pr-6 pl-1.5 text-[13px] font-semibold tracking-[-0.01em] text-zinc-950 transition-colors hover:bg-zinc-200/50 focus:border-zinc-300 focus:bg-white focus:outline-none cursor-pointer",
+            )
+            .value(options.activeWorkspace.id)
+            .on("change", ({ value }) => options.onSelectWorkspace(value))
+            .children(
+              options.workspaces.map((workspace) =>
+                h.option.key(workspace.id).attr("value", workspace.id).children(workspace.name),
+              ),
+            ),
+          renderIcon(
+            h,
+            "M6.5 8l3.5 3.5L13.5 8",
+            "pointer-events-none absolute top-1/2 right-1.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400",
+          ),
+        ),
     );
 
-/** Responsive Peal V2 application shell with collapsible 7-item sidebar and 390px mobile drawer. */
+/**
+ * Calm minimalist shadcn `sidebar-07` + `dashboard-01` inset application shell in pure Effect UI.
+ * Soft zinc outer rail, icon-collapsible sidebar, floating rounded white inset canvas,
+ * and minimal breadcrumb header bar with zero visual clutter.
+ */
 export const AppShell = <M, C extends View.Children<M> = [], A extends View.Children<M> = []>(
   h: Html.H<M>,
   options: AppShellOptions<M, C, A>,
 ) =>
-  h.div.class("flex min-h-screen bg-[#fafafa] text-neutral-950").children(
-    // Desktop sidebar
+  h.div.class("flex min-h-screen bg-zinc-50/90 text-zinc-950").children(
+    // Calm desktop sidebar rail (collapsible to icon rail)
     h.aside
       .attr("aria-label", "Workspace sidebar")
       .class(
         cx(
-          "hidden md:flex md:flex-col md:shrink-0 border-r border-neutral-200 bg-white transition-[width] duration-150",
-          options.sidebarCollapsed ? "w-[68px]" : "w-60",
+          "hidden md:flex md:flex-col md:shrink-0 bg-transparent transition-[width] duration-150 select-none",
+          options.sidebarCollapsed ? "w-[56px]" : "w-[232px]",
         ),
       )
       .children(
-        h.div
-          .class(
-            cx(
-              "flex h-14 items-center border-b border-neutral-200 px-3",
-              options.sidebarCollapsed ? "justify-center" : "justify-between",
-            ),
-          )
-          .children(
-            h.a
-              .attr("href", "/calendar")
-              .class(
-                "flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee] rounded-md",
-              )
-              .on("click", options.onNavigate("calendar"), { preventDefault: true })
-              .children(
-                PealMarkSvg(h, { idPrefix: "desktop-sidebar", size: 28 }),
-                !options.sidebarCollapsed &&
-                  h.span
-                    .class("text-base font-semibold tracking-tight text-neutral-950")
-                    .children("Peal"),
-              ),
-            !options.sidebarCollapsed &&
-              h.button
-                .attrs({
-                  "aria-label": "Collapse sidebar",
-                  type: "button",
-                })
-                .class(
-                  "rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 cursor-pointer",
-                )
-                .on("click", options.onToggleSidebar)
-                .children("«"),
-          ),
-        !options.sidebarCollapsed &&
-          h.div.class("border-b border-neutral-100 px-3 py-3").children(
-            h.label
-              .attr("for", "workspace-switcher-desktop")
-              .class("block text-[11px] font-medium uppercase tracking-wider text-neutral-500")
-              .children("Workspace"),
-            h.div.class("mt-1.5 flex items-center gap-2").children(
-              h.select
-                .attr("id", "workspace-switcher-desktop")
-                .class(
-                  "w-full rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-900 focus:border-[#415eee] focus:outline-none",
-                )
-                .value(options.activeWorkspace.id)
-                .on("change", ({ value }) => options.onSelectWorkspace(value))
-                .children(
-                  options.workspaces.map((workspace) =>
-                    h.option.key(workspace.id).attr("value", workspace.id).children(workspace.name),
-                  ),
-                ),
-            ),
-            h.div
-              .class("mt-2 flex items-center justify-between")
-              .children(
-                PealBadge(h, { label: options.activeWorkspace.planLabel, tone: "blue" }),
-                h.span.class("text-[11px] text-neutral-500").children("English · USD"),
-              ),
-          ),
-        renderNavList(h, {
+        renderWorkspaceSelector(h, {
+          activeWorkspace: options.activeWorkspace,
+          collapsed: options.sidebarCollapsed,
+          id: "workspace-switcher-desktop",
+          onNavigateHome: options.onNavigate("calendar"),
+          onSelectWorkspace: options.onSelectWorkspace,
+          workspaces: options.workspaces,
+        }),
+        renderSidebarNav(h, {
           activeNav: options.activeNav,
           collapsed: options.sidebarCollapsed,
           navItems: options.navItems,
           onNavigate: options.onNavigate,
         }),
-        options.sidebarCollapsed &&
-          h.div.class("border-t border-neutral-100 p-2.5 flex justify-center").children(
-            h.button
-              .attrs({
-                "aria-label": "Expand sidebar",
-                type: "button",
-              })
-              .class(
-                "rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 cursor-pointer",
-              )
-              .on("click", options.onToggleSidebar)
-              .children("»"),
-          ),
+        !options.sidebarCollapsed &&
+          h.div
+            .class("px-3.5 py-3 text-[11px] text-zinc-500")
+            .children(
+              h.p
+                .class("truncate font-medium text-zinc-700")
+                .children(options.activeWorkspace.name),
+              h.p.class("truncate text-zinc-400").children(options.activeWorkspace.planLabel),
+            ),
       ),
 
-    // Mobile drawer backdrop + panel
+    // Mobile sheet drawer
     options.mobileMenuOpen &&
       h.div.class("fixed inset-0 z-40 flex md:hidden").children(
         h.button
           .attrs({ "aria-label": "Close navigation drawer", type: "button" })
-          .class("fixed inset-0 bg-neutral-950/35 backdrop-blur-[1px]")
+          .class("fixed inset-0 bg-zinc-950/30 backdrop-blur-[1px]")
           .on("click", options.onToggleMobileMenu),
         h.aside
           .attr("aria-label", "Mobile navigation")
           .class(
-            "relative z-50 flex w-72 max-w-[85vw] flex-col border-r border-neutral-200 bg-white shadow-xl",
+            "relative z-50 flex w-68 max-w-[82vw] flex-col border-r border-zinc-200 bg-zinc-50 shadow-xl",
           )
           .children(
-            h.div
-              .class("flex h-14 items-center justify-between border-b border-neutral-200 px-4")
-              .children(
-                h.div
-                  .class("flex items-center gap-2.5")
-                  .children(
-                    PealMarkSvg(h, { idPrefix: "mobile-drawer", size: 26 }),
-                    h.span
-                      .class("text-base font-semibold tracking-tight text-neutral-950")
-                      .children("Peal"),
-                  ),
-                h.button
-                  .attrs({ "aria-label": "Close navigation", type: "button" })
-                  .class("rounded-md px-2 py-1 text-sm text-neutral-600 hover:bg-neutral-100")
-                  .on("click", options.onToggleMobileMenu)
-                  .children("✕"),
-              ),
-            h.div
-              .class("border-b border-neutral-100 px-4 py-3")
-              .children(
-                h.div
-                  .class("flex items-center justify-between gap-2")
-                  .children(
-                    h.span
-                      .class("text-xs font-semibold text-neutral-900")
-                      .children(options.activeWorkspace.name),
-                    PealBadge(h, { label: options.activeWorkspace.planLabel, tone: "blue" }),
-                  ),
-              ),
-            renderNavList(h, {
+            h.div.class("flex items-center justify-between pr-2").children(
+              renderWorkspaceSelector(h, {
+                activeWorkspace: options.activeWorkspace,
+                collapsed: false,
+                id: "workspace-switcher-mobile",
+                onNavigateHome: options.onNavigate("calendar"),
+                onSelectWorkspace: options.onSelectWorkspace,
+                workspaces: options.workspaces,
+              }),
+              h.button
+                .attrs({ "aria-label": "Close navigation", type: "button" })
+                .class(
+                  "inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-200/60 hover:text-zinc-900 cursor-pointer",
+                )
+                .on("click", options.onToggleMobileMenu)
+                .children(renderIcon(h, "M5.5 5.5l9 9m0-9l-9 9", "h-4 w-4")),
+            ),
+            renderSidebarNav(h, {
               activeNav: options.activeNav,
               collapsed: false,
               navItems: options.navItems,
               onNavigate: options.onNavigate,
             }),
+            h.div
+              .class("border-t border-zinc-200/70 px-4 py-3 text-[11px] text-zinc-500")
+              .children(options.activeWorkspace.planLabel),
           ),
       ),
 
-    // Main column
-    h.div.class("flex min-w-0 flex-1 flex-col").children(
-      h.header
-        .class(
-          "sticky top-0 z-30 flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-neutral-200 bg-white/95 px-4 py-2 backdrop-blur-xs md:px-6",
-        )
-        .children(
-          h.div.class("flex min-w-0 items-center gap-3").children(
-            h.button
-              .attrs({
-                "aria-expanded": options.mobileMenuOpen ? "true" : "false",
-                "aria-label": "Open navigation menu",
-                type: "button",
-              })
-              .class(
-                "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 md:hidden cursor-pointer",
-              )
-              .on("click", options.onToggleMobileMenu)
-              .children("☰"),
-            h.div
-              .class("min-w-0")
-              .children(
-                h.h1
-                  .class("truncate text-base font-semibold tracking-tight text-neutral-950")
-                  .children(options.pageTitle),
-                options.pageSubtitle !== undefined &&
-                  h.p.class("truncate text-xs text-neutral-500").children(options.pageSubtitle),
-              ),
+    // Floating rounded white SidebarInset canvas
+    h.div
+      .class(
+        "flex min-w-0 flex-1 flex-col bg-white md:my-2 md:mr-2 md:rounded-xl md:border md:border-zinc-200/80 md:shadow-[0_1px_2px_rgba(0,0,0,0.03)]",
+      )
+      .children(
+        h.header
+          .class(
+            "sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-zinc-100 bg-white/95 px-4 backdrop-blur-xs md:rounded-t-xl md:px-6",
+          )
+          .children(
+            h.div.class("flex min-w-0 items-center gap-2").children(
+              // Desktop sidebar collapse trigger (PanelLeft icon)
+              h.button
+                .attrs({
+                  "aria-label": options.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar",
+                  type: "button",
+                })
+                .class(
+                  "hidden h-7 w-7 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15 md:inline-flex cursor-pointer",
+                )
+                .on("click", options.onToggleSidebar)
+                .children(renderPanelLeftIcon(h)),
+              // Mobile sidebar sheet trigger
+              h.button
+                .attrs({
+                  "aria-expanded": options.mobileMenuOpen ? "true" : "false",
+                  "aria-label": "Open navigation menu",
+                  type: "button",
+                })
+                .class(
+                  "inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 md:hidden cursor-pointer",
+                )
+                .on("click", options.onToggleMobileMenu)
+                .children(renderPanelLeftIcon(h)),
+              h.span.attr("aria-hidden", "true").class("h-4 w-px bg-zinc-200"),
+              h.nav
+                .attr("aria-label", "Breadcrumb")
+                .class("flex min-w-0 items-center gap-1.5 text-[13px]")
+                .children(
+                  h.span
+                    .class("hidden truncate text-zinc-400 sm:inline")
+                    .children(options.activeWorkspace.name),
+                  h.span
+                    .attr("aria-hidden", "true")
+                    .class("hidden text-zinc-300 sm:inline")
+                    .children("/"),
+                  h.h1
+                    .class("truncate font-medium tracking-[-0.01em] text-zinc-950")
+                    .children(options.pageTitle),
+                ),
+            ),
+            options.headerActions !== undefined &&
+              h.div.class("flex shrink-0 items-center gap-2").children(options.headerActions),
           ),
-          options.headerActions !== undefined &&
-            h.div.class("flex shrink-0 items-center gap-2").children(options.headerActions),
-        ),
-      h.main
-        .class("mx-auto w-full max-w-6xl flex-1 px-4 py-5 md:px-6 md:py-6")
-        .children(options.children),
-    ),
+        h.main
+          .class("mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8 md:py-7")
+          .children(options.children),
+      ),
   );

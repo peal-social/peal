@@ -15,7 +15,7 @@ import {
 import type { Html } from "effect/ui/html";
 import type { SampleWorkspace } from "../../state/WorkspaceData.ts";
 
-export type SettingsTab = "workspace" | "channels" | "team" | "apiMcp" | "webhooks" | "billing";
+export type SettingsTab = "workspace" | "connections" | "team" | "apiMcp" | "webhooks" | "billing";
 
 export interface SettingsViewOptions<M> {
   readonly activeTab: SettingsTab;
@@ -26,10 +26,10 @@ export interface SettingsViewOptions<M> {
   readonly onChangeXBillingMode: (mode: XBillingMode) => M;
   readonly onEraseWorkspace: M;
   readonly onOpenClientConnectLink: M;
-  readonly onReconnectChannel: (channelId: string) => M;
+  readonly onReconnectConnection: (connectionId: string) => M;
   readonly onRemovePaymentMethod: M;
   readonly onSelectTab: (tab: SettingsTab) => M;
-  readonly onToggleXAnalyticsOptIn: (channelId: string, enabled: boolean) => M;
+  readonly onToggleXAnalyticsOptIn: (connectionId: string, enabled: boolean) => M;
   readonly workspace: SampleWorkspace;
 }
 
@@ -38,19 +38,19 @@ const cloudTiers: readonly PlanTier[] = ["free", "pro", "agency", "scale"];
 const tierSummary = (tier: PlanTier): string => {
   const ent = planRateCard[tier];
 
-  return `${String(ent.maxSocialAccounts ?? "Unlimited")} accounts · ${String(ent.includedMonthlyStandardXPosts ?? "Unlimited")} X posts/mo · API & MCP included`;
+  return `${String(ent.maxSocialAccounts ?? "Unlimited")} connections · ${String(ent.includedMonthlyStandardXPosts ?? "Unlimited")} X posts/mo`;
 };
 
 const xModeLabel = (mode: XBillingMode, capCents: number): string => {
   if (mode === "includedAllowance") {
-    return "Included allowance";
+    return "Included";
   }
 
   if (mode === "atCostCapped") {
-    return `At-cost capped (${formatUsdCents(capCents)}/mo)`;
+    return `At-cost (${formatUsdCents(capCents)}/mo cap)`;
   }
 
-  return "Bring your own X App";
+  return "BYO X App";
 };
 
 const mcpSnippet = `{
@@ -62,25 +62,22 @@ const mcpSnippet = `{
   }
 }`;
 
-/**
- * Exact 6-tab Settings control panel (`Workspace`, `Channels`, `Team`, `API & MCP`, `Webhooks`, `Billing`)
- * featuring 1-click self-serve cancellation, card removal, workspace erasure, and zero feature meters.
- */
+/** Calm 6-tab Settings panel (`Workspace`, `Connections`, `Team`, `API & MCP`, `Webhooks`, `Billing`). */
 export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) => {
   const { workspace } = options;
   const currentEntitlement = planRateCard[workspace.planTier];
-  const expiringCount = workspace.channels.filter((c) => c.health !== "connected").length;
+  const expiringCount = workspace.connections.filter((c) => c.health !== "connected").length;
 
   return h.div.class("space-y-4").children(
     PealTabs(h, {
       active: options.activeTab,
-      ariaLabel: "Workspace settings tabs",
+      ariaLabel: "Workspace settings",
       items: [
         { id: "workspace", label: "Workspace" },
         {
           ...(expiringCount > 0 ? { badge: String(expiringCount) } : {}),
-          id: "channels",
-          label: "Channels",
+          id: "connections",
+          label: "Connections",
         },
         { badge: String(workspace.members.length), id: "team", label: "Team" },
         { id: "apiMcp", label: "API & MCP" },
@@ -98,111 +95,112 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
             h.div.class("space-y-4").children(
               PealInput(h, {
                 id: "settings-workspace-name",
-                label: "Workspace name",
+                label: "Name",
                 onInput: options.onChangeWorkspaceName,
                 value: workspace.name,
               }),
               h.div
-                .class("flex flex-wrap items-center gap-2 text-xs text-neutral-600")
+                .class("flex flex-wrap items-center gap-2 text-xs text-zinc-600")
                 .children(
-                  PealBadge(h, { label: `Timezone: ${workspace.timezone}`, tone: "neutral" }),
-                  PealBadge(h, { label: "English · USD", tone: "blue" }),
+                  PealBadge(h, { label: workspace.timezone, tone: "neutral" }),
+                  PealBadge(h, { label: "English · USD", tone: "neutral" }),
                 ),
             ),
           ],
-          title: "General workspace settings",
+          title: "General",
         }),
         PealCard(h, {
-          action: [PealBadge(h, { label: "GDPR / Self-serve", tone: "danger" })],
           children: [
             h.div.class("space-y-3").children(
               h.p
-                .class("text-xs leading-relaxed text-neutral-600")
+                .class("text-xs leading-relaxed text-zinc-600")
                 .children(
-                  "Deleting your workspace permanently erases scheduled posts, OAuth vault tokens, PostHog analytics person profiles, and local offline browser cache with zero support tickets required.",
+                  "Permanently removes posts, OAuth tokens, analytics profiles, and local cache.",
                 ),
               options.erasureCompleted &&
                 PealCallout(h, {
-                  body: "Offline browser cache cleared and erasure event queued for PostHog and vault cleanup.",
+                  body: "Cache cleared and erasure queued.",
                   title: "Workspace erasure initiated",
                   tone: "success",
                 }),
               PealButton(h, {
-                children: ["Erase workspace & delete account"],
+                children: ["Delete workspace"],
                 onPress: options.onEraseWorkspace,
                 size: "sm",
                 variant: "danger",
               }),
             ),
           ],
-          title: "1-click self-serve account & workspace erasure",
+          title: "Danger zone",
         }),
       ),
 
-    // Tab 2: Channels
-    options.activeTab === "channels" &&
+    // Tab 2: Connections
+    options.activeTab === "connections" &&
       h.div.class("space-y-4").children(
         PealCallout(h, {
           action: [
             PealButton(h, {
-              children: ["Preview client /connect/:token link"],
+              children: ["Preview connect link"],
               onPress: options.onOpenClientConnectLink,
               size: "sm",
-              variant: "primary",
+              variant: "secondary",
             }),
           ],
-          body: `Share ${workspace.clientConnectLink} so agency clients connect channels via OAuth with zero password sharing.`,
-          title: "Zero-password client OAuth connect link",
+          body: workspace.clientConnectLink,
+          title: "Client connect link",
           tone: "info",
         }),
         h.div.class("grid grid-cols-1 gap-3 md:grid-cols-2").children(
-          workspace.channels.map((channel) =>
+          workspace.connections.map((connection) =>
             PealCard(h, {
               action: [
                 PealBadge(h, {
                   label:
-                    channel.health === "connected"
+                    connection.health === "connected"
                       ? "Connected"
-                      : `Expires in ${String(channel.expiresInDays ?? 0)}d`,
-                  tone: channel.health === "connected" ? "success" : "yellow",
+                      : `Expires in ${String(connection.expiresInDays ?? 0)}d`,
+                  tone: connection.health === "connected" ? "success" : "yellow",
                 }),
               ],
               children: [
                 h.div.class("space-y-3").children(
                   h.p
-                    .class("text-xs text-neutral-600")
-                    .children(`${socialPlatformMeta[channel.platform].label} · ${channel.handle}`),
-                  channel.platform === "x" &&
+                    .class("text-xs text-zinc-500")
+                    .children(
+                      `${socialPlatformMeta[connection.platform].label} · ${connection.handle}`,
+                    ),
+                  connection.platform === "x" &&
                     PealSwitch(h, {
-                      checked: channel.xAnalyticsOptIn,
-                      description:
-                        "X analytics reads cost $0.005/call via X API — disabled by default to protect flat pricing.",
-                      label: "Opt in to X post analytics sync",
-                      name: `x-analytics-${channel.id}`,
-                      onToggle: (enabled) => options.onToggleXAnalyticsOptIn(channel.id, enabled),
+                      checked: connection.xAnalyticsOptIn,
+                      description: "X analytics reads cost $0.005/call.",
+                      label: "X analytics sync",
+                      name: `x-analytics-${connection.id}`,
+                      onToggle: (enabled) =>
+                        options.onToggleXAnalyticsOptIn(connection.id, enabled),
                     }),
-                  channel.health !== "connected" &&
+                  connection.health !== "connected" &&
                     PealButton(h, {
-                      children: ["Reconnect OAuth token"],
-                      onPress: options.onReconnectChannel(channel.id),
+                      children: ["Reconnect"],
+                      onPress: options.onReconnectConnection(connection.id),
                       size: "sm",
                       variant: "yellow",
                     }),
                 ),
               ],
-              key: channel.id,
-              title: channel.name,
+              key: connection.id,
+              title: connection.name,
             }),
           ),
         ),
       ),
 
-    // Tab 3: Team (3 roles: owner, editor, approver)
+    // Tab 3: Team
     options.activeTab === "team" &&
       PealCard(h, {
-        action: [PealBadge(h, { label: "Zero per-seat surcharges", tone: "success" })],
+        action: [PealBadge(h, { label: "Unlimited seats", tone: "neutral" })],
         children: [
-          h.div.class("divide-y divide-neutral-100").children(
+          h.div.class("divide-y divide-zinc-100").children(
             workspace.members.map((member) =>
               h.div
                 .key(member.id)
@@ -211,8 +209,8 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
                 )
                 .children(
                   h.div.children(
-                    h.p.class("text-sm font-medium text-neutral-950").children(member.name),
-                    h.p.class("text-xs text-neutral-500").children(member.email),
+                    h.p.class("text-[13px] font-medium text-zinc-950").children(member.name),
+                    h.p.class("text-xs text-zinc-500").children(member.email),
                   ),
                   PealBadge(h, {
                     label: member.role.toUpperCase(),
@@ -222,38 +220,35 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
             ),
           ),
         ],
-        description:
-          "Exact 3-role RBAC: Owner (billing & ad approvals), Editor (draft & schedule), Approver (review sign-off)",
-        title: "Workspace members",
+        description: "Owner, Editor, and Approver roles.",
+        title: "Members",
       }),
 
     // Tab 4: API & MCP
     options.activeTab === "apiMcp" &&
       h.div.class("space-y-4").children(
         PealCard(h, {
-          action: [PealBadge(h, { label: "Included on Free $0/mo", tone: "lavender" })],
+          action: [PealBadge(h, { label: "OAuth 2.1", tone: "neutral" })],
           children: [
             h.div
               .class("space-y-3")
               .children(
                 h.p
-                  .class("text-xs text-neutral-600")
-                  .children(
-                    "Generated directly from @peal/domain via @alchemy.run/domain/Ai. Human-only ad approvals and destructive workspace operations are structurally excluded.",
-                  ),
+                  .class("text-xs text-zinc-500")
+                  .children("Ad approvals and destructive actions require human sign-off."),
                 h.pre
                   .class(
-                    "overflow-x-auto rounded-lg bg-neutral-950 p-3.5 font-mono text-xs text-neutral-100",
+                    "overflow-x-auto rounded-lg border border-zinc-200/80 bg-zinc-950 p-3.5 font-mono text-xs text-zinc-100",
                   )
                   .children(mcpSnippet),
               ),
           ],
-          description: "Streamable HTTP · RFC 9728 OAuth 2.1 discovery",
-          title: "Remote MCP server (Claude Desktop & Cursor)",
+          description: "Streamable HTTP · Claude Desktop & Cursor",
+          title: "MCP Server",
         }),
         PealCard(h, {
           children: [
-            h.div.class("divide-y divide-neutral-100").children(
+            h.div.class("divide-y divide-zinc-100").children(
               workspace.apiKeys.map((apiKey) =>
                 h.div
                   .key(apiKey.id)
@@ -262,17 +257,17 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
                   )
                   .children(
                     h.div.children(
-                      h.p.class("text-sm font-medium text-neutral-950").children(apiKey.name),
+                      h.p.class("text-[13px] font-medium text-zinc-950").children(apiKey.name),
                       h.p
-                        .class("font-mono text-xs text-neutral-500")
-                        .children(`${apiKey.prefix}•••• · created ${apiKey.createdAt}`),
+                        .class("font-mono text-xs text-zinc-500")
+                        .children(`${apiKey.prefix}•••• · ${apiKey.createdAt}`),
                     ),
                     h.div.class("flex flex-wrap gap-1").children(
                       apiKey.scopes.map((scope) =>
                         PealBadge(h, {
                           key: `${apiKey.id}-${scope}`,
                           label: scope,
-                          tone: "blue",
+                          tone: "neutral",
                         }),
                       ),
                     ),
@@ -280,25 +275,24 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
               ),
             ),
           ],
-          description:
-            "Use PEAL_API_KEY with @peal-social/sdk (TypeScript), peal-social (Python), or @peal-social/cli",
-          title: "Scoped API keys",
+          description: "Set PEAL_API_KEY for the TypeScript SDK, Python SDK, or CLI.",
+          title: "API Keys",
         }),
       ),
 
     // Tab 5: Webhooks
     options.activeTab === "webhooks" &&
       PealCard(h, {
-        action: [PealBadge(h, { label: "Standard Webhooks HMAC-SHA256", tone: "blue" })],
+        action: [PealBadge(h, { label: "HMAC-SHA256", tone: "neutral" })],
         children: [
-          h.div.class("divide-y divide-neutral-100").children(
+          h.div.class("divide-y divide-zinc-100").children(
             workspace.webhooks.map((hook) =>
               h.div
                 .key(hook.id)
                 .class("space-y-2 py-3 first:pt-0 last:pb-0")
                 .children(
                   h.div.class("flex flex-wrap items-center justify-between gap-2").children(
-                    h.p.class("font-mono text-xs font-medium text-neutral-950").children(hook.url),
+                    h.p.class("font-mono text-xs font-medium text-zinc-950").children(hook.url),
                     PealBadge(h, {
                       label: hook.active ? "Active" : "Paused",
                       tone: hook.active ? "success" : "neutral",
@@ -318,11 +312,11 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
             ),
           ),
         ],
-        description: "Signed with webhook-id, webhook-timestamp, and webhook-signature headers",
-        title: "Outbound webhook endpoints",
+        description: "Standard Webhooks signed deliveries.",
+        title: "Endpoints",
       }),
 
-    // Tab 6: Billing (Flat USD pricing + 1-click self-serve cancel & card removal)
+    // Tab 6: Billing
     options.activeTab === "billing" &&
       h.div.class("space-y-4").children(
         PealCard(h, {
@@ -343,8 +337,8 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
                 return h.div
                   .key(tier)
                   .class(
-                    `flex flex-col justify-between rounded-xl border p-3.5 ${
-                      isCurrent ? "border-[#415eee] bg-[#eef1fe]/50" : "border-neutral-200 bg-white"
+                    `flex flex-col justify-between rounded-xl border p-3.5 transition-colors ${
+                      isCurrent ? "border-zinc-900 bg-zinc-50/80" : "border-zinc-200/80 bg-white"
                     }`,
                   )
                   .children(
@@ -355,17 +349,19 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
                           .class("flex items-center justify-between")
                           .children(
                             h.span
-                              .class("text-sm font-semibold capitalize text-neutral-950")
+                              .class("text-[13px] font-medium capitalize text-zinc-950")
                               .children(tier),
                             h.span
-                              .class("font-mono text-sm font-bold text-neutral-950")
+                              .class(
+                                "font-mono text-[13px] font-semibold tabular-nums text-zinc-950",
+                              )
                               .children(`${formatUsdCents(ent.monthlyPriceUsdCents)}/mo`),
                           ),
-                        h.p.class("text-xs text-neutral-600").children(tierSummary(tier)),
+                        h.p.class("text-xs text-zinc-500").children(tierSummary(tier)),
                       ),
                     h.div.class("mt-3").children(
                       PealButton(h, {
-                        children: [isCurrent ? "Current plan" : `Switch to ${tier}`],
+                        children: [isCurrent ? "Current" : `Switch to ${tier}`],
                         disabled: isCurrent,
                         onPress: options.onChangePlanTier(tier),
                         size: "sm",
@@ -376,21 +372,20 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
               }),
             ),
           ],
-          description:
-            "Flat transparent USD pricing — zero per-channel cliffs, zero per-seat fees, AGPL-3.0 self-hosting always $0",
-          title: "Plan tiers",
+          description: "Flat monthly USD. Unlimited seats. Self-hosting is $0.",
+          title: "Plan",
         }),
         PealCard(h, {
           children: [
             h.div.class("space-y-4").children(
               PealMeter(h, {
                 key: "billing-x-allowance",
-                label: "Included monthly standard X posts (link posts carry $0.20 X API surcharge)",
+                label: "Monthly X posts ($0.20 link surcharge)",
                 max: currentEntitlement.includedMonthlyStandardXPosts ?? 1000,
                 value: workspace.xPostsUsedThisMonth,
                 valueText: `${String(workspace.xPostsUsedThisMonth)} / ${String(currentEntitlement.includedMonthlyStandardXPosts ?? "Unlimited")}`,
               }),
-              h.div.class("flex flex-wrap gap-2").children(
+              h.div.class("flex flex-wrap gap-1.5").children(
                 (["includedAllowance", "atCostCapped", "byoApp"] as const).map((mode) =>
                   PealButton(h, {
                     children: [xModeLabel(mode, workspace.xMonthlyCapCents)],
@@ -403,7 +398,7 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
               ),
             ),
           ],
-          title: "X API margin & $0.20 link-post guardrail",
+          title: "X API usage",
         }),
         PealCard(h, {
           children: [
@@ -412,18 +407,18 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
                 .class("space-y-1")
                 .children(
                   h.p
-                    .class("text-sm font-medium text-neutral-950")
+                    .class("text-[13px] font-medium text-zinc-950")
                     .children(
                       workspace.cardOnFile === null
-                        ? "No payment method stored on file"
-                        : `Payment method: ${workspace.cardOnFile}`,
+                        ? "No payment method on file"
+                        : workspace.cardOnFile,
                     ),
                   h.p
-                    .class("text-xs text-neutral-500")
+                    .class("text-xs text-zinc-500")
                     .children(
                       workspace.billingCancelled
-                        ? "Subscription is set to cancel cleanly at period end — no retention hurdles."
-                        : "Cancel or detach your card in 1 click anytime.",
+                        ? "Cancels at end of billing period."
+                        : "Cancel or remove your card anytime.",
                     ),
                 ),
               h.div.class("flex flex-wrap items-center gap-2").children(
@@ -437,7 +432,7 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
                 !workspace.billingCancelled &&
                   workspace.planTier !== "free" &&
                   PealButton(h, {
-                    children: ["1-click Cancel subscription"],
+                    children: ["Cancel plan"],
                     onPress: options.onCancelSubscription,
                     size: "sm",
                     variant: "danger",
@@ -445,7 +440,7 @@ export const SettingsView = <M>(h: Html.H<M>, options: SettingsViewOptions<M>) =
               ),
             ),
           ],
-          title: "1-click self-serve cancellation & card removal",
+          title: "Payment & cancellation",
         }),
       ),
   );

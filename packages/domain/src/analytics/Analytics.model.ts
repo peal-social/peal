@@ -85,7 +85,7 @@ export const PostMetricSnapshotState = Schema.Union([
 
 /**
  * Synced organic metrics for BOTH Peal-published posts (`source: "peal"`) and
- * recent native posts on connected channels (`source: "native"`), giving Day-1 analytics.
+ * recent native posts on connected accounts (`source: "native"`), giving Day-1 analytics.
  */
 export class PostMetricSnapshot extends Domain.Aggregate("PostMetricSnapshot", {
   commands: [RecordOrganicPostMetrics],

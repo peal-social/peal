@@ -24,7 +24,7 @@ export type PealEmail =
       readonly workspaceName: string;
     }
   | {
-      readonly channelHandle: string;
+      readonly connectionHandle: string;
       readonly kind: "accountReconnectRequired";
       readonly platform: SocialPlatform;
       readonly reason: string;
@@ -143,7 +143,7 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
         badgeText: "Team Invitation",
         bodyParagraphs: [
           `${email.inviterName} invited you to join ${email.workspaceName} on Peal as a workspace ${email.role}.`,
-          "Accept the invitation to review drafts, manage channels, or schedule posts.",
+          "Accept the invitation to review drafts, manage connections, or schedule posts.",
         ],
         ctaLabel: "Accept invitation",
         ctaUrl: email.inviteUrl,
@@ -155,15 +155,15 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
     case "accountReconnectRequired": {
       return renderFrame({
         accentColor: "#ffca00",
-        badgeText: "Action Required · Channel Token",
+        badgeText: "Action Required · Connection",
         bodyParagraphs: [
-          `Your ${email.platform} channel (${email.channelHandle}) in ${email.workspaceName} needs attention before scheduled posts can publish.`,
+          `Your ${email.platform} connection (${email.connectionHandle}) in ${email.workspaceName} needs attention before scheduled posts can publish.`,
           `Reason: ${email.reason}`,
         ],
-        ctaLabel: "Reconnect channel",
+        ctaLabel: "Reconnect account",
         ctaUrl: email.reconnectUrl,
-        heading: `Reconnect ${email.channelHandle} on ${email.platform}`,
-        subject: `Action required: reconnect ${email.channelHandle} (${email.platform})`,
+        heading: `Reconnect ${email.connectionHandle} on ${email.platform}`,
+        subject: `Action required: reconnect ${email.connectionHandle} (${email.platform})`,
       });
     }
 

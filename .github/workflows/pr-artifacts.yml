@@ -1,0 +1,108 @@
+name: Pull Request Artifacts
+
+# Publishes commit-tied Markdown ("PR Assessment", type=generic) and interactive HTML
+# ("Peal V2 Review Tour", type=embedded_html) to GitHub's Pull Request Artifacts tab
+# (Public Preview: https://blog.github.com/changelog/2026-12-15-pull-request-artifacts-public-preview/).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-artifacts-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  publish-pr-artifacts:
+    name: Build & publish PR artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+          package-manager-cache: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install workspace dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run verification gates & capture status
+        id: gates
+        shell: bash
+        run: |
+          mkdir -p .local/pr-artifacts
+          check_status="fail"
+          typecheck_status="fail"
+          test_status="fail"
+          build_status="fail"
+          fern_status="fail"
+          compose_status="fail"
+
+          if bun run check; then check_status="pass"; fi
+          if bun run typecheck; then typecheck_status="pass"; fi
+          if bun run test; then test_status="pass"; fi
+          if bun run build; then build_status="pass"; fi
+          if npx -y fern-api@5.250.0 check; then fern_status="pass"; fi
+          if docker compose config --services >/dev/null; then compose_status="pass"; fi
+
+          cat <<EOF > .local/pr-artifacts/gates.json
+          [
+            { "name": "Format & Oxlint (tsrs + anti-slop)", "command": "bun run check", "status": "${check_status}" },
+            { "name": "TypeScript 7 / tsrs Workspace Check", "command": "bun run typecheck", "status": "${typecheck_status}" },
+            { "name": "Root + 9 Workspace Test Suites", "command": "bun run test", "status": "${test_status}" },
+            { "name": "Full Workspace Build (app, site, cli, server)", "command": "bun run build", "status": "${build_status}" },
+            { "name": "Fern OpenAPI & SDK Config Check", "command": "npx fern-api@5.250.0 check", "status": "${fern_status}" },
+            { "name": "2-Container Self-Host Compose", "command": "docker compose config --services", "status": "${compose_status}" }
+          ]
+          EOF
+
+      - name: Generate commit-tied PR artifacts
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
+        run: |
+          bun scripts/generate-pr-artifacts.ts \
+            --base-ref "origin/${BASE_REF}" \
+            --gates-json .local/pr-artifacts/gates.json
+
+      - name: Publish to GitHub Pull Request Artifacts tab
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPO: ${{ github.repository }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          bun scripts/generate-pr-artifacts.ts \
+            --base-ref "origin/${BASE_REF}" \
+            --gates-json .local/pr-artifacts/gates.json \
+            --publish \
+            --repo "${REPO}" \
+            --pr "${PR_NUMBER}" \
+            --sha "${HEAD_SHA}"
+
+      - name: Upload workflow backup artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: peal-pr-artifacts
+          path: |
+            .local/pr-artifacts/assessment.md
+            .local/pr-artifacts/peal-v2-review-tour.html
+          retention-days: 14

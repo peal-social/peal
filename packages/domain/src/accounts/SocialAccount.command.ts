@@ -5,20 +5,20 @@ import * as Schema from "effect/Schema";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 
-export const ChannelStatus = Schema.Literals([
+export const ConnectionStatus = Schema.Literals([
   "active",
   "expiringSoon",
   "needsReconnect",
   "disconnected",
 ]);
-export type ChannelStatus = typeof ChannelStatus.Type;
+export type ConnectionStatus = typeof ConnectionStatus.Type;
 
 export const VaultRef = Schema.NonEmptyString.check(Schema.isMaxLength(256));
 export const ExternalAccountId = Schema.NonEmptyString.check(Schema.isMaxLength(256));
 export const DisplayHandle = Schema.NonEmptyString.check(Schema.isMaxLength(160));
 
-export class ChannelNotFound extends Domain.Rejection("ChannelNotFound") {}
-export class ChannelDisconnected extends Domain.Rejection("ChannelDisconnected") {}
+export class ConnectionNotFound extends Domain.Rejection("ConnectionNotFound") {}
+export class ConnectionDisconnected extends Domain.Rejection("ConnectionDisconnected") {}
 export class XPlatformOnly extends Domain.Rejection("XPlatformOnly") {}
 
 export class SocialAccountConnected extends Domain.Event("SocialAccountConnected", {
@@ -94,7 +94,7 @@ export class RefreshSocialAccountToken extends Domain.Command("RefreshSocialAcco
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, ChannelNotFound, ChannelDisconnected],
+  rejects: [Forbidden, ConnectionNotFound, ConnectionDisconnected],
 }) {}
 
 export class MarkTokenExpiringSoon extends Domain.Command("MarkTokenExpiringSoon", {
@@ -105,7 +105,7 @@ export class MarkTokenExpiringSoon extends Domain.Command("MarkTokenExpiringSoon
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, ChannelNotFound, ChannelDisconnected],
+  rejects: [Forbidden, ConnectionNotFound, ConnectionDisconnected],
 }) {}
 
 export class MarkNeedsReconnect extends Domain.Command("MarkNeedsReconnect", {
@@ -116,7 +116,7 @@ export class MarkNeedsReconnect extends Domain.Command("MarkNeedsReconnect", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, ChannelNotFound, ChannelDisconnected],
+  rejects: [Forbidden, ConnectionNotFound, ConnectionDisconnected],
 }) {}
 
 export class DisconnectSocialAccount extends Domain.Command("DisconnectSocialAccount", {
@@ -126,7 +126,7 @@ export class DisconnectSocialAccount extends Domain.Command("DisconnectSocialAcc
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, HumanSessionRequired, ChannelNotFound],
+  rejects: [Forbidden, HumanSessionRequired, ConnectionNotFound],
 }) {}
 
 export class SetXAnalyticsOptIn extends Domain.Command("SetXAnalyticsOptIn", {
@@ -137,5 +137,11 @@ export class SetXAnalyticsOptIn extends Domain.Command("SetXAnalyticsOptIn", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, HumanSessionRequired, ChannelNotFound, ChannelDisconnected, XPlatformOnly],
+  rejects: [
+    Forbidden,
+    HumanSessionRequired,
+    ConnectionNotFound,
+    ConnectionDisconnected,
+    XPlatformOnly,
+  ],
 }) {}

@@ -14,14 +14,14 @@ export interface PealInputOptions<M> {
   readonly value: string;
 }
 
-/** Labelled single-line text input with Peal blue focus ring and accessible hint/error text. */
+/** Calm effectcn-style text input with hairline zinc borders and accessible hint/error states. */
 export const PealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
   const hasError = options.error !== undefined && options.error !== null;
 
   return h.div.class(cx("space-y-1.5", options.className)).children(
     h.label
       .attr("for", options.id)
-      .class("block text-xs font-medium text-neutral-800")
+      .class("block text-xs font-medium text-zinc-700")
       .children(options.label),
     h.input
       .attrs({
@@ -33,12 +33,12 @@ export const PealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
       })
       .class(
         cx(
-          "block w-full rounded-lg border bg-white px-3 py-2 text-sm text-neutral-950",
-          "placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-offset-0",
+          "block h-8.5 w-full rounded-md border bg-white px-3 text-[13px] text-zinc-950 shadow-2xs",
+          "placeholder:text-zinc-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-3",
           hasError
-            ? "border-red-400 focus:border-red-500 focus:ring-red-200"
-            : "border-neutral-200 focus:border-[#415eee] focus:ring-[#dbe2fd]",
-          options.disabled && "bg-neutral-50 text-neutral-500 cursor-not-allowed",
+            ? "border-red-400 focus:border-red-500 focus:ring-red-500/15"
+            : "border-zinc-200 focus:border-zinc-400 focus:ring-zinc-900/8",
+          options.disabled && "bg-zinc-50 text-zinc-500 cursor-not-allowed",
         ),
       )
       .value(options.value)
@@ -46,7 +46,7 @@ export const PealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
     hasError && h.p.attr("role", "alert").class("text-xs text-red-600").children(options.error),
     !hasError &&
       options.hint !== undefined &&
-      h.p.class("text-xs text-neutral-500").children(options.hint),
+      h.p.class("text-xs text-zinc-500").children(options.hint),
   );
 };
 
@@ -63,14 +63,14 @@ export interface PealTextareaOptions<M> {
   readonly value: string;
 }
 
-/** Labelled multi-line textarea (void tag in Effect UI `Html`) for post drafts and review notes. */
+/** Calm effectcn-style multi-line textarea for post drafts and review feedback. */
 export const PealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) => {
   const hasError = options.error !== undefined && options.error !== null;
 
   return h.div.class(cx("space-y-1.5", options.className)).children(
     h.label
       .attr("for", options.id)
-      .class("block text-xs font-medium text-neutral-800")
+      .class("block text-xs font-medium text-zinc-700")
       .children(options.label),
     h.textarea
       .attrs({
@@ -82,12 +82,12 @@ export const PealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) =
       })
       .class(
         cx(
-          "block w-full resize-y rounded-lg border bg-white px-3 py-2.5 text-sm leading-relaxed text-neutral-950",
-          "placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-offset-0",
+          "block w-full resize-y rounded-md border bg-white px-3 py-2 text-[13px] leading-relaxed text-zinc-950 shadow-2xs",
+          "placeholder:text-zinc-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-3",
           hasError
-            ? "border-red-400 focus:border-red-500 focus:ring-red-200"
-            : "border-neutral-200 focus:border-[#415eee] focus:ring-[#dbe2fd]",
-          options.disabled && "bg-neutral-50 text-neutral-500 cursor-not-allowed",
+            ? "border-red-400 focus:border-red-500 focus:ring-red-500/15"
+            : "border-zinc-200 focus:border-zinc-400 focus:ring-zinc-900/8",
+          options.disabled && "bg-zinc-50 text-zinc-500 cursor-not-allowed",
         ),
       )
       .value(options.value)
@@ -95,6 +95,6 @@ export const PealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) =
     hasError && h.p.attr("role", "alert").class("text-xs text-red-600").children(options.error),
     !hasError &&
       options.hint !== undefined &&
-      h.p.class("text-xs text-neutral-500").children(options.hint),
+      h.p.class("text-xs text-zinc-500").children(options.hint),
   );
 };

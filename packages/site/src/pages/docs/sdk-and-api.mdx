@@ -10,7 +10,7 @@ Peal derives its HTTP API (`/v1/...`), OpenAPI 3.1 specification (`/openapi.json
 
 ## TypeScript SDK (`@peal-social/sdk`)
 
-Hosted at `peal-social/peal-typescript-sdk` (Apache-2.0):
+Hosted at `peal-social/peal-typescript-sdk` (Apache-2.0). Automatically reads `PEAL_API_KEY`, retries transient failures with backoff, supports `AbortSignal`, `.withRawResponse()`, named environments (`Production` / `Local`), and SSE streaming (`watch`):
 
 ```bash
 npm install @peal-social/sdk
@@ -18,44 +18,59 @@ export PEAL_API_KEY="peal_live_..."
 ```
 
 ```ts
-import { PealClient } from "@peal-social/sdk";
+import { PealClient, PealEnvironment } from "@peal-social/sdk";
 
-// Automatically falls back to PEAL_API_KEY
+// Automatically falls back to process.env.PEAL_API_KEY
 const peal = new PealClient({
-  maxRetries: 3,
-  timeoutInSeconds: 30,
+  environment: PealEnvironment.Production,
+  maxRetries: 2,
+  timeoutInSeconds: 60,
 });
 
-const { data, rawResponse } = await peal.posts
+// Create a post and inspect raw HTTP headers via .withRawResponse()
+const { data: receipt, rawResponse } = await peal.posts
   .create(
     {
-      workspaceId: "ws_northstar",
-      idempotencyKey: "release_2026_12_15",
-      parts: [
-        {
-          text: "Shipping Peal V2 across 8 networks today.",
-          mediaIds: [],
-        },
-      ],
-      targets: [
-        { targetId: "tgt_li", platform: "linkedin", socialAccountId: "ch_li" },
-        {
-          targetId: "tgt_bsky",
-          platform: "bluesky",
-          socialAccountId: "ch_bsky",
-        },
-      ],
+      input: {
+        workspaceId: "ws_northstar",
+        postId: "post_launch_2026",
+        idempotencyKey: "release_2026_12_15",
+        parts: [
+          {
+            text: "Shipping Peal V2 across 8 networks today.",
+            mediaIds: [],
+          },
+        ],
+        targets: [
+          {
+            targetId: "tgt_li",
+            platform: "linkedin",
+            socialAccountId: "ch_li",
+          },
+          {
+            targetId: "tgt_bsky",
+            platform: "bluesky",
+            socialAccountId: "ch_bsky",
+          },
+        ],
+      },
     },
     { abortSignal: AbortSignal.timeout(10_000) }
   )
   .withRawResponse();
 
-console.log(rawResponse.status, data);
+// Read-your-writes consistency using the receipt stream + version cursor
+const posts = await peal.posts.get("ws_northstar", {
+  stream: receipt.stream,
+  version: receipt.version,
+});
+
+console.log(rawResponse.status, Object.keys(posts.posts));
 ```
 
 ## Python SDK (`peal-social`)
 
-Hosted at `peal-social/peal-python-sdk` (Apache-2.0) with both synchronous (`Peal`) and asynchronous (`AsyncPeal`) clients:
+Hosted at `peal-social/peal-python-sdk` (Apache-2.0) with both synchronous (`Peal`) and asynchronous (`AsyncPeal`) clients, `PEAL_API_KEY` env fallback, TypedDict request params, Pydantic v1/v2 compatibility, and `.with_raw_response`:
 
 ```bash
 pip install peal-social
@@ -63,22 +78,27 @@ export PEAL_API_KEY="peal_live_..."
 ```
 
 ```python
-from peal import AsyncPeal, Peal
+from peal import AsyncPeal, Peal, PealEnvironment
 
-client = Peal(timeout=30.0)
-posts = client.posts.list(workspace_id="ws_northstar")
+# Synchronous client (reads PEAL_API_KEY automatically)
+client = Peal(environment=PealEnvironment.PRODUCTION, timeout=60.0)
+raw = client.posts.with_raw_response.get("ws_northstar")
+print(raw.headers, len(raw.data.posts))
 
+# Asynchronous client for agent loops and SSE watches
 async def propose_budget_bump() -> None:
     async_client = AsyncPeal()
     await async_client.ads.propose_change(
-        workspace_id="ws_northstar",
-        ad_account_id="ad_meta_northstar",
-        network="meta",
-        kind="updateBudget",
-        field="dailyBudgetUsd",
-        current_value="$120/day",
-        proposed_value="$150/day",
-        rationale="7-day ROAS exceeded 3.4x.",
+        input={
+            "workspaceId": "ws_northstar",
+            "adAccountId": "ad_meta_northstar",
+            "network": "meta",
+            "kind": "updateBudget",
+            "field": "dailyBudgetUsd",
+            "currentValue": "$120/day",
+            "proposedValue": "$150/day",
+            "rationale": "7-day ROAS exceeded 3.4x.",
+        }
     )
 ```
 
@@ -97,5 +117,6 @@ peal WorkspacePosts --key ws_northstar
 ## OpenAPI 3.1 & Read-Your-Writes Consistency
 
 - Every Peal server exposes its live specification at `GET /openapi.json`.
-- Command responses return `{ stream, version }`. Pass `?stream=<stream>&version=<version>` on subsequent view reads (`GET /v1/WorkspacePosts/{key}`) for guaranteed read-your-writes consistency.
+- Command responses return a typed `CommandReceipt` (`{ stream, version, commits }`). Pass `?stream=<stream>&version=<version>` on subsequent view reads (`GET /v1/WorkspacePosts/{key}`) for guaranteed read-your-writes consistency.
 - All private view responses emit `Cache-Control: private, no-store`.
+- Pass optional `X-PostHog-Session-Id` (`posthogSessionId` in SDK constructors) to correlate API and browser traces.

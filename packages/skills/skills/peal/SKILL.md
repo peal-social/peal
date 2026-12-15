@@ -26,7 +26,7 @@ OAuth 2.1 Protected Resource Metadata is published at `/.well-known/oauth-protec
 
 ### Exposed MCP Tools (`Peal_<Call>_<op>`)
 
-- **Workspace & Reads:** `Peal_WorkspaceMembers_get`, `Peal_WorkspaceChannels_get`, `Peal_WorkspaceEntitlements_get`, `Peal_WorkspacePosts_get`, `Peal_WorkspaceReviews_get`, `Peal_WorkspaceAnalytics_get`, `Peal_WorkspaceAds_get`
+- **Workspace & Reads:** `Peal_WorkspaceMembers_get`, `Peal_WorkspaceConnections_get`, `Peal_WorkspaceEntitlements_get`, `Peal_WorkspacePosts_get`, `Peal_WorkspaceReviews_get`, `Peal_WorkspaceAnalytics_get`, `Peal_WorkspaceAds_get`
 - **Social Publishing & Media:** `Peal_ReserveMediaUpload_send`, `Peal_MarkMediaReady_send`, `Peal_CreatePost_send`, `Peal_UpdatePost_send`, `Peal_SubmitPostForReview_send`, `Peal_SchedulePost_send`, `Peal_CancelPost_send`, `Peal_ConfigureQueueSlots_send`, `Peal_CreateReviewBatch_send`, `Peal_CreateConnectLink_send`
 - **Paid Ads (Read + Propose ONLY):** `Peal_ProposeAdChange_send`, `Peal_RecordOrganicPostMetrics_send`, `Peal_RecordPaidCampaignSnapshot_send`
 
@@ -45,7 +45,7 @@ Every command and read view is generated directly from `PealApi` via `@alchemy.r
 export PEAL_API_URL="https://app.peal.social"
 export PEAL_API_KEY="peal_live_..."
 
-peal workspace-channels get --key ws_123
+peal workspace-connections get --key ws_123
 peal create-post --json '{"workspaceId":"ws_123","postId":"post_1","idempotencyKey":"k1","parts":[{"text":"Hello","mediaIds":[]}],"targets":[{"targetId":"t1","socialAccountId":"soc_1","platform":"linkedin"}]}'
 peal workspace-posts get --key ws_123
 peal workspace-ads get --key ws_123

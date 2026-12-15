@@ -5,7 +5,7 @@ export type PostHogClientEvent =
   | "ad_change_approved"
   | "ad_change_proposed"
   | "ad_change_rolled_back"
-  | "channel_connected"
+  | "connection_connected"
   | "mcp_snippet_copied"
   | "post_published"
   | "post_scheduled"

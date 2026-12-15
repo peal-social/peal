@@ -36,7 +36,7 @@ const statusTone: Readonly<
 
 const statusLabel: Readonly<Record<PostStatus, string>> = {
   draft: "Draft",
-  failed: "Failed · Draft preserved",
+  failed: "Failed",
   inReview: "In review",
   published: "Published",
   scheduled: "Scheduled",
@@ -57,21 +57,21 @@ export const PostsView = <M>(h: Html.H<M>, options: PostsViewOptions<M>) => {
       PealCallout(h, {
         action: [
           PealButton(h, {
-            children: ["Open mobile review link"],
+            children: ["Open review link"],
             onPress: options.onOpenReviewBatch,
             size: "sm",
-            variant: "lavender",
+            variant: "secondary",
           }),
         ],
-        body: `Zero-login weekly review batch ready at ${options.reviewShareLink} — clients can approve or request changes from mobile with no Peal account required.`,
-        title: `${String(reviewCount)} post(s) awaiting client approval`,
+        body: options.reviewShareLink,
+        title: `${String(reviewCount)} awaiting review`,
         tone: "lavender",
       }),
     PealTabs(h, {
       active: options.activeFilter,
       ariaLabel: "Filter posts by status",
       items: [
-        { badge: String(options.posts.length), id: "all", label: "All posts" },
+        { badge: String(options.posts.length), id: "all", label: "All" },
         { id: "scheduled", label: "Scheduled" },
         {
           ...(reviewCount > 0 ? { badge: String(reviewCount) } : {}),
@@ -92,14 +92,14 @@ export const PostsView = <M>(h: Html.H<M>, options: PostsViewOptions<M>) => {
       PealEmptyState(h, {
         action: [
           PealButton(h, {
-            children: ["Compose a post"],
+            children: ["New post"],
             onPress: options.onCreatePost,
             size: "sm",
             variant: "primary",
           }),
         ],
-        description: "No posts match this status filter right now.",
-        title: "Nothing in this queue",
+        description: "No posts in this filter.",
+        title: "No posts",
       }),
     filtered.length > 0 &&
       h.div.class("space-y-3").children(
@@ -118,19 +118,22 @@ export const PostsView = <M>(h: Html.H<M>, options: PostsViewOptions<M>) => {
             key: post.id,
             children: [
               h.div.class("space-y-3").children(
-                h.p.class("text-sm leading-relaxed text-neutral-800").children(post.text),
-                h.div
-                  .class("flex flex-wrap items-center gap-1.5")
-                  .children(
-                    post.platforms.map((platform) =>
-                      h.span
-                        .key(`${post.id}-${platform}`)
-                        .class(
-                          `inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${socialPlatformMeta[platform].badgeClass}`,
-                        )
-                        .children(socialPlatformMeta[platform].label),
-                    ),
+                h.p.class("text-[13px] leading-relaxed text-zinc-700").children(post.text),
+                h.div.class("flex flex-wrap items-center gap-1.5").children(
+                  post.platforms.map((platform) =>
+                    h.span
+                      .key(`${post.id}-${platform}`)
+                      .class(
+                        `inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium ${socialPlatformMeta[platform].badgeClass}`,
+                      )
+                      .children(
+                        h.span.class(
+                          `h-1.5 w-1.5 rounded-full ${socialPlatformMeta[platform].dotClass}`,
+                        ),
+                        socialPlatformMeta[platform].label,
+                      ),
                   ),
+                ),
                 post.liveVerifiedNote !== null &&
                   h.p.class("text-xs text-emerald-700").children(`✓ ${post.liveVerifiedNote}`),
                 post.status === "failed" &&
@@ -138,30 +141,30 @@ export const PostsView = <M>(h: Html.H<M>, options: PostsViewOptions<M>) => {
                   PealCallout(h, {
                     action: [
                       PealButton(h, {
-                        children: ["Retry publish"],
+                        children: ["Retry"],
                         onPress: options.onRetryFailedPost(post.id),
                         size: "sm",
                         variant: "primary",
                       }),
                     ],
                     body: post.failureReason,
-                    title: "Draft preserved — nothing lost",
+                    title: "Draft saved",
                     tone: "danger",
                   }),
                 h.div
                   .class(
-                    "flex flex-wrap items-center justify-end gap-2 border-t border-neutral-100 pt-3",
+                    "flex flex-wrap items-center justify-end gap-2 border-t border-zinc-100 pt-3",
                   )
                   .children(
                     canBoost &&
                       PealButton(h, {
-                        children: ["Boost post (Change Sheet)"],
+                        children: ["Boost"],
                         onPress: options.onBoostPost(post.id),
                         size: "sm",
-                        variant: "lavender",
+                        variant: "secondary",
                       }),
                     PealButton(h, {
-                      children: ["Edit in Composer"],
+                      children: ["Edit"],
                       onPress: options.onEditPost(post.id),
                       size: "sm",
                       variant: "secondary",

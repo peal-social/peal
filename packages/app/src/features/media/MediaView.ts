@@ -29,45 +29,41 @@ export const MediaView = <M>(h: Html.H<M>, options: MediaViewOptions<M>) => {
         active: options.activeFilter,
         ariaLabel: "Filter media by kind",
         items: [
-          { badge: String(options.assets.length), id: "all", label: "All assets" },
-          { id: "video", label: "Video (Reels · Shorts · TikTok)" },
+          { badge: String(options.assets.length), id: "all", label: "All" },
+          { id: "video", label: "Video" },
           { id: "image", label: "Images" },
-          { id: "document", label: "PDF Carousels" },
+          { id: "document", label: "PDFs" },
         ],
         onSelect: options.onSelectFilter,
       }),
-      PealBadge(h, { label: "Zero cloud re-compression", tone: "success" }),
+      PealBadge(h, { label: "Original quality", tone: "neutral" }),
     ),
     filtered.length === 0 &&
       PealEmptyState(h, {
-        description:
-          "Upload original MP4, MOV, JPEG, PNG, WebP, or LinkedIn PDF files directly to S3-compatible storage via presigned URLs.",
-        title: "No media assets in this filter",
+        description: "Upload MP4, MOV, JPEG, PNG, WebP, or PDF files.",
+        title: "No media yet",
       }),
     filtered.length > 0 &&
       h.div.class("grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3").children(
         filtered.map((asset) =>
           PealCard(h, {
-            action: [
-              PealBadge(h, { label: asset.contentType, tone: "blue" }),
-              asset.zeroRecompression && PealBadge(h, { label: "Original bytes", tone: "success" }),
-            ],
+            action: [PealBadge(h, { label: asset.contentType, tone: "neutral" })],
             key: asset.id,
             children: [
               h.div.class("space-y-3").children(
                 h.div
                   .class(
-                    "flex h-28 items-center justify-center rounded-lg border border-neutral-200 bg-gradient-to-br from-[#eef1fe] via-[#f5f2ff] to-[#fffbeb] px-4 text-center",
+                    "flex h-24 items-center justify-center rounded-lg border border-zinc-200/70 bg-zinc-50 px-4 text-center",
                   )
                   .children(
                     h.div
                       .class("space-y-1")
                       .children(
                         h.p
-                          .class("text-xs font-semibold text-neutral-900")
+                          .class("text-xs font-medium tabular-nums text-zinc-900")
                           .children(asset.dimensions),
                         h.p
-                          .class("text-[11px] font-mono text-neutral-600")
+                          .class("text-[11px] font-mono tabular-nums text-zinc-500")
                           .children(
                             asset.durationLabel === null
                               ? formatMegabytes(asset.byteSize)
@@ -77,13 +73,13 @@ export const MediaView = <M>(h: Html.H<M>, options: MediaViewOptions<M>) => {
                   ),
                 PealInput(h, {
                   id: `alt-text-${asset.id}`,
-                  label: "Accessible alt text",
+                  label: "Alt text",
                   onInput: (altText) => options.onUpdateAltText(asset.id, altText),
                   value: asset.altText,
                 }),
                 h.div.class("flex justify-end").children(
                   PealButton(h, {
-                    children: ["Use in Composer"],
+                    children: ["Use in post"],
                     onPress: options.onAttachToComposer(asset.id),
                     size: "sm",
                     variant: "secondary",

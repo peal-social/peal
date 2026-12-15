@@ -313,7 +313,7 @@ describe("Peal V2 End-to-End Journeys", () => {
   );
 
   it.effect(
-    "connects client channels via standalone /connect/:token and creates a 1-click Meta Boost proposal from Posts",
+    "connects client accounts via standalone /connect/:token and creates a 1-click Meta Boost proposal from Posts",
     () =>
       Effect.gen(function* runUiAgencyFlows() {
         const connectScene = yield* HtmlScene.make(App, {
@@ -328,9 +328,7 @@ describe("Peal V2 End-to-End Journeys", () => {
           "persistedWorkspace",
           makeInitialWorkspaceSnapshot()
         );
-        connectScene
-          .expect(Locator.text("Zero-password client handoff"))
-          .toExist();
+        connectScene.expect(Locator.text("Client connect link")).toExist();
         connectScene.click(
           firstOf(HtmlLocator.role("button", { name: "Reconnect" }))
         );
@@ -341,9 +339,7 @@ describe("Peal V2 End-to-End Journeys", () => {
 
         postsScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         postsScene.click(
-          firstOf(
-            HtmlLocator.role("button", { name: "Boost post (Change Sheet)" })
-          )
+          firstOf(HtmlLocator.role("button", { name: "Boost" }))
         );
 
         const appNav = Router.navigable(AppRoute);
@@ -361,11 +357,9 @@ describe("Peal V2 End-to-End Journeys", () => {
           );
         }
 
-        postsScene
-          .expect(Locator.text("1-click organic post boost (Change Sheet)"))
-          .toExist();
+        postsScene.expect(Locator.text("Boost post")).toExist();
         postsScene.click(
-          HtmlLocator.role("button", { name: "Propose $50/day Meta Boost" })
+          HtmlLocator.role("button", { name: "Propose $50/day boost" })
         );
         postsScene
           .expect(

@@ -153,7 +153,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
       ];
     }),
     ConnectAdAccount: Effect.fn(function* (_state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "channels:manage");
+      yield* requireWorkspaceAccess(cmd.workspaceId, "connections:manage");
 
       return [
         new AdAccountConnected({

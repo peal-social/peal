@@ -30,7 +30,7 @@ export type MediaAssetId = typeof MediaAssetId.Type;
 export const PostId = IdText.pipe(Schema.brand("PostId"));
 export type PostId = typeof PostId.Type;
 
-/** A per-channel delivery target on a post. */
+/** A per-connection delivery target on a post. */
 export const PostTargetId = IdText.pipe(Schema.brand("PostTargetId"));
 export type PostTargetId = typeof PostTargetId.Type;
 

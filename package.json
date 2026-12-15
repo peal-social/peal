@@ -15,6 +15,7 @@
   "scripts": {
     "prepare": "bun scripts/patch-typescript.ts",
     "openapi:export": "bun scripts/export-openapi.ts",
+    "pr:artifacts": "bun scripts/generate-pr-artifacts.ts",
     "references": "bun scripts/references.ts",
     "subtrees": "bun scripts/subtrees.ts",
     "fmt": "bun fmt --no-script --config=oxfmt.config.ts",

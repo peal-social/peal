@@ -17,7 +17,7 @@ import { PublicHttp } from "../outbound/PublicHttp.ts";
 /** Canonical 9 Peal V2 server funnel events. */
 export const FunnelEventName = Schema.Literals([
   "user_signed_up",
-  "channel_connected",
+  "connection_connected",
   "ad_account_connected",
   "mcp_connected",
   "first_post_scheduled",

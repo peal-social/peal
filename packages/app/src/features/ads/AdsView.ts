@@ -1,13 +1,17 @@
 import { exceedsSpendCeiling } from "@peal/shared/Ads";
+import type { PealAreaChartPoint } from "@peal/ui/app";
 import {
   adNetworkMeta,
+  formatCompactCount,
   formatUsdCents,
+  PealAreaChart,
   PealBadge,
   PealButton,
   PealCallout,
   PealCard,
   PealEmptyState,
   PealMeter,
+  PealStatCard,
   PealSwitch,
   PealTabs,
 } from "@peal/ui/app";
@@ -20,17 +24,20 @@ import type {
 } from "../../state/WorkspaceData.ts";
 
 export type AdsTab = "overview" | "queue" | "accounts";
+export type AdsChartRange = "7d" | "14d" | "30d";
 
 export interface AdsViewOptions<M> {
   readonly accounts: readonly SampleAdAccount[];
   readonly activeTab: AdsTab;
   readonly boostPost: SamplePost | null;
   readonly campaigns: readonly SampleAdCampaign[];
+  readonly chartRange: AdsChartRange;
   readonly onApproveProposal: (proposalId: string) => M;
   readonly onCreateBoostProposal: (postId: string) => M;
   readonly onDismissBoostPrompt: M;
   readonly onRejectProposal: (proposalId: string) => M;
   readonly onRollbackProposal: (proposalId: string) => M;
+  readonly onSelectChartRange: (range: AdsChartRange) => M;
   readonly onSelectTab: (tab: AdsTab) => M;
   readonly onToggleAccountWrites: (accountId: string, enableWrites: boolean) => M;
   readonly proposals: readonly SampleChangeProposal[];
@@ -55,31 +62,56 @@ const proposalLabel: Readonly<Record<SampleChangeProposal["status"], string>> = 
   approved: "Approved",
   executing: "Executing",
   failed: "Failed",
-  pendingApproval: "Pending owner approval",
+  pendingApproval: "Pending approval",
   rejected: "Rejected",
   rolledBack: "Rolled back",
   verified: "Live verified",
 };
 
+const paidSpendTrend30d: readonly PealAreaChartPoint[] = [
+  { label: "Nov 18", primary: 9800, secondary: 6200 },
+  { label: "Nov 21", primary: 10_400, secondary: 6800 },
+  { label: "Nov 24", primary: 11_100, secondary: 7100 },
+  { label: "Nov 27", primary: 10_800, secondary: 7900 },
+  { label: "Nov 30", primary: 11_600, secondary: 8200 },
+  { label: "Dec 02", primary: 12_100, secondary: 8700 },
+  { label: "Dec 04", primary: 11_900, secondary: 9100 },
+  { label: "Dec 06", primary: 12_400, secondary: 8900 },
+  { label: "Dec 08", primary: 12_800, secondary: 9400 },
+  { label: "Dec 10", primary: 12_200, secondary: 9600 },
+  { label: "Dec 12", primary: 13_100, secondary: 9800 },
+  { label: "Dec 14", primary: 12_900, secondary: 9500 },
+];
+
+const sliceSpendTrend = (range: AdsChartRange): readonly PealAreaChartPoint[] => {
+  if (range === "7d") {
+    return paidSpendTrend30d.slice(-6);
+  }
+
+  if (range === "14d") {
+    return paidSpendTrend30d.slice(-9);
+  }
+
+  return paidSpendTrend30d;
+};
+
 /**
- * 3-tab Ads Control Plane (`Overview`, `Change Sheet Queue`, `Ad Accounts`):
+ * Calm 3-tab Ads Control Plane (`Overview`, `Change Sheet Queue`, `Ad Accounts`):
  * read-only by default, explicit attribution windows, human-owner Change Sheet approvals,
  * hard USD spend caps, live post-write verification, and 1-click rollback.
  */
 export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
   const pendingCount = options.proposals.filter((p) => p.status === "pendingApproval").length;
+  const totalSpendCents = options.campaigns.reduce((sum, c) => sum + c.spendCents, 0);
+  const totalClicks = options.campaigns.reduce((sum, c) => sum + c.clicks, 0);
+  const totalConversions = options.campaigns.reduce((sum, c) => sum + c.conversions, 0);
 
-  return h.div.class("space-y-4").children(
-    PealCallout(h, {
-      body: "Paid Meta Ads and Google Ads campaigns are tracked with explicit attribution windows and conversion actions, and are never blended with organic social reach.",
-      title: "Safety-first Ads control plane (read-only by default)",
-      tone: "lavender",
-    }),
+  return h.div.class("space-y-6").children(
     options.boostPost !== null &&
       PealCallout(h, {
         action: [
           PealButton(h, {
-            children: ["Propose $50/day Meta Boost"],
+            children: ["Propose $50/day boost"],
             onPress: options.onCreateBoostProposal(options.boostPost.id),
             size: "sm",
             variant: "primary",
@@ -91,117 +123,167 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
             variant: "ghost",
           }),
         ],
-        body: `Create a Change Sheet proposal to boost "${options.boostPost.title}" for 5 days at $50/day ($250 total) within Northstar Meta Ads spend caps. No spend executes until an owner approves.`,
-        title: "1-click organic post boost (Change Sheet)",
+        body: `Boost "${options.boostPost.title}" at $50/day for 5 days ($250 cap). Requires approval.`,
+        title: "Boost post",
         tone: "info",
       }),
-    PealTabs(h, {
-      active: options.activeTab,
-      ariaLabel: "Ads control plane sections",
-      items: [
-        { badge: String(options.campaigns.length), id: "overview", label: "Overview" },
-        {
-          ...(pendingCount > 0 ? { badge: String(pendingCount) } : {}),
-          id: "queue",
-          label: "Change Sheet Queue",
-        },
-        { badge: String(options.accounts.length), id: "accounts", label: "Ad Accounts" },
-      ],
-      onSelect: options.onSelectTab,
-    }),
+    h.div.class("flex flex-wrap items-center justify-between gap-3").children(
+      PealTabs(h, {
+        active: options.activeTab,
+        ariaLabel: "Ads sections",
+        items: [
+          { badge: String(options.campaigns.length), id: "overview", label: "Overview" },
+          {
+            ...(pendingCount > 0 ? { badge: String(pendingCount) } : {}),
+            id: "queue",
+            label: "Change Sheets",
+          },
+          { badge: String(options.accounts.length), id: "accounts", label: "Accounts" },
+        ],
+        onSelect: options.onSelectTab,
+      }),
+      h.span.class("text-xs text-zinc-400").children("Read-only by default"),
+    ),
 
     // Tab 1: Overview
     options.activeTab === "overview" &&
-      options.campaigns.length === 0 &&
-      PealEmptyState(h, {
-        description:
-          "Connect a Meta Ads or Google Ads account in read-only mode to inspect spend, conversions, and attribution windows side by side.",
-        title: "No paid campaigns synced yet",
-      }),
-    options.activeTab === "overview" &&
-      options.campaigns.length > 0 &&
-      h.div.class("grid grid-cols-1 gap-4 lg:grid-cols-2").children(
-        options.campaigns.map((campaign) =>
-          PealCard(h, {
-            action: [
-              PealBadge(h, {
-                label: adNetworkMeta[campaign.network].label,
-                tone: campaign.network === "meta" ? "lavender" : "yellow",
-              }),
-              PealBadge(h, {
-                label: campaign.status === "active" ? "Active" : "Paused",
-                tone: campaign.status === "active" ? "success" : "neutral",
-              }),
-            ],
-            children: [
-              h.div.class("space-y-4").children(
-                h.div
-                  .class("grid grid-cols-2 gap-3 sm:grid-cols-4")
-                  .children(
-                    h.div
-                      .class("rounded-lg border border-neutral-100 bg-neutral-50 p-2.5")
-                      .children(
-                        h.p.class("text-[11px] text-neutral-500").children("Spend (USD)"),
-                        h.p
-                          .class("mt-0.5 font-mono text-sm font-semibold text-neutral-950")
-                          .children(formatUsdCents(campaign.spendCents)),
-                      ),
-                    h.div
-                      .class("rounded-lg border border-neutral-100 bg-neutral-50 p-2.5")
-                      .children(
-                        h.p.class("text-[11px] text-neutral-500").children("Daily budget"),
-                        h.p
-                          .class("mt-0.5 font-mono text-sm font-semibold text-neutral-950")
-                          .children(formatUsdCents(campaign.dailyBudgetCents)),
-                      ),
-                    h.div
-                      .class("rounded-lg border border-neutral-100 bg-neutral-50 p-2.5")
-                      .children(
-                        h.p.class("text-[11px] text-neutral-500").children("Clicks"),
-                        h.p
-                          .class("mt-0.5 font-mono text-sm font-semibold text-neutral-950")
-                          .children(String(campaign.clicks)),
-                      ),
-                    h.div
-                      .class("rounded-lg border border-neutral-100 bg-neutral-50 p-2.5")
-                      .children(
-                        h.p.class("text-[11px] text-neutral-500").children("Conversions"),
-                        h.p
-                          .class("mt-0.5 font-mono text-sm font-semibold text-neutral-950")
-                          .children(String(campaign.conversions)),
-                      ),
-                  ),
-                h.div.class("flex flex-wrap items-center gap-2 text-xs").children(
-                  PealBadge(h, {
-                    label: `Attribution: ${campaign.attributionWindow}`,
-                    tone: "blue",
-                  }),
-                  PealBadge(h, {
-                    label: `Action: ${campaign.conversionAction}`,
-                    tone: "neutral",
-                  }),
-                  campaign.linkedPostId !== null &&
-                    PealBadge(h, {
-                      label: `Linked organic post: ${campaign.linkedPostId}`,
-                      tone: "lavender",
-                    }),
-                ),
-              ),
-            ],
-            description: `${String(campaign.impressions)} paid impressions · kept separate from organic`,
-            key: campaign.id,
-            title: campaign.name,
+      h.div.class("space-y-6").children(
+        h.div.class("grid grid-cols-2 gap-3 lg:grid-cols-4").children(
+          PealStatCard(h, {
+            footnote: "Meta + Google",
+            key: "ads-spend",
+            label: "Spend",
+            value: formatUsdCents(totalSpendCents),
+          }),
+          PealStatCard(h, {
+            footnote: "Attributed clicks",
+            key: "ads-clicks",
+            label: "Clicks",
+            value: formatCompactCount(totalClicks),
+          }),
+          PealStatCard(h, {
+            footnote: "Conversion actions",
+            key: "ads-conversions",
+            label: "Conversions",
+            value: String(totalConversions),
+          }),
+          PealStatCard(h, {
+            delta: pendingCount > 0 ? `${String(pendingCount)} open` : "Clear",
+            footnote: "Owner approval",
+            key: "ads-queue",
+            label: "Change Sheets",
+            value: String(options.proposals.length),
           }),
         ),
+        PealAreaChart(h, {
+          activeRange: options.chartRange,
+          description: "Meta and Google daily spend",
+          formatValue: (cents) => formatUsdCents(cents),
+          idPrefix: "paid-spend",
+          onSelectRange: options.onSelectChartRange,
+          points: sliceSpendTrend(options.chartRange),
+          primaryColor: "#9278f5",
+          primaryLabel: "Meta Ads",
+          secondaryColor: "#e3a800",
+          secondaryLabel: "Google Ads",
+          title: "Daily spend",
+        }),
+        options.campaigns.length === 0 &&
+          PealEmptyState(h, {
+            description: "Connect Meta Ads or Google Ads to view campaigns.",
+            title: "No campaigns yet",
+          }),
+        options.campaigns.length > 0 &&
+          h.div.class("grid grid-cols-1 gap-4 lg:grid-cols-2").children(
+            options.campaigns.map((campaign) =>
+              PealCard(h, {
+                action: [
+                  PealBadge(h, {
+                    label: adNetworkMeta[campaign.network].label,
+                    tone: campaign.network === "meta" ? "lavender" : "yellow",
+                  }),
+                  PealBadge(h, {
+                    label: campaign.status === "active" ? "Active" : "Paused",
+                    tone: campaign.status === "active" ? "success" : "neutral",
+                  }),
+                ],
+                children: [
+                  h.div.class("space-y-4").children(
+                    h.div
+                      .class("grid grid-cols-2 gap-2.5 sm:grid-cols-4")
+                      .children(
+                        h.div
+                          .class("rounded-lg border border-zinc-100 bg-zinc-50/70 p-2.5")
+                          .children(
+                            h.p.class("text-[11px] text-zinc-500").children("Spend"),
+                            h.p
+                              .class(
+                                "mt-0.5 font-mono text-[13px] font-medium text-zinc-950 tabular-nums",
+                              )
+                              .children(formatUsdCents(campaign.spendCents)),
+                          ),
+                        h.div
+                          .class("rounded-lg border border-zinc-100 bg-zinc-50/70 p-2.5")
+                          .children(
+                            h.p.class("text-[11px] text-zinc-500").children("Daily budget"),
+                            h.p
+                              .class(
+                                "mt-0.5 font-mono text-[13px] font-medium text-zinc-950 tabular-nums",
+                              )
+                              .children(formatUsdCents(campaign.dailyBudgetCents)),
+                          ),
+                        h.div
+                          .class("rounded-lg border border-zinc-100 bg-zinc-50/70 p-2.5")
+                          .children(
+                            h.p.class("text-[11px] text-zinc-500").children("Clicks"),
+                            h.p
+                              .class(
+                                "mt-0.5 font-mono text-[13px] font-medium text-zinc-950 tabular-nums",
+                              )
+                              .children(String(campaign.clicks)),
+                          ),
+                        h.div
+                          .class("rounded-lg border border-zinc-100 bg-zinc-50/70 p-2.5")
+                          .children(
+                            h.p.class("text-[11px] text-zinc-500").children("Conversions"),
+                            h.p
+                              .class(
+                                "mt-0.5 font-mono text-[13px] font-medium text-zinc-950 tabular-nums",
+                              )
+                              .children(String(campaign.conversions)),
+                          ),
+                      ),
+                    h.div.class("flex flex-wrap items-center gap-1.5 text-xs").children(
+                      PealBadge(h, {
+                        label: `Attribution: ${campaign.attributionWindow}`,
+                        tone: "neutral",
+                      }),
+                      PealBadge(h, {
+                        label: `Action: ${campaign.conversionAction}`,
+                        tone: "neutral",
+                      }),
+                      campaign.linkedPostId !== null &&
+                        PealBadge(h, {
+                          label: `Linked post: ${campaign.linkedPostId}`,
+                          tone: "lavender",
+                        }),
+                    ),
+                  ),
+                ],
+                description: `${formatCompactCount(campaign.impressions)} paid impressions`,
+                key: campaign.id,
+                title: campaign.name,
+              }),
+            ),
+          ),
       ),
 
     // Tab 2: Change Sheet Queue
     options.activeTab === "queue" &&
       options.proposals.length === 0 &&
       PealEmptyState(h, {
-        description:
-          "When an AI agent (`ads:propose`) or editor proposes a budget update, pause, boost, or negative keyword, it appears here for 1-click human owner review.",
-        title: "Change Sheet queue is clear",
+        description: "Proposed ad changes appear here for approval.",
+        title: "No pending changes",
       }),
     options.activeTab === "queue" &&
       options.proposals.length > 0 &&
@@ -245,12 +327,12 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                     tone: proposal.proposedByKind === "agent" ? "lavender" : "neutral",
                   }),
                   h.span
-                    .class("font-mono text-neutral-600")
+                    .class("font-mono text-zinc-500")
                     .children(
                       `${proposal.field}: ${proposal.currentValue} → ${proposal.proposedValue}`,
                     ),
                 ),
-                h.p.class("text-sm leading-relaxed text-neutral-800").children(proposal.rationale),
+                h.p.class("text-[13px] leading-relaxed text-zinc-700").children(proposal.rationale),
                 account !== undefined &&
                   PealMeter(h, {
                     key: `cap-${proposal.id}`,
@@ -262,7 +344,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                 accountReadOnly &&
                   proposal.status === "pendingApproval" &&
                   PealCallout(h, {
-                    body: "This ad account is currently in Read-Only mode. Enable human-approved writes under the Ad Accounts tab before approving.",
+                    body: "Enable writes under Accounts before approving.",
                     title: "Account is read-only",
                     tone: "warning",
                   }),
@@ -270,7 +352,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                   h.p.class("text-xs text-emerald-700").children(`✓ ${proposal.verificationNote}`),
                 h.div
                   .class(
-                    "flex flex-wrap items-center justify-end gap-2 border-t border-neutral-100 pt-3",
+                    "flex flex-wrap items-center justify-end gap-2 border-t border-zinc-100 pt-3",
                   )
                   .children(
                     proposal.status === "pendingApproval" &&
@@ -282,7 +364,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                       }),
                     proposal.status === "pendingApproval" &&
                       PealButton(h, {
-                        children: ["Approve & verify live"],
+                        children: ["Approve"],
                         disabled: accountReadOnly || breachesCap,
                         focusableWhenDisabled: true,
                         onPress: options.onApproveProposal(proposal.id),
@@ -291,7 +373,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                       }),
                     proposal.status === "verified" &&
                       PealButton(h, {
-                        children: ["1-click Rollback"],
+                        children: ["Rollback"],
                         onPress: options.onRollbackProposal(proposal.id),
                         size: "sm",
                         variant: "danger",
@@ -319,7 +401,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                 tone: account.network === "meta" ? "lavender" : "yellow",
               }),
               PealBadge(h, {
-                label: writesEnabled ? "Human-approved writes" : "Read-only",
+                label: writesEnabled ? "Writes approved" : "Read-only",
                 tone: writesEnabled ? "blue" : "neutral",
               }),
             ],
@@ -327,21 +409,21 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
               h.div.class("space-y-4").children(
                 PealMeter(h, {
                   key: `acct-month-${account.id}`,
-                  label: "Current month spend vs. hard USD ceiling",
+                  label: "Monthly ceiling",
                   max: account.monthlySpendCeilingCents,
                   value: account.currentMonthSpendCents,
                   valueText: `${formatUsdCents(account.currentMonthSpendCents)} / ${formatUsdCents(account.monthlySpendCeilingCents)}`,
                 }),
                 h.p
-                  .class("text-xs text-neutral-600")
+                  .class("text-xs text-zinc-500")
                   .children(
-                    `Hard daily budget cap: ${formatUsdCents(account.dailyBudgetCapCents)}/day · Currency: ${account.currency}`,
+                    `Daily cap: ${formatUsdCents(account.dailyBudgetCapCents)}/day · ${account.currency}`,
                   ),
                 PealSwitch(h, {
                   checked: writesEnabled,
                   description:
-                    "Off = strict read-only. On = human owners can approve Change Sheet proposals within caps; AI agents remain propose-only.",
-                  label: "Allow human-owner-approved Change Sheets",
+                    "Owners can approve Change Sheets within caps. Agents stay propose-only.",
+                  label: "Allow approved writes",
                   name: `writes-${account.id}`,
                   onToggle: (checked) => options.onToggleAccountWrites(account.id, checked),
                 }),

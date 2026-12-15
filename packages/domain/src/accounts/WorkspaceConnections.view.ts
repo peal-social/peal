@@ -9,13 +9,13 @@ import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 import { ConnectLink } from "./ConnectLink.aggregate.ts";
 import { SocialAccount } from "./SocialAccount.aggregate.ts";
-import { ChannelStatus } from "./SocialAccount.command.ts";
+import { ConnectionStatus } from "./SocialAccount.command.ts";
 
-const ChannelSummary = Schema.Struct({
+const ConnectionSummary = Schema.Struct({
   displayName: Schema.String,
   handle: Schema.String,
   platform: SocialPlatform,
-  status: ChannelStatus,
+  status: ConnectionStatus,
   tokenExpiresAt: Schema.NullOr(Schema.DateTimeUtc),
   xAnalyticsOptIn: Schema.Boolean,
 });
@@ -27,22 +27,22 @@ const ConnectLinkSummary = Schema.Struct({
   uses: Schema.Int,
 });
 
-export const WorkspaceChannelsViewState = Schema.Struct({
-  channels: Schema.Record(Schema.String, ChannelSummary),
+export const WorkspaceConnectionsViewState = Schema.Struct({
   connectLinks: Schema.Record(Schema.String, ConnectLinkSummary),
+  connections: Schema.Record(Schema.String, ConnectionSummary),
 });
 
-export class WorkspaceChannels extends Domain.View("WorkspaceChannels", {
+export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
   evolve: {
     AccountMarkedNeedsReconnect: (view, event) => {
-      const existing = view.channels[event.socialAccountId];
+      const existing = view.connections[event.socialAccountId];
 
       return existing === undefined
         ? view
         : {
             ...view,
-            channels: {
-              ...view.channels,
+            connections: {
+              ...view.connections,
               [event.socialAccountId]: { ...existing, status: "needsReconnect" as const },
             },
           };
@@ -78,8 +78,8 @@ export class WorkspaceChannels extends Domain.View("WorkspaceChannels", {
     },
     SocialAccountConnected: (view, event) => ({
       ...view,
-      channels: {
-        ...view.channels,
+      connections: {
+        ...view.connections,
         [event.socialAccountId]: {
           displayName: event.displayName,
           handle: event.handle,
@@ -92,17 +92,17 @@ export class WorkspaceChannels extends Domain.View("WorkspaceChannels", {
     }),
     SocialAccountDisconnected: (view, event) => ({
       ...view,
-      channels: Record.remove(view.channels, event.socialAccountId),
+      connections: Record.remove(view.connections, event.socialAccountId),
     }),
     SocialAccountTokenRefreshed: (view, event) => {
-      const existing = view.channels[event.socialAccountId];
+      const existing = view.connections[event.socialAccountId];
 
       return existing === undefined
         ? view
         : {
             ...view,
-            channels: {
-              ...view.channels,
+            connections: {
+              ...view.connections,
               [event.socialAccountId]: {
                 ...existing,
                 status: "active" as const,
@@ -112,14 +112,14 @@ export class WorkspaceChannels extends Domain.View("WorkspaceChannels", {
           };
     },
     TokenMarkedExpiringSoon: (view, event) => {
-      const existing = view.channels[event.socialAccountId];
+      const existing = view.connections[event.socialAccountId];
 
       return existing === undefined
         ? view
         : {
             ...view,
-            channels: {
-              ...view.channels,
+            connections: {
+              ...view.connections,
               [event.socialAccountId]: {
                 ...existing,
                 status: "expiringSoon" as const,
@@ -129,21 +129,21 @@ export class WorkspaceChannels extends Domain.View("WorkspaceChannels", {
           };
     },
     XAnalyticsOptInUpdated: (view, event) => {
-      const existing = view.channels[event.socialAccountId];
+      const existing = view.connections[event.socialAccountId];
 
       return existing === undefined
         ? view
         : {
             ...view,
-            channels: {
-              ...view.channels,
+            connections: {
+              ...view.connections,
               [event.socialAccountId]: { ...existing, xAnalyticsOptIn: event.enabled },
             },
           };
     },
   },
   from: [SocialAccount, ConnectLink],
-  initial: { channels: {}, connectLinks: {} },
+  initial: { connectLinks: {}, connections: {} },
   key: WorkspaceId,
   keyOf: {
     AccountMarkedNeedsReconnect: ({ event }) => event.workspaceId,
@@ -158,10 +158,10 @@ export class WorkspaceChannels extends Domain.View("WorkspaceChannels", {
   },
   middleware: [Session],
   rejects: [Forbidden],
-  state: WorkspaceChannelsViewState,
+  state: WorkspaceConnectionsViewState,
 }) {}
 
-export const WorkspaceChannelsLive = WorkspaceChannels.toLayer(
+export const WorkspaceConnectionsLive = WorkspaceConnections.toLayer(
   Effect.succeed(
     Effect.fn(function* (request) {
       yield* requireWorkspaceAccess(request.key, "workspace:read", "workspace:read");

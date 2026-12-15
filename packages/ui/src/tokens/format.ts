@@ -20,6 +20,22 @@ export const formatUsdCents = (
   return `${sign}$${groupedDollars}.${String(remainder).padStart(2, "0")}`;
 };
 
+/** Engine-independent compact integer formatting (e.g. 12480 -> "12.5k"). */
+export const formatCompactCount = (value: number): string => {
+  const abs = Math.abs(value);
+  const sign = value < 0 ? "-" : "";
+
+  if (abs >= 1_000_000) {
+    return `${sign}${(abs / 1_000_000).toFixed(1).replace(/\.0$/u, "")}M`;
+  }
+
+  if (abs >= 1000) {
+    return `${sign}${(abs / 1000).toFixed(1).replace(/\.0$/u, "")}k`;
+  }
+
+  return `${sign}${String(Math.round(abs))}`;
+};
+
 export interface PlatformMeta {
   readonly badgeClass: string;
   readonly dotClass: string;
@@ -27,53 +43,55 @@ export interface PlatformMeta {
   readonly shortLabel: string;
 }
 
-/** Display labels and subtle semantic styling for all 8 supported social networks. */
+const calmPlatformChip = "border-zinc-200/90 bg-zinc-50 text-zinc-700";
+
+/** Display labels and calm uniform styling for all 8 supported social networks. */
 export const socialPlatformMeta: Readonly<Record<SocialPlatform, PlatformMeta>> = {
   bluesky: {
-    badgeClass: "bg-[#eef1fe] text-[#2840bd] border-[#c3cffc]",
+    badgeClass: calmPlatformChip,
     dotClass: "bg-[#415eee]",
     label: "Bluesky",
     shortLabel: "BSKY",
   },
   facebook: {
-    badgeClass: "bg-[#eef1fe] text-[#2840bd] border-[#c3cffc]",
+    badgeClass: calmPlatformChip,
     dotClass: "bg-[#2840bd]",
     label: "Facebook",
     shortLabel: "FB",
   },
   instagram: {
-    badgeClass: "bg-[#f5f2ff] text-[#6d28d9] border-[#dcd2ff]",
+    badgeClass: calmPlatformChip,
     dotClass: "bg-[#9278f5]",
     label: "Instagram",
     shortLabel: "IG",
   },
   linkedin: {
-    badgeClass: "bg-[#eef1fe] text-[#1d4ed8] border-[#c3cffc]",
+    badgeClass: calmPlatformChip,
     dotClass: "bg-[#415eee]",
     label: "LinkedIn",
     shortLabel: "IN",
   },
   threads: {
-    badgeClass: "bg-neutral-100 text-neutral-900 border-neutral-300",
-    dotClass: "bg-neutral-900",
+    badgeClass: calmPlatformChip,
+    dotClass: "bg-zinc-900",
     label: "Threads",
     shortLabel: "TH",
   },
   tiktok: {
-    badgeClass: "bg-neutral-100 text-neutral-900 border-neutral-300",
-    dotClass: "bg-neutral-900",
+    badgeClass: calmPlatformChip,
+    dotClass: "bg-zinc-900",
     label: "TikTok",
     shortLabel: "TT",
   },
   x: {
-    badgeClass: "bg-neutral-100 text-neutral-900 border-neutral-300",
-    dotClass: "bg-neutral-900",
+    badgeClass: calmPlatformChip,
+    dotClass: "bg-zinc-900",
     label: "X",
     shortLabel: "X",
   },
   youtube: {
-    badgeClass: "bg-red-50 text-red-700 border-red-200",
-    dotClass: "bg-red-600",
+    badgeClass: calmPlatformChip,
+    dotClass: "bg-red-500",
     label: "YouTube",
     shortLabel: "YT",
   },
@@ -82,13 +100,13 @@ export const socialPlatformMeta: Readonly<Record<SocialPlatform, PlatformMeta>> 
 /** Display metadata for the 2 supported paid ad networks. */
 export const adNetworkMeta: Readonly<Record<AdNetwork, PlatformMeta>> = {
   google: {
-    badgeClass: "bg-[#fffbeb] text-[#92400e] border-[#ffe899]",
-    dotClass: "bg-[#e3a800]",
+    badgeClass: calmPlatformChip,
+    dotClass: "bg-amber-500",
     label: "Google Ads",
     shortLabel: "GADS",
   },
   meta: {
-    badgeClass: "bg-[#f5f2ff] text-[#5b21b6] border-[#dcd2ff]",
+    badgeClass: calmPlatformChip,
     dotClass: "bg-[#9278f5]",
     label: "Meta Ads",
     shortLabel: "META",

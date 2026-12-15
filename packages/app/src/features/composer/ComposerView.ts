@@ -167,17 +167,15 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
       options.savedNotice !== null &&
         PealCallout(h, {
           body: options.savedNotice,
-          title: "Post saved to workspace",
+          title: "Saved",
           tone: "success",
         }),
       PealCard(h, {
         children: [
           h.div.class("space-y-4").children(
             h.div.class("space-y-2").children(
-              h.span
-                .class("block text-xs font-medium text-neutral-800")
-                .children("Target channels (8 supported networks)"),
-              h.div.class("flex flex-wrap gap-2").children(
+              h.span.class("block text-xs font-medium text-zinc-700").children("Connections"),
+              h.div.class("flex flex-wrap gap-1.5").children(
                 allSocialPlatforms.map((platform) => {
                   const selected = draft.platforms.includes(platform);
 
@@ -189,16 +187,22 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
                     })
                     .class(
                       cx(
-                        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer",
+                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
                         selected
-                          ? "border-[#415eee] bg-[#eef1fe] text-[#2840bd]"
-                          : "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50",
+                          ? "border-zinc-900 bg-zinc-900 text-white"
+                          : "border-zinc-200/90 bg-white text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900",
                       ),
                     )
                     .on("click", options.onTogglePlatform(platform))
                     .children(
                       h.span.class(
-                        `h-1.5 w-1.5 rounded-full ${socialPlatformMeta[platform].dotClass}`,
+                        cx(
+                          "h-1.5 w-1.5 rounded-full",
+                          selected &&
+                            (platform === "x" || platform === "tiktok" || platform === "threads")
+                            ? "bg-white/85"
+                            : socialPlatformMeta[platform].dotClass,
+                        ),
                       ),
                       socialPlatformMeta[platform].label,
                     );
@@ -207,17 +211,16 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
             ),
             PealInput(h, {
               id: "composer-title",
-              label: "Internal post title",
+              label: "Title",
               onInput: options.onChangeTitle,
-              placeholder: "e.g., Q4 Benchmark Carousel",
+              placeholder: "Q4 Benchmark Carousel",
               value: draft.title,
             }),
             PealTextarea(h, {
-              hint: "Measured live against every selected network's exact rules (weighted chars on X, graphemes on Bluesky, UTF-8 bytes on YouTube).",
               id: "composer-body",
               label: "Post copy",
               onInput: options.onChangeText,
-              placeholder: "Write once, tailor per channel...",
+              placeholder: "Write once, tailor per connection...",
               rows: 5,
               value: draft.text,
             }),
@@ -231,55 +234,46 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
                     variant: "yellow",
                   }),
                 ],
-                body: `Detected ${String(xDetectedLinks.length)} link (${xDetectedLinks[0]?.url ?? ""}) in X copy. X charges ${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })} per link post via API — move the link to a self-reply or explicitly confirm the $0.20 at-cost cap below.`,
-                title: "X API link-post surcharge guardrail ($0.20)",
+                body: `X charges ${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })} for API link posts (${xDetectedLinks[0]?.url ?? ""}). Move the link to a self-reply or confirm below.`,
+                title: "X link surcharge ($0.20)",
                 tone: "warning",
               }),
             xHasLink &&
               PealSwitch(h, {
                 checked: draft.xLinkCapConfirmed,
-                description:
-                  "Explicitly authorize the $0.20 X API link-post surcharge under your monthly X cap.",
                 label: "Confirm $0.20 X link-post cost",
                 name: "x-link-cap-confirm",
                 onToggle: options.onToggleXLinkCapConfirmed,
               }),
             xSelected &&
               PealTextarea(h, {
-                hint: "Leave blank to reuse the main post copy on X.",
                 id: "composer-x-override",
-                label: "X channel override (optional)",
+                label: "X override",
                 onInput: options.onChangeXOverride,
-                placeholder: "Shorter X-specific hook without an inline link...",
+                placeholder: "Optional shorter hook for X...",
                 rows: 2,
                 value: draft.xOverrideText,
               }),
             supportsFirstComment &&
               PealInput(h, {
-                hint: "Published automatically as the first comment on LinkedIn, Instagram, Facebook, or YouTube.",
                 id: "composer-first-comment",
                 label: "First comment",
                 onInput: options.onChangeFirstComment,
-                placeholder: "Drop links, hashtags, or references in the first comment...",
+                placeholder: "Auto-posted as the first comment...",
                 value: draft.firstComment,
               }),
             supportsThread &&
               PealTextarea(h, {
-                hint: "Posted immediately as a chained self-reply on X and Bluesky.",
                 id: "composer-thread-followup",
-                label: "Thread follow-up part (2/2)",
+                label: "Self-reply (2/2)",
                 onInput: options.onChangeThreadFollowUp,
-                placeholder: "2/ Add your link or deeper technical breakdown here...",
+                placeholder: "Add links or follow-up details...",
                 rows: 2,
                 value: draft.threadFollowUp,
               }),
           ),
         ],
-        description:
-          draft.editingPostId === null
-            ? "Create a new multi-channel post"
-            : `Editing ${draft.editingPostId}`,
-        title: "Multi-channel Composer",
+        title: draft.editingPostId === null ? "New post" : "Edit post",
       }),
       (instagramSelected || tiktokSelected) &&
         PealCard(h, {
@@ -288,9 +282,9 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
               instagramSelected &&
                 h.div.class("space-y-2").children(
                   h.span
-                    .class("block text-xs font-medium text-neutral-800")
-                    .children("Instagram format (Feed · Reels · Stories photo/video)"),
-                  h.div.class("flex flex-wrap gap-2").children(
+                    .class("block text-xs font-medium text-zinc-700")
+                    .children("Instagram format"),
+                  h.div.class("flex flex-wrap gap-1.5").children(
                     (["feed", "reel", "story"] as const).map((format) =>
                       PealButton(h, {
                         children: [instagramFormatLabels[format]],
@@ -304,11 +298,9 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
               tiktokSelected &&
                 h.div.class("space-y-2").children(
                   h.span
-                    .class("block text-xs font-medium text-neutral-800")
-                    .children(
-                      "TikTok delivery mode (5-minute live visibility verification enabled)",
-                    ),
-                  h.div.class("flex flex-wrap gap-2").children(
+                    .class("block text-xs font-medium text-zinc-700")
+                    .children("TikTok delivery mode"),
+                  h.div.class("flex flex-wrap gap-1.5").children(
                     PealButton(h, {
                       children: ["Direct Post"],
                       onPress: options.onChangeTiktokMode("directPost"),
@@ -323,15 +315,14 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
                     }),
                   ),
                   PealCallout(h, {
-                    body: "Upload clean, un-watermarked original MP4/MOV assets. Peal checks public visibility 5 minutes after Direct Post and alerts if TikTok holds the video in private quarantine.",
-                    title: "TikTok watermark & quarantine protection",
+                    body: "Upload un-watermarked video. Direct posts are checked for public visibility after 5 min.",
+                    title: "TikTok visibility check",
                     tone: "info",
                   }),
                 ),
             ),
           ],
-          description: "Native format controls for short-form video and Stories",
-          title: "Platform-specific delivery",
+          title: "Format options",
         }),
     ),
 
@@ -341,9 +332,7 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
         children: [
           h.div.class("space-y-3").children(
             platformValidations.length === 0 &&
-              h.p
-                .class("text-xs text-neutral-500")
-                .children("Select at least one social platform to run live pre-flight checks."),
+              h.p.class("text-xs text-zinc-500").children("Select at least one connection."),
             platformValidations.map((entry) =>
               h.div
                 .key(entry.platform)
@@ -370,8 +359,7 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
             ),
           ),
         ],
-        description: "Validated live with @peal/shared/PostText before enqueueing",
-        title: "Pre-flight limits & safety",
+        title: "Limits",
       }),
       PealCard(h, {
         children: [
@@ -389,8 +377,8 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
                   cx(
                     "flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors cursor-pointer",
                     attached
-                      ? "border-[#415eee] bg-[#eef1fe]/60 text-neutral-950"
-                      : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50",
+                      ? "border-zinc-900/20 bg-zinc-50 text-zinc-950"
+                      : "border-zinc-200/80 bg-white text-zinc-700 hover:bg-zinc-50",
                   ),
                 )
                 .on("click", options.onToggleMedia(asset.id))
@@ -400,7 +388,7 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
                     .children(
                       h.p.class("truncate font-medium").children(asset.filename),
                       h.p
-                        .class("text-[11px] text-neutral-500")
+                        .class("text-[11px] text-zinc-500")
                         .children(`${asset.contentType} · ${asset.dimensions}`),
                     ),
                   PealBadge(h, {
@@ -411,38 +399,50 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
             }),
           ),
         ],
-        description: "Original bytes uploaded directly via SigV4 — zero cloud re-compression",
-        title: "Media attachments",
+        description: "Original quality · no re-compression",
+        title: "Media",
       }),
       PealCard(h, {
         children: [
           h.div.class("space-y-3").children(
-            h.div.class("flex flex-wrap gap-1.5").children(
-              (["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const).map((day) =>
-                PealButton(h, {
-                  children: [day],
-                  onPress: options.onChangeDay(day),
-                  size: "sm",
-                  variant: draft.dayOfWeek === day ? "primary" : "secondary",
+            h.div
+              .attrs({ "aria-label": "Schedule day of week", role: "group" })
+              .class("inline-flex flex-wrap gap-0.5 rounded-lg bg-zinc-100/90 p-0.5")
+              .children(
+                (["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const).map((day) => {
+                  const active = draft.dayOfWeek === day;
+
+                  return h.button
+                    .key(`day-${day}`)
+                    .attrs({ "aria-pressed": active ? "true" : "false", type: "button" })
+                    .class(
+                      cx(
+                        "h-7 rounded-md px-2.5 text-xs font-medium transition-all cursor-pointer",
+                        active
+                          ? "bg-white text-zinc-950 shadow-2xs"
+                          : "text-zinc-500 hover:text-zinc-900",
+                      ),
+                    )
+                    .on("click", options.onChangeDay(day))
+                    .children(day);
                 }),
               ),
-            ),
             PealInput(h, {
               id: "composer-schedule-label",
-              label: "Publish time (America/New_York)",
+              label: "Time (America/New_York)",
               onInput: options.onChangeScheduledAt,
               value: draft.scheduledAtLabel,
             }),
             h.div.class("flex flex-wrap items-center gap-2 pt-1").children(
               PealButton(h, {
-                children: ["Schedule post"],
+                children: ["Schedule"],
                 disabled: hasBlockingIssues,
                 focusableWhenDisabled: true,
                 onPress: options.onSchedulePost,
                 variant: "primary",
               }),
               PealButton(h, {
-                children: ["Submit for review"],
+                children: ["Send for review"],
                 disabled: hasBlockingIssues,
                 focusableWhenDisabled: true,
                 onPress: options.onSubmitForReview,
@@ -456,7 +456,7 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
             ),
           ),
         ],
-        title: "Schedule & approvals",
+        title: "Schedule",
       }),
     ),
   );

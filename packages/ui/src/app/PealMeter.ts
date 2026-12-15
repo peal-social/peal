@@ -14,23 +14,23 @@ export interface PealMeterOptions {
 
 const meterFillClass = (value: number, max: number): string => {
   if (max <= 0) {
-    return "bg-[#415eee]";
+    return "bg-zinc-900";
   }
 
   const ratio = value / max;
 
   if (ratio >= 1) {
-    return "bg-red-600";
+    return "bg-red-500";
   }
 
   if (ratio >= 0.75) {
-    return "bg-[#e3a800]";
+    return "bg-amber-500";
   }
 
-  return "bg-[#415eee]";
+  return "bg-zinc-900";
 };
 
-/** Accessible measurement meter built on `effect/ui/kit`'s `Meter` for caps and limits. */
+/** Calm minimalist measurement meter built on `effect/ui/kit`'s `Meter`. */
 export const PealMeter = <M>(h: Html.H<M>, options: PealMeterOptions) =>
   Meter(h, {
     key: options.key,
@@ -47,11 +47,11 @@ export const PealMeter = <M>(h: Html.H<M>, options: PealMeterOptions) =>
           h.div
             .class("flex items-center justify-between gap-2 text-xs")
             .children(
-              meter.label(h.span.class("font-medium text-neutral-700")).children(options.label),
-              meter.value(h.span.class("font-mono text-neutral-600")),
+              meter.label(h.span.class("text-zinc-600")).children(options.label),
+              meter.value(h.span.class("font-mono text-zinc-700 tabular-nums")),
             ),
           meter
-            .track(h.div.class("h-2 w-full overflow-hidden rounded-full bg-neutral-100"))
+            .track(h.div.class("h-1.5 w-full overflow-hidden rounded-full bg-zinc-100"))
             .children(
               meter.indicator(
                 h.div.class(

@@ -40,11 +40,11 @@ describe("Peal transactional emails", () => {
     expect(review.text).toContain("5 post(s)");
 
     const alert = renderEmail({
-      channelHandle: "@pealsocial",
+      connectionHandle: "@pealsocial",
       kind: "accountReconnectRequired",
       platform: "linkedin",
       reason: "OAuth token expires within 48 hours.",
-      reconnectUrl: "https://app.peal.social/settings/channels",
+      reconnectUrl: "https://app.peal.social/settings/connections",
       workspaceName: "Northwind Agency",
     });
 

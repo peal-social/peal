@@ -42,8 +42,8 @@ describe("Peal V2 Core App (Phase 6)", () => {
       assert.include(rendered.html, "Ads");
       assert.include(rendered.html, "Analytics");
       assert.include(rendered.html, "Settings");
-      assert.include(rendered.html, "Connect a social channel");
-      assert.include(rendered.html, "Connect Claude / Cursor MCP");
+      assert.include(rendered.html, "Add connection");
+      assert.include(rendered.html, "Connect MCP");
       assert.include(rendered.html, "Q4 Vision Latency Benchmarks");
     }),
   );
@@ -59,15 +59,15 @@ describe("Peal V2 Core App (Phase 6)", () => {
       const copyField = HtmlLocator.role("textbox", { name: "Post copy" });
       composerScene.type(copyField, "Read the benchmark at https://peal.social/docs");
 
-      composerScene.expect(Locator.text("X API link-post surcharge guardrail ($0.20)")).toExist();
+      composerScene.expect(Locator.text("X link surcharge ($0.20)")).toExist();
       composerScene
-        .expect(HtmlLocator.role("button", { name: "Schedule post" }))
+        .expect(HtmlLocator.role("button", { name: "Schedule" }))
         .toHaveAttribute("aria-disabled", "true");
 
       composerScene.click(HtmlLocator.role("button", { name: "Move link to self-reply" }));
 
       composerScene
-        .expect(HtmlLocator.role("textbox", { name: "Thread follow-up part (2/2)" }))
+        .expect(HtmlLocator.role("textbox", { name: "Self-reply (2/2)" }))
         .toHaveValue("Link: https://peal.social/docs");
     }),
   );
@@ -79,9 +79,9 @@ describe("Peal V2 Core App (Phase 6)", () => {
       }).pipe(Effect.provide(makeTestAppLayer("/posts")));
 
       postsScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-      postsScene.expect(Locator.text("Draft preserved — nothing lost")).toExist();
-      postsScene.click(HtmlLocator.role("button", { name: "Retry publish" }));
-      postsScene.expect(Locator.text("Draft preserved — nothing lost")).toBeAbsent();
+      postsScene.expect(Locator.text("Draft saved")).toExist();
+      postsScene.click(HtmlLocator.role("button", { name: "Retry" }));
+      postsScene.expect(Locator.text("Draft saved")).toBeAbsent();
     }),
   );
 
@@ -131,14 +131,14 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings (Phase 7)", () => {
         adsScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
         adsScene.expect(Locator.text("Attribution: 1d_view_7d_click")).toExist();
-        adsScene.click(HtmlLocator.role("tab", { name: /Change Sheet Queue/u }));
+        adsScene.click(HtmlLocator.role("tab", { name: /Change Sheets/u }));
         adsScene.expect(Locator.text("Account is read-only")).toExist();
 
-        const approveButtons = HtmlLocator.role("button", { name: "Approve & verify live" });
+        const approveButtons = HtmlLocator.role("button", { name: "Approve" });
         adsScene.click(firstOf(approveButtons));
         adsScene.expect(Locator.text("Live verified")).toExist();
 
-        adsScene.click(HtmlLocator.role("button", { name: "1-click Rollback" }));
+        adsScene.click(HtmlLocator.role("button", { name: "Rollback" }));
         adsScene.expect(Locator.text("Rolled back")).toExist();
       }),
   );
@@ -151,8 +151,8 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings (Phase 7)", () => {
           route: AppRoute.Review({ params: { token: "wk_dec15_northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/review/wk_dec15_northstar")));
 
-        assert.include(rendered.html, "Weekly Review");
-        assert.notInclude(rendered.html, "Connect Claude / Cursor MCP");
+        assert.include(rendered.html, "Review");
+        assert.notInclude(rendered.html, "Connect MCP");
 
         const reviewScene = yield* HtmlScene.make(App, {
           route: AppRoute.Review({ params: { token: "wk_dec15_northstar" } }),
@@ -160,14 +160,11 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings (Phase 7)", () => {
 
         reviewScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         reviewScene
-          .expect(firstOf(HtmlLocator.role("button", { name: "Approve post" })))
+          .expect(firstOf(HtmlLocator.role("button", { name: "Approve" })))
           .toHaveAttribute("aria-disabled", "true");
 
-        reviewScene.type(
-          HtmlLocator.role("textbox", { name: "Your name for the approval log" }),
-          "Dana Sterling",
-        );
-        reviewScene.click(firstOf(HtmlLocator.role("button", { name: "Approve post" })));
+        reviewScene.type(HtmlLocator.role("textbox", { name: "Your name" }), "Dana Sterling");
+        reviewScene.click(firstOf(HtmlLocator.role("button", { name: "Approve" })));
         reviewScene.expect(Locator.text("Recorded by Dana Sterling: Approved")).toExist();
       }),
   );
@@ -181,8 +178,17 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings (Phase 7)", () => {
       analyticsScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
       analyticsScene.expect(Locator.text("Peal")).toExist();
       analyticsScene.expect(Locator.text("Native")).toExist();
+      analyticsScene.expect(Locator.text("Organic impressions")).toExist();
+      analyticsScene
+        .expect(HtmlLocator.role("button", { name: "14d" }))
+        .toHaveAttribute("aria-pressed", "true");
 
-      analyticsScene.click(HtmlLocator.role("button", { name: "Export organic CSV" }));
+      analyticsScene.click(HtmlLocator.role("button", { name: "7d" }));
+      analyticsScene
+        .expect(HtmlLocator.role("button", { name: "7d" }))
+        .toHaveAttribute("aria-pressed", "true");
+
+      analyticsScene.click(HtmlLocator.role("button", { name: "Export CSV" }));
       analyticsScene
         .expect(
           Locator.text(
@@ -204,17 +210,19 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings (Phase 7)", () => {
         settingsScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
         // Workspace erasure
-        settingsScene.click(
-          HtmlLocator.role("button", { name: "Erase workspace & delete account" }),
-        );
+        settingsScene.click(HtmlLocator.role("button", { name: "Delete workspace" }));
         settingsScene.expect(Locator.text("Workspace erasure initiated")).toExist();
+
+        // Connections tab
+        settingsScene.click(HtmlLocator.role("tab", { name: /Connections/u }));
+        settingsScene.expect(Locator.text("Client connect link")).toExist();
 
         // Billing 1-click cancel & card removal
         settingsScene.click(HtmlLocator.role("tab", { name: "Billing" }));
         settingsScene.click(HtmlLocator.role("button", { name: "Remove card" }));
-        settingsScene.expect(Locator.text("No payment method stored on file")).toExist();
+        settingsScene.expect(Locator.text("No payment method on file")).toExist();
 
-        settingsScene.click(HtmlLocator.role("button", { name: "1-click Cancel subscription" }));
+        settingsScene.click(HtmlLocator.role("button", { name: "Cancel plan" }));
         settingsScene.expect(Locator.text("Cancelled (period end)")).toExist();
       }),
   );

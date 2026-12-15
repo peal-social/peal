@@ -1,11 +1,17 @@
 export {
+  adNetworkMeta,
+  cx,
+  formatCompactCount,
+  formatUsdCents,
   pealBrandColors,
   pealMark,
-  cx,
-  adNetworkMeta,
-  formatUsdCents,
   socialPlatformMeta,
 } from "../tokens/index.ts";
+export {
+  PealAreaChart,
+  type PealAreaChartOptions,
+  type PealAreaChartPoint,
+} from "./PealAreaChart.ts";
 export { PealBadge, type PealBadgeOptions, type PealBadgeTone } from "./PealBadge.ts";
 export {
   PealButton,
@@ -24,6 +30,7 @@ export {
 } from "./PealField.ts";
 export { PealMarkSvg, type PealMarkSvgOptions } from "./PealMarkSvg.ts";
 export { PealMeter, type PealMeterOptions } from "./PealMeter.ts";
+export { PealStatCard, type PealStatCardOptions } from "./PealStatCard.ts";
 export { PealSwitch, type PealSwitchOptions } from "./PealSwitch.ts";
 export { PealTabs, type PealTabItem, type PealTabsOptions } from "./PealTabs.ts";
 export {

@@ -6,9 +6,9 @@ import * as Schema from "effect/Schema";
 import { requireHumanOwner, requireWorkspaceAccess } from "../shared/Authorization.ts";
 import {
   AccountMarkedNeedsReconnect,
-  ChannelDisconnected,
-  ChannelNotFound,
-  ChannelStatus,
+  ConnectionDisconnected,
+  ConnectionNotFound,
+  ConnectionStatus,
   ConnectSocialAccount,
   DisconnectSocialAccount,
   DisplayHandle,
@@ -35,7 +35,7 @@ export const SocialAccountState = Schema.Union([
     loginKind: Schema.NullOr(SocialLoginKind),
     platform: SocialPlatform,
     socialAccountId: SocialAccountId,
-    status: ChannelStatus,
+    status: ConnectionStatus,
     tokenExpiresAt: Schema.NullOr(Schema.DateTimeUtc),
     vaultRef: Schema.NullOr(VaultRef),
     workspaceId: WorkspaceId,
@@ -44,15 +44,15 @@ export const SocialAccountState = Schema.Union([
 ]);
 export type SocialAccountState = typeof SocialAccountState.Type;
 
-type ConnectedChannel = Extract<SocialAccountState, { readonly _tag: "Connected" }>;
+type ConnectedAccount = Extract<SocialAccountState, { readonly _tag: "Connected" }>;
 
 const connectedInWorkspace = (
   state: SocialAccountState,
   workspaceId: WorkspaceId,
-): Effect.Effect<ConnectedChannel, ChannelNotFound> =>
+): Effect.Effect<ConnectedAccount, ConnectionNotFound> =>
   state._tag === "Connected" && state.workspaceId === workspaceId
     ? Effect.succeed(state)
-    : Effect.fail(new ChannelNotFound());
+    : Effect.fail(new ConnectionNotFound());
 
 export class SocialAccount extends Domain.Aggregate("SocialAccount", {
   commands: [
@@ -65,7 +65,7 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
   ],
   decide: {
     ConnectSocialAccount: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "channels:manage");
+      yield* requireWorkspaceAccess(cmd.workspaceId, "connections:manage");
       const reconnected = state._tag === "Connected";
 
       return [
@@ -85,35 +85,35 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
     }),
     DisconnectSocialAccount: Effect.fn(function* (state, cmd) {
       yield* requireHumanOwner(cmd.workspaceId, "disconnect a social account");
-      const channel = yield* connectedInWorkspace(state, cmd.workspaceId);
+      const connection = yield* connectedInWorkspace(state, cmd.workspaceId);
 
-      if (channel.status === "disconnected") {
+      if (connection.status === "disconnected") {
         return [];
       }
 
       return [
         new SocialAccountDisconnected({
-          platform: channel.platform,
+          platform: connection.platform,
           socialAccountId: cmd.socialAccountId,
           workspaceId: cmd.workspaceId,
         }),
       ];
     }),
     MarkNeedsReconnect: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "channels:manage");
-      const channel = yield* connectedInWorkspace(state, cmd.workspaceId);
+      yield* requireWorkspaceAccess(cmd.workspaceId, "connections:manage");
+      const connection = yield* connectedInWorkspace(state, cmd.workspaceId);
 
-      if (channel.status === "disconnected") {
-        return yield* new ChannelDisconnected();
+      if (connection.status === "disconnected") {
+        return yield* new ConnectionDisconnected();
       }
 
-      if (channel.status === "needsReconnect") {
+      if (connection.status === "needsReconnect") {
         return [];
       }
 
       return [
         new AccountMarkedNeedsReconnect({
-          platform: channel.platform,
+          platform: connection.platform,
           reason: cmd.reason,
           socialAccountId: cmd.socialAccountId,
           workspaceId: cmd.workspaceId,
@@ -121,32 +121,32 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
       ];
     }),
     MarkTokenExpiringSoon: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "channels:manage");
-      const channel = yield* connectedInWorkspace(state, cmd.workspaceId);
+      yield* requireWorkspaceAccess(cmd.workspaceId, "connections:manage");
+      const connection = yield* connectedInWorkspace(state, cmd.workspaceId);
 
-      if (channel.status === "disconnected") {
-        return yield* new ChannelDisconnected();
+      if (connection.status === "disconnected") {
+        return yield* new ConnectionDisconnected();
       }
 
-      if (channel.status === "expiringSoon" || channel.status === "needsReconnect") {
+      if (connection.status === "expiringSoon" || connection.status === "needsReconnect") {
         return [];
       }
 
       return [
         new TokenMarkedExpiringSoon({
           expiresAt: cmd.expiresAt,
-          platform: channel.platform,
+          platform: connection.platform,
           socialAccountId: cmd.socialAccountId,
           workspaceId: cmd.workspaceId,
         }),
       ];
     }),
     RefreshSocialAccountToken: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "channels:manage");
-      const channel = yield* connectedInWorkspace(state, cmd.workspaceId);
+      yield* requireWorkspaceAccess(cmd.workspaceId, "connections:manage");
+      const connection = yield* connectedInWorkspace(state, cmd.workspaceId);
 
-      if (channel.status === "disconnected") {
-        return yield* new ChannelDisconnected();
+      if (connection.status === "disconnected") {
+        return yield* new ConnectionDisconnected();
       }
 
       return [
@@ -160,17 +160,17 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
     }),
     SetXAnalyticsOptIn: Effect.fn(function* (state, cmd) {
       yield* requireHumanOwner(cmd.workspaceId, "update X analytics opt-in");
-      const channel = yield* connectedInWorkspace(state, cmd.workspaceId);
+      const connection = yield* connectedInWorkspace(state, cmd.workspaceId);
 
-      if (channel.status === "disconnected") {
-        return yield* new ChannelDisconnected();
+      if (connection.status === "disconnected") {
+        return yield* new ConnectionDisconnected();
       }
 
-      if (channel.platform !== "x") {
+      if (connection.platform !== "x") {
         return yield* new XPlatformOnly();
       }
 
-      if (channel.xAnalyticsOptIn === cmd.enabled) {
+      if (connection.xAnalyticsOptIn === cmd.enabled) {
         return [];
       }
 

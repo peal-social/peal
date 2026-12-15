@@ -15,7 +15,7 @@ export interface PealCardOptions<
   readonly title?: string;
 }
 
-/** Light-mode bordered surface card with optional header and action slot. */
+/** Calm minimalist card inspired by effectcn & shadcn/ui with subtle border and clean spacing. */
 export const PealCard = <M, C extends View.Children<M> = [], A extends View.Children<M> = []>(
   h: Html.H<M>,
   options: PealCardOptions<M, C, A>,
@@ -27,25 +27,30 @@ export const PealCard = <M, C extends View.Children<M> = [], A extends View.Chil
   const root = options.key === undefined ? h.section : h.section.key(options.key);
 
   return root
-    .class(cx("rounded-xl border border-neutral-200 bg-white shadow-2xs", options.className))
+    .class(
+      cx(
+        "rounded-xl border border-zinc-200/80 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.02)]",
+        options.className,
+      ),
+    )
     .children(
       hasHeader &&
         h.header
-          .class(
-            "flex flex-wrap items-start justify-between gap-3 border-b border-neutral-100 px-5 py-4",
-          )
+          .class("flex flex-wrap items-start justify-between gap-3 px-5 pt-5 pb-1")
           .children(
             h.div
               .class("min-w-0 space-y-0.5")
               .children(
                 options.title !== undefined &&
-                  h.h2.class("text-sm font-semibold text-neutral-950").children(options.title),
+                  h.h2
+                    .class("text-[14px] font-medium tracking-[-0.01em] text-zinc-950")
+                    .children(options.title),
                 options.description !== undefined &&
-                  h.p.class("text-xs text-neutral-600").children(options.description),
+                  h.p.class("text-xs text-zinc-500").children(options.description),
               ),
             options.action !== undefined &&
-              h.div.class("flex shrink-0 items-center gap-2").children(options.action),
+              h.div.class("flex shrink-0 items-center gap-1.5").children(options.action),
           ),
-      h.div.class("p-5").children(options.children),
+      h.div.class(hasHeader ? "px-5 pt-3 pb-5" : "p-5").children(options.children),
     );
 };

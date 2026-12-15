@@ -5,7 +5,7 @@ import { ReconnectAlerts } from "./ReconnectAlerts.external.ts";
 import { SocialAccount } from "./SocialAccount.aggregate.ts";
 import { AccountMarkedNeedsReconnect, TokenMarkedExpiringSoon } from "./SocialAccount.command.ts";
 
-/** Alerts workspace owners and webhooks immediately whenever a channel token is expiring or broken. */
+/** Alerts workspace owners and webhooks immediately whenever a connection token is expiring or broken. */
 export class TokenExpiryAlerting extends Domain.Policy("TokenExpiryAlerting", {
   from: SocialAccount,
   on: [TokenMarkedExpiringSoon, AccountMarkedNeedsReconnect],

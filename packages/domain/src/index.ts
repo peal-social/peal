@@ -18,7 +18,7 @@ export * from "./accounts/ReconnectAlerts.external.ts";
 export * from "./accounts/SocialAccount.aggregate.ts";
 export * from "./accounts/SocialAccount.command.ts";
 export * from "./accounts/TokenExpiryAlerting.policy.ts";
-export * from "./accounts/WorkspaceChannels.view.ts";
+export * from "./accounts/WorkspaceConnections.view.ts";
 export * from "./ads/AdAccount.aggregate.ts";
 export * from "./ads/AdChangeProposal.aggregate.ts";
 export * from "./ads/AdExecutor.external.ts";

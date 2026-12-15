@@ -2,15 +2,7 @@ import { SocialPlatform } from "@peal/shared/Platforms";
 import { xLinksIn } from "@peal/shared/PostText";
 import { PlanTier, planRateCard, XBillingMode } from "@peal/shared/Pricing";
 import type { PealNavId, PealNavItem } from "@peal/ui/app";
-import {
-  AppShell,
-  formatUsdCents,
-  PealBadge,
-  PealButton,
-  PealCallout,
-  PealCard,
-} from "@peal/ui/app";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { AppShell, formatUsdCents, PealButton, PealCard } from "@peal/ui/app";
 import * as Schema from "effect/Schema";
 import { Command, Head, Router, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
@@ -57,6 +49,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedAdsTab: { tab: Schema.Literals(["overview", "queue", "accounts"]) },
   ChangedAnalyticsOriginFilter: { filter: Schema.Literals(["all", "peal", "native"]) },
   ChangedCalendarRange: { range: Schema.Literals(["week", "month"]) },
+  ChangedChartRange: { range: Schema.Literals(["7d", "14d", "30d"]) },
   ChangedComposerDay: { day: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) },
   ChangedComposerFirstComment: { value: Schema.String },
   ChangedComposerInstagramFormat: { format: Schema.Literals(["feed", "reel", "story"]) },
@@ -75,7 +68,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedReviewerName: { name: Schema.String },
   ChangedRoute: { route: AppRoute },
   ChangedSettingsTab: {
-    tab: Schema.Literals(["workspace", "channels", "team", "apiMcp", "webhooks", "billing"]),
+    tab: Schema.Literals(["workspace", "connections", "team", "apiMcp", "webhooks", "billing"]),
   },
   ChangedWorkspaceName: { name: Schema.String },
   ChangedXBillingMode: { mode: XBillingMode },
@@ -98,10 +91,11 @@ export const AppMessage = UiSchema.TaggedEnum({
   },
   OpenedBoostForPost: { postId: Schema.String },
   OpenedClientConnectPreview: {},
+  OpenedConnectionsSettings: {},
   OpenedNewPostForDay: { day: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) },
   OpenedPostInComposer: { postId: Schema.String },
   OpenedReviewBatchPreview: {},
-  ReconnectedChannel: { channelId: Schema.String },
+  ReconnectedConnection: { connectionId: Schema.String },
   RecordedReviewDecision: {
     decision: Schema.Literals(["approved", "changesRequested"]),
     postId: Schema.String,
@@ -120,7 +114,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ToggledMcpSnippet: {},
   ToggledMobileMenu: {},
   ToggledSidebar: {},
-  ToggledXAnalyticsOptIn: { channelId: Schema.String, enabled: Schema.Boolean },
+  ToggledXAnalyticsOptIn: { connectionId: Schema.String, enabled: Schema.Boolean },
   UpdatedMediaAltText: { altText: Schema.String, assetId: Schema.String },
 });
 
@@ -132,6 +126,7 @@ const AppModel = Schema.Struct({
   analyticsOriginFilter: Schema.Literals(["all", "peal", "native"]),
   boostPostId: Schema.NullOr(Schema.String),
   calendarRange: Schema.Literals(["week", "month"]),
+  chartRange: Schema.Literals(["7d", "14d", "30d"]),
   composerDraft: ComposerDraft,
   composerSavedNotice: Schema.NullOr(Schema.String),
   erasureCompleted: Schema.Boolean,
@@ -143,7 +138,14 @@ const AppModel = Schema.Struct({
   reviewCommentDrafts: Schema.Record(Schema.String, Schema.String),
   reviewerName: Schema.String,
   route: AppRoute,
-  settingsTab: Schema.Literals(["workspace", "channels", "team", "apiMcp", "webhooks", "billing"]),
+  settingsTab: Schema.Literals([
+    "workspace",
+    "connections",
+    "team",
+    "apiMcp",
+    "webhooks",
+    "billing",
+  ]),
   sidebarCollapsed: Schema.Boolean,
   snapshot: WorkspaceSnapshot,
 });
@@ -210,50 +212,17 @@ const routeCommandForSection = (section: PealNavId) =>
 
 const pageMetadata = (route: AppRoute): { readonly subtitle: string; readonly title: string } =>
   AppRoute.match(route, {
-    Ads: () => ({
-      subtitle: "Meta Ads & Google Ads · Read-only by default, human-approved Change Sheets",
-      title: "Ads",
-    }),
-    Analytics: () => ({
-      subtitle: "Day-1 organic performance (Peal + Native badges) kept separate from paid spend",
-      title: "Analytics",
-    }),
-    Calendar: () => ({
-      subtitle: "Weekly & monthly publishing schedule across all 8 social networks",
-      title: "Calendar",
-    }),
-    Compose: () => ({
-      subtitle: "Live platform rules, X $0.20 link guardrail, threads, first comments & Stories",
-      title: "Compose",
-    }),
-    Connect: () => ({
-      subtitle: "Zero-password client OAuth channel connection link",
-      title: "Connect channel",
-    }),
-    Index: () => ({
-      subtitle: "Weekly & monthly publishing schedule across all 8 social networks",
-      title: "Calendar",
-    }),
-    Media: () => ({
-      subtitle: "Original-byte uploads via SigV4 — zero cloud re-compression",
-      title: "Media library",
-    }),
-    NotFound: () => ({
-      subtitle: "The requested Peal workspace page does not exist",
-      title: "Page not found",
-    }),
-    Posts: () => ({
-      subtitle: "Scheduled queue, live verification status, and preserved-draft failure recovery",
-      title: "Posts",
-    }),
-    Review: () => ({
-      subtitle: "Zero-login mobile client approval batch",
-      title: "Client review",
-    }),
-    Settings: () => ({
-      subtitle: "Workspace, Channels, Team, API & MCP, Webhooks, and flat USD Billing",
-      title: "Settings",
-    }),
+    Ads: () => ({ subtitle: "Meta & Google Ads", title: "Ads" }),
+    Analytics: () => ({ subtitle: "Organic performance", title: "Analytics" }),
+    Calendar: () => ({ subtitle: "Weekly schedule", title: "Calendar" }),
+    Compose: () => ({ subtitle: "Write & schedule", title: "Compose" }),
+    Connect: () => ({ subtitle: "Client OAuth", title: "Connect accounts" }),
+    Index: () => ({ subtitle: "Weekly schedule", title: "Calendar" }),
+    Media: () => ({ subtitle: "Media library", title: "Media" }),
+    NotFound: () => ({ subtitle: "Page not found", title: "Not found" }),
+    Posts: () => ({ subtitle: "Post queue", title: "Posts" }),
+    Review: () => ({ subtitle: "Client review", title: "Review" }),
+    Settings: () => ({ subtitle: "Workspace settings", title: "Settings" }),
   });
 
 const planBadgeLabel = (workspace: SampleWorkspace): string => {
@@ -333,6 +302,7 @@ export const App = Html.component({
     analyticsOriginFilter: "all" as AnalyticsOriginFilter,
     boostPostId: null,
     calendarRange: "week" as CalendarRange,
+    chartRange: "14d" as const,
     composerDraft: makeDefaultComposerDraft(),
     composerSavedNotice: null,
     erasureCompleted: false,
@@ -400,6 +370,8 @@ export const App = Html.component({
     ChangedAnalyticsOriginFilter: ($, { filter }) => $.evolve({ analyticsOriginFilter: filter }),
 
     ChangedCalendarRange: ($, { range }) => $.evolve({ calendarRange: range }),
+
+    ChangedChartRange: ($, { range }) => $.evolve({ chartRange: range }),
 
     ChangedComposerDay: ($, { day }) =>
       $.evolve({
@@ -500,32 +472,34 @@ export const App = Html.component({
       }),
 
     ConnectedClientPlatform: ($, { platform }) => {
-      captureAppEvent("channel_connected", { platform });
+      captureAppEvent("connection_connected", { platform });
 
       return $.evolve({
         snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => {
-          const existing = workspace.channels.find((channel) => channel.platform === platform);
+          const existing = workspace.connections.find(
+            (connection) => connection.platform === platform,
+          );
 
           if (existing !== undefined) {
             return {
               ...workspace,
-              channels: workspace.channels.map((channel) =>
-                channel.platform === platform
-                  ? { ...channel, expiresInDays: null, health: "connected" as const }
-                  : channel,
+              connections: workspace.connections.map((connection) =>
+                connection.platform === platform
+                  ? { ...connection, expiresInDays: null, health: "connected" as const }
+                  : connection,
               ),
             };
           }
 
           return {
             ...workspace,
-            channels: [
-              ...workspace.channels,
+            connections: [
+              ...workspace.connections,
               {
                 expiresInDays: null,
                 handle: `@${workspace.id}_${platform}`,
                 health: "connected" as const,
-                id: `ch_${platform}_client`,
+                id: `conn_${platform}_client`,
                 name: `${workspace.name} (${platform})`,
                 platform,
                 xAnalyticsOptIn: false,
@@ -622,6 +596,11 @@ export const App = Html.component({
         ),
       ),
 
+    OpenedConnectionsSettings: ($) =>
+      $.evolve({ mobileMenuOpen: false, settingsTab: "connections" as const }).run(
+        AppNavigation.Settings.push().pipe(Command.asNoop),
+      ),
+
     OpenedNewPostForDay: ($, { day }) =>
       $.evolve({
         composerDraft: {
@@ -651,16 +630,16 @@ export const App = Html.component({
         AppNavigation.Review.push({ params: { token: "wk_dec15_northstar" } }).pipe(Command.asNoop),
       ),
 
-    ReconnectedChannel: ($, { channelId }) => {
-      captureAppEvent("channel_connected", { channelId });
+    ReconnectedConnection: ($, { connectionId }) => {
+      captureAppEvent("connection_connected", { connectionId });
 
       return $.evolve({
         snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
           ...workspace,
-          channels: workspace.channels.map((channel) =>
-            channel.id === channelId
-              ? { ...channel, expiresInDays: null, health: "connected" as const }
-              : channel,
+          connections: workspace.connections.map((connection) =>
+            connection.id === connectionId
+              ? { ...connection, expiresInDays: null, health: "connected" as const }
+              : connection,
           ),
         })),
       });
@@ -787,7 +766,7 @@ export const App = Html.component({
 
       return $.evolve({
         composerDraft: { ...draft, editingPostId: postId },
-        composerSavedNotice: `Saved "${nextPost.title}" as ${status} across ${String(nextPost.platforms.length)} channel(s).`,
+        composerSavedNotice: `Saved "${nextPost.title}" (${status}).`,
         nextPostSeq: $.model.nextPostSeq + 1,
         snapshot: nextSnapshot,
       });
@@ -862,12 +841,14 @@ export const App = Html.component({
 
     ToggledSidebar: ($) => $.evolve({ sidebarCollapsed: !$.model.sidebarCollapsed }),
 
-    ToggledXAnalyticsOptIn: ($, { channelId, enabled }) =>
+    ToggledXAnalyticsOptIn: ($, { connectionId, enabled }) =>
       $.evolve({
         snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
           ...workspace,
-          channels: workspace.channels.map((channel) =>
-            channel.id === channelId ? { ...channel, xAnalyticsOptIn: enabled } : channel,
+          connections: workspace.connections.map((connection) =>
+            connection.id === connectionId
+              ? { ...connection, xAnalyticsOptIn: enabled }
+              : connection,
           ),
         })),
       }),
@@ -903,8 +884,8 @@ export const App = Html.component({
 
     if (model.route._tag === "Connect") {
       return ClientConnectView(h, {
-        connectedPlatforms: workspace.channels.map((channel) => channel.platform),
-        onBackToWorkspace: AppMessage.NavigatedToSection({ section: "settings" }),
+        connectedPlatforms: workspace.connections.map((connection) => connection.platform),
+        onBackToWorkspace: AppMessage.OpenedConnectionsSettings(),
         onConnectPlatform: (platform) => AppMessage.ConnectedClientPlatform({ platform }),
         token: model.route.params.token,
         workspaceName: workspace.name,
@@ -916,8 +897,8 @@ export const App = Html.component({
     const pendingChanges = workspace.changeProposals.filter(
       (proposal) => proposal.status === "pendingApproval",
     ).length;
-    const expiringChannels = workspace.channels.filter(
-      (channel) => channel.health !== "connected",
+    const expiringConnections = workspace.connections.filter(
+      (connection) => connection.health !== "connected",
     ).length;
 
     const navItems: readonly PealNavItem[] = [
@@ -943,14 +924,14 @@ export const App = Html.component({
       },
       { href: AppRoute.Analytics.href(), id: "analytics", label: "Analytics" },
       {
-        ...(expiringChannels > 0 ? { badge: "!" } : {}),
+        ...(expiringConnections > 0 ? { badge: "!" } : {}),
         href: AppRoute.Settings.href(),
         id: "settings",
         label: "Settings",
       },
     ];
 
-    const cacheRestored = AsyncResult.isSuccess(h.queries.persistedWorkspace);
+    const isCalendarRoute = model.route._tag === "Calendar" || model.route._tag === "Index";
 
     return AppShell(h, {
       activeNav,
@@ -961,28 +942,37 @@ export const App = Html.component({
       },
       children: [
         h.div.class("space-y-5").children(
-          workspace.sampleDataActive &&
+          isCalendarRoute &&
+            workspace.sampleDataActive &&
             OnboardingBanner(h, {
               mcpSnippetOpen: model.mcpSnippetOpen,
-              onConnectChannel: AppMessage.NavigatedToSection({ section: "settings" }),
+              onAddConnection: AppMessage.OpenedConnectionsSettings(),
               onDismissSampleBanner: AppMessage.DismissedSampleBanner(),
               onToggleMcpSnippet: AppMessage.ToggledMcpSnippet(),
               workspaceName: workspace.name,
             }),
-          expiringChannels > 0 &&
-            PealCallout(h, {
-              action: [
+          expiringConnections > 0 &&
+            h.div
+              .attr("role", "status")
+              .class(
+                "flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200/80 bg-amber-50/50 px-3.5 py-2 text-xs text-zinc-700",
+              )
+              .children(
+                h.div
+                  .class("flex items-center gap-2")
+                  .children(
+                    h.span
+                      .attr("aria-hidden", "true")
+                      .class("h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"),
+                    "TikTok connection expires in 3 days.",
+                  ),
                 PealButton(h, {
-                  children: ["Reconnect channel"],
-                  onPress: AppMessage.NavigatedToSection({ section: "settings" }),
+                  children: ["Reconnect"],
+                  onPress: AppMessage.OpenedConnectionsSettings(),
                   size: "sm",
-                  variant: "yellow",
+                  variant: "ghost",
                 }),
-              ],
-              body: "TikTok OAuth token expires in 3 days. Reconnect before scheduled Direct Posts pause.",
-              title: "Proactive token expiry alert",
-              tone: "warning",
-            }),
+              ),
           AppRoute.match(model.route, {
             Ads: () =>
               AdsView(h, {
@@ -993,11 +983,13 @@ export const App = Html.component({
                     ? null
                     : (workspace.posts.find((post) => post.id === model.boostPostId) ?? null),
                 campaigns: workspace.adCampaigns,
+                chartRange: model.chartRange,
                 onApproveProposal: (proposalId) => AppMessage.ApprovedAdProposal({ proposalId }),
                 onCreateBoostProposal: (postId) => AppMessage.CreatedBoostProposal({ postId }),
                 onDismissBoostPrompt: AppMessage.DismissedBoostPrompt(),
                 onRejectProposal: (proposalId) => AppMessage.RejectedAdProposal({ proposalId }),
                 onRollbackProposal: (proposalId) => AppMessage.RolledBackAdProposal({ proposalId }),
+                onSelectChartRange: (range) => AppMessage.ChangedChartRange({ range }),
                 onSelectTab: (tab) => AppMessage.ChangedAdsTab({ tab }),
                 onToggleAccountWrites: (accountId, enableWrites) =>
                   AppMessage.ToggledAdAccountWrites({ accountId, enableWrites }),
@@ -1005,8 +997,10 @@ export const App = Html.component({
               }),
             Analytics: () =>
               AnalyticsView(h, {
+                chartRange: model.chartRange,
                 csvPreviewOpen: model.analyticsCsvOpen,
                 metrics: workspace.organicMetrics,
+                onSelectChartRange: (range) => AppMessage.ChangedChartRange({ range }),
                 onSelectOriginFilter: (filter) =>
                   AppMessage.ChangedAnalyticsOriginFilter({ filter }),
                 onToggleCsvPreview: AppMessage.ToggledAnalyticsCsvPreview(),
@@ -1107,23 +1101,18 @@ export const App = Html.component({
                 onChangeXBillingMode: (mode) => AppMessage.ChangedXBillingMode({ mode }),
                 onEraseWorkspace: AppMessage.ErasedWorkspace(),
                 onOpenClientConnectLink: AppMessage.OpenedClientConnectPreview(),
-                onReconnectChannel: (channelId) => AppMessage.ReconnectedChannel({ channelId }),
+                onReconnectConnection: (connectionId) =>
+                  AppMessage.ReconnectedConnection({ connectionId }),
                 onRemovePaymentMethod: AppMessage.RemovedPaymentMethod(),
                 onSelectTab: (tab) => AppMessage.ChangedSettingsTab({ tab }),
-                onToggleXAnalyticsOptIn: (channelId, enabled) =>
-                  AppMessage.ToggledXAnalyticsOptIn({ channelId, enabled }),
+                onToggleXAnalyticsOptIn: (connectionId, enabled) =>
+                  AppMessage.ToggledXAnalyticsOptIn({ connectionId, enabled }),
                 workspace,
               }),
           }),
         ),
       ],
       headerActions: [
-        cacheRestored &&
-          PealBadge(h, {
-            className: "hidden sm:inline-flex",
-            label: "Cache synced",
-            tone: "neutral",
-          }),
         PealButton(h, {
           children: ["New post"],
           onPress: AppMessage.NavigatedToSection({ section: "compose" }),

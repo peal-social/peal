@@ -3,105 +3,33 @@
   "info": {
     "title": "Peal V2 API",
     "version": "2.0.0",
-    "description": "Open-source social media scheduling (8 networks) and Meta/Google Ads control plane for teams and AI agents."
+    "description": "Open-source social media scheduling (8 networks) and Meta/Google Ads control plane for teams and AI agents.",
+    "contact": {
+      "email": "hello@peal.social",
+      "name": "Peal Team",
+      "url": "https://peal.social/docs"
+    },
+    "license": {
+      "identifier": "Apache-2.0",
+      "name": "Apache-2.0 (SDKs & OpenAPI contract; server is AGPL-3.0-only)",
+      "url": "https://www.apache.org/licenses/LICENSE-2.0"
+    }
   },
   "paths": {
     "/v1/AcceptInvitation": {
       "post": {
         "tags": [
-          "Peal"
+          "Workspaces"
         ],
         "operationId": "Peal.AcceptInvitation",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -226,6 +154,8 @@
           },
           "required": true
         },
+        "summary": "Accept workspace invitation",
+        "description": "Accepts a pending workspace member invitation for the authenticated human user.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "acceptInvitation"
       }
@@ -233,99 +163,17 @@
     "/v1/ApproveAdChange": {
       "post": {
         "tags": [
-          "Peal"
+          "Ads"
         ],
         "operationId": "Peal.ApproveAdChange",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -467,6 +315,8 @@
           },
           "required": true
         },
+        "summary": "Approve an Ads Change Sheet",
+        "description": "Human-owner-only approval of a pending Meta or Google Ads Change Sheet proposal. Executes the change live and verifies post-write state.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "approveChange"
       }
@@ -474,99 +324,17 @@
     "/v1/CancelPost": {
       "post": {
         "tags": [
-          "Peal"
+          "Posts"
         ],
         "operationId": "Peal.CancelPost",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -672,6 +440,8 @@
           },
           "required": true
         },
+        "summary": "Cancel a post",
+        "description": "Cancels a draft, in-review, or scheduled post before dispatch without deleting its audit trail.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "cancel"
       }
@@ -679,99 +449,17 @@
     "/v1/CancelSubscription": {
       "post": {
         "tags": [
-          "Peal"
+          "Billing"
         ],
         "operationId": "Peal.CancelSubscription",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -882,6 +570,8 @@
           },
           "required": true
         },
+        "summary": "Cancel workspace subscription",
+        "description": "Human-owner-only 1-click self-serve cancellation at the end of the current billing period.",
         "x-fern-sdk-group-name": "billing",
         "x-fern-sdk-method-name": "cancelSubscription"
       }
@@ -889,99 +579,17 @@
     "/v1/ChangeMemberRole": {
       "post": {
         "tags": [
-          "Peal"
+          "Workspaces"
         ],
         "operationId": "Peal.ChangeMemberRole",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -1104,6 +712,8 @@
           },
           "required": true
         },
+        "summary": "Change a member's role",
+        "description": "Updates a workspace member's RBAC role (`owner`, `editor`, or `approver`).",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "changeMemberRole"
       }
@@ -1111,99 +721,17 @@
     "/v1/ChangePlanTier": {
       "post": {
         "tags": [
-          "Peal"
+          "Billing"
         ],
         "operationId": "Peal.ChangePlanTier",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -1344,6 +872,8 @@
           },
           "required": true
         },
+        "summary": "Change workspace plan tier",
+        "description": "Switches the workspace between flat USD plans (`free`, `pro`, `agency`, `scale`).",
         "x-fern-sdk-group-name": "billing",
         "x-fern-sdk-method-name": "changePlanTier"
       }
@@ -1351,99 +881,17 @@
     "/v1/ConfigureAdAccountWrites": {
       "post": {
         "tags": [
-          "Peal"
+          "Ads"
         ],
         "operationId": "Peal.ConfigureAdAccountWrites",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -1578,6 +1026,8 @@
           },
           "required": true
         },
+        "summary": "Configure ad account write permissions",
+        "description": "Human-owner-only toggle to opt a connected Meta or Google Ad account out of read-only mode and configure its daily budget ceiling.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "configureWrites"
       }
@@ -1585,99 +1035,17 @@
     "/v1/ConfigureQueueSlots": {
       "post": {
         "tags": [
-          "Peal"
+          "Queues"
         ],
         "operationId": "Peal.ConfigureQueueSlots",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -1817,6 +1185,8 @@
           },
           "required": true
         },
+        "summary": "Configure recurring queue slots",
+        "description": "Configures recurring weekly publishing slots in the workspace timezone for queue-based scheduling.",
         "x-fern-sdk-group-name": "queues",
         "x-fern-sdk-method-name": "configureSlots"
       }
@@ -1824,99 +1194,17 @@
     "/v1/ConfigureXGuardrail": {
       "post": {
         "tags": [
-          "Peal"
+          "Billing"
         ],
         "operationId": "Peal.ConfigureXGuardrail",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -2033,6 +1321,8 @@
           },
           "required": true
         },
+        "summary": "Configure X API spend guardrail",
+        "description": "Configures the workspace X API billing mode (`includedAllowance`, `atCostCapped`, or `byoApp`) and monthly spend cap.",
         "x-fern-sdk-group-name": "billing",
         "x-fern-sdk-method-name": "configureXGuardrail"
       }
@@ -2040,11 +1330,10 @@
     "/v1/ConnectAdAccount": {
       "post": {
         "tags": [
-          "Peal"
+          "Ads"
         ],
         "operationId": "Peal.ConnectAdAccount",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -2071,19 +1360,7 @@
                       "type": "string"
                     },
                     "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
+                      "type": "number"
                     },
                     "commits": {
                       "type": "array",
@@ -2094,19 +1371,7 @@
                             "type": "string"
                           },
                           "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
+                            "type": "number"
                           },
                           "sig": {
                             "anyOf": [
@@ -2269,6 +1534,8 @@
           },
           "required": true
         },
+        "summary": "Connect an ad account",
+        "description": "Connects a Meta Ads or Google Ads account. All ad accounts start in read-only mode by default.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "connectAccount"
       }
@@ -2276,11 +1543,10 @@
     "/v1/ConnectSocialAccount": {
       "post": {
         "tags": [
-          "Peal"
+          "Connections"
         ],
         "operationId": "Peal.ConnectSocialAccount",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -2307,19 +1573,7 @@
                       "type": "string"
                     },
                     "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
+                      "type": "number"
                     },
                     "commits": {
                       "type": "array",
@@ -2330,19 +1584,7 @@
                             "type": "string"
                           },
                           "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
+                            "type": "number"
                           },
                           "sig": {
                             "anyOf": [
@@ -2532,18 +1774,19 @@
           },
           "required": true
         },
-        "x-fern-sdk-group-name": "channels",
+        "summary": "Connect a social account",
+        "description": "Connects one of the 8 supported social networks (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) via OAuth.",
+        "x-fern-sdk-group-name": "connections",
         "x-fern-sdk-method-name": "connect"
       }
     },
     "/v1/CreateConnectLink": {
       "post": {
         "tags": [
-          "Peal"
+          "Connections"
         ],
         "operationId": "Peal.CreateConnectLink",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -2570,19 +1813,7 @@
                       "type": "string"
                     },
                     "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
+                      "type": "number"
                     },
                     "commits": {
                       "type": "array",
@@ -2593,19 +1824,7 @@
                             "type": "string"
                           },
                           "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
+                            "type": "number"
                           },
                           "sig": {
                             "anyOf": [
@@ -2791,18 +2010,19 @@
           },
           "required": true
         },
-        "x-fern-sdk-group-name": "channels",
+        "summary": "Create a client OAuth connect link",
+        "description": "Generates a scoped, zero-password `/connect/:token` link so agency clients can authorize social accounts directly via OAuth.",
+        "x-fern-sdk-group-name": "connections",
         "x-fern-sdk-method-name": "createConnectLink"
       }
     },
     "/v1/CreatePost": {
       "post": {
         "tags": [
-          "Peal"
+          "Posts"
         ],
         "operationId": "Peal.CreatePost",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -2829,19 +2049,7 @@
                       "type": "string"
                     },
                     "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
+                      "type": "number"
                     },
                     "commits": {
                       "type": "array",
@@ -2852,19 +2060,7 @@
                             "type": "string"
                           },
                           "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
+                            "type": "number"
                           },
                           "sig": {
                             "anyOf": [
@@ -3098,6 +2294,8 @@
           },
           "required": true
         },
+        "summary": "Create a social post",
+        "description": "Creates a multi-network social post draft validated against each network's live text, media, and X $0.20 link-post rules.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "create"
       }
@@ -3105,11 +2303,10 @@
     "/v1/CreateReviewBatch": {
       "post": {
         "tags": [
-          "Peal"
+          "Reviews"
         ],
         "operationId": "Peal.CreateReviewBatch",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -3136,19 +2333,7 @@
                       "type": "string"
                     },
                     "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
+                      "type": "number"
                     },
                     "commits": {
                       "type": "array",
@@ -3159,19 +2344,7 @@
                             "type": "string"
                           },
                           "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
+                            "type": "number"
                           },
                           "sig": {
                             "anyOf": [
@@ -3341,6 +2514,8 @@
           },
           "required": true
         },
+        "summary": "Create a client review batch",
+        "description": "Creates a zero-login `/review/:token` weekly approval link so clients can approve or request changes from mobile with no Peal account.",
         "x-fern-sdk-group-name": "reviews",
         "x-fern-sdk-method-name": "createBatch"
       }
@@ -3348,11 +2523,10 @@
     "/v1/CreateWorkspace": {
       "post": {
         "tags": [
-          "Peal"
+          "Workspaces"
         ],
         "operationId": "Peal.CreateWorkspace",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -3379,19 +2553,7 @@
                       "type": "string"
                     },
                     "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
+                      "type": "number"
                     },
                     "commits": {
                       "type": "array",
@@ -3402,19 +2564,7 @@
                             "type": "string"
                           },
                           "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
+                            "type": "number"
                           },
                           "sig": {
                             "anyOf": [
@@ -3579,6 +2729,8 @@
           },
           "required": true
         },
+        "summary": "Create a workspace",
+        "description": "Creates a new Peal workspace owned by the authenticated user with its canonical IANA timezone.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "create"
       }
@@ -3586,99 +2738,17 @@
     "/v1/DeleteMediaAsset": {
       "post": {
         "tags": [
-          "Peal"
+          "Media"
         ],
         "operationId": "Peal.DeleteMediaAsset",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -3784,6 +2854,8 @@
           },
           "required": true
         },
+        "summary": "Delete a media asset",
+        "description": "Removes a media asset from the workspace library and deletes its stored bytes.",
         "x-fern-sdk-group-name": "media",
         "x-fern-sdk-method-name": "delete"
       }
@@ -3791,99 +2863,17 @@
     "/v1/DisconnectAdAccount": {
       "post": {
         "tags": [
-          "Peal"
+          "Ads"
         ],
         "operationId": "Peal.DisconnectAdAccount",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -3996,6 +2986,8 @@
           },
           "required": true
         },
+        "summary": "Disconnect an ad account",
+        "description": "Disconnects a Meta Ads or Google Ads account and revokes its stored vault credentials.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "disconnectAccount"
       }
@@ -4003,99 +2995,17 @@
     "/v1/DisconnectSocialAccount": {
       "post": {
         "tags": [
-          "Peal"
+          "Connections"
         ],
         "operationId": "Peal.DisconnectSocialAccount",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -4128,13 +3038,13 @@
             }
           },
           "422": {
-            "description": "ChannelNotFound | ConsistencyTimeout | CommandIdReused",
+            "description": "ConnectionNotFound | ConsistencyTimeout | CommandIdReused",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/ChannelNotFoundEncoded"
+                      "$ref": "#/components/schemas/ConnectionNotFoundEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
@@ -4208,106 +3118,26 @@
           },
           "required": true
         },
-        "x-fern-sdk-group-name": "channels",
+        "summary": "Disconnect a social connection",
+        "description": "Disconnects a social connection and erases its encrypted OAuth tokens from the workspace vault.",
+        "x-fern-sdk-group-name": "connections",
         "x-fern-sdk-method-name": "disconnect"
       }
     },
     "/v1/EraseWorkspace": {
       "post": {
         "tags": [
-          "Peal"
+          "Workspaces"
         ],
         "operationId": "Peal.EraseWorkspace",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -4414,6 +3244,8 @@
           },
           "required": true
         },
+        "summary": "Erase workspace permanently",
+        "description": "Human-owner-only GDPR self-serve erasure of the workspace, scheduled posts, OAuth vault tokens, and analytics profiles.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "erase"
       }
@@ -4421,99 +3253,17 @@
     "/v1/InitializeBilling": {
       "post": {
         "tags": [
-          "Peal"
+          "Billing"
         ],
         "operationId": "Peal.InitializeBilling",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -4617,6 +3367,8 @@
           },
           "required": true
         },
+        "summary": "Initialize workspace billing",
+        "description": "Initializes flat USD billing state and default X API spend guardrails for a workspace.",
         "x-fern-sdk-group-name": "billing",
         "x-fern-sdk-method-name": "initialize"
       }
@@ -4624,99 +3376,17 @@
     "/v1/InviteMember": {
       "post": {
         "tags": [
-          "Peal"
+          "Workspaces"
         ],
         "operationId": "Peal.InviteMember",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -4839,6 +3509,8 @@
           },
           "required": true
         },
+        "summary": "Invite a workspace member",
+        "description": "Invites a teammate to the workspace with zero per-seat surcharges (`owner`, `editor`, or `approver`).",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "inviteMember"
       }
@@ -4846,11 +3518,10 @@
     "/v1/IssueApiKey": {
       "post": {
         "tags": [
-          "Peal"
+          "Workspaces"
         ],
         "operationId": "Peal.IssueApiKey",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -4877,19 +3548,7 @@
                       "type": "string"
                     },
                     "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
+                      "type": "number"
                     },
                     "commits": {
                       "type": "array",
@@ -4900,19 +3559,7 @@
                             "type": "string"
                           },
                           "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
+                            "type": "number"
                           },
                           "sig": {
                             "anyOf": [
@@ -5090,6 +3737,8 @@
           },
           "required": true
         },
+        "summary": "Issue a scoped API key",
+        "description": "Issues a scoped workspace API key (`PEAL_API_KEY`) for SDK, CLI, or MCP automation.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "issueApiKey"
       }
@@ -5097,99 +3746,17 @@
     "/v1/MarkMediaReady": {
       "post": {
         "tags": [
-          "Peal"
+          "Media"
         ],
         "operationId": "Peal.MarkMediaReady",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -5348,6 +3915,8 @@
           },
           "required": true
         },
+        "summary": "Finalize a media upload",
+        "description": "Marks a direct-to-S3 presigned upload complete and records its verified dimensions and alt text without cloud re-compression.",
         "x-fern-sdk-group-name": "media",
         "x-fern-sdk-method-name": "markReady"
       }
@@ -5355,11 +3924,10 @@
     "/v1/ProposeAdChange": {
       "post": {
         "tags": [
-          "Peal"
+          "Ads"
         ],
         "operationId": "Peal.ProposeAdChange",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -5386,19 +3954,7 @@
                       "type": "string"
                     },
                     "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
+                      "type": "number"
                     },
                     "commits": {
                       "type": "array",
@@ -5409,19 +3965,7 @@
                             "type": "string"
                           },
                           "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
+                            "type": "number"
                           },
                           "sig": {
                             "anyOf": [
@@ -5639,6 +4183,8 @@
           },
           "required": true
         },
+        "summary": "Propose an Ads Change Sheet",
+        "description": "Creates a safety-first Ads Change Sheet proposal (budget, status, schedule, or boost). Safe for AI agents; requires human owner approval before executing.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "proposeChange"
       }
@@ -5646,99 +4192,17 @@
     "/v1/RecordOrganicPostMetrics": {
       "post": {
         "tags": [
-          "Peal"
+          "Analytics"
         ],
         "operationId": "Peal.RecordOrganicPostMetrics",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -5927,6 +4391,8 @@
           },
           "required": true
         },
+        "summary": "Record organic post metrics",
+        "description": "Ingests Day-1 organic metrics for both Peal-scheduled and native platform posts while preserving exact origin attribution.",
         "x-fern-sdk-group-name": "analytics",
         "x-fern-sdk-method-name": "recordOrganicMetrics"
       }
@@ -5934,99 +4400,17 @@
     "/v1/RecordPaidCampaignSnapshot": {
       "post": {
         "tags": [
-          "Peal"
+          "Analytics"
         ],
         "operationId": "Peal.RecordPaidCampaignSnapshot",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -6131,6 +4515,8 @@
           },
           "required": true
         },
+        "summary": "Record paid campaign snapshot",
+        "description": "Ingests a paid Meta Ads or Google Ads performance snapshot with explicit attribution window metadata, strictly separated from organic metrics.",
         "x-fern-sdk-group-name": "analytics",
         "x-fern-sdk-method-name": "recordPaidSnapshot"
       }
@@ -6138,99 +4524,17 @@
     "/v1/RecordReviewDecision": {
       "post": {
         "tags": [
-          "Peal"
+          "Reviews"
         ],
         "operationId": "Peal.RecordReviewDecision",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -6384,6 +4688,8 @@
           },
           "required": true
         },
+        "summary": "Record a client review decision",
+        "description": "Records an `approved` or `changesRequested` client decision on a post in a review batch.",
         "x-fern-sdk-group-name": "reviews",
         "x-fern-sdk-method-name": "recordDecision"
       }
@@ -6391,11 +4697,10 @@
     "/v1/RegisterWebhookEndpoint": {
       "post": {
         "tags": [
-          "Peal"
+          "Webhooks"
         ],
         "operationId": "Peal.RegisterWebhookEndpoint",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -6422,19 +4727,7 @@
                       "type": "string"
                     },
                     "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
+                      "type": "number"
                     },
                     "commits": {
                       "type": "array",
@@ -6445,19 +4738,7 @@
                             "type": "string"
                           },
                           "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
+                            "type": "number"
                           },
                           "sig": {
                             "anyOf": [
@@ -6641,6 +4922,8 @@
           },
           "required": true
         },
+        "summary": "Register a webhook endpoint",
+        "description": "Registers an outbound Standard Webhooks endpoint signed with HMAC-SHA256 (`webhook-id`, `webhook-timestamp`, `webhook-signature`).",
         "x-fern-sdk-group-name": "webhooks",
         "x-fern-sdk-method-name": "register"
       }
@@ -6648,99 +4931,17 @@
     "/v1/RejectAdChange": {
       "post": {
         "tags": [
-          "Peal"
+          "Ads"
         ],
         "operationId": "Peal.RejectAdChange",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -6860,6 +5061,8 @@
           },
           "required": true
         },
+        "summary": "Reject an Ads Change Sheet",
+        "description": "Human-owner-only rejection of a pending Ads Change Sheet proposal with an audit note.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "rejectChange"
       }
@@ -6867,99 +5070,17 @@
     "/v1/RemoveMember": {
       "post": {
         "tags": [
-          "Peal"
+          "Workspaces"
         ],
         "operationId": "Peal.RemoveMember",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -7078,6 +5199,8 @@
           },
           "required": true
         },
+        "summary": "Remove a workspace member",
+        "description": "Removes a member from the workspace and revokes access.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "removeMember"
       }
@@ -7085,99 +5208,17 @@
     "/v1/RemovePaymentMethod": {
       "post": {
         "tags": [
-          "Peal"
+          "Billing"
         ],
         "operationId": "Peal.RemovePaymentMethod",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -7287,6 +5328,8 @@
           },
           "required": true
         },
+        "summary": "Remove stored payment method",
+        "description": "Human-owner-only 1-click removal of the stored payment method on file.",
         "x-fern-sdk-group-name": "billing",
         "x-fern-sdk-method-name": "removePaymentMethod"
       }
@@ -7294,99 +5337,17 @@
     "/v1/RenameWorkspace": {
       "post": {
         "tags": [
-          "Peal"
+          "Workspaces"
         ],
         "operationId": "Peal.RenameWorkspace",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -7496,6 +5457,8 @@
           },
           "required": true
         },
+        "summary": "Rename workspace",
+        "description": "Renames the workspace display label.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "rename"
       }
@@ -7503,11 +5466,10 @@
     "/v1/ReserveMediaUpload": {
       "post": {
         "tags": [
-          "Peal"
+          "Media"
         ],
         "operationId": "Peal.ReserveMediaUpload",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -7534,19 +5496,7 @@
                       "type": "string"
                     },
                     "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
+                      "type": "number"
                     },
                     "commits": {
                       "type": "array",
@@ -7557,19 +5507,7 @@
                             "type": "string"
                           },
                           "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
+                            "type": "number"
                           },
                           "sig": {
                             "anyOf": [
@@ -7732,6 +5670,8 @@
           },
           "required": true
         },
+        "summary": "Reserve a media upload",
+        "description": "Reserves a zero-recompression direct S3-compatible media upload and validates MIME type and byte size limits upfront.",
         "x-fern-sdk-group-name": "media",
         "x-fern-sdk-method-name": "reserveUpload"
       }
@@ -7739,99 +5679,17 @@
     "/v1/ReviewPost": {
       "post": {
         "tags": [
-          "Peal"
+          "Posts"
         ],
         "operationId": "Peal.ReviewPost",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -7964,6 +5822,8 @@
           },
           "required": true
         },
+        "summary": "Review a post",
+        "description": "Approves or requests revisions on a post awaiting workspace review.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "review"
       }
@@ -7971,99 +5831,17 @@
     "/v1/RevokeApiKey": {
       "post": {
         "tags": [
-          "Peal"
+          "Workspaces"
         ],
         "operationId": "Peal.RevokeApiKey",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -8176,6 +5954,8 @@
           },
           "required": true
         },
+        "summary": "Revoke an API key",
+        "description": "Immediately revokes a scoped workspace API key.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "revokeApiKey"
       }
@@ -8183,99 +5963,17 @@
     "/v1/RevokeConnectLink": {
       "post": {
         "tags": [
-          "Peal"
+          "Connections"
         ],
         "operationId": "Peal.RevokeConnectLink",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -8388,106 +6086,26 @@
           },
           "required": true
         },
-        "x-fern-sdk-group-name": "channels",
+        "summary": "Revoke a client connect link",
+        "description": "Revokes a client `/connect/:token` OAuth link.",
+        "x-fern-sdk-group-name": "connections",
         "x-fern-sdk-method-name": "revokeConnectLink"
       }
     },
     "/v1/RevokeInvitation": {
       "post": {
         "tags": [
-          "Peal"
+          "Workspaces"
         ],
         "operationId": "Peal.RevokeInvitation",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -8603,6 +6221,8 @@
           },
           "required": true
         },
+        "summary": "Revoke a pending invitation",
+        "description": "Revokes a pending workspace member invitation.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "revokeInvitation"
       }
@@ -8610,99 +6230,17 @@
     "/v1/RevokeReviewBatch": {
       "post": {
         "tags": [
-          "Peal"
+          "Reviews"
         ],
         "operationId": "Peal.RevokeReviewBatch",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -8808,6 +6346,8 @@
           },
           "required": true
         },
+        "summary": "Revoke a client review batch",
+        "description": "Revokes a client `/review/:token` weekly approval link.",
         "x-fern-sdk-group-name": "reviews",
         "x-fern-sdk-method-name": "revokeBatch"
       }
@@ -8815,99 +6355,17 @@
     "/v1/RevokeWebhookEndpoint": {
       "post": {
         "tags": [
-          "Peal"
+          "Webhooks"
         ],
         "operationId": "Peal.RevokeWebhookEndpoint",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -9020,6 +6478,8 @@
           },
           "required": true
         },
+        "summary": "Revoke a webhook endpoint",
+        "description": "Revokes an outbound webhook endpoint and stops deliveries.",
         "x-fern-sdk-group-name": "webhooks",
         "x-fern-sdk-method-name": "revoke"
       }
@@ -9027,99 +6487,17 @@
     "/v1/RollbackAdChange": {
       "post": {
         "tags": [
-          "Peal"
+          "Ads"
         ],
         "operationId": "Peal.RollbackAdChange",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -9235,6 +6613,8 @@
           },
           "required": true
         },
+        "summary": "Rollback an approved Ads Change Sheet",
+        "description": "Human-owner-only 1-click rollback that restores the exact pre-change Meta or Google Ads state captured on the Change Sheet.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "rollbackChange"
       }
@@ -9242,99 +6622,17 @@
     "/v1/SchedulePost": {
       "post": {
         "tags": [
-          "Peal"
+          "Posts"
         ],
         "operationId": "Peal.SchedulePost",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -9451,6 +6749,8 @@
           },
           "required": true
         },
+        "summary": "Schedule a post",
+        "description": "Schedules a validated post for exact-timestamp or queue-slot publishing across all selected networks.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "schedule"
       }
@@ -9458,99 +6758,17 @@
     "/v1/SetXAnalyticsOptIn": {
       "post": {
         "tags": [
-          "Peal"
+          "Connections"
         ],
         "operationId": "Peal.SetXAnalyticsOptIn",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -9583,16 +6801,16 @@
             }
           },
           "422": {
-            "description": "ChannelNotFound | ChannelDisconnected | XPlatformOnly | ConsistencyTimeout | CommandIdReused",
+            "description": "ConnectionNotFound | ConnectionDisconnected | XPlatformOnly | ConsistencyTimeout | CommandIdReused",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/ChannelNotFoundEncoded"
+                      "$ref": "#/components/schemas/ConnectionNotFoundEncoded"
                     },
                     {
-                      "$ref": "#/components/schemas/ChannelDisconnectedEncoded"
+                      "$ref": "#/components/schemas/ConnectionDisconnectedEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/XPlatformOnlyEncoded"
@@ -9673,106 +6891,26 @@
           },
           "required": true
         },
-        "x-fern-sdk-group-name": "channels",
+        "summary": "Toggle X analytics opt-in",
+        "description": "Opts an X connection in or out of post-level X analytics reads ($0.005/call X API cost; off by default).",
+        "x-fern-sdk-group-name": "connections",
         "x-fern-sdk-method-name": "setXAnalyticsOptIn"
       }
     },
     "/v1/SubmitPostForReview": {
       "post": {
         "tags": [
-          "Peal"
+          "Posts"
         ],
         "operationId": "Peal.SubmitPostForReview",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -9881,6 +7019,8 @@
           },
           "required": true
         },
+        "summary": "Submit a post for review",
+        "description": "Moves a draft post into `inReview` so internal approvers or external clients can sign off before publishing.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "submitForReview"
       }
@@ -9888,99 +7028,17 @@
     "/v1/UpdatePost": {
       "post": {
         "tags": [
-          "Peal"
+          "Posts"
         ],
         "operationId": "Peal.UpdatePost",
         "parameters": [],
-        "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reply": {
-                      "type": "null"
-                    },
-                    "stream": {
-                      "type": "string"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        }
-                      ]
-                    },
-                    "commits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "stream": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "sig": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "stream",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "sig": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reply",
-                    "stream",
-                    "version",
-                    "commits"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -10175,6 +7233,8 @@
           },
           "required": true
         },
+        "summary": "Update a post",
+        "description": "Updates copy, media attachments, first comment, thread parts, or targets on an existing post draft.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "update"
       }
@@ -10182,7 +7242,7 @@
     "/v1/WorkspaceAds/{key}": {
       "get": {
         "tags": [
-          "Peal"
+          "Ads"
         ],
         "operationId": "Peal.WorkspaceAds.get",
         "parameters": [
@@ -10194,7 +7254,8 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true
+            "required": true,
+            "description": "Workspace ID (for example, `ws_northstar`)."
           },
           {
             "name": "stream",
@@ -10202,28 +7263,18 @@
             "schema": {
               "type": "string"
             },
-            "required": false
+            "required": false,
+            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
           },
           {
             "name": "version",
             "in": "query",
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[Ee][+-]?\\d+)?$"
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "Infinity",
-                    "-Infinity",
-                    "NaN"
-                  ]
-                }
-              ]
+              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "type": "integer"
             },
-            "required": false
+            "required": false,
+            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
           },
           {
             "name": "sig",
@@ -10231,10 +7282,10 @@
             "schema": {
               "type": "string"
             },
-            "required": false
+            "required": false,
+            "description": "Optional signed consistency token returned by a prior command receipt."
           }
         ],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -10369,6 +7420,8 @@
             }
           }
         },
+        "summary": "Get workspace ad accounts and Change Sheets",
+        "description": "Reads the workspace's connected Meta/Google Ads accounts and Change Sheet queue. Pass `stream` and `version` from a command receipt for read-your-writes consistency.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "get"
       }
@@ -10376,7 +7429,7 @@
     "/v1/WorkspaceAds/{key}/watch": {
       "get": {
         "tags": [
-          "Peal"
+          "Ads"
         ],
         "operationId": "Peal.WorkspaceAds.watch",
         "parameters": [
@@ -10388,10 +7441,10 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true
+            "required": true,
+            "description": "Workspace ID (for example, `ws_northstar`)."
           }
         ],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -10515,19 +7568,7 @@
                             ]
                           },
                           "cursor": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
+                            "type": "number"
                           },
                           "position": {
                             "anyOf": [
@@ -10538,19 +7579,7 @@
                                     "type": "string"
                                   },
                                   "seq": {
-                                    "anyOf": [
-                                      {
-                                        "type": "number"
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "Infinity",
-                                          "-Infinity",
-                                          "NaN"
-                                        ]
-                                      }
-                                    ]
+                                    "type": "number"
                                   }
                                 },
                                 "required": [
@@ -10722,14 +7751,19 @@
             }
           }
         },
+        "summary": "Stream live workspace ad updates",
+        "description": "Streams real-time Server-Sent Events (SSE) whenever connected ad accounts or Ads Change Sheets update.",
         "x-fern-sdk-group-name": "ads",
-        "x-fern-sdk-method-name": "watch"
+        "x-fern-sdk-method-name": "watch",
+        "x-fern-streaming": {
+          "format": "sse"
+        }
       }
     },
     "/v1/WorkspaceAnalytics/{key}": {
       "get": {
         "tags": [
-          "Peal"
+          "Analytics"
         ],
         "operationId": "Peal.WorkspaceAnalytics.get",
         "parameters": [
@@ -10741,7 +7775,8 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true
+            "required": true,
+            "description": "Workspace ID (for example, `ws_northstar`)."
           },
           {
             "name": "stream",
@@ -10749,28 +7784,18 @@
             "schema": {
               "type": "string"
             },
-            "required": false
+            "required": false,
+            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
           },
           {
             "name": "version",
             "in": "query",
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[Ee][+-]?\\d+)?$"
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "Infinity",
-                    "-Infinity",
-                    "NaN"
-                  ]
-                }
-              ]
+              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "type": "integer"
             },
-            "required": false
+            "required": false,
+            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
           },
           {
             "name": "sig",
@@ -10778,10 +7803,10 @@
             "schema": {
               "type": "string"
             },
-            "required": false
+            "required": false,
+            "description": "Optional signed consistency token returned by a prior command receipt."
           }
         ],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -10916,16 +7941,18 @@
             }
           }
         },
+        "summary": "Get workspace organic and paid analytics",
+        "description": "Reads strictly separated organic (Peal + Native Day-1) and paid (Meta + Google Ads with explicit attribution windows) analytics for a workspace.",
         "x-fern-sdk-group-name": "analytics",
         "x-fern-sdk-method-name": "get"
       }
     },
-    "/v1/WorkspaceChannels/{key}": {
+    "/v1/WorkspaceConnections/{key}": {
       "get": {
         "tags": [
-          "Peal"
+          "Connections"
         ],
-        "operationId": "Peal.WorkspaceChannels.get",
+        "operationId": "Peal.WorkspaceConnections.get",
         "parameters": [
           {
             "name": "key",
@@ -10935,7 +7962,8 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true
+            "required": true,
+            "description": "Workspace ID (for example, `ws_northstar`)."
           },
           {
             "name": "stream",
@@ -10943,28 +7971,18 @@
             "schema": {
               "type": "string"
             },
-            "required": false
+            "required": false,
+            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
           },
           {
             "name": "version",
             "in": "query",
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[Ee][+-]?\\d+)?$"
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "Infinity",
-                    "-Infinity",
-                    "NaN"
-                  ]
-                }
-              ]
+              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "type": "integer"
             },
-            "required": false
+            "required": false,
+            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
           },
           {
             "name": "sig",
@@ -10972,10 +7990,10 @@
             "schema": {
               "type": "string"
             },
-            "required": false
+            "required": false,
+            "description": "Optional signed consistency token returned by a prior command receipt."
           }
         ],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -10986,7 +8004,38 @@
                     {
                       "type": "object",
                       "properties": {
-                        "channels": {
+                        "connectLinks": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "expiresAt": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "maxUses": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "uses": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "expiresAt",
+                              "label",
+                              "maxUses",
+                              "uses"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "connections": {
                           "type": "object",
                           "additionalProperties": {
                             "type": "object",
@@ -11033,42 +8082,11 @@
                             ],
                             "additionalProperties": false
                           }
-                        },
-                        "connectLinks": {
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "object",
-                            "properties": {
-                              "expiresAt": {
-                                "type": "string"
-                              },
-                              "label": {
-                                "type": "string"
-                              },
-                              "maxUses": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "uses": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              }
-                            },
-                            "required": [
-                              "expiresAt",
-                              "label",
-                              "maxUses",
-                              "uses"
-                            ],
-                            "additionalProperties": false
-                          }
                         }
                       },
                       "required": [
-                        "channels",
-                        "connectLinks"
+                        "connectLinks",
+                        "connections"
                       ],
                       "additionalProperties": false
                     },
@@ -11111,16 +8129,18 @@
             }
           }
         },
-        "x-fern-sdk-group-name": "channels",
+        "summary": "Get workspace connections",
+        "description": "Reads workspace OAuth connections, token expiry health, and active client connect links.",
+        "x-fern-sdk-group-name": "connections",
         "x-fern-sdk-method-name": "get"
       }
     },
-    "/v1/WorkspaceChannels/{key}/watch": {
+    "/v1/WorkspaceConnections/{key}/watch": {
       "get": {
         "tags": [
-          "Peal"
+          "Connections"
         ],
-        "operationId": "Peal.WorkspaceChannels.watch",
+        "operationId": "Peal.WorkspaceConnections.watch",
         "parameters": [
           {
             "name": "key",
@@ -11130,10 +8150,10 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true
+            "required": true,
+            "description": "Workspace ID (for example, `ws_northstar`)."
           }
         ],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -11166,7 +8186,38 @@
                               {
                                 "type": "object",
                                 "properties": {
-                                  "channels": {
+                                  "connectLinks": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "object",
+                                      "properties": {
+                                        "expiresAt": {
+                                          "type": "string"
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "maxUses": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "uses": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "expiresAt",
+                                        "label",
+                                        "maxUses",
+                                        "uses"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "connections": {
                                     "type": "object",
                                     "additionalProperties": {
                                       "type": "object",
@@ -11213,42 +8264,11 @@
                                       ],
                                       "additionalProperties": false
                                     }
-                                  },
-                                  "connectLinks": {
-                                    "type": "object",
-                                    "additionalProperties": {
-                                      "type": "object",
-                                      "properties": {
-                                        "expiresAt": {
-                                          "type": "string"
-                                        },
-                                        "label": {
-                                          "type": "string"
-                                        },
-                                        "maxUses": {
-                                          "type": "integer",
-                                          "minimum": -9007199254740991,
-                                          "maximum": 9007199254740991
-                                        },
-                                        "uses": {
-                                          "type": "integer",
-                                          "minimum": -9007199254740991,
-                                          "maximum": 9007199254740991
-                                        }
-                                      },
-                                      "required": [
-                                        "expiresAt",
-                                        "label",
-                                        "maxUses",
-                                        "uses"
-                                      ],
-                                      "additionalProperties": false
-                                    }
                                   }
                                 },
                                 "required": [
-                                  "channels",
-                                  "connectLinks"
+                                  "connectLinks",
+                                  "connections"
                                 ],
                                 "additionalProperties": false
                               },
@@ -11258,19 +8278,7 @@
                             ]
                           },
                           "cursor": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
+                            "type": "number"
                           },
                           "position": {
                             "anyOf": [
@@ -11281,19 +8289,7 @@
                                     "type": "string"
                                   },
                                   "seq": {
-                                    "anyOf": [
-                                      {
-                                        "type": "number"
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "Infinity",
-                                          "-Infinity",
-                                          "NaN"
-                                        ]
-                                      }
-                                    ]
+                                    "type": "number"
                                   }
                                 },
                                 "required": [
@@ -11465,14 +8461,19 @@
             }
           }
         },
-        "x-fern-sdk-group-name": "channels",
-        "x-fern-sdk-method-name": "watch"
+        "summary": "Stream live workspace connection updates",
+        "description": "Streams real-time Server-Sent Events (SSE) for social connections, token expiry warnings, and reconnects.",
+        "x-fern-sdk-group-name": "connections",
+        "x-fern-sdk-method-name": "watch",
+        "x-fern-streaming": {
+          "format": "sse"
+        }
       }
     },
     "/v1/WorkspaceEntitlements/{key}": {
       "get": {
         "tags": [
-          "Peal"
+          "Billing"
         ],
         "operationId": "Peal.WorkspaceEntitlements.get",
         "parameters": [
@@ -11484,7 +8485,8 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true
+            "required": true,
+            "description": "Workspace ID (for example, `ws_northstar`)."
           },
           {
             "name": "stream",
@@ -11492,28 +8494,18 @@
             "schema": {
               "type": "string"
             },
-            "required": false
+            "required": false,
+            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
           },
           {
             "name": "version",
             "in": "query",
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[Ee][+-]?\\d+)?$"
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "Infinity",
-                    "-Infinity",
-                    "NaN"
-                  ]
-                }
-              ]
+              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "type": "integer"
             },
-            "required": false
+            "required": false,
+            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
           },
           {
             "name": "sig",
@@ -11521,10 +8513,10 @@
             "schema": {
               "type": "string"
             },
-            "required": false
+            "required": false,
+            "description": "Optional signed consistency token returned by a prior command receipt."
           }
         ],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -11621,6 +8613,8 @@
             }
           }
         },
+        "summary": "Get workspace billing entitlements",
+        "description": "Reads the workspace's active plan tier, flat USD limits, and monthly X API standard/link post usage.",
         "x-fern-sdk-group-name": "billing",
         "x-fern-sdk-method-name": "getEntitlements"
       }
@@ -11628,7 +8622,7 @@
     "/v1/WorkspaceKeys/{key}": {
       "get": {
         "tags": [
-          "Peal"
+          "Workspaces"
         ],
         "operationId": "Peal.WorkspaceKeys.get",
         "parameters": [
@@ -11640,7 +8634,8 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true
+            "required": true,
+            "description": "Workspace ID (for example, `ws_northstar`)."
           },
           {
             "name": "stream",
@@ -11648,28 +8643,18 @@
             "schema": {
               "type": "string"
             },
-            "required": false
+            "required": false,
+            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
           },
           {
             "name": "version",
             "in": "query",
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[Ee][+-]?\\d+)?$"
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "Infinity",
-                    "-Infinity",
-                    "NaN"
-                  ]
-                }
-              ]
+              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "type": "integer"
             },
-            "required": false
+            "required": false,
+            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
           },
           {
             "name": "sig",
@@ -11677,10 +8662,10 @@
             "schema": {
               "type": "string"
             },
-            "required": false
+            "required": false,
+            "description": "Optional signed consistency token returned by a prior command receipt."
           }
         ],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -11789,6 +8774,8 @@
             }
           }
         },
+        "summary": "Get workspace API keys",
+        "description": "Lists active and revoked API keys issued for the workspace (secrets are never returned after creation).",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "getKeys"
       }
@@ -11796,7 +8783,7 @@
     "/v1/WorkspaceMembers/{key}": {
       "get": {
         "tags": [
-          "Peal"
+          "Workspaces"
         ],
         "operationId": "Peal.WorkspaceMembers.get",
         "parameters": [
@@ -11808,7 +8795,8 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true
+            "required": true,
+            "description": "Workspace ID (for example, `ws_northstar`)."
           },
           {
             "name": "stream",
@@ -11816,28 +8804,18 @@
             "schema": {
               "type": "string"
             },
-            "required": false
+            "required": false,
+            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
           },
           {
             "name": "version",
             "in": "query",
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[Ee][+-]?\\d+)?$"
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "Infinity",
-                    "-Infinity",
-                    "NaN"
-                  ]
-                }
-              ]
+              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "type": "integer"
             },
-            "required": false
+            "required": false,
+            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
           },
           {
             "name": "sig",
@@ -11845,10 +8823,10 @@
             "schema": {
               "type": "string"
             },
-            "required": false
+            "required": false,
+            "description": "Optional signed consistency token returned by a prior command receipt."
           }
         ],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -11972,6 +8950,8 @@
             }
           }
         },
+        "summary": "Get workspace members",
+        "description": "Lists workspace members, roles (`owner`, `editor`, `approver`), and pending invitations.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "getMembers"
       }
@@ -11979,7 +8959,7 @@
     "/v1/WorkspacePosts/{key}": {
       "get": {
         "tags": [
-          "Peal"
+          "Posts"
         ],
         "operationId": "Peal.WorkspacePosts.get",
         "parameters": [
@@ -11991,7 +8971,8 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true
+            "required": true,
+            "description": "Workspace ID (for example, `ws_northstar`)."
           },
           {
             "name": "stream",
@@ -11999,28 +8980,18 @@
             "schema": {
               "type": "string"
             },
-            "required": false
+            "required": false,
+            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
           },
           {
             "name": "version",
             "in": "query",
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[Ee][+-]?\\d+)?$"
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "Infinity",
-                    "-Infinity",
-                    "NaN"
-                  ]
-                }
-              ]
+              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "type": "integer"
             },
-            "required": false
+            "required": false,
+            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
           },
           {
             "name": "sig",
@@ -12028,10 +8999,10 @@
             "schema": {
               "type": "string"
             },
-            "required": false
+            "required": false,
+            "description": "Optional signed consistency token returned by a prior command receipt."
           }
         ],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -12141,6 +9112,8 @@
             }
           }
         },
+        "summary": "Get workspace posts",
+        "description": "Reads all drafts, in-review, scheduled, published, and preserved-draft failed posts for a workspace. Supports `stream` + `version` read-your-writes cursors.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "get"
       }
@@ -12148,7 +9121,7 @@
     "/v1/WorkspacePosts/{key}/watch": {
       "get": {
         "tags": [
-          "Peal"
+          "Posts"
         ],
         "operationId": "Peal.WorkspacePosts.watch",
         "parameters": [
@@ -12160,10 +9133,10 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true
+            "required": true,
+            "description": "Workspace ID (for example, `ws_northstar`)."
           }
         ],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -12262,19 +9235,7 @@
                             ]
                           },
                           "cursor": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
+                            "type": "number"
                           },
                           "position": {
                             "anyOf": [
@@ -12285,19 +9246,7 @@
                                     "type": "string"
                                   },
                                   "seq": {
-                                    "anyOf": [
-                                      {
-                                        "type": "number"
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "Infinity",
-                                          "-Infinity",
-                                          "NaN"
-                                        ]
-                                      }
-                                    ]
+                                    "type": "number"
                                   }
                                 },
                                 "required": [
@@ -12469,14 +9418,19 @@
             }
           }
         },
+        "summary": "Stream live workspace post updates",
+        "description": "Streams real-time Server-Sent Events (SSE) as posts transition through review, scheduling, live verification, or failure recovery.",
         "x-fern-sdk-group-name": "posts",
-        "x-fern-sdk-method-name": "watch"
+        "x-fern-sdk-method-name": "watch",
+        "x-fern-streaming": {
+          "format": "sse"
+        }
       }
     },
     "/v1/WorkspaceReviews/{key}": {
       "get": {
         "tags": [
-          "Peal"
+          "Reviews"
         ],
         "operationId": "Peal.WorkspaceReviews.get",
         "parameters": [
@@ -12488,7 +9442,8 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "required": true
+            "required": true,
+            "description": "Workspace ID (for example, `ws_northstar`)."
           },
           {
             "name": "stream",
@@ -12496,28 +9451,18 @@
             "schema": {
               "type": "string"
             },
-            "required": false
+            "required": false,
+            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
           },
           {
             "name": "version",
             "in": "query",
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[Ee][+-]?\\d+)?$"
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "Infinity",
-                    "-Infinity",
-                    "NaN"
-                  ]
-                }
-              ]
+              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "type": "integer"
             },
-            "required": false
+            "required": false,
+            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
           },
           {
             "name": "sig",
@@ -12525,10 +9470,10 @@
             "schema": {
               "type": "string"
             },
-            "required": false
+            "required": false,
+            "description": "Optional signed consistency token returned by a prior command receipt."
           }
         ],
-        "security": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -12624,6 +9569,8 @@
             }
           }
         },
+        "summary": "Get workspace client review batches",
+        "description": "Reads active weekly client `/review/:token` batches and recorded approval/revision decisions.",
         "x-fern-sdk-group-name": "reviews",
         "x-fern-sdk-method-name": "get"
       }
@@ -12665,19 +9612,7 @@
             "type": "string"
           },
           "version": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              }
-            ]
+            "type": "number"
           }
         },
         "required": [
@@ -14024,13 +10959,13 @@
         ],
         "additionalProperties": false
       },
-      "ChannelDisconnectedEncoded": {
+      "ConnectionDisconnectedEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "ChannelDisconnected"
+              "ConnectionDisconnected"
             ]
           }
         },
@@ -14039,13 +10974,13 @@
         ],
         "additionalProperties": false
       },
-      "ChannelNotFoundEncoded": {
+      "ConnectionNotFoundEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "ChannelNotFound"
+              "ConnectionNotFound"
             ]
           }
         },
@@ -14199,6 +11134,76 @@
           "_tag"
         ],
         "additionalProperties": false
+      },
+      "CommandReceipt": {
+        "additionalProperties": false,
+        "description": "Read-your-writes commit receipt returned by Peal domain commands. Pass `stream` and `version` to subsequent view reads to guarantee immediate consistency.",
+        "properties": {
+          "commits": {
+            "description": "All event streams touched by this command.",
+            "items": {
+              "$ref": "#/components/schemas/StreamCommit"
+            },
+            "type": "array"
+          },
+          "reply": {
+            "description": "Empty reply payload for void domain commands.",
+            "type": "null"
+          },
+          "sig": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional signed consistency token."
+          },
+          "stream": {
+            "description": "Primary aggregate stream identifier.",
+            "type": "string"
+          },
+          "version": {
+            "description": "Committed monotonic stream version.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reply",
+          "stream",
+          "version",
+          "commits"
+        ],
+        "type": "object"
+      },
+      "StreamCommit": {
+        "additionalProperties": false,
+        "description": "Individual event stream commit entry inside a CommandReceipt.",
+        "properties": {
+          "sig": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stream": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stream",
+          "version"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -14217,8 +11222,44 @@
   ],
   "tags": [
     {
-      "name": "Peal",
-      "description": "Peal social media scheduling (8 networks) and Meta/Google Ads control plane for teams and AI agents."
+      "description": "Multi-network post creation, scheduling, review workflows, and live publishing streams across 8 networks.",
+      "name": "Posts"
+    },
+    {
+      "description": "Social OAuth connections, token expiry health, X analytics opt-in, and zero-password client connect links.",
+      "name": "Connections"
+    },
+    {
+      "description": "Zero-recompression presigned media uploads (images, vertical video, LinkedIn PDF carousels) and alt text.",
+      "name": "Media"
+    },
+    {
+      "description": "Safety-first Meta Ads and Google Ads Change Sheets with read-only defaults, human owner approval, live verification, and 1-click rollback.",
+      "name": "Ads"
+    },
+    {
+      "description": "Day-1 organic analytics (Peal + Native) strictly separated from paid campaign metrics with explicit attribution windows.",
+      "name": "Analytics"
+    },
+    {
+      "description": "Zero-login mobile-first `/review/:token` weekly client approval batches.",
+      "name": "Reviews"
+    },
+    {
+      "description": "Recurring timezone-aware publishing queue slots.",
+      "name": "Queues"
+    },
+    {
+      "description": "Standard Webhooks HMAC-SHA256 outbound event subscriptions.",
+      "name": "Webhooks"
+    },
+    {
+      "description": "Flat USD plan tiers, X API $0.20 link-post guardrails, and 1-click self-serve cancellation and card removal.",
+      "name": "Billing"
+    },
+    {
+      "description": "Workspace lifecycle, 3-role RBAC members (zero per-seat fees), scoped API keys, and 1-click GDPR erasure.",
+      "name": "Workspaces"
     }
   ],
   "servers": [
@@ -14229,8 +11270,15 @@
     },
     {
       "description": "Local / Self-Hosted",
-      "url": "http://127.0.0.1:3001",
+      "url": "http://127.0.0.1:4000",
       "x-fern-server-name": "Local"
+    }
+  ],
+  "x-fern-global-headers": [
+    {
+      "alias": "posthogSessionId",
+      "header": "X-PostHog-Session-Id",
+      "optional": true
     }
   ]
 }

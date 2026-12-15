@@ -1,9 +1,9 @@
-import { PealBadge, PealButton, PealCallout, PealCard } from "@peal/ui/app";
+import { PealButton } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 
 export interface OnboardingBannerOptions<M> {
   readonly mcpSnippetOpen: boolean;
-  readonly onConnectChannel: M;
+  readonly onAddConnection: M;
   readonly onDismissSampleBanner: M;
   readonly onToggleMcpSnippet: M;
   readonly workspaceName: string;
@@ -18,60 +18,61 @@ const mcpConfigSnippet = `{
   }
 }`;
 
-/**
- * Sample-week onboarding banner with the two primary Day-1 CTAs:
- * connecting a real social channel or connecting Claude / Cursor MCP in 1 click.
- */
+/** Calm single-row sample-week bar on Calendar. */
 export const OnboardingBanner = <M>(h: Html.H<M>, options: OnboardingBannerOptions<M>) =>
-  h.div.class("space-y-3").children(
-    PealCard(h, {
-      action: [
-        PealBadge(h, { label: "Sample week active", tone: "lavender" }),
-        PealButton(h, {
-          children: ["Dismiss"],
-          onPress: options.onDismissSampleBanner,
-          size: "sm",
-          variant: "ghost",
-        }),
-      ],
-      children: [
-        h.div.class("flex flex-wrap items-center justify-between gap-3").children(
-          h.p
-            .class("max-w-2xl text-sm text-neutral-700 leading-relaxed")
-            .children(
-              `Explore ${options.workspaceName} with editable posts across all 8 networks, zero-recompression media, and human-approved Ads Change Sheets. When ready, connect your real channels or wire your AI agent via Remote MCP (included on Free).`,
-            ),
-          h.div.class("flex flex-wrap items-center gap-2").children(
-            PealButton(h, {
-              children: ["Connect a social channel"],
-              onPress: options.onConnectChannel,
-              size: "sm",
-              variant: "primary",
-            }),
-            PealButton(h, {
-              children: [
-                options.mcpSnippetOpen ? "Hide Claude / Cursor MCP" : "Connect Claude / Cursor MCP",
-              ],
-              onPress: options.onToggleMcpSnippet,
-              size: "sm",
-              variant: "lavender",
-            }),
+  h.div.class("space-y-2.5").children(
+    h.div
+      .class(
+        "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2",
+      )
+      .children(
+        h.div
+          .class("flex min-w-0 items-center gap-2 text-[13px]")
+          .children(
+            h.span
+              .attr("aria-hidden", "true")
+              .class("h-1.5 w-1.5 shrink-0 rounded-full bg-[#415eee]"),
+            h.p
+              .class("truncate text-zinc-600")
+              .children(
+                h.span.class("font-medium text-zinc-950").children("Sample week"),
+                ` · ${options.workspaceName}`,
+              ),
           ),
+        h.div.class("flex flex-wrap items-center gap-1.5").children(
+          PealButton(h, {
+            children: ["Add connection"],
+            onPress: options.onAddConnection,
+            size: "sm",
+            variant: "secondary",
+          }),
+          PealButton(h, {
+            children: [options.mcpSnippetOpen ? "Hide MCP" : "Connect MCP"],
+            onPress: options.onToggleMcpSnippet,
+            size: "sm",
+            variant: "secondary",
+          }),
+          PealButton(h, {
+            ariaLabel: "Dismiss sample week notice",
+            children: ["Dismiss"],
+            onPress: options.onDismissSampleBanner,
+            size: "sm",
+            variant: "ghost",
+          }),
         ),
-      ],
-      description: "Pre-filled sample week · Edit any post or start live in under 60 seconds",
-      title: "Welcome to Peal V2",
-    }),
+      ),
     options.mcpSnippetOpen &&
-      PealCallout(h, {
-        body: "Paste into Claude Desktop or Cursor MCP config. OAuth 2.1 discovery is automatic; 24 curated tools (18 social + 6 read/propose ads) are included on every plan with zero feature meters.",
-        title: "Remote MCP endpoint (Streamable HTTP · RFC 9728 OAuth 2.1)",
-        tone: "lavender",
-      }),
-    options.mcpSnippetOpen &&
-      h.pre
-        .class(
-          "overflow-x-auto rounded-xl border border-[#dcd2ff] bg-neutral-950 p-4 font-mono text-xs leading-relaxed text-neutral-100",
-        )
-        .children(mcpConfigSnippet),
+      h.div
+        .class("rounded-lg border border-zinc-200/80 bg-zinc-950 p-3.5 text-zinc-100")
+        .children(
+          h.div
+            .class("mb-2 flex items-center justify-between text-[11px] text-zinc-400")
+            .children(
+              h.span.children("MCP · OAuth 2.1"),
+              h.span.class("font-mono").children("app.peal.social/api/mcp"),
+            ),
+          h.pre
+            .class("overflow-x-auto font-mono text-xs leading-relaxed text-zinc-100")
+            .children(mcpConfigSnippet),
+        ),
   );

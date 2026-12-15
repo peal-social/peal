@@ -11,7 +11,7 @@ import { AccountsHandlers } from "./accounts/Accounts.model.ts";
 import { ConnectLink } from "./accounts/ConnectLink.aggregate.ts";
 import { SocialAccount } from "./accounts/SocialAccount.aggregate.ts";
 import { TokenExpiryAlerting } from "./accounts/TokenExpiryAlerting.policy.ts";
-import { WorkspaceChannels } from "./accounts/WorkspaceChannels.view.ts";
+import { WorkspaceConnections } from "./accounts/WorkspaceConnections.view.ts";
 import { AdAccount } from "./ads/AdAccount.aggregate.ts";
 import { AdChangeProposal } from "./ads/AdChangeProposal.aggregate.ts";
 import { AdChangeExecution, AdsHandlers, WorkspaceAds } from "./ads/Ads.model.ts";
@@ -67,7 +67,7 @@ export class Peal extends Domain.Model("Peal", {
   views: [
     WorkspaceMembers,
     WorkspaceKeys,
-    WorkspaceChannels,
+    WorkspaceConnections,
     WorkspaceEntitlements,
     WorkspacePosts,
     WorkspaceReviews,

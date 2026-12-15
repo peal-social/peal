@@ -3,16 +3,27 @@
 @import "@peal/ui/tokens/colors.css";
 
 @layer base {
+  * {
+    border-color: var(--border);
+  }
+
   html {
-    font-family:
-      ui-sans-serif,
-      system-ui,
-      -apple-system,
-      BlinkMacSystemFont,
-      "Segoe UI",
-      Roboto,
-      sans-serif;
-    color: var(--peal-ink);
-    background-color: var(--peal-surface);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    color: var(--foreground);
+    background-color: var(--sidebar);
+  }
+
+  body {
+    font-size: 14px;
+    line-height: 1.5;
+    background-color: var(--sidebar);
+    color: var(--foreground);
+  }
+
+  code,
+  pre {
+    font-family: var(--font-mono);
   }
 }

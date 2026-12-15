@@ -472,7 +472,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
           const bskyLive = yield* bsky.verifyLive(bskyCreds, bskyRes.externalPostId);
           expect(bskyLive.publiclyVisible).toBe(true);
 
-          // Day-1 Native Post Analytics sync across channels
+          // Day-1 Native Post Analytics sync across connections
           const nativeMetrics = yield* syncWorkspaceNativeAnalytics([
             { credentials: liCreds, platform: "linkedin" },
             { credentials: ytCreds, platform: "youtube" },

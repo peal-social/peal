@@ -54,7 +54,7 @@ const rolePermissions: Readonly<Record<WorkspaceRole, ReadonlySet<string>>> = {
     "workspace:write",
     "workspace:publish",
     "workspace:manage",
-    "channels:manage",
+    "connections:manage",
     "team:manage",
     "keys:manage",
     "webhooks:manage",

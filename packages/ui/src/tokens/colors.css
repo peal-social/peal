@@ -1,6 +1,27 @@
-/* Shared Peal V2 core color ramps derived from peal-b2-tight.svg */
+/* Peal V2 calm minimalist semantic tokens (effectcn + shadcn neutral zinc foundation + Peal facets) */
 :root {
-  /* Blue (brand) */
+  --font-sans:
+    "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+    system-ui, sans-serif;
+  --font-mono:
+    "Geist Mono", "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  /* Calm neutral surfaces */
+  --background: #ffffff;
+  --foreground: #09090b;
+  --sidebar: #fafafa;
+  --card: #ffffff;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
+  --border: #e4e4e7;
+  --input: #e4e4e7;
+  --ring: #18181b;
+  --primary: #18181b;
+  --primary-foreground: #fafafa;
+
+  /* Peal brand facets (used selectively for focus, active series, and semantic status) */
   --peal-blue-50: #eef1fe;
   --peal-blue-100: #dbe2fd;
   --peal-blue-200: #c3cffc;
@@ -8,7 +29,6 @@
   --peal-blue-500: #415eee;
   --peal-blue-600: #2840bd;
 
-  /* Lavender (AI / MCP / Paid Ads accents) */
   --peal-lavender-50: #f5f2ff;
   --peal-lavender-100: #e8e1ff;
   --peal-lavender-200: #dcd2ff;
@@ -16,7 +36,6 @@
   --peal-lavender-500: #b9a6ff;
   --peal-lavender-600: #9278f5;
 
-  /* Yellow (sun / warnings / caps / highlights) */
   --peal-yellow-50: #fffbeb;
   --peal-yellow-100: #fff3c4;
   --peal-yellow-200: #ffe899;
@@ -24,10 +43,10 @@
   --peal-yellow-500: #ffca00;
   --peal-yellow-600: #e3a800;
 
-  /* Semantic light-mode surface defaults */
-  --peal-bg: #ffffff;
-  --peal-surface: #fafafa;
-  --peal-border: #e5e7eb;
-  --peal-ink: #111827;
-  --peal-ink-muted: #4b5563;
+  /* Legacy aliases kept for marketing compatibility */
+  --peal-bg: var(--background);
+  --peal-surface: var(--sidebar);
+  --peal-border: var(--border);
+  --peal-ink: var(--foreground);
+  --peal-ink-muted: var(--muted-foreground);
 }

@@ -31,7 +31,7 @@ import {
   XAnalyticsOptInUpdated,
   XPlatformOnly,
 } from "../src/accounts/SocialAccount.command.ts";
-import { WorkspaceChannels } from "../src/accounts/WorkspaceChannels.view.ts";
+import { WorkspaceConnections } from "../src/accounts/WorkspaceConnections.view.ts";
 import { humanMember, system, visitor } from "../src/shared/Actor.ts";
 import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
 
@@ -44,7 +44,7 @@ const wsId = WorkspaceId.make("ws_agency");
 const ownerId = UserId.make("usr_owner");
 
 describe("Accounts model", () => {
-  it.effect("connects channels, enforces X analytics opt-in, and fires reconnect alerts", () => {
+  it.effect("connects accounts, enforces X analytics opt-in, and fires reconnect alerts", () => {
     const liId = SocialAccountId.make("sa_li_1");
     const xId = SocialAccountId.make("sa_x_1");
     const liRef = SocialAccount.ref(liId);
@@ -165,9 +165,9 @@ describe("Accounts model", () => {
       }),
       Story.succeed(ReconnectAlerts.notifyReconnectRequired, { delivered: true }),
       Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
-      Story.view(WorkspaceChannels, wsId, (view) => {
-        const li = view.channels[liId];
-        const x = view.channels[xId];
+      Story.view(WorkspaceConnections, wsId, (view) => {
+        const li = view.connections[liId];
+        const x = view.connections[xId];
 
         return li?.status === "needsReconnect" && x?.xAnalyticsOptIn === true;
       }),
