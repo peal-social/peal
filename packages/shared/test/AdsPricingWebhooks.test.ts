@@ -1,24 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { AdSpendCeiling } from "../src/Ads.ts";
-import { AdChangeProposalSummary, AdPerformanceRow, exceedsSpendCeiling } from "../src/Ads.ts";
-import {
-  AdAccountId,
-  AdCampaignId,
-  AdChangeProposalId,
-  MediaAssetId,
-  WorkspaceId,
-} from "../src/Ids.ts";
+import { AdPerformanceRow, exceedsSpendCeiling } from "../src/Ads.ts";
+import { AdAccountId, AdCampaignId, MediaAssetId, WorkspaceId } from "../src/Ids.ts";
 import { entitlementsFor, planRateCard, xApiCostCents } from "../src/Pricing.ts";
 import { roleHasCapability } from "../src/Roles.ts";
-import {
-  deliveryOf,
-  Subscribable,
-  SubscribableEventType,
-  webhookSchemaVersion,
-} from "../src/WebhookEvents.ts";
+import { SubscribableEventType } from "../src/WebhookEvents.ts";
 
 describe("Ads safety guardrails and schemas", () => {
   const ceiling: AdSpendCeiling = {
@@ -55,26 +43,7 @@ describe("Ads safety guardrails and schemas", () => {
     expect(Option.isSome(Schema.decodeOption(MediaAssetId)("med_abc-123"))).toBe(true);
   });
 
-  it("decodes structured Change Sheet proposals and attribution-tagged performance rows", () => {
-    const proposal = Schema.decodeOption(AdChangeProposalSummary)({
-      adAccountId: AdAccountId.make("adacct_meta_1"),
-      campaignId: AdCampaignId.make("camp_1"),
-      currentValue: "$50.00/day",
-      estimatedDailySpendDeltaCents: 2500,
-      field: "dailyBudgetCents",
-      id: AdChangeProposalId.make("prop_1"),
-      kind: "updateBudget",
-      linkedPostId: null,
-      network: "meta",
-      proposedByKind: "agent",
-      proposedValue: "$75.00/day",
-      rationale: "ROAS stayed above 3.4x for 7 consecutive days.",
-      status: "pendingApproval",
-      targetRef: "campaign:camp_1",
-    });
-
-    expect(Option.isSome(proposal)).toBe(true);
-
+  it("decodes attribution-tagged ad performance rows", () => {
     const metrics = Schema.decodeOption(AdPerformanceRow)({
       adAccountId: AdAccountId.make("adacct_google_1"),
       attributionWindow: "30d_click",
@@ -130,36 +99,13 @@ describe("Flat USD pricing and role permissions", () => {
 });
 
 describe("Standard Webhooks catalogue", () => {
-  it("keeps SubscribableEventType aligned 1-to-1 with Subscribable event definitions", () => {
-    const typesFromSchemas = Subscribable.map((schema) => schema.fields.type.literal);
-
-    expect(typesFromSchemas).toEqual([...SubscribableEventType.literals]);
-  });
-
-  it("validates signed delivery envelopes for ad change proposals", () => {
-    const adProposedSchema = Subscribable.find(
-      (entry) => entry.fields.type.literal === "ad_change.proposed",
+  it("exposes all 14 subscribable event types", () => {
+    expect(SubscribableEventType.literals).toHaveLength(14);
+    expect(Option.isSome(Schema.decodeOption(SubscribableEventType)("ad_change.proposed"))).toBe(
+      true,
     );
-
-    expect(adProposedSchema).toBeDefined();
-
-    if (adProposedSchema !== undefined) {
-      const envelope = deliveryOf(adProposedSchema);
-      const decoded = Schema.decodeOption(envelope)({
-        data: {
-          adAccountId: AdAccountId.make("adacct_1"),
-          kind: "pauseCampaign",
-          network: "meta",
-          proposalId: AdChangeProposalId.make("prop_9"),
-          workspaceId: WorkspaceId.make("ws_1"),
-        },
-        id: "evt_01",
-        timestamp: DateTime.formatIso(DateTime.makeUnsafe("2026-12-15T12:00:00Z")),
-        type: "ad_change.proposed",
-        version: webhookSchemaVersion,
-      });
-
-      expect(Option.isSome(decoded)).toBe(true);
-    }
+    expect(Option.isNone(Schema.decodeUnknownOption(SubscribableEventType)("unknown.event"))).toBe(
+      true,
+    );
   });
 });

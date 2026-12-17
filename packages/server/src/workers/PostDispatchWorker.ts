@@ -26,8 +26,8 @@ import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { MediaAssetRecord } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
-import { Mailer } from "../mail/Mailer.ts";
 import { MediaStorage, isSafeMediaObjectKey } from "../media/MediaStorage.ts";
+import { notifyWorkspaceOwners } from "./WorkerHelpers.ts";
 
 /** 23-hour anti-duplicate fingerprint window preventing accidental double-posting across retries. */
 export const PUBLISH_DEDUPE_WINDOW_MS = 23 * 60 * 60 * 1000;
@@ -206,9 +206,6 @@ const DEFAULT_TARGET_OPTIONS: Readonly<Record<SocialPlatform, TargetOptions>> = 
   youtube: { platform: "youtube" },
 };
 
-const defaultTargetOptions = (platform: SocialPlatform): TargetOptions =>
-  DEFAULT_TARGET_OPTIONS[platform];
-
 const notifyPublishFailure = (input: {
   readonly failureReason: string;
   readonly platform: SocialPlatform;
@@ -218,39 +215,19 @@ const notifyPublishFailure = (input: {
   readonly unconfirmed: boolean;
   readonly workspaceId: string;
 }): Effect.Effect<void, never, OperationalStore> =>
-  Effect.gen(function* () {
-    const maybeMailer = yield* Effect.serviceOption(Mailer);
-    if (Option.isNone(maybeMailer)) {
-      return;
-    }
-
-    const store = yield* OperationalStore;
-    const maybeConfig = yield* Effect.serviceOption(ServerConfig);
-    const appBase = Option.isSome(maybeConfig)
-      ? maybeConfig.value.appUrl.replace(/\/+$/u, "")
-      : "http://127.0.0.1:4173";
-    const postUrl = `${appBase}/${encodeURIComponent(input.workspaceId)}/publish/${encodeURIComponent(input.postId)}`;
-    const owners = yield* store
-      .listOwnerEmails(input.workspaceId)
-      .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
-
-    for (const to of owners) {
-      yield* maybeMailer.value
-        .send({
-          email: {
-            failureReason: input.failureReason,
-            kind: "postPublishFailed",
-            platform: input.platform,
-            postPreview: input.postPreview.slice(0, 140),
-            postUrl,
-            unconfirmed: input.unconfirmed,
-            workspaceName: input.workspaceId,
-          },
-          idempotencyKey: `post-failed-${input.postId}-${input.targetId}-${input.unconfirmed ? "u" : "f"}-${to}`,
-          to,
-        })
-        .pipe(Effect.ignore);
-    }
+  notifyWorkspaceOwners({
+    buildEmail: (appBaseUrl) => ({
+      failureReason: input.failureReason,
+      kind: "postPublishFailed",
+      platform: input.platform,
+      postPreview: input.postPreview.slice(0, 140),
+      postUrl: `${appBaseUrl}/${encodeURIComponent(input.workspaceId)}/publish/${encodeURIComponent(input.postId)}`,
+      unconfirmed: input.unconfirmed,
+      workspaceName: input.workspaceId,
+    }),
+    idempotencyKeyFor: (recipient) =>
+      `post-failed-${input.postId}-${input.targetId}-${input.unconfirmed ? "u" : "f"}-${recipient}`,
+    workspaceId: input.workspaceId,
   });
 
 export interface PostDispatchRunSummary {
@@ -342,10 +319,7 @@ export const runPostDispatchOnce = (
         parsed.targets !== undefined
           ? parsed.targets.map((target) => ({
               ...target,
-              media: target.media.map((item) => ({
-                ...item,
-                fingerprintUrl: item.url,
-              })),
+              media: target.media.map((item) => ({ ...item, fingerprintUrl: item.url })),
             }))
           : yield* Effect.forEach(
               postSummary?.targets ?? [],
@@ -413,15 +387,10 @@ export const runPostDispatchOnce = (
       let effectiveXBillingMode: "atCostCapped" | "byoApp" | "includedAllowance" =
         "includedAllowance";
       if (entitlements !== null) {
-        if (
-          entitlements.xBillingMode === "byoApp" &&
-          byoXApp === null &&
-          entitlements.billingEnabled
-        ) {
-          effectiveXBillingMode = "includedAllowance";
-        } else {
-          effectiveXBillingMode = entitlements.xBillingMode;
-        }
+        effectiveXBillingMode =
+          entitlements.xBillingMode === "byoApp" && byoXApp === null && entitlements.billingEnabled
+            ? "includedAllowance"
+            : entitlements.xBillingMode;
       }
       const blockXLinkPosts =
         entitlements !== null
@@ -439,21 +408,53 @@ export const runPostDispatchOnce = (
       if (Result.isFailure(startResult)) {
         // Respect domain rejections such as YouTube human-approval requirement or post cancellation.
         const errTag = startResult.failure._tag;
-        if (errTag === "HumanSessionRequired") {
-          yield* store.completeJob(job.id).pipe(Effect.ignore);
-          completedJobs += 1;
-          continue;
-        }
         if (
-          postSummary !== undefined &&
-          postSummary.status !== "published" &&
-          postSummary.status !== "publishing"
+          errTag === "HumanSessionRequired" ||
+          (postSummary !== undefined &&
+            postSummary.status !== "published" &&
+            postSummary.status !== "publishing")
         ) {
           yield* store.completeJob(job.id).pipe(Effect.ignore);
           completedJobs += 1;
           continue;
         }
       }
+
+      const settleTargetFailure = (input: {
+        readonly countFailed?: boolean;
+        readonly reason: string;
+        readonly target: ResolvedPublishTarget;
+        readonly unconfirmed: boolean;
+      }): Effect.Effect<void, never, OperationalStore> =>
+        Effect.gen(function* () {
+          if (input.countFailed !== false) {
+            failedTargets += 1;
+          }
+          yield* peal
+            .RecordTargetOutcome(
+              new RecordTargetOutcome({
+                failureReason: input.reason,
+                liveVerification: "unknown",
+                permalink: null,
+                platformPostId: null,
+                postId,
+                status: input.unconfirmed ? "unconfirmed" : "failed",
+                targetId: PostTargetId.make(input.target.targetId),
+                workspaceId,
+              }),
+              { headers },
+            )
+            .pipe(Effect.ignore);
+          yield* notifyPublishFailure({
+            failureReason: input.reason,
+            platform: input.target.platform,
+            postId: parsed.postId,
+            postPreview: input.target.text,
+            targetId: input.target.targetId,
+            unconfirmed: input.unconfirmed,
+            workspaceId: parsed.workspaceId,
+          });
+        });
 
       let hadTransientError = false;
       let lastTransientReason = "";
@@ -486,61 +487,21 @@ export const runPostDispatchOnce = (
             if (dedupe.duplicate) {
               deduplicatedTargets += 1;
               if (dedupe.existingPostId !== parsed.postId) {
-                const reason =
-                  "Skipped duplicate publish: identical content already published to this connection within the last 23 hours";
-                yield* peal
-                  .RecordTargetOutcome(
-                    new RecordTargetOutcome({
-                      failureReason: reason,
-                      liveVerification: "unknown",
-                      permalink: null,
-                      platformPostId: null,
-                      postId,
-                      status: "failed",
-                      targetId,
-                      workspaceId,
-                    }),
-                    { headers },
-                  )
-                  .pipe(Effect.ignore);
-                yield* notifyPublishFailure({
-                  failureReason: reason,
-                  platform: target.platform,
-                  postId: parsed.postId,
-                  postPreview: target.text,
-                  targetId: target.targetId,
+                yield* settleTargetFailure({
+                  countFailed: false,
+                  reason:
+                    "Skipped duplicate publish: identical content already published to this connection within the last 23 hours",
+                  target,
                   unconfirmed: false,
-                  workspaceId: parsed.workspaceId,
                 });
               } else if (job.attempts > 1) {
                 // Retry of the same post after an ambiguous network_error where fingerprint lock was retained:
                 // settle as "unconfirmed" rather than leaving the post permanently stuck in "publishing".
-                const reason =
-                  "Previous publish attempt encountered an ambiguous network error; verify on platform before republishing";
-                failedTargets += 1;
-                yield* peal
-                  .RecordTargetOutcome(
-                    new RecordTargetOutcome({
-                      failureReason: reason,
-                      liveVerification: "unknown",
-                      permalink: null,
-                      platformPostId: null,
-                      postId,
-                      status: "unconfirmed",
-                      targetId,
-                      workspaceId,
-                    }),
-                    { headers },
-                  )
-                  .pipe(Effect.ignore);
-                yield* notifyPublishFailure({
-                  failureReason: reason,
-                  platform: target.platform,
-                  postId: parsed.postId,
-                  postPreview: target.text,
-                  targetId: target.targetId,
+                yield* settleTargetFailure({
+                  reason:
+                    "Previous publish attempt encountered an ambiguous network error; verify on platform before republishing",
+                  target,
                   unconfirmed: true,
-                  workspaceId: parsed.workspaceId,
                 });
               }
               return;
@@ -555,8 +516,6 @@ export const runPostDispatchOnce = (
 
             if (storedCred === null) {
               yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(Effect.ignore);
-              failedTargets += 1;
-              const reason = "Connection credentials missing — reconnect required";
               yield* peal
                 .MarkNeedsReconnect(
                   new MarkNeedsReconnect({
@@ -567,30 +526,10 @@ export const runPostDispatchOnce = (
                   { headers },
                 )
                 .pipe(Effect.ignore);
-
-              yield* peal
-                .RecordTargetOutcome(
-                  new RecordTargetOutcome({
-                    failureReason: reason,
-                    liveVerification: "unknown",
-                    permalink: null,
-                    platformPostId: null,
-                    postId,
-                    status: "failed",
-                    targetId,
-                    workspaceId,
-                  }),
-                  { headers },
-                )
-                .pipe(Effect.ignore);
-              yield* notifyPublishFailure({
-                failureReason: reason,
-                platform: target.platform,
-                postId: parsed.postId,
-                postPreview: target.text,
-                targetId: target.targetId,
+              yield* settleTargetFailure({
+                reason: "Connection credentials missing — reconnect required",
+                target,
                 unconfirmed: false,
-                workspaceId: parsed.workspaceId,
               });
               return;
             }
@@ -626,32 +565,11 @@ export const runPostDispatchOnce = (
                 entitlements.xMonthSpendCents + projectedCharge > effectiveCap
               ) {
                 yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(Effect.ignore);
-                failedTargets += 1;
-                const reason =
-                  "X monthly standard-post allowance / spend cap exceeded. Upgrade plan, raise cap, or connect a BYO X Developer App.";
-                yield* peal
-                  .RecordTargetOutcome(
-                    new RecordTargetOutcome({
-                      failureReason: reason,
-                      liveVerification: "unknown",
-                      permalink: null,
-                      platformPostId: null,
-                      postId,
-                      status: "failed",
-                      targetId,
-                      workspaceId,
-                    }),
-                    { headers },
-                  )
-                  .pipe(Effect.ignore);
-                yield* notifyPublishFailure({
-                  failureReason: reason,
-                  platform: target.platform,
-                  postId: parsed.postId,
-                  postPreview: target.text,
-                  targetId: target.targetId,
+                yield* settleTargetFailure({
+                  reason:
+                    "X monthly standard-post allowance / spend cap exceeded. Upgrade plan, raise cap, or connect a BYO X Developer App.",
+                  target,
                   unconfirmed: false,
-                  workspaceId: parsed.workspaceId,
                 });
                 return;
               }
@@ -662,7 +580,7 @@ export const runPostDispatchOnce = (
               target.targetOptions !== undefined &&
               target.targetOptions.platform === target.platform
                 ? target.targetOptions
-                : defaultTargetOptions(target.platform);
+                : DEFAULT_TARGET_OPTIONS[target.platform];
             const publishResult = yield* adapter
               .publish({
                 ...(target.platform === "x" ? { blockXLinkPosts } : {}),
@@ -690,6 +608,8 @@ export const runPostDispatchOnce = (
               const needsDelayedVerify =
                 target.platform === "tiktok" || target.platform === "youtube";
 
+              // `PublishNotifications` policy reacts to `liveVerification: "pending"` and enqueues
+              // the 5-minute `liveVerification` job via `PublishDispatcherLive` (single authoritative path).
               yield* peal
                 .RecordTargetOutcome(
                   new RecordTargetOutcome({
@@ -711,36 +631,8 @@ export const runPostDispatchOnce = (
                   textContainsExternalUrl(target.text) ||
                   (target.threadParts ?? []).some((part) => textContainsExternalUrl(part));
                 yield* peal
-                  .RecordXPostUsage(
-                    new RecordXPostUsage({
-                      hasLink: isLinkPost,
-                      workspaceId,
-                    }),
-                    { headers },
-                  )
-                  .pipe(Effect.ignore);
-              }
-
-              if (needsDelayedVerify) {
-                const nowMs = yield* Clock.currentTimeMillis;
-                const verifyPayload = yield* Schema.encodeEffect(LiveVerificationPayloadSchema)({
-                  externalPostId: outcome.externalPostId,
-                  platform: target.platform,
-                  postId: parsed.postId,
-                  socialAccountId: target.socialAccountId,
-                  targetId: target.targetId,
-                  workspaceId: parsed.workspaceId,
-                }).pipe(Effect.orElseSucceed(() => "{}"));
-                yield* store
-                  .enqueueJob({
-                    fingerprint: null,
-                    id: `verify_${parsed.postId}_${target.targetId}`,
-                    kind: "liveVerification",
-                    maxAttempts: 2,
-                    payloadJson: verifyPayload,
-                    runAtMs: nowMs + LIVE_VERIFICATION_DELAY_MS,
-                    targetRef: target.targetId,
-                    workspaceId: parsed.workspaceId,
+                  .RecordXPostUsage(new RecordXPostUsage({ hasLink: isLinkPost, workspaceId }), {
+                    headers,
                   })
                   .pipe(Effect.ignore);
               }
@@ -759,11 +651,7 @@ export const runPostDispatchOnce = (
             if (err.kind === "auth_expired") {
               yield* peal
                 .MarkNeedsReconnect(
-                  new MarkNeedsReconnect({
-                    reason: err.reason,
-                    socialAccountId,
-                    workspaceId,
-                  }),
+                  new MarkNeedsReconnect({ reason: err.reason, socialAccountId, workspaceId }),
                   { headers },
                 )
                 .pipe(Effect.ignore);
@@ -775,31 +663,10 @@ export const runPostDispatchOnce = (
               return;
             }
 
-            failedTargets += 1;
-            const unconfirmed = err.kind === "network_error";
-            yield* peal
-              .RecordTargetOutcome(
-                new RecordTargetOutcome({
-                  failureReason: err.reason,
-                  liveVerification: "unknown",
-                  permalink: null,
-                  platformPostId: null,
-                  postId,
-                  status: unconfirmed ? "unconfirmed" : "failed",
-                  targetId,
-                  workspaceId,
-                }),
-                { headers },
-              )
-              .pipe(Effect.ignore);
-            yield* notifyPublishFailure({
-              failureReason: err.reason,
-              platform: target.platform,
-              postId: parsed.postId,
-              postPreview: target.text,
-              targetId: target.targetId,
-              unconfirmed,
-              workspaceId: parsed.workspaceId,
+            yield* settleTargetFailure({
+              reason: err.reason,
+              target,
+              unconfirmed: err.kind === "network_error",
             });
           }),
         { concurrency: 4 },
@@ -872,10 +739,7 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
         for (const endpoint of endpoints) {
           const eventId = `evt_${endpoint.id}_${args.postId}_${args.eventType}_${String(nowMs)}`;
           const envelopeJson = yield* Schema.encodeEffect(WebhookEnvelopePayloadSchema)({
-            data: {
-              postId: args.postId,
-              workspaceId: args.workspaceId,
-            },
+            data: { postId: args.postId, workspaceId: args.workspaceId },
             event_id: eventId,
             timestamp: timestampSeconds,
             type: args.eventType,

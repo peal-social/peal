@@ -12,11 +12,11 @@ import {
 } from "@distilled.cloud/linkedin/linkedin";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClient from "effect/http/HttpClient";
 import * as Redacted from "effect/Redacted";
 import { fetchMediaBytes, uploadBinaryPut } from "./MediaFetch.ts";
 import type { SocialMediaAttachment, SocialPlatformAdapter } from "./SocialAdapter.ts";
-import { SocialAdapterError, classifyDistilledError } from "./SocialAdapter.ts";
+import { SocialAdapterError, makeDistilledRunner } from "./SocialAdapter.ts";
 
 /**
  * LinkedIn adapter powered by `@distilled.cloud/linkedin`:
@@ -27,22 +27,20 @@ import { SocialAdapterError, classifyDistilledError } from "./SocialAdapter.ts";
  */
 export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
   fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
-    const creds = LinkedInCredentials.fromAccessToken({
-      accessToken: credentials.accessToken,
-    });
-
-    const response = yield* findPostsByAuthor({
-      author: credentials.externalAccountId,
-      count: limit,
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+    const run = makeDistilledRunner(
+      "linkedin",
+      httpClient,
+      LinkedInCredentials.fromAccessToken({ accessToken: credentials.accessToken }),
     );
 
-    const elements = response.elements ?? [];
+    const response = yield* run(
+      findPostsByAuthor({
+        author: credentials.externalAccountId,
+        count: limit,
+      }),
+    );
 
-    return elements.flatMap((post) => {
+    return (response.elements ?? []).flatMap((post) => {
       const id = post.id;
       if (id === undefined || id.length === 0) {
         return [];
@@ -71,106 +69,81 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
   platform: "linkedin",
 
   publish: Effect.fn(function* (input) {
-    const creds = LinkedInCredentials.fromAccessToken({
-      accessToken: input.credentials.accessToken,
-    });
+    const run = makeDistilledRunner(
+      "linkedin",
+      httpClient,
+      LinkedInCredentials.fromAccessToken({ accessToken: input.credentials.accessToken }),
+    );
     const authHeader = `Bearer ${Redacted.value(input.credentials.accessToken)}`;
     const ownerUrn = input.credentials.externalAccountId;
+    const fetchOpts =
+      input.workspaceId !== undefined ? { expectedWorkspaceId: input.workspaceId } : undefined;
 
-    const uploadImageAsset = (asset: SocialMediaAttachment) =>
+    const uploadSimpleAsset = (asset: SocialMediaAttachment, kind: "document" | "image") =>
       Effect.gen(function* () {
-        const bytes = yield* fetchMediaBytes(
-          httpClient,
-          "linkedin",
-          asset.url,
-          input.workspaceId !== undefined ? { expectedWorkspaceId: input.workspaceId } : undefined,
-        );
-        const init = yield* initializeUploadImage({
-          initializeUploadRequest: { owner: ownerUrn },
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
-        );
+        const bytes = yield* fetchMediaBytes(httpClient, "linkedin", asset.url, fetchOpts);
+        const initialized =
+          kind === "image"
+            ? yield* Effect.map(
+                run(initializeUploadImage({ initializeUploadRequest: { owner: ownerUrn } })),
+                (init) => ({ id: init.value?.image, uploadUrl: init.value?.uploadUrl }),
+              )
+            : yield* Effect.map(
+                run(initializeUploadDocument({ initializeUploadRequest: { owner: ownerUrn } })),
+                (init) => ({ id: init.value?.document, uploadUrl: init.value?.uploadUrl }),
+              );
 
-        const uploadUrl = init.value?.uploadUrl;
-        const imageUrn = init.value?.image;
-        if (uploadUrl === undefined || imageUrn === undefined) {
+        if (initialized.uploadUrl === undefined || initialized.id === undefined) {
           return yield* new SocialAdapterError({
             kind: "media_rejected",
             platform: "linkedin",
-            reason: "LinkedIn initializeUploadImage did not return uploadUrl and image URN",
+            reason:
+              kind === "image"
+                ? "LinkedIn initializeUploadImage did not return uploadUrl and image URN"
+                : "LinkedIn initializeUploadDocument did not return uploadUrl and document URN",
           });
         }
 
-        yield* uploadBinaryPut(httpClient, "linkedin", uploadUrl, bytes, asset.mimeType, {
-          authorization: authHeader,
-        });
+        yield* uploadBinaryPut(
+          httpClient,
+          "linkedin",
+          initialized.uploadUrl,
+          bytes,
+          asset.mimeType,
+          { authorization: authHeader },
+        );
 
-        return {
-          ...(asset.altText !== undefined ? { altText: asset.altText } : {}),
-          id: imageUrn,
-        };
+        return initialized.id;
       });
 
+    const uploadImageAsset = (asset: SocialMediaAttachment) =>
+      Effect.map(uploadSimpleAsset(asset, "image"), (id) => ({
+        ...(asset.altText !== undefined ? { altText: asset.altText } : {}),
+        id,
+      }));
+
     const uploadDocumentAsset = (asset: SocialMediaAttachment) =>
-      Effect.gen(function* () {
-        const bytes = yield* fetchMediaBytes(
-          httpClient,
-          "linkedin",
-          asset.url,
-          input.workspaceId !== undefined ? { expectedWorkspaceId: input.workspaceId } : undefined,
-        );
-        const init = yield* initializeUploadDocument({
-          initializeUploadRequest: { owner: ownerUrn },
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
-        );
-
-        const uploadUrl = init.value?.uploadUrl;
-        const documentUrn = init.value?.document;
-        if (uploadUrl === undefined || documentUrn === undefined) {
-          return yield* new SocialAdapterError({
-            kind: "media_rejected",
-            platform: "linkedin",
-            reason: "LinkedIn initializeUploadDocument did not return uploadUrl and document URN",
-          });
-        }
-
-        yield* uploadBinaryPut(httpClient, "linkedin", uploadUrl, bytes, asset.mimeType, {
-          authorization: authHeader,
-        });
-
-        const title =
+      Effect.map(uploadSimpleAsset(asset, "document"), (id) => ({
+        id,
+        title:
           input.targetOptions.platform === "linkedin" &&
           input.targetOptions.documentTitle !== undefined
             ? input.targetOptions.documentTitle
-            : (asset.altText ?? "Document");
-
-        return { id: documentUrn, title };
-      });
+            : (asset.altText ?? "Document"),
+      }));
 
     const uploadVideoAsset = (asset: SocialMediaAttachment) =>
       Effect.gen(function* () {
-        const bytes = yield* fetchMediaBytes(
-          httpClient,
-          "linkedin",
-          asset.url,
-          input.workspaceId !== undefined ? { expectedWorkspaceId: input.workspaceId } : undefined,
-        );
-        const init = yield* initializeUploadVideo({
-          initializeUploadRequest: {
-            fileSizeBytes: bytes.byteLength,
-            owner: ownerUrn,
-            uploadCaptions: false,
-            uploadThumbnail: false,
-          },
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+        const bytes = yield* fetchMediaBytes(httpClient, "linkedin", asset.url, fetchOpts);
+        const init = yield* run(
+          initializeUploadVideo({
+            initializeUploadRequest: {
+              fileSizeBytes: bytes.byteLength,
+              owner: ownerUrn,
+              uploadCaptions: false,
+              uploadThumbnail: false,
+            },
+          }),
         );
 
         const videoUrn = init.value?.video;
@@ -184,7 +157,6 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
         }
 
         const uploadedPartIds: string[] = [];
-
         for (const instruction of instructions) {
           const partUrl = instruction.uploadUrl;
           if (partUrl === undefined) {
@@ -196,12 +168,11 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
             instruction.lastByte ?? bytes.byteLength - 1,
             bytes.byteLength - 1,
           );
-          const chunk = bytes.subarray(firstByte, lastByte + 1);
           const putRes = yield* uploadBinaryPut(
             httpClient,
             "linkedin",
             partUrl,
-            chunk,
+            bytes.subarray(firstByte, lastByte + 1),
             "application/octet-stream",
           );
           if (putRes.etag !== undefined) {
@@ -209,18 +180,16 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
           }
         }
 
-        yield* finalizeUploadVideo({
-          finalizeUploadRequest: {
-            ...(init.value?.uploadToken !== undefined
-              ? { uploadToken: init.value.uploadToken }
-              : {}),
-            uploadedPartIds,
-            video: videoUrn,
-          },
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+        yield* run(
+          finalizeUploadVideo({
+            finalizeUploadRequest: {
+              ...(init.value?.uploadToken !== undefined
+                ? { uploadToken: init.value.uploadToken }
+                : {}),
+              uploadedPartIds,
+              video: videoUrn,
+            },
+          }),
         );
 
         return {
@@ -235,14 +204,11 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
     const imageAssets = input.media.filter((item) => item.mimeType.startsWith("image/"));
 
     if (pdfAsset !== undefined) {
-      const uploadedDoc = yield* uploadDocumentAsset(pdfAsset);
-      content = { media: uploadedDoc };
+      content = { media: yield* uploadDocumentAsset(pdfAsset) };
     } else if (videoAsset !== undefined) {
-      const uploadedVideo = yield* uploadVideoAsset(videoAsset);
-      content = { media: uploadedVideo };
+      content = { media: yield* uploadVideoAsset(videoAsset) };
     } else if (imageAssets.length === 1 && imageAssets[0] !== undefined) {
-      const uploadedImg = yield* uploadImageAsset(imageAssets[0]);
-      content = { media: uploadedImg };
+      content = { media: yield* uploadImageAsset(imageAssets[0]) };
     } else if (imageAssets.length > 1) {
       const uploadedImages = yield* Effect.forEach(imageAssets, uploadImageAsset, {
         concurrency: 3,
@@ -256,21 +222,19 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
         ? "CONNECTIONS"
         : "PUBLIC";
 
-    const created = yield* createPost({
-      author: ownerUrn,
-      commentary: input.text,
-      ...(content !== undefined ? { content } : {}),
-      distribution: {
-        feedDistribution: "MAIN_FEED",
-        targetEntities: [],
-        thirdPartyDistributionChannels: [],
-      },
-      lifecycleState: "PUBLISHED",
-      visibility,
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+    const created = yield* run(
+      createPost({
+        author: ownerUrn,
+        commentary: input.text,
+        ...(content !== undefined ? { content } : {}),
+        distribution: {
+          feedDistribution: "MAIN_FEED",
+          targetEntities: [],
+          thirdPartyDistributionChannels: [],
+        },
+        lifecycleState: "PUBLISHED",
+        visibility,
+      }),
     );
 
     const externalPostId = created.xRestliId ?? "";
@@ -284,20 +248,17 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
 
     let firstCommentId: string | undefined;
     const warnings: string[] = [];
-    const firstCommentText = input.firstComment;
+    const firstCommentText = input.firstComment?.trim();
 
-    if (firstCommentText !== undefined && firstCommentText.trim().length > 0) {
-      const commentExit = yield* createSocialActionComment({
-        actor: ownerUrn,
-        message: { text: firstCommentText.trim() },
-        object: externalPostId,
-        socialActionId: externalPostId,
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
-        Effect.result,
-      );
+    if (firstCommentText !== undefined && firstCommentText.length > 0) {
+      const commentExit = yield* run(
+        createSocialActionComment({
+          actor: ownerUrn,
+          message: { text: firstCommentText },
+          object: externalPostId,
+          socialActionId: externalPostId,
+        }),
+      ).pipe(Effect.result);
 
       if (commentExit._tag === "Success") {
         firstCommentId = commentExit.success.id ?? commentExit.success.commentUrn;
@@ -321,16 +282,13 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
   }),
 
   verifyLive: Effect.fn(function* (credentials, externalPostId) {
-    const creds = LinkedInCredentials.fromAccessToken({
-      accessToken: credentials.accessToken,
-    });
-
-    const post = yield* getPost({ postId: externalPostId }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+    const run = makeDistilledRunner(
+      "linkedin",
+      httpClient,
+      LinkedInCredentials.fromAccessToken({ accessToken: credentials.accessToken }),
     );
 
+    const post = yield* run(getPost({ postId: externalPostId }));
     const publiclyVisible = post.lifecycleState === "PUBLISHED" && post.visibility === "PUBLIC";
 
     return {

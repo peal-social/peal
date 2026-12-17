@@ -31,6 +31,7 @@ import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { OperationalStoreShape } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
+import { sha256Base64Url } from "../http/HttpHelpers.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
 
@@ -141,28 +142,11 @@ const SsoProviderOwnerRowSchema = Schema.Struct({
   organizationId: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
-const bytesToBase64UrlUnpadded = (bytes: Uint8Array): string => {
-  let binary = "";
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
-
-  return globalThis.btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
-};
-
 /**
  * Matches `@better-auth/oauth-provider`'s default `storeTokens: "hashed"` digest:
  * SHA-256 encoded as unpadded base64url.
  */
-export const sha256Base64UrlUnpadded = (value: string): Effect.Effect<string> =>
-  Effect.promise(async () => {
-    const digest = await globalThis.crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(value),
-    );
-
-    return bytesToBase64UrlUnpadded(new Uint8Array(digest));
-  });
+export const sha256Base64UrlUnpadded = sha256Base64Url;
 
 const parseTimestampMs = (value: Date | string | null | undefined): number | null => {
   if (value === null || value === undefined) {
@@ -805,21 +789,7 @@ export const PealBetterAuthLive: Layer.Layer<
         type: "postgres",
       };
     } else {
-      memoryDb = {
-        account: [],
-        jwks: [],
-        oauthAccessToken: [],
-        oauthClient: [],
-        oauthConsent: [],
-        oauthRefreshToken: [],
-        oauthResource: [],
-        scimProvider: [],
-        session: [],
-        ssoProvider: [],
-        twoFactor: [],
-        user: [],
-        verification: [],
-      };
+      memoryDb = { oauthResource: [] };
       database = memoryAdapter(memoryDb);
     }
 
@@ -920,29 +890,35 @@ export const PealBetterAuthLive: Layer.Layer<
         },
       });
 
-    const revokeOAuthClient: PealBetterAuthShape["revokeOAuthClient"] = (clientId) =>
+    const withAdapter = <A>(
+      run: (adapter: Awaited<typeof auth.$context>["adapter"]) => Promise<A>,
+      fallback: A,
+    ): Effect.Effect<A> =>
       Effect.tryPromise({
-        catch: () => undefined,
+        catch: () => fallback,
         try: async () => {
           const ctx = await auth.$context;
-          await ctx.adapter.updateMany({
-            model: "oauthClient",
-            update: { disabled: true },
-            where: [{ field: "clientId", value: clientId }],
-          });
-          await ctx.adapter.deleteMany({
-            model: "oauthAccessToken",
-            where: [{ field: "clientId", value: clientId }],
-          });
-          await ctx.adapter.deleteMany({
-            model: "oauthRefreshToken",
-            where: [{ field: "clientId", value: clientId }],
-          });
+
+          return await run(ctx.adapter);
         },
-      }).pipe(
-        Effect.asVoid,
-        Effect.orElseSucceed(() => undefined),
-      );
+      }).pipe(Effect.orElseSucceed(() => fallback));
+
+    const revokeOAuthClient: PealBetterAuthShape["revokeOAuthClient"] = (clientId) =>
+      withAdapter(async (adapter) => {
+        await adapter.updateMany({
+          model: "oauthClient",
+          update: { disabled: true },
+          where: [{ field: "clientId", value: clientId }],
+        });
+        await adapter.deleteMany({
+          model: "oauthAccessToken",
+          where: [{ field: "clientId", value: clientId }],
+        });
+        await adapter.deleteMany({
+          model: "oauthRefreshToken",
+          where: [{ field: "clientId", value: clientId }],
+        });
+      }, undefined);
 
     const registerSamlProvider: PealBetterAuthShape["registerSamlProvider"] = (input) =>
       Effect.gen(function* () {
@@ -1042,18 +1018,15 @@ export const PealBetterAuthLive: Layer.Layer<
       });
 
     const disableSamlProvider: PealBetterAuthShape["disableSamlProvider"] = (providerId) =>
-      Effect.tryPromise({
-        catch: () => undefined,
-        try: async () => {
-          const ctx = await auth.$context;
-          await ctx.adapter.deleteMany({
-            model: "ssoProvider",
-            where: [{ field: "providerId", value: providerId }],
-          });
-        },
-      }).pipe(
-        Effect.asVoid,
-        Effect.orElseSucceed(() => undefined),
+      withAdapter(
+        (adapter) =>
+          adapter
+            .deleteMany({
+              model: "ssoProvider",
+              where: [{ field: "providerId", value: providerId }],
+            })
+            .then(() => undefined),
+        undefined,
       );
 
     const verifySamlDomainDns: PealBetterAuthShape["verifySamlDomainDns"] = ({
@@ -1088,17 +1061,17 @@ export const PealBetterAuthLive: Layer.Layer<
           };
         }
 
-        yield* Effect.tryPromise({
-          catch: () => undefined,
-          try: async () => {
-            const ctx = await auth.$context;
-            await ctx.adapter.updateMany({
-              model: "ssoProvider",
-              update: { domainVerified: true },
-              where: [{ field: "providerId", value: providerId }],
-            });
-          },
-        }).pipe(Effect.ignore);
+        yield* withAdapter(
+          (adapter) =>
+            adapter
+              .updateMany({
+                model: "ssoProvider",
+                update: { domainVerified: true },
+                where: [{ field: "providerId", value: providerId }],
+              })
+              .then(() => undefined),
+          undefined,
+        );
 
         return { verified: true };
       });
@@ -1110,16 +1083,16 @@ export const PealBetterAuthLive: Layer.Layer<
           yield* revokeOAuthClient(app.clientId);
         }
 
-        yield* Effect.tryPromise({
-          catch: () => undefined,
-          try: async () => {
-            const ctx = await auth.$context;
-            await ctx.adapter.deleteMany({
-              model: "ssoProvider",
-              where: [{ field: "organizationId", value: workspaceId }],
-            });
-          },
-        }).pipe(Effect.ignore);
+        yield* withAdapter(
+          (adapter) =>
+            adapter
+              .deleteMany({
+                model: "ssoProvider",
+                where: [{ field: "organizationId", value: workspaceId }],
+              })
+              .then(() => undefined),
+          undefined,
+        );
       });
 
     const checkClientActiveAndWorkspace = (clientId: string) =>
@@ -1132,17 +1105,14 @@ export const PealBetterAuthLive: Layer.Layer<
           return { allowed: false as const };
         }
 
-        const rawClient = yield* Effect.tryPromise({
-          catch: () => null,
-          try: async () => {
-            const ctx = await auth.$context;
-
-            return await ctx.adapter.findOne<object>({
+        const rawClient = yield* withAdapter(
+          (adapter) =>
+            adapter.findOne<object>({
               model: "oauthClient",
               where: [{ field: "clientId", value: clientId }],
-            });
-          },
-        }).pipe(Effect.orElseSucceed(() => null));
+            }),
+          null,
+        );
 
         if (rawClient !== null) {
           const decodedClient = Schema.decodeOption(OAuthClientRowSchema)(rawClient);
@@ -1163,17 +1133,14 @@ export const PealBetterAuthLive: Layer.Layer<
           return true;
         }
 
-        const rawSession = yield* Effect.tryPromise({
-          catch: () => null,
-          try: async () => {
-            const ctx = await auth.$context;
-
-            return await ctx.adapter.findOne<object>({
+        const rawSession = yield* withAdapter(
+          (adapter) =>
+            adapter.findOne<object>({
               model: "session",
               where: [{ field: "id", value: sessionId }],
-            });
-          },
-        }).pipe(Effect.orElseSucceed(() => null));
+            }),
+          null,
+        );
 
         if (rawSession === null) {
           return false;
@@ -1189,6 +1156,46 @@ export const PealBetterAuthLive: Layer.Layer<
         return expMs === null || expMs > nowMs;
       });
 
+    const INACTIVE_OAUTH: OAuthIntrospectionOutcome = { active: false, scopes: [] };
+
+    const finalizeOAuthOutcome = (input: {
+      readonly clientId: string | undefined;
+      readonly nowMs: number;
+      readonly scopes: readonly string[];
+      readonly sessionId: string | null | undefined;
+      readonly userId: string | undefined;
+    }): Effect.Effect<OAuthIntrospectionOutcome> =>
+      Effect.gen(function* () {
+        if (
+          input.userId === undefined ||
+          input.userId.length === 0 ||
+          input.clientId === undefined ||
+          input.clientId.length === 0
+        ) {
+          return INACTIVE_OAUTH;
+        }
+
+        const sessionOk = yield* verifySessionNotExpired(input.sessionId, input.nowMs);
+        if (!sessionOk) {
+          return INACTIVE_OAUTH;
+        }
+
+        const clientCheck = yield* checkClientActiveAndWorkspace(input.clientId);
+        if (!clientCheck.allowed) {
+          return INACTIVE_OAUTH;
+        }
+
+        return {
+          active: true,
+          clientId: input.clientId,
+          scopes: input.scopes,
+          userId: input.userId,
+          ...(clientCheck.workspaceId !== undefined
+            ? { workspaceId: clientCheck.workspaceId }
+            : {}),
+        };
+      });
+
     const verifyOAuthBearer: PealBetterAuthShape["verifyOAuthBearer"] = (token) =>
       Effect.gen(function* () {
         const nowMs = yield* Clock.currentTimeMillis;
@@ -1199,151 +1206,86 @@ export const PealBetterAuthLive: Layer.Layer<
             catch: () => null,
             try: () =>
               resourceActions.verifyBearerToken(token, {
-                verifyOptions: {
-                  audience: [mcpResourceUrl, apiBase],
-                },
+                verifyOptions: { audience: [mcpResourceUrl, apiBase] },
               }),
           }).pipe(Effect.orElseSucceed(() => null));
 
-          if (jwtPayload === null) {
-            return { active: false, scopes: [] };
-          }
-
-          const decodedClaims = Schema.decodeOption(JwtOAuthClaimsSchema)(jwtPayload);
+          const decodedClaims =
+            jwtPayload !== null
+              ? Schema.decodeOption(JwtOAuthClaimsSchema)(jwtPayload)
+              : Option.none();
           if (Option.isNone(decodedClaims)) {
-            return { active: false, scopes: [] };
+            return INACTIVE_OAUTH;
           }
 
           const claims = decodedClaims.value;
-          const userId = claims.sub !== undefined && claims.sub.length > 0 ? claims.sub : undefined;
-          const rawClientId = claims.azp ?? claims.client_id;
-          const sid = claims.sid;
 
-          if (userId === undefined || rawClientId === undefined || rawClientId.length === 0) {
-            return { active: false, scopes: [] };
-          }
-
-          const sessionOk = yield* verifySessionNotExpired(sid, nowMs);
-          if (!sessionOk) {
-            return { active: false, scopes: [] };
-          }
-
-          const clientCheck = yield* checkClientActiveAndWorkspace(rawClientId);
-          if (!clientCheck.allowed) {
-            return { active: false, scopes: [] };
-          }
-
-          const scopes =
-            claims.scope !== undefined
-              ? claims.scope.split(/\s+/u).filter((entry) => entry.length > 0)
-              : [];
-
-          return {
-            active: true,
-            clientId: rawClientId,
-            scopes,
-            userId,
-            ...(clientCheck.workspaceId !== undefined
-              ? { workspaceId: clientCheck.workspaceId }
-              : {}),
-          };
+          return yield* finalizeOAuthOutcome({
+            clientId: claims.azp ?? claims.client_id,
+            nowMs,
+            scopes:
+              claims.scope !== undefined
+                ? claims.scope.split(/\s+/u).filter((entry) => entry.length > 0)
+                : [],
+            sessionId: claims.sid,
+            userId: claims.sub,
+          });
         }
 
         // 2. Verify opaque OAuth access tokens (Better Auth stores SHA-256 base64url unpadded hashes)
         const hashedToken = yield* sha256Base64UrlUnpadded(token);
-        const rawRow = yield* Effect.tryPromise({
-          catch: () => null,
-          try: async () => {
-            const ctx = await auth.$context;
-
-            return await ctx.adapter.findOne<object>({
+        const rawRow = yield* withAdapter(
+          (adapter) =>
+            adapter.findOne<object>({
               model: "oauthAccessToken",
               where: [{ field: "token", value: hashedToken }],
-            });
-          },
-        }).pipe(Effect.orElseSucceed(() => null));
+            }),
+          null,
+        );
 
-        if (rawRow === null) {
-          return { active: false, scopes: [] };
-        }
-
-        const decoded = Schema.decodeOption(OAuthAccessTokenRowSchema)(rawRow);
+        const decoded =
+          rawRow !== null ? Schema.decodeOption(OAuthAccessTokenRowSchema)(rawRow) : Option.none();
         if (Option.isNone(decoded)) {
-          return { active: false, scopes: [] };
+          return INACTIVE_OAUTH;
         }
 
         const row = decoded.value;
         // Better Auth `@better-auth/oauth-provider` stores `revoked` as `Date | null` (or ISO string / boolean).
-        const isRevoked =
-          row.revoked !== undefined && row.revoked !== null && row.revoked !== false;
-        if (isRevoked) {
-          return { active: false, scopes: [] };
+        if (row.revoked !== undefined && row.revoked !== null && row.revoked !== false) {
+          return INACTIVE_OAUTH;
         }
 
         const expiresAtMs = parseTimestampMs(row.expiresAt);
         if (expiresAtMs !== null && expiresAtMs <= nowMs) {
-          return { active: false, scopes: [] };
+          return INACTIVE_OAUTH;
         }
 
         // Enforce RFC 8707 audience/resource binding on opaque tokens when resources are attached.
-        let tokenResources: readonly string[] = [];
-        if (Schema.is(Schema.String)(row.resources)) {
-          tokenResources = row.resources
-            .split(/[\s,]+/u)
-            .map((entry) => entry.replace(/\/+$/u, ""))
-            .filter((entry) => entry.length > 0);
-        } else if (row.resources !== undefined && row.resources !== null) {
-          tokenResources = row.resources
-            .map((entry) => entry.replace(/\/+$/u, ""))
-            .filter((entry) => entry.length > 0);
-        }
+        const rawResources = Schema.is(Schema.String)(row.resources)
+          ? row.resources.split(/[\s,]+/u)
+          : (row.resources ?? []);
+        const tokenResources = rawResources
+          .map((entry) => entry.replace(/\/+$/u, ""))
+          .filter((entry) => entry.length > 0);
 
         if (
           tokenResources.length > 0 &&
           !tokenResources.some((res) => res === mcpResourceUrl || res === apiBase)
         ) {
-          return { active: false, scopes: [] };
+          return INACTIVE_OAUTH;
         }
 
-        const sessionOk = yield* verifySessionNotExpired(row.sessionId, nowMs);
-        if (!sessionOk) {
-          return { active: false, scopes: [] };
-        }
+        const scopes = Schema.is(Schema.String)(row.scopes)
+          ? row.scopes.split(/\s+/u).filter((entry) => entry.length > 0)
+          : (row.scopes ?? []);
 
-        let scopes: readonly string[] = [];
-        if (Schema.is(Schema.String)(row.scopes)) {
-          scopes = row.scopes.split(/\s+/u).filter((entry) => entry.length > 0);
-        } else if (row.scopes !== undefined && row.scopes !== null) {
-          scopes = row.scopes;
-        }
-
-        const clientId =
-          row.clientId !== undefined && row.clientId !== null && row.clientId.length > 0
-            ? row.clientId
-            : undefined;
-        const userId =
-          row.userId !== undefined && row.userId !== null && row.userId.length > 0
-            ? row.userId
-            : undefined;
-
-        if (clientId === undefined || userId === undefined) {
-          return { active: false, scopes: [] };
-        }
-
-        const clientCheck = yield* checkClientActiveAndWorkspace(clientId);
-        if (!clientCheck.allowed) {
-          return { active: false, scopes: [] };
-        }
-
-        return {
-          active: true,
-          clientId,
+        return yield* finalizeOAuthOutcome({
+          clientId: row.clientId ?? undefined,
+          nowMs,
           scopes,
-          userId,
-          ...(clientCheck.workspaceId !== undefined
-            ? { workspaceId: clientCheck.workspaceId }
-            : {}),
-        };
+          sessionId: row.sessionId,
+          userId: row.userId ?? undefined,
+        });
       });
 
     return {

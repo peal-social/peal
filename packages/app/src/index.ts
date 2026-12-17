@@ -1,4 +1,4 @@
-export { App, AppMessage } from "./App.ts";
+export { App, AppMessage, LiveDomainUiLayer } from "./App.ts";
 export {
   APP_CACHE_VERSION,
   clearPersistedSessionScope,
@@ -28,7 +28,6 @@ export {
   makeEmptyWorkspaceSnapshot,
   makeInitialWorkspaceSnapshot,
   WorkspaceSnapshot,
-  WorkspaceSnapshotQuery,
 } from "./state/WorkspaceData.ts";
 export {
   captureAppEvent,

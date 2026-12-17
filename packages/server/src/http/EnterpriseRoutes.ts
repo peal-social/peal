@@ -1,10 +1,11 @@
-import { PealApi } from "@peal/domain";
+import { IssueApiKey, PealApi, RevokeApiKey } from "@peal/domain";
 import { ApiKeyId, MediaAssetId, WorkspaceId } from "@peal/shared/Ids";
+import { isValidOAuthRedirectUri } from "@peal/shared/OAuthRedirect";
 import { ApiScope } from "@peal/shared/Roles";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Cookies from "effect/http/Cookies";
+import * as Headers from "effect/http/Headers";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpRouter from "effect/http/HttpRouter";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -26,6 +27,7 @@ import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import {
   ALLOWED_MEDIA_MIME_TYPES,
   MediaStorage,
+  sanitizeFilename,
   validateMediaUpload,
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
@@ -38,6 +40,7 @@ import {
   recordOwnerAudit,
   requireHumanOwnerActor,
   requireWorkspaceMemberActor,
+  timingSafeEqualString,
 } from "./HttpHelpers.ts";
 
 interface LocalMediaObject {
@@ -80,48 +83,6 @@ registerLocalMediaResolver((workspaceId, assetId) => {
   const entry = localMediaObjects.get(`${workspaceId}/${assetId}`);
   return entry !== undefined ? entry.bytes : null;
 });
-
-const isValidOAuthRedirectUri = (rawUri: string): boolean => {
-  let parsed: URL;
-
-  try {
-    parsed = new URL(rawUri);
-  } catch {
-    return false;
-  }
-
-  if (parsed.username.length > 0 || parsed.password.length > 0 || parsed.hash.length > 0) {
-    return false;
-  }
-
-  const normalizedHost = parsed.hostname.toLowerCase().replace(/\.+$/u, "");
-
-  if (parsed.protocol === "https:") {
-    return normalizedHost.length > 0;
-  }
-
-  if (parsed.protocol === "http:") {
-    return (
-      normalizedHost === "localhost" || normalizedHost === "127.0.0.1" || normalizedHost === "[::1]"
-    );
-  }
-
-  return false;
-};
-
-const timingSafeEqualHex = (left: string, right: string): boolean => {
-  if (left.length !== right.length) {
-    return false;
-  }
-
-  let diff = 0;
-
-  for (let idx = 0; idx < left.length; idx += 1) {
-    diff |= (left.codePointAt(idx) ?? 0) ^ (right.codePointAt(idx) ?? 0);
-  }
-
-  return diff === 0;
-};
 
 const signLocalMediaToken = (
   secret: string,
@@ -192,14 +153,14 @@ const verifyLocalMediaSignature = (
         contentType: ctParam,
       });
 
-      return timingSafeEqualHex(expected, sigParam)
+      return timingSafeEqualString(expected, sigParam)
         ? { maxBytes: byteSize, mimeType: ctParam, valid: true }
         : { valid: false };
     }
 
     const expected = yield* signLocalMediaToken(secret, "get", workspaceId, assetId, expMs);
 
-    return { valid: timingSafeEqualHex(expected, sigParam) };
+    return { valid: timingSafeEqualString(expected, sigParam) };
   });
 
 const putLocalMediaObject = (key: string, entry: LocalMediaObject): void => {
@@ -251,41 +212,6 @@ const toWebRequest = (
           headers: webHeaders,
           method: request.method,
         });
-  });
-
-const fromWebResponse = (
-  webResponse: Response,
-): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
-  Effect.promise(async () => {
-    const status = webResponse.status;
-    const isEmpty = status === 204 || status === 205 || status === 304;
-    const contentType = webResponse.headers.get("content-type") ?? undefined;
-    const cookies = Cookies.fromSetCookie(webResponse.headers.getSetCookie());
-
-    let response: HttpServerResponse.HttpServerResponse;
-    if (isEmpty) {
-      response = HttpServerResponse.empty({ cookies, status });
-    } else {
-      const bodyBytes = new Uint8Array(await webResponse.arrayBuffer());
-      response =
-        bodyBytes.byteLength === 0 && contentType === undefined
-          ? HttpServerResponse.empty({ cookies, status })
-          : HttpServerResponse.uint8Array(bodyBytes, {
-              ...(contentType !== undefined ? { contentType } : {}),
-              cookies,
-              status,
-            });
-    }
-
-    webResponse.headers.forEach((value, key) => {
-      const lower = key.toLowerCase();
-      if (lower === "set-cookie" || lower === "content-length" || lower === "content-type") {
-        return;
-      }
-      response = HttpServerResponse.setHeader(response, key, value);
-    });
-
-    return response;
   });
 
 const SamlUpdateBodySchema = Schema.Struct({
@@ -355,6 +281,18 @@ const defaultScimConfig = (workspaceId: string, apiUrl: string): EnterpriseScimR
     workspaceId,
   };
 };
+
+const formatScimDto = (scimCfg: EnterpriseScimRecord, includeTokenPrefix = true) => ({
+  connectionId: scimCfg.connectionId,
+  enabled: scimCfg.enabled,
+  endpointUrl: scimCfg.endpointUrl,
+  lastSyncedAt: scimCfg.lastSyncedAt,
+  syncedMembersCount: scimCfg.syncedMembersCount,
+  tokenPrefix: includeTokenPrefix ? scimCfg.tokenPrefix : "",
+});
+
+const mapStoreErrorTo500 = (err: { readonly reason: string }) =>
+  HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 });
 
 const clientIpHeader = (request: HttpServerRequest.HttpServerRequest): string =>
   request.headers["x-forwarded-for"] ?? "127.0.0.1";
@@ -442,7 +380,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         const webReq = yield* toWebRequest(request, config.apiUrl, MAX_AUTH_BODY_BYTES);
         const webRes = yield* Effect.promise(() => betterAuth.handler(webReq));
 
-        return yield* fromWebResponse(webRes);
+        return HttpServerResponse.fromWeb(webRes);
       }).pipe(Effect.catch((res) => Effect.succeed(res))),
     );
 
@@ -451,7 +389,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         const webReq = yield* toWebRequest(request, config.apiUrl, MAX_AUTH_BODY_BYTES);
         const webRes = yield* Effect.promise(() => betterAuth.authServerMetadata(webReq));
 
-        return yield* fromWebResponse(webRes);
+        return HttpServerResponse.fromWeb(webRes);
       }).pipe(Effect.catch((res) => Effect.succeed(res))),
     );
 
@@ -460,7 +398,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         const webReq = yield* toWebRequest(request, config.apiUrl, MAX_AUTH_BODY_BYTES);
         const webRes = yield* Effect.promise(() => betterAuth.openIdConfigMetadata(webReq));
 
-        return yield* fromWebResponse(webRes);
+        return HttpServerResponse.fromWeb(webRes);
       }).pipe(Effect.catch((res) => Effect.succeed(res))),
     );
 
@@ -660,7 +598,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           assetId,
           getExpMs,
         );
-        const objectKey = `workspaces/${body.workspaceId}/media/${assetId}/${body.filename}`;
+        const objectKey = `workspaces/${body.workspaceId}/media/${assetId}/${sanitizeFilename(body.filename)}`;
         const publicUrl = `${localPath}?exp=${String(getExpMs)}&sig=${getSig}`;
 
         yield* store
@@ -875,14 +813,7 @@ export const EnterpriseRoutes = HttpRouter.use(
                 providerId: resolvedSaml.providerId,
                 workspaceId: resolvedSaml.workspaceId,
               },
-          scim: {
-            connectionId: resolvedScim.connectionId,
-            enabled: resolvedScim.enabled,
-            endpointUrl: resolvedScim.endpointUrl,
-            lastSyncedAt: resolvedScim.lastSyncedAt,
-            syncedMembersCount: resolvedScim.syncedMembersCount,
-            tokenPrefix: member.isOwner ? resolvedScim.tokenPrefix : "",
-          },
+          scim: formatScimDto(resolvedScim, member.isOwner),
         });
       }).pipe(
         Effect.catch((res) => Effect.succeed(res)),
@@ -1160,14 +1091,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         });
 
         return HttpServerResponse.jsonUnsafe({
-          scim: {
-            connectionId: updated.connectionId,
-            enabled: updated.enabled,
-            endpointUrl: updated.endpointUrl,
-            lastSyncedAt: updated.lastSyncedAt,
-            syncedMembersCount: updated.syncedMembersCount,
-            tokenPrefix: updated.tokenPrefix,
-          },
+          scim: formatScimDto(updated),
         });
       }).pipe(
         Effect.catch((res) => Effect.succeed(res)),
@@ -1217,14 +1141,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         });
 
         return HttpServerResponse.jsonUnsafe({
-          scim: {
-            connectionId: updated.connectionId,
-            enabled: updated.enabled,
-            endpointUrl: updated.endpointUrl,
-            lastSyncedAt: updated.lastSyncedAt,
-            syncedMembersCount: updated.syncedMembersCount,
-            tokenPrefix: updated.tokenPrefix,
-          },
+          scim: formatScimDto(updated),
           token: rawToken,
         });
       }).pipe(
@@ -1314,7 +1231,10 @@ export const EnterpriseRoutes = HttpRouter.use(
       ),
     );
 
-    yield* router.add("POST", "/api/enterprise/:workspaceId/oauth-apps/:appId/revoke", (request) =>
+    const mutateOAuthApp = (
+      mode: "delete" | "revoke",
+      request: HttpServerRequest.HttpServerRequest,
+    ) =>
       Effect.gen(function* () {
         const params = yield* HttpRouter.params;
         const workspaceId = params["workspaceId"] ?? "";
@@ -1331,16 +1251,14 @@ export const EnterpriseRoutes = HttpRouter.use(
         }
 
         yield* betterAuth.revokeOAuthClient(existingApp.clientId).pipe(Effect.ignore);
-        yield* store
-          .revokeOAuthApp(workspaceId, appId)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+        yield* (
+          mode === "delete"
+            ? store.deleteOAuthApp(workspaceId, appId)
+            : store.revokeOAuthApp(workspaceId, appId)
+        ).pipe(Effect.mapError(mapStoreErrorTo500));
 
         yield* recordOwnerAudit({
-          action: "oauth_app.revoked",
+          action: mode === "delete" ? "oauth_app.deleted" : "oauth_app.revoked",
           category: "keys",
           metadata: { appId, clientId: existingApp.clientId },
           store,
@@ -1349,53 +1267,20 @@ export const EnterpriseRoutes = HttpRouter.use(
           workspaceId,
         });
 
-        return HttpServerResponse.jsonUnsafe({ appId, status: "revoked" });
+        return HttpServerResponse.jsonUnsafe(
+          mode === "delete" ? { appId, deleted: true } : { appId, status: "revoked" },
+        );
       }).pipe(
         Effect.catch((res) => Effect.succeed(res)),
         withRouteServices,
-      ),
+      );
+
+    yield* router.add("POST", "/api/enterprise/:workspaceId/oauth-apps/:appId/revoke", (request) =>
+      mutateOAuthApp("revoke", request),
     );
 
     yield* router.add("DELETE", "/api/enterprise/:workspaceId/oauth-apps/:appId", (request) =>
-      Effect.gen(function* () {
-        const params = yield* HttpRouter.params;
-        const workspaceId = params["workspaceId"] ?? "";
-        const appId = params["appId"] ?? "";
-        const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
-
-        const apps = yield* store.listOAuthApps(workspaceId).pipe(Effect.orElseSucceed(() => []));
-        const existingApp = apps.find((entry) => entry.id === appId);
-        if (existingApp === undefined) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "OAuth app not found in this workspace" },
-            { status: 404 },
-          );
-        }
-
-        yield* betterAuth.revokeOAuthClient(existingApp.clientId).pipe(Effect.ignore);
-        yield* store
-          .deleteOAuthApp(workspaceId, appId)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
-
-        yield* recordOwnerAudit({
-          action: "oauth_app.deleted",
-          category: "keys",
-          metadata: { appId, clientId: existingApp.clientId },
-          store,
-          targetId: appId,
-          userId: owner.userId,
-          workspaceId,
-        });
-
-        return HttpServerResponse.jsonUnsafe({ appId, deleted: true });
-      }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
-        withRouteServices,
-      ),
+      mutateOAuthApp("delete", request),
     );
 
     yield* router.add("POST", "/api/enterprise/:workspaceId/api-keys", (request) =>
@@ -1413,13 +1298,36 @@ export const EnterpriseRoutes = HttpRouter.use(
           );
         }
 
-        const keyId = `key_${randomTokenHex(8)}`;
+        const keyId = ApiKeyId.make(`key_${randomTokenHex(8)}`);
         const rawSecret = `peal_sk_${randomTokenHex(24)}`;
         const secretHash = yield* sha256Hex(rawSecret);
         const prefix = `${rawSecret.slice(0, 14)}••••`;
         const nowMs = yield* Clock.currentTimeMillis;
         const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
 
+        // Commit to the domain ApiKey aggregate first so `WorkspaceKeys` view stays in sync (Bug #1 fix).
+        yield* peal
+          .IssueApiKey(
+            new IssueApiKey({
+              apiKeyId: keyId,
+              digest: Redacted.make(secretHash),
+              label: name,
+              prefix,
+              scopes: [...body.scopes],
+              workspaceId: WorkspaceId.make(workspaceId),
+            }),
+            { headers: Headers.set(request.headers, "x-peal-workspace-id", workspaceId) },
+          )
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe(
+                { error: `Failed to issue API key: ${String(err)}` },
+                { status: 400 },
+              ),
+            ),
+          );
+
+        // Immediately write idempotent SQL row so the newly issued key works on the very next request.
         yield* store
           .saveApiKey({
             createdAtIso,
@@ -1488,6 +1396,15 @@ export const EnterpriseRoutes = HttpRouter.use(
           );
         }
 
+        yield* peal
+          .RevokeApiKey(
+            new RevokeApiKey({
+              apiKeyId: ApiKeyId.make(keyId),
+              workspaceId: WorkspaceId.make(workspaceId),
+            }),
+            { headers: Headers.set(request.headers, "x-peal-workspace-id", workspaceId) },
+          )
+          .pipe(Effect.ignore);
         yield* auth.revokeApiKey(ApiKeyId.make(keyId));
 
         yield* recordOwnerAudit({

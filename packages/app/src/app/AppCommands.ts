@@ -1,42 +1,17 @@
-import { AdChangeKind, AdNetwork } from "@peal/shared/Ads";
+import { AdNetwork } from "@peal/shared/Ads";
 import { SocialPlatform } from "@peal/shared/Platforms";
-import { XBillingMode } from "@peal/shared/Pricing";
-import { WorkspaceRole } from "@peal/shared/Roles";
 import { SubscribableEventType } from "@peal/shared/WebhookEvents";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Command } from "effect/ui";
 import {
-  acceptInvitationRpc,
-  approveAdChangeRpc,
-  cancelPostRpc,
-  cancelSubscriptionRpc,
-  changeMemberRoleRpc,
-  configureAdAccountWritesRpc,
-  configureXGuardrailRpc,
-  deleteMediaAssetRpc,
-  disconnectAdAccountRpc,
-  disconnectSocialAccountRpc,
-  eraseWorkspaceRpc,
   hydrateLiveWorkspace,
-  inviteMemberRpc,
-  proposeAdChangeRpc,
   recordUploadedMediaRpc,
-  registerWebhookEndpointRpc,
-  rejectAdChangeRpc,
-  removeMemberRpc,
-  removePaymentMethodRpc,
-  renameWorkspaceRpc,
-  reviewPostRpc,
-  revokeInvitationRpc,
-  revokeWebhookEndpointRpc,
-  rollbackAdChangeRpc,
   rotateWebhookEndpointRpc,
   savePostRpc,
-  setXAnalyticsOptInRpc,
 } from "../api/DomainRpcClient.ts";
-import type { BetterAuthSessionItem } from "../api/PealBackendClient.ts";
+import type { BetterAuthSessionItem, RemoteResult } from "../api/PealBackendClient.ts";
 import {
   apiUrl,
   appUrl,
@@ -94,8 +69,9 @@ import type { SampleUserSession, SampleWorkspace } from "../state/WorkspaceData.
 import { ConnectionHealth, makeEmptyWorkspaceRecord } from "../state/WorkspaceData.ts";
 
 /**
- * Pure Effect UI `Command.make` bindings connecting frontend interactions to
- * the live Peal HTTP APIs, Better Auth Enterprise endpoints, and `/rpc` domain client.
+ * Pure Effect UI `Command.make` bindings for Better Auth Enterprise REST endpoints,
+ * OAuth browser redirects, media uploads, and multi-command RPC composites.
+ * Single-command domain mutations run directly via `pealDomainUi.<Command>` (`@alchemy.run/domain/EffectUI`).
  */
 
 export const isSafeBrowserRedirect = (rawUrl: string): boolean => {
@@ -125,6 +101,52 @@ const redirectBrowser = (url: string): boolean => {
   globalThis.window.location.assign(url);
 
   return true;
+};
+
+const withEnterpriseRefresh = async (
+  workspaceId: string,
+  op: () => Promise<RemoteResult<unknown>>,
+) => {
+  const res = await op();
+  if (!res.ok) {
+    return { error: res.error, ok: false as const, state: null };
+  }
+
+  const refreshed = await fetchEnterpriseState(workspaceId);
+
+  return { error: null as string | null, ok: true as const, state: refreshed };
+};
+
+const withRedirect = async <T>(
+  op: () => Promise<RemoteResult<T>>,
+  urlOf: (data: T) => string | null | undefined,
+  missingError?: string,
+) => {
+  const res = await op();
+  if (!res.ok) {
+    return { error: res.error, ok: false as const };
+  }
+
+  const targetUrl = urlOf(res.data);
+  if (targetUrl !== undefined && targetUrl !== null && redirectBrowser(targetUrl)) {
+    return { error: null as string | null, ok: true as const };
+  }
+
+  if (missingError !== undefined) {
+    return { error: missingError, ok: false as const };
+  }
+
+  return { error: null as string | null, ok: true as const };
+};
+
+const resumeOAuthRedirect = async (oauthQuery: string): Promise<boolean> => {
+  const cont = await continueOAuthAuthorizeRemote(oauthQuery);
+  const contUrl = cont.ok ? (cont.data.url ?? cont.data.redirectURI) : undefined;
+
+  return (
+    (contUrl !== undefined && redirectBrowser(contUrl)) ||
+    redirectBrowser(apiUrl(`/api/auth/oauth2/authorize?${oauthQuery}`))
+  );
 };
 
 const mapBetterAuthSessions = (
@@ -276,18 +298,8 @@ export const BootstrapWorkspaceCommand = Command.make(
         twoFactorEnabled: args.userTwoFactorEnabled,
       });
 
-      return {
-        error: null as string | null,
-        ok: true as const,
-        workspace: hydrated,
-      };
+      return { error: null as string | null, ok: true as const, workspace: hydrated };
     }),
-);
-
-export const LoadEnterpriseStateCommand = Command.make(
-  "LoadEnterpriseState",
-  { args: Schema.Struct({ workspaceId: Schema.String }) },
-  ({ workspaceId }) => Effect.promise(() => fetchEnterpriseState(workspaceId)),
 );
 
 export const SaveSamlConfigCommand = Command.make(
@@ -370,23 +382,11 @@ export const VerifySamlDomainCommand = Command.make(
 
 export const ToggleScimCommand = Command.make(
   "ToggleScim",
-  {
-    args: Schema.Struct({
-      enabled: Schema.Boolean,
-      workspaceId: Schema.String,
-    }),
-  },
+  { args: Schema.Struct({ enabled: Schema.Boolean, workspaceId: Schema.String }) },
   ({ enabled, workspaceId }) =>
-    Effect.promise(async () => {
-      const res = await toggleScimRemote(workspaceId, enabled);
-      if (!res.ok) {
-        return { error: res.error, ok: false as const, state: null };
-      }
-
-      const refreshed = await fetchEnterpriseState(workspaceId);
-
-      return { error: null as string | null, ok: true as const, state: refreshed };
-    }),
+    Effect.promise(() =>
+      withEnterpriseRefresh(workspaceId, () => toggleScimRemote(workspaceId, enabled)),
+    ),
 );
 
 export const RotateScimTokenCommand = Command.make(
@@ -396,12 +396,7 @@ export const RotateScimTokenCommand = Command.make(
     Effect.promise(async () => {
       const res = await rotateScimTokenRemote(workspaceId);
       if (!res.ok) {
-        return {
-          error: res.error,
-          ok: false as const,
-          scim: null,
-          token: "",
-        };
+        return { error: res.error, ok: false as const, scim: null, token: "" };
       }
 
       return {
@@ -448,32 +443,18 @@ export const RevokeOAuthAppCommand = Command.make(
   "RevokeOAuthApp",
   { args: Schema.Struct({ appId: Schema.String, workspaceId: Schema.String }) },
   ({ appId, workspaceId }) =>
-    Effect.promise(async () => {
-      const res = await revokeOAuthAppRemote(workspaceId, appId);
-      if (!res.ok) {
-        return { error: res.error, ok: false as const, state: null };
-      }
-
-      const refreshed = await fetchEnterpriseState(workspaceId);
-
-      return { error: null as string | null, ok: true as const, state: refreshed };
-    }),
+    Effect.promise(() =>
+      withEnterpriseRefresh(workspaceId, () => revokeOAuthAppRemote(workspaceId, appId)),
+    ),
 );
 
 export const DeleteOAuthAppCommand = Command.make(
   "DeleteOAuthApp",
   { args: Schema.Struct({ appId: Schema.String, workspaceId: Schema.String }) },
   ({ appId, workspaceId }) =>
-    Effect.promise(async () => {
-      const res = await deleteOAuthAppRemote(workspaceId, appId);
-      if (!res.ok) {
-        return { error: res.error, ok: false as const, state: null };
-      }
-
-      const refreshed = await fetchEnterpriseState(workspaceId);
-
-      return { error: null as string | null, ok: true as const, state: refreshed };
-    }),
+    Effect.promise(() =>
+      withEnterpriseRefresh(workspaceId, () => deleteOAuthAppRemote(workspaceId, appId)),
+    ),
 );
 
 export const CreateApiKeyCommand = Command.make(
@@ -489,12 +470,7 @@ export const CreateApiKeyCommand = Command.make(
     Effect.promise(async () => {
       const res = await createApiKeyRemote(workspaceId, { name, scopes });
       if (!res.ok) {
-        return {
-          apiKey: null,
-          error: res.error,
-          ok: false as const,
-          secret: "",
-        };
+        return { apiKey: null, error: res.error, ok: false as const, secret: "" };
       }
 
       return {
@@ -510,16 +486,9 @@ export const RevokeApiKeyCommand = Command.make(
   "RevokeApiKey",
   { args: Schema.Struct({ keyId: Schema.String, workspaceId: Schema.String }) },
   ({ keyId, workspaceId }) =>
-    Effect.promise(async () => {
-      const res = await revokeApiKeyRemote(workspaceId, keyId);
-      if (!res.ok) {
-        return { error: res.error, ok: false as const, state: null };
-      }
-
-      const refreshed = await fetchEnterpriseState(workspaceId);
-
-      return { error: null as string | null, ok: true as const, state: refreshed };
-    }),
+    Effect.promise(() =>
+      withEnterpriseRefresh(workspaceId, () => revokeApiKeyRemote(workspaceId, keyId)),
+    ),
 );
 
 export const PickAndUploadMediaFileCommand = Command.make(
@@ -598,12 +567,6 @@ export const PickAndUploadMediaFileCommand = Command.make(
         publicUrl: uploaded.data.publicUrl,
       };
     }),
-);
-
-export const DeleteMediaAssetCommand = Command.make(
-  "DeleteMediaAsset",
-  { args: Schema.Struct({ mediaId: Schema.String, workspaceId: Schema.String }) },
-  ({ mediaId, workspaceId }) => Effect.promise(() => deleteMediaAssetRpc(workspaceId, mediaId)),
 );
 
 export const SubmitEmailAuthCommand = Command.make(
@@ -686,30 +649,15 @@ export const SubmitEmailAuthCommand = Command.make(
         };
       }
 
-      if (isAuthenticated && oauthQuery.length > 0) {
-        const cont = await continueOAuthAuthorizeRemote(oauthQuery);
-        const contUrl = cont.ok ? (cont.data.url ?? cont.data.redirectURI) : undefined;
-        if (contUrl !== undefined && redirectBrowser(contUrl)) {
-          return {
-            bundle,
-            error: null as string | null,
-            ok: true as const,
-            redirected: true,
-            requiresEmailVerification: false,
-            twoFactorRequired: false,
-          };
-        }
-
-        if (redirectBrowser(apiUrl(`/api/auth/oauth2/authorize?${oauthQuery}`))) {
-          return {
-            bundle,
-            error: null as string | null,
-            ok: true as const,
-            redirected: true,
-            requiresEmailVerification: false,
-            twoFactorRequired: false,
-          };
-        }
+      if (isAuthenticated && oauthQuery.length > 0 && (await resumeOAuthRedirect(oauthQuery))) {
+        return {
+          bundle,
+          error: null as string | null,
+          ok: true as const,
+          redirected: true,
+          requiresEmailVerification: false,
+          twoFactorRequired: false,
+        };
       }
 
       return {
@@ -735,68 +683,27 @@ export const VerifyTwoFactorCommand = Command.make(
   ({ code, pendingOAuthQuery, useBackupCode }) =>
     Effect.promise(async () => {
       const oauthQuery = pendingOAuthQuery?.trim() ?? "";
+      const optOAuth = oauthQuery.length > 0 ? oauthQuery : undefined;
       const result = useBackupCode
-        ? await verifyTwoFactorBackupCodeRemote(
-            code.trim(),
-            oauthQuery.length > 0 ? oauthQuery : undefined,
-          )
-        : await verifyTwoFactorTotpRemote(
-            code.trim(),
-            oauthQuery.length > 0 ? oauthQuery : undefined,
-          );
+        ? await verifyTwoFactorBackupCodeRemote(code.trim(), optOAuth)
+        : await verifyTwoFactorTotpRemote(code.trim(), optOAuth);
 
       if (!result.ok) {
-        return {
-          bundle: null,
-          error: result.error,
-          ok: false as const,
-          redirected: false,
-        };
+        return { bundle: null, error: result.error, ok: false as const, redirected: false };
       }
 
       if (
-        result.data.url !== undefined &&
-        result.data.url.trim().length > 0 &&
-        redirectBrowser(result.data.url)
+        (result.data.url !== undefined &&
+          result.data.url.trim().length > 0 &&
+          redirectBrowser(result.data.url)) ||
+        (oauthQuery.length > 0 && (await resumeOAuthRedirect(oauthQuery)))
       ) {
-        return {
-          bundle: null,
-          error: null as string | null,
-          ok: true as const,
-          redirected: true,
-        };
-      }
-
-      if (oauthQuery.length > 0) {
-        const cont = await continueOAuthAuthorizeRemote(oauthQuery);
-        const contUrl = cont.ok ? (cont.data.url ?? cont.data.redirectURI) : undefined;
-        if (contUrl !== undefined && redirectBrowser(contUrl)) {
-          return {
-            bundle: null,
-            error: null as string | null,
-            ok: true as const,
-            redirected: true,
-          };
-        }
-
-        if (redirectBrowser(apiUrl(`/api/auth/oauth2/authorize?${oauthQuery}`))) {
-          return {
-            bundle: null,
-            error: null as string | null,
-            ok: true as const,
-            redirected: true,
-          };
-        }
+        return { bundle: null, error: null as string | null, ok: true as const, redirected: true };
       }
 
       const bundle = await hydrateAuthenticatedBundle();
 
-      return {
-        bundle,
-        error: null as string | null,
-        ok: true as const,
-        redirected: false,
-      };
+      return { bundle, error: null as string | null, ok: true as const, redirected: false };
     }),
 );
 
@@ -810,20 +717,11 @@ export const ContinueOAuthAuthorizeCommand = Command.make(
         return { error: "Missing OAuth authorization query.", ok: false as const };
       }
 
-      const res = await continueOAuthAuthorizeRemote(trimmed);
-      const targetUrl = res.ok ? (res.data.url ?? res.data.redirectURI) : undefined;
-      if (targetUrl !== undefined && redirectBrowser(targetUrl)) {
+      if (await resumeOAuthRedirect(trimmed)) {
         return { error: null as string | null, ok: true as const };
       }
 
-      if (redirectBrowser(apiUrl(`/api/auth/oauth2/authorize?${trimmed}`))) {
-        return { error: null as string | null, ok: true as const };
-      }
-
-      return {
-        error: res.ok ? "Could not resume OAuth authorization." : res.error,
-        ok: false as const,
-      };
+      return { error: "Could not resume OAuth authorization.", ok: false as const };
     }),
 );
 
@@ -837,28 +735,19 @@ export const StartSocialAuthCommand = Command.make(
     }),
   },
   ({ callbackPath, pendingOAuthQuery, provider }) =>
-    Effect.promise(async () => {
-      const target = appUrl(callbackPath || "/");
+    Effect.promise(() => {
       const oauthQuery = pendingOAuthQuery?.trim() ?? "";
-      const res = await initiateSocialSignInRemote(
-        provider,
-        target,
-        oauthQuery.length > 0 ? oauthQuery : undefined,
+
+      return withRedirect(
+        () =>
+          initiateSocialSignInRemote(
+            provider,
+            appUrl(callbackPath || "/"),
+            oauthQuery.length > 0 ? oauthQuery : undefined,
+          ),
+        (data) => data.url ?? data.redirectURI,
+        `Social sign-in provider "${provider}" did not return a redirect URL.`,
       );
-
-      if (!res.ok) {
-        return { error: res.error, ok: false as const };
-      }
-
-      const nextUrl = res.data.url ?? res.data.redirectURI;
-      if (nextUrl !== undefined && redirectBrowser(nextUrl)) {
-        return { error: null as string | null, ok: true as const };
-      }
-
-      return {
-        error: `Social sign-in provider "${provider}" did not return a redirect URL.`,
-        ok: false as const,
-      };
     }),
 );
 
@@ -897,12 +786,7 @@ export const SubmitSamlSsoCommand = Command.make(
 
 export const SubmitOAuthConsentCommand = Command.make(
   "SubmitOAuthConsent",
-  {
-    args: Schema.Struct({
-      accept: Schema.Boolean,
-      oauthQuery: Schema.String,
-    }),
-  },
+  { args: Schema.Struct({ accept: Schema.Boolean, oauthQuery: Schema.String }) },
   ({ accept, oauthQuery }) =>
     Effect.promise(async () => {
       const rawQuery =
@@ -991,12 +875,7 @@ export const RevokeOtherAccountSessionsCommand = Command.make(
 
 export const ToggleAccountTwoFactorCommand = Command.make(
   "ToggleAccountTwoFactor",
-  {
-    args: Schema.Struct({
-      enable: Schema.Boolean,
-      password: Schema.String,
-    }),
-  },
+  { args: Schema.Struct({ enable: Schema.Boolean, password: Schema.String }) },
   ({ enable, password }) =>
     Effect.promise(async () => {
       if (enable) {
@@ -1051,11 +930,10 @@ export const ConfirmTwoFactorSetupCommand = Command.make(
   ({ code }) =>
     Effect.promise(async () => {
       const res = await verifyTwoFactorTotpRemote(code.trim());
-      if (!res.ok) {
-        return { error: res.error, ok: false as const };
-      }
 
-      return { error: null as string | null, ok: true as const };
+      return res.ok
+        ? { error: null as string | null, ok: true as const }
+        : { error: res.error, ok: false as const };
     }),
 );
 
@@ -1065,15 +943,14 @@ export const RegenerateBackupCodesCommand = Command.make(
   ({ password }) =>
     Effect.promise(async () => {
       const res = await generateBackupCodesRemote(password);
-      if (!res.ok) {
-        return { backupCodes: [] as readonly string[], error: res.error, ok: false as const };
-      }
 
-      return {
-        backupCodes: res.data.backupCodes ?? [],
-        error: null as string | null,
-        ok: true as const,
-      };
+      return res.ok
+        ? {
+            backupCodes: res.data.backupCodes ?? [],
+            error: null as string | null,
+            ok: true as const,
+          }
+        : { backupCodes: [] as readonly string[], error: res.error, ok: false as const };
     }),
 );
 
@@ -1093,16 +970,12 @@ export const StartSocialOAuthCommand = Command.make(
     }),
   },
   ({ platform, returnTo, workspaceId }) =>
-    Effect.promise(async () => {
-      const res = await startSocialOAuthRemote(workspaceId, platform, returnTo);
-      if (!res.ok) {
-        return { error: res.error, ok: false as const };
-      }
-
-      redirectBrowser(res.data.authorizationUrl);
-
-      return { error: null as string | null, ok: true as const };
-    }),
+    Effect.promise(() =>
+      withRedirect(
+        () => startSocialOAuthRemote(workspaceId, platform, returnTo),
+        (data) => data.authorizationUrl,
+      ),
+    ),
 );
 
 export const ConnectBlueskyCommand = Command.make(
@@ -1125,11 +998,9 @@ export const ConnectBlueskyCommand = Command.make(
           : {}),
       });
 
-      if (!res.ok) {
-        return { account: null, error: res.error, ok: false as const };
-      }
-
-      return { account: res.data, error: null as string | null, ok: true as const };
+      return res.ok
+        ? { account: res.data, error: null as string | null, ok: true as const }
+        : { account: null, error: res.error, ok: false as const };
     }),
 );
 
@@ -1162,16 +1033,12 @@ export const StartAdOAuthCommand = Command.make(
     }),
   },
   ({ network, returnTo, workspaceId }) =>
-    Effect.promise(async () => {
-      const res = await startAdOAuthRemote(workspaceId, network, returnTo);
-      if (!res.ok) {
-        return { error: res.error, ok: false as const };
-      }
-
-      redirectBrowser(res.data.authorizationUrl);
-
-      return { error: null as string | null, ok: true as const };
-    }),
+    Effect.promise(() =>
+      withRedirect(
+        () => startAdOAuthRemote(workspaceId, network, returnTo),
+        (data) => data.authorizationUrl,
+      ),
+    ),
 );
 
 export const StartBillingCheckoutCommand = Command.make(
@@ -1184,76 +1051,29 @@ export const StartBillingCheckoutCommand = Command.make(
     }),
   },
   ({ tier, workspaceId, workspaceSlug }) =>
-    Effect.promise(async () => {
-      const res = await startBillingCheckoutRemote(workspaceId, {
-        cancelUrl: appUrl(`/${workspaceSlug}/settings/billing?checkout=cancelled`),
-        successUrl: appUrl(`/${workspaceSlug}/settings/billing?checkout=success`),
-        tier,
-      });
-
-      if (!res.ok) {
-        return { error: res.error, ok: false as const };
-      }
-
-      if (res.data.url !== null) {
-        redirectBrowser(res.data.url);
-      }
-
-      return { error: null as string | null, ok: true as const };
-    }),
+    Effect.promise(() =>
+      withRedirect(
+        () =>
+          startBillingCheckoutRemote(workspaceId, {
+            cancelUrl: appUrl(`/${workspaceSlug}/settings/billing?checkout=cancelled`),
+            successUrl: appUrl(`/${workspaceSlug}/settings/billing?checkout=success`),
+            tier,
+          }),
+        (data) => data.url,
+      ),
+    ),
 );
 
 export const OpenBillingPortalCommand = Command.make(
   "OpenBillingPortal",
-  {
-    args: Schema.Struct({
-      workspaceId: Schema.String,
-      workspaceSlug: Schema.String,
-    }),
-  },
+  { args: Schema.Struct({ workspaceId: Schema.String, workspaceSlug: Schema.String }) },
   ({ workspaceId, workspaceSlug }) =>
-    Effect.promise(async () => {
-      const res = await openBillingPortalRemote(
-        workspaceId,
-        appUrl(`/${workspaceSlug}/settings/billing`),
-      );
-
-      if (!res.ok) {
-        return { error: res.error, ok: false as const };
-      }
-
-      if (res.data.url !== null) {
-        redirectBrowser(res.data.url);
-      }
-
-      return { error: null as string | null, ok: true as const };
-    }),
-);
-
-export const CancelSubscriptionCommand = Command.make(
-  "CancelSubscription",
-  { args: Schema.Struct({ cancelImmediately: Schema.Boolean, workspaceId: Schema.String }) },
-  ({ cancelImmediately, workspaceId }) =>
-    Effect.promise(() => cancelSubscriptionRpc(workspaceId, cancelImmediately)),
-);
-
-export const RemovePaymentMethodCommand = Command.make(
-  "RemovePaymentMethod",
-  { args: Schema.Struct({ workspaceId: Schema.String }) },
-  ({ workspaceId }) => Effect.promise(() => removePaymentMethodRpc(workspaceId)),
-);
-
-export const ConfigureXGuardrailCommand = Command.make(
-  "ConfigureXGuardrail",
-  {
-    args: Schema.Struct({
-      mode: XBillingMode,
-      monthlyCapCents: Schema.Finite,
-      workspaceId: Schema.String,
-    }),
-  },
-  ({ mode, monthlyCapCents, workspaceId }) =>
-    Effect.promise(() => configureXGuardrailRpc(workspaceId, mode, monthlyCapCents)),
+    Effect.promise(() =>
+      withRedirect(
+        () => openBillingPortalRemote(workspaceId, appUrl(`/${workspaceSlug}/settings/billing`)),
+        (data) => data.url,
+      ),
+    ),
 );
 
 export const SavePostCommand = Command.make(
@@ -1290,208 +1110,6 @@ export const SavePostCommand = Command.make(
   (args) => Effect.promise(() => savePostRpc(args)),
 );
 
-export const ReviewPostCommand = Command.make(
-  "ReviewPost",
-  {
-    args: Schema.Struct({
-      comment: Schema.NullOr(Schema.String),
-      decision: Schema.Literals(["approved", "changesRequested"]),
-      postId: Schema.String,
-      reviewerName: Schema.String,
-      workspaceId: Schema.String,
-    }),
-  },
-  (args) => Effect.promise(() => reviewPostRpc(args)),
-);
-
-export const CancelPostCommand = Command.make(
-  "CancelPost",
-  { args: Schema.Struct({ postId: Schema.String, workspaceId: Schema.String }) },
-  ({ postId, workspaceId }) => Effect.promise(() => cancelPostRpc(workspaceId, postId)),
-);
-
-export const DisconnectSocialAccountCommand = Command.make(
-  "DisconnectSocialAccount",
-  { args: Schema.Struct({ socialAccountId: Schema.String, workspaceId: Schema.String }) },
-  ({ socialAccountId, workspaceId }) =>
-    Effect.promise(() => disconnectSocialAccountRpc(workspaceId, socialAccountId)),
-);
-
-export const SetXAnalyticsOptInCommand = Command.make(
-  "SetXAnalyticsOptIn",
-  {
-    args: Schema.Struct({
-      enabled: Schema.Boolean,
-      socialAccountId: Schema.String,
-      workspaceId: Schema.String,
-    }),
-  },
-  ({ enabled, socialAccountId, workspaceId }) =>
-    Effect.promise(() => setXAnalyticsOptInRpc(workspaceId, socialAccountId, enabled)),
-);
-
-export const ProposeAdChangeCommand = Command.make(
-  "ProposeAdChange",
-  {
-    args: Schema.Struct({
-      adAccountId: Schema.String,
-      campaignId: Schema.NullOr(Schema.String),
-      currentValue: Schema.String,
-      estimatedDailySpendDeltaCents: Schema.Finite,
-      field: Schema.String,
-      kind: AdChangeKind,
-      linkedPostId: Schema.NullOr(Schema.String),
-      network: AdNetwork,
-      proposedDailyBudgetCents: Schema.Finite,
-      proposedValue: Schema.String,
-      rationale: Schema.String,
-      targetRef: Schema.String,
-      workspaceId: Schema.String,
-    }),
-  },
-  (args) => Effect.promise(() => proposeAdChangeRpc(args)),
-);
-
-export const ApproveAdChangeCommand = Command.make(
-  "ApproveAdChange",
-  {
-    args: Schema.Struct({
-      adAccountId: Schema.String,
-      proposalId: Schema.String,
-      workspaceId: Schema.String,
-    }),
-  },
-  (args) => Effect.promise(() => approveAdChangeRpc(args)),
-);
-
-export const RejectAdChangeCommand = Command.make(
-  "RejectAdChange",
-  {
-    args: Schema.Struct({
-      proposalId: Schema.String,
-      reason: Schema.String,
-      workspaceId: Schema.String,
-    }),
-  },
-  (args) => Effect.promise(() => rejectAdChangeRpc(args)),
-);
-
-export const RollbackAdChangeCommand = Command.make(
-  "RollbackAdChange",
-  { args: Schema.Struct({ proposalId: Schema.String, workspaceId: Schema.String }) },
-  (args) => Effect.promise(() => rollbackAdChangeRpc(args)),
-);
-
-export const ConfigureAdAccountWritesCommand = Command.make(
-  "ConfigureAdAccountWrites",
-  {
-    args: Schema.Struct({
-      adAccountId: Schema.String,
-      dailyBudgetCapCents: Schema.Finite,
-      enableWrites: Schema.Boolean,
-      monthlySpendCeilingCents: Schema.Finite,
-      workspaceId: Schema.String,
-    }),
-  },
-  (args) => Effect.promise(() => configureAdAccountWritesRpc(args)),
-);
-
-export const DisconnectAdAccountCommand = Command.make(
-  "DisconnectAdAccount",
-  { args: Schema.Struct({ adAccountId: Schema.String, workspaceId: Schema.String }) },
-  ({ adAccountId, workspaceId }) =>
-    Effect.promise(() => disconnectAdAccountRpc(workspaceId, adAccountId)),
-);
-
-export const RenameWorkspaceCommand = Command.make(
-  "RenameWorkspace",
-  {
-    args: Schema.Struct({
-      name: Schema.String,
-      timeZone: Schema.String,
-      workspaceId: Schema.String,
-    }),
-  },
-  ({ name, timeZone, workspaceId }) =>
-    Effect.promise(() => renameWorkspaceRpc(workspaceId, name, timeZone)),
-);
-
-export const InviteMemberCommand = Command.make(
-  "InviteMember",
-  {
-    args: Schema.Struct({
-      email: Schema.String,
-      role: WorkspaceRole,
-      workspaceId: Schema.String,
-    }),
-  },
-  (args) => Effect.promise(() => inviteMemberRpc(args)),
-);
-
-export const AcceptInvitationCommand = Command.make(
-  "AcceptInvitation",
-  {
-    args: Schema.Struct({
-      email: Schema.String,
-      invitationId: Schema.String,
-      userId: Schema.String,
-      workspaceId: Schema.String,
-    }),
-  },
-  (args) => Effect.promise(() => acceptInvitationRpc(args)),
-);
-
-export const RevokeInvitationCommand = Command.make(
-  "RevokeInvitation",
-  { args: Schema.Struct({ invitationId: Schema.String, workspaceId: Schema.String }) },
-  ({ invitationId, workspaceId }) =>
-    Effect.promise(() => revokeInvitationRpc(workspaceId, invitationId)),
-);
-
-export const ChangeMemberRoleCommand = Command.make(
-  "ChangeMemberRole",
-  {
-    args: Schema.Struct({
-      role: WorkspaceRole,
-      userId: Schema.String,
-      workspaceId: Schema.String,
-    }),
-  },
-  ({ role, userId, workspaceId }) =>
-    Effect.promise(() => changeMemberRoleRpc(workspaceId, userId, role)),
-);
-
-export const RemoveMemberCommand = Command.make(
-  "RemoveMember",
-  { args: Schema.Struct({ userId: Schema.String, workspaceId: Schema.String }) },
-  ({ userId, workspaceId }) => Effect.promise(() => removeMemberRpc(workspaceId, userId)),
-);
-
-export const EraseWorkspaceCommand = Command.make(
-  "EraseWorkspace",
-  { args: Schema.Struct({ workspaceId: Schema.String }) },
-  ({ workspaceId }) => Effect.promise(() => eraseWorkspaceRpc(workspaceId)),
-);
-
-export const RegisterWebhookCommand = Command.make(
-  "RegisterWebhook",
-  {
-    args: Schema.Struct({
-      events: Schema.Array(SubscribableEventType),
-      url: Schema.String,
-      workspaceId: Schema.String,
-    }),
-  },
-  (args) => Effect.promise(() => registerWebhookEndpointRpc(args)),
-);
-
-export const RevokeWebhookCommand = Command.make(
-  "RevokeWebhook",
-  { args: Schema.Struct({ endpointId: Schema.String, workspaceId: Schema.String }) },
-  ({ endpointId, workspaceId }) =>
-    Effect.promise(() => revokeWebhookEndpointRpc(workspaceId, endpointId)),
-);
-
 export const CreateReviewBatchCommand = Command.make(
   "CreateReviewBatch",
   {
@@ -1526,11 +1144,7 @@ export const CreateConnectLinkCommand = Command.make(
   },
   ({ allowedAdNetworks, allowedPlatforms, label, workspaceId }) =>
     Effect.promise(() =>
-      createConnectLinkRemote(workspaceId, {
-        allowedAdNetworks,
-        allowedPlatforms,
-        label,
-      }),
+      createConnectLinkRemote(workspaceId, { allowedAdNetworks, allowedPlatforms, label }),
     ),
 );
 
@@ -1567,32 +1181,24 @@ export const StartPublicConnectSocialCommand = Command.make(
   "StartPublicConnectSocial",
   { args: Schema.Struct({ platform: SocialPlatform, token: Schema.String }) },
   ({ platform, token }) =>
-    Effect.promise(async () => {
-      const res = await startPublicConnectSocialRemote(token, platform);
-      if (!res.ok) {
-        return { error: res.error, ok: false as const };
-      }
-
-      redirectBrowser(res.data.authorizationUrl);
-
-      return { error: null as string | null, ok: true as const };
-    }),
+    Effect.promise(() =>
+      withRedirect(
+        () => startPublicConnectSocialRemote(token, platform),
+        (data) => data.authorizationUrl,
+      ),
+    ),
 );
 
 export const StartPublicConnectAdCommand = Command.make(
   "StartPublicConnectAd",
   { args: Schema.Struct({ network: AdNetwork, token: Schema.String }) },
   ({ network, token }) =>
-    Effect.promise(async () => {
-      const res = await startPublicConnectAdRemote(token, network);
-      if (!res.ok) {
-        return { error: res.error, ok: false as const };
-      }
-
-      redirectBrowser(res.data.authorizationUrl);
-
-      return { error: null as string | null, ok: true as const };
-    }),
+    Effect.promise(() =>
+      withRedirect(
+        () => startPublicConnectAdRemote(token, network),
+        (data) => data.authorizationUrl,
+      ),
+    ),
 );
 
 export const RotateWebhookEndpointCommand = Command.make(

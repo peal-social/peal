@@ -63,17 +63,6 @@ export type PealEmail =
       readonly workspaceName: string;
     };
 
-export const emailTemplateNames = [
-  "verifyEmail",
-  "workspaceInvitation",
-  "accountReconnectRequired",
-  "postPublishFailed",
-  "reviewBatchReady",
-  "adChangePendingApproval",
-] as const;
-
-export type EmailTemplateName = (typeof emailTemplateNames)[number];
-
 interface FrameInput {
   readonly accentColor: string;
   readonly badgeText: string;

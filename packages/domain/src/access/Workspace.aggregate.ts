@@ -125,6 +125,7 @@ export class Workspace extends Domain.Aggregate("Workspace", {
 
       return [
         new InvitationAccepted({
+          email: pending.email,
           invitationId: cmd.invitationId,
           role: pending.role,
           userId: cmd.userId,
@@ -161,10 +162,21 @@ export class Workspace extends Domain.Aggregate("Workspace", {
         return yield* new WorkspaceAlreadyExists();
       }
 
+      const ownerEmail =
+        actor._tag === "Member" || actor._tag === "Person" ? actor.email : undefined;
+      let ownerSecondFactor: boolean | undefined;
+      if (actor._tag === "Person") {
+        ownerSecondFactor = actor.via.secondFactor;
+      } else if (actor._tag === "Member" && actor.via._tag === "Session") {
+        ownerSecondFactor = actor.via.secondFactor;
+      }
+
       return [
         new WorkspaceCreated({
           name: cmd.name,
+          ...(ownerEmail !== undefined && ownerEmail.length > 0 ? { ownerEmail } : {}),
           ownerId: cmd.ownerId,
+          ...(ownerSecondFactor !== undefined ? { ownerSecondFactor } : {}),
           slug: cmd.slug,
           timeZone: cmd.timeZone,
           workspaceId: cmd.workspaceId,
@@ -192,13 +204,16 @@ export class Workspace extends Domain.Aggregate("Workspace", {
       }
 
       const invitedBy = actor._tag === "Member" ? actor.userId : UserId.make("system");
+      const inviterEmail = actor._tag === "Member" ? actor.email : undefined;
 
       return [
         new MemberInvited({
           email: cmd.email,
           invitationId: cmd.invitationId,
           invitedBy,
+          ...(inviterEmail !== undefined && inviterEmail.length > 0 ? { inviterEmail } : {}),
           role: cmd.role,
+          workspaceName: active.name,
         }),
       ];
     }),

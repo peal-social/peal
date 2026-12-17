@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import { requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { updateViewEntry } from "../shared/ViewHelpers.ts";
 import { ConnectLink } from "./ConnectLink.aggregate.ts";
 import { SocialAccount } from "./SocialAccount.aggregate.ts";
 import { ConnectionStatus } from "./SocialAccount.command.ts";
@@ -34,19 +35,11 @@ export const WorkspaceConnectionsViewState = Schema.Struct({
 
 export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
   evolve: {
-    AccountMarkedNeedsReconnect: (view, event) => {
-      const existing = view.connections[event.socialAccountId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            connections: {
-              ...view.connections,
-              [event.socialAccountId]: { ...existing, status: "needsReconnect" as const },
-            },
-          };
-    },
+    AccountMarkedNeedsReconnect: (view, event) =>
+      updateViewEntry(view, "connections", event.socialAccountId, (existing) => ({
+        ...existing,
+        status: "needsReconnect" as const,
+      })),
     ConnectLinkCreated: (view, event) => ({
       ...view,
       connectLinks: {
@@ -63,19 +56,11 @@ export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
       ...view,
       connectLinks: Record.remove(view.connectLinks, event.connectLinkId),
     }),
-    ConnectLinkUsed: (view, event) => {
-      const existing = view.connectLinks[event.connectLinkId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            connectLinks: {
-              ...view.connectLinks,
-              [event.connectLinkId]: { ...existing, uses: event.usesAfter },
-            },
-          };
-    },
+    ConnectLinkUsed: (view, event) =>
+      updateViewEntry(view, "connectLinks", event.connectLinkId, (existing) => ({
+        ...existing,
+        uses: event.usesAfter,
+      })),
     SocialAccountConnected: (view, event) => {
       const existing = view.connections[event.socialAccountId];
 
@@ -99,53 +84,23 @@ export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
       ...view,
       connections: Record.remove(view.connections, event.socialAccountId),
     }),
-    SocialAccountTokenRefreshed: (view, event) => {
-      const existing = view.connections[event.socialAccountId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            connections: {
-              ...view.connections,
-              [event.socialAccountId]: {
-                ...existing,
-                status: "active" as const,
-                tokenExpiresAt: event.tokenExpiresAt,
-              },
-            },
-          };
-    },
-    TokenMarkedExpiringSoon: (view, event) => {
-      const existing = view.connections[event.socialAccountId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            connections: {
-              ...view.connections,
-              [event.socialAccountId]: {
-                ...existing,
-                status: "expiringSoon" as const,
-                tokenExpiresAt: event.expiresAt,
-              },
-            },
-          };
-    },
-    XAnalyticsOptInUpdated: (view, event) => {
-      const existing = view.connections[event.socialAccountId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            connections: {
-              ...view.connections,
-              [event.socialAccountId]: { ...existing, xAnalyticsOptIn: event.enabled },
-            },
-          };
-    },
+    SocialAccountTokenRefreshed: (view, event) =>
+      updateViewEntry(view, "connections", event.socialAccountId, (existing) => ({
+        ...existing,
+        status: "active" as const,
+        tokenExpiresAt: event.tokenExpiresAt,
+      })),
+    TokenMarkedExpiringSoon: (view, event) =>
+      updateViewEntry(view, "connections", event.socialAccountId, (existing) => ({
+        ...existing,
+        status: "expiringSoon" as const,
+        tokenExpiresAt: event.expiresAt,
+      })),
+    XAnalyticsOptInUpdated: (view, event) =>
+      updateViewEntry(view, "connections", event.socialAccountId, (existing) => ({
+        ...existing,
+        xAnalyticsOptIn: event.enabled,
+      })),
   },
   from: [SocialAccount, ConnectLink],
   initial: { connectLinks: {}, connections: {} },

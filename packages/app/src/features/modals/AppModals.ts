@@ -1,17 +1,25 @@
-import type { MediaType, SocialPlatform } from "@peal/shared/Platforms";
-import { allSocialPlatforms } from "@peal/shared/Platforms";
+import { isValidOAuthRedirectUri } from "@peal/shared/OAuthRedirect";
+import { allSocialPlatforms, MediaType } from "@peal/shared/Platforms";
+import type { SocialPlatform } from "@peal/shared/Platforms";
+import { allApiScopes, WorkspaceRole } from "@peal/shared/Roles";
+import type { PealButtonVariant } from "@peal/ui/app";
 import {
   cx,
   PealBadge,
   PealButton,
   PealCopyButton,
+  PealCopyField,
   PealInput,
   PealModal,
+  PealSelect,
+  PealTabs,
   socialPlatformMeta,
 } from "@peal/ui/app";
+import * as Schema from "effect/Schema";
 import type { Html } from "effect/ui/html";
 import type { OAuthProvidersStatus } from "../../api/PealBackendClient.ts";
 import type { SampleTeamMember, SampleWorkspace } from "../../state/WorkspaceData.ts";
+import { renderInlineAlert } from "../shared/FeatureHelpers.ts";
 
 export type ActiveModalKind =
   | "none"
@@ -32,13 +40,7 @@ export type ActiveModalKind =
 
 export type ApiKeyScopePreset = "all" | "readOnly" | "restricted";
 
-export const allApiKeyScopes: readonly string[] = [
-  "workspace:read",
-  "workspace:write",
-  "workspace:publish",
-  "ads:read",
-  "ads:propose",
-];
+export const allApiKeyScopes: readonly string[] = allApiScopes;
 
 export const allWebhookEvents: readonly string[] = [
   "post.published",
@@ -48,15 +50,8 @@ export const allWebhookEvents: readonly string[] = [
   "ad_change.updated",
 ];
 
-const isMemberRole = (value: string): value is SampleTeamMember["role"] =>
-  value === "owner" || value === "editor" || value === "approver";
-
-const isMediaTypeOption = (value: string): value is MediaType =>
-  value === "video/mp4" ||
-  value === "image/jpeg" ||
-  value === "image/png" ||
-  value === "image/webp" ||
-  value === "application/pdf";
+const isMemberRole = Schema.is(WorkspaceRole);
+const isMediaTypeOption = Schema.is(MediaType);
 
 export interface AppModalsOptions<M> {
   readonly activeModal: ActiveModalKind;
@@ -65,7 +60,6 @@ export interface AppModalsOptions<M> {
   readonly apiKeyScopes: readonly string[];
   readonly blueskyAppPassword?: string;
   readonly blueskyIdentifier?: string;
-  readonly blueskyServiceUrl?: string;
   readonly copiedFieldId: string | null;
   readonly deleteAccountConfirm: string;
   readonly deleteAccountPassword?: string;
@@ -82,7 +76,6 @@ export interface AppModalsOptions<M> {
   readonly onChangeApiKeyName: (value: string) => M;
   readonly onChangeBlueskyAppPassword?: (value: string) => M;
   readonly onChangeBlueskyIdentifier?: (value: string) => M;
-  readonly onChangeBlueskyServiceUrl?: (value: string) => M;
   readonly onChangeDeleteAccountConfirm: (value: string) => M;
   readonly onChangeDeleteAccountPassword?: (value: string) => M;
   readonly onChangeDeleteWorkspacePhrase: (value: string) => M;
@@ -155,29 +148,44 @@ const presetDescriptions: readonly {
   },
 ];
 
-const isValidOAuthRedirect = (raw: string): boolean => {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) {
-    return false;
-  }
+const inviteRoleOptions = [
+  { label: "Editor — draft, schedule & publish", value: "editor" },
+  { label: "Approver — review & approve posts", value: "approver" },
+  { label: "Owner — full access + ad approvals", value: "owner" },
+] as const;
 
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol === "https:") {
-      return parsed.hostname.length > 0;
-    }
+const uploadMediaTypeOptions = [
+  { label: "Video (video/mp4 · 1080×1920)", value: "video/mp4" },
+  { label: "JPEG Image (image/jpeg · 1080×1350)", value: "image/jpeg" },
+  { label: "PNG Image (image/png · 1920×1080)", value: "image/png" },
+  { label: "PDF Document (application/pdf)", value: "application/pdf" },
+] as const;
 
-    if (parsed.protocol === "http:") {
-      const host = parsed.hostname.toLowerCase();
-
-      return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
-    }
-
-    return false;
-  } catch {
-    return false;
-  }
-};
+const cancelSubmitFooter = <M>(
+  h: Html.H<M>,
+  config: {
+    readonly cancelLabel?: string;
+    readonly disabled?: boolean;
+    readonly onCancel: M;
+    readonly onSubmit?: M;
+    readonly submitLabel: string;
+    readonly submitVariant?: PealButtonVariant;
+  },
+) => [
+  PealButton(h, {
+    children: [config.cancelLabel ?? "Cancel"],
+    onPress: config.onCancel,
+    size: "sm",
+    variant: "secondary",
+  }),
+  PealButton(h, {
+    children: [config.submitLabel],
+    ...(config.disabled !== undefined ? { disabled: config.disabled } : {}),
+    ...(config.onSubmit !== undefined ? { onPress: config.onSubmit } : {}),
+    size: "sm",
+    variant: config.submitVariant ?? "primary",
+  }),
+];
 
 /** Renders the active centered minimalist modal for creation, sharing, reveals, and destructive guards. */
 export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
@@ -201,44 +209,23 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           placeholder: "Acme Studio",
           value: options.newWorkspaceName,
         }),
-        h.div.class("space-y-1.5").children(
-          h.label
-            .attr("for", "modal-ws-slug")
-            .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-            .children("Workspace URL"),
-          h.div.class("flex overflow-hidden rounded-md border border-border bg-card").children(
-            h.span
-              .class(
-                "inline-flex items-center border-r border-border bg-sidebar px-3 font-mono text-xs text-muted-foreground select-none",
-              )
-              .children(hostPrefix),
-            h.input
-              .attrs({ id: "modal-ws-slug", placeholder: "acme-studio", type: "text" })
-              .class(
-                "h-8.5 min-w-0 flex-1 bg-transparent px-3 font-mono text-xs text-foreground focus:outline-none",
-              )
-              .value(options.newWorkspaceSlug)
-              .on("input", ({ value }) => options.onChangeNewWorkspaceSlug(value)),
-          ),
-        ),
+        PealInput(h, {
+          id: "modal-ws-slug",
+          label: "Workspace URL",
+          onInput: options.onChangeNewWorkspaceSlug,
+          placeholder: "acme-studio",
+          prefix: hostPrefix,
+          value: options.newWorkspaceSlug,
+        }),
       ],
       description:
         "Each workspace has isolated connections, publishing calendar, analytics, and team roles.",
-      footer: [
-        PealButton(h, {
-          children: ["Cancel"],
-          onPress: options.onClose,
-          size: "sm",
-          variant: "secondary",
-        }),
-        PealButton(h, {
-          children: ["Create workspace"],
-          disabled: !canSubmit,
-          onPress: options.onSubmitCreateWorkspace,
-          size: "sm",
-          variant: "primary",
-        }),
-      ],
+      footer: cancelSubmitFooter(h, {
+        disabled: !canSubmit,
+        onCancel: options.onClose,
+        onSubmit: options.onSubmitCreateWorkspace,
+        submitLabel: "Create workspace",
+      }),
       onClose: options.onClose,
       open: true,
       title: "Create a new workspace",
@@ -250,40 +237,23 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
 
     return PealModal(h, {
       children: [
-        h.div.class("space-y-1.5").children(
-          h.label
-            .attr("for", "modal-connect-link-url")
-            .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-            .children("Client connect URL"),
-          h.div
-            .class(
-              "flex items-center gap-1.5 rounded-lg border border-border bg-card py-1.5 pr-1.5 pl-3",
-            )
-            .children(
-              h.input
-                .attrs({
-                  id: "modal-connect-link-url",
-                  placeholder: "Click Generate link to create a zero-login client OAuth URL",
-                  readonly: "",
-                  type: "text",
-                })
-                .class(
-                  "min-w-0 flex-1 bg-transparent font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none",
-                )
-                .value(workspace.clientConnectLink),
-              hasLink &&
-                PealCopyButton(h, {
-                  ariaLabel: "Copy client connect URL",
-                  copied: options.copiedFieldId === "client-connect-link",
-                  label: "Copy",
-                  onCopy: options.onCopyValue(
-                    "client-connect-link",
-                    "Client connect link",
-                    workspace.clientConnectLink,
-                  ),
-                }),
-            ),
-        ),
+        PealCopyField(h, {
+          copied: options.copiedFieldId === "client-connect-link",
+          copyAriaLabel: "Copy client connect URL",
+          copyLabel: "Copy",
+          disabled: !hasLink,
+          id: "modal-connect-link-url",
+          inputClassName: "text-foreground",
+          label: "Client connect URL",
+          onCopy: options.onCopyValue(
+            "client-connect-link",
+            "Client connect link",
+            workspace.clientConnectLink,
+          ),
+          value: hasLink
+            ? workspace.clientConnectLink
+            : "Click Generate link to create a zero-login client OAuth URL",
+        }),
         h.p
           .class("text-xs leading-relaxed text-muted-foreground")
           .children(
@@ -377,24 +347,15 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
                 placeholder: "studio.bsky.social",
                 value: options.blueskyIdentifier ?? "",
               }),
-              h.div.class("space-y-1.5").children(
-                h.label
-                  .attr("for", "modal-bsky-password")
-                  .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-                  .children("App Password"),
-                h.input
-                  .attrs({
-                    autocomplete: "off",
-                    id: "modal-bsky-password",
-                    placeholder: "xxxx-xxxx-xxxx-xxxx",
-                    type: "password",
-                  })
-                  .class(
-                    "h-8.5 w-full rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none",
-                  )
-                  .value(options.blueskyAppPassword ?? "")
-                  .on("input", ({ value }) => options.onChangeBlueskyAppPassword?.(value)),
-              ),
+              PealInput(h, {
+                autocomplete: "off",
+                id: "modal-bsky-password",
+                label: "App Password",
+                onInput: options.onChangeBlueskyAppPassword,
+                placeholder: "xxxx-xxxx-xxxx-xxxx",
+                type: "password",
+                value: options.blueskyAppPassword ?? "",
+              }),
             ),
             h.div.class("flex justify-end").children(
               PealButton(h, {
@@ -441,46 +402,24 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           type: "email",
           value: options.inviteEmail,
         }),
-        h.div.class("space-y-1.5").children(
-          h.label
-            .attr("for", "modal-invite-role")
-            .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-            .children("Role"),
-          h.select
-            .attr("id", "modal-invite-role")
-            .class(
-              "h-8.5 w-full rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none cursor-pointer",
-            )
-            .value(options.inviteRole)
-            .on("change", ({ value }) =>
-              options.onChangeInviteRole(isMemberRole(value) ? value : "editor"),
-            )
-            .children(
-              h.option.attr("value", "editor").children("Editor — draft, schedule & publish"),
-              h.option.attr("value", "approver").children("Approver — review & approve posts"),
-              h.option.attr("value", "owner").children("Owner — full access + ad approvals"),
-            ),
-        ),
+        PealSelect(h, {
+          id: "modal-invite-role",
+          label: "Role",
+          onChange: (value) => options.onChangeInviteRole(isMemberRole(value) ? value : "editor"),
+          options: inviteRoleOptions,
+          value: options.inviteRole,
+        }),
         h.p
           .class("text-xs text-muted-foreground")
           .children("Every plan includes unlimited seats. Invitations expire after 14 days."),
       ],
       description: `Invite teammates to ${workspace.name}.`,
-      footer: [
-        PealButton(h, {
-          children: ["Cancel"],
-          onPress: options.onClose,
-          size: "sm",
-          variant: "secondary",
-        }),
-        PealButton(h, {
-          children: ["Send invitation"],
-          disabled: !canSubmit,
-          onPress: options.onSubmitInviteMember,
-          size: "sm",
-          variant: "primary",
-        }),
-      ],
+      footer: cancelSubmitFooter(h, {
+        disabled: !canSubmit,
+        onCancel: options.onClose,
+        onSubmit: options.onSubmitInviteMember,
+        submitLabel: "Send invitation",
+      }),
       onClose: options.onClose,
       open: true,
       title: "Invite member",
@@ -504,32 +443,14 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           h.span
             .class("block text-[13px] font-medium text-zinc-700 dark:text-zinc-300")
             .children("Permissions"),
-          h.div
-            .attrs({ "aria-label": "API key permission preset", role: "tablist" })
-            .class("grid grid-cols-3 gap-0.5 rounded-lg border border-border bg-muted p-0.5")
-            .children(
-              presetDescriptions.map((preset) => {
-                const active = options.apiKeyPreset === preset.id;
-
-                return h.button
-                  .key(`preset-${preset.id}`)
-                  .attrs({
-                    "aria-selected": active ? "true" : "false",
-                    role: "tab",
-                    type: "button",
-                  })
-                  .class(
-                    cx(
-                      "h-8 rounded-md text-[13px] font-medium transition-all cursor-pointer",
-                      active
-                        ? "bg-card text-foreground shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground",
-                    ),
-                  )
-                  .on("click", options.onSelectApiKeyPreset(preset.id))
-                  .children(preset.label);
-              }),
-            ),
+          PealTabs(h, {
+            active: options.apiKeyPreset,
+            ariaLabel: "API key permission preset",
+            className: "w-full",
+            items: presetDescriptions.map((preset) => ({ id: preset.id, label: preset.label })),
+            key: "api-key-preset-tabs",
+            onSelect: options.onSelectApiKeyPreset,
+          }),
           h.p
             .class("text-xs text-muted-foreground")
             .children(
@@ -566,21 +487,12 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           .children("Ad approvals always require an authenticated human owner session."),
       ],
       description: "Create a scoped PEAL_API_KEY for the SDK, CLI, or MCP server.",
-      footer: [
-        PealButton(h, {
-          children: ["Cancel"],
-          onPress: options.onClose,
-          size: "sm",
-          variant: "secondary",
-        }),
-        PealButton(h, {
-          children: [busy ? "Creating…" : "Create API key"],
-          disabled: !canSubmit,
-          onPress: options.onSubmitCreateApiKey,
-          size: "sm",
-          variant: "primary",
-        }),
-      ],
+      footer: cancelSubmitFooter(h, {
+        disabled: !canSubmit,
+        onCancel: options.onClose,
+        onSubmit: options.onSubmitCreateApiKey,
+        submitLabel: busy ? "Creating…" : "Create API key",
+      }),
       onClose: options.onClose,
       open: true,
       size: "md",
@@ -591,34 +503,20 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
   if (activeModal === "tokenReveal") {
     return PealModal(h, {
       children: [
-        h.div.class("space-y-1.5").children(
-          h.label
-            .attr("for", "modal-reveal-secret")
-            .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-            .children(options.revealTokenLabel),
-          h.div
-            .class(
-              "flex items-center gap-1.5 rounded-lg border border-border bg-card py-1.5 pr-1.5 pl-3",
-            )
-            .children(
-              h.input
-                .attrs({ id: "modal-reveal-secret", readonly: "", type: "text" })
-                .class(
-                  "min-w-0 flex-1 bg-transparent font-mono text-xs text-foreground focus:outline-none",
-                )
-                .value(options.revealTokenValue),
-              PealCopyButton(h, {
-                ariaLabel: `Copy ${options.revealTokenLabel}`,
-                copied: options.copiedFieldId === "reveal-secret",
-                label: "Copy",
-                onCopy: options.onCopyValue(
-                  "reveal-secret",
-                  options.revealTokenLabel,
-                  options.revealTokenValue,
-                ),
-              }),
-            ),
-        ),
+        PealCopyField(h, {
+          copied: options.copiedFieldId === "reveal-secret",
+          copyAriaLabel: `Copy ${options.revealTokenLabel}`,
+          copyLabel: "Copy",
+          id: "modal-reveal-secret",
+          inputClassName: "text-foreground",
+          label: options.revealTokenLabel,
+          onCopy: options.onCopyValue(
+            "reveal-secret",
+            options.revealTokenLabel,
+            options.revealTokenValue,
+          ),
+          value: options.revealTokenValue,
+        }),
         h.p
           .class("text-xs leading-relaxed text-amber-700 dark:text-amber-400")
           .children("Copy this secret now. For your security, it will not be shown again."),
@@ -642,7 +540,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
     const canSubmit =
       !busy &&
       options.oauthAppName.trim().length >= 2 &&
-      isValidOAuthRedirect(options.oauthRedirectUri);
+      isValidOAuthRedirectUri(options.oauthRedirectUri);
 
     return PealModal(h, {
       children: [
@@ -666,21 +564,12 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           .children("PKCE S256 is enforced on all OAuth 2.1 authorization code exchanges."),
       ],
       description: "Register an OAuth 2.1 PKCE application for delegated workspace access.",
-      footer: [
-        PealButton(h, {
-          children: ["Cancel"],
-          onPress: options.onClose,
-          size: "sm",
-          variant: "secondary",
-        }),
-        PealButton(h, {
-          children: [busy ? "Registering…" : "Register app"],
-          disabled: !canSubmit,
-          onPress: options.onSubmitRegisterOAuthApp,
-          size: "sm",
-          variant: "primary",
-        }),
-      ],
+      footer: cancelSubmitFooter(h, {
+        disabled: !canSubmit,
+        onCancel: options.onClose,
+        onSubmit: options.onSubmitRegisterOAuthApp,
+        submitLabel: busy ? "Registering…" : "Register app",
+      }),
       onClose: options.onClose,
       open: true,
       title: "Register OAuth application",
@@ -745,21 +634,12 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
         ),
       ],
       description: "Receives signed Standard Webhooks payloads verified with HMAC-SHA256.",
-      footer: [
-        PealButton(h, {
-          children: ["Cancel"],
-          onPress: options.onClose,
-          size: "sm",
-          variant: "secondary",
-        }),
-        PealButton(h, {
-          children: ["Create webhook"],
-          disabled: !canSubmit,
-          onPress: options.onSubmitCreateWebhook,
-          size: "sm",
-          variant: "primary",
-        }),
-      ],
+      footer: cancelSubmitFooter(h, {
+        disabled: !canSubmit,
+        onCancel: options.onClose,
+        onSubmit: options.onSubmitCreateWebhook,
+        submitLabel: "Create webhook",
+      }),
       onClose: options.onClose,
       open: true,
       title: "Create webhook",
@@ -792,27 +672,14 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           placeholder: "q1-launch-teaser.mp4",
           value: options.uploadFilename,
         }),
-        h.div.class("space-y-1.5").children(
-          h.label
-            .attr("for", "modal-upload-type")
-            .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-            .children("Media type"),
-          h.select
-            .attr("id", "modal-upload-type")
-            .class(
-              "h-8.5 w-full rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none cursor-pointer",
-            )
-            .value(options.uploadMediaType)
-            .on("change", ({ value }) =>
-              options.onChangeUploadMediaType(isMediaTypeOption(value) ? value : "image/jpeg"),
-            )
-            .children(
-              h.option.attr("value", "video/mp4").children("Video (video/mp4 · 1080×1920)"),
-              h.option.attr("value", "image/jpeg").children("JPEG Image (image/jpeg · 1080×1350)"),
-              h.option.attr("value", "image/png").children("PNG Image (image/png · 1920×1080)"),
-              h.option.attr("value", "application/pdf").children("PDF Document (application/pdf)"),
-            ),
-        ),
+        PealSelect(h, {
+          id: "modal-upload-type",
+          label: "Media type",
+          onChange: (value) =>
+            options.onChangeUploadMediaType(isMediaTypeOption(value) ? value : "image/jpeg"),
+          options: uploadMediaTypeOptions,
+          value: options.uploadMediaType,
+        }),
         PealInput(h, {
           id: "modal-upload-alt",
           label: "Alt text",
@@ -822,21 +689,12 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
         }),
       ],
       description: "Uploaded bytes are preserved at original quality with zero re-compression.",
-      footer: [
-        PealButton(h, {
-          children: ["Cancel"],
-          onPress: options.onClose,
-          size: "sm",
-          variant: "secondary",
-        }),
-        PealButton(h, {
-          children: [busy ? "Uploading…" : "Upload media"],
-          disabled: !canSubmit,
-          onPress: options.onSubmitUploadMedia,
-          size: "sm",
-          variant: "primary",
-        }),
-      ],
+      footer: cancelSubmitFooter(h, {
+        disabled: !canSubmit,
+        onCancel: options.onClose,
+        onSubmit: options.onSubmitUploadMedia,
+        submitLabel: busy ? "Uploading…" : "Upload media",
+      }),
       onClose: options.onClose,
       open: true,
       title: "Upload media",
@@ -890,21 +748,13 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
       ],
       description:
         "Permanently deletes scheduled posts, OAuth tokens, analytics, ad audit history, and local cache. This cannot be undone.",
-      footer: [
-        PealButton(h, {
-          children: ["Cancel"],
-          onPress: options.onClose,
-          size: "sm",
-          variant: "secondary",
-        }),
-        PealButton(h, {
-          children: ["Delete"],
-          disabled: !canConfirm,
-          onPress: options.onConfirmDeleteWorkspace,
-          size: "sm",
-          variant: "dangerSolid",
-        }),
-      ],
+      footer: cancelSubmitFooter(h, {
+        disabled: !canConfirm,
+        onCancel: options.onClose,
+        onSubmit: options.onConfirmDeleteWorkspace,
+        submitLabel: "Delete",
+        submitVariant: "dangerSolid",
+      }),
       onClose: options.onClose,
       open: true,
       title: "Delete workspace",
@@ -925,42 +775,25 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           value: options.deleteAccountConfirm,
         }),
         options.onChangeDeleteAccountPassword !== undefined &&
-          h.div.class("space-y-1.5").children(
-            h.label
-              .attr("for", "modal-delete-acct-password")
-              .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-              .children("Current password (required for password-based accounts)"),
-            h.input
-              .attrs({
-                autocomplete: "current-password",
-                id: "modal-delete-acct-password",
-                placeholder: "••••••••••••",
-                type: "password",
-              })
-              .class(
-                "h-8.5 w-full rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none",
-              )
-              .value(options.deleteAccountPassword ?? "")
-              .on("input", ({ value }) => options.onChangeDeleteAccountPassword?.(value)),
-          ),
+          PealInput(h, {
+            autocomplete: "current-password",
+            id: "modal-delete-acct-password",
+            label: "Current password (required for password-based accounts)",
+            onInput: options.onChangeDeleteAccountPassword,
+            placeholder: "••••••••••••",
+            type: "password",
+            value: options.deleteAccountPassword ?? "",
+          }),
       ],
       description:
         "Permanently removes your personal profile, OAuth sign-in links, and active sessions.",
-      footer: [
-        PealButton(h, {
-          children: ["Cancel"],
-          onPress: options.onClose,
-          size: "sm",
-          variant: "secondary",
-        }),
-        PealButton(h, {
-          children: ["Delete"],
-          disabled: !canConfirm,
-          onPress: options.onConfirmDeleteAccount,
-          size: "sm",
-          variant: "dangerSolid",
-        }),
-      ],
+      footer: cancelSubmitFooter(h, {
+        disabled: !canConfirm,
+        onCancel: options.onClose,
+        onSubmit: options.onConfirmDeleteAccount,
+        submitLabel: "Delete",
+        submitVariant: "dangerSolid",
+      }),
       onClose: options.onClose,
       open: true,
       title: "Delete account",
@@ -977,20 +810,13 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           ),
       ],
       description: `Cancel ${workspace.name}'s paid subscription with zero retention steps.`,
-      footer: [
-        PealButton(h, {
-          children: ["Keep plan"],
-          onPress: options.onClose,
-          size: "sm",
-          variant: "secondary",
-        }),
-        PealButton(h, {
-          children: ["Confirm cancellation"],
-          onPress: options.onConfirmCancelPlan,
-          size: "sm",
-          variant: "danger",
-        }),
-      ],
+      footer: cancelSubmitFooter(h, {
+        cancelLabel: "Keep plan",
+        onCancel: options.onClose,
+        onSubmit: options.onConfirmCancelPlan,
+        submitLabel: "Confirm cancellation",
+        submitVariant: "danger",
+      }),
       onClose: options.onClose,
       open: true,
       title: "Cancel subscription",
@@ -1013,81 +839,41 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
       children: [
         options.twoFactorSetupError !== undefined &&
           options.twoFactorSetupError !== null &&
-          h.div
-            .attr("role", "alert")
-            .class(
-              "rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
-            )
-            .children(options.twoFactorSetupError),
+          renderInlineAlert(h, options.twoFactorSetupError),
         parsedSecret.length > 0 &&
-          h.div.class("space-y-1.5").children(
-            h.label
-              .attr("for", "modal-totp-secret")
-              .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-              .children("Authenticator setup key"),
-            h.div
-              .class(
-                "flex items-center gap-1.5 rounded-lg border border-border bg-card py-1.5 pr-1.5 pl-3",
-              )
-              .children(
-                h.input
-                  .attrs({ id: "modal-totp-secret", readonly: "", type: "text" })
-                  .class(
-                    "min-w-0 flex-1 bg-transparent font-mono text-xs text-foreground focus:outline-none",
-                  )
-                  .value(parsedSecret),
-                PealCopyButton(h, {
-                  ariaLabel: "Copy authenticator setup key",
-                  copied: options.copiedFieldId === "totp-secret",
-                  label: "Copy",
-                  onCopy: options.onCopyValue("totp-secret", "Authenticator key", parsedSecret),
-                }),
-              ),
-          ),
+          PealCopyField(h, {
+            copied: options.copiedFieldId === "totp-secret",
+            copyAriaLabel: "Copy authenticator setup key",
+            copyLabel: "Copy",
+            id: "modal-totp-secret",
+            inputClassName: "text-foreground",
+            label: "Authenticator setup key",
+            onCopy: options.onCopyValue("totp-secret", "Authenticator key", parsedSecret),
+            value: parsedSecret,
+          }),
         totpUri.length > 0 &&
-          h.div.class("space-y-1.5").children(
-            h.label
-              .attr("for", "modal-totp-uri")
-              .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-              .children("TOTP URI (otpauth://)"),
-            h.div
-              .class(
-                "flex items-center gap-1.5 rounded-lg border border-border bg-card py-1.5 pr-1.5 pl-3",
-              )
-              .children(
-                h.input
-                  .attrs({ id: "modal-totp-uri", readonly: "", type: "text" })
-                  .class(
-                    "min-w-0 flex-1 bg-transparent font-mono text-[11px] text-muted-foreground focus:outline-none",
-                  )
-                  .value(totpUri),
-                PealCopyButton(h, {
-                  ariaLabel: "Copy TOTP URI",
-                  copied: options.copiedFieldId === "totp-uri",
-                  label: "Copy",
-                  onCopy: options.onCopyValue("totp-uri", "TOTP URI", totpUri),
-                }),
-              ),
-          ),
-        h.div.class("space-y-1.5").children(
-          h.label
-            .attr("for", "modal-totp-verify-code")
-            .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-            .children("Enter 6-digit code from your authenticator app"),
-          h.input
-            .attrs({
-              autocomplete: "one-time-code",
-              id: "modal-totp-verify-code",
-              inputmode: "numeric",
-              placeholder: "123456",
-              type: "text",
-            })
-            .class(
-              "h-9 w-full rounded-md border border-border bg-card px-3 font-mono text-[13px] tracking-wider text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40",
-            )
-            .value(setupCode)
-            .on("input", ({ value }) => options.onChangeTwoFactorSetupCode?.(value)),
-        ),
+          PealCopyField(h, {
+            copied: options.copiedFieldId === "totp-uri",
+            copyAriaLabel: "Copy TOTP URI",
+            copyLabel: "Copy",
+            id: "modal-totp-uri",
+            inputClassName: "text-[11px]",
+            label: "TOTP URI (otpauth://)",
+            onCopy: options.onCopyValue("totp-uri", "TOTP URI", totpUri),
+            value: totpUri,
+          }),
+        options.onChangeTwoFactorSetupCode !== undefined &&
+          PealInput(h, {
+            autocomplete: "one-time-code",
+            id: "modal-totp-verify-code",
+            inputClassName: "tracking-wider",
+            inputMode: "numeric",
+            label: "Enter 6-digit code from your authenticator app",
+            monospace: true,
+            onInput: options.onChangeTwoFactorSetupCode,
+            placeholder: "123456",
+            value: setupCode,
+          }),
         h.p
           .class("text-xs text-muted-foreground")
           .children(
@@ -1096,23 +882,14 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
       ],
       description:
         "Add this key to 1Password, Apple Passwords, Authy, or Google Authenticator, then confirm a 6-digit code.",
-      footer: [
-        PealButton(h, {
-          children: ["Cancel"],
-          onPress: options.onClose,
-          size: "sm",
-          variant: "secondary",
-        }),
-        PealButton(h, {
-          children: [busy ? "Verifying…" : "Verify & enable MFA"],
-          disabled: !canVerify,
-          ...(options.onConfirmTwoFactorSetup !== undefined
-            ? { onPress: options.onConfirmTwoFactorSetup }
-            : {}),
-          size: "sm",
-          variant: "primary",
-        }),
-      ],
+      footer: cancelSubmitFooter(h, {
+        disabled: !canVerify,
+        onCancel: options.onClose,
+        ...(options.onConfirmTwoFactorSetup !== undefined
+          ? { onSubmit: options.onConfirmTwoFactorSetup }
+          : {}),
+        submitLabel: busy ? "Verifying…" : "Verify & enable MFA",
+      }),
       onClose: options.onClose,
       open: true,
       title: "Set up authenticator app",

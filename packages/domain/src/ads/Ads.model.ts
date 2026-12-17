@@ -16,6 +16,7 @@ import { requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { CurrentActor } from "../shared/CurrentActor.context.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { updateViewEntry } from "../shared/ViewHelpers.ts";
 import { AdAccount, AdCents } from "./AdAccount.aggregate.ts";
 import {
   AdChangeApproved,
@@ -137,22 +138,11 @@ const ChangeSheetRow = Schema.Struct({
 
 export class WorkspaceAds extends Domain.View("WorkspaceAds", {
   evolve: {
-    AdAccountCommittedSpendUpdated: (view, event) => {
-      const existing = view.accounts[event.adAccountId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            accounts: {
-              ...view.accounts,
-              [event.adAccountId]: {
-                ...existing,
-                committedDailyBudgetCents: event.committedDailyBudgetCents,
-              },
-            },
-          };
-    },
+    AdAccountCommittedSpendUpdated: (view, event) =>
+      updateViewEntry(view, "accounts", event.adAccountId, (existing) => ({
+        ...existing,
+        committedDailyBudgetCents: event.committedDailyBudgetCents,
+      })),
     AdAccountConnected: (view, event) => {
       const existing = view.accounts[event.adAccountId];
 
@@ -177,89 +167,40 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
         },
       };
     },
-    AdAccountDisconnected: (view, event) => {
-      const existing = view.accounts[event.adAccountId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            accounts: {
-              ...view.accounts,
-              [event.adAccountId]: {
-                ...existing,
-                ceiling: {
-                  currency: "USD" as const,
-                  dailyBudgetCapCents: 0,
-                  monthlySpendCeilingCents: 0,
-                },
-                status: "disconnected" as const,
-              },
-            },
-          };
-    },
-    AdAccountMonthSpendSynced: (view, event) => {
-      const existing = view.accounts[event.adAccountId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            accounts: {
-              ...view.accounts,
-              [event.adAccountId]: {
-                ...existing,
-                ...(event.activeDailyBudgetCents !== undefined
-                  ? { committedDailyBudgetCents: event.activeDailyBudgetCents }
-                  : {}),
-                currentMonthSpendCents: event.currentMonthSpendCents,
-              },
-            },
-          };
-    },
-    AdAccountWritesConfigured: (view, event) => {
-      const existing = view.accounts[event.adAccountId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            accounts: {
-              ...view.accounts,
-              [event.adAccountId]: {
-                ...existing,
-                ceiling: event.ceiling,
-                status: event.status,
-              },
-            },
-          };
-    },
-    AdChangeApproved: (view, event) => {
-      const existing = view.proposals[event.proposalId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            proposals: {
-              ...view.proposals,
-              [event.proposalId]: { ...existing, status: "approved" as const },
-            },
-          };
-    },
-    AdChangeExecutionFailed: (view, event) => {
-      const existing = view.proposals[event.proposalId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            proposals: {
-              ...view.proposals,
-              [event.proposalId]: { ...existing, status: "failed" as const },
-            },
-          };
-    },
+    AdAccountDisconnected: (view, event) =>
+      updateViewEntry(view, "accounts", event.adAccountId, (existing) => ({
+        ...existing,
+        ceiling: {
+          currency: "USD" as const,
+          dailyBudgetCapCents: 0,
+          monthlySpendCeilingCents: 0,
+        },
+        status: "disconnected" as const,
+      })),
+    AdAccountMonthSpendSynced: (view, event) =>
+      updateViewEntry(view, "accounts", event.adAccountId, (existing) => ({
+        ...existing,
+        ...(event.activeDailyBudgetCents !== undefined
+          ? { committedDailyBudgetCents: event.activeDailyBudgetCents }
+          : {}),
+        currentMonthSpendCents: event.currentMonthSpendCents,
+      })),
+    AdAccountWritesConfigured: (view, event) =>
+      updateViewEntry(view, "accounts", event.adAccountId, (existing) => ({
+        ...existing,
+        ceiling: event.ceiling,
+        status: event.status,
+      })),
+    AdChangeApproved: (view, event) =>
+      updateViewEntry(view, "proposals", event.proposalId, (existing) => ({
+        ...existing,
+        status: "approved" as const,
+      })),
+    AdChangeExecutionFailed: (view, event) =>
+      updateViewEntry(view, "proposals", event.proposalId, (existing) => ({
+        ...existing,
+        status: "failed" as const,
+      })),
     AdChangeProposed: (view, event) => ({
       ...view,
       proposals: {
@@ -281,50 +222,23 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
         },
       },
     }),
-    AdChangeRejected: (view, event) => {
-      const existing = view.proposals[event.proposalId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            proposals: {
-              ...view.proposals,
-              [event.proposalId]: { ...existing, status: "rejected" as const },
-            },
-          };
-    },
-    AdChangeRollbackRequested: (view, event) => {
-      const existing = view.proposals[event.proposalId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            proposals: {
-              ...view.proposals,
-              [event.proposalId]: { ...existing, status: "rolledBack" as const },
-            },
-          };
-    },
-    AdChangeVerified: (view, event) => {
-      const existing = view.proposals[event.proposalId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            proposals: {
-              ...view.proposals,
-              [event.proposalId]: {
-                ...existing,
-                liveVerifiedValue: event.liveVerifiedValue,
-                previousValueSnapshot: event.previousValueSnapshot,
-                status: "verified" as const,
-              },
-            },
-          };
-    },
+    AdChangeRejected: (view, event) =>
+      updateViewEntry(view, "proposals", event.proposalId, (existing) => ({
+        ...existing,
+        status: "rejected" as const,
+      })),
+    AdChangeRollbackRequested: (view, event) =>
+      updateViewEntry(view, "proposals", event.proposalId, (existing) => ({
+        ...existing,
+        status: "rolledBack" as const,
+      })),
+    AdChangeVerified: (view, event) =>
+      updateViewEntry(view, "proposals", event.proposalId, (existing) => ({
+        ...existing,
+        liveVerifiedValue: event.liveVerifiedValue,
+        previousValueSnapshot: event.previousValueSnapshot,
+        status: "verified" as const,
+      })),
   },
   from: [AdAccount, AdChangeProposal],
   initial: { accounts: {}, proposals: {} },

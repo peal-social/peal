@@ -8,9 +8,7 @@ import {
 } from "@peal/shared/Ads";
 import { MediaType, SocialPlatform } from "@peal/shared/Platforms";
 import { PlanTier, XBillingMode } from "@peal/shared/Pricing";
-import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Query } from "effect/ui";
 
 export const ConnectionHealth = Schema.Literals(["connected", "expiringSoon", "reconnectRequired"]);
 export type ConnectionHealth = typeof ConnectionHealth.Type;
@@ -968,139 +966,6 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
       xMonthlyCapCents: 2500,
       xPostsUsedThisMonth: 118,
     },
-    {
-      adAccounts: [],
-      adCampaigns: [],
-      apiKeys: [
-        {
-          createdAt: "Dec 11, 2026",
-          id: "key_personal_mcp",
-          lastUsedAt: "1 day ago",
-          name: "Cursor Agent MCP",
-          prefix: "peal_live_9d41",
-          scopes: ["workspace:read", "workspace:write"],
-        },
-      ],
-      auditLogs: [
-        {
-          action: "workspace.created",
-          actor: "Maya Chen",
-          actorKind: "human",
-          category: "workspace",
-          id: "aud_c_01",
-          ip: "198.51.100.14",
-          target: "Personal Creator (personal)",
-          timestamp: "Dec 10, 2026 · 06:15 PM",
-        },
-      ],
-      billingCancelled: false,
-      cardOnFile: null,
-      changeProposals: [],
-      clientConnectLink: "https://app.peal.social/connect/tok_creator_invite",
-      connections: [
-        {
-          expiresInDays: null,
-          handle: "@maya.builds",
-          health: "connected",
-          id: "conn_creator_bsky",
-          name: "Maya Builds (Bluesky)",
-          platform: "bluesky",
-          xAnalyticsOptIn: false,
-        },
-        {
-          expiresInDays: 55,
-          handle: "@maya-chen",
-          health: "connected",
-          id: "conn_creator_li",
-          name: "Maya Chen (Personal)",
-          platform: "linkedin",
-          xAnalyticsOptIn: false,
-        },
-      ],
-      developerLogs: [
-        {
-          endpoint: "/v1/CreatePost",
-          id: "log_c_01",
-          kind: "api",
-          latencyMs: 61,
-          method: "POST",
-          requestSummary: '{"workspaceId":"ws_creator","platforms":["linkedin","bluesky"]}',
-          responseSummary: '{"receipt":{"id":"post_solo_draft","revision":1},"status":"scheduled"}',
-          statusCode: 200,
-          timestamp: "Dec 15 · 10:44:10",
-        },
-      ],
-      id: "ws_creator",
-      invitations: [],
-      invoices: [],
-      logoColor: "bg-[#9278f5]",
-      logoInitials: "PC",
-      mediaAssets: [],
-      members: [
-        {
-          email: "maya@northstar.example",
-          id: "mem_maya_solo",
-          mfaEnabled: true,
-          name: "Maya Chen",
-          role: "owner",
-        },
-      ],
-      name: "Personal Creator",
-      oauthApps: [],
-      organicMetrics: [],
-      planTier: "free",
-      posts: [
-        {
-          dayOfWeek: "Mon",
-          draftPreservedOnFailure: false,
-          failureReason: null,
-          firstComment: "",
-          id: "post_solo_draft",
-          instagramFormat: "feed",
-          linkedAdCampaignId: null,
-          liveVerified: false,
-          liveVerifiedNote: null,
-          mediaIds: [],
-          platforms: ["linkedin", "bluesky"],
-          scheduledAtLabel: "Mon Dec 15 · 11:00 AM EST",
-          sortOrder: 202612151100,
-          status: "scheduled",
-          text: "Shipping notes from rebuilding our publishing pipeline on Effect 4 and zero-compression media uploads.",
-          threadFollowUp: "",
-          tiktokMode: "directPost",
-          title: "Effect 4 Publishing Notes",
-          xOverrideText: "",
-        },
-      ],
-      reviewDecisions: [],
-      reviewShareLink: "https://app.peal.social/review/wk_dec15_creator",
-      samlSso: {
-        acsUrl: "https://api.peal.social/api/auth/sso/saml2/sp/acs/peal_ws_creator",
-        certificate: "",
-        domain: "",
-        domainVerified: false,
-        enabled: false,
-        entityId: "https://api.peal.social/api/auth/sso/saml2/sp/peal_ws_creator",
-        entryPoint: "",
-        issuer: "",
-        metadataUrl: "",
-        verificationToken: "",
-      },
-      sampleDataActive: true,
-      scim: {
-        enabled: false,
-        endpointUrl: "https://api.peal.social/api/auth/scim/v2",
-        lastSyncAt: "Never",
-        syncedGroups: 0,
-        tokenPrefix: "",
-      },
-      slug: "personal",
-      timezone: "America/Los_Angeles",
-      webhooks: [],
-      xBillingMode: "includedAllowance",
-      xMonthlyCapCents: 0,
-      xPostsUsedThisMonth: 4,
-    },
   ],
 });
 
@@ -1273,38 +1138,3 @@ export const makeDemoWorkspaceSnapshot = (): WorkspaceSnapshot => {
     workspaces: [demoPrimary],
   };
 };
-
-/**
- * Persisted Effect UI query for the active workspace snapshot.
- * Automatically restores stale data from user+workspace-scoped `localStorage` via `QueryPersistence.layerKvs`.
- */
-export class WorkspaceSnapshotQuery extends Query.Service<WorkspaceSnapshotQuery>()(
-  "peal/WorkspaceSnapshotQuery",
-  {
-    args: { workspaceId: Schema.String },
-    persist: true,
-    staleTime: "30 seconds",
-    success: WorkspaceSnapshot,
-  },
-) {
-  static readonly layerSample = this.toLayer(
-    Effect.succeed(({ workspaceId }: { readonly workspaceId: string }) => {
-      const initial = makeInitialWorkspaceSnapshot();
-
-      return Effect.succeed({
-        ...initial,
-        activeWorkspaceId: workspaceId,
-      });
-    }),
-  );
-
-  static readonly layerLive = this.toLayer(
-    Effect.succeed(({ workspaceId }: { readonly workspaceId: string }) => {
-      if (workspaceId === "ws_demo" || workspaceId === "demo") {
-        return Effect.succeed(makeDemoWorkspaceSnapshot());
-      }
-
-      return Effect.succeed(makeEmptyWorkspaceSnapshot({ workspaceId }));
-    }),
-  );
-}

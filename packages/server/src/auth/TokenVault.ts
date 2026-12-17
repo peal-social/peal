@@ -1,5 +1,5 @@
-import type { AdNetwork } from "@peal/shared/Ads";
-import type { SocialPlatform } from "@peal/shared/Platforms";
+import { AdNetwork } from "@peal/shared/Ads";
+import { SocialPlatform } from "@peal/shared/Platforms";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -10,7 +10,6 @@ import * as Schema from "effect/Schema";
 import type { AdCredentials } from "../adapters/ads/AdAdapter.ts";
 import { AdAdapterError, AdCredentialStore } from "../adapters/ads/AdAdapter.ts";
 import type { SocialCredentials } from "../adapters/social/SocialAdapter.ts";
-import { SocialAdapterError } from "../adapters/social/SocialAdapter.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { EncryptedOAuthTokenRecord } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
@@ -26,7 +25,6 @@ const ENVELOPE_PREFIX = "v1:";
 
 const bytesToBase64 = (bytes: Uint8Array): string => {
   let binary = "";
-
   for (const byte of bytes) {
     binary += String.fromCharCode(byte);
   }
@@ -58,17 +56,13 @@ const deriveAesKey = async (masterSecret: string): Promise<CryptoKey> => {
   ]);
 };
 
-/**
- * Encrypts a plaintext secret using AES-256-GCM with a random 96-bit IV (`v1:<iv_b64>.<ct_b64>`).
- */
-export const encryptSecret = (
-  masterSecret: string,
+const encryptWithKey = (
+  key: CryptoKey,
   plaintext: string,
 ): Effect.Effect<string, TokenVaultError> =>
   Effect.tryPromise({
     catch: (err) => new TokenVaultError({ reason: `AES-256-GCM encrypt failed: ${String(err)}` }),
     try: async () => {
-      const key = await deriveAesKey(masterSecret);
       const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
       const cipher = await globalThis.crypto.subtle.encrypt(
         { iv, name: "AES-GCM" },
@@ -80,13 +74,7 @@ export const encryptSecret = (
     },
   });
 
-/**
- * Decrypts a `v1:<iv_b64>.<ct_b64>` AES-256-GCM envelope. Fails closed on tampering or wrong key.
- */
-export const decryptSecret = (
-  masterSecret: string,
-  envelope: string,
-): Effect.Effect<string, TokenVaultError> =>
+const decryptWithKey = (key: CryptoKey, envelope: string): Effect.Effect<string, TokenVaultError> =>
   Effect.tryPromise({
     catch: (err) => new TokenVaultError({ reason: `AES-256-GCM decrypt failed: ${String(err)}` }),
     try: async () => {
@@ -95,12 +83,10 @@ export const decryptSecret = (
       }
 
       const [ivB64, ctB64] = envelope.slice(ENVELOPE_PREFIX.length).split(".");
-
       if (ivB64 === undefined || ctB64 === undefined) {
         throw new Error("Malformed AES-256-GCM envelope");
       }
 
-      const key = await deriveAesKey(masterSecret);
       const plain = await globalThis.crypto.subtle.decrypt(
         { iv: base64ToBytes(ivB64), name: "AES-GCM" },
         key,
@@ -110,6 +96,36 @@ export const decryptSecret = (
       return new TextDecoder().decode(plain);
     },
   });
+
+/**
+ * Encrypts a plaintext secret using AES-256-GCM with a random 96-bit IV (`v1:<iv_b64>.<ct_b64>`).
+ */
+export const encryptSecret = (
+  masterSecret: string,
+  plaintext: string,
+): Effect.Effect<string, TokenVaultError> =>
+  Effect.flatMap(
+    Effect.tryPromise({
+      catch: (err) => new TokenVaultError({ reason: `Key derivation failed: ${String(err)}` }),
+      try: () => deriveAesKey(masterSecret),
+    }),
+    (key) => encryptWithKey(key, plaintext),
+  );
+
+/**
+ * Decrypts a `v1:<iv_b64>.<ct_b64>` AES-256-GCM envelope. Fails closed on tampering or wrong key.
+ */
+export const decryptSecret = (
+  masterSecret: string,
+  envelope: string,
+): Effect.Effect<string, TokenVaultError> =>
+  Effect.flatMap(
+    Effect.tryPromise({
+      catch: (err) => new TokenVaultError({ reason: `Key derivation failed: ${String(err)}` }),
+      try: () => deriveAesKey(masterSecret),
+    }),
+    (key) => decryptWithKey(key, envelope),
+  );
 
 export interface StoredSocialCredential {
   readonly accountRefId: string;
@@ -176,17 +192,10 @@ export interface TokenVaultShape {
 
 export class TokenVault extends Context.Service<TokenVault, TokenVaultShape>()("Peal/TokenVault") {}
 
-const isSocialPlatform = (value: string): value is SocialPlatform =>
-  value === "linkedin" ||
-  value === "x" ||
-  value === "instagram" ||
-  value === "facebook" ||
-  value === "tiktok" ||
-  value === "youtube" ||
-  value === "threads" ||
-  value === "bluesky";
-
-const isAdNetwork = (value: string): value is AdNetwork => value === "meta" || value === "google";
+const isSocialPlatform = Schema.is(SocialPlatform);
+const isAdNetwork = Schema.is(AdNetwork);
+const mapStoreErr = (err: { readonly reason: string }) =>
+  new TokenVaultError({ reason: err.reason });
 
 /**
  * Live AES-256-GCM encrypted OAuth credential vault persisted via `OperationalStore`.
@@ -197,7 +206,37 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
     Effect.gen(function* () {
       const config = yield* ServerConfig;
       const store = yield* OperationalStore;
-      const masterSecret = Redacted.value(config.encryptionKey);
+      const aesKey = yield* Effect.promise(() =>
+        deriveAesKey(Redacted.value(config.encryptionKey)),
+      );
+
+      const encryptPair = (
+        accessToken: Redacted.Redacted<string>,
+        refreshToken: Redacted.Redacted<string> | null,
+      ) =>
+        Effect.gen(function* () {
+          const accessTokenCiphertext = yield* encryptWithKey(aesKey, Redacted.value(accessToken));
+          const refreshTokenCiphertext =
+            refreshToken !== null
+              ? yield* encryptWithKey(aesKey, Redacted.value(refreshToken))
+              : null;
+
+          return { accessTokenCiphertext, refreshTokenCiphertext };
+        });
+
+      const decryptPair = (row: EncryptedOAuthTokenRecord) =>
+        Effect.gen(function* () {
+          const rawAccess = yield* decryptWithKey(aesKey, row.accessTokenCiphertext);
+          const rawRefresh =
+            row.refreshTokenCiphertext !== null
+              ? yield* decryptWithKey(aesKey, row.refreshTokenCiphertext)
+              : null;
+
+          return {
+            accessToken: Redacted.make(rawAccess),
+            refreshToken: rawRefresh !== null ? Redacted.make(rawRefresh) : null,
+          };
+        });
 
       const decodeSocial = Effect.fn(function* (row: EncryptedOAuthTokenRecord) {
         if (!isSocialPlatform(row.platform)) {
@@ -206,17 +245,12 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
           });
         }
 
-        const accessToken = yield* decryptSecret(masterSecret, row.accessTokenCiphertext);
-        let refreshToken: Redacted.Redacted<string> | null = null;
-        if (row.refreshTokenCiphertext !== null) {
-          const decryptedRefresh = yield* decryptSecret(masterSecret, row.refreshTokenCiphertext);
-          refreshToken = Redacted.make(decryptedRefresh);
-        }
+        const { accessToken, refreshToken } = yield* decryptPair(row);
 
         return {
           accountRefId: row.accountRefId,
           credentials: {
-            accessToken: Redacted.make(accessToken),
+            accessToken,
             externalAccountId: row.externalAccountId,
             handle: row.handle,
             ...(row.serviceUrl !== null ? { serviceUrl: row.serviceUrl } : {}),
@@ -237,17 +271,12 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
           });
         }
 
-        const accessToken = yield* decryptSecret(masterSecret, row.accessTokenCiphertext);
-        let refreshToken: Redacted.Redacted<string> | null = null;
-        if (row.refreshTokenCiphertext !== null) {
-          const decryptedRefresh = yield* decryptSecret(masterSecret, row.refreshTokenCiphertext);
-          refreshToken = Redacted.make(decryptedRefresh);
-        }
+        const { accessToken, refreshToken } = yield* decryptPair(row);
 
         return {
           accountRefId: row.accountRefId,
           credentials: {
-            accessToken: Redacted.make(accessToken),
+            accessToken,
             externalAccountId: row.externalAccountId,
             ...(row.loginCustomerId !== null ? { loginCustomerId: row.loginCustomerId } : {}),
           },
@@ -258,53 +287,58 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
         } satisfies StoredAdCredential;
       });
 
+      const getVerifiedTokenRow = Effect.fn(function* (
+        accountKind: "ad" | "social",
+        accountRefId: string,
+        expected?: { readonly platform?: string; readonly workspaceId?: string },
+      ) {
+        const label = accountKind === "ad" ? "ad" : "social";
+        const row = yield* store.getEncryptedToken(accountRefId).pipe(Effect.mapError(mapStoreErr));
+
+        if (row === null || row.accountKind !== accountKind) {
+          return yield* new TokenVaultError({
+            reason: `No encrypted ${label} credentials found for ${accountRefId}`,
+          });
+        }
+
+        if (expected?.workspaceId !== undefined && row.workspaceId !== expected.workspaceId) {
+          return yield* new TokenVaultError({
+            reason: `${label === "ad" ? "Ad" : "Social"} credential ${accountRefId} does not belong to workspace ${expected.workspaceId}`,
+          });
+        }
+
+        if (expected?.platform !== undefined && row.platform !== expected.platform) {
+          return yield* new TokenVaultError({
+            reason: `${label === "ad" ? "Ad" : "Social"} credential ${accountRefId} is for "${row.platform}", expected "${expected.platform}"`,
+          });
+        }
+
+        return row;
+      });
+
       return {
         deleteByoXAppCredentials: (workspaceId) =>
-          store
-            .deleteByoXApp(workspaceId)
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason }))),
+          store.deleteByoXApp(workspaceId).pipe(Effect.mapError(mapStoreErr)),
 
         deleteCredential: (accountRefId) =>
-          store
-            .deleteEncryptedToken(accountRefId)
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason }))),
+          store.deleteEncryptedToken(accountRefId).pipe(Effect.mapError(mapStoreErr)),
 
-        getAdCredential: Effect.fn(function* (adAccountId, expected) {
-          const row = yield* store
-            .getEncryptedToken(adAccountId)
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
-
-          if (row === null || row.accountKind !== "ad") {
-            return yield* new TokenVaultError({
-              reason: `No encrypted ad credentials found for ${adAccountId}`,
-            });
-          }
-
-          if (expected?.workspaceId !== undefined && row.workspaceId !== expected.workspaceId) {
-            return yield* new TokenVaultError({
-              reason: `Ad credential ${adAccountId} does not belong to workspace ${expected.workspaceId}`,
-            });
-          }
-
-          if (expected?.network !== undefined && row.platform !== expected.network) {
-            return yield* new TokenVaultError({
-              reason: `Ad credential ${adAccountId} is for "${row.platform}", expected "${expected.network}"`,
-            });
-          }
-
-          return yield* decodeAd(row);
-        }),
+        getAdCredential: (adAccountId, expected) =>
+          Effect.flatMap(
+            getVerifiedTokenRow("ad", adAccountId, {
+              ...(expected?.network !== undefined ? { platform: expected.network } : {}),
+              ...(expected?.workspaceId !== undefined ? { workspaceId: expected.workspaceId } : {}),
+            }),
+            decodeAd,
+          ),
 
         getByoXAppCredentials: Effect.fn(function* (workspaceId) {
-          const row = yield* store
-            .getByoXApp(workspaceId)
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
-
+          const row = yield* store.getByoXApp(workspaceId).pipe(Effect.mapError(mapStoreErr));
           if (row === null) {
             return null;
           }
 
-          const clientSecret = yield* decryptSecret(masterSecret, row.clientSecretCiphertext);
+          const clientSecret = yield* decryptWithKey(aesKey, row.clientSecretCiphertext);
 
           return {
             clientId: row.clientId,
@@ -314,57 +348,26 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
           } satisfies StoredByoXAppCredentials;
         }),
 
-        getSocialCredential: Effect.fn(function* (socialAccountId, expected) {
-          const row = yield* store
-            .getEncryptedToken(socialAccountId)
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
+        getSocialCredential: (socialAccountId, expected) =>
+          Effect.flatMap(getVerifiedTokenRow("social", socialAccountId, expected), decodeSocial),
 
-          if (row === null || row.accountKind !== "social") {
-            return yield* new TokenVaultError({
-              reason: `No encrypted social credentials found for ${socialAccountId}`,
-            });
-          }
+        listWorkspaceAdCredentials: (workspaceId) =>
+          store.listWorkspaceTokens(workspaceId, "ad").pipe(
+            Effect.mapError(mapStoreErr),
+            Effect.flatMap((rows) => Effect.forEach(rows, decodeAd, { concurrency: 4 })),
+          ),
 
-          if (expected?.workspaceId !== undefined && row.workspaceId !== expected.workspaceId) {
-            return yield* new TokenVaultError({
-              reason: `Social credential ${socialAccountId} does not belong to workspace ${expected.workspaceId}`,
-            });
-          }
-
-          if (expected?.platform !== undefined && row.platform !== expected.platform) {
-            return yield* new TokenVaultError({
-              reason: `Social credential ${socialAccountId} is for "${row.platform}", expected "${expected.platform}"`,
-            });
-          }
-
-          return yield* decodeSocial(row);
-        }),
-
-        listWorkspaceAdCredentials: Effect.fn(function* (workspaceId) {
-          const rows = yield* store
-            .listWorkspaceTokens(workspaceId, "ad")
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
-
-          return yield* Effect.forEach(rows, decodeAd, { concurrency: 4 });
-        }),
-
-        listWorkspaceSocialCredentials: Effect.fn(function* (workspaceId) {
-          const rows = yield* store
-            .listWorkspaceTokens(workspaceId, "social")
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
-
-          return yield* Effect.forEach(rows, decodeSocial, { concurrency: 4 });
-        }),
+        listWorkspaceSocialCredentials: (workspaceId) =>
+          store.listWorkspaceTokens(workspaceId, "social").pipe(
+            Effect.mapError(mapStoreErr),
+            Effect.flatMap((rows) => Effect.forEach(rows, decodeSocial, { concurrency: 4 })),
+          ),
 
         storeAdCredential: Effect.fn(function* (input) {
-          const accessTokenCiphertext = yield* encryptSecret(
-            masterSecret,
-            Redacted.value(input.credentials.accessToken),
+          const { accessTokenCiphertext, refreshTokenCiphertext } = yield* encryptPair(
+            input.credentials.accessToken,
+            input.refreshToken,
           );
-          const refreshTokenCiphertext =
-            input.refreshToken !== null
-              ? yield* encryptSecret(masterSecret, Redacted.value(input.refreshToken))
-              : null;
 
           yield* store
             .saveEncryptedToken({
@@ -382,12 +385,12 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
               workspaceId: input.workspaceId,
               xAnalyticsOptIn: false,
             })
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
+            .pipe(Effect.mapError(mapStoreErr));
         }),
 
         storeByoXAppCredentials: Effect.fn(function* (input) {
-          const clientSecretCiphertext = yield* encryptSecret(
-            masterSecret,
+          const clientSecretCiphertext = yield* encryptWithKey(
+            aesKey,
             Redacted.value(input.clientSecret),
           );
           const nowMs = yield* Clock.currentTimeMillis;
@@ -399,18 +402,14 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
               updatedAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
               workspaceId: input.workspaceId,
             })
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
+            .pipe(Effect.mapError(mapStoreErr));
         }),
 
         storeSocialCredential: Effect.fn(function* (input) {
-          const accessTokenCiphertext = yield* encryptSecret(
-            masterSecret,
-            Redacted.value(input.credentials.accessToken),
+          const { accessTokenCiphertext, refreshTokenCiphertext } = yield* encryptPair(
+            input.credentials.accessToken,
+            input.refreshToken,
           );
-          const refreshTokenCiphertext =
-            input.refreshToken !== null
-              ? yield* encryptSecret(masterSecret, Redacted.value(input.refreshToken))
-              : null;
 
           yield* store
             .saveEncryptedToken({
@@ -428,13 +427,13 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
               workspaceId: input.workspaceId,
               xAnalyticsOptIn: input.xAnalyticsOptIn,
             })
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
+            .pipe(Effect.mapError(mapStoreErr));
         }),
 
         updateXAnalyticsOptIn: (workspaceId, socialAccountId, enabled) =>
           store
             .updateTokenXAnalyticsOptIn(workspaceId, socialAccountId, enabled)
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason }))),
+            .pipe(Effect.mapError(mapStoreErr)),
       };
     }),
   );
@@ -462,30 +461,4 @@ export const AdCredentialStoreVaultLive: Layer.Layer<AdCredentialStore, never, T
           ),
       };
     }),
-  );
-
-/**
- * Typed lookup helper for social publishing workers backed by `TokenVault` with tenant & platform checks.
- */
-export const resolveSocialCredentials = (
-  socialAccountId: string,
-  platform: SocialPlatform,
-  workspaceId?: string,
-): Effect.Effect<StoredSocialCredential, SocialAdapterError, TokenVault> =>
-  Effect.flatMap(TokenVault, (vault) =>
-    vault
-      .getSocialCredential(socialAccountId, {
-        platform,
-        ...(workspaceId !== undefined ? { workspaceId } : {}),
-      })
-      .pipe(
-        Effect.mapError(
-          (err) =>
-            new SocialAdapterError({
-              kind: "auth_expired",
-              platform,
-              reason: err.reason,
-            }),
-        ),
-      ),
   );

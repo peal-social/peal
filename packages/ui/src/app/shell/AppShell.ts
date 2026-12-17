@@ -4,6 +4,7 @@ import { cx } from "../../tokens/cx.ts";
 import type { PealIconNode } from "../PealIcon.ts";
 import { PealIcon, pealIcons } from "../PealIcon.ts";
 import { PealKbd } from "../PealKbd.ts";
+import { popoverWrapper, renderDismissBackdrop } from "../popoverHelpers.ts";
 
 /** Flat workspace navigation items in the rounded sidebar shell. */
 export type PealNavId = "publish" | "media" | "analytics" | "ads" | "settings";
@@ -210,15 +211,12 @@ const renderWorkspaceSwitcher = <M>(
       ? `${planSummary} · ${String(memberCount)} ${memberCount === 1 ? "Member" : "Members"}`
       : planSummary;
 
-  const root = options.open
-    ? h.div
-        .class("relative shrink-0 px-2.5 pt-2.5 pb-1")
-        .on("keydown", ({ key }) => (key === "Escape" ? options.onClosePopovers : undefined), {
-          preventDefault: true,
-        })
-    : h.div.class("relative shrink-0 px-2.5 pt-2.5 pb-1");
-
-  return root.children(
+  return popoverWrapper(
+    h,
+    "relative shrink-0 px-2.5 pt-2.5 pb-1",
+    options.open,
+    () => options.onClosePopovers,
+  ).children(
     h.button
       .attrs({
         "aria-expanded": options.open ? "true" : "false",
@@ -374,15 +372,12 @@ const renderNavUser = <M>(
   },
 ) => {
   const mfaOn = options.user.mfaEnabled === true;
-  const root = options.open
-    ? h.div
-        .class("relative shrink-0 border-t border-neutral-200/80 p-2 dark:border-zinc-800")
-        .on("keydown", ({ key }) => (key === "Escape" ? options.onClosePopovers : undefined), {
-          preventDefault: true,
-        })
-    : h.div.class("relative shrink-0 border-t border-neutral-200/80 p-2 dark:border-zinc-800");
-
-  return root.children(
+  return popoverWrapper(
+    h,
+    "relative shrink-0 border-t border-neutral-200/80 p-2 dark:border-zinc-800",
+    options.open,
+    () => options.onClosePopovers,
+  ).children(
     h.button
       .attrs({
         "aria-expanded": options.open ? "true" : "false",
@@ -732,11 +727,7 @@ export const AppShell = <M, C extends View.Children<M> = [], A extends View.Chil
     )
     .children(
       // Click-outside catcher for Workspace Switcher / User Account popovers (non-focusable backdrop)
-      anyPopoverOpen &&
-        h.div
-          .attrs({ "aria-hidden": "true" })
-          .class("fixed inset-0 z-30 bg-transparent")
-          .on("click", options.onClosePopovers),
+      anyPopoverOpen && renderDismissBackdrop(h, options.onClosePopovers),
 
       // Desktop rounded sidebar wrapper (`p-2`, inner 240px rounded panel)
       h.aside
@@ -782,11 +773,7 @@ export const AppShell = <M, C extends View.Children<M> = [], A extends View.Chil
               { preventDefault: true },
             )
             .children(
-              anyPopoverOpen &&
-                h.div
-                  .attrs({ "aria-hidden": "true" })
-                  .class("fixed inset-0 z-40 bg-transparent")
-                  .on("click", options.onClosePopovers),
+              anyPopoverOpen && renderDismissBackdrop(h, options.onClosePopovers, "z-40"),
               ...renderSidebarInner(),
             ),
         ),

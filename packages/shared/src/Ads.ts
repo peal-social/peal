@@ -1,6 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
-import { AdAccountId, AdCampaignId, AdChangeProposalId, PostId } from "./Ids.ts";
+import { AdAccountId, AdCampaignId, PostId } from "./Ids.ts";
 
 /** The 2 paid advertising networks supported in Peal V1: Meta Ads and Google Ads. */
 export const AdNetwork = Schema.Literals(["meta", "google"]).annotate({
@@ -67,7 +67,6 @@ export type AdChangeKind = typeof AdChangeKind.Type;
 export const AdChangeStatus = Schema.Literals([
   "pendingApproval",
   "approved",
-  "executing",
   "verified",
   "failed",
   "rejected",
@@ -83,29 +82,6 @@ export const AdProposalActorKind = Schema.Literals(["member", "agent"]).annotate
   identifier: "AdProposalActorKind",
 });
 export type AdProposalActorKind = typeof AdProposalActorKind.Type;
-
-/** Summary of a Change Sheet proposal shown for 1-click owner approval and rollback. */
-export const AdChangeProposalSummary = Schema.Struct({
-  adAccountId: AdAccountId,
-  campaignId: Schema.NullOr(AdCampaignId),
-  currentValue: Schema.String,
-  estimatedDailySpendDeltaCents: Schema.Int,
-  field: Schema.String,
-  id: AdChangeProposalId,
-  kind: AdChangeKind,
-  linkedPostId: Schema.NullOr(PostId),
-  network: AdNetwork,
-  proposedByKind: AdProposalActorKind,
-  proposedDailyBudgetCents: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
-  proposedValue: Schema.String,
-  rationale: Schema.NonEmptyString.check(Schema.isMaxLength(2000)),
-  status: AdChangeStatus,
-  targetRef: Schema.NonEmptyString.check(Schema.isMaxLength(256)),
-}).annotate({
-  description: "Structured diff and rationale for a human-approved ad change proposal.",
-  identifier: "AdChangeProposalSummary",
-});
-export type AdChangeProposalSummary = typeof AdChangeProposalSummary.Type;
 
 /** Paid campaign performance row kept strictly separate from organic social metrics. */
 export const AdPerformanceRow = Schema.Struct({
@@ -153,17 +129,21 @@ export const exceedsSpendCeiling = (
   return projectedMonthSpendCents > ceiling.monthlySpendCeilingCents;
 };
 
+/** Returns the number of days in a UTC calendar month (1-indexed `month`: 1..12). */
+export const daysInUtcMonth = (year: number, month: number): number => {
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const monthLengths = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
+
+  return monthLengths[month - 1] ?? 31;
+};
+
 /**
  * Computes the inclusive remaining UTC days in the current calendar month (1..31)
  * on the server so clients cannot spoof `remainingDaysInMonth: 1` to bypass spend caps.
  */
 export const remainingDaysInUtcMonth = (now: DateTime.Utc): number => {
   const parts = DateTime.toPartsUtc(now);
-  const year = parts.year;
-  const month = parts.month;
-  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-  const monthLengths = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
-  const totalDays = monthLengths[month - 1] ?? 31;
+  const totalDays = daysInUtcMonth(parts.year, parts.month);
 
   return Math.max(1, totalDays - parts.day + 1);
 };

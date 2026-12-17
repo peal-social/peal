@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "@peal/ui/tokens/colors.css";
 
 @layer base {
   html {

@@ -1,11 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
-import * as DomainCluster from "@alchemy.run/domain/EffectCluster";
 import * as DomainInMemory from "@alchemy.run/domain/InMemory";
 import {
   AdExecutor,
   Peal,
   PealApi,
-  PealHandlers,
+  PealCoreHandlers,
   PublishDispatcher,
   domainModels,
 } from "@peal/domain";
@@ -15,6 +14,7 @@ import type * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import { annotatePostHogSession } from "../telemetry/PostHogService.ts";
+import { OperationalSyncLive } from "./OperationalSync.ts";
 import { PostgresDomainPlatformLayer } from "./PostgresClusterRuntime.ts";
 
 export interface RecordedPublishDispatch {
@@ -156,7 +156,7 @@ export const makeAdExecutorMemory = () => {
  * Keeps `Model.Internals` in context via `provideMerge` so `toHttpApi`, `toMcp`,
  * RPC HTTP (`/rpc`), and direct `PealApi.Client` calls all share ONE hosted model instance.
  */
-export const PealModelLayer = Peal.layer(PealHandlers);
+export const PealModelLayer = Peal.layer(Layer.mergeAll(PealCoreHandlers, OperationalSyncLive));
 
 export const PealDomainLayer = PealApi.layerClientInProcess.pipe(
   Layer.provideMerge(PealModelLayer),
@@ -177,11 +177,6 @@ export const makePealRuntimeInMemory = (options?: DomainInMemory.Options) => {
     layer: PealDomainLayer.pipe(Layer.provide(inMemory.layer)),
   };
 };
-
-/** Production Effect Cluster runtime hosting the unified `Peal` domain model. */
-export const PealRuntimeCluster = PealDomainLayer.pipe(
-  Layer.provide(DomainCluster.layerEntities()),
-);
 
 /** Single-node PostgreSQL 18 Effect Cluster runtime hosting the unified `Peal` domain model. */
 export const PealRuntimePostgres = PealDomainLayer.pipe(Layer.provide(PostgresDomainPlatformLayer));

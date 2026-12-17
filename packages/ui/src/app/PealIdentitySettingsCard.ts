@@ -1,9 +1,9 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { cx } from "../tokens/cx.ts";
 import { PealButton } from "./PealButton.ts";
-import { PealCopyButton } from "./PealCopyButton.ts";
+import { PealCopyField, PealInput } from "./PealField.ts";
 import { PealIcon, pealIcons } from "./PealIcon.ts";
+import { popoverWrapper, renderDismissBackdrop } from "./popoverHelpers.ts";
 
 export interface PealIdentityFieldBase<M> {
   readonly hint?: string;
@@ -63,58 +63,17 @@ export const PealIdentitySettingsCard = <
   const root = options.key === undefined ? h.section : h.section.key(options.key);
   const { nameField, onSelectMediaFile, secondaryField } = options;
 
-  const renderInputField = (field: PealIdentityFieldBase<M>) => {
-    const hintId = field.hint !== undefined ? `${field.id}-hint` : undefined;
-
-    return h.div.class("space-y-1.5").children(
-      h.label
-        .attr("for", field.id)
-        .class("block text-[13px] font-medium text-foreground")
-        .children(field.label),
-      field.prefix !== undefined
-        ? h.div
-            .class(
-              "flex min-h-9.5 overflow-hidden rounded-md border border-zinc-300 bg-background transition-[border-color,box-shadow] duration-150 focus-within:border-zinc-500 focus-within:ring-2 focus-within:ring-zinc-900/8 dark:border-zinc-700 dark:focus-within:border-zinc-500 dark:focus-within:ring-zinc-400/15",
-            )
-            .children(
-              h.span
-                .class(
-                  "inline-flex shrink-0 items-center border-r border-border bg-sidebar px-3 font-mono text-xs text-muted-foreground select-none",
-                )
-                .children(field.prefix),
-              h.input
-                .attrs({
-                  "aria-describedby": hintId,
-                  "data-slot": "input",
-                  id: field.id,
-                  name: field.id,
-                  placeholder: field.placeholder,
-                  type: field.type ?? "text",
-                })
-                .class(
-                  "min-w-0 flex-1 bg-transparent px-3 font-mono text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none",
-                )
-                .value(field.value)
-                .on("input", ({ value }) => field.onInput(value)),
-            )
-        : h.input
-            .attrs({
-              "aria-describedby": hintId,
-              "data-slot": "input",
-              id: field.id,
-              name: field.id,
-              placeholder: field.placeholder,
-              type: field.type ?? "text",
-            })
-            .class(
-              "block h-9.5 w-full rounded-md border border-zinc-300 bg-background px-3 text-[13.5px] text-foreground placeholder:text-muted-foreground transition-[border-color,box-shadow] duration-150 focus:border-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-900/8 dark:border-zinc-700 dark:focus:border-zinc-500 dark:focus:ring-zinc-400/15",
-            )
-            .value(field.value)
-            .on("input", ({ value }) => field.onInput(value)),
-      field.hint !== undefined &&
-        h.p.attr("id", hintId).class("text-xs text-muted-foreground").children(field.hint),
-    );
-  };
+  const renderInputField = (field: PealIdentityFieldBase<M>) =>
+    PealInput(h, {
+      ...(field.hint !== undefined ? { hint: field.hint } : {}),
+      id: field.id,
+      label: field.label,
+      onInput: field.onInput,
+      ...(field.placeholder !== undefined ? { placeholder: field.placeholder } : {}),
+      ...(field.prefix !== undefined ? { prefix: field.prefix } : {}),
+      ...(field.type !== undefined ? { type: field.type } : {}),
+      value: field.value,
+    });
 
   return root.class("rounded-xl border border-border bg-card").children(
     // Header + Interactive Logo / Avatar Trigger & Anchored Picker Popover
@@ -130,17 +89,11 @@ export const PealIdentitySettingsCard = <
               .class("text-[13.5px] leading-relaxed text-muted-foreground")
               .children(options.description),
           ),
-        (options.mediaMenuOpen
-          ? h.div
-              .class("relative shrink-0 self-start sm:self-center")
-              .on(
-                "keydown",
-                ({ key }) => (key === "Escape" ? options.onCloseMediaMenu : undefined),
-                {
-                  preventDefault: true,
-                },
-              )
-          : h.div.class("relative shrink-0 self-start sm:self-center")
+        popoverWrapper(
+          h,
+          "relative shrink-0 self-start sm:self-center",
+          options.mediaMenuOpen,
+          () => options.onCloseMediaMenu,
         ).children(
           h.button
             .attrs({
@@ -163,11 +116,7 @@ export const PealIdentitySettingsCard = <
                 )
                 .children(PealIcon(h, pealIcons.camera, "h-4 w-4")),
             ),
-          options.mediaMenuOpen &&
-            h.div
-              .attrs({ "aria-hidden": "true" })
-              .class("fixed inset-0 z-30 bg-transparent")
-              .on("click", options.onCloseMediaMenu),
+          options.mediaMenuOpen && renderDismissBackdrop(h, options.onCloseMediaMenu),
           options.mediaMenuOpen &&
             h.div
               .attrs({ "aria-label": options.mediaLabel, role: "dialog" })
@@ -219,52 +168,23 @@ export const PealIdentitySettingsCard = <
         .children(renderInputField(nameField), renderInputField(secondaryField)),
 
       h.div.class("border-t border-border pt-5").children(
-        // Read-only copyable ID InputGroup
-        h.div.class("max-w-md space-y-1.5").children(
-          h.label
-            .attr("for", options.idFieldId)
-            .class("block text-[13px] font-medium text-foreground")
-            .children(options.idLabel),
-          h.div
-            .class(
-              "flex min-h-9.5 items-center gap-1.5 rounded-md border border-border bg-sidebar/60 py-1 pr-1 pl-3 transition-[border-color,box-shadow] duration-150 focus-within:border-zinc-400 focus-within:ring-2 focus-within:ring-zinc-900/8 dark:focus-within:border-zinc-600 dark:focus-within:ring-zinc-400/15",
-            )
-            .children(
-              h.input
-                .attrs({
-                  "aria-describedby":
-                    options.idHint !== undefined ? `${options.idFieldId}-hint` : undefined,
-                  "data-slot": "input",
-                  id: options.idFieldId,
-                  name: options.idFieldId,
-                  readonly: "",
-                  type: "text",
-                })
-                .class(
-                  "min-w-0 flex-1 bg-transparent font-mono text-xs text-muted-foreground focus:outline-none",
-                )
-                .value(options.idValue),
-              PealCopyButton(h, {
-                ariaLabel: options.idCopyAriaLabel,
-                copied: options.idCopied,
-                onCopy: options.onCopyId,
-              }),
-            ),
-          options.idHint !== undefined &&
-            h.p
-              .attr("id", `${options.idFieldId}-hint`)
-              .class("text-xs text-muted-foreground")
-              .children(options.idHint),
-        ),
+        PealCopyField(h, {
+          className: "max-w-md",
+          copied: options.idCopied,
+          copyAriaLabel: options.idCopyAriaLabel,
+          ...(options.idHint !== undefined ? { hint: options.idHint } : {}),
+          id: options.idFieldId,
+          label: options.idLabel,
+          onCopy: options.onCopyId,
+          value: options.idValue,
+        }),
       ),
     ),
 
-    // Single atomic Save Changes footer strip
+    // Single Atomic Footer with Dirty-State Save Button
     h.footer
       .class(
-        cx(
-          "flex flex-wrap items-center justify-between gap-3 rounded-b-xl border-t border-border bg-sidebar px-6 py-3",
-        ),
+        "flex flex-wrap items-center justify-between gap-3 rounded-b-xl border-t border-border bg-sidebar px-6 py-3",
       )
       .children(
         h.p.class("text-xs text-muted-foreground").children(options.footerHint),

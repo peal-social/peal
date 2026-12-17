@@ -43,13 +43,6 @@
   --peal-yellow-400: #ffd84d;
   --peal-yellow-500: #ffca00;
   --peal-yellow-600: #e3a800;
-
-  /* Legacy aliases kept for marketing compatibility */
-  --peal-bg: var(--background);
-  --peal-surface: var(--sidebar);
-  --peal-border: var(--border);
-  --peal-ink: var(--foreground);
-  --peal-ink-muted: var(--muted-foreground);
 }
 
 .dark {

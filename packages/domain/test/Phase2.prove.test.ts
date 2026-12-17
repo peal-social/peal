@@ -109,7 +109,7 @@ describe("Phase 2 formal SMT proofs (Prove)", () => {
           holdsFor(
             report,
             ["DeletedMediaStaysDeleted"],
-            ["ReserveMediaUpload", "MarkMediaReady", "MarkMediaFailed", "DeleteMediaAsset"],
+            ["ReserveMediaUpload", "MarkMediaReady", "DeleteMediaAsset"],
           ),
         ).toEqual([]);
       }).pipe(Effect.provide(BunServices.layer)),

@@ -46,6 +46,20 @@ export const sha256Base64Url = (value: string): Effect.Effect<string> =>
 
 export const isSafeIdentifier = (value: string): boolean => SAFE_ID_PATTERN.test(value);
 
+export const timingSafeEqualString = (left: string, right: string): boolean => {
+  if (left.length !== right.length) {
+    return false;
+  }
+
+  let diff = 0;
+
+  for (let idx = 0; idx < left.length; idx += 1) {
+    diff |= (left.codePointAt(idx) ?? 0) ^ (right.codePointAt(idx) ?? 0);
+  }
+
+  return diff === 0;
+};
+
 /**
  * Streams an incoming HTTP request body with a strict hard byte cap, rejecting
  * oversized requests with HTTP `413 Payload Too Large` BEFORE unbounded RAM buffering.

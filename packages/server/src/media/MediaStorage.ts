@@ -131,26 +131,20 @@ export const isSafeMediaObjectKey = (objectKey: string, expectedWorkspaceId?: st
     objectKey.length > MAX_OBJECT_KEY_UTF8_BYTES ||
     !objectKey.isWellFormed() ||
     utf8Encoder.encode(objectKey).byteLength > MAX_OBJECT_KEY_UTF8_BYTES ||
-    objectKey !== objectKey.trim() ||
-    objectKey.includes("\\") ||
-    objectKey.includes("?") ||
-    objectKey.includes("#") ||
-    CONTROL_CHAR_PATTERN.test(objectKey)
+    objectKey !== objectKey.trim()
   ) {
     return false;
   }
 
   const segments = objectKey.split("/");
-  if (segments.length < 3 || segments[0] !== "workspaces") {
-    return false;
-  }
-
   const workspaceSegment = segments[1];
-  if (workspaceSegment === undefined || !SAFE_ID_PATTERN.test(workspaceSegment)) {
-    return false;
-  }
-
-  if (expectedWorkspaceId !== undefined && workspaceSegment !== expectedWorkspaceId) {
+  if (
+    segments.length < 3 ||
+    segments[0] !== "workspaces" ||
+    workspaceSegment === undefined ||
+    !SAFE_ID_PATTERN.test(workspaceSegment) ||
+    (expectedWorkspaceId !== undefined && workspaceSegment !== expectedWorkspaceId)
+  ) {
     return false;
   }
 
@@ -176,7 +170,6 @@ export const isSafeMediaObjectKey = (objectKey: string, expectedWorkspaceId?: st
       if (isUnsafeObjectKeySegment(decoded)) {
         return false;
       }
-
       if (decoded === current) {
         break;
       }
@@ -213,7 +206,7 @@ const validateSafeStorageId = (
         }),
       );
 
-const sanitizeFilename = (filename: string): string => {
+export const sanitizeFilename = (filename: string): string => {
   const cleaned = filename
     .replaceAll(/[^a-zA-Z0-9._-]/g, "-")
     .replaceAll(/-+/g, "-")
@@ -228,17 +221,13 @@ export const validateMediaUpload = (
 ): Effect.Effect<void, MediaStorageError> => {
   if (!ALLOWED_MEDIA_MIME_TYPES.has(input.mimeType)) {
     return Effect.fail(
-      new MediaStorageError({
-        reason: `Unsupported media MIME type "${input.mimeType}"`,
-      }),
+      new MediaStorageError({ reason: `Unsupported media MIME type "${input.mimeType}"` }),
     );
   }
 
   if (!Number.isInteger(input.byteSize) || input.byteSize <= 0) {
     return Effect.fail(
-      new MediaStorageError({
-        reason: "Media byteSize must be a positive integer",
-      }),
+      new MediaStorageError({ reason: "Media byteSize must be a positive integer" }),
     );
   }
 
@@ -267,44 +256,48 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
   MediaStorage,
   Effect.gen(function* () {
     const config = yield* ServerConfig;
+    const region = config.s3Region;
 
-    const buildS3Layer = (): Effect.Effect<
-      Layer.Layer<S3Credentials.Credentials | S3Region.Region>,
-      MediaStorageError
-    > => {
-      if (Option.isNone(config.s3AccessKeyId) || Option.isNone(config.s3SecretAccessKey)) {
-        return Effect.fail(
-          new MediaStorageError({
-            reason:
-              "S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are required for live media presigning",
-          }),
-        );
-      }
+    // Build immutable S3 credentials/region/endpoint layer once at startup when configured.
+    const maybeS3Layer: Option.Option<
+      Layer.Layer<S3Credentials.Credentials | S3Region.Region | S3Endpoint.Endpoint>
+    > =
+      Option.isSome(config.s3AccessKeyId) && Option.isSome(config.s3SecretAccessKey)
+        ? Option.some(
+            Layer.mergeAll(
+              Layer.succeed(
+                S3Credentials.Credentials,
+                Effect.succeed({
+                  accessKeyId: config.s3AccessKeyId.value,
+                  region,
+                  secretAccessKey: config.s3SecretAccessKey.value,
+                  sessionToken: undefined,
+                }),
+              ),
+              Layer.succeed(S3Region.Region, Effect.succeed(region)),
+              Layer.succeed(
+                S3Endpoint.Endpoint,
+                Effect.succeed(Option.getOrUndefined(config.s3Endpoint)),
+              ),
+            ),
+          )
+        : Option.none();
 
-      const accessKeyId = config.s3AccessKeyId.value;
-      const secretAccessKey = config.s3SecretAccessKey.value;
-      const region = config.s3Region;
-
-      return Effect.succeed(
-        Layer.mergeAll(
-          Layer.succeed(
-            S3Credentials.Credentials,
-            Effect.succeed({
-              accessKeyId,
-              region,
-              secretAccessKey,
-              sessionToken: undefined,
+    const requireS3Layer = () =>
+      Effect.fromOption(maybeS3Layer).pipe(
+        Effect.mapError(
+          () =>
+            new MediaStorageError({
+              reason:
+                "S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are required for live media presigning",
             }),
-          ),
-          Layer.succeed(S3Region.Region, Effect.succeed(region)),
         ),
       );
-    };
 
     const buildObjectUrl = (encodedObjectKey: string): string => {
       const endpointBase = Option.getOrElse(
         config.s3Endpoint,
-        () => `https://${config.s3Bucket}.s3.${config.s3Region}.amazonaws.com`,
+        () => `https://${config.s3Bucket}.s3.${region}.amazonaws.com`,
       ).replace(/\/+$/, "");
 
       return Option.isSome(config.s3Endpoint)
@@ -316,7 +309,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
       yield* validateSafeStorageId("workspaceId", input.workspaceId);
       yield* validateSafeStorageId("mediaAssetId", input.mediaAssetId);
       yield* validateMediaUpload(input);
-      const s3Layer = yield* buildS3Layer();
+      const s3Layer = yield* requireS3Layer();
       const expiresInSeconds = input.expiresInSeconds ?? 900;
       const objectKey = `workspaces/${input.workspaceId}/media/${input.mediaAssetId}/${sanitizeFilename(input.filename)}`;
       const encodedObjectKey = encodeObjectKeyPath(objectKey);
@@ -329,7 +322,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
           "content-type": input.mimeType,
         },
         method: "PUT",
-        region: config.s3Region,
+        region,
         service: "s3",
         url: targetUrl,
       }).pipe(
@@ -358,22 +351,13 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
     const deleteWorkspaceMedia: MediaStorageShape["deleteWorkspaceMedia"] = Effect.fn(
       function* (workspaceId, httpClient) {
         yield* validateSafeStorageId("workspaceId", workspaceId);
-        if (
-          httpClient === undefined ||
-          Option.isNone(config.s3AccessKeyId) ||
-          Option.isNone(config.s3SecretAccessKey)
-        ) {
+        if (httpClient === undefined || Option.isNone(maybeS3Layer)) {
           return 0;
         }
 
-        const s3Layer = yield* buildS3Layer();
         const fullS3Layer = Layer.mergeAll(
-          s3Layer,
+          maybeS3Layer.value,
           Layer.succeed(HttpClient.HttpClient, httpClient),
-          Layer.succeed(
-            S3Endpoint.Endpoint,
-            Effect.succeed(Option.getOrUndefined(config.s3Endpoint)),
-          ),
         );
         const prefix = `workspaces/${workspaceId}/`;
         let deletedCount = 0;
@@ -384,7 +368,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
             Bucket: config.s3Bucket,
             ...(continuationToken !== undefined ? { ContinuationToken: continuationToken } : {}),
             Prefix: prefix,
-            region: config.s3Region,
+            region,
           }).pipe(
             Effect.provide(fullS3Layer),
             Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
@@ -397,11 +381,8 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
           if (keys.length > 0) {
             yield* S3.deleteObjects({
               Bucket: config.s3Bucket,
-              Delete: {
-                Objects: keys.map((Key) => ({ Key })),
-                Quiet: true,
-              },
-              region: config.s3Region,
+              Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
+              region,
             }).pipe(
               Effect.provide(fullS3Layer),
               Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
@@ -425,21 +406,18 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
       expiresInSeconds = 900,
     ) {
       yield* validateMediaObjectKey(objectKey);
+      const s3Layer = yield* requireS3Layer();
 
-      const s3Layer = yield* buildS3Layer();
-      const targetUrl = buildObjectUrl(encodeObjectKeyPath(objectKey));
-      const url = yield* S3Presign.presignUrl({
+      return yield* S3Presign.presignS3Url({
+        bucket: config.s3Bucket,
         expiresIn: expiresInSeconds,
+        key: objectKey,
         method: "GET",
-        region: config.s3Region,
-        service: "s3",
-        url: targetUrl,
+        region,
       }).pipe(
         Effect.provide(s3Layer),
         Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
       );
-
-      return url;
     });
 
     return {

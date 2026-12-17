@@ -3,25 +3,12 @@ import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as HttpRouter from "effect/http/HttpRouter";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { AdAdapterRegistryLive, SocialAdapterRegistryLive } from "../src/adapters/Registry.ts";
-import { AuthService, AuthServiceLive, SessionLive } from "../src/auth/AuthService.ts";
-import { PealBetterAuthLive } from "../src/auth/EnterpriseAuth.ts";
-import { TokenVaultLive } from "../src/auth/TokenVault.ts";
-import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
-import { ServerConfigTest } from "../src/config/ServerConfig.ts";
-import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
-import { PealFullServerRoutes } from "../src/http/PealHttpServer.ts";
-import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
-import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
+import { AuthService } from "../src/auth/AuthService.ts";
+import { OperationalStore } from "../src/db/OperationalStore.ts";
 import { PublicHttp, PublicHttpFake, validateOutboundUrl } from "../src/outbound/PublicHttp.ts";
-import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
-import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
-import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
-import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
+import { makeTestHttpStack } from "../src/testing.ts";
 
 describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
   it.effect(
@@ -103,62 +90,16 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
           const agentA = UserId.make("usr_sec_agent_a");
           const ownerB = UserId.make("usr_sec_owner_b");
 
-          const fakeHttp = PublicHttpFake(() => ({ body: "{}", status: 200 }));
-          const cfg = ServerConfigTest({
-            apiUrl: "https://api.peal.example",
-            appUrl: "https://app.peal.example",
-            billingEnabled: true,
-            posthogPublicKey: Option.some("phc_test_key"),
-            s3AccessKeyId: Option.none(),
-            s3SecretAccessKey: Option.none(),
+          const { handler, sharedLayer } = yield* makeTestHttpStack({
+            config: {
+              apiUrl: "https://api.peal.example",
+              appUrl: "https://app.peal.example",
+              billingEnabled: true,
+              posthogPublicKey: Option.some("phc_test_key"),
+              s3AccessKeyId: Option.none(),
+              s3SecretAccessKey: Option.none(),
+            },
           });
-
-          const runtime = makePealRuntimeInMemory();
-          const payments = makePaymentProviderMemory();
-          const executor = makeAdExecutorMemory();
-
-          const baseInfra = Layer.mergeAll(
-            cfg,
-            fakeHttp,
-            OperationalStoreMemory,
-            MailerMemory,
-            PostHogServiceMemory,
-            MediaStorageMemory,
-            SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-            AdAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-          );
-
-          const authAndVault = Layer.mergeAll(
-            PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
-            TokenVaultLive.pipe(Layer.provide(baseInfra)),
-          );
-
-          const fullInfra = Layer.mergeAll(
-            baseInfra,
-            authAndVault,
-            AuthServiceLive.pipe(Layer.provide(Layer.mergeAll(baseInfra, authAndVault))),
-          );
-
-          const externals = Layer.mergeAll(
-            SessionLive,
-            ErasureCascadeLive,
-            ReconnectAlertsLive,
-            payments.layer,
-            PublishDispatcherLive,
-            executor.layer,
-          ).pipe(Layer.provide(fullInfra));
-
-          const appLayer = runtime.layer.pipe(
-            Layer.provideMerge(externals),
-            Layer.provideMerge(fullInfra),
-          );
-
-          const sharedContext = yield* Layer.build(appLayer);
-          const sharedLayer = Layer.succeedContext(sharedContext);
-          const httpLayer = PealFullServerRoutes.pipe(Layer.provide(sharedLayer));
-          const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
-
-          yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
           yield* Effect.gen(function* () {
             const auth = yield* AuthService;

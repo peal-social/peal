@@ -31,7 +31,9 @@ export class InvitationNotFound extends Domain.Rejection("InvitationNotFound") {
 
 export class WorkspaceCreated extends Domain.Event("WorkspaceCreated", {
   name: WorkspaceName,
+  ownerEmail: Schema.optionalKey(EmailAddress),
   ownerId: UserId,
+  ownerSecondFactor: Schema.optionalKey(Schema.Boolean),
   slug: WorkspaceSlug,
   timeZone: TimeZone,
   workspaceId: WorkspaceId,
@@ -46,10 +48,13 @@ export class MemberInvited extends Domain.Event("MemberInvited", {
   email: EmailAddress,
   invitationId: InvitationId,
   invitedBy: UserId,
+  inviterEmail: Schema.optionalKey(EmailAddress),
   role: WorkspaceRole,
+  workspaceName: Schema.optionalKey(WorkspaceName),
 }) {}
 
 export class InvitationAccepted extends Domain.Event("InvitationAccepted", {
+  email: Schema.optionalKey(EmailAddress),
   invitationId: InvitationId,
   role: WorkspaceRole,
   userId: UserId,

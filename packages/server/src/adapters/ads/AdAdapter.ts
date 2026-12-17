@@ -1,6 +1,8 @@
 import type { AdChangeKind, AdNetwork, AttributionWindow } from "@peal/shared/Ads";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
+import type * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
@@ -142,3 +144,23 @@ export interface AdCredentialStoreShape {
 export class AdCredentialStore extends Context.Service<AdCredentialStore, AdCredentialStoreShape>()(
   "Peal/AdCredentialStore",
 ) {}
+
+/**
+ * Provides credentials + `HttpClient` to a `@distilled.cloud/*` ad SDK call and maps errors to `AdAdapterError`.
+ */
+export const makeAdRunner =
+  <Creds, CredErr = never>(
+    network: AdNetwork,
+    httpClient: HttpClient.HttpClient,
+    credLayer: Layer.Layer<Creds, CredErr>,
+  ) =>
+  <A, E>(
+    effect: Effect.Effect<A, E, Creds | HttpClient.HttpClient>,
+  ): Effect.Effect<A, AdAdapterError> =>
+    effect.pipe(
+      Effect.provide(credLayer),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.mapError((err) =>
+        Schema.is(AdAdapterError)(err) ? err : new AdAdapterError({ network, reason: String(err) }),
+      ),
+    );

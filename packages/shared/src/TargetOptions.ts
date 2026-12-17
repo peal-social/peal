@@ -20,10 +20,7 @@ const platformTag = <Name extends string>(name: Name) =>
 
 // --- YouTube ---
 
-export const maxYouTubeTitleLength = 100;
 export const maxYouTubeTagsLength = 500;
-export const maxYouTubeThumbnailByteSize = 8 * 1024 * 1024;
-export const youTubeThumbnailTypes = ["image/jpeg", "image/png"] as const;
 
 export const YouTubeLicenseSchema = Schema.Literals(["youtube", "creativeCommon"]).annotate({
   description: "YouTube video licence (`youtube` or `creativeCommon`).",
@@ -80,8 +77,6 @@ export const TikTokDeliveryModeSchema = Schema.Literals(["directPost", "draftInb
 });
 export type TikTokDeliveryMode = typeof TikTokDeliveryModeSchema.Type;
 
-export const maxTikTokPhotoTitleLength = 90;
-
 export const TikTokOptionsSchema = Schema.Struct({
   aiGenerated: Schema.optionalKey(Schema.Boolean),
   autoAddMusic: Schema.optionalKey(Schema.Boolean),
@@ -116,10 +111,6 @@ export const LinkedInVisibilitySchema = Schema.Literals([
 });
 export type LinkedInVisibility = typeof LinkedInVisibilitySchema.Type;
 
-export const maxLinkedInDocumentTitleLength = 400;
-export const maxLinkedInLinkTitleLength = 400;
-export const maxLinkedInLinkDescriptionLength = 4000;
-export const maxLinkedInLinkUrlLength = 2000;
 export const maxLinkedInMentions = 30;
 export const maxLinkedInMentionNameLength = 200;
 
@@ -194,9 +185,6 @@ export type BlueskyOptions = typeof BlueskyOptionsSchema.Type;
 
 // --- Threads ---
 
-export const maxThreadsTopicTagLength = 50;
-export const maxThreadsLinkLength = 2048;
-
 export const ThreadsReplyControlSchema = Schema.Literals([
   "everyone",
   "accounts_you_follow",
@@ -249,9 +237,6 @@ export type XOptions = typeof XOptionsSchema.Type;
 // --- Instagram ---
 
 export const maxInstagramCollaborators = 3;
-export const maxInstagramAudioNameLength = 100;
-export const maxInstagramCoverByteSize = 8 * 1024 * 1024;
-export const instagramCoverTypes = ["image/jpeg"] as const;
 
 export const InstagramTrialReelSchema = Schema.Literals(["manual", "performance"]).annotate({
   description: "How an Instagram trial reel graduates to followers.",
@@ -283,8 +268,6 @@ export const InstagramOptionsSchema = Schema.Struct({
 export type InstagramOptions = typeof InstagramOptionsSchema.Type;
 
 // --- Facebook ---
-
-export const maxFacebookVideoTitleLength = 255;
 
 export const FacebookFormatSchema = Schema.Literals(["feed", "story", "reel"]).annotate({
   description: "Facebook Page post format: `feed`, `story`, or `reel`.",

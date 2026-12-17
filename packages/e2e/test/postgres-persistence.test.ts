@@ -154,7 +154,9 @@ const buildPostgresStackLayer = (databaseUrl: string) => {
   return Layer.mergeAll(
     fullInfra,
     externals,
-    PealRuntimePostgres.pipe(Layer.provide(Layer.mergeAll(sqlLayer, externals)))
+    PealRuntimePostgres.pipe(
+      Layer.provide(Layer.mergeAll(sqlLayer, fullInfra, externals))
+    )
   );
 };
 
@@ -916,7 +918,7 @@ describe("PostgreSQL 18 Durable Cluster & Better Auth Enterprise Persistence", (
                 workspaceId: wsTarget,
               });
 
-              expect(cascade.purgedTables).toBe(18);
+              expect(cascade.purgedTables).toBe(17);
 
               // Verify alchemy_domain_objects: ZERO event/post/PII rows left for wsTarget,
               // ONLY PII-free `{"_tag":"Erased"}` meta tombstone remains!

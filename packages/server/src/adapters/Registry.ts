@@ -1,21 +1,12 @@
-import {
-  AdExecutionError,
-  AdExecutor,
-  PublishDispatchFailed,
-  PublishDispatcher,
-} from "@peal/domain";
+import { AdExecutionError, AdExecutor, PublishDispatchFailed } from "@peal/domain";
 import type { AdNetwork } from "@peal/shared/Ads";
 import type { SocialPlatform } from "@peal/shared/Platforms";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import * as Ref from "effect/Ref";
-import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { AdAdapterRegistry, AdCredentialStore } from "./ads/AdAdapter.ts";
@@ -25,8 +16,7 @@ import { makeBlueskyAdapter } from "./social/BlueskyAdapter.ts";
 import { makeFacebookAdapter } from "./social/FacebookAdapter.ts";
 import { makeInstagramAdapter } from "./social/InstagramAdapter.ts";
 import { makeLinkedInAdapter } from "./social/LinkedInAdapter.ts";
-import { MAX_SOCIAL_MEDIA_BYTES } from "./social/MediaFetch.ts";
-import type { NativePostMetricRow, SocialCredentials } from "./social/SocialAdapter.ts";
+import { MAX_SOCIAL_MEDIA_BYTES, bytesToBase64 } from "./social/MediaFetch.ts";
 import { SocialAdapterRegistry } from "./social/SocialAdapter.ts";
 import { makeThreadsAdapter } from "./social/ThreadsAdapter.ts";
 import { makeTikTokAdapter } from "./social/TikTokAdapter.ts";
@@ -73,10 +63,7 @@ export const SocialAdapterRegistryLive: Layer.Layer<
         Match.exhaustive,
       );
 
-    return {
-      all: [linkedin, x, instagram, facebook, tiktok, youtube, threads, bluesky],
-      get,
-    };
+    return { get };
   }),
 );
 
@@ -125,8 +112,7 @@ export const AdExecutorLive = AdExecutor.toLayer(
             network: args.network,
             workspaceId: args.workspaceId,
           });
-          const adapter = registry.get(args.network);
-          const result = yield* adapter.applyAndVerify({
+          return yield* registry.get(args.network).applyAndVerify({
             credentials,
             field: args.field,
             kind: args.kind,
@@ -134,8 +120,6 @@ export const AdExecutorLive = AdExecutor.toLayer(
             proposedValue: args.proposedValue,
             targetRef: args.targetRef,
           });
-
-          return result;
         },
         Effect.mapError((err) => new AdExecutionError({ reason: err.reason })),
       ),
@@ -145,15 +129,12 @@ export const AdExecutorLive = AdExecutor.toLayer(
             network: args.network,
             workspaceId: args.workspaceId,
           });
-          const adapter = registry.get(args.network);
-          const result = yield* adapter.rollbackChange({
+          return yield* registry.get(args.network).rollbackChange({
             credentials,
             field: args.field,
             previousValueSnapshot: args.previousValueSnapshot,
             targetRef: args.targetRef,
           });
-
-          return result;
         },
         Effect.mapError((err) => new AdExecutionError({ reason: err.reason })),
       ),
@@ -212,158 +193,7 @@ export const signStandardWebhook = (input: {
         key,
         encoder.encode(signedContent),
       );
-      const bytes = new Uint8Array(digest);
-      let binary = "";
-      for (const byte of bytes) {
-        binary += String.fromCharCode(byte);
-      }
 
-      return `v1,${globalThis.btoa(binary)}`;
+      return `v1,${bytesToBase64(new Uint8Array(digest))}`;
     },
   });
-
-export interface WebhookTarget {
-  readonly secret: string;
-  readonly url: string;
-}
-
-const WebhookEnvelopeJson = Schema.fromJsonString(
-  Schema.Struct({
-    data: Schema.Record(
-      Schema.String,
-      Schema.Union([Schema.String, Schema.Finite, Schema.Boolean, Schema.Null]),
-    ),
-    event_id: Schema.String,
-    timestamp: Schema.Int,
-    type: Schema.String,
-  }),
-);
-
-/**
- * Delivers a Standard Webhooks JSON event through SSRF-guarded `PublicHttp`.
- */
-export const deliverStandardWebhook = (input: {
-  readonly eventId: string;
-  readonly eventType: string;
-  readonly payload: Readonly<Record<string, string | number | boolean | null>>;
-  readonly target: WebhookTarget;
-}): Effect.Effect<number, PublishDispatchFailed, PublicHttp> =>
-  Effect.gen(function* () {
-    const publicHttp = yield* PublicHttp;
-    const timestampSeconds = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-    const body = yield* Schema.encodeEffect(WebhookEnvelopeJson)({
-      data: input.payload,
-      event_id: input.eventId,
-      timestamp: timestampSeconds,
-      type: input.eventType,
-    }).pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: String(err) })));
-    const signature = yield* signStandardWebhook({
-      body,
-      eventId: input.eventId,
-      secret: input.target.secret,
-      timestampSeconds,
-    });
-
-    const request = HttpClientRequest.post(input.target.url).pipe(
-      HttpClientRequest.setHeader("content-type", "application/json"),
-      HttpClientRequest.setHeader("webhook-id", input.eventId),
-      HttpClientRequest.setHeader("webhook-timestamp", String(timestampSeconds)),
-      HttpClientRequest.setHeader("webhook-signature", signature),
-      HttpClientRequest.bodyText(body, "application/json"),
-    );
-
-    const response = yield* publicHttp
-      .execute(request)
-      .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: String(err) })));
-
-    if (response.status < 200 || response.status >= 300) {
-      return yield* new PublishDispatchFailed({
-        reason: `Webhook endpoint returned HTTP ${String(response.status)}`,
-      });
-    }
-
-    return response.status;
-  });
-
-/**
- * Syncs Day-1 native-post analytics across all workspace connections (`source: "native"`).
- */
-export const syncWorkspaceNativeAnalytics = (
-  connections: readonly {
-    readonly credentials: SocialCredentials;
-    readonly platform: SocialPlatform;
-  }[],
-): Effect.Effect<readonly NativePostMetricRow[], never, SocialAdapterRegistry> =>
-  Effect.gen(function* () {
-    const registry = yield* SocialAdapterRegistry;
-    const batches = yield* Effect.forEach(
-      connections,
-      (connection) =>
-        registry
-          .get(connection.platform)
-          .fetchNativePosts(connection.credentials, 25)
-          .pipe(Effect.orElseSucceed(() => [] as readonly NativePostMetricRow[])),
-      { concurrency: 4 },
-    );
-
-    return batches.flat();
-  });
-
-/**
- * Live `PublishDispatcher` ExternalSystem layer queueing live-verification checks and
- * delivering Standard Webhooks over `PublicHttp`.
- */
-export const makePublishDispatcherLive = (
-  resolveWebhooks: (workspaceId: string) => Effect.Effect<readonly WebhookTarget[]>,
-) => {
-  const verificationQueueRef = Ref.makeUnsafe<
-    readonly { readonly postId: string; readonly targetId: string; readonly workspaceId: string }[]
-  >([]);
-
-  const layer = PublishDispatcher.toLayer(
-    Effect.gen(function* () {
-      const publicHttp = yield* PublicHttp;
-
-      return {
-        cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
-        emitWebhook: Effect.fn(function* (args) {
-          const targets = yield* resolveWebhooks(args.workspaceId);
-          yield* Effect.forEach(
-            targets,
-            (target) =>
-              deliverStandardWebhook({
-                eventId: `evt_${args.postId}_${args.eventType}`,
-                eventType: args.eventType,
-                payload: {
-                  postId: args.postId,
-                  workspaceId: args.workspaceId,
-                },
-                target,
-              }).pipe(Effect.provideService(PublicHttp, publicHttp)),
-            { concurrency: 4 },
-          );
-
-          return { queued: true };
-        }),
-        enqueueLiveVerification: Effect.fn(function* (args) {
-          yield* Ref.update(verificationQueueRef, (items) => [
-            ...items,
-            {
-              postId: args.postId,
-              targetId: args.targetId,
-              workspaceId: args.workspaceId,
-            },
-          ]);
-
-          return { queued: true };
-        }),
-        enqueueScheduledPublish: () => Effect.succeed({ queued: true }),
-      };
-    }),
-  );
-
-  return {
-    getVerificationQueue: Ref.get(verificationQueueRef),
-    layer,
-  };
-};

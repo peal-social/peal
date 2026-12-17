@@ -1,5 +1,6 @@
 import { PealBadge, PealButton, PealCodeBlock, PealCopyButton } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
+import { buildMcpSnippets } from "../settings/DeveloperSettingsViews.ts";
 
 export interface OnboardingBannerOptions<M> {
   readonly demoMode?: boolean;
@@ -14,14 +15,8 @@ export interface OnboardingBannerOptions<M> {
   readonly workspaceName: string;
 }
 
-export const buildOnboardingMcpSnippet = (mcpEndpointUrl: string): string => `{
-  "mcpServers": {
-    "peal": {
-      "type": "http",
-      "url": "${mcpEndpointUrl}"
-    }
-  }
-}`;
+export const buildOnboardingMcpSnippet = (mcpEndpointUrl: string): string =>
+  buildMcpSnippets(mcpEndpointUrl).claude;
 
 /** Calm single-row interactive Demo / sample-week bar on Publish. */
 export const OnboardingBanner = <M>(h: Html.H<M>, options: OnboardingBannerOptions<M>) => {
@@ -98,6 +93,7 @@ export const OnboardingBanner = <M>(h: Html.H<M>, options: OnboardingBannerOptio
           ),
           PealCodeBlock(h, {
             code: buildOnboardingMcpSnippet(options.mcpEndpointUrl),
+            embedded: true,
             lang: "json",
           }),
         ),

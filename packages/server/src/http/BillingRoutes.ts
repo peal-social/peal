@@ -3,6 +3,7 @@ import { CreateBillingPortalSession, CreateCheckoutSession } from "@distilled.cl
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpRouter from "effect/http/HttpRouter";
+import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -48,33 +49,52 @@ export const BillingRoutes = HttpRouter.use(
         Effect.provideService(PublicHttp, publicHttp),
       );
 
-    yield* router.add("POST", "/api/billing/:workspaceId/checkout", (request) =>
+    const resolveOwnerStripeContext = (request: HttpServerRequest.HttpServerRequest) =>
       Effect.gen(function* () {
         const params = yield* HttpRouter.params;
         const workspaceId = params["workspaceId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
 
         if (!config.billingEnabled) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Billing is disabled on this self-hosted Peal instance" },
-            { status: 400 },
+          return yield* Effect.fail(
+            HttpServerResponse.jsonUnsafe(
+              { error: "Billing is disabled on this self-hosted Peal instance" },
+              { status: 400 },
+            ),
           );
         }
 
         if (Option.isNone(config.stripeApiKey)) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Stripe API key is not configured on this server" },
-            { status: 503 },
+          return yield* Effect.fail(
+            HttpServerResponse.jsonUnsafe(
+              { error: "Stripe API key is not configured on this server" },
+              { status: 503 },
+            ),
           );
         }
 
+        const billing = yield* store
+          .getWorkspaceBilling(workspaceId)
+          .pipe(Effect.orElseSucceed(() => null));
+        const stripeCreds = StripeCredentials.credentials({
+          apiKey: config.stripeApiKey.value,
+        });
+
+        return { billing, owner, stripeCreds, workspaceId };
+      });
+
+    yield* router.add("POST", "/api/billing/:workspaceId/checkout", (request) =>
+      Effect.gen(function* () {
+        const { billing, owner, stripeCreds, workspaceId } =
+          yield* resolveOwnerStripeContext(request);
         const body = yield* readBoundedJsonBody(request, CheckoutRequestSchema);
-        let priceIdOpt = config.stripePriceScale;
-        if (body.tier === "pro") {
-          priceIdOpt = config.stripePricePro;
-        } else if (body.tier === "agency") {
-          priceIdOpt = config.stripePriceAgency;
-        }
+
+        const priceIdMap = new Map<typeof PaidPlanTierSchema.Type, Option.Option<string>>([
+          ["agency", config.stripePriceAgency],
+          ["pro", config.stripePricePro],
+          ["scale", config.stripePriceScale],
+        ]);
+        const priceIdOpt = priceIdMap.get(body.tier) ?? Option.none();
 
         if (Option.isNone(priceIdOpt)) {
           return HttpServerResponse.jsonUnsafe(
@@ -101,14 +121,6 @@ export const BillingRoutes = HttpRouter.use(
           );
         }
 
-        const billing = yield* store
-          .getWorkspaceBilling(workspaceId)
-          .pipe(Effect.orElseSucceed(() => null));
-
-        const stripeCreds = StripeCredentials.credentials({
-          apiKey: config.stripeApiKey.value,
-        });
-
         const session = yield* CreateCheckoutSession({
           cancel_url: cancelUrl,
           client_reference_id: workspaceId,
@@ -116,17 +128,9 @@ export const BillingRoutes = HttpRouter.use(
             ? { customer: billing.stripeCustomerId }
             : {}),
           line_items: [{ price: priceIdOpt.value, quantity: 1 }],
-          metadata: {
-            planTier: body.tier,
-            workspaceId,
-          },
+          metadata: { planTier: body.tier, workspaceId },
           mode: "subscription",
-          subscription_data: {
-            metadata: {
-              planTier: body.tier,
-              workspaceId,
-            },
-          },
+          subscription_data: { metadata: { planTier: body.tier, workspaceId } },
           success_url: successUrl,
         }).pipe(
           Effect.provide(stripeCreds),
@@ -149,10 +153,7 @@ export const BillingRoutes = HttpRouter.use(
           workspaceId,
         });
 
-        return HttpServerResponse.jsonUnsafe({
-          sessionId: session.id,
-          url: session.url,
-        });
+        return HttpServerResponse.jsonUnsafe({ sessionId: session.id, url: session.url });
       }).pipe(
         Effect.catch((res) => Effect.succeed(res)),
         withServices,
@@ -161,24 +162,8 @@ export const BillingRoutes = HttpRouter.use(
 
     yield* router.add("POST", "/api/billing/:workspaceId/portal", (request) =>
       Effect.gen(function* () {
-        const params = yield* HttpRouter.params;
-        const workspaceId = params["workspaceId"] ?? "";
-        const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
-
-        if (!config.billingEnabled) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Billing is disabled on this self-hosted Peal instance" },
-            { status: 400 },
-          );
-        }
-
-        if (Option.isNone(config.stripeApiKey)) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Stripe API key is not configured on this server" },
-            { status: 503 },
-          );
-        }
-
+        const { billing, owner, stripeCreds, workspaceId } =
+          yield* resolveOwnerStripeContext(request);
         const body = yield* readBoundedJsonBody(request, PortalRequestSchema).pipe(
           Effect.orElseSucceed(() => ({ returnUrl: undefined })),
         );
@@ -196,20 +181,12 @@ export const BillingRoutes = HttpRouter.use(
           );
         }
 
-        const billing = yield* store
-          .getWorkspaceBilling(workspaceId)
-          .pipe(Effect.orElseSucceed(() => null));
-
         if (billing === null || billing.stripeCustomerId === null) {
           return HttpServerResponse.jsonUnsafe(
             { error: "No active Stripe customer exists for this workspace yet" },
             { status: 400 },
           );
         }
-
-        const stripeCreds = StripeCredentials.credentials({
-          apiKey: config.stripeApiKey.value,
-        });
 
         const portalSession = yield* CreateBillingPortalSession({
           customer: billing.stripeCustomerId,
@@ -235,9 +212,7 @@ export const BillingRoutes = HttpRouter.use(
           workspaceId,
         });
 
-        return HttpServerResponse.jsonUnsafe({
-          url: portalSession.url,
-        });
+        return HttpServerResponse.jsonUnsafe({ url: portalSession.url });
       }).pipe(
         Effect.catch((res) => Effect.succeed(res)),
         withServices,

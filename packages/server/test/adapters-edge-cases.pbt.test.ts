@@ -20,39 +20,28 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { parseProposedDailyBudgetCents } from "../src/adapters/ads/AdAdapter.ts";
-import { AdAdapterRegistryLive, SocialAdapterRegistryLive } from "../src/adapters/Registry.ts";
+import { SocialAdapterRegistryLive } from "../src/adapters/Registry.ts";
 import { extractBlueskyFacets } from "../src/adapters/social/BlueskyAdapter.ts";
 import { fetchMediaBytes } from "../src/adapters/social/MediaFetch.ts";
 import {
   SocialAdapterRegistry,
   classifyDistilledError,
 } from "../src/adapters/social/SocialAdapter.ts";
-import { AuthService, AuthServiceLive, SessionLive } from "../src/auth/AuthService.ts";
-import { PealBetterAuthLive } from "../src/auth/EnterpriseAuth.ts";
-import {
-  TokenVault,
-  TokenVaultLive,
-  decryptSecret,
-  encryptSecret,
-} from "../src/auth/TokenVault.ts";
-import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
+import { AuthService } from "../src/auth/AuthService.ts";
+import { TokenVault, decryptSecret, encryptSecret } from "../src/auth/TokenVault.ts";
 import {
   signStripeWebhookPayload,
   verifyStripeWebhookSignature,
 } from "../src/billing/StripeWebhook.ts";
-import { ServerConfigTest } from "../src/config/ServerConfig.ts";
-import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
-import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
+import { OperationalStore } from "../src/db/OperationalStore.ts";
 import {
   MediaStorage,
   MediaStorageMemory,
   isSafeMediaObjectKey,
 } from "../src/media/MediaStorage.ts";
 import { PublicHttpFake, validateOutboundUrl } from "../src/outbound/PublicHttp.ts";
-import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
-import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
-import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
-import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
+import { makeTestAppLayer } from "../src/testing.ts";
+import { runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 
 const utf8Encoder = new TextEncoder();
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
@@ -637,7 +626,6 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
         let shouldRateLimit = true;
 
         const stubSocialRegistry = Layer.succeed(SocialAdapterRegistry, {
-          all: [],
           get: (platform) => ({
             fetchNativePosts: () => Effect.succeed([]),
             platform,
@@ -667,44 +655,10 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
           }),
         });
 
-        const fakeHttp = PublicHttpFake(() => ({ body: "{}", status: 200 }));
-        const cfg = ServerConfigTest({ billingEnabled: false });
-        const runtimeHarness = makePealRuntimeInMemory();
-        const payments = makePaymentProviderMemory();
-        const adExec = makeAdExecutorMemory();
-
-        const baseInfra = Layer.mergeAll(
-          cfg,
-          fakeHttp,
-          OperationalStoreMemory,
-          MailerMemory,
-          PostHogServiceMemory,
-          MediaStorageMemory,
-          stubSocialRegistry,
-          AdAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-        );
-        const authAndVault = Layer.mergeAll(
-          PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
-          TokenVaultLive.pipe(Layer.provide(baseInfra)),
-        );
-        const fullInfra = Layer.mergeAll(
-          baseInfra,
-          authAndVault,
-          AuthServiceLive.pipe(Layer.provide(Layer.mergeAll(baseInfra, authAndVault))),
-        );
-        const externals = Layer.mergeAll(
-          SessionLive,
-          ErasureCascadeLive,
-          ReconnectAlertsLive,
-          payments.layer,
-          PublishDispatcherLive,
-          adExec.layer,
-        ).pipe(Layer.provide(fullInfra));
-        const appLayer = Layer.mergeAll(
-          fullInfra,
-          externals,
-          runtimeHarness.layer.pipe(Layer.provide(externals)),
-        );
+        const { appLayer } = makeTestAppLayer({
+          config: { billingEnabled: false },
+          socialRegistry: stubSocialRegistry,
+        });
 
         yield* Effect.gen(function* () {
           const auth = yield* AuthService;

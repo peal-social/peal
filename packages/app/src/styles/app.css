@@ -64,14 +64,6 @@
     color: #ffffff;
   }
 
-  @media (pointer: coarse) {
-    [data-slot="button"],
-    [data-slot="icon-button"],
-    [data-slot="sidebar-link"] {
-      min-height: 44px;
-    }
-  }
-
   code,
   pre {
     font-family: var(--font-mono);

@@ -9,7 +9,6 @@ export interface PealSettingsFormCardOptions<
   H extends View.Children<M> = [],
   T extends View.Children<M> = [],
 > {
-  readonly aside?: H;
   readonly children: C;
   readonly className?: string;
   readonly danger?: boolean;
@@ -42,7 +41,6 @@ export const PealSettingsFormCard = <
     options.footerHint !== undefined ||
     (options.footerAction !== undefined && options.footerAction.length > 0);
   const hasBody = options.children.length > 0;
-  const rightSlot = options.aside ?? options.headerAction;
   const root = options.key === undefined ? h.section : h.section.key(options.key);
 
   return root
@@ -76,8 +74,8 @@ export const PealSettingsFormCard = <
                       .class("text-[13.5px] leading-relaxed text-muted-foreground")
                       .children(options.description),
                 ),
-              rightSlot !== undefined &&
-                h.div.class("flex shrink-0 items-center gap-2").children(rightSlot),
+              options.headerAction !== undefined &&
+                h.div.class("flex shrink-0 items-center gap-2").children(options.headerAction),
             ),
           hasBody &&
             h.div

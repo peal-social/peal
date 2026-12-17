@@ -15,6 +15,7 @@ import {
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import type { SampleOrganicMetric } from "../../state/WorkspaceData.ts";
+import { buildWeightedAreaSeries } from "../shared/FeatureHelpers.ts";
 
 export type AnalyticsOriginFilter = "all" | "peal" | "native";
 export type AnalyticsChartRange = "7d" | "14d" | "30d";
@@ -77,21 +78,6 @@ export const buildOrganicCsv = (rows: readonly SampleOrganicMetric[]): string =>
   return [header, ...lines].join("\n");
 };
 
-const organicDateLabels: readonly string[] = [
-  "Nov 18",
-  "Nov 21",
-  "Nov 24",
-  "Nov 27",
-  "Nov 30",
-  "Dec 02",
-  "Dec 04",
-  "Dec 06",
-  "Dec 08",
-  "Dec 10",
-  "Dec 12",
-  "Dec 14",
-];
-
 const organicTrendWeights: readonly number[] = [
   0.055, 0.062, 0.068, 0.072, 0.079, 0.082, 0.088, 0.092, 0.096, 0.099, 0.102, 0.105,
 ];
@@ -107,18 +93,6 @@ const buildOrganicSeries = (
   metric: AnalyticsMetricTab,
   range: AnalyticsChartRange,
 ): readonly PealAreaChartPoint[] => {
-  let windowCount = organicDateLabels.length;
-
-  if (range === "7d") {
-    windowCount = 6;
-  } else if (range === "14d") {
-    windowCount = 9;
-  }
-
-  const labels = organicDateLabels.slice(-windowCount);
-  const weights = organicTrendWeights.slice(-windowCount);
-  const weightSum = weights.reduce((sum, w) => sum + w, 0) || 1;
-
   const totalFor = (origin: "peal" | "native"): number =>
     rows
       .filter((r) => r.origin === origin)
@@ -134,18 +108,7 @@ const buildOrganicSeries = (
         return sum + r.clicks;
       }, 0);
 
-  const pealTotal = totalFor("peal");
-  const nativeTotal = totalFor("native");
-
-  return labels.map((label, idx) => {
-    const share = (weights[idx] ?? 0) / weightSum;
-
-    return {
-      label,
-      primary: Math.round(pealTotal * share),
-      secondary: Math.round(nativeTotal * share),
-    };
-  });
+  return buildWeightedAreaSeries(range, organicTrendWeights, totalFor("peal"), totalFor("native"));
 };
 
 const chartMetaFor = (metric: AnalyticsMetricTab) => chartMetaByMetric[metric];

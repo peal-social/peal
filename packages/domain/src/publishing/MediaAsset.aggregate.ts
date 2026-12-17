@@ -6,12 +6,10 @@ import * as Schema from "effect/Schema";
 import { requireWorkspaceAccess } from "../shared/Authorization.ts";
 import {
   DeleteMediaAsset,
-  MarkMediaFailed,
   MarkMediaReady,
   MediaAlreadyDeleted,
   MediaAlreadyExists,
   MediaDeleted,
-  MediaMarkedFailed,
   MediaMarkedReady,
   MediaNotFound,
   MediaUploadReserved,
@@ -42,11 +40,6 @@ export const MediaAssetState = Schema.Union([
     width: Schema.NullOr(PositiveInt),
     workspaceId: WorkspaceId,
   }),
-  Schema.TaggedStruct("Failed", {
-    mediaId: MediaAssetId,
-    reason: Schema.NonEmptyString,
-    workspaceId: WorkspaceId,
-  }),
   Schema.TaggedStruct("Deleted", {
     workspaceId: WorkspaceId,
   }),
@@ -54,7 +47,7 @@ export const MediaAssetState = Schema.Union([
 export type MediaAssetState = typeof MediaAssetState.Type;
 
 export class MediaAsset extends Domain.Aggregate("MediaAsset", {
-  commands: [ReserveMediaUpload, MarkMediaReady, MarkMediaFailed, DeleteMediaAsset],
+  commands: [ReserveMediaUpload, MarkMediaReady, DeleteMediaAsset],
   decide: {
     DeleteMediaAsset: Effect.fn(function* (state, cmd) {
       yield* requireWorkspaceAccess(cmd.workspaceId, "media:write", "workspace:write");
@@ -72,25 +65,6 @@ export class MediaAsset extends Domain.Aggregate("MediaAsset", {
       }
 
       return [new MediaDeleted({ mediaId: cmd.mediaId, workspaceId: cmd.workspaceId })];
-    }),
-    MarkMediaFailed: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "media:write", "workspace:write");
-
-      if (state._tag === "Absent" || state.workspaceId !== cmd.workspaceId) {
-        return yield* new MediaNotFound();
-      }
-
-      if (state._tag === "Deleted") {
-        return yield* new MediaAlreadyDeleted();
-      }
-
-      return [
-        new MediaMarkedFailed({
-          mediaId: cmd.mediaId,
-          reason: cmd.reason,
-          workspaceId: cmd.workspaceId,
-        }),
-      ];
     }),
     MarkMediaReady: Effect.fn(function* (state, cmd) {
       yield* requireWorkspaceAccess(cmd.workspaceId, "media:write", "workspace:write");
@@ -140,12 +114,6 @@ export class MediaAsset extends Domain.Aggregate("MediaAsset", {
   },
   evolve: {
     MediaDeleted: (_, event) => ({ _tag: "Deleted" as const, workspaceId: event.workspaceId }),
-    MediaMarkedFailed: (_, event) => ({
-      _tag: "Failed" as const,
-      mediaId: event.mediaId,
-      reason: event.reason,
-      workspaceId: event.workspaceId,
-    }),
     MediaMarkedReady: (state, event) =>
       state._tag === "Uploading"
         ? {

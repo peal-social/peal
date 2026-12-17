@@ -22,7 +22,6 @@ import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import {
   OperationalStore,
-  OperationalStoreMemory,
   OperationalStorePostgres,
   sha256Hex,
 } from "../src/db/OperationalStore.ts";
@@ -33,6 +32,7 @@ import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
 import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import { makeTestAppLayer } from "../src/testing.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
 
@@ -216,48 +216,14 @@ class Rfc6265CookieJar {
   }
 }
 
-const buildMemoryAppLayer = (input: { readonly apiUrl: string; readonly appUrl: string }) => {
-  const cfg = ServerConfigTest({
-    apiUrl: input.apiUrl,
-    appUrl: input.appUrl,
-    billingEnabled: false,
-  });
-  const fakeHttp = PublicHttpFake(() => ({ body: "{}", status: 200 }));
-  const runtimeHarness = makePealRuntimeInMemory();
-  const payments = makePaymentProviderMemory();
-  const adExec = makeAdExecutorMemory();
-
-  const baseInfra = Layer.mergeAll(
-    cfg,
-    fakeHttp,
-    OperationalStoreMemory,
-    MailerMemory,
-    PostHogServiceMemory,
-    MediaStorageMemory,
-    SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-    AdAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-  );
-  const authAndVault = Layer.mergeAll(
-    PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
-    TokenVaultLive.pipe(Layer.provide(baseInfra)),
-  );
-  const fullInfra = Layer.mergeAll(
-    baseInfra,
-    authAndVault,
-    AuthServiceLive.pipe(Layer.provide(Layer.mergeAll(baseInfra, authAndVault))),
-    AdCredentialStoreVaultLive.pipe(Layer.provide(authAndVault)),
-  );
-  const externals = Layer.mergeAll(
-    SessionLive,
-    ErasureCascadeLive,
-    ReconnectAlertsLive,
-    payments.layer,
-    PublishDispatcherLive,
-    adExec.layer,
-  ).pipe(Layer.provide(fullInfra));
-
-  return Layer.mergeAll(fullInfra, externals, runtimeHarness.layer.pipe(Layer.provide(externals)));
-};
+const buildMemoryAppLayer = (input: { readonly apiUrl: string; readonly appUrl: string }) =>
+  makeTestAppLayer({
+    config: {
+      apiUrl: input.apiUrl,
+      appUrl: input.appUrl,
+      billingEnabled: false,
+    },
+  }).appLayer;
 
 describe("EnterpriseRoutes multi-cookie Set-Cookie & Better Auth 2FA HTTP lifecycle", () => {
   it.live(
@@ -1307,7 +1273,7 @@ describe.skipIf(!postgresUrl)(
           const appLayer = Layer.mergeAll(
             fullInfra,
             externals,
-            runtimeHarness.layer.pipe(Layer.provide(externals)),
+            runtimeHarness.layer.pipe(Layer.provide(Layer.mergeAll(fullInfra, externals))),
           );
 
           const sharedContext = yield* Layer.build(appLayer);

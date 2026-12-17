@@ -3,7 +3,6 @@ import * as Layer from "effect/Layer";
 import { AccessHandlers } from "./access/Access.model.ts";
 import { ApiKey } from "./access/ApiKey.aggregate.ts";
 import { ErasureCleanup } from "./access/ErasureCleanup.policy.ts";
-import { OAuthClient } from "./access/OAuthClient.aggregate.ts";
 import { Workspace } from "./access/Workspace.aggregate.ts";
 import { WorkspaceKeys } from "./access/WorkspaceKeys.view.ts";
 import { WorkspaceMembers } from "./access/WorkspaceMembers.view.ts";
@@ -25,6 +24,12 @@ import { BillingHandlers } from "./billing/Billing.model.ts";
 import { BillingAccount } from "./billing/BillingAccount.aggregate.ts";
 import { BillingSync } from "./billing/BillingSync.policy.ts";
 import { WorkspaceEntitlements } from "./billing/WorkspaceEntitlements.view.ts";
+import {
+  OperationalProjection,
+  OperationalProjectionNoop,
+  WorkspaceNotifications,
+  WorkspaceNotificationsNoop,
+} from "./OperationalProjection.ts";
 import { MediaAsset } from "./publishing/MediaAsset.aggregate.ts";
 import { Post } from "./publishing/Post.aggregate.ts";
 import {
@@ -43,7 +48,6 @@ export class Peal extends Domain.Model("Peal", {
   aggregates: [
     Workspace,
     ApiKey,
-    OAuthClient,
     SocialAccount,
     ConnectLink,
     BillingAccount,
@@ -64,7 +68,9 @@ export class Peal extends Domain.Model("Peal", {
     BillingSync,
     PublishNotifications,
     AdChangeExecution,
+    WorkspaceNotifications,
   ],
+  projections: [OperationalProjection],
   views: [
     WorkspaceMembers,
     WorkspaceKeys,
@@ -77,8 +83,8 @@ export class Peal extends Domain.Model("Peal", {
   ],
 }) {}
 
-/** Combined live view and policy handlers for the unified `Peal` domain model. */
-export const PealHandlers = Layer.mergeAll(
+/** Pure domain view and policy handlers across the 7 bounded contexts. */
+export const PealCoreHandlers = Layer.mergeAll(
   AccessHandlers,
   AccountsHandlers,
   BillingHandlers,
@@ -86,4 +92,11 @@ export const PealHandlers = Layer.mergeAll(
   ReviewsHandlers,
   AdsHandlers,
   AnalyticsHandlers,
+);
+
+/** Default `Peal` handlers with no-op operational projection & notification hooks for pure domain/CLI tests. */
+export const PealHandlers = Layer.mergeAll(
+  PealCoreHandlers,
+  OperationalProjectionNoop,
+  WorkspaceNotificationsNoop,
 );

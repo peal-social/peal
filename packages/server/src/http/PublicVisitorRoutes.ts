@@ -9,7 +9,6 @@ import {
 import { AdNetwork } from "@peal/shared/Ads";
 import { ConnectLinkId, PostId, ReviewBatchId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialPlatform } from "@peal/shared/Platforms";
-import { entitlementsFor } from "@peal/shared/Pricing";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -25,6 +24,7 @@ import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { enforceSocialPlanLimitResponse } from "../oauth/ProviderRegistry.ts";
 import {
   randomTokenHex,
   readBoundedJsonBody,
@@ -105,6 +105,41 @@ export const PublicVisitorRoutes = HttpRouter.use(
         Effect.provideService(PealApi.Client, peal),
         Effect.provideService(Mailer, mailer),
       );
+
+    const loadValidVisitorToken = (kind: "connect" | "review", rawToken: string) =>
+      Effect.gen(function* () {
+        const label = kind === "review" ? "Review link" : "Connect link";
+        if (rawToken.length < 8) {
+          return yield* Effect.fail(
+            HttpServerResponse.jsonUnsafe(
+              { error: `Invalid ${label.toLowerCase()}` },
+              { status: 404 },
+            ),
+          );
+        }
+
+        const tokenHash = yield* sha256Hex(rawToken);
+        const record = yield* store
+          .findVisitorTokenByHash(tokenHash)
+          .pipe(Effect.orElseSucceed(() => null));
+        const nowMs = yield* Clock.currentTimeMillis;
+
+        if (
+          record === null ||
+          record.kind !== kind ||
+          record.revoked ||
+          record.expiresAtMs <= nowMs
+        ) {
+          return yield* Effect.fail(
+            HttpServerResponse.jsonUnsafe(
+              { error: `${label} is invalid, revoked, or expired` },
+              { status: 404 },
+            ),
+          );
+        }
+
+        return { record, tokenHash };
+      });
 
     // 1. Atomic Workspace Bootstrap (creates Workspace + BillingAccount + Membership + Billing snapshot)
     yield* router.add("POST", "/api/workspaces/bootstrap", (request) =>
@@ -347,10 +382,9 @@ export const PublicVisitorRoutes = HttpRouter.use(
           .pipe(
             Effect.mapError((err) => {
               const errText = String(err);
-              const status = errText.includes("Forbidden") ? 403 : 400;
               return HttpServerResponse.jsonUnsafe(
                 { error: `Failed to create client connect link: ${errText}` },
-                { status },
+                { status: errText.includes("Forbidden") ? 403 : 400 },
               );
             }),
           );
@@ -410,28 +444,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
     yield* router.add("GET", "/api/public/review/:token", () =>
       Effect.gen(function* () {
         const params = yield* HttpRouter.params;
-        const rawToken = params["token"] ?? "";
-        if (rawToken.length < 8) {
-          return HttpServerResponse.jsonUnsafe({ error: "Invalid review link" }, { status: 404 });
-        }
-
-        const tokenHash = yield* sha256Hex(rawToken);
-        const record = yield* store
-          .findVisitorTokenByHash(tokenHash)
-          .pipe(Effect.orElseSucceed(() => null));
-        const nowMs = yield* Clock.currentTimeMillis;
-
-        if (
-          record === null ||
-          record.kind !== "review" ||
-          record.revoked ||
-          record.expiresAtMs <= nowMs
-        ) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Review link is invalid, revoked, or expired" },
-            { status: 404 },
-          );
-        }
+        const { record } = yield* loadValidVisitorToken("review", params["token"] ?? "");
 
         const meta = yield* Schema.decodeEffect(ReviewMetadataSchema)(record.metadataJson).pipe(
           Effect.orElseSucceed(() => ({ postIds: [] as readonly string[], title: "Post Review" })),
@@ -463,7 +476,10 @@ export const PublicVisitorRoutes = HttpRouter.use(
           title: meta.title,
           workspaceId: record.workspaceId,
         });
-      }).pipe(withServices),
+      }).pipe(
+        Effect.catch((res) => Effect.succeed(res)),
+        withServices,
+      ),
     );
 
     // 5. Public visitor review decision submission (`POST /api/public/review/:token/decisions`)
@@ -471,24 +487,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
       Effect.gen(function* () {
         const params = yield* HttpRouter.params;
         const rawToken = params["token"] ?? "";
-        const tokenHash = yield* sha256Hex(rawToken);
-        const record = yield* store
-          .findVisitorTokenByHash(tokenHash)
-          .pipe(Effect.orElseSucceed(() => null));
-        const nowMs = yield* Clock.currentTimeMillis;
-
-        if (
-          record === null ||
-          record.kind !== "review" ||
-          record.revoked ||
-          record.expiresAtMs <= nowMs
-        ) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Review link is invalid, revoked, or expired" },
-            { status: 404 },
-          );
-        }
-
+        const { record, tokenHash } = yield* loadValidVisitorToken("review", rawToken);
         const body = yield* readBoundedJsonBody(request, RecordVisitorReviewDecisionBodySchema);
         const visitorHeaders = Headers.fromInput({ "x-peal-review-token": rawToken });
 
@@ -529,28 +528,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
     yield* router.add("GET", "/api/public/connect/:token", () =>
       Effect.gen(function* () {
         const params = yield* HttpRouter.params;
-        const rawToken = params["token"] ?? "";
-        if (rawToken.length < 8) {
-          return HttpServerResponse.jsonUnsafe({ error: "Invalid connect link" }, { status: 404 });
-        }
-
-        const tokenHash = yield* sha256Hex(rawToken);
-        const record = yield* store
-          .findVisitorTokenByHash(tokenHash)
-          .pipe(Effect.orElseSucceed(() => null));
-        const nowMs = yield* Clock.currentTimeMillis;
-
-        if (
-          record === null ||
-          record.kind !== "connect" ||
-          record.revoked ||
-          record.expiresAtMs <= nowMs
-        ) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Connect link is invalid, revoked, or expired" },
-            { status: 404 },
-          );
-        }
+        const { record } = yield* loadValidVisitorToken("connect", params["token"] ?? "");
 
         const meta = yield* Schema.decodeEffect(ConnectMetadataSchema)(record.metadataJson).pipe(
           Effect.orElseSucceed(() => ({
@@ -570,7 +548,10 @@ export const PublicVisitorRoutes = HttpRouter.use(
           maxUses: meta.maxUses,
           workspaceId: record.workspaceId,
         });
-      }).pipe(withServices),
+      }).pipe(
+        Effect.catch((res) => Effect.succeed(res)),
+        withServices,
+      ),
     );
 
     // 7. Public visitor social OAuth start through a valid Connect Link
@@ -578,8 +559,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
       Effect.gen(function* () {
         const params = yield* HttpRouter.params;
         const rawToken = params["token"] ?? "";
-        const rawPlatform = params["platform"] ?? "";
-        const platformOpt = Schema.decodeUnknownOption(SocialPlatform)(rawPlatform);
+        const platformOpt = Schema.decodeUnknownOption(SocialPlatform)(params["platform"] ?? "");
         if (Option.isNone(platformOpt)) {
           return HttpServerResponse.jsonUnsafe(
             { error: "Invalid social platform" },
@@ -587,24 +567,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
           );
         }
 
-        const tokenHash = yield* sha256Hex(rawToken);
-        const record = yield* store
-          .findVisitorTokenByHash(tokenHash)
-          .pipe(Effect.orElseSucceed(() => null));
-        const nowMs = yield* Clock.currentTimeMillis;
-
-        if (
-          record === null ||
-          record.kind !== "connect" ||
-          record.revoked ||
-          record.expiresAtMs <= nowMs
-        ) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Connect link is invalid, revoked, or expired" },
-            { status: 404 },
-          );
-        }
-
+        const { record, tokenHash } = yield* loadValidVisitorToken("connect", rawToken);
         const meta = yield* Schema.decodeEffect(ConnectMetadataSchema)(record.metadataJson).pipe(
           Effect.orElseSucceed(() => null),
         );
@@ -615,24 +578,11 @@ export const PublicVisitorRoutes = HttpRouter.use(
           );
         }
 
-        const billing = yield* store
-          .getWorkspaceBilling(record.workspaceId)
-          .pipe(Effect.orElseSucceed(() => null));
-        const billingEnabled = billing?.billingEnabled ?? config.billingEnabled;
-        const planEntitlement = entitlementsFor(billing?.tier ?? "free", billingEnabled);
-        if (planEntitlement.maxSocialAccounts !== null) {
-          const activeCount = yield* store
-            .countWorkspaceTokens(record.workspaceId, "social")
-            .pipe(Effect.orElseSucceed(() => 0));
-          if (activeCount >= planEntitlement.maxSocialAccounts) {
-            return HttpServerResponse.jsonUnsafe(
-              {
-                error: `Workspace plan limit reached (${String(planEntitlement.maxSocialAccounts)} connected social accounts).`,
-              },
-              { status: 403 },
-            );
-          }
-        }
+        yield* enforceSocialPlanLimitResponse({
+          billingEnabledDefault: config.billingEnabled,
+          store,
+          workspaceId: record.workspaceId,
+        });
 
         const started = yield* startSocialOAuthFlow({
           connectTokenHash: tokenHash,
@@ -654,30 +604,12 @@ export const PublicVisitorRoutes = HttpRouter.use(
       Effect.gen(function* () {
         const params = yield* HttpRouter.params;
         const rawToken = params["token"] ?? "";
-        const rawNetwork = params["network"] ?? "";
-        const networkOpt = Schema.decodeUnknownOption(AdNetwork)(rawNetwork);
+        const networkOpt = Schema.decodeUnknownOption(AdNetwork)(params["network"] ?? "");
         if (Option.isNone(networkOpt)) {
           return HttpServerResponse.jsonUnsafe({ error: "Invalid ad network" }, { status: 400 });
         }
 
-        const tokenHash = yield* sha256Hex(rawToken);
-        const record = yield* store
-          .findVisitorTokenByHash(tokenHash)
-          .pipe(Effect.orElseSucceed(() => null));
-        const nowMs = yield* Clock.currentTimeMillis;
-
-        if (
-          record === null ||
-          record.kind !== "connect" ||
-          record.revoked ||
-          record.expiresAtMs <= nowMs
-        ) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Connect link is invalid, revoked, or expired" },
-            { status: 404 },
-          );
-        }
-
+        const { record, tokenHash } = yield* loadValidVisitorToken("connect", rawToken);
         const meta = yield* Schema.decodeEffect(ConnectMetadataSchema)(record.metadataJson).pipe(
           Effect.orElseSucceed(() => null),
         );

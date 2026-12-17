@@ -30,12 +30,6 @@ export class MediaMarkedReady extends Domain.Event("MediaMarkedReady", {
   workspaceId: WorkspaceId,
 }) {}
 
-export class MediaMarkedFailed extends Domain.Event("MediaMarkedFailed", {
-  mediaId: MediaAssetId,
-  reason: Schema.NonEmptyString,
-  workspaceId: WorkspaceId,
-}) {}
-
 export class MediaDeleted extends Domain.Event("MediaDeleted", {
   mediaId: MediaAssetId,
   workspaceId: WorkspaceId,
@@ -65,17 +59,6 @@ export class MarkMediaReady extends Domain.Command("MarkMediaReady", {
     mediaId: MediaAssetId,
     sha256: Schema.NonEmptyString,
     width: Schema.NullOr(PositiveInt),
-    workspaceId: WorkspaceId,
-  },
-  middleware: [Session],
-  rejects: [Forbidden, MediaNotFound, MediaAlreadyDeleted],
-}) {}
-
-export class MarkMediaFailed extends Domain.Command("MarkMediaFailed", {
-  events: [MediaMarkedFailed],
-  input: {
-    mediaId: MediaAssetId,
-    reason: Schema.NonEmptyString,
     workspaceId: WorkspaceId,
   },
   middleware: [Session],

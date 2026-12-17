@@ -22,7 +22,7 @@ export interface WebhookDeliveryRunSummary {
 /**
  * Claims pending `webhookDelivery` jobs, delivers Standard Webhooks HMAC-SHA256 signed requests
  * through SSRF-guarded `PublicHttp`, applies 3-attempt exponential backoff, and persists every
- * delivery attempt into both `peal_webhook_deliveries` and `peal_developer_logs`.
+ * delivery attempt into `peal_developer_logs`.
  */
 export const runWebhookDeliveryOnce = (
   limit = 20,
@@ -112,91 +112,29 @@ export const runWebhookDeliveryOnce = (
       const latencyMs = Math.max(1, finishedAt - startedAt);
       const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(finishedAt));
 
+      let ok = false;
+      let statusCode = 502;
+      let responseSummary: string;
+      let failureReason: string | null = null;
+      let retryAllowed = true;
+
       if (Result.isSuccess(responseExit)) {
-        const status = responseExit.success.status;
-        const ok = status >= 200 && status < 300;
-
-        yield* store
-          .recordWebhookDelivery({
-            attempt: job.attempts,
-            deliveredAtIso: ok ? createdAtIso : null,
-            endpointId: payload.endpointId ?? job.targetRef,
-            eventId: job.id,
-            eventType: payload.eventType,
-            id: `whd_${job.id}_${String(job.attempts)}`,
-            lastError: ok ? null : `Webhook returned HTTP ${String(status)}`,
-            latencyMs,
-            requestSummary: `${payload.eventType} (attempt ${String(job.attempts)})`,
-            responseSummary: ok
-              ? `${String(status)} OK — delivered`
-              : `${String(status)} non-2xx response`,
-            statusCode: status,
-            workspaceId: payload.workspaceId,
-          })
-          .pipe(Effect.ignore);
-
-        yield* store
-          .recordDeveloperLog({
-            createdAtIso,
-            endpoint: payload.endpointUrl,
-            id: `log_wh_${job.id}_${String(job.attempts)}`,
-            kind: "webhook",
-            latencyMs,
-            method: "POST",
-            requestSummary: `${payload.eventType} (attempt ${String(job.attempts)})`,
-            responseSummary: ok
-              ? `${String(status)} OK — delivered`
-              : `${String(status)} non-2xx response`,
-            statusCode: status,
-            workspaceId: payload.workspaceId,
-          })
-          .pipe(Effect.ignore);
-
-        if (ok) {
-          yield* store.completeJob(job.id).pipe(Effect.ignore);
-          delivered += 1;
-          continue;
-        }
-
-        const backoffMs = 5_000 * 6 ** Math.max(0, job.attempts - 1);
-        const canRetry = job.attempts < job.maxAttempts;
-        yield* store
-          .failJob(
-            job.id,
-            `Webhook returned HTTP ${String(status)}`,
-            canRetry ? finishedAt + backoffMs : null,
-          )
-          .pipe(Effect.ignore);
-
-        if (canRetry) {
-          retried += 1;
-        } else {
-          failed += 1;
-        }
-        continue;
+        statusCode = responseExit.success.status;
+        ok = statusCode >= 200 && statusCode < 300;
+        responseSummary = ok
+          ? `${String(statusCode)} OK — delivered`
+          : `${String(statusCode)} non-2xx response`;
+        failureReason = ok ? null : `Webhook returned HTTP ${String(statusCode)}`;
+      } else {
+        const reason = String(responseExit.failure);
+        const isSsrfBlocked = responseExit.failure._tag === "SsrfBlockedError";
+        statusCode = isSsrfBlocked ? 403 : 502;
+        responseSummary = isSsrfBlocked
+          ? `Blocked by SSRF policy: ${reason}`
+          : `Network error: ${reason}`;
+        failureReason = reason;
+        retryAllowed = !isSsrfBlocked;
       }
-
-      const reason = String(responseExit.failure);
-      const isSsrfBlocked = responseExit.failure._tag === "SsrfBlockedError";
-
-      yield* store
-        .recordWebhookDelivery({
-          attempt: job.attempts,
-          deliveredAtIso: null,
-          endpointId: payload.endpointId ?? job.targetRef,
-          eventId: job.id,
-          eventType: payload.eventType,
-          id: `whd_${job.id}_${String(job.attempts)}`,
-          lastError: reason,
-          latencyMs,
-          requestSummary: `${payload.eventType} (attempt ${String(job.attempts)})`,
-          responseSummary: isSsrfBlocked
-            ? `Blocked by SSRF policy: ${reason}`
-            : `Network error: ${reason}`,
-          statusCode: isSsrfBlocked ? 403 : 502,
-          workspaceId: payload.workspaceId,
-        })
-        .pipe(Effect.ignore);
 
       yield* store
         .recordDeveloperLog({
@@ -207,18 +145,22 @@ export const runWebhookDeliveryOnce = (
           latencyMs,
           method: "POST",
           requestSummary: `${payload.eventType} (attempt ${String(job.attempts)})`,
-          responseSummary: isSsrfBlocked
-            ? `Blocked by SSRF policy: ${reason}`
-            : `Network error: ${reason}`,
-          statusCode: isSsrfBlocked ? 403 : 502,
+          responseSummary,
+          statusCode,
           workspaceId: payload.workspaceId,
         })
         .pipe(Effect.ignore);
 
-      const canRetry = !isSsrfBlocked && job.attempts < job.maxAttempts;
+      if (ok) {
+        yield* store.completeJob(job.id).pipe(Effect.ignore);
+        delivered += 1;
+        continue;
+      }
+
+      const canRetry = retryAllowed && job.attempts < job.maxAttempts;
       const backoffMs = 5_000 * 6 ** Math.max(0, job.attempts - 1);
       yield* store
-        .failJob(job.id, reason, canRetry ? finishedAt + backoffMs : null)
+        .failJob(job.id, failureReason ?? responseSummary, canRetry ? finishedAt + backoffMs : null)
         .pipe(Effect.ignore);
 
       if (canRetry) {

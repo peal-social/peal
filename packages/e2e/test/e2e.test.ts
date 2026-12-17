@@ -1,39 +1,26 @@
-import { assert, describe, expect, it } from "@effect/vitest";
-import { App, AppMessage } from "@peal/app";
+import { describe, expect, it } from "@effect/vitest";
+import { App, AppMessage, LiveDomainUiLayer } from "@peal/app";
 import { makeAppPersistenceLayer } from "@peal/app/persistence";
 import { AppRoute } from "@peal/app/routes";
 import {
-  makeInitialWorkspaceSnapshot,
-  WorkspaceSnapshotQuery,
-} from "@peal/app/workspace-data";
-import {
-  AdAdapterRegistryLive,
   AuthService,
-  AuthServiceLive,
   AuthServiceMemory,
   ErasureCascadeLive,
-  ErasureNotifierLive,
   MailerMemory,
-  MediaStorageMemory,
   OperationalStore,
-  OperationalStoreMemory,
-  PealBetterAuthLive,
-  PealFullServerRoutes,
   PealServerRoutes,
   PostHogServiceMemory,
   PublicHttpFake,
-  PublishDispatcherLive,
   ReconnectAlertsLive,
   ServerConfigTest,
   SessionLive,
-  SocialAdapterRegistryLive,
-  TokenVaultLive,
   makeAdExecutorMemory,
   makePaymentProviderMemory,
   makePealRuntimeInMemory,
   makePublishDispatcherMemory,
   signStripeWebhookPayload,
 } from "@peal/server";
+import { makeTestHttpStack } from "@peal/server/testing";
 import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -81,7 +68,7 @@ const makeServerLayer = () => {
 
   const externals = Layer.mergeAll(
     SessionLive,
-    ErasureNotifierLive,
+    ErasureCascadeLive,
     ReconnectAlertsLive,
     payments.layer,
     dispatcher.layer,
@@ -91,7 +78,7 @@ const makeServerLayer = () => {
   const runtimeWithAuth = Layer.mergeAll(
     infra,
     externals,
-    runtime.layer.pipe(Layer.provide(externals))
+    runtime.layer.pipe(Layer.provide(Layer.mergeAll(infra, externals)))
   );
 
   const seed = Layer.effectDiscard(
@@ -133,7 +120,7 @@ const makeServerLayer = () => {
 const makeUiLayer = (initialPath: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
-    WorkspaceSnapshotQuery.layerSample,
+    LiveDomainUiLayer,
     makeAppPersistenceLayer("user_e2e", "ws_northstar")
   );
 
@@ -433,10 +420,6 @@ describe("Peal V2 End-to-End Journeys", () => {
           Effect.provide(makeUiLayer("/connect/tok_northstar_q4_client"))
         );
 
-        connectScene.loaded(
-          "persistedWorkspace",
-          makeInitialWorkspaceSnapshot()
-        );
         connectScene.expect(Locator.text("Client connect link")).toExist();
         connectScene.click(
           firstOf(HtmlLocator.role("button", { name: "Reconnect" }))
@@ -446,7 +429,6 @@ describe("Peal V2 End-to-End Journeys", () => {
           route: AppRoute.Publish({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeUiLayer("/northstar/publish")));
 
-        postsScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         postsScene.click(
           firstOf(HtmlLocator.role("button", { name: "Boost" }))
         );
@@ -480,7 +462,7 @@ describe("Peal V2 End-to-End Journeys", () => {
             Locator.text("boostDailyBudgetUsd: $0/day → $50/day · 5 days")
           )
           .toExist();
-        assert.isTrue(true);
+        expect(true).toBe(true);
       })
   );
 
@@ -491,67 +473,17 @@ describe("Peal V2 End-to-End Journeys", () => {
         const stripeSecret = "whsec_e2e_eu_signing_secret";
         const fakeHttp = PublicHttpFake(() => ({ body: "{}", status: 200 }));
 
-        const cfg = ServerConfigTest({
-          apiUrl: "https://api.peal.example",
-          appUrl: "https://app.peal.example",
-          billingEnabled: true,
-          s3AccessKeyId: Option.none(),
-          s3SecretAccessKey: Option.none(),
-          stripeWebhookSecret: Option.some(Redacted.make(stripeSecret)),
-        });
-
-        const runtime = makePealRuntimeInMemory();
-        const payments = makePaymentProviderMemory();
-        const executor = makeAdExecutorMemory();
-
-        const baseInfra = Layer.mergeAll(
-          cfg,
+        const { handler, sharedLayer } = yield* makeTestHttpStack({
+          config: {
+            apiUrl: "https://api.peal.example",
+            appUrl: "https://app.peal.example",
+            billingEnabled: true,
+            s3AccessKeyId: Option.none(),
+            s3SecretAccessKey: Option.none(),
+            stripeWebhookSecret: Option.some(Redacted.make(stripeSecret)),
+          },
           fakeHttp,
-          OperationalStoreMemory,
-          MailerMemory,
-          PostHogServiceMemory,
-          MediaStorageMemory,
-          SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-          AdAdapterRegistryLive.pipe(Layer.provide(fakeHttp))
-        );
-
-        const authAndVault = Layer.mergeAll(
-          PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
-          TokenVaultLive.pipe(Layer.provide(baseInfra))
-        );
-
-        const fullInfra = Layer.mergeAll(
-          baseInfra,
-          authAndVault,
-          AuthServiceLive.pipe(
-            Layer.provide(Layer.mergeAll(baseInfra, authAndVault))
-          )
-        );
-
-        const externals = Layer.mergeAll(
-          SessionLive,
-          ErasureCascadeLive,
-          ReconnectAlertsLive,
-          payments.layer,
-          PublishDispatcherLive,
-          executor.layer
-        ).pipe(Layer.provide(fullInfra));
-
-        const appLayer = Layer.mergeAll(
-          fullInfra,
-          externals,
-          runtime.layer.pipe(Layer.provide(externals))
-        );
-
-        const sharedContext = yield* Layer.build(appLayer);
-        const sharedLayer = Layer.succeedContext(sharedContext);
-        const httpLayer = PealFullServerRoutes.pipe(Layer.provide(sharedLayer));
-
-        const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, {
-          disableLogger: true,
         });
-
-        yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
         const RuntimeConfigSchema = Schema.fromJsonString(
           Schema.Struct({

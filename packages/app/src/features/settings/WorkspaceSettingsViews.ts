@@ -1,7 +1,7 @@
-import type { SocialPlatform } from "@peal/shared/Platforms";
-import { allSocialPlatforms } from "@peal/shared/Platforms";
+import { allSocialPlatforms, SocialPlatform } from "@peal/shared/Platforms";
 import type { PlanTier, XBillingMode } from "@peal/shared/Pricing";
 import { planRateCard, xApiCostCents } from "@peal/shared/Pricing";
+import { WorkspaceRole } from "@peal/shared/Roles";
 import type { PealFilterBarMenu } from "@peal/ui/app";
 import {
   cx,
@@ -12,13 +12,15 @@ import {
   PealBadge,
   PealButton,
   PealCallout,
-  PealCopyButton,
+  PealCopyField,
   PealEmptyState,
   PealFilterSortBar,
   PealIcon,
   pealIcons,
   PealIdentitySettingsCard,
   PealInput,
+  PealPlatformPill,
+  PealSelect,
   PealSettingsFormCard,
   PealSettingsListCard,
   PealSwitch,
@@ -26,6 +28,7 @@ import {
   PealTextarea,
   socialPlatformMeta,
 } from "@peal/ui/app";
+import * as Schema from "effect/Schema";
 import type { Html } from "effect/ui/html";
 import { parseLogTimestampMs } from "../../app/AppHelpers.ts";
 import type {
@@ -130,14 +133,15 @@ const isConnectionHealthFilter = (value: string): value is ConnectionsHealthFilt
   value === "expiringSoon" ||
   value === "reconnectRequired";
 
+const isSocialPlatform = Schema.is(SocialPlatform);
+
 const isPlatformFilter = (value: string): value is ConnectionsPlatformFilter =>
-  value === "all" || allSocialPlatforms.some((platform) => platform === value);
+  value === "all" || isSocialPlatform(value);
 
 const isConnectionsSort = (value: string): value is ConnectionsSort =>
   value === "name" || value === "expiry" || value === "platform";
 
-const isMemberRole = (value: string): value is SampleTeamMember["role"] =>
-  value === "owner" || value === "editor" || value === "approver";
+const isMemberRole = Schema.is(WorkspaceRole);
 
 const isMemberRoleFilter = (value: string): value is MembersRoleFilter =>
   value === "all" || isMemberRole(value);
@@ -186,12 +190,11 @@ const auditBadgeTone = (entry: SampleAuditLog): "lavender" | "blue" | "neutral" 
   return "neutral";
 };
 
-const renderSelectChevron = <M>(h: Html.H<M>) =>
-  PealIcon(
-    h,
-    pealIcons.chevronDown,
-    "pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground",
-  );
+const memberRoleOptions = [
+  { label: "Owner", value: "owner" },
+  { label: "Editor", value: "editor" },
+  { label: "Approver", value: "approver" },
+] as const;
 
 const renderPlanCheck = <M>(h: Html.H<M>) =>
   PealIcon(h, pealIcons.check, "h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400", 2.1);
@@ -213,39 +216,34 @@ const renderMfaIndicator = <M>(h: Html.H<M>, enabled: boolean) =>
     )
     .children(PealIcon(h, enabled ? pealIcons.check : pealIcons.x, "h-3 w-3", 2.2));
 
-const renderReadonlyCopyField = <M>(
+const renderBillingUsageCard = <M>(
   h: Html.H<M>,
   options: {
-    readonly copied: boolean;
-    readonly disabled?: boolean;
-    readonly id: string;
+    readonly barColorClass: string;
     readonly label: string;
-    readonly onCopy: M;
-    readonly value: string;
+    readonly pct: number;
+    readonly summary: string;
+    readonly value: number;
   },
 ) =>
-  h.div.class("space-y-1.5").children(
-    h.label
-      .attr("for", options.id)
-      .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-      .children(options.label),
-    h.div
-      .class("flex items-center gap-1.5 rounded-md border border-border bg-card py-1 pr-1 pl-3")
-      .children(
-        h.input
-          .attrs({ id: options.id, name: options.id, readonly: "", type: "text" })
-          .class(
-            "min-w-0 flex-1 bg-transparent font-mono text-xs text-muted-foreground focus:outline-none",
-          )
-          .value(options.value),
-        options.disabled !== true &&
-          PealCopyButton(h, {
-            ariaLabel: `Copy ${options.label}`,
-            copied: options.copied,
-            onCopy: options.onCopy,
-          }),
-      ),
-  );
+  h.div
+    .class("rounded-xl border border-border bg-background p-4")
+    .children(
+      h.p.class("text-xs font-medium text-muted-foreground").children(options.label),
+      h.p
+        .class(
+          "mt-1.5 text-[24px] leading-none font-semibold tracking-[-0.02em] tabular-nums text-foreground",
+        )
+        .children(String(options.value)),
+      h.div
+        .class("mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted")
+        .children(
+          h.div
+            .attr("style", `width:${String(options.pct)}%`)
+            .class(`h-full rounded-full ${options.barColorClass}`),
+        ),
+      h.p.class("mt-2 text-xs tabular-nums text-muted-foreground").children(options.summary),
+    );
 
 const xModeLabel = (mode: XBillingMode): string => {
   if (mode === "includedAllowance") {
@@ -369,22 +367,14 @@ export const WorkspaceGeneralSettingsView = <M>(
     PealSettingsFormCard(h, {
       children: [
         h.div.class("space-y-3").children(
-          h.div.class("relative").children(
-            h.label.attr("for", "ws-general-tz").class("sr-only").children("Default timezone"),
-            h.select
-              .attr("id", "ws-general-tz")
-              .class(
-                "h-9.5 w-full appearance-none rounded-md border border-zinc-300 bg-background pr-8 pl-3 text-[13.5px] text-foreground focus:border-zinc-500 focus:outline-none dark:border-zinc-700 cursor-pointer",
-              )
-              .value(options.timezoneDraft)
-              .on("change", ({ value }) => options.onChangeTimezoneDraft(value))
-              .children(
-                commonTimezones.map((tz) =>
-                  h.option.key(tz).attr("value", tz).class("bg-card text-foreground").children(tz),
-                ),
-              ),
-            renderSelectChevron(h),
-          ),
+          PealSelect(h, {
+            hideLabel: true,
+            id: "ws-general-tz",
+            label: "Default timezone",
+            onChange: options.onChangeTimezoneDraft,
+            options: commonTimezones.map((tz) => ({ label: tz, value: tz })),
+            value: options.timezoneDraft,
+          }),
           h.div
             .class("flex flex-wrap items-center gap-2")
             .children(
@@ -646,26 +636,23 @@ export const WorkspaceConnectionsSettingsView = <M>(
               "flex flex-col gap-3 px-5 py-3.5 transition-colors hover:bg-sidebar/50 md:grid md:grid-cols-12 md:items-center md:gap-4",
             )
             .children(
-              h.div
-                .class("flex min-w-0 items-center gap-3 md:col-span-4")
-                .children(
-                  h.span
-                    .class(
-                      `inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold ${socialPlatformMeta[connection.platform].badgeClass}`,
-                    )
-                    .children(socialPlatformMeta[connection.platform].shortLabel),
-                  h.div
-                    .class("min-w-0")
-                    .children(
+              h.div.class("flex min-w-0 items-center gap-3 md:col-span-4").children(
+                PealPlatformPill(h, {
+                  platform: connection.platform,
+                  shape: "circle",
+                }),
+                h.div
+                  .class("min-w-0")
+                  .children(
+                    h.p
+                      .class("truncate text-[13.5px] font-medium text-foreground")
+                      .children(connection.name),
+                    showHandle &&
                       h.p
-                        .class("truncate text-[13.5px] font-medium text-foreground")
-                        .children(connection.name),
-                      showHandle &&
-                        h.p
-                          .class("truncate text-xs text-muted-foreground")
-                          .children(connection.handle),
-                    ),
-                ),
+                        .class("truncate text-xs text-muted-foreground")
+                        .children(connection.handle),
+                  ),
+              ),
               h.div
                 .class("flex items-center gap-2 md:col-span-2")
                 .children(
@@ -912,40 +899,21 @@ export const WorkspaceMembersSettingsView = <M>(
                     ),
                 ),
               h.div.class("md:col-span-3").children(
-                h.div.class("relative inline-flex items-center").children(
-                  h.label
-                    .attr("for", `member-role-${member.id}`)
-                    .class("sr-only")
-                    .children(`Role for ${member.name}`),
-                  h.select
-                    .attrs({
-                      ...(isSoleOwner
-                        ? { disabled: "", title: "At least one owner is required" }
-                        : {}),
-                      id: `member-role-${member.id}`,
-                    })
-                    .class(
-                      cx(
-                        "h-8 appearance-none rounded-md border border-border bg-background pr-7 pl-2.5 text-xs font-medium capitalize text-foreground transition-colors focus:outline-none",
-                        isSoleOwner
-                          ? "cursor-not-allowed opacity-60"
-                          : "cursor-pointer hover:border-zinc-300 dark:hover:border-zinc-700",
-                      ),
-                    )
-                    .value(member.role)
-                    .on("change", ({ value }) =>
-                      options.onUpdateMemberRole(
-                        member.id,
-                        isMemberRole(value) ? value : member.role,
-                      ),
-                    )
-                    .children(
-                      h.option.attr("value", "owner").children("Owner"),
-                      h.option.attr("value", "editor").children("Editor"),
-                      h.option.attr("value", "approver").children("Approver"),
+                PealSelect(h, {
+                  compact: true,
+                  disabled: isSoleOwner,
+                  hideLabel: true,
+                  id: `member-role-${member.id}`,
+                  label: `Role for ${member.name}`,
+                  onChange: (value) =>
+                    options.onUpdateMemberRole(
+                      member.id,
+                      isMemberRole(value) ? value : member.role,
                     ),
-                  renderSelectChevron(h),
-                ),
+                  options: memberRoleOptions,
+                  ...(isSoleOwner ? { title: "At least one owner is required" } : {}),
+                  value: member.role,
+                }),
               ),
               showMfa && h.div.class("md:col-span-2").children(renderMfaIndicator(h, mfaOn)),
               h.div.class("flex justify-end md:col-span-1").children(
@@ -1095,79 +1063,43 @@ export const WorkspaceBillingSettingsView = <M>(
     // 1. Current Plan & 2-Column Usage Summary Cards
     PealSettingsFormCard(h, {
       children: [
-        h.div
-          .class("space-y-4")
-          .children(
-            h.div
-              .class("grid grid-cols-1 gap-3 sm:grid-cols-2")
-              .children(
-                h.div
-                  .class("rounded-xl border border-border bg-background p-4")
-                  .children(
-                    h.p
-                      .class("text-xs font-medium text-muted-foreground")
-                      .children("Connected accounts"),
-                    h.p
-                      .class(
-                        "mt-1.5 text-[24px] leading-none font-semibold tracking-[-0.02em] tabular-nums text-foreground",
-                      )
-                      .children(String(workspace.connections.length)),
-                    h.div
-                      .class("mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted")
-                      .children(
-                        h.div
-                          .attr("style", `width:${String(accountsPct)}%`)
-                          .class("h-full rounded-full bg-[#415eee]"),
-                      ),
-                    h.p
-                      .class("mt-2 text-xs tabular-nums text-muted-foreground")
-                      .children(
-                        current.maxSocialAccounts === null
-                          ? "Unlimited connected accounts"
-                          : `${String(accountsRemaining)} remaining of ${String(current.maxSocialAccounts)}`,
-                      ),
-                  ),
-                h.div
-                  .class("rounded-xl border border-border bg-background p-4")
-                  .children(
-                    h.p
-                      .class("text-xs font-medium text-muted-foreground")
-                      .children("Monthly standard X posts"),
-                    h.p
-                      .class(
-                        "mt-1.5 text-[24px] leading-none font-semibold tracking-[-0.02em] tabular-nums text-foreground",
-                      )
-                      .children(String(workspace.xPostsUsedThisMonth)),
-                    h.div
-                      .class("mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted")
-                      .children(
-                        h.div
-                          .attr("style", `width:${String(xPct)}%`)
-                          .class("h-full rounded-full bg-[#9278f5]"),
-                      ),
-                    h.p
-                      .class("mt-2 text-xs tabular-nums text-muted-foreground")
-                      .children(
-                        current.includedMonthlyStandardXPosts === null
-                          ? "Unlimited under your own X Developer App"
-                          : `${String(xRemaining)} remaining of ${String(current.includedMonthlyStandardXPosts)}`,
-                      ),
-                  ),
-              ),
-            h.div
-              .class(
-                "flex flex-wrap items-center gap-2 rounded-lg border border-border bg-sidebar px-3.5 py-2.5 text-xs text-muted-foreground",
-              )
-              .children(
-                PealBadge(h, { label: "Unlimited seats", tone: "success" }),
-                PealBadge(h, { label: "Self-hosted: $0 (AGPL-3.0)", tone: "neutral" }),
-                h.span.children(
-                  isSelfHosted
-                    ? "Billing is disabled on this self-hosted Peal instance. All features, client links, ads approvals, and X link posts run under your own provider credentials."
-                    : `X link posts (${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })}/link) are blocked on Peal Cloud (use Bring Your Own X App or self-host) · X analytics opt-in: $0.005/read.`,
-                ),
-              ),
+        h.div.class("space-y-4").children(
+          h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
+            renderBillingUsageCard(h, {
+              barColorClass: "bg-[#415eee]",
+              label: "Connected accounts",
+              pct: accountsPct,
+              summary:
+                current.maxSocialAccounts === null
+                  ? "Unlimited connected accounts"
+                  : `${String(accountsRemaining)} remaining of ${String(current.maxSocialAccounts)}`,
+              value: workspace.connections.length,
+            }),
+            renderBillingUsageCard(h, {
+              barColorClass: "bg-[#9278f5]",
+              label: "Monthly standard X posts",
+              pct: xPct,
+              summary:
+                current.includedMonthlyStandardXPosts === null
+                  ? "Unlimited under your own X Developer App"
+                  : `${String(xRemaining)} remaining of ${String(current.includedMonthlyStandardXPosts)}`,
+              value: workspace.xPostsUsedThisMonth,
+            }),
           ),
+          h.div
+            .class(
+              "flex flex-wrap items-center gap-2 rounded-lg border border-border bg-sidebar px-3.5 py-2.5 text-xs text-muted-foreground",
+            )
+            .children(
+              PealBadge(h, { label: "Unlimited seats", tone: "success" }),
+              PealBadge(h, { label: "Self-hosted: $0 (AGPL-3.0)", tone: "neutral" }),
+              h.span.children(
+                isSelfHosted
+                  ? "Billing is disabled on this self-hosted Peal instance. All features, client links, ads approvals, and X link posts run under your own provider credentials."
+                  : `X link posts (${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })}/link) are blocked on Peal Cloud (use Bring Your Own X App or self-host) · X analytics opt-in: $0.005/read.`,
+              ),
+            ),
+        ),
       ],
       description: isSelfHosted
         ? "Running self-hosted AGPL-3.0 mode with $0 Peal subscription charges and unlimited seats."
@@ -1329,24 +1261,15 @@ export const WorkspaceBillingSettingsView = <M>(
                         placeholder: "X Developer App Client ID",
                         value: options.byoXClientIdDraft ?? workspace.byoXAppClientId ?? "",
                       }),
-                      h.div.class("space-y-1.5").children(
-                        h.label
-                          .attr("for", "byo-x-client-secret")
-                          .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-                          .children("X OAuth 2.0 Client Secret"),
-                        h.input
-                          .attrs({
-                            autocomplete: "off",
-                            id: "byo-x-client-secret",
-                            placeholder: "••••••••••••••••",
-                            type: "password",
-                          })
-                          .class(
-                            "h-8.5 w-full rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none",
-                          )
-                          .value(options.byoXClientSecretDraft ?? "")
-                          .on("input", ({ value }) => options.onChangeByoXClientSecret?.(value)),
-                      ),
+                      PealInput(h, {
+                        autocomplete: "off",
+                        id: "byo-x-client-secret",
+                        label: "X OAuth 2.0 Client Secret",
+                        onInput: options.onChangeByoXClientSecret,
+                        placeholder: "••••••••••••••••",
+                        type: "password",
+                        value: options.byoXClientSecretDraft ?? "",
+                      }),
                     ),
                     h.div.class("flex flex-wrap items-center justify-end gap-2").children(
                       workspace.byoXAppConfigured === true &&
@@ -1586,7 +1509,7 @@ export const WorkspaceSecuritySettingsView = <M>(
                     placeholder: "company.example",
                     value: domainDraft,
                   })
-                : renderReadonlyCopyField(h, {
+                : PealCopyField(h, {
                     copied: options.copiedFieldId === "saml-domain",
                     disabled: !hasDomain,
                     id: "saml-domain",
@@ -1661,14 +1584,14 @@ export const WorkspaceSecuritySettingsView = <M>(
                       }),
                   ),
                   h.div.class("grid grid-cols-1 gap-2 sm:grid-cols-2").children(
-                    renderReadonlyCopyField(h, {
+                    PealCopyField(h, {
                       copied: options.copiedFieldId === "saml-txt-host",
                       id: "saml-txt-host",
                       label: "TXT Host",
                       onCopy: options.onCopySecurityValue("saml-txt-host", "DNS TXT Host", txtHost),
                       value: txtHost,
                     }),
-                    renderReadonlyCopyField(h, {
+                    PealCopyField(h, {
                       copied: options.copiedFieldId === "saml-txt-val",
                       id: "saml-txt-val",
                       label: "TXT Value",
@@ -1682,7 +1605,7 @@ export const WorkspaceSecuritySettingsView = <M>(
                   ),
                 ),
             h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
-              renderReadonlyCopyField(h, {
+              PealCopyField(h, {
                 copied: options.copiedFieldId === "saml-acs",
                 id: "saml-acs-url",
                 label: "ACS URL",
@@ -1693,7 +1616,7 @@ export const WorkspaceSecuritySettingsView = <M>(
                 ),
                 value: workspace.samlSso.acsUrl,
               }),
-              renderReadonlyCopyField(h, {
+              PealCopyField(h, {
                 copied: options.copiedFieldId === "saml-entity",
                 id: "saml-entity-id",
                 label: "Entity ID",
@@ -1756,7 +1679,7 @@ export const WorkspaceSecuritySettingsView = <M>(
       children: [
         h.div.class("overflow-hidden rounded-lg border border-border bg-background").children(
           h.div.class("grid grid-cols-1 gap-3 p-4 sm:grid-cols-2").children(
-            renderReadonlyCopyField(h, {
+            PealCopyField(h, {
               copied: options.copiedFieldId === "scim-endpoint",
               id: "scim-endpoint",
               label: "SCIM Endpoint",
@@ -1767,7 +1690,7 @@ export const WorkspaceSecuritySettingsView = <M>(
               ),
               value: workspace.scim.endpointUrl,
             }),
-            renderReadonlyCopyField(h, {
+            PealCopyField(h, {
               copied: options.copiedFieldId === "scim-token",
               disabled: !scimHasToken,
               id: "scim-token",

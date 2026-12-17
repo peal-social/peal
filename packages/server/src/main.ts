@@ -28,14 +28,10 @@ import { AuthService, AuthServiceLive, SessionLive } from "./auth/AuthService.ts
 import { PealBetterAuthLive } from "./auth/EnterpriseAuth.ts";
 import { AdCredentialStoreVaultLive, TokenVaultLive } from "./auth/TokenVault.ts";
 import { StripePaymentProviderLive } from "./billing/StripePaymentProvider.ts";
-import {
-  ServerConfig,
-  ServerConfigLive,
-  validateServerConfigSecrets,
-} from "./config/ServerConfig.ts";
+import { ServerConfig, ServerConfigLive } from "./config/ServerConfig.ts";
 import {
   OperationalStore,
-  OperationalStoreMemory,
+  OperationalStoreError,
   OperationalStorePostgres,
 } from "./db/OperationalStore.ts";
 import { PealFullServerRoutes } from "./http/PealHttpServer.ts";
@@ -169,48 +165,41 @@ const seedLocalDemo = Layer.effectDiscard(
   }),
 );
 
+const CONTENT_TYPES = new Map<string, string>([
+  [".css", "text/css; charset=utf-8"],
+  [".html", "text/html; charset=utf-8"],
+  [".ico", "image/x-icon"],
+  [".js", "application/javascript; charset=utf-8"],
+  [".json", "application/json; charset=utf-8"],
+  [".mjs", "application/javascript; charset=utf-8"],
+  [".png", "image/png"],
+  [".svg", "image/svg+xml"],
+  [".txt", "text/plain; charset=utf-8"],
+  [".webmanifest", "application/json; charset=utf-8"],
+  [".webp", "image/webp"],
+  [".woff2", "font/woff2"],
+]);
+
 const contentTypeForPath = (filePath: string): string => {
-  if (filePath.endsWith(".js") || filePath.endsWith(".mjs")) {
-    return "application/javascript; charset=utf-8";
-  }
+  const dotIdx = filePath.lastIndexOf(".");
 
-  if (filePath.endsWith(".css")) {
-    return "text/css; charset=utf-8";
-  }
+  return dotIdx >= 0
+    ? (CONTENT_TYPES.get(filePath.slice(dotIdx)) ?? "application/octet-stream")
+    : "application/octet-stream";
+};
 
-  if (filePath.endsWith(".svg")) {
-    return "image/svg+xml";
-  }
+const withSpaSecurityHeaders = (
+  response: HttpServerResponse.HttpServerResponse,
+  cacheControl: string,
+  isHtml: boolean,
+): HttpServerResponse.HttpServerResponse => {
+  const base = response.pipe(
+    HttpServerResponse.setHeader("cache-control", cacheControl),
+    HttpServerResponse.setHeader("x-content-type-options", "nosniff"),
+    HttpServerResponse.setHeader("referrer-policy", "strict-origin-when-cross-origin"),
+  );
 
-  if (filePath.endsWith(".png")) {
-    return "image/png";
-  }
-
-  if (filePath.endsWith(".webp")) {
-    return "image/webp";
-  }
-
-  if (filePath.endsWith(".ico")) {
-    return "image/x-icon";
-  }
-
-  if (filePath.endsWith(".woff2")) {
-    return "font/woff2";
-  }
-
-  if (filePath.endsWith(".json") || filePath.endsWith(".webmanifest")) {
-    return "application/json; charset=utf-8";
-  }
-
-  if (filePath.endsWith(".txt")) {
-    return "text/plain; charset=utf-8";
-  }
-
-  if (filePath.endsWith(".html")) {
-    return "text/html; charset=utf-8";
-  }
-
-  return "application/octet-stream";
+  return isHtml ? HttpServerResponse.setHeader(base, "x-frame-options", "DENY") : base;
 };
 
 const safeDecodePathname = (rawPathname: string): string => {
@@ -261,59 +250,52 @@ const StaticAppSpaRoutes = HttpRouter.use(
               }
 
               const contentType = contentTypeForPath(candidate);
-              let response = HttpServerResponse.uint8Array(bytes, {
-                contentType,
-              }).pipe(
-                HttpServerResponse.setHeader("cache-control", cacheControl),
-                HttpServerResponse.setHeader("x-content-type-options", "nosniff"),
-                HttpServerResponse.setHeader("referrer-policy", "strict-origin-when-cross-origin"),
+
+              return withSpaSecurityHeaders(
+                HttpServerResponse.uint8Array(bytes, { contentType }),
+                cacheControl,
+                contentType.startsWith("text/html"),
               );
-
-              if (contentType.startsWith("text/html")) {
-                response = HttpServerResponse.setHeader(response, "x-frame-options", "DENY");
-              }
-
-              return response;
             }
           }
         }
 
         const html = yield* fs.readFileString(indexPath).pipe(Effect.orElseSucceed(() => ""));
 
-        return HttpServerResponse.html(html).pipe(
-          HttpServerResponse.setHeader("cache-control", "no-cache"),
-          HttpServerResponse.setHeader("x-content-type-options", "nosniff"),
-          HttpServerResponse.setHeader("x-frame-options", "DENY"),
-          HttpServerResponse.setHeader("referrer-policy", "strict-origin-when-cross-origin"),
-        );
+        return withSpaSecurityHeaders(HttpServerResponse.html(html), "no-cache", true);
       });
 
-    yield* router.add("GET", "/", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/favicon.svg", () => serveAsset("/favicon.svg"));
-    yield* router.add("GET", "/favicon.ico", () => serveAsset("/favicon.ico"));
-    yield* router.add("GET", "/robots.txt", () => serveAsset("/robots.txt"));
+    for (const staticPath of ["/favicon.svg", "/favicon.ico", "/robots.txt"] as const) {
+      yield* router.add("GET", staticPath, () => serveAsset(staticPath));
+    }
     yield* router.add("GET", "/assets/*", (request) =>
       serveAsset(new URL(request.url, "http://peal.local").pathname),
     );
-    yield* router.add("GET", "/login", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/signup", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/demo", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/demo/*", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/invite/:slug", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/oauth/consent", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/onboarding/welcome", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/account/settings", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/account/settings/*", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/review/:token", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/connect/:token", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/:workspace/publish", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/:workspace/publish/*", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/:workspace/media", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/:workspace/analytics", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/:workspace/ads", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/:workspace/settings", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/:workspace/settings/*", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/:workspace", () => serveAsset("/index.html"));
+    const spaRoutes = [
+      "/",
+      "/login",
+      "/signup",
+      "/demo",
+      "/demo/*",
+      "/invite/:slug",
+      "/oauth/consent",
+      "/onboarding/welcome",
+      "/account/settings",
+      "/account/settings/*",
+      "/review/:token",
+      "/connect/:token",
+      "/:workspace",
+      "/:workspace/publish",
+      "/:workspace/publish/*",
+      "/:workspace/media",
+      "/:workspace/analytics",
+      "/:workspace/ads",
+      "/:workspace/settings",
+      "/:workspace/settings/*",
+    ] as const;
+    for (const spaPath of spaRoutes) {
+      yield* router.add("GET", spaPath, () => serveAsset("/index.html"));
+    }
   }),
 ).pipe(Layer.provide([BunFileSystem.layer, Path.layer]));
 
@@ -321,16 +303,19 @@ const buildServerLayer = () =>
   Layer.unwrap(
     Effect.gen(function* () {
       const config = yield* ServerConfig;
-      yield* validateServerConfigSecrets(config);
-      const baseInfra = Layer.mergeAll(ServerConfigLive, PublicHttpLive());
+      const baseInfra = Layer.mergeAll(Layer.succeed(ServerConfig, config), PublicHttpLive());
       const sharedSqlLayer = Option.isSome(config.databaseUrl)
         ? makePostgresSqlLayer(config.databaseUrl.value)
-        : null;
+        : yield* Effect.tryPromise({
+            catch: () =>
+              new OperationalStoreError({
+                reason:
+                  "DATABASE_URL is required in production (install devDependencies for local PGlite dev mode).",
+              }),
+            try: async () => (await import("./db/PgliteSql.ts")).PgliteSqlLayer,
+          });
 
-      const persistenceLayer =
-        sharedSqlLayer !== null
-          ? OperationalStorePostgres.pipe(Layer.provideMerge(sharedSqlLayer))
-          : OperationalStoreMemory;
+      const persistenceLayer = OperationalStorePostgres.pipe(Layer.provideMerge(sharedSqlLayer));
 
       const coreServices = Layer.mergeAll(
         baseInfra,
@@ -363,10 +348,11 @@ const buildServerLayer = () =>
         AdExecutorLive,
       ).pipe(Layer.provide(fullInfra));
 
-      const domainRuntime =
-        sharedSqlLayer !== null
-          ? PealRuntimePostgres.pipe(Layer.provide(Layer.mergeAll(externals, sharedSqlLayer)))
-          : PealRuntimeMemory.pipe(Layer.provide(externals));
+      const domainRuntime = Option.isSome(config.databaseUrl)
+        ? PealRuntimePostgres.pipe(
+            Layer.provide(Layer.mergeAll(fullInfra, externals, sharedSqlLayer)),
+          )
+        : PealRuntimeMemory.pipe(Layer.provide(Layer.mergeAll(fullInfra, externals)));
 
       const runtime = Layer.mergeAll(fullInfra, externals, domainRuntime);
       const httpServer = BunHttpServer.layer({ hostname: config.host, port: config.port });

@@ -10,7 +10,9 @@ import * as Redacted from "effect/Redacted";
  * Builds the `peal` Effect CLI directly from `PealApi` via `@alchemy.run/domain/Cli`.
  * Every subcommand, flag, `--json` payload, and schema check is generated from the Domain Api.
  */
-export const makePealCli = (headers?: Headers.Input) =>
+export const makePealCli = (
+  headers?: Headers.Input | Effect.Effect<Headers.Input, Config.ConfigError>,
+) =>
   DomainCli.toCli(PealApi, {
     description:
       "Peal CLI — social media scheduling (8 networks) and Meta/Google Ads control plane.",
@@ -20,10 +22,8 @@ export const makePealCli = (headers?: Headers.Input) =>
   });
 
 /** Default `peal` CLI reading `PEAL_API_KEY` and optional `PEAL_WORKSPACE_ID` from the environment. */
-export const pealCli = DomainCli.toCli(PealApi, {
-  description: "Peal CLI — social media scheduling (8 networks) and Meta/Google Ads control plane.",
-  expose: pealCliExpose,
-  headers: Effect.gen(function* () {
+export const pealCli = makePealCli(
+  Effect.gen(function* () {
     const maybeKey = yield* Config.option(Config.Redacted("PEAL_API_KEY"));
     const maybeWorkspace = yield* Config.option(Config.String("PEAL_WORKSPACE_ID"));
     const authToken = Option.isSome(maybeKey) ? Redacted.value(maybeKey.value).trim() : "";
@@ -34,5 +34,4 @@ export const pealCli = DomainCli.toCli(PealApi, {
       ...(workspaceId.length > 0 ? { "x-peal-workspace-id": workspaceId } : {}),
     };
   }),
-  name: "peal",
-});
+);

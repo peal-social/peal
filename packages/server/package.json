@@ -1,7 +1,7 @@
 {
   "name": "@peal/server",
   "private": true,
-  "description": "Peal V2 server runtime: Effect HTTP API, Effect Cluster, Drizzle (Effect), Better Auth, 8 social + 2 ads @distilled.cloud SDK adapters, curated 17-tool Remote MCP, and PostHog server telemetry.",
+  "description": "Peal V2 server runtime: Effect HTTP API, Effect Cluster, PostgreSQL operational store, Better Auth, 8 social + 2 ads @distilled.cloud SDK adapters, curated 17-tool Remote MCP, and PostHog server telemetry.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "AGPL-3.0-only",
@@ -14,6 +14,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./testing": "./src/testing.ts",
     "./*": "./src/*.ts"
   },
   "scripts": {
@@ -24,11 +25,8 @@
     "test": "bun test --preload ../../scripts/test-preload.ts"
   },
   "dependencies": {
-    "@alchemy.run/better-auth": "2.0.0-beta.88",
     "@alchemy.run/domain": "2.0.0-beta.88",
-    "@alchemy.run/drizzle": "2.0.0-beta.88",
     "@alchemy.run/effect-cluster": "2.0.0-beta.88",
-    "@alchemy.run/sql": "2.0.0-beta.88",
     "@better-auth/oauth-provider": "1.7.30",
     "@better-auth/scim": "1.7.30",
     "@better-auth/sso": "1.7.30",
@@ -45,19 +43,18 @@
     "@distilled.cloud/tiktok-business": "1.0.0-rc.24",
     "@distilled.cloud/x": "1.0.0-rc.24",
     "@effect/platform-bun": "4.2.0",
-    "@effect/platform-node": "4.2.0",
     "@effect/sql-pg": "4.2.0",
     "@peal/domain": "workspace:*",
     "@peal/emails": "workspace:*",
     "@peal/shared": "workspace:*",
     "alchemy": "2.0.0-beta.88",
     "better-auth": "1.7.30",
-    "drizzle-orm": "1.0.0-rc.5",
     "effect": "4.2.0",
     "kysely": "0.29.9"
   },
   "devDependencies": {
     "@effect/vitest": "4.2.0",
+    "@electric-sql/pglite": "0.6.3",
     "@types/bun": "1.4.5",
     "@types/node": "26.6.6",
     "typescript": "7.0.2"

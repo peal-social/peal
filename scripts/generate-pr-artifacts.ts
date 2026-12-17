@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema";
 import {
   pealCliExpose,
   pealHttpExpose,
+  pealHumanOnlyCommands,
   pealMcpExpose,
 } from "../packages/domain/src/Apis.api.ts";
 
@@ -103,15 +104,7 @@ const GateResultSchema = Schema.Struct({
 
 const GatesListSchema = Schema.Array(GateResultSchema);
 
-const humanOnlyExcludedMcpCommands = [
-  "ApproveAdChange",
-  "RejectAdChange",
-  "RollbackAdChange",
-  "ConfigureAdAccountWrites",
-  "EraseWorkspace",
-  "CancelSubscription",
-  "RemovePaymentMethod",
-] as const;
+const humanOnlyExcludedMcpCommands = pealHumanOnlyCommands;
 
 const escapeHtml = (input: string): string =>
   input

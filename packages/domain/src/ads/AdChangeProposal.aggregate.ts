@@ -236,7 +236,7 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
         return yield* new ProposalNotFound();
       }
 
-      if (state.status !== "approved" && state.status !== "executing") {
+      if (state.status !== "approved") {
         return [];
       }
 
@@ -255,7 +255,7 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
         return yield* new ProposalNotFound();
       }
 
-      if (state.status !== "approved" && state.status !== "executing") {
+      if (state.status !== "approved") {
         return [];
       }
 
@@ -402,9 +402,7 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
   invariants: {
     ApprovedOrVerifiedAlwaysHasHumanApprover: (state) =>
       state._tag !== "Existing" ||
-      (state.status !== "approved" &&
-        state.status !== "executing" &&
-        state.status !== "verified") ||
+      (state.status !== "approved" && state.status !== "verified") ||
       (state.approvedBy !== null && state.proposedDailyBudgetCents <= state.approvedDailyCapCents),
   },
   keyOf: (cmd) => cmd.proposalId,

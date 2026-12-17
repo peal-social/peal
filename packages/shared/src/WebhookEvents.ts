@@ -1,40 +1,16 @@
 import * as Schema from "effect/Schema";
-import { AdChangeKind, AdChangeStatus, AdNetwork } from "./Ads.ts";
-import {
-  AdAccountId,
-  AdChangeProposalId,
-  MediaAssetId,
-  PostId,
-  PostTargetId,
-  ReviewBatchId,
-  SocialAccountId,
-  WebhookEndpointId,
-  WorkspaceId,
-} from "./Ids.ts";
+import { PostTargetId, SocialAccountId } from "./Ids.ts";
 import { SocialPlatform } from "./Platforms.ts";
 
-// Standard Webhooks (HMAC-SHA256) public payload contract for Peal V2.
-// Carries IDs, states, codes, instants, and permalinks only—never post body text or secrets.
-
-const instant = Schema.DateTimeUtcFromString;
+// Standard Webhooks (HMAC-SHA256) shared event & target schemas for Peal V2.
+// Wire delivery envelopes carry `{ event_id, timestamp, type, data }` with IDs, states,
+// codes, instants, and permalinks only—never post body text or secrets.
 
 export const WebhookTarget = Schema.Struct({
   platform: Schema.NullOr(SocialPlatform),
   socialAccountId: SocialAccountId,
   targetId: PostTargetId,
 });
-
-const Parts = Schema.Struct({
-  count: Schema.Int,
-  live: Schema.Int,
-});
-
-const onTarget = {
-  ...WebhookTarget.fields,
-  parts: Parts,
-  postId: PostId,
-  round: Schema.Int,
-};
 
 export const LiveVerificationState = Schema.Literals([
   "pending",
@@ -43,107 +19,6 @@ export const LiveVerificationState = Schema.Literals([
   "unknown",
 ]);
 export type LiveVerificationState = typeof LiveVerificationState.Type;
-
-export const FinishedWebhookTarget = Schema.Struct({
-  ...WebhookTarget.fields,
-  failureReason: Schema.NullOr(Schema.String),
-  liveVerification: LiveVerificationState,
-  permalink: Schema.NullOr(Schema.String),
-  status: Schema.Literals(["published", "failed", "unconfirmed", "cancelled"]),
-});
-
-const socialAccountFields = {
-  platform: SocialPlatform,
-  socialAccountId: SocialAccountId,
-};
-
-const event = <Type extends string, Fields extends Schema.Struct.Fields>(
-  type: Type,
-  data: Fields,
-) => Schema.Struct({ data: Schema.Struct(data), type: Schema.Literal(type) });
-
-export const Subscribable = [
-  event("post.scheduled", {
-    postId: PostId,
-    scheduledAt: instant,
-    targets: Schema.Array(WebhookTarget),
-    timeZone: Schema.String,
-  }),
-  event("post.published", {
-    ...onTarget,
-    liveVerification: LiveVerificationState,
-    permalink: Schema.NullOr(Schema.String),
-    publishedAt: instant,
-  }),
-  event("post.failed", {
-    ...onTarget,
-    failedAt: instant,
-    reason: Schema.String,
-  }),
-  event("post.unconfirmed", {
-    ...onTarget,
-    attemptedAt: instant,
-    reason: Schema.String,
-  }),
-  event("post.finished", {
-    finishedAt: instant,
-    outcome: Schema.String,
-    postId: PostId,
-    round: Schema.Int,
-    targets: Schema.Array(FinishedWebhookTarget),
-  }),
-  event("review.batch_created", {
-    expiresAt: instant,
-    postIds: Schema.Array(PostId),
-    reviewBatchId: ReviewBatchId,
-  }),
-  event("review.decision_recorded", {
-    decidedAt: instant,
-    decision: Schema.Literals(["approved", "changesRequested"]),
-    postId: PostId,
-    reviewBatchId: ReviewBatchId,
-  }),
-  event("social_account.connected", {
-    ...socialAccountFields,
-    reconnected: Schema.Boolean,
-  }),
-  event("social_account.disconnected", socialAccountFields),
-  event("social_account.reconnect_required", {
-    ...socialAccountFields,
-    expiresAt: Schema.NullOr(instant),
-  }),
-  event("media.ready", {
-    contentType: Schema.String,
-    mediaId: MediaAssetId,
-  }),
-  event("ad_change.proposed", {
-    adAccountId: AdAccountId,
-    kind: AdChangeKind,
-    network: AdNetwork,
-    proposalId: AdChangeProposalId,
-  }),
-  event("ad_change.updated", {
-    adAccountId: AdAccountId,
-    network: AdNetwork,
-    proposalId: AdChangeProposalId,
-    status: AdChangeStatus,
-    updatedAt: instant,
-  }),
-  event("analytics.synced", {
-    kind: Schema.Literals(["organicPost", "adCampaign"]),
-    syncedAt: instant,
-  }),
-] as const;
-
-export const TestWebhookEvent = event("webhook.test", {
-  endpointId: WebhookEndpointId,
-});
-
-export const ToldWebhookEvent = Schema.Union([...Subscribable]);
-export type ToldWebhookEvent = typeof ToldWebhookEvent.Type;
-
-export const WebhookPayload = Schema.Union([...Subscribable, TestWebhookEvent]);
-export type WebhookPayload = typeof WebhookPayload.Type;
 
 export const SubscribableEventType = Schema.Literals([
   "post.scheduled",
@@ -162,29 +37,3 @@ export const SubscribableEventType = Schema.Literals([
   "analytics.synced",
 ]);
 export type SubscribableEventType = typeof SubscribableEventType.Type;
-
-export const WebhookEventType = Schema.Literals([
-  ...SubscribableEventType.literals,
-  "webhook.test",
-]);
-export type WebhookEventType = typeof WebhookEventType.Type;
-
-export const webhookSchemaVersion = 1;
-
-type AnyWebhookPayload = (typeof WebhookPayload.members)[number];
-
-/** Wraps a webhook event payload into its signed Standard Webhooks delivery envelope. */
-export const deliveryOf = <P extends AnyWebhookPayload>(payload: P) =>
-  Schema.Struct({
-    data: Schema.Struct({ workspaceId: WorkspaceId, ...payload.fields.data.fields }),
-    id: Schema.NonEmptyString,
-    sample: Schema.optionalKey(Schema.Literal(true)),
-    timestamp: instant,
-    type: payload.fields.type,
-    version: Schema.Literal(webhookSchemaVersion),
-  });
-
-export const WebhookDeliveries = WebhookPayload.members.map(deliveryOf);
-
-export const WebhookDeliveryBody = Schema.Union(WebhookDeliveries);
-export type WebhookDeliveryBody = typeof WebhookDeliveryBody.Type;

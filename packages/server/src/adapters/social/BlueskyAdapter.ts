@@ -4,14 +4,13 @@ import { getJobStatus, uploadVideo } from "@distilled.cloud/bluesky/bsky-video";
 import * as BlueskyCredentials from "@distilled.cloud/bluesky/Credentials";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import { fetchMediaBytes } from "./MediaFetch.ts";
 import type { SocialPlatformAdapter } from "./SocialAdapter.ts";
-import { SocialAdapterError, classifyDistilledError } from "./SocialAdapter.ts";
+import { SocialAdapterError, makeDistilledRunner, pollUntilReady } from "./SocialAdapter.ts";
 
 const makeBlueskySessionLayer = (
   accessJwt: Redacted.Redacted<string>,
@@ -48,9 +47,7 @@ export const extractBlueskyFacets = (text: string): readonly BlueskyFacet[] => {
   const facets: BlueskyFacet[] = [];
 
   for (const match of text.matchAll(BSKY_URL_RE)) {
-    const raw = match[0];
-    const uri = raw.replace(TRAILING_URL_PUNCT_RE, "");
-
+    const uri = match[0].replace(TRAILING_URL_PUNCT_RE, "");
     if (uri.length === 0) {
       continue;
     }
@@ -96,8 +93,7 @@ const parseAtUri = (
     return null;
   }
 
-  const parts = uri.slice("at://".length).split("/");
-  const [repo, collection, rkey] = parts;
+  const [repo, collection, rkey] = uri.slice("at://".length).split("/");
   if (repo === undefined || collection === undefined || rkey === undefined) {
     return null;
   }
@@ -113,26 +109,27 @@ const parseAtUri = (
  */
 export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
   fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
-    const creds = makeBlueskySessionLayer(
-      credentials.accessToken,
-      credentials.externalAccountId,
-      credentials.serviceUrl,
+    const run = makeDistilledRunner(
+      "bluesky",
+      httpClient,
+      makeBlueskySessionLayer(
+        credentials.accessToken,
+        credentials.externalAccountId,
+        credentials.serviceUrl,
+      ),
     );
 
-    const feed = yield* getAuthorFeed({
-      actor: credentials.externalAccountId,
-      limit,
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("bluesky", String(err))),
+    const feed = yield* run(
+      getAuthorFeed({
+        actor: credentials.externalAccountId,
+        limit,
+      }),
     );
 
     const handleSlug = credentials.handle.replace(/^@/, "");
 
     return (feed.feed ?? []).map((item) => {
-      const parsed = parseAtUri(item.post.uri);
-      const rkey = parsed?.rkey ?? "latest";
+      const rkey = parseAtUri(item.post.uri)?.rkey ?? "latest";
 
       return {
         clicks: 0,
@@ -152,10 +149,14 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
   platform: "bluesky",
 
   publish: Effect.fn(function* (input) {
-    const creds = makeBlueskySessionLayer(
-      input.credentials.accessToken,
-      input.credentials.externalAccountId,
-      input.credentials.serviceUrl,
+    const run = makeDistilledRunner(
+      "bluesky",
+      httpClient,
+      makeBlueskySessionLayer(
+        input.credentials.accessToken,
+        input.credentials.externalAccountId,
+        input.credentials.serviceUrl,
+      ),
     );
 
     const nowMs = yield* Clock.currentTimeMillis;
@@ -163,6 +164,8 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     const linkCard = input.linkCard;
     const videoAsset = input.media.find((item) => item.mimeType.startsWith("video/"));
     const imageAssets = input.media.filter((item) => item.mimeType.startsWith("image/"));
+    const fetchOpts =
+      input.workspaceId !== undefined ? { expectedWorkspaceId: input.workspaceId } : undefined;
 
     type BlueskyEmbed =
       | {
@@ -186,55 +189,39 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     let embed: BlueskyEmbed | undefined;
 
     if (videoAsset !== undefined) {
-      const bytes = yield* fetchMediaBytes(
-        httpClient,
-        "bluesky",
-        videoAsset.url,
-        input.workspaceId !== undefined ? { expectedWorkspaceId: input.workspaceId } : undefined,
-      );
-      const uploadRes = yield* uploadVideo({
-        body: bytes,
-        contentType: videoAsset.mimeType,
-        did: input.credentials.externalAccountId,
-        name: "clip.mp4",
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyDistilledError("bluesky", String(err))),
+      const bytes = yield* fetchMediaBytes(httpClient, "bluesky", videoAsset.url, fetchOpts);
+      const uploadRes = yield* run(
+        uploadVideo({
+          body: bytes,
+          contentType: videoAsset.mimeType,
+          did: input.credentials.externalAccountId,
+          name: "clip.mp4",
+        }),
       );
 
-      let blob = uploadRes.blob;
+      let blob: unknown = uploadRes.blob;
       if (blob === undefined && uploadRes.jobId.length > 0) {
-        for (let attempt = 0; attempt < 20; attempt += 1) {
-          const statusRes = yield* getJobStatus({ jobId: uploadRes.jobId }).pipe(
-            Effect.provide(creds),
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.mapError((err) => classifyDistilledError("bluesky", String(err))),
-          );
-
-          if (statusRes.jobStatus.state === "JOB_STATE_FAILED") {
-            return yield* new SocialAdapterError({
-              kind: "media_rejected",
-              platform: "bluesky",
-              reason: `Bluesky video processing failed for job ${uploadRes.jobId}`,
-            });
-          }
-
-          blob = statusRes.jobStatus.blob;
-          if (blob !== undefined) {
-            break;
-          }
-
-          if (attempt < 19) {
-            let backoffMs = 2000;
-            if (attempt < 2) {
-              backoffMs = 250;
-            } else if (attempt < 6) {
-              backoffMs = 1000;
-            }
-            yield* Effect.sleep(Duration.millis(backoffMs));
-          }
-        }
+        blob = yield* pollUntilReady<unknown>({
+          maxAttempts: 20,
+          onTimeout: {
+            _tag: "Fail",
+            reason: `Bluesky video processing did not produce a ready blob for job ${uploadRes.jobId}`,
+          },
+          platform: "bluesky",
+          poll: () =>
+            Effect.map(run(getJobStatus({ jobId: uploadRes.jobId })), (statusRes) => {
+              if (statusRes.jobStatus.state === "JOB_STATE_FAILED") {
+                return {
+                  _tag: "Failed" as const,
+                  reason: `Bluesky video processing failed for job ${uploadRes.jobId}`,
+                };
+              }
+              if (statusRes.jobStatus.blob !== undefined) {
+                return { _tag: "Done" as const, value: statusRes.jobStatus.blob };
+              }
+              return { _tag: "Pending" as const };
+            }),
+        });
       }
 
       if (blob === undefined) {
@@ -255,21 +242,12 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         imageAssets.slice(0, 4),
         (asset) =>
           Effect.gen(function* () {
-            const bytes = yield* fetchMediaBytes(
-              httpClient,
-              "bluesky",
-              asset.url,
-              input.workspaceId !== undefined
-                ? { expectedWorkspaceId: input.workspaceId }
-                : undefined,
-            );
-            const blobRes = yield* uploadBlob({
-              body: bytes,
-              contentType: asset.mimeType,
-            }).pipe(
-              Effect.provide(creds),
-              Effect.provideService(HttpClient.HttpClient, httpClient),
-              Effect.mapError((err) => classifyDistilledError("bluesky", String(err))),
+            const bytes = yield* fetchMediaBytes(httpClient, "bluesky", asset.url, fetchOpts);
+            const blobRes = yield* run(
+              uploadBlob({
+                body: bytes,
+                contentType: asset.mimeType,
+              }),
             );
 
             return {
@@ -301,22 +279,19 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         : ["en"];
 
     const rootFacets = extractBlueskyFacets(input.text);
-
-    const rootCreated = yield* createRecord({
-      collection: "app.bsky.feed.post",
-      record: {
-        $type: "app.bsky.feed.post",
-        createdAt,
-        ...(embed !== undefined ? { embed } : {}),
-        ...(rootFacets.length > 0 ? { facets: rootFacets } : {}),
-        langs,
-        text: input.text,
-      },
-      repo: input.credentials.externalAccountId,
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("bluesky", String(err))),
+    const rootCreated = yield* run(
+      createRecord({
+        collection: "app.bsky.feed.post",
+        record: {
+          $type: "app.bsky.feed.post",
+          createdAt,
+          ...(embed !== undefined ? { embed } : {}),
+          ...(rootFacets.length > 0 ? { facets: rootFacets } : {}),
+          langs,
+          text: input.text,
+        },
+        repo: input.credentials.externalAccountId,
+      }),
     );
 
     const threadIds: string[] = [rootCreated.uri];
@@ -327,26 +302,20 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     for (const [idx, part] of (input.threadParts ?? []).entries()) {
       const partFacets = extractBlueskyFacets(part);
 
-      const replyExit = yield* createRecord({
-        collection: "app.bsky.feed.post",
-        record: {
-          $type: "app.bsky.feed.post",
-          createdAt,
-          ...(partFacets.length > 0 ? { facets: partFacets } : {}),
-          langs,
-          reply: {
-            parent: parentRef,
-            root: rootRef,
+      const replyExit = yield* run(
+        createRecord({
+          collection: "app.bsky.feed.post",
+          record: {
+            $type: "app.bsky.feed.post",
+            createdAt,
+            ...(partFacets.length > 0 ? { facets: partFacets } : {}),
+            langs,
+            reply: { parent: parentRef, root: rootRef },
+            text: part,
           },
-          text: part,
-        },
-        repo: input.credentials.externalAccountId,
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyDistilledError("bluesky", String(err))),
-        Effect.result,
-      );
+          repo: input.credentials.externalAccountId,
+        }),
+      ).pipe(Effect.result);
 
       if (replyExit._tag === "Failure") {
         // Mid-thread retry safety: preserve root post success instead of double-posting root on retry.
@@ -361,8 +330,7 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       parentRef = { cid: replyCreated.cid, uri: replyCreated.uri };
     }
 
-    const parsed = parseAtUri(rootCreated.uri);
-    const rkey = parsed?.rkey ?? "latest";
+    const rkey = parseAtUri(rootCreated.uri)?.rkey ?? "latest";
     const handleSlug = input.credentials.handle.replace(/^@/, "");
 
     return {
@@ -386,20 +354,22 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       });
     }
 
-    const creds = makeBlueskySessionLayer(
-      credentials.accessToken,
-      credentials.externalAccountId,
-      credentials.serviceUrl,
+    const run = makeDistilledRunner(
+      "bluesky",
+      httpClient,
+      makeBlueskySessionLayer(
+        credentials.accessToken,
+        credentials.externalAccountId,
+        credentials.serviceUrl,
+      ),
     );
 
-    const record = yield* getRecord({
-      collection: parsed.collection,
-      repo: parsed.repo,
-      rkey: parsed.rkey,
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("bluesky", String(err))),
+    const record = yield* run(
+      getRecord({
+        collection: parsed.collection,
+        repo: parsed.repo,
+        rkey: parsed.rkey,
+      }),
     );
 
     const handleSlug = credentials.handle.replace(/^@/, "");

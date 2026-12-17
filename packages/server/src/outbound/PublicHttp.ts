@@ -81,76 +81,64 @@ const parseIpv4Octets = (host: string): readonly [number, number, number, number
   }
 
   const [a, b, c, d] = octets;
-  if (a === undefined || b === undefined || c === undefined || d === undefined) {
-    return null;
-  }
-
-  return [a, b, c, d];
+  return a !== undefined && b !== undefined && c !== undefined && d !== undefined
+    ? [a, b, c, d]
+    : null;
 };
 
-const isBlockedIpv4 = (octets: readonly [number, number, number, number]): string | null => {
-  const [a, b] = octets;
-  if (a === 0) {
-    return "0.0.0.0/8 unspecified network";
-  }
+type Ipv4Octets = readonly [number, number, number, number];
 
-  if (a === 10) {
-    return "10.0.0.0/8 private RFC1918 network";
-  }
+const BLOCKED_IPV4_RULES: readonly {
+  readonly match: (o: Ipv4Octets) => boolean;
+  readonly reason: string;
+}[] = [
+  { match: ([a]) => a === 0, reason: "0.0.0.0/8 unspecified network" },
+  { match: ([a]) => a === 10, reason: "10.0.0.0/8 private RFC1918 network" },
+  {
+    match: ([a, b]) => a === 100 && b >= 64 && b <= 127,
+    reason: "100.64.0.0/10 shared CGNAT space",
+  },
+  { match: ([a]) => a === 127, reason: "127.0.0.0/8 loopback network" },
+  {
+    match: ([a, b]) => a === 169 && b === 254,
+    reason: "169.254.0.0/16 link-local and cloud metadata range",
+  },
+  {
+    match: ([a, b]) => a === 172 && b >= 16 && b <= 31,
+    reason: "172.16.0.0/12 private RFC1918 network",
+  },
+  {
+    match: ([a, b, c]) => a === 192 && b === 0 && c === 0,
+    reason: "192.0.0.0/24 IETF protocol assignments",
+  },
+  {
+    match: ([a, b, c]) => a === 192 && b === 0 && c === 2,
+    reason: "192.0.2.0/24 documentation/test network",
+  },
+  { match: ([a, b]) => a === 192 && b === 168, reason: "192.168.0.0/16 private RFC1918 network" },
+  {
+    match: ([a, b]) => a === 198 && (b === 18 || b === 19),
+    reason: "198.18.0.0/15 benchmark private range",
+  },
+  {
+    match: ([a, b, c]) => a === 198 && b === 51 && c === 100,
+    reason: "198.51.100.0/24 documentation/test network",
+  },
+  {
+    match: ([a, b, c]) => a === 203 && b === 0 && c === 113,
+    reason: "203.0.113.0/24 documentation/test network",
+  },
+  { match: ([a]) => a >= 224, reason: "multicast or reserved IPv4 range" },
+];
 
-  if (a === 100 && b >= 64 && b <= 127) {
-    return "100.64.0.0/10 shared CGNAT space";
-  }
-
-  if (a === 127) {
-    return "127.0.0.0/8 loopback network";
-  }
-
-  if (a === 169 && b === 254) {
-    return "169.254.0.0/16 link-local and cloud metadata range";
-  }
-
-  if (a === 172 && b >= 16 && b <= 31) {
-    return "172.16.0.0/12 private RFC1918 network";
-  }
-
-  if (a === 192 && b === 0 && octets[2] === 0) {
-    return "192.0.0.0/24 IETF protocol assignments";
-  }
-
-  if (a === 192 && b === 0 && octets[2] === 2) {
-    return "192.0.2.0/24 documentation/test network";
-  }
-
-  if (a === 192 && b === 168) {
-    return "192.168.0.0/16 private RFC1918 network";
-  }
-
-  if (a === 198 && (b === 18 || b === 19)) {
-    return "198.18.0.0/15 benchmark private range";
-  }
-
-  if (a === 198 && b === 51 && octets[2] === 100) {
-    return "198.51.100.0/24 documentation/test network";
-  }
-
-  if (a === 203 && b === 0 && octets[2] === 113) {
-    return "203.0.113.0/24 documentation/test network";
-  }
-
-  if (a >= 224) {
-    return "multicast or reserved IPv4 range";
-  }
-
-  return null;
-};
+const isBlockedIpv4 = (octets: Ipv4Octets): string | null =>
+  BLOCKED_IPV4_RULES.find((rule) => rule.match(octets))?.reason ?? null;
 
 const stripIpv6Brackets = (hostname: string): string =>
   hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
 
 const parseIpv6Groups = (rawHost: string): readonly number[] | null => {
   const withoutZone = stripIpv6Brackets(rawHost).toLowerCase().split("%")[0] ?? "";
-
   if (!withoutZone.includes(":")) {
     return null;
   }
@@ -162,7 +150,6 @@ const parseIpv6Groups = (rawHost: string): readonly number[] | null => {
 
   if (tail.includes(".")) {
     const octets = parseIpv4Octets(tail);
-
     if (octets === null) {
       return null;
     }
@@ -173,7 +160,6 @@ const parseIpv6Groups = (rawHost: string): readonly number[] | null => {
   }
 
   const halves = normalized.split("::");
-
   if (halves.length > 2) {
     return null;
   }
@@ -181,14 +167,9 @@ const parseIpv6Groups = (rawHost: string): readonly number[] | null => {
   const leftParts = (halves[0] ?? "").split(":").filter((part) => part.length > 0);
   const rightParts =
     halves.length === 2 ? (halves[1] ?? "").split(":").filter((part) => part.length > 0) : [];
-
   const totalExplicit = leftParts.length + rightParts.length;
 
-  if (halves.length === 1 && totalExplicit !== 8) {
-    return null;
-  }
-
-  if (halves.length === 2 && totalExplicit > 7) {
+  if ((halves.length === 1 && totalExplicit !== 8) || (halves.length === 2 && totalExplicit > 7)) {
     return null;
   }
 
@@ -200,17 +181,13 @@ const parseIpv6Groups = (rawHost: string): readonly number[] | null => {
     if (!/^[0-9a-f]{1,4}$/u.test(part)) {
       return null;
     }
-
     groups.push(Number.parseInt(part, 16));
   }
 
   return groups.length === 8 ? groups : null;
 };
 
-const embeddedIpv4FromGroups = (
-  hi: number,
-  lo: number,
-): readonly [number, number, number, number] => [
+const embeddedIpv4FromGroups = (hi: number, lo: number): Ipv4Octets => [
   (hi >> 8) & 0xff,
   hi & 0xff,
   (lo >> 8) & 0xff,
@@ -231,93 +208,60 @@ const isBlockedIpv6 = (rawHost: string): string | null => {
   const [g0 = 0, g1 = 0, g2 = 0, g3 = 0, g4 = 0, g5 = 0, g6 = 0, g7 = 0] = groups;
   const allLeadingZero = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0;
 
-  // ::/96 deprecated IPv4-compatible IPv6 (includes :: and ::1)
   if (allLeadingZero) {
-    if (g6 === 0 && (g7 === 0 || g7 === 1)) {
-      return "IPv6 loopback or unspecified address";
-    }
-
-    return "::/96 deprecated IPv4-compatible IPv6 range";
+    return g6 === 0 && (g7 === 0 || g7 === 1)
+      ? "IPv6 loopback or unspecified address"
+      : "::/96 deprecated IPv4-compatible IPv6 range";
   }
 
-  // 100::/64 discard-only prefix (RFC 6666)
-  if (g0 === 0x0100 && g1 === 0 && g2 === 0 && g3 === 0) {
-    return "100::/64 IPv6 discard-only range";
-  }
-
-  // fe80::/10 link-local
-  if ((g0 & 0xffc0) === 0xfe80) {
-    return "fe80::/10 IPv6 link-local range";
-  }
-
-  // fec0::/10 deprecated site-local (RFC 3879)
-  if ((g0 & 0xffc0) === 0xfec0) {
-    return "fec0::/10 deprecated IPv6 site-local range";
-  }
-
-  // fc00::/7 unique local private
-  if ((g0 & 0xfe00) === 0xfc00) {
-    return "fc00::/7 IPv6 unique local private range";
-  }
-
-  // ff00::/8 multicast
-  if ((g0 & 0xff00) === 0xff00) {
-    return "ff00::/8 IPv6 multicast range";
+  const staticPrefixRules: readonly [boolean, string][] = [
+    [g0 === 0x0100 && g1 === 0 && g2 === 0 && g3 === 0, "100::/64 IPv6 discard-only range"],
+    [(g0 & 0xffc0) === 0xfe80, "fe80::/10 IPv6 link-local range"],
+    [(g0 & 0xffc0) === 0xfec0, "fec0::/10 deprecated IPv6 site-local range"],
+    [(g0 & 0xfe00) === 0xfc00, "fc00::/7 IPv6 unique local private range"],
+    [(g0 & 0xff00) === 0xff00, "ff00::/8 IPv6 multicast range"],
+    [g0 === 0x2001 && g1 === 0x0002 && g2 === 0, "2001:2::/48 IPv6 benchmarking range"],
+    [g0 === 0x2001 && g1 === 0x0db8, "2001:db8::/32 IPv6 documentation range"],
+    [g0 === 0x0064 && g1 === 0xff9b && g2 === 0x0001, "64:ff9b:1::/48 local-use NAT64 IPv6 range"],
+  ];
+  const staticHit = staticPrefixRules.find(([matched]) => matched);
+  if (staticHit !== undefined) {
+    return staticHit[1];
   }
 
   // 2001::/32 Teredo tunneling (RFC 4380 — obfuscated client IPv4 in ~g6:~g7)
   if (g0 === 0x2001 && g1 === 0) {
-    const clientIpv4 = embeddedIpv4FromGroups(g6 ^ 0xffff, g7 ^ 0xffff);
-    const reason = isBlockedIpv4(clientIpv4);
-
+    const reason = isBlockedIpv4(embeddedIpv4FromGroups(g6 ^ 0xffff, g7 ^ 0xffff));
     return reason !== null ? `Teredo IPv6 (${reason})` : "2001::/32 Teredo tunneling IPv6 range";
   }
 
-  // 2001:2::/48 benchmarking (RFC 5180)
-  if (g0 === 0x2001 && g1 === 0x0002 && g2 === 0) {
-    return "2001:2::/48 IPv6 benchmarking range";
-  }
-
-  // 2001:db8::/32 documentation (RFC 3849)
-  if (g0 === 0x2001 && g1 === 0x0db8) {
-    return "2001:db8::/32 IPv6 documentation range";
-  }
-
-  // ::ffff:0:0/96 IPv4-mapped IPv6
-  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0xffff) {
-    const reason = isBlockedIpv4(embeddedIpv4FromGroups(g6, g7));
-    if (reason !== null) {
-      return `IPv4-mapped IPv6 (${reason})`;
-    }
-  }
-
-  // ::ffff:0:0:0/96 IPv4-translated (SIIT)
-  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0xffff && g5 === 0) {
-    const reason = isBlockedIpv4(embeddedIpv4FromGroups(g6, g7));
-    if (reason !== null) {
-      return `IPv4-translated IPv6 (${reason})`;
-    }
-  }
-
-  // 64:ff9b::/96 NAT64 well-known prefix & 64:ff9b:1::/48 local-use NAT64 (RFC 8215)
-  if (g0 === 0x0064 && g1 === 0xff9b) {
-    if (g2 === 0x0001) {
-      return "64:ff9b:1::/48 local-use NAT64 IPv6 range";
-    }
-
-    if (g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
-      const reason = isBlockedIpv4(embeddedIpv4FromGroups(g6, g7));
+  const embeddedChecks: readonly [boolean, string, number, number][] = [
+    [
+      g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0xffff,
+      "IPv4-mapped IPv6",
+      g6,
+      g7,
+    ],
+    [
+      g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0xffff && g5 === 0,
+      "IPv4-translated IPv6",
+      g6,
+      g7,
+    ],
+    [
+      g0 === 0x0064 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0,
+      "NAT64 IPv6",
+      g6,
+      g7,
+    ],
+    [g0 === 0x2002, "6to4 IPv6", g1, g2],
+  ];
+  for (const [matched, label, hi, lo] of embeddedChecks) {
+    if (matched) {
+      const reason = isBlockedIpv4(embeddedIpv4FromGroups(hi, lo));
       if (reason !== null) {
-        return `NAT64 IPv6 (${reason})`;
+        return `${label} (${reason})`;
       }
-    }
-  }
-
-  // 2002::/16 6to4 prefix (embedded IPv4 in groups 1 and 2)
-  if (g0 === 0x2002) {
-    const reason = isBlockedIpv4(embeddedIpv4FromGroups(g1, g2));
-    if (reason !== null) {
-      return `6to4 IPv6 (${reason})`;
     }
   }
 
@@ -386,17 +330,9 @@ export const validateOutboundUrl = (
         );
       }
 
-      const ipv4 = parseIpv4Octets(host);
-      if (ipv4 !== null) {
-        const reason = isBlockedIpv4(ipv4);
-        if (reason !== null) {
-          return Effect.fail(new SsrfBlockedError({ reason, url: rawUrl }));
-        }
-      }
-
-      const ipv6Reason = isBlockedIpv6(host);
-      if (ipv6Reason !== null) {
-        return Effect.fail(new SsrfBlockedError({ reason: ipv6Reason, url: rawUrl }));
+      const ipReason = checkResolvedIpAddress(host);
+      if (ipReason !== null) {
+        return Effect.fail(new SsrfBlockedError({ reason: ipReason, url: rawUrl }));
       }
     }
 
@@ -408,11 +344,7 @@ export const validateOutboundUrl = (
  */
 export const checkResolvedIpAddress = (address: string): string | null => {
   const ipv4 = parseIpv4Octets(address);
-  if (ipv4 !== null) {
-    return isBlockedIpv4(ipv4);
-  }
-
-  return isBlockedIpv6(address);
+  return ipv4 !== null ? isBlockedIpv4(ipv4) : isBlockedIpv6(address);
 };
 
 /**
@@ -478,14 +410,6 @@ export interface PublicHttpShape {
     HttpClientResponse.HttpClientResponse,
     HttpClientError.HttpClientError | SsrfBlockedError | OutboundResponseTooLargeError
   >;
-  /** Execute an outbound request with a per-request policy override (e.g. larger media body cap). */
-  readonly executeWithPolicy: (
-    request: HttpClientRequest.HttpClientRequest,
-    policy: OutboundUrlPolicy,
-  ) => Effect.Effect<
-    HttpClientResponse.HttpClientResponse,
-    HttpClientError.HttpClientError | SsrfBlockedError | OutboundResponseTooLargeError
-  >;
 }
 
 /**
@@ -498,7 +422,10 @@ const readBoundedResponse = (
   request: HttpClientRequest.HttpClientRequest,
   response: HttpClientResponse.HttpClientResponse,
   maxBytes: number,
-): Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError> =>
+): Effect.Effect<
+  HttpClientResponse.HttpClientResponse,
+  HttpClientError.HttpClientError | OutboundResponseTooLargeError
+> =>
   Effect.gen(function* () {
     let totalBytes = 0;
     const chunks: Uint8Array[] = [];
@@ -506,20 +433,17 @@ const readBoundedResponse = (
     yield* Stream.runForEach(response.stream, (chunk) =>
       Effect.suspend(() => {
         totalBytes += chunk.byteLength;
-
         if (totalBytes > maxBytes) {
           return Effect.fail(
-            new HttpClientError.HttpClientError({
-              reason: new HttpClientError.TransportError({
-                description: `Response streamed ${String(totalBytes)} bytes, exceeding ${String(maxBytes)} byte limit`,
-                request,
-              }),
+            new OutboundResponseTooLargeError({
+              maxBytes,
+              receivedBytes: totalBytes,
+              url: request.url,
             }),
           );
         }
 
         chunks.push(chunk);
-
         return Effect.void;
       }),
     );
@@ -536,162 +460,121 @@ const readBoundedResponse = (
       headersInit[key] = value;
     }
 
-    const webResponse = new Response(combined, {
-      headers: headersInit,
-      status: response.status,
-    });
-
-    return HttpClientResponse.fromWeb(request, webResponse);
+    return HttpClientResponse.fromWeb(
+      request,
+      new Response(combined, { headers: headersInit, status: response.status }),
+    );
   });
 
-const buildGuardedClient = (
+/**
+ * Single authoritative outbound execution path: performs ONE DNS/SSRF validation pass,
+ * enforces timeout, validates manual redirect targets, and caps response body bytes.
+ */
+const executeGuarded = (
   base: HttpClient.HttpClient,
   policy: OutboundUrlPolicy,
-): HttpClient.HttpClient => {
-  const maxBytes = policy.maxBytes ?? DEFAULT_MAX_BYTES;
-  const timeoutMs = policy.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  request: HttpClientRequest.HttpClientRequest,
+): Effect.Effect<
+  HttpClientResponse.HttpClientResponse,
+  HttpClientError.HttpClientError | SsrfBlockedError | OutboundResponseTooLargeError
+> =>
+  Effect.gen(function* () {
+    const maxBytes = policy.maxBytes ?? DEFAULT_MAX_BYTES;
+    const timeoutMs = policy.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    const checked = yield* resolveAndValidateOutboundUrl(request.url, policy);
 
-  return HttpClient.make(
-    Effect.fn(function* (request) {
-      const checked = yield* resolveAndValidateOutboundUrl(request.url, policy).pipe(
-        Effect.mapError(
-          (err) =>
-            new HttpClientError.HttpClientError({
-              reason: new HttpClientError.InvalidUrlError({
-                cause: err,
-                description: `SSRF blocked: ${err.reason}`,
-                request,
-              }),
-            }),
-        ),
-      );
-
-      const response = yield* base.execute(request).pipe(
-        Effect.timeoutOption(Duration.millis(timeoutMs)),
-        Effect.flatMap((maybeResponse) => {
-          if (maybeResponse._tag === "None") {
-            return Effect.fail(
+    const response = yield* base.execute(request).pipe(
+      Effect.timeoutOption(Duration.millis(timeoutMs)),
+      Effect.flatMap((maybeResponse) =>
+        maybeResponse._tag === "Some"
+          ? Effect.succeed(maybeResponse.value)
+          : Effect.fail(
               new HttpClientError.HttpClientError({
                 reason: new HttpClientError.TransportError({
                   description: `Outbound request timed out after ${String(timeoutMs)}ms`,
                   request,
                 }),
               }),
-            );
-          }
-
-          return Effect.succeed(maybeResponse.value);
-        }),
-      );
-
-      // Refuse redirects automatically so redirect targets cannot bypass SSRF checks.
-      if (response.status >= 300 && response.status < 400) {
-        const location = response.headers["location"];
-        if (location !== undefined) {
-          const resolvedLocation = yield* Effect.try({
-            catch: () =>
-              new HttpClientError.HttpClientError({
-                reason: new HttpClientError.InvalidUrlError({
-                  description: `SSRF blocked malformed redirect target: ${location}`,
-                  request,
-                }),
-              }),
-            try: () => new URL(location, checked).toString(),
-          });
-
-          yield* resolveAndValidateOutboundUrl(resolvedLocation, policy).pipe(
-            Effect.mapError(
-              (err) =>
-                new HttpClientError.HttpClientError({
-                  reason: new HttpClientError.InvalidUrlError({
-                    cause: err,
-                    description: `SSRF blocked redirect target: ${err.reason}`,
-                    request,
-                  }),
-                }),
             ),
-          );
-        }
-      }
+      ),
+    );
 
-      const contentLengthHeader = response.headers["content-length"];
-      if (contentLengthHeader !== undefined) {
-        const declaredLength = Number.parseInt(contentLengthHeader, 10);
-        if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-          return yield* new HttpClientError.HttpClientError({
-            reason: new HttpClientError.TransportError({
-              description: `Response declared ${String(declaredLength)} bytes, exceeding ${String(maxBytes)} byte limit`,
+    // Refuse redirects automatically so redirect targets cannot bypass SSRF checks.
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers["location"];
+      if (location !== undefined) {
+        const resolvedLocation = yield* Effect.try({
+          catch: () =>
+            new SsrfBlockedError({
+              reason: `Malformed redirect target: ${location}`,
+              url: request.url,
+            }),
+          try: () => new URL(location, checked).toString(),
+        });
+
+        yield* resolveAndValidateOutboundUrl(resolvedLocation, policy);
+      }
+    }
+
+    const contentLengthHeader = response.headers["content-length"];
+    if (contentLengthHeader !== undefined) {
+      const declaredLength = Number.parseInt(contentLengthHeader, 10);
+      if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+        return yield* new OutboundResponseTooLargeError({
+          maxBytes,
+          receivedBytes: declaredLength,
+          url: request.url,
+        });
+      }
+    }
+
+    // Enforce streaming byte ceiling even when Content-Length is omitted or spoofed.
+    if (request.method === "HEAD" || response.status === 204 || response.status === 304) {
+      return response;
+    }
+
+    return yield* readBoundedResponse(request, response, maxBytes);
+  });
+
+const buildGuardedClient = (
+  base: HttpClient.HttpClient,
+  policy: OutboundUrlPolicy,
+): HttpClient.HttpClient =>
+  HttpClient.make((request) =>
+    executeGuarded(base, policy, request).pipe(
+      Effect.mapError((err) => {
+        if (err._tag === "SsrfBlockedError") {
+          return new HttpClientError.HttpClientError({
+            reason: new HttpClientError.InvalidUrlError({
+              cause: err,
+              description: `SSRF blocked: ${err.reason}`,
               request,
             }),
           });
         }
-      }
-
-      // Enforce streaming byte ceiling even when Content-Length is omitted or spoofed.
-      if (request.method === "HEAD" || response.status === 204 || response.status === 304) {
-        return response;
-      }
-
-      return yield* readBoundedResponse(request, response, maxBytes);
-    }),
+        if (err._tag === "OutboundResponseTooLargeError") {
+          return new HttpClientError.HttpClientError({
+            reason: new HttpClientError.TransportError({
+              cause: err,
+              description: `Response received ${String(err.receivedBytes)} bytes, exceeding ${String(err.maxBytes)} byte limit`,
+              request,
+            }),
+          });
+        }
+        return err;
+      }),
+    ),
   );
-};
-
-const mapSizeError = (
-  err: HttpClientError.HttpClientError,
-  url: string,
-  maxBytes: number,
-): HttpClientError.HttpClientError | OutboundResponseTooLargeError => {
-  const description = err.reason.description ?? "";
-  const match = /^Response (?:declared|streamed) (\d+) bytes, exceeding \d+ byte limit$/u.exec(
-    description,
-  );
-
-  if (match !== null) {
-    const receivedBytes = Number.parseInt(match[1] ?? "0", 10);
-
-    return new OutboundResponseTooLargeError({
-      maxBytes,
-      receivedBytes: Number.isFinite(receivedBytes) ? receivedBytes : maxBytes + 1,
-      url,
-    });
-  }
-
-  return err;
-};
 
 const makePublicHttpService = (
   base: HttpClient.HttpClient,
   defaultPolicy: OutboundUrlPolicy = {},
-): PublicHttpShape => {
-  const guardedClient = buildGuardedClient(base, defaultPolicy);
-
-  const clientWithPolicy: PublicHttpShape["clientWithPolicy"] = (overridePolicy) =>
-    buildGuardedClient(base, { ...defaultPolicy, ...overridePolicy });
-
-  const executeWithPolicy: PublicHttpShape["executeWithPolicy"] = Effect.fn(
-    function* (request, overridePolicy) {
-      const merged: OutboundUrlPolicy = { ...defaultPolicy, ...overridePolicy };
-      const maxBytes = merged.maxBytes ?? DEFAULT_MAX_BYTES;
-      yield* resolveAndValidateOutboundUrl(request.url, merged);
-
-      const client = buildGuardedClient(base, merged);
-
-      return yield* client
-        .execute(request)
-        .pipe(Effect.mapError((err) => mapSizeError(err, request.url, maxBytes)));
-    },
-  );
-
-  const execute: PublicHttpShape["execute"] = (request) => executeWithPolicy(request, {});
-
-  return {
-    client: guardedClient,
-    clientWithPolicy,
-    execute,
-    executeWithPolicy,
-  };
-};
+): PublicHttpShape => ({
+  client: buildGuardedClient(base, defaultPolicy),
+  clientWithPolicy: (overridePolicy) =>
+    buildGuardedClient(base, { ...defaultPolicy, ...overridePolicy }),
+  execute: (request) => executeGuarded(base, defaultPolicy, request),
+});
 
 /**
  * Live SSRF-guarded `PublicHttp` backed by `FetchHttpClient` with `redirect: "manual"`
@@ -719,11 +602,6 @@ export const PublicHttpLive = (
       ),
     ),
   );
-
-export interface FakeHttpExchange {
-  readonly method: string;
-  readonly url: string;
-}
 
 export interface FakeHttpReply {
   readonly body?: string;

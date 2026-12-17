@@ -21,7 +21,3 @@ export const TimeZone = Schema.String.check(
   Schema.makeFilter(isIanaTimeZone, { expected: "an IANA time zone, such as America/New_York" }),
 ).pipe(Schema.brand("TimeZone"));
 export type TimeZone = typeof TimeZone.Type;
-
-/** Resolves a validated `TimeZone` into an Effect `DateTime.TimeZone.Named`. */
-export const zoneOf = (timeZone: TimeZone): DateTime.TimeZone.Named =>
-  DateTime.zoneMakeNamedUnsafe(timeZone);

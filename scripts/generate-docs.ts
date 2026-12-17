@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 
 import {
   pealHttpExpose,
+  pealHumanOnlyCommands,
   pealMcpExpose,
 } from "../packages/domain/src/Apis.api.ts";
 import { allSocialPlatforms } from "../packages/shared/src/Platforms.ts";
@@ -646,15 +647,7 @@ const stackEnvCatalog = new Map<string, SimpleEnvVarMeta>([
   ],
 ]);
 
-const humanOnlyCommands = [
-  "ApproveAdChange",
-  "RejectAdChange",
-  "RollbackAdChange",
-  "ConfigureAdAccountWrites",
-  "CancelSubscription",
-  "RemovePaymentMethod",
-  "EraseWorkspace",
-] as const;
+const humanOnlyCommands = pealHumanOnlyCommands;
 
 const OpenApiSummarySchema = Schema.fromJsonString(
   Schema.Struct({

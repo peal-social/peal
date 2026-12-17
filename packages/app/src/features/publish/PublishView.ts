@@ -1,5 +1,5 @@
-import type { SocialPlatform } from "@peal/shared/Platforms";
-import { allSocialPlatforms } from "@peal/shared/Platforms";
+import { daysInUtcMonth } from "@peal/shared/Ads";
+import { allSocialPlatforms, SocialPlatform } from "@peal/shared/Platforms";
 import type { PealActionMenuItem, PealFilterBarMenu } from "@peal/ui/app";
 import {
   cx,
@@ -7,6 +7,7 @@ import {
   PealActionMenu,
   PealBadge,
   PealButton,
+  PealDrawer,
   PealEmptyState,
   PealFilterSortBar,
   pealIcons,
@@ -17,10 +18,15 @@ import {
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type { Html } from "effect/ui/html";
 import type { PostStatus, SamplePost } from "../../state/WorkspaceData.ts";
 import type { ComposerViewOptions } from "../composer/ComposerView.ts";
-import { ComposerStickyFooter, ComposerView } from "../composer/ComposerView.ts";
+import {
+  ComposerStickyFooter,
+  ComposerView,
+  evaluateComposerDraft,
+} from "../composer/ComposerView.ts";
 
 export type PublishViewMode = "list" | "calendar";
 export type PublishDensity = "cards" | "rows";
@@ -83,12 +89,54 @@ const MONTH_SHORT_NAMES = [
   "Dec",
 ] as const;
 
-const daysInMonthUtc = (year: number, monthOneBased: number): number => {
-  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-  const lengths = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
+const isSocialPlatform = Schema.is(SocialPlatform);
 
-  return lengths[monthOneBased - 1] ?? 31;
-};
+const renderCalendarPeriodHeader = <M>(
+  h: Html.H<M>,
+  options: {
+    readonly groupAriaLabel: string;
+    readonly nextAriaLabel: string;
+    readonly onCalendarStep: ((delta: -1 | 0 | 1) => M) | undefined;
+    readonly prevAriaLabel: string;
+    readonly rangeLabel: string;
+    readonly rightMeta: string;
+  },
+) =>
+  h.div
+    .class("flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground")
+    .children(
+      h.div.class("flex items-center gap-2").children(
+        h.span.class("font-medium text-foreground").children(options.rangeLabel),
+        options.onCalendarStep !== undefined &&
+          h.div
+            .attrs({ "aria-label": options.groupAriaLabel, role: "group" })
+            .class("inline-flex items-center rounded-md border border-border bg-card p-0.5")
+            .children(
+              h.button
+                .attrs({ "aria-label": options.prevAriaLabel, type: "button" })
+                .class(
+                  "h-6 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
+                )
+                .on("click", options.onCalendarStep(-1))
+                .children("‹"),
+              h.button
+                .attrs({ type: "button" })
+                .class(
+                  "h-6 rounded px-2 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
+                )
+                .on("click", options.onCalendarStep(0))
+                .children("Today"),
+              h.button
+                .attrs({ "aria-label": options.nextAriaLabel, type: "button" })
+                .class(
+                  "h-6 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
+                )
+                .on("click", options.onCalendarStep(1))
+                .children("›"),
+            ),
+      ),
+      h.span.class("tabular-nums").children(options.rightMeta),
+    );
 
 const computeWeekModel = (offsetWeeks: number, useCurrentDate: boolean) => {
   const anchorMs = useCurrentDate
@@ -140,7 +188,7 @@ const computeMonthModel = (offsetMonths: number, useCurrentDate: boolean) => {
   const totalMonths = todayParts.year * 12 + (todayParts.month - 1) + offsetMonths;
   const year = Math.floor(totalMonths / 12);
   const month = (((totalMonths % 12) + 12) % 12) + 1;
-  const totalDays = daysInMonthUtc(year, month);
+  const totalDays = daysInUtcMonth(year, month);
   const firstDayParts = DateTime.toPartsUtc(
     DateTime.makeUnsafe({ day: 1, hours: 12, minutes: 0, month, seconds: 0, year }),
   );
@@ -268,7 +316,7 @@ const isPublishStatusFilter = (value: string): value is PublishStatusFilter =>
   value === "failed";
 
 const isPublishPlatformFilter = (value: string): value is PublishPlatformFilter =>
-  value === "all" || allSocialPlatforms.some((platform) => platform === value);
+  value === "all" || isSocialPlatform(value);
 
 const isPublishSort = (value: string): value is PublishSort =>
   value === "soonest" || value === "latest" || value === "status" || value === "title";
@@ -801,43 +849,14 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
         );
 
         return h.div.class("space-y-2").children(
-          h.div
-            .class(
-              "flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground",
-            )
-            .children(
-              h.div.class("flex items-center gap-2").children(
-                h.span.class("font-medium text-foreground").children(weekModel.rangeLabel),
-                options.onCalendarStep !== undefined &&
-                  h.div
-                    .attrs({ "aria-label": "Navigate weeks", role: "group" })
-                    .class("inline-flex items-center rounded-md border border-border bg-card p-0.5")
-                    .children(
-                      h.button
-                        .attrs({ "aria-label": "Previous week", type: "button" })
-                        .class(
-                          "h-6 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
-                        )
-                        .on("click", options.onCalendarStep(-1))
-                        .children("‹"),
-                      h.button
-                        .attrs({ type: "button" })
-                        .class(
-                          "h-6 rounded px-2 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
-                        )
-                        .on("click", options.onCalendarStep(0))
-                        .children("Today"),
-                      h.button
-                        .attrs({ "aria-label": "Next week", type: "button" })
-                        .class(
-                          "h-6 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
-                        )
-                        .on("click", options.onCalendarStep(1))
-                        .children("›"),
-                    ),
-              ),
-              h.span.class("tabular-nums").children(options.timezone),
-            ),
+          renderCalendarPeriodHeader(h, {
+            groupAriaLabel: "Navigate weeks",
+            nextAriaLabel: "Next week",
+            onCalendarStep: options.onCalendarStep,
+            prevAriaLabel: "Previous week",
+            rangeLabel: weekModel.rangeLabel,
+            rightMeta: options.timezone,
+          }),
           h.div
             .class(
               "grid grid-cols-1 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card md:grid-cols-2 lg:grid-cols-7 lg:divide-x lg:divide-y-0",
@@ -959,47 +978,14 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
         const dayNumRegex = /\b(\d{1,2})\b/u;
 
         return h.div.class("space-y-2").children(
-          h.div
-            .class(
-              "flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground",
-            )
-            .children(
-              h.div.class("flex items-center gap-2").children(
-                h.span.class("font-medium text-foreground").children(monthModel.monthTitle),
-                options.onCalendarStep !== undefined &&
-                  h.div
-                    .attrs({ "aria-label": "Navigate months", role: "group" })
-                    .class("inline-flex items-center rounded-md border border-border bg-card p-0.5")
-                    .children(
-                      h.button
-                        .attrs({ "aria-label": "Previous month", type: "button" })
-                        .class(
-                          "h-6 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
-                        )
-                        .on("click", options.onCalendarStep(-1))
-                        .children("‹"),
-                      h.button
-                        .attrs({ type: "button" })
-                        .class(
-                          "h-6 rounded px-2 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
-                        )
-                        .on("click", options.onCalendarStep(0))
-                        .children("Today"),
-                      h.button
-                        .attrs({ "aria-label": "Next month", type: "button" })
-                        .class(
-                          "h-6 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
-                        )
-                        .on("click", options.onCalendarStep(1))
-                        .children("›"),
-                    ),
-              ),
-              h.span
-                .class("tabular-nums")
-                .children(
-                  `${formatViewingCount(sorted.length, options.posts.length, "post")} · ${options.timezone}`,
-                ),
-            ),
+          renderCalendarPeriodHeader(h, {
+            groupAriaLabel: "Navigate months",
+            nextAriaLabel: "Next month",
+            onCalendarStep: options.onCalendarStep,
+            prevAriaLabel: "Previous month",
+            rangeLabel: monthModel.monthTitle,
+            rightMeta: `${formatViewingCount(sorted.length, options.posts.length, "post")} · ${options.timezone}`,
+          }),
           h.div.class("overflow-hidden rounded-xl border border-border bg-card").children(
             h.div
               .class(
@@ -1073,66 +1059,40 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
         );
       })(),
 
-    // Slide-over Composer drawer
-    options.composerOpen &&
-      h.div
-        .attrs({
-          "aria-label":
-            options.composer.draft.editingPostId === null
-              ? "New post composer"
-              : "Edit post composer",
-          "aria-modal": "true",
-          role: "dialog",
-        })
-        .class("fixed inset-0 z-40 flex justify-end")
-        .children(
+    // Slide-over Composer drawer built on effect/ui/kit Dialog (focus trap, restoration, non-focusable backdrop)
+    (() => {
+      const composerEvaluation = options.composerOpen
+        ? evaluateComposerDraft(
+            options.composer.draft,
+            options.composer.mediaAssets,
+            options.composer.xLinkPostsBlockedOnCloud,
+            options.composer.connections,
+          )
+        : undefined;
+
+      return PealDrawer(h, {
+        children: [ComposerView(h, options.composer, composerEvaluation)],
+        closeAriaLabel: "Close composer drawer",
+        closeOnEscape: false,
+        footer: [ComposerStickyFooter(h, options.composer, composerEvaluation)],
+        headerPrefix: [
           h.button
-            .attrs({ "aria-label": "Close composer", type: "button" })
-            .class("fixed inset-0 bg-zinc-100/60 backdrop-blur-md dark:bg-black/65")
-            .on("click", options.onCloseComposer),
-          h.div
+            .attrs({ type: "button" })
             .class(
-              "relative z-50 flex h-full w-full max-w-5xl flex-col border-l border-border bg-background shadow-2xl",
+              "font-medium text-muted-foreground transition-colors hover:text-foreground cursor-pointer",
             )
-            .children(
-              h.header
-                .class(
-                  "flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-6",
-                )
-                .children(
-                  h.div
-                    .class("flex items-center gap-2.5 text-[14px]")
-                    .children(
-                      h.button
-                        .attrs({ type: "button" })
-                        .class(
-                          "font-medium text-muted-foreground transition-colors hover:text-foreground cursor-pointer",
-                        )
-                        .on("click", options.onCloseComposer)
-                        .children("Publish"),
-                      h.span
-                        .attr("aria-hidden", "true")
-                        .class("text-zinc-300 dark:text-zinc-700")
-                        .children("›"),
-                      h.span
-                        .class("font-semibold text-foreground")
-                        .children(
-                          options.composer.draft.editingPostId === null ? "New post" : "Edit post",
-                        ),
-                    ),
-                  h.button
-                    .attrs({ "aria-label": "Close composer drawer", type: "button" })
-                    .class(
-                      "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
-                    )
-                    .on("click", options.onCloseComposer)
-                    .children("×"),
-                ),
-              h.div
-                .class("flex-1 overflow-y-auto px-5 py-6 md:px-7")
-                .children(ComposerView(h, options.composer)),
-              ComposerStickyFooter(h, options.composer),
-            ),
-        ),
+            .on("click", options.onCloseComposer)
+            .children("Publish"),
+          h.span
+            .attr("aria-hidden", "true")
+            .class("text-zinc-300 dark:text-zinc-700")
+            .children("›"),
+        ],
+        key: "publish-composer-drawer",
+        onClose: options.onCloseComposer,
+        open: options.composerOpen,
+        title: options.composer.draft.editingPostId === null ? "New post" : "Edit post",
+      });
+    })(),
   );
 };

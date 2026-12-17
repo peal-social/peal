@@ -5,13 +5,14 @@ import {
   getMedia,
   listProfilePosts,
 } from "@distilled.cloud/meta-threads/meta-threads";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { SocialPlatformAdapter } from "./SocialAdapter.ts";
-import { SocialAdapterError, classifyDistilledError } from "./SocialAdapter.ts";
+import { SocialAdapterError, makeDistilledRunner, pollUntilReady } from "./SocialAdapter.ts";
+
+const ThreadsStatusSchema = Schema.Struct({ status: Schema.String });
 
 /**
  * Threads adapter powered by `@distilled.cloud/meta-threads`:
@@ -21,23 +22,22 @@ import { SocialAdapterError, classifyDistilledError } from "./SocialAdapter.ts";
  */
 export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
   fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
-    const creds = ThreadsCredentials.fromAccessToken({
-      accessToken: credentials.accessToken,
-    });
+    const run = makeDistilledRunner(
+      "threads",
+      httpClient,
+      ThreadsCredentials.fromAccessToken({ accessToken: credentials.accessToken }),
+    );
+    const handleSlug = credentials.handle.replace(/^@/, "");
 
-    const response = yield* listProfilePosts({
-      fields: ["id", "permalink", "timestamp"],
-      limit,
-      username: credentials.handle.replace(/^@/, ""),
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("threads", String(err))),
+    const response = yield* run(
+      listProfilePosts({
+        fields: ["id", "permalink", "timestamp"],
+        limit,
+        username: handleSlug,
+      }),
     );
 
-    const posts = response.data ?? [];
-
-    return posts.flatMap((post) => {
+    return (response.data ?? []).flatMap((post) => {
       const id = post.id;
       if (id === undefined || id.length === 0) {
         return [];
@@ -50,9 +50,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
           externalPostId: id,
           impressions: 0,
           likes: 0,
-          permalink:
-            post.permalink ??
-            `https://www.threads.net/@${credentials.handle.replace(/^@/, "")}/post/${id}`,
+          permalink: post.permalink ?? `https://www.threads.net/@${handleSlug}/post/${id}`,
           platform: "threads" as const,
           publishedAtIso: post.timestamp ?? "2026-12-15T00:00:00.000Z",
           shares: 0,
@@ -65,9 +63,11 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
   platform: "threads",
 
   publish: Effect.fn(function* (input) {
-    const creds = ThreadsCredentials.fromAccessToken({
-      accessToken: input.credentials.accessToken,
-    });
+    const run = makeDistilledRunner(
+      "threads",
+      httpClient,
+      ThreadsCredentials.fromAccessToken({ accessToken: input.credentials.accessToken }),
+    );
     const threadsUserId = input.credentials.externalAccountId;
     const firstMedia = input.media[0];
 
@@ -86,15 +86,14 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         (item) => {
           const isVideo = item.mimeType.startsWith("video/");
 
-          return createUserThreads({
-            ...(isVideo ? { video_url: item.url } : { image_url: item.url }),
-            is_carousel_item: true,
-            media_type: isVideo ? "VIDEO" : "IMAGE",
-            threads_user_id: threadsUserId,
-          }).pipe(
-            Effect.provide(creds),
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.mapError((err) => classifyDistilledError("threads", String(err))),
+          return run(
+            createUserThreads({
+              ...(isVideo ? { video_url: item.url } : { image_url: item.url }),
+              is_carousel_item: true,
+              media_type: isVideo ? "VIDEO" : "IMAGE",
+              threads_user_id: threadsUserId,
+            }),
+          ).pipe(
             Effect.flatMap((child) =>
               child.id !== undefined
                 ? Effect.succeed(child.id)
@@ -109,31 +108,29 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         { concurrency: 3 },
       );
 
-      const parent = yield* createUserThreads({
-        children: childIds,
-        media_type: "CAROUSEL",
-        text: input.text,
-        threads_user_id: threadsUserId,
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyDistilledError("threads", String(err))),
+      const parent = yield* run(
+        createUserThreads({
+          children: childIds,
+          media_type: "CAROUSEL",
+          text: input.text,
+          threads_user_id: threadsUserId,
+        }),
       );
-
       containerId = parent.id;
     } else {
-      const container = yield* createUserThreads({
-        ...(mediaType === "IMAGE" && firstMedia !== undefined ? { image_url: firstMedia.url } : {}),
-        ...(mediaType === "VIDEO" && firstMedia !== undefined ? { video_url: firstMedia.url } : {}),
-        media_type: mediaType,
-        text: input.text,
-        threads_user_id: threadsUserId,
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyDistilledError("threads", String(err))),
+      const container = yield* run(
+        createUserThreads({
+          ...(mediaType === "IMAGE" && firstMedia !== undefined
+            ? { image_url: firstMedia.url }
+            : {}),
+          ...(mediaType === "VIDEO" && firstMedia !== undefined
+            ? { video_url: firstMedia.url }
+            : {}),
+          media_type: mediaType,
+          text: input.text,
+          threads_user_id: threadsUserId,
+        }),
       );
-
       containerId = container.id;
     }
 
@@ -146,49 +143,38 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     }
 
     if (input.media.some((item) => item.mimeType.startsWith("video/"))) {
-      for (let attempt = 0; attempt < 20; attempt += 1) {
-        const statusRes = yield* getMedia({
-          fields: ["id", "status"],
-          threads_media_id: containerId,
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.orElseSucceed(() => undefined),
-        );
-
-        const status = Option.getOrUndefined(
-          Schema.decodeUnknownOption(Schema.Struct({ status: Schema.String }))(statusRes),
-        )?.status;
-        if (status === undefined || status === "FINISHED" || status === "PUBLISHED") {
-          break;
-        }
-        if (status === "ERROR" || status === "EXPIRED") {
-          return yield* new SocialAdapterError({
-            kind: "media_rejected",
-            platform: "threads",
-            reason: `Threads video container failed processing with status=${status}`,
-          });
-        }
-
-        if (attempt < 19) {
-          let backoffMs = 2000;
-          if (attempt < 2) {
-            backoffMs = 250;
-          } else if (attempt < 6) {
-            backoffMs = 1000;
-          }
-          yield* Effect.sleep(Duration.millis(backoffMs));
-        }
-      }
+      const idToPoll = containerId;
+      yield* pollUntilReady<void>({
+        maxAttempts: 20,
+        onTimeout: { _tag: "Succeed", value: undefined },
+        platform: "threads",
+        poll: () =>
+          run(getMedia({ fields: ["id", "status"], threads_media_id: idToPoll })).pipe(
+            Effect.orElseSucceed(() => undefined),
+            Effect.map((statusRes) => {
+              const status = Option.getOrUndefined(
+                Schema.decodeUnknownOption(ThreadsStatusSchema)(statusRes),
+              )?.status;
+              if (status === undefined || status === "FINISHED" || status === "PUBLISHED") {
+                return { _tag: "Done" as const, value: undefined };
+              }
+              if (status === "ERROR" || status === "EXPIRED") {
+                return {
+                  _tag: "Failed" as const,
+                  reason: `Threads video container failed processing with status=${status}`,
+                };
+              }
+              return { _tag: "Pending" as const };
+            }),
+          ),
+      });
     }
 
-    const published = yield* createUserThreadsPublish({
-      creation_id: containerId,
-      threads_user_id: threadsUserId,
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("threads", String(err))),
+    const published = yield* run(
+      createUserThreadsPublish({
+        creation_id: containerId,
+        threads_user_id: threadsUserId,
+      }),
     );
 
     const rootId = published.id;
@@ -213,52 +199,43 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     ];
 
     for (const reply of replies) {
-      const replyContainerExit = yield* createUserThreads({
-        media_type: "TEXT",
-        reply_to_id: replyToId,
-        text: reply.text,
-        threads_user_id: threadsUserId,
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyDistilledError("threads", String(err))),
-        Effect.result,
-      );
+      const label = reply.isFirstComment ? "first comment" : "thread reply";
+      const replyContainerExit = yield* run(
+        createUserThreads({
+          media_type: "TEXT",
+          reply_to_id: replyToId,
+          text: reply.text,
+          threads_user_id: threadsUserId,
+        }),
+      ).pipe(Effect.result);
 
       if (replyContainerExit._tag === "Failure") {
         warnings.push(
-          `Root post published to Threads, but ${reply.isFirstComment ? "first comment" : "thread reply"} failed: ${replyContainerExit.failure.reason}`,
+          `Root post published to Threads, but ${label} failed: ${replyContainerExit.failure.reason}`,
         );
         break;
       }
 
-      const replyContainer = replyContainerExit.success;
-
-      if (replyContainer.id !== undefined) {
-        const replyPubExit = yield* createUserThreadsPublish({
-          creation_id: replyContainer.id,
-          threads_user_id: threadsUserId,
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyDistilledError("threads", String(err))),
-          Effect.result,
-        );
+      if (replyContainerExit.success.id !== undefined) {
+        const replyPubExit = yield* run(
+          createUserThreadsPublish({
+            creation_id: replyContainerExit.success.id,
+            threads_user_id: threadsUserId,
+          }),
+        ).pipe(Effect.result);
 
         if (replyPubExit._tag === "Failure") {
           warnings.push(
-            `Root post published to Threads, but ${reply.isFirstComment ? "first comment" : "thread reply"} publish failed: ${replyPubExit.failure.reason}`,
+            `Root post published to Threads, but ${label} publish failed: ${replyPubExit.failure.reason}`,
           );
           break;
         }
 
-        const replyPub = replyPubExit.success;
-
-        if (replyPub.id !== undefined) {
-          threadIds.push(replyPub.id);
-          replyToId = replyPub.id;
+        if (replyPubExit.success.id !== undefined) {
+          threadIds.push(replyPubExit.success.id);
+          replyToId = replyPubExit.success.id;
           if (reply.isFirstComment) {
-            firstCommentId = replyPub.id;
+            firstCommentId = replyPubExit.success.id;
           }
         }
       }
@@ -279,17 +256,17 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
   }),
 
   verifyLive: Effect.fn(function* (credentials, externalPostId) {
-    const creds = ThreadsCredentials.fromAccessToken({
-      accessToken: credentials.accessToken,
-    });
+    const run = makeDistilledRunner(
+      "threads",
+      httpClient,
+      ThreadsCredentials.fromAccessToken({ accessToken: credentials.accessToken }),
+    );
 
-    const media = yield* getMedia({
-      fields: ["id", "permalink"],
-      threads_media_id: externalPostId,
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("threads", String(err))),
+    const media = yield* run(
+      getMedia({
+        fields: ["id", "permalink"],
+        threads_media_id: externalPostId,
+      }),
     );
 
     const ok = media.id === externalPostId;

@@ -74,7 +74,7 @@ export const MailerMemory: Layer.Layer<Mailer> = Layer.effect(
 
 /**
  * Live `Mailer` delivering `@peal/emails` HTML + plain text via `@distilled.cloud/resend`.
- * Falls back to local in-memory capture when `RESEND_API_KEY` is not set (self-hosted default).
+ * Never buffers rendered email PII in process RAM; safely logs & returns locally when `RESEND_API_KEY` is unset.
  */
 export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.HttpClient> =
   Layer.effect(
@@ -82,22 +82,20 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
     Effect.gen(function* () {
       const config = yield* ServerConfig;
       const httpClient = yield* HttpClient.HttpClient;
-      const sentRef = yield* Ref.make<readonly SentEmailRecord[]>([]);
+      let localSeq = 0;
 
       const send: MailerShape["send"] = Effect.fn(function* ({ email, idempotencyKey, to }) {
         const rendered = renderEmail(email);
 
         if (Option.isNone(config.resendApiKey)) {
-          const current = yield* Ref.get(sentRef);
-          const record: SentEmailRecord = {
+          localSeq += 1;
+          return {
             email,
             from: config.emailFrom,
-            id: `mail_local_${String(current.length + 1)}`,
+            id: `mail_local_${String(localSeq)}`,
             rendered,
             to,
           };
-          yield* Ref.update(sentRef, (items) => [...items.slice(-199), record]);
-          return record;
         }
 
         const creds = ResendCredentials.fromApiKey({
@@ -117,20 +115,17 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
           Effect.mapError((err) => new MailDeliveryError({ reason: String(err) })),
         );
 
-        const record: SentEmailRecord = {
+        return {
           email,
           from: config.emailFrom,
           id: response.id,
           rendered,
           to,
         };
-        yield* Ref.update(sentRef, (items) => [...items.slice(-199), record]);
-
-        return record;
       });
 
       return {
-        getSentEmails: Ref.get(sentRef),
+        getSentEmails: Effect.succeed([]),
         send,
       };
     }),

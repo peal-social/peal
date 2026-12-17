@@ -21,11 +21,9 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@peal/shared": "workspace:*",
-    "effect": "4.2.0"
+    "@peal/shared": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "26.6.6",
     "typescript": "7.0.2"
   }
 }

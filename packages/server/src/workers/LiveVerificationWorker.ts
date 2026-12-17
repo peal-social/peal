@@ -7,10 +7,11 @@ import * as Schema from "effect/Schema";
 import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
-import { ServerConfig } from "../config/ServerConfig.ts";
+import type { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
-import { Mailer } from "../mail/Mailer.ts";
+import type { Mailer } from "../mail/Mailer.ts";
 import { LiveVerificationPayloadSchema } from "./PostDispatchWorker.ts";
+import { notifyWorkspaceOwners } from "./WorkerHelpers.ts";
 
 export interface LiveVerificationRunSummary {
   readonly checked: number;
@@ -42,8 +43,6 @@ export const runLiveVerificationOnce = (
     const registry = yield* SocialAdapterRegistry;
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
-    const mailer = yield* Mailer;
-    const config = yield* ServerConfig;
 
     const jobs = yield* store
       .claimDueJobs("liveVerification", limit)
@@ -81,8 +80,8 @@ export const runLiveVerificationOnce = (
         continue;
       }
 
-      const adapter = registry.get(payload.platform);
-      const outcome = yield* adapter
+      const outcome = yield* registry
+        .get(payload.platform)
         .verifyLive(stored.credentials, payload.externalPostId)
         .pipe(Effect.result);
 
@@ -140,30 +139,25 @@ export const runLiveVerificationOnce = (
         .pipe(Effect.ignore);
 
       if (!isPublic) {
-        const owners = yield* store
-          .listOwnerEmails(payload.workspaceId)
-          .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
-        const postUrl = `${config.appUrl.replace(/\/+$/u, "")}/${encodeURIComponent(payload.workspaceId)}/publish/${encodeURIComponent(payload.postId)}`;
-
-        for (const to of owners) {
-          yield* mailer
-            .send({
-              email: {
-                failureReason:
-                  outcome.success.reason ??
-                  "Post was accepted by the platform API but is currently private or restricted on the live profile.",
-                kind: "postPublishFailed",
-                platform: payload.platform,
-                postPreview: `Live verification flagged ${payload.externalPostId}`,
-                postUrl,
-                unconfirmed: true,
-                workspaceName: payload.workspaceId,
-              },
-              idempotencyKey: `live-verify-restricted-${payload.postId}-${payload.targetId}-${to}`,
-              to,
-            })
-            .pipe(Effect.ignore);
-        }
+        const platform = payload.platform;
+        const externalPostId = payload.externalPostId;
+        const reason =
+          outcome.success.reason ??
+          "Post was accepted by the platform API but is currently private or restricted on the live profile.";
+        yield* notifyWorkspaceOwners({
+          buildEmail: (appBaseUrl) => ({
+            failureReason: reason,
+            kind: "postPublishFailed",
+            platform,
+            postPreview: `Live verification flagged ${externalPostId}`,
+            postUrl: `${appBaseUrl}/${encodeURIComponent(payload.workspaceId)}/publish/${encodeURIComponent(payload.postId)}`,
+            unconfirmed: true,
+            workspaceName: payload.workspaceId,
+          }),
+          idempotencyKeyFor: (recipient) =>
+            `live-verify-restricted-${payload.postId}-${payload.targetId}-${recipient}`,
+          workspaceId: payload.workspaceId,
+        });
       }
 
       yield* store.completeJob(job.id).pipe(Effect.ignore);

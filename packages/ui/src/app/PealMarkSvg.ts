@@ -12,7 +12,8 @@ export interface PealMarkSvgOptions {
 /** Renders Peal's three-ribbon isometric hexagon mark (`peal-b2-tight.svg`) natively in Effect UI. */
 export const PealMarkSvg = <M>(h: Html.H<M>, options?: PealMarkSvgOptions) => {
   const size = options?.size ?? 28;
-  const prefix = options?.idPrefix ?? "peal-mark";
+  const clipIdOf = (ribbonId: string): string =>
+    options?.idPrefix === undefined ? ribbonId : `${options.idPrefix}-${ribbonId}`;
   const label = options?.title ?? "Peal";
 
   return h.svg
@@ -30,14 +31,14 @@ export const PealMarkSvg = <M>(h: Html.H<M>, options?: PealMarkSvgOptions) => {
         pealMark.ribbons.map((ribbon) =>
           h.clipPath
             .key(ribbon.id)
-            .attr("id", `${prefix}-${ribbon.id}`)
+            .attr("id", clipIdOf(ribbon.id))
             .children(h.path.attr("d", ribbon.clipPath)),
         ),
       ),
       pealMark.ribbons.map((ribbon) =>
         h.g
           .key(`group-${ribbon.id}`)
-          .attr("clip-path", `url(#${prefix}-${ribbon.id})`)
+          .attr("clip-path", `url(#${clipIdOf(ribbon.id)})`)
           .children(
             h.path.attrs({ d: ribbon.clipPath, fill: ribbon.baseFill }),
             h.path.attrs({ d: ribbon.highlightPath, fill: ribbon.highlightFill }),

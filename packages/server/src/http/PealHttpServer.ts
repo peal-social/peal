@@ -7,7 +7,6 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Etag from "effect/http/Etag";
-import * as HttpBody from "effect/http/HttpBody";
 import * as HttpMiddleware from "effect/http/HttpMiddleware";
 import * as HttpPlatform from "effect/http/HttpPlatform";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -17,21 +16,12 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
-import * as Stream from "effect/Stream";
 import { AuthService } from "../auth/AuthService.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { buildOAuthProtectedResourceMetadata, PealMcpHttpLayer } from "../mcp/PealMcpServer.ts";
 import { handleHealthCheck } from "../runtime/PealRuntime.ts";
 import { BillingRoutes } from "./BillingRoutes.ts";
-import {
-  extractSuccessfulRpcExitIds,
-  isSuccessfulMcpResponse,
-  parseMcpSyncedCommand,
-  parseRpcSyncedCommands,
-  syncDomainCommandPayload,
-  syncDomainCommandSideEffects,
-} from "./DomainSync.ts";
 import { EnterpriseRoutes } from "./EnterpriseRoutes.ts";
 import { randomTokenHex } from "./HttpHelpers.ts";
 import { OAuthConnectRoutes } from "./OAuthConnectRoutes.ts";
@@ -83,11 +73,7 @@ const buildLlmsTxt = (apiUrl: string, appUrl: string): string => {
 };
 
 const HealthRoute = HttpRouter.add("GET", "/healthz", (request) =>
-  Effect.gen(function* () {
-    const health = yield* handleHealthCheck(request.headers);
-
-    return HttpServerResponse.jsonUnsafe(health);
-  }),
+  Effect.map(handleHealthCheck(request.headers), (health) => HttpServerResponse.jsonUnsafe(health)),
 );
 
 const OpenApiRoute = HttpRouter.add("GET", "/openapi.json", () =>
@@ -139,16 +125,14 @@ const PealRpcRoute = HttpRouter.use(
 
 /**
  * Global split-origin CORS (`PEAL_APP_URL` <-> `PEAL_API_URL`), CSRF protection on cookie-authenticated
- * mutations, RFC 9728 HTTP 401 `WWW-Authenticate` gate on `/api/mcp`, `kind: "api"` developer logs,
- * and domain-to-OperationalStore/Mailer sync on `/v1/*` commands.
+ * mutations, RFC 9728 HTTP 401 `WWW-Authenticate` gate on `/api/mcp`, 2 MiB hard body cap on domain
+ * endpoints, and `kind: "api"` developer logs for authenticated workspace members.
  */
 const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
   Effect.fn(function* (router) {
     const config = yield* ServerConfig;
     const auth = yield* AuthService;
-    const peal = yield* PealApi.Client;
     const maybeStore = yield* Effect.serviceOption(OperationalStore);
-    const services = yield* Effect.context();
 
     const allowedOrigins = new Set<string>();
     const appOrigin = safeOrigin(config.appUrl);
@@ -242,18 +226,17 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           resolvedActor = actorOutcome.success;
         }
 
-        const isDomainV1Command = method === "POST" && pathname.startsWith("/v1/");
-        const isDomainRpcCall =
+        const isDomainPost =
           method === "POST" &&
-          normalizedPath === "/rpc" &&
-          request.headers["upgrade"]?.toLowerCase() !== "websocket";
-        const isDomainMcpCall = method === "POST" && normalizedPath === "/api/mcp";
+          (pathname.startsWith("/v1/") ||
+            (normalizedPath === "/rpc" &&
+              request.headers["upgrade"]?.toLowerCase() !== "websocket") ||
+            normalizedPath === "/api/mcp");
         const isApiLoggedPath = pathname.startsWith("/v1/") || normalizedPath === "/api/mcp";
         const startedAtMs = isApiLoggedPath ? yield* Clock.currentTimeMillis : 0;
 
-        // Enforce a 2 MiB hard body limit before buffering `/v1/*`, `/rpc`, or `/api/mcp` payloads.
-        let rawBodyText = "";
-        if (isDomainV1Command || isDomainRpcCall || isDomainMcpCall) {
+        // 3. Enforce a 2 MiB hard body cap on `/v1/*`, `/rpc`, and `/api/mcp` payloads
+        if (isDomainPost) {
           const declaredLen = Number(request.headers["content-length"]);
           if (Number.isFinite(declaredLen) && declaredLen > MAX_DOMAIN_BODY_BYTES) {
             return HttpServerResponse.jsonUnsafe(
@@ -262,197 +245,25 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
             );
           }
 
-          const bodyResult = yield* request.text.pipe(
+          const bodyResult = yield* request.arrayBuffer.pipe(
             Effect.provideService(HttpServerRequest.MaxBodySize, MAX_DOMAIN_BODY_SIZE),
             Effect.result,
           );
-          if (Result.isFailure(bodyResult)) {
+          if (
+            Result.isFailure(bodyResult) ||
+            bodyResult.success.byteLength > MAX_DOMAIN_BODY_BYTES
+          ) {
             return HttpServerResponse.jsonUnsafe(
               { error: `Request payload exceeds ${String(MAX_DOMAIN_BODY_BYTES)} byte limit` },
               { status: 413 },
             );
           }
-          if (new TextEncoder().encode(bodyResult.success).byteLength > MAX_DOMAIN_BODY_BYTES) {
-            return HttpServerResponse.jsonUnsafe(
-              { error: `Request payload exceeds ${String(MAX_DOMAIN_BODY_BYTES)} byte limit` },
-              { status: 413 },
-            );
-          }
-          rawBodyText = bodyResult.success;
         }
 
-        let response = yield* app;
-
-        const runSyncContext = <A>(
-          effect: Effect.Effect<
-            A,
-            never,
-            ServerConfig | AuthService | typeof PealApi.Client.Identifier
-          >,
-        ) =>
-          effect.pipe(
-            Effect.provideContext(services),
-            Effect.provideService(ServerConfig, config),
-            Effect.provideService(AuthService, auth),
-            Effect.provideService(PealApi.Client, peal),
-            Effect.ignore,
-          );
-
-        const resolveActorMeta = Effect.gen(function* () {
-          if (resolvedActor === null) {
-            resolvedActor = yield* auth
-              .resolveHeaders(request.headers)
-              .pipe(Effect.orElseSucceed(() => null));
-          }
-          const actorUserId =
-            resolvedActor !== null &&
-            (resolvedActor._tag === "Member" || resolvedActor._tag === "Person")
-              ? resolvedActor.userId
-              : undefined;
-          const actorEmail =
-            resolvedActor !== null &&
-            (resolvedActor._tag === "Member" || resolvedActor._tag === "Person")
-              ? resolvedActor.email
-              : undefined;
-
-          return { actorEmail, actorUserId };
-        });
-
-        // 3a. Synchronize successful `/v1/<CommandName>` mutations with OperationalStore/TokenVault/Mailer
-        if (isDomainV1Command && response.status >= 200 && response.status < 300) {
-          const commandName = pathname.slice("/v1/".length).split("/")[0] ?? "";
-          if (commandName.length > 0 && rawBodyText.length > 0) {
-            const { actorEmail, actorUserId } = yield* resolveActorMeta;
-            yield* runSyncContext(
-              syncDomainCommandSideEffects({
-                ...(actorEmail !== undefined ? { actorEmail } : {}),
-                ...(actorUserId !== undefined ? { actorUserId } : {}),
-                commandName,
-                rawBodyText,
-              }),
-            );
-          }
-        }
-
-        // 3b. Synchronize successful `/rpc` Effect RPC mutations (used by Effect UI app & CLI)
-        if (
-          isDomainRpcCall &&
-          rawBodyText.length > 0 &&
-          response.status >= 200 &&
-          response.status < 300
-        ) {
-          const pendingRpcCommands = parseRpcSyncedCommands(rawBodyText);
-          if (pendingRpcCommands.size > 0) {
-            const { actorEmail, actorUserId } = yield* resolveActorMeta;
-            let lineBuffer = "";
-
-            const processRpcText = (chunkText: string, flush: boolean) =>
-              Effect.gen(function* () {
-                lineBuffer += chunkText;
-                const newlineIndex = lineBuffer.lastIndexOf("\n");
-                let readyText = "";
-                if (flush) {
-                  readyText = lineBuffer;
-                  lineBuffer = "";
-                } else if (newlineIndex >= 0) {
-                  readyText = lineBuffer.slice(0, newlineIndex + 1);
-                  lineBuffer = lineBuffer.slice(newlineIndex + 1);
-                }
-
-                if (readyText.length === 0) {
-                  return;
-                }
-
-                for (const succeededId of extractSuccessfulRpcExitIds(readyText)) {
-                  const matched = pendingRpcCommands.get(succeededId);
-                  if (matched === undefined) continue;
-                  pendingRpcCommands.delete(succeededId);
-                  yield* runSyncContext(
-                    syncDomainCommandPayload({
-                      ...(actorEmail !== undefined ? { actorEmail } : {}),
-                      ...(actorUserId !== undefined ? { actorUserId } : {}),
-                      commandName: matched.commandName,
-                      payload: matched.payload,
-                    }),
-                  );
-                }
-              });
-
-            if (response.body._tag === "Uint8Array") {
-              yield* processRpcText(new TextDecoder().decode(response.body.body), true);
-            } else if (response.body._tag === "Stream") {
-              const decoder = new TextDecoder();
-              const tapped = response.body.stream.pipe(
-                Stream.tap((chunk) =>
-                  processRpcText(decoder.decode(chunk, { stream: true }), false),
-                ),
-                Stream.onEnd(Effect.suspend(() => processRpcText(decoder.decode(), true))),
-              );
-              response = HttpServerResponse.setBody(
-                response,
-                HttpBody.stream(tapped, response.body.contentType, response.body.contentLength),
-              );
-            }
-          }
-        }
-
-        // 3c. Synchronize successful `/api/mcp` mutations (e.g. `Peal_ProposeAdChange_send`)
-        if (
-          isDomainMcpCall &&
-          rawBodyText.length > 0 &&
-          response.status >= 200 &&
-          response.status < 300
-        ) {
-          const mcpCommand = parseMcpSyncedCommand(rawBodyText);
-          if (mcpCommand !== null) {
-            const { actorEmail, actorUserId } = yield* resolveActorMeta;
-            let synced = false;
-            const triggerOnce = () => {
-              if (synced) return Effect.void;
-              synced = true;
-              return runSyncContext(
-                syncDomainCommandPayload({
-                  ...(actorEmail !== undefined ? { actorEmail } : {}),
-                  ...(actorUserId !== undefined ? { actorUserId } : {}),
-                  commandName: mcpCommand.commandName,
-                  payload: mcpCommand.payload,
-                }),
-              );
-            };
-
-            if (response.body._tag === "Uint8Array") {
-              const bodyText = new TextDecoder().decode(response.body.body);
-              if (isSuccessfulMcpResponse(bodyText)) {
-                yield* triggerOnce();
-              }
-            } else if (response.body._tag === "Stream") {
-              const decoder = new TextDecoder();
-              let mcpBuffer = "";
-              const tapped = response.body.stream.pipe(
-                Stream.tap((chunk) => {
-                  if (synced || mcpBuffer.length >= 65_536) return Effect.void;
-                  mcpBuffer += decoder.decode(chunk, { stream: true });
-                  return isSuccessfulMcpResponse(mcpBuffer) ? triggerOnce() : Effect.void;
-                }),
-                Stream.onEnd(
-                  Effect.suspend(() => {
-                    if (synced) return Effect.void;
-                    mcpBuffer += decoder.decode();
-                    return isSuccessfulMcpResponse(mcpBuffer) ? triggerOnce() : Effect.void;
-                  }),
-                ),
-              );
-              response = HttpServerResponse.setBody(
-                response,
-                HttpBody.stream(tapped, response.body.contentType, response.body.contentLength),
-              );
-            }
-          }
-        }
+        const response = yield* app;
 
         // 4. Persist `kind: "api"` developer logs ONLY for authenticated workspace members
-        // (never trust unauthenticated `x-peal-workspace-id` headers or path segments to avoid
-        // cross-tenant log flooding).
+        // (never trust unauthenticated `x-peal-workspace-id` headers or path segments).
         if (isApiLoggedPath && Option.isSome(maybeStore)) {
           if (resolvedActor === null) {
             resolvedActor = yield* auth
@@ -494,14 +305,9 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
 
 /**
  * Unified Peal V2 HTTP router layer derived straight from `@alchemy.run/domain`:
- * - Global split-origin CORS (`PEAL_APP_URL` <-> `PEAL_API_URL`), CSRF protection, RFC 9728 MCP 401 gate, API logs
- * - `GET /healthz` (with `x-posthog-session-id` span correlation)
- * - `GET /llms.txt` (machine-readable plain-text overview)
- * - `GET /.well-known/oauth-protected-resource` (RFC 9728 OAuth 2.1 MCP discovery)
- * - `GET /openapi.json` (enriched OpenAPI 3.1.0 matching `buildPealOpenApiDocument()`)
- * - `/v1/...` (generated by `DomainHttp.toHttpApi`)
- * - `POST /api/mcp` (generated by `DomainAi.toMcp` over `McpServer.layerHttp`)
- * - `POST /rpc` (Effect RPC endpoint for `DomainCli.toCli` & Effect UI clients)
+ * - Global split-origin CORS, CSRF protection, RFC 9728 MCP 401 gate, 2 MiB body cap, API logs
+ * - `GET /healthz`, `GET /llms.txt`, `GET /.well-known/oauth-protected-resource`, `GET /openapi.json`
+ * - `/v1/...` (`DomainHttp.toHttpApi`), `POST /api/mcp` (`DomainAi.toMcp`), `POST /rpc` (Effect RPC)
  */
 export const PealServerRoutes = Layer.mergeAll(
   GlobalSecurityAndAuditMiddleware,
@@ -519,11 +325,7 @@ export const PealServerRoutes = Layer.mergeAll(
 
 /**
  * Complete production Peal V2 HTTP router combining domain API/MCP/RPC routes
- * with Better Auth Enterprise (`/api/auth/*`, SAML/SCIM/OAuth 2.1 discovery),
- * Day-1 Social & Ads OAuth onboarding (`/api/oauth/*`), Stripe Checkout/Portal (`/api/billing/*`),
- * Durable Public Visitor routes (`/api/public/review/:token`, `/api/public/connect/:token`),
- * Stripe webhooks (`/webhooks/stripe`), EU PostHog relay (`/pulse/site/e/*`),
- * zero-recompression media presigning, and Enterprise Settings endpoints.
+ * with Better Auth Enterprise, Day-1 Social & Ads OAuth, Stripe Billing, and Public Visitors.
  */
 export const PealFullServerRoutes = Layer.mergeAll(
   PealServerRoutes,

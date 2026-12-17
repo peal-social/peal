@@ -9,6 +9,7 @@ import { requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { CurrentActor } from "../shared/CurrentActor.context.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { updateViewEntry } from "../shared/ViewHelpers.ts";
 
 export const ReviewTokenDigest = Schema.Redacted(
   Schema.NonEmptyString.check(Schema.isMaxLength(256)),
@@ -292,38 +293,19 @@ export class WorkspaceReviews extends Domain.View("WorkspaceReviews", {
         },
       },
     }),
-    ReviewBatchRevoked: (view, event) => {
-      const existing = view.batches[event.reviewBatchId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            batches: {
-              ...view.batches,
-              [event.reviewBatchId]: { ...existing, status: "revoked" as const },
-            },
-          };
-    },
-    ReviewDecisionRecorded: (view, event) => {
-      const existing = view.batches[event.reviewBatchId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            batches: {
-              ...view.batches,
-              [event.reviewBatchId]: {
-                ...existing,
-                decidedCount: event.isFirstDecisionForPost
-                  ? Math.min(existing.postCount, existing.decidedCount + 1)
-                  : existing.decidedCount,
-                status: event.completedBatch ? ("completed" as const) : ("open" as const),
-              },
-            },
-          };
-    },
+    ReviewBatchRevoked: (view, event) =>
+      updateViewEntry(view, "batches", event.reviewBatchId, (existing) => ({
+        ...existing,
+        status: "revoked" as const,
+      })),
+    ReviewDecisionRecorded: (view, event) =>
+      updateViewEntry(view, "batches", event.reviewBatchId, (existing) => ({
+        ...existing,
+        decidedCount: event.isFirstDecisionForPost
+          ? Math.min(existing.postCount, existing.decidedCount + 1)
+          : existing.decidedCount,
+        status: event.completedBatch ? ("completed" as const) : ("open" as const),
+      })),
   },
   from: [ReviewBatch],
   initial: { batches: {} },

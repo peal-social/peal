@@ -1,12 +1,11 @@
-import type { PlanTier } from "@peal/shared/Pricing";
-import type { ApiScope, WorkspaceRole } from "@peal/shared/Roles";
+import { PlanTier } from "@peal/shared/Pricing";
+import { ApiScope, WorkspaceRole } from "@peal/shared/Roles";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
@@ -122,21 +121,6 @@ export interface WebhookEndpointRecord {
   readonly workspaceId: string;
 }
 
-export interface WebhookDeliveryRecord {
-  readonly attempt: number;
-  readonly deliveredAtIso: string | null;
-  readonly endpointId: string;
-  readonly eventId: string;
-  readonly eventType: string;
-  readonly id: string;
-  readonly lastError: string | null;
-  readonly latencyMs: number;
-  readonly requestSummary: string;
-  readonly responseSummary: string;
-  readonly statusCode: number | null;
-  readonly workspaceId: string;
-}
-
 export interface VisitorTokenRecord {
   readonly expiresAtMs: number;
   readonly kind: "review" | "connect";
@@ -223,15 +207,9 @@ const encodeStringArrayEffect = (items: readonly string[]): Effect.Effect<string
 const decodeStringArrayOption = (raw: string): readonly string[] =>
   Option.getOrElse(Schema.decodeOption(StringArrayJson)(raw), () => []);
 
-const isApiScope = (value: string): value is ApiScope =>
-  value === "workspace:read" ||
-  value === "workspace:write" ||
-  value === "workspace:publish" ||
-  value === "ads:read" ||
-  value === "ads:propose";
-
-const isWorkspaceRole = (value: string): value is WorkspaceRole =>
-  value === "owner" || value === "editor" || value === "approver";
+const isApiScope = Schema.is(ApiScope);
+const isWorkspaceRole = Schema.is(WorkspaceRole);
+const isPlanTier = Schema.is(PlanTier);
 
 const decodeApiScopes = (raw: string): readonly ApiScope[] =>
   decodeStringArrayOption(raw).filter(isApiScope);
@@ -415,14 +393,11 @@ export interface OperationalStoreShape {
     record: EnterpriseScimRecord,
   ) => Effect.Effect<void, OperationalStoreError>;
 
-  // Webhook endpoints & deliveries
+  // Webhook endpoints
   readonly listActiveWebhookEndpoints: (
     workspaceId: string,
     eventType?: string,
   ) => Effect.Effect<readonly WebhookEndpointRecord[], OperationalStoreError>;
-  readonly recordWebhookDelivery: (
-    record: WebhookDeliveryRecord,
-  ) => Effect.Effect<void, OperationalStoreError>;
   readonly revokeWebhookEndpoint: (
     workspaceId: string,
     endpointId: string,
@@ -491,63 +466,6 @@ export class OperationalStore extends Context.Service<OperationalStore, Operatio
 
 const DEFAULT_JOB_LEASE_MS = 5 * 60 * 1000;
 
-interface MemoryJobEntry {
-  readonly job: ScheduledJobRecord;
-  readonly leaseExpiresAtMs: number | null;
-}
-
-interface MemoryStoreState {
-  readonly apiKeys: ReadonlyMap<string, PersistedApiKeyRecord>;
-  readonly auditEvents: readonly AuditEventRecord[];
-  readonly byoXApps: ReadonlyMap<string, ByoXAppRecord>;
-  readonly developerLogs: readonly DeveloperLogRecord[];
-  readonly fingerprints: ReadonlyMap<
-    string,
-    { readonly expiresAtMs: number; readonly postId: string; readonly workspaceId: string }
-  >;
-  readonly jobs: ReadonlyMap<string, MemoryJobEntry>;
-  readonly mediaAssets: ReadonlyMap<string, MediaAssetRecord>;
-  readonly memberships: ReadonlyMap<string, WorkspaceMembershipRecord>;
-  readonly oauthApps: ReadonlyMap<string, EnterpriseOAuthAppRecord>;
-  readonly oauthStates: ReadonlyMap<string, OAuthConnectStateRecord>;
-  readonly samlConfigs: ReadonlyMap<string, EnterpriseSamlRecord>;
-  readonly scimConfigs: ReadonlyMap<string, EnterpriseScimRecord>;
-  readonly stripeEvents: ReadonlySet<string>;
-  readonly tokenAlerts: ReadonlyMap<
-    string,
-    { readonly accountRefId: string; readonly alertedAtMs: number; readonly workspaceId: string }
-  >;
-  readonly tokens: ReadonlyMap<string, EncryptedOAuthTokenRecord>;
-  readonly visitorTokens: ReadonlyMap<string, VisitorTokenRecord>;
-  readonly webhookDeliveries: readonly WebhookDeliveryRecord[];
-  readonly webhookEndpoints: ReadonlyMap<string, WebhookEndpointRecord>;
-  readonly workspaceBilling: ReadonlyMap<string, WorkspaceBillingSnapshot>;
-}
-
-const emptyMemoryState: MemoryStoreState = {
-  apiKeys: new Map(),
-  auditEvents: [],
-  byoXApps: new Map(),
-  developerLogs: [],
-  fingerprints: new Map(),
-  jobs: new Map(),
-  mediaAssets: new Map(),
-  memberships: new Map(),
-  oauthApps: new Map(),
-  oauthStates: new Map(),
-  samlConfigs: new Map(),
-  scimConfigs: new Map(),
-  stripeEvents: new Set(),
-  tokenAlerts: new Map(),
-  tokens: new Map(),
-  visitorTokens: new Map(),
-  webhookDeliveries: [],
-  webhookEndpoints: new Map(),
-  workspaceBilling: new Map(),
-};
-
-const membershipKey = (workspaceId: string, userId: string): string => `${workspaceId}:${userId}`;
-
 interface UserDeletionSafety {
   readonly blockedWorkspaceIds: readonly string[];
   readonly survivingOwnersByWorkspace: Readonly<Record<string, readonly string[]>>;
@@ -597,807 +515,6 @@ const evaluateUserDeletionSafety = (
 
   return { blockedWorkspaceIds, survivingOwnersByWorkspace };
 };
-
-const removeUserFromMemoryState = (state: MemoryStoreState, userId: string) => {
-  let deletedMemberships = 0;
-  const nextMemberships = new Map<string, WorkspaceMembershipRecord>();
-  for (const [key, rec] of state.memberships) {
-    if (rec.userId === userId) {
-      deletedMemberships += 1;
-    } else {
-      nextMemberships.set(key, rec);
-    }
-  }
-
-  let revokedApiKeys = 0;
-  const nextApiKeys = new Map<string, PersistedApiKeyRecord>();
-  for (const [id, rec] of state.apiKeys) {
-    if (rec.userId === userId && !rec.revoked) {
-      revokedApiKeys += 1;
-      nextApiKeys.set(id, { ...rec, revoked: true });
-    } else {
-      nextApiKeys.set(id, rec);
-    }
-  }
-
-  return {
-    deletedMemberships,
-    nextState: {
-      ...state,
-      apiKeys: nextApiKeys,
-      memberships: nextMemberships,
-    },
-    revokedApiKeys,
-  };
-};
-
-/**
- * Deterministic in-memory `OperationalStore` backing local dev and fast test suites.
- */
-export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effect(
-  OperationalStore,
-  Effect.gen(function* () {
-    const stateRef = yield* Ref.make<MemoryStoreState>(emptyMemoryState);
-
-    return {
-      cancelJob: (jobId) =>
-        Ref.update(stateRef, (state) => {
-          const entry = state.jobs.get(jobId);
-          if (entry === undefined || entry.job.status === "completed") {
-            return state;
-          }
-
-          const next = new Map(state.jobs);
-          next.delete(jobId);
-
-          return { ...state, jobs: next };
-        }),
-
-      checkAndRecordFingerprint: ({ fingerprint, postId, ttlMs, workspaceId }) =>
-        Effect.gen(function* () {
-          const now = yield* Clock.currentTimeMillis;
-
-          return yield* Ref.modify<
-            MemoryStoreState,
-            { readonly duplicate: boolean; readonly existingPostId: string | null }
-          >(stateRef, (state) => {
-            const existing = state.fingerprints.get(fingerprint);
-
-            if (existing !== undefined && existing.expiresAtMs > now) {
-              return [{ duplicate: true, existingPostId: existing.postId }, state];
-            }
-
-            const next = new Map(state.fingerprints);
-            next.set(fingerprint, { expiresAtMs: now + ttlMs, postId, workspaceId });
-
-            return [
-              { duplicate: false, existingPostId: null },
-              { ...state, fingerprints: next },
-            ];
-          });
-        }),
-
-      claimDueJobs: (kind, limit = 20, leaseMs = DEFAULT_JOB_LEASE_MS) =>
-        Effect.gen(function* () {
-          const now = yield* Clock.currentTimeMillis;
-
-          return yield* Ref.modify(stateRef, (state) => {
-            const claimed: ScheduledJobRecord[] = [];
-            const next = new Map(state.jobs);
-
-            for (const [id, entry] of state.jobs) {
-              const job = entry.job;
-              const isDuePending = job.status === "pending" && job.runAtMs <= now;
-              const isStaleRunning =
-                job.status === "running" &&
-                entry.leaseExpiresAtMs !== null &&
-                entry.leaseExpiresAtMs <= now &&
-                job.attempts < job.maxAttempts;
-
-              if (claimed.length < limit && job.kind === kind && (isDuePending || isStaleRunning)) {
-                const updated: ScheduledJobRecord = {
-                  ...job,
-                  attempts: job.attempts + 1,
-                  status: "running",
-                };
-                next.set(id, { job: updated, leaseExpiresAtMs: now + leaseMs });
-                claimed.push(updated);
-              }
-            }
-
-            return [claimed, { ...state, jobs: next }] as const;
-          });
-        }),
-
-      completeJob: (jobId) =>
-        Ref.update(stateRef, (state) => {
-          const entry = state.jobs.get(jobId);
-
-          if (entry === undefined) {
-            return state;
-          }
-
-          const next = new Map(state.jobs);
-          next.set(jobId, {
-            job: { ...entry.job, lastError: null, status: "completed" },
-            leaseExpiresAtMs: null,
-          });
-
-          return { ...state, jobs: next };
-        }),
-
-      consumeOAuthState: (oauthState) =>
-        Effect.gen(function* () {
-          const now = yield* Clock.currentTimeMillis;
-
-          return yield* Ref.modify(stateRef, (state) => {
-            const found = state.oauthStates.get(oauthState);
-            if (found === undefined) {
-              return [null, state] as const;
-            }
-
-            const next = new Map(state.oauthStates);
-            next.delete(oauthState);
-
-            return [
-              found.expiresAtMs > now ? found : null,
-              { ...state, oauthStates: next },
-            ] as const;
-          });
-        }),
-
-      countWorkspaceTokens: (workspaceId, accountKind) =>
-        Ref.get(stateRef).pipe(
-          Effect.map(
-            (state) =>
-              Array.from(state.tokens.values()).filter(
-                (token) => token.workspaceId === workspaceId && token.accountKind === accountKind,
-              ).length,
-          ),
-        ),
-
-      createOAuthApp: (app) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Map(state.oauthApps);
-          next.set(app.id, app);
-
-          return { ...state, oauthApps: next };
-        }),
-
-      deleteByoXApp: (workspaceId) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Map(state.byoXApps);
-          next.delete(workspaceId);
-
-          return { ...state, byoXApps: next };
-        }),
-
-      deleteEncryptedToken: (accountRefId) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Map(state.tokens);
-          next.delete(accountRefId);
-
-          return { ...state, tokens: next };
-        }),
-
-      deleteMembership: (workspaceId, userId) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Map(state.memberships);
-          next.delete(membershipKey(workspaceId, userId));
-
-          return { ...state, memberships: next };
-        }),
-
-      deleteOAuthApp: (workspaceId, appId) =>
-        Ref.update(stateRef, (state) => {
-          const existing = state.oauthApps.get(appId);
-
-          if (existing === undefined || existing.workspaceId !== workspaceId) {
-            return state;
-          }
-
-          const next = new Map(state.oauthApps);
-          next.delete(appId);
-
-          return { ...state, oauthApps: next };
-        }),
-
-      deleteStripeEvent: (eventId) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Set(state.stripeEvents);
-          next.delete(eventId);
-          return { ...state, stripeEvents: next };
-        }),
-
-      deleteUserData: (userId) =>
-        Ref.modify(stateRef, (state) => {
-          const { deletedMemberships, nextState, revokedApiKeys } = removeUserFromMemoryState(
-            state,
-            userId,
-          );
-
-          return [{ deletedMemberships, revokedApiKeys }, nextState] as const;
-        }),
-
-      deleteUserDataIfNotSoleOwner: (userId) =>
-        Ref.modify(stateRef, (state): readonly [DeleteUserDataIfSafeResult, MemoryStoreState] => {
-          const userWorkspaceIds = new Set<string>();
-          for (const rec of state.memberships.values()) {
-            if (rec.userId === userId) {
-              userWorkspaceIds.add(rec.workspaceId);
-            }
-          }
-
-          let survivingOwnersByWorkspace: Readonly<Record<string, readonly string[]>> = {};
-
-          if (userWorkspaceIds.size > 0) {
-            const relevantMembers: WorkspaceMembershipRecord[] = [];
-            for (const rec of state.memberships.values()) {
-              if (userWorkspaceIds.has(rec.workspaceId)) {
-                relevantMembers.push(rec);
-              }
-            }
-
-            const safety = evaluateUserDeletionSafety(userId, relevantMembers);
-            if (safety.blockedWorkspaceIds.length > 0) {
-              return [
-                {
-                  blockedWorkspaceIds: safety.blockedWorkspaceIds,
-                  deleted: false as const,
-                },
-                state,
-              ] as const;
-            }
-            survivingOwnersByWorkspace = safety.survivingOwnersByWorkspace;
-          }
-
-          const { deletedMemberships, nextState, revokedApiKeys } = removeUserFromMemoryState(
-            state,
-            userId,
-          );
-
-          return [
-            {
-              deleted: true as const,
-              deletedMemberships,
-              revokedApiKeys,
-              survivingOwnersByWorkspace,
-            },
-            nextState,
-          ] as const;
-        }),
-
-      deleteWorkspaceData: (workspaceId) =>
-        Ref.modify(stateRef, (state) => {
-          const nextMemberships = new Map(
-            Array.from(state.memberships.entries()).filter(
-              ([, rec]) => rec.workspaceId !== workspaceId,
-            ),
-          );
-          const nextApiKeys = new Map(
-            Array.from(state.apiKeys.entries()).filter(
-              ([, rec]) => rec.workspaceId !== workspaceId,
-            ),
-          );
-          const nextTokens = new Map(
-            Array.from(state.tokens.entries()).filter(([, rec]) => rec.workspaceId !== workspaceId),
-          );
-          const nextJobs = new Map(
-            Array.from(state.jobs.entries()).filter(
-              ([, rec]) => rec.job.workspaceId !== workspaceId,
-            ),
-          );
-          const nextApps = new Map(
-            Array.from(state.oauthApps.entries()).filter(
-              ([, rec]) => rec.workspaceId !== workspaceId,
-            ),
-          );
-          const nextFingerprints = new Map(
-            Array.from(state.fingerprints.entries()).filter(
-              ([, rec]) => rec.workspaceId !== workspaceId,
-            ),
-          );
-          const nextVisitorTokens = new Map(
-            Array.from(state.visitorTokens.entries()).filter(
-              ([, rec]) => rec.workspaceId !== workspaceId,
-            ),
-          );
-          const nextWebhookEndpoints = new Map(
-            Array.from(state.webhookEndpoints.entries()).filter(
-              ([, rec]) => rec.workspaceId !== workspaceId,
-            ),
-          );
-          const nextOAuthStates = new Map(
-            Array.from(state.oauthStates.entries()).filter(
-              ([, rec]) => rec.workspaceId !== workspaceId,
-            ),
-          );
-          const nextTokenAlerts = new Map(
-            Array.from(state.tokenAlerts.entries()).filter(
-              ([, rec]) => rec.workspaceId !== workspaceId,
-            ),
-          );
-          const nextMediaAssets = new Map(
-            Array.from(state.mediaAssets.entries()).filter(
-              ([, rec]) => rec.workspaceId !== workspaceId,
-            ),
-          );
-          const nextSaml = new Map(state.samlConfigs);
-          nextSaml.delete(workspaceId);
-          const nextScim = new Map(state.scimConfigs);
-          nextScim.delete(workspaceId);
-          const nextByoXApps = new Map(state.byoXApps);
-          nextByoXApps.delete(workspaceId);
-          const nextBilling = new Map(state.workspaceBilling);
-          nextBilling.delete(workspaceId);
-
-          return [
-            { purgedTables: 18 },
-            {
-              ...state,
-              apiKeys: nextApiKeys,
-              auditEvents: state.auditEvents.filter((e) => e.workspaceId !== workspaceId),
-              byoXApps: nextByoXApps,
-              developerLogs: state.developerLogs.filter((l) => l.workspaceId !== workspaceId),
-              fingerprints: nextFingerprints,
-              jobs: nextJobs,
-              mediaAssets: nextMediaAssets,
-              memberships: nextMemberships,
-              oauthApps: nextApps,
-              oauthStates: nextOAuthStates,
-              samlConfigs: nextSaml,
-              scimConfigs: nextScim,
-              tokenAlerts: nextTokenAlerts,
-              tokens: nextTokens,
-              visitorTokens: nextVisitorTokens,
-              webhookDeliveries: state.webhookDeliveries.filter(
-                (d) => d.workspaceId !== workspaceId,
-              ),
-              webhookEndpoints: nextWebhookEndpoints,
-              workspaceBilling: nextBilling,
-            },
-          ] as const;
-        }),
-
-      enqueueJob: (job) =>
-        Ref.update(stateRef, (state) => {
-          const existing = state.jobs.get(job.id);
-          if (
-            existing !== undefined &&
-            (existing.job.status === "completed" || existing.job.status === "running")
-          ) {
-            return state;
-          }
-
-          const next = new Map(state.jobs);
-          next.set(job.id, {
-            job: {
-              ...job,
-              attempts: 0,
-              lastError: null,
-              status: "pending",
-            },
-            leaseExpiresAtMs: null,
-          });
-
-          return { ...state, jobs: next };
-        }),
-
-      failJob: (jobId, reason, retryAtMs) =>
-        Ref.update(stateRef, (state) => {
-          const entry = state.jobs.get(jobId);
-
-          if (entry === undefined || entry.job.status === "completed") {
-            return state;
-          }
-
-          const job = entry.job;
-          const shouldRetry = retryAtMs !== null && job.attempts < job.maxAttempts;
-          const next = new Map(state.jobs);
-          next.set(jobId, {
-            job: {
-              ...job,
-              lastError: reason,
-              runAtMs: shouldRetry ? retryAtMs : job.runAtMs,
-              status: shouldRetry ? "pending" : "failed",
-            },
-            leaseExpiresAtMs: null,
-          });
-
-          return { ...state, jobs: next };
-        }),
-
-      findApiKeyByHash: (secretHash) =>
-        Ref.get(stateRef).pipe(
-          Effect.map(
-            (state) =>
-              Array.from(state.apiKeys.values()).find((key) => key.secretHash === secretHash) ??
-              null,
-          ),
-        ),
-
-      findOAuthAppByClientId: (clientId) =>
-        Ref.get(stateRef).pipe(
-          Effect.map(
-            (state) =>
-              Array.from(state.oauthApps.values()).find((app) => app.clientId === clientId) ?? null,
-          ),
-        ),
-
-      findScimByTokenHash: (tokenHash) =>
-        Ref.get(stateRef).pipe(
-          Effect.map(
-            (state) =>
-              Array.from(state.scimConfigs.values()).find(
-                (cfg) => cfg.enabled && cfg.tokenHash === tokenHash,
-              ) ?? null,
-          ),
-        ),
-
-      findVisitorTokenByHash: (tokenHash) =>
-        Ref.get(stateRef).pipe(Effect.map((state) => state.visitorTokens.get(tokenHash) ?? null)),
-
-      getByoXApp: (workspaceId) =>
-        Ref.get(stateRef).pipe(Effect.map((state) => state.byoXApps.get(workspaceId) ?? null)),
-
-      getMediaAsset: (workspaceId, mediaAssetId) =>
-        Ref.get(stateRef).pipe(
-          Effect.map((state) => state.mediaAssets.get(`${workspaceId}:${mediaAssetId}`) ?? null),
-        ),
-
-      getEncryptedToken: (accountRefId) =>
-        Ref.get(stateRef).pipe(Effect.map((state) => state.tokens.get(accountRefId) ?? null)),
-
-      getMembership: (workspaceId, userId) =>
-        Ref.get(stateRef).pipe(
-          Effect.map((state) => state.memberships.get(membershipKey(workspaceId, userId)) ?? null),
-        ),
-
-      getSamlConfig: (workspaceId) =>
-        Ref.get(stateRef).pipe(Effect.map((state) => state.samlConfigs.get(workspaceId) ?? null)),
-
-      getScimConfig: (workspaceId) =>
-        Ref.get(stateRef).pipe(Effect.map((state) => state.scimConfigs.get(workspaceId) ?? null)),
-
-      getWorkspaceBilling: (workspaceId) =>
-        Ref.get(stateRef).pipe(
-          Effect.map((state) => state.workspaceBilling.get(workspaceId) ?? null),
-        ),
-
-      listActiveWebhookEndpoints: (workspaceId, eventType) =>
-        Ref.get(stateRef).pipe(
-          Effect.map((state) =>
-            Array.from(state.webhookEndpoints.values()).filter(
-              (endpoint) =>
-                endpoint.workspaceId === workspaceId &&
-                !endpoint.revoked &&
-                (eventType === undefined || endpoint.events.includes(eventType)),
-            ),
-          ),
-        ),
-
-      listApiKeys: (workspaceId) =>
-        Ref.get(stateRef).pipe(
-          Effect.map((state) =>
-            Array.from(state.apiKeys.values()).filter(
-              (key) => key.workspaceId === workspaceId && !key.revoked,
-            ),
-          ),
-        ),
-
-      listAuditEvents: (workspaceId, limit = 100) =>
-        Ref.get(stateRef).pipe(
-          Effect.map((state) =>
-            state.auditEvents.filter((event) => event.workspaceId === workspaceId).slice(0, limit),
-          ),
-        ),
-
-      listDeveloperLogs: (workspaceId, limit = 100) =>
-        Ref.get(stateRef).pipe(
-          Effect.map((state) =>
-            state.developerLogs.filter((log) => log.workspaceId === workspaceId).slice(0, limit),
-          ),
-        ),
-
-      listDistinctTokenWorkspaces: Ref.get(stateRef).pipe(
-        Effect.map((state) =>
-          Array.from(new Set(Array.from(state.tokens.values()).map((t) => t.workspaceId))),
-        ),
-      ),
-
-      listExpiringTokens: (withinMs) =>
-        Effect.gen(function* () {
-          const now = yield* Clock.currentTimeMillis;
-          const cutoff = now + withinMs;
-          const state = yield* Ref.get(stateRef);
-
-          return Array.from(state.tokens.values()).filter(
-            (token) => token.expiresAtMs !== null && token.expiresAtMs <= cutoff,
-          );
-        }),
-
-      listMembershipsForUser: (userId) =>
-        Ref.get(stateRef).pipe(
-          Effect.map((state) =>
-            Array.from(state.memberships.values()).filter((member) => member.userId === userId),
-          ),
-        ),
-
-      listOAuthApps: (workspaceId) =>
-        Ref.get(stateRef).pipe(
-          Effect.map((state) =>
-            Array.from(state.oauthApps.values()).filter((app) => app.workspaceId === workspaceId),
-          ),
-        ),
-
-      listOwnerEmails: (workspaceId) =>
-        Ref.get(stateRef).pipe(
-          Effect.map((state) =>
-            Array.from(state.memberships.values())
-              .filter((member) => member.workspaceId === workspaceId && member.role === "owner")
-              .map((member) => member.email),
-          ),
-        ),
-
-      listWorkspaceMembers: (workspaceId) =>
-        Ref.get(stateRef).pipe(
-          Effect.map((state) =>
-            Array.from(state.memberships.values()).filter(
-              (member) => member.workspaceId === workspaceId,
-            ),
-          ),
-        ),
-
-      listWorkspaceTokens: (workspaceId, accountKind) =>
-        Ref.get(stateRef).pipe(
-          Effect.map((state) =>
-            Array.from(state.tokens.values()).filter(
-              (token) =>
-                token.workspaceId === workspaceId &&
-                (accountKind === undefined || token.accountKind === accountKind),
-            ),
-          ),
-        ),
-
-      recordAuditEvent: (event) =>
-        Ref.update(stateRef, (state) => ({
-          ...state,
-          auditEvents: [event, ...state.auditEvents].slice(0, 500),
-        })),
-
-      recordDeveloperLog: (log) =>
-        Ref.update(stateRef, (state) => ({
-          ...state,
-          developerLogs: [log, ...state.developerLogs].slice(0, 500),
-        })),
-
-      recordStripeEventIfNew: (eventId) =>
-        Ref.modify(stateRef, (state) => {
-          if (state.stripeEvents.has(eventId)) {
-            return [false, state] as const;
-          }
-
-          const next = new Set(state.stripeEvents);
-          next.add(eventId);
-
-          return [true, { ...state, stripeEvents: next }] as const;
-        }),
-
-      recordTokenAlertIfNew: ({ accountRefId, alertKey, cooldownMs, workspaceId }) =>
-        Effect.gen(function* () {
-          const now = yield* Clock.currentTimeMillis;
-
-          return yield* Ref.modify(stateRef, (state) => {
-            const existing = state.tokenAlerts.get(alertKey);
-            if (existing !== undefined && now - existing.alertedAtMs < cooldownMs) {
-              return [false, state] as const;
-            }
-
-            const next = new Map(state.tokenAlerts);
-            next.set(alertKey, { accountRefId, alertedAtMs: now, workspaceId });
-
-            return [true, { ...state, tokenAlerts: next }] as const;
-          });
-        }),
-
-      recordWebhookDelivery: (record) =>
-        Ref.update(stateRef, (state) => ({
-          ...state,
-          webhookDeliveries: [record, ...state.webhookDeliveries].slice(0, 500),
-        })),
-
-      releaseFingerprint: (fingerprint, postId) =>
-        Ref.update(stateRef, (state) => {
-          const existing = state.fingerprints.get(fingerprint);
-          if (existing === undefined || existing.postId !== postId) {
-            return state;
-          }
-
-          const next = new Map(state.fingerprints);
-          next.delete(fingerprint);
-
-          return { ...state, fingerprints: next };
-        }),
-
-      revokeApiKey: (id) =>
-        Ref.update(stateRef, (state) => {
-          const existing = state.apiKeys.get(id);
-
-          if (existing === undefined) {
-            return state;
-          }
-
-          const next = new Map(state.apiKeys);
-          next.set(id, { ...existing, revoked: true });
-
-          return { ...state, apiKeys: next };
-        }),
-
-      revokeOAuthApp: (workspaceId, appId) =>
-        Ref.update(stateRef, (state) => {
-          const existing = state.oauthApps.get(appId);
-
-          if (existing === undefined || existing.workspaceId !== workspaceId) {
-            return state;
-          }
-
-          const next = new Map(state.oauthApps);
-          next.set(appId, { ...existing, status: "revoked" });
-
-          return { ...state, oauthApps: next };
-        }),
-
-      revokeVisitorTokenByResource: (workspaceId, kind, resourceId) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Map(state.visitorTokens);
-          for (const [hash, rec] of state.visitorTokens) {
-            if (
-              rec.workspaceId === workspaceId &&
-              rec.kind === kind &&
-              rec.resourceId === resourceId
-            ) {
-              next.set(hash, { ...rec, revoked: true });
-            }
-          }
-
-          return { ...state, visitorTokens: next };
-        }),
-
-      revokeWebhookEndpoint: (workspaceId, endpointId) =>
-        Ref.update(stateRef, (state) => {
-          const existing = state.webhookEndpoints.get(endpointId);
-          if (existing === undefined || existing.workspaceId !== workspaceId) {
-            return state;
-          }
-
-          const next = new Map(state.webhookEndpoints);
-          next.set(endpointId, { ...existing, revoked: true });
-
-          return { ...state, webhookEndpoints: next };
-        }),
-
-      saveApiKey: (record) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Map(state.apiKeys);
-          next.set(record.id, record);
-
-          return { ...state, apiKeys: next };
-        }),
-
-      saveByoXApp: (record) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Map(state.byoXApps);
-          next.set(record.workspaceId, record);
-
-          return { ...state, byoXApps: next };
-        }),
-
-      saveEncryptedToken: (record) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Map(state.tokens);
-          next.set(record.accountRefId, record);
-
-          return { ...state, tokens: next };
-        }),
-
-      saveMediaAsset: (record) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Map(state.mediaAssets);
-          next.set(`${record.workspaceId}:${record.mediaAssetId}`, record);
-
-          return { ...state, mediaAssets: next };
-        }),
-
-      saveOAuthState: (record) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Map(state.oauthStates);
-          next.set(record.state, record);
-
-          return { ...state, oauthStates: next };
-        }),
-
-      saveVisitorToken: (record) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Map(state.visitorTokens);
-          next.set(record.tokenHash, record);
-
-          return { ...state, visitorTokens: next };
-        }),
-
-      saveWebhookEndpoint: (record) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Map(state.webhookEndpoints);
-          next.set(record.id, record);
-
-          return { ...state, webhookEndpoints: next };
-        }),
-
-      touchApiKeyLastUsed: (id) =>
-        Effect.gen(function* () {
-          const nowMs = yield* Clock.currentTimeMillis;
-          const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
-
-          yield* Ref.update(stateRef, (state) => {
-            const existing = state.apiKeys.get(id);
-
-            if (existing === undefined) {
-              return state;
-            }
-
-            const next = new Map(state.apiKeys);
-            next.set(id, { ...existing, lastUsedAtIso: nowIso });
-
-            return { ...state, apiKeys: next };
-          });
-        }),
-
-      updateTokenXAnalyticsOptIn: (workspaceId, accountRefId, enabled) =>
-        Ref.update(stateRef, (state) => {
-          const existing = state.tokens.get(accountRefId);
-          if (existing === undefined || existing.workspaceId !== workspaceId) {
-            return state;
-          }
-
-          const next = new Map(state.tokens);
-          next.set(accountRefId, { ...existing, xAnalyticsOptIn: enabled });
-
-          return { ...state, tokens: next };
-        }),
-
-      upsertMembership: (record) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Map(state.memberships);
-          next.set(membershipKey(record.workspaceId, record.userId), record);
-
-          return { ...state, memberships: next };
-        }),
-
-      upsertSamlConfig: (record) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Map(state.samlConfigs);
-          next.set(record.workspaceId, record);
-
-          return { ...state, samlConfigs: next };
-        }),
-
-      upsertScimConfig: (record) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Map(state.scimConfigs);
-          next.set(record.workspaceId, record);
-
-          return { ...state, scimConfigs: next };
-        }),
-
-      upsertWorkspaceBilling: (snapshot) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Map(state.workspaceBilling);
-          next.set(snapshot.workspaceId, snapshot);
-
-          return { ...state, workspaceBilling: next };
-        }),
-    };
-  }),
-);
 
 /**
  * Idempotently creates all Peal V2 operational tables in PostgreSQL 18 on boot.
@@ -1574,24 +691,6 @@ export const ensureOperationalTables = (
         scopes_json TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'active',
         created_by_user_id TEXT NOT NULL,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      )
-    `;
-
-    yield* sql`
-      CREATE TABLE IF NOT EXISTS peal_webhook_deliveries (
-        id TEXT PRIMARY KEY,
-        workspace_id TEXT NOT NULL,
-        endpoint_id TEXT NOT NULL,
-        event_id TEXT NOT NULL,
-        event_type TEXT NOT NULL,
-        attempt INTEGER NOT NULL DEFAULT 1,
-        status_code INTEGER,
-        latency_ms INTEGER NOT NULL DEFAULT 0,
-        request_summary TEXT NOT NULL DEFAULT '{}',
-        response_summary TEXT NOT NULL DEFAULT '{}',
-        last_error TEXT,
-        delivered_at TIMESTAMPTZ,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
     `;
@@ -1966,13 +1065,6 @@ const mapMembershipRow = (row: typeof MembershipRowSchema.Type): WorkspaceMember
   workspaceId: row.workspace_id,
 });
 
-const isPlanTier = (value: string): value is PlanTier =>
-  value === "free" ||
-  value === "pro" ||
-  value === "agency" ||
-  value === "scale" ||
-  value === "selfHosted";
-
 const mapSamlRow = (row: typeof SamlRowSchema.Type): EnterpriseSamlRecord => ({
   acsUrl: row.acs_url,
   certificate: row.certificate,
@@ -2040,7 +1132,12 @@ export const OperationalStorePostgres: Layer.Layer<
     });
 
     const claimDueJobsQuery = SqlSchema.findAll({
-      Request: Schema.Struct({ kind: Schema.String, leaseMs: Schema.Finite, limit: Schema.Finite }),
+      Request: Schema.Struct({
+        kind: Schema.String,
+        leaseMs: Schema.Finite,
+        limit: Schema.Finite,
+        nowIso: Schema.String,
+      }),
       Result: ScheduledJobRowSchema,
       execute: (req) =>
         sql`
@@ -2054,7 +1151,7 @@ export const OperationalStorePostgres: Layer.Layer<
             SELECT id FROM peal_scheduled_jobs
             WHERE kind = ${req.kind}
               AND (
-                (status = 'pending' AND run_at <= now())
+                (status = 'pending' AND run_at <= ${req.nowIso}::timestamptz)
                 OR (status = 'running' AND lease_expires_at IS NOT NULL AND lease_expires_at <= now() AND attempts < max_attempts)
               )
             ORDER BY run_at ASC
@@ -2332,12 +1429,37 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const execVoid = <A>(effect: Effect.Effect<A, SqlError.SqlError | Schema.SchemaError>) =>
+      effect.pipe(Effect.asVoid, Effect.mapError(mapSqlError));
+
+    const findOneMapped = <A, B>(
+      effect: Effect.Effect<Option.Option<A>, SqlError.SqlError | Schema.SchemaError>,
+      mapRow: (row: A) => B,
+    ): Effect.Effect<B | null, OperationalStoreError> =>
+      effect.pipe(
+        Effect.mapBoth({
+          onFailure: mapSqlError,
+          onSuccess: (maybe) => (Option.isSome(maybe) ? mapRow(maybe.value) : null),
+        }),
+      );
+
+    const findAllMapped = <A, B>(
+      effect: Effect.Effect<readonly A[], SqlError.SqlError | Schema.SchemaError>,
+      mapRow: (row: A) => B,
+    ): Effect.Effect<readonly B[], OperationalStoreError> =>
+      effect.pipe(
+        Effect.mapBoth({
+          onFailure: mapSqlError,
+          onSuccess: (rows) => rows.map(mapRow),
+        }),
+      );
+
     return {
       cancelJob: (jobId) =>
-        sql`
+        execVoid(sql`
           DELETE FROM peal_scheduled_jobs
           WHERE id = ${jobId} AND status <> 'completed'
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
 
       checkAndRecordFingerprint: ({ fingerprint, postId, targetId, ttlMs, workspaceId }) =>
         sql
@@ -2381,7 +1503,12 @@ export const OperationalStorePostgres: Layer.Layer<
 
           return yield* sql.withTransaction(
             Effect.gen(function* () {
-              const rows = yield* claimDueJobsQuery({ kind, leaseMs, limit });
+              const rows = yield* claimDueJobsQuery({
+                kind,
+                leaseMs,
+                limit,
+                nowIso: isoFromMs(fallbackNowMs),
+              });
 
               return rows.map((row) => ({
                 attempts: row.attempts,
@@ -2401,11 +1528,11 @@ export const OperationalStorePostgres: Layer.Layer<
         }).pipe(Effect.mapError(mapSqlError)),
 
       completeJob: (jobId) =>
-        sql`
+        execVoid(sql`
           UPDATE peal_scheduled_jobs
           SET status = 'completed', last_error = NULL, lease_expires_at = NULL, updated_at = now()
           WHERE id = ${jobId}
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
 
       consumeOAuthState: (oauthState) =>
         Effect.gen(function* () {
@@ -2460,34 +1587,24 @@ export const OperationalStorePostgres: Layer.Layer<
         }).pipe(Effect.mapError(mapSqlError)),
 
       deleteByoXApp: (workspaceId) =>
-        sql`DELETE FROM peal_byo_x_apps WHERE workspace_id = ${workspaceId}`.pipe(
-          Effect.asVoid,
-          Effect.mapError(mapSqlError),
-        ),
+        execVoid(sql`DELETE FROM peal_byo_x_apps WHERE workspace_id = ${workspaceId}`),
 
       deleteEncryptedToken: (accountRefId) =>
-        sql`DELETE FROM peal_oauth_tokens WHERE account_ref_id = ${accountRefId}`.pipe(
-          Effect.asVoid,
-          Effect.mapError(mapSqlError),
-        ),
+        execVoid(sql`DELETE FROM peal_oauth_tokens WHERE account_ref_id = ${accountRefId}`),
 
       deleteMembership: (workspaceId, userId) =>
-        sql`
+        execVoid(sql`
           DELETE FROM peal_workspace_memberships
           WHERE workspace_id = ${workspaceId} AND user_id = ${userId}
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
 
       deleteOAuthApp: (workspaceId, appId) =>
-        sql`DELETE FROM peal_oauth_apps WHERE id = ${appId} AND workspace_id = ${workspaceId}`.pipe(
-          Effect.asVoid,
-          Effect.mapError(mapSqlError),
+        execVoid(
+          sql`DELETE FROM peal_oauth_apps WHERE id = ${appId} AND workspace_id = ${workspaceId}`,
         ),
 
       deleteStripeEvent: (eventId) =>
-        sql`DELETE FROM peal_stripe_events WHERE event_id = ${eventId}`.pipe(
-          Effect.asVoid,
-          Effect.mapError(mapSqlError),
-        ),
+        execVoid(sql`DELETE FROM peal_stripe_events WHERE event_id = ${eventId}`),
 
       deleteUserData: (userId) =>
         sql
@@ -2599,7 +1716,6 @@ export const OperationalStorePostgres: Layer.Layer<
               yield* sql`DELETE FROM peal_api_keys WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_scheduled_jobs WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_publish_fingerprints WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_webhook_deliveries WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_webhook_endpoints WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_developer_logs WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_audit_events WHERE workspace_id = ${workspaceId}`;
@@ -2614,13 +1730,13 @@ export const OperationalStorePostgres: Layer.Layer<
               yield* sql`DELETE FROM peal_media_assets WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_workspace_memberships WHERE workspace_id = ${workspaceId}`;
 
-              return { purgedTables: 18 };
+              return { purgedTables: 17 };
             }),
           )
           .pipe(Effect.mapError(mapSqlError)),
 
       enqueueJob: (job) =>
-        sql`
+        execVoid(sql`
           INSERT INTO peal_scheduled_jobs (id, workspace_id, kind, target_ref, payload_json, fingerprint, run_at, status, attempts, max_attempts, lease_expires_at)
           VALUES (${job.id}, ${job.workspaceId}, ${job.kind}, ${job.targetRef}, ${job.payloadJson}, ${job.fingerprint}, ${isoFromMs(job.runAtMs)}::timestamptz, 'pending', 0, ${job.maxAttempts}, NULL)
           ON CONFLICT (id) DO UPDATE SET
@@ -2632,7 +1748,7 @@ export const OperationalStorePostgres: Layer.Layer<
             lease_expires_at = NULL,
             updated_at = now()
           WHERE peal_scheduled_jobs.status NOT IN ('completed', 'running')
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
 
       failJob: (jobId, reason, retryAtMs) =>
         Effect.gen(function* () {
@@ -2652,236 +1768,130 @@ export const OperationalStorePostgres: Layer.Layer<
         }).pipe(Effect.mapError(mapSqlError)),
 
       findApiKeyByHash: (secretHash) =>
-        findApiKeyByHashQuery(secretHash).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (maybe) => (Option.isSome(maybe) ? mapApiKeyRow(maybe.value) : null),
-          }),
-        ),
+        findOneMapped(findApiKeyByHashQuery(secretHash), mapApiKeyRow),
 
       findOAuthAppByClientId: (clientId) =>
-        findOAuthAppByClientIdQuery(clientId).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (maybe) => (Option.isSome(maybe) ? mapOAuthAppRow(maybe.value) : null),
-          }),
-        ),
+        findOneMapped(findOAuthAppByClientIdQuery(clientId), mapOAuthAppRow),
 
       findScimByTokenHash: (tokenHash) =>
-        findScimByTokenHashQuery(tokenHash).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (maybe) => (Option.isSome(maybe) ? mapScimRow(maybe.value) : null),
-          }),
-        ),
+        findOneMapped(findScimByTokenHashQuery(tokenHash), mapScimRow),
 
       findVisitorTokenByHash: (tokenHash) =>
-        findVisitorTokenByHashQuery(tokenHash).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (maybe) => {
-              if (Option.isNone(maybe)) {
-                return null;
-              }
-
-              const row = maybe.value;
-
-              return {
-                expiresAtMs: toMs(row.expires_at) ?? 0,
-                kind: row.kind === "connect" ? ("connect" as const) : ("review" as const),
-                metadataJson: row.metadata_json,
-                resourceId: row.resource_id,
-                revoked: row.revoked,
-                tokenHash: row.token_hash,
-                workspaceId: row.workspace_id,
-              } satisfies VisitorTokenRecord;
-            },
-          }),
-        ),
+        findOneMapped(findVisitorTokenByHashQuery(tokenHash), (row): VisitorTokenRecord => ({
+          expiresAtMs: toMs(row.expires_at) ?? 0,
+          kind: row.kind === "connect" ? "connect" : "review",
+          metadataJson: row.metadata_json,
+          resourceId: row.resource_id,
+          revoked: row.revoked,
+          tokenHash: row.token_hash,
+          workspaceId: row.workspace_id,
+        })),
 
       getByoXApp: (workspaceId) =>
-        getByoXAppQuery(workspaceId).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (maybe) => {
-              if (Option.isNone(maybe)) {
-                return null;
-              }
-
-              const row = maybe.value;
-
-              return {
-                clientId: row.client_id,
-                clientSecretCiphertext: row.client_secret_ciphertext,
-                updatedAtIso: toIso(row.updated_at),
-                workspaceId: row.workspace_id,
-              } satisfies ByoXAppRecord;
-            },
-          }),
-        ),
+        findOneMapped(getByoXAppQuery(workspaceId), (row): ByoXAppRecord => ({
+          clientId: row.client_id,
+          clientSecretCiphertext: row.client_secret_ciphertext,
+          updatedAtIso: toIso(row.updated_at),
+          workspaceId: row.workspace_id,
+        })),
 
       getMediaAsset: (workspaceId, mediaAssetId) =>
-        getMediaAssetQuery({ mediaAssetId, workspaceId }).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (maybe) => {
-              if (Option.isNone(maybe)) {
-                return null;
-              }
-
-              const row = maybe.value;
-
-              return {
-                byteSize: row.byte_size,
-                contentType: row.content_type,
-                createdAtIso: toIso(row.created_at),
-                fileName: row.file_name,
-                mediaAssetId: row.media_asset_id,
-                objectKey: row.object_key,
-                publicUrl: row.public_url,
-                workspaceId: row.workspace_id,
-              } satisfies MediaAssetRecord;
-            },
+        findOneMapped(
+          getMediaAssetQuery({ mediaAssetId, workspaceId }),
+          (row): MediaAssetRecord => ({
+            byteSize: row.byte_size,
+            contentType: row.content_type,
+            createdAtIso: toIso(row.created_at),
+            fileName: row.file_name,
+            mediaAssetId: row.media_asset_id,
+            objectKey: row.object_key,
+            publicUrl: row.public_url,
+            workspaceId: row.workspace_id,
           }),
         ),
 
       getEncryptedToken: (accountRefId) =>
-        getEncryptedTokenQuery(accountRefId).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (maybe) => (Option.isSome(maybe) ? mapTokenRow(maybe.value) : null),
-          }),
-        ),
+        findOneMapped(getEncryptedTokenQuery(accountRefId), mapTokenRow),
 
       getMembership: (workspaceId, userId) =>
-        getMembershipQuery({ userId, workspaceId }).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (maybe) => (Option.isSome(maybe) ? mapMembershipRow(maybe.value) : null),
-          }),
-        ),
+        findOneMapped(getMembershipQuery({ userId, workspaceId }), mapMembershipRow),
 
-      getSamlConfig: (workspaceId) =>
-        getSamlConfigQuery(workspaceId).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (maybe) => (Option.isSome(maybe) ? mapSamlRow(maybe.value) : null),
-          }),
-        ),
+      getSamlConfig: (workspaceId) => findOneMapped(getSamlConfigQuery(workspaceId), mapSamlRow),
 
-      getScimConfig: (workspaceId) =>
-        getScimConfigQuery(workspaceId).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (maybe) => (Option.isSome(maybe) ? mapScimRow(maybe.value) : null),
-          }),
-        ),
+      getScimConfig: (workspaceId) => findOneMapped(getScimConfigQuery(workspaceId), mapScimRow),
 
       getWorkspaceBilling: (workspaceId) =>
-        getWorkspaceBillingQuery(workspaceId).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (maybe) => {
-              if (Option.isNone(maybe)) {
-                return null;
-              }
-
-              const row = maybe.value;
-
-              return {
-                billingEnabled: row.billing_enabled,
-                byoXAppConfigured: row.byo_x_app_configured,
-                stripeCustomerId: row.stripe_customer_id,
-                stripeSubscriptionId: row.stripe_subscription_id,
-                tier: isPlanTier(row.tier) ? row.tier : "free",
-                workspaceId: row.workspace_id,
-              } satisfies WorkspaceBillingSnapshot;
-            },
-          }),
-        ),
+        findOneMapped(getWorkspaceBillingQuery(workspaceId), (row): WorkspaceBillingSnapshot => ({
+          billingEnabled: row.billing_enabled,
+          byoXAppConfigured: row.byo_x_app_configured,
+          stripeCustomerId: row.stripe_customer_id,
+          stripeSubscriptionId: row.stripe_subscription_id,
+          tier: isPlanTier(row.tier) ? row.tier : "free",
+          workspaceId: row.workspace_id,
+        })),
 
       listActiveWebhookEndpoints: (workspaceId, eventType) =>
-        listActiveWebhookEndpointsQuery(workspaceId).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (rows) =>
-              rows
-                .map((row): WebhookEndpointRecord => ({
-                  createdAtIso: toIso(row.created_at),
-                  events: decodeStringArrayOption(row.events_json),
-                  id: row.id,
-                  revoked: row.revoked,
-                  secretCiphertext: row.secret_ciphertext,
-                  url: row.url,
-                  workspaceId: row.workspace_id,
-                }))
-                .filter((ep) => eventType === undefined || ep.events.includes(eventType)),
+        findAllMapped(
+          listActiveWebhookEndpointsQuery(workspaceId),
+          (row): WebhookEndpointRecord => ({
+            createdAtIso: toIso(row.created_at),
+            events: decodeStringArrayOption(row.events_json),
+            id: row.id,
+            revoked: row.revoked,
+            secretCiphertext: row.secret_ciphertext,
+            url: row.url,
+            workspaceId: row.workspace_id,
           }),
+        ).pipe(
+          Effect.map((endpoints) =>
+            endpoints.filter((ep) => eventType === undefined || ep.events.includes(eventType)),
+          ),
         ),
 
-      listApiKeys: (workspaceId) =>
-        listApiKeysQuery(workspaceId).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (rows) => rows.map(mapApiKeyRow),
-          }),
-        ),
+      listApiKeys: (workspaceId) => findAllMapped(listApiKeysQuery(workspaceId), mapApiKeyRow),
 
       listAuditEvents: (workspaceId, limit = 100) =>
-        listAuditEventsQuery({ limit, workspaceId }).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (rows) =>
-              rows.map((row): AuditEventRecord => ({
-                action: row.action,
-                actorId: row.actor_id,
-                actorKind:
-                  row.actor_kind === "agent" || row.actor_kind === "system"
-                    ? row.actor_kind
-                    : "human",
-                actorLabel: row.actor_label,
-                category:
-                  row.category === "ads" ||
-                  row.category === "auth" ||
-                  row.category === "keys" ||
-                  row.category === "connections"
-                    ? row.category
-                    : "workspace",
-                createdAtIso: toIso(row.created_at),
-                id: row.id,
-                ipAddress: row.ip_address,
-                metadataJson: row.metadata_json,
-                targetId: row.target_id,
-                workspaceId: row.workspace_id,
-              })),
-          }),
-        ),
+        findAllMapped(listAuditEventsQuery({ limit, workspaceId }), (row): AuditEventRecord => ({
+          action: row.action,
+          actorId: row.actor_id,
+          actorKind:
+            row.actor_kind === "agent" || row.actor_kind === "system" ? row.actor_kind : "human",
+          actorLabel: row.actor_label,
+          category:
+            row.category === "ads" ||
+            row.category === "auth" ||
+            row.category === "keys" ||
+            row.category === "connections"
+              ? row.category
+              : "workspace",
+          createdAtIso: toIso(row.created_at),
+          id: row.id,
+          ipAddress: row.ip_address,
+          metadataJson: row.metadata_json,
+          targetId: row.target_id,
+          workspaceId: row.workspace_id,
+        })),
 
       listDeveloperLogs: (workspaceId, limit = 100) =>
-        listDeveloperLogsQuery({ limit, workspaceId }).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (rows) =>
-              rows.map((row): DeveloperLogRecord => ({
-                createdAtIso: toIso(row.created_at),
-                endpoint: row.endpoint,
-                id: row.id,
-                kind: row.kind === "webhook" ? "webhook" : "api",
-                latencyMs: row.latency_ms,
-                method: row.method,
-                requestSummary: row.request_summary,
-                responseSummary: row.response_summary,
-                statusCode: row.status_code,
-                workspaceId: row.workspace_id,
-              })),
+        findAllMapped(
+          listDeveloperLogsQuery({ limit, workspaceId }),
+          (row): DeveloperLogRecord => ({
+            createdAtIso: toIso(row.created_at),
+            endpoint: row.endpoint,
+            id: row.id,
+            kind: row.kind === "webhook" ? "webhook" : "api",
+            latencyMs: row.latency_ms,
+            method: row.method,
+            requestSummary: row.request_summary,
+            responseSummary: row.response_summary,
+            statusCode: row.status_code,
+            workspaceId: row.workspace_id,
           }),
         ),
 
-      listDistinctTokenWorkspaces: listDistinctTokenWorkspacesQuery(undefined).pipe(
-        Effect.mapBoth({
-          onFailure: mapSqlError,
-          onSuccess: (rows) => rows.map((row) => row.workspace_id),
-        }),
+      listDistinctTokenWorkspaces: findAllMapped(
+        listDistinctTokenWorkspacesQuery(undefined),
+        (row) => row.workspace_id,
       ),
 
       listExpiringTokens: (withinMs) =>
@@ -2893,59 +1903,37 @@ export const OperationalStorePostgres: Layer.Layer<
         }).pipe(Effect.mapError(mapSqlError)),
 
       listMembershipsForUser: (userId) =>
-        listMembershipsForUserQuery(userId).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (rows) => rows.map(mapMembershipRow),
-          }),
-        ),
+        findAllMapped(listMembershipsForUserQuery(userId), mapMembershipRow),
 
       listOAuthApps: (workspaceId) =>
-        listOAuthAppsQuery(workspaceId).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (rows) => rows.map(mapOAuthAppRow),
-          }),
-        ),
+        findAllMapped(listOAuthAppsQuery(workspaceId), mapOAuthAppRow),
 
       listOwnerEmails: (workspaceId) =>
-        listOwnerEmailsQuery(workspaceId).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (rows) => rows.map((row) => row.email),
-          }),
-        ),
+        findAllMapped(listOwnerEmailsQuery(workspaceId), (row) => row.email),
 
       listWorkspaceMembers: (workspaceId) =>
-        listWorkspaceMembersQuery(workspaceId).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (rows) => rows.map(mapMembershipRow),
-          }),
-        ),
+        findAllMapped(listWorkspaceMembersQuery(workspaceId), mapMembershipRow),
 
       listWorkspaceTokens: (workspaceId, accountKind) =>
-        listWorkspaceTokensQuery({
-          ...(accountKind !== undefined ? { accountKind } : {}),
-          workspaceId,
-        }).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (rows) => rows.map(mapTokenRow),
+        findAllMapped(
+          listWorkspaceTokensQuery({
+            ...(accountKind !== undefined ? { accountKind } : {}),
+            workspaceId,
           }),
+          mapTokenRow,
         ),
 
       recordAuditEvent: (event) =>
-        sql`
+        execVoid(sql`
           INSERT INTO peal_audit_events (id, workspace_id, actor_id, actor_label, actor_kind, category, action, target_id, ip_address, metadata_json)
           VALUES (${event.id}, ${event.workspaceId}, ${event.actorId}, ${event.actorLabel}, ${event.actorKind}, ${event.category}, ${event.action}, ${event.targetId}, ${event.ipAddress}, ${event.metadataJson})
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
 
       recordDeveloperLog: (log) =>
-        sql`
+        execVoid(sql`
           INSERT INTO peal_developer_logs (id, workspace_id, kind, method, endpoint, status_code, latency_ms, request_summary, response_summary)
           VALUES (${log.id}, ${log.workspaceId}, ${log.kind}, ${log.method}, ${log.endpoint}, ${log.statusCode}, ${log.latencyMs}, ${log.requestSummary}, ${log.responseSummary})
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
 
       recordStripeEventIfNew: (eventId) =>
         insertStripeEventQuery(eventId).pipe(
@@ -2963,51 +1951,32 @@ export const OperationalStorePostgres: Layer.Layer<
           }),
         ),
 
-      recordWebhookDelivery: (record) =>
-        sql`
-          INSERT INTO peal_webhook_deliveries (
-            id, workspace_id, endpoint_id, event_id, event_type, attempt,
-            status_code, latency_ms, request_summary, response_summary, last_error, delivered_at
-          )
-          VALUES (
-            ${record.id}, ${record.workspaceId}, ${record.endpointId}, ${record.eventId},
-            ${record.eventType}, ${record.attempt}, ${record.statusCode}, ${record.latencyMs},
-            ${record.requestSummary}, ${record.responseSummary}, ${record.lastError},
-            ${record.deliveredAtIso}::timestamptz
-          )
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
-
       releaseFingerprint: (fingerprint, postId) =>
-        sql`
+        execVoid(sql`
           DELETE FROM peal_publish_fingerprints
           WHERE fingerprint = ${fingerprint} AND post_id = ${postId}
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
 
-      revokeApiKey: (id) =>
-        sql`UPDATE peal_api_keys SET revoked = true WHERE id = ${id}`.pipe(
-          Effect.asVoid,
-          Effect.mapError(mapSqlError),
-        ),
+      revokeApiKey: (id) => execVoid(sql`UPDATE peal_api_keys SET revoked = true WHERE id = ${id}`),
 
       revokeOAuthApp: (workspaceId, appId) =>
-        sql`UPDATE peal_oauth_apps SET status = 'revoked' WHERE id = ${appId} AND workspace_id = ${workspaceId}`.pipe(
-          Effect.asVoid,
-          Effect.mapError(mapSqlError),
+        execVoid(
+          sql`UPDATE peal_oauth_apps SET status = 'revoked' WHERE id = ${appId} AND workspace_id = ${workspaceId}`,
         ),
 
       revokeVisitorTokenByResource: (workspaceId, kind, resourceId) =>
-        sql`
+        execVoid(sql`
           UPDATE peal_visitor_tokens
           SET revoked = true
           WHERE workspace_id = ${workspaceId} AND kind = ${kind} AND resource_id = ${resourceId}
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
 
       revokeWebhookEndpoint: (workspaceId, endpointId) =>
-        sql`
+        execVoid(sql`
           UPDATE peal_webhook_endpoints
           SET revoked = true
           WHERE id = ${endpointId} AND workspace_id = ${workspaceId}
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
 
       saveApiKey: (record) =>
         Effect.gen(function* () {
@@ -3020,17 +1989,17 @@ export const OperationalStorePostgres: Layer.Layer<
         }).pipe(Effect.mapError(mapSqlError)),
 
       saveByoXApp: (record) =>
-        sql`
+        execVoid(sql`
           INSERT INTO peal_byo_x_apps (workspace_id, client_id, client_secret_ciphertext, updated_at)
           VALUES (${record.workspaceId}, ${record.clientId}, ${record.clientSecretCiphertext}, now())
           ON CONFLICT (workspace_id) DO UPDATE SET
             client_id = excluded.client_id,
             client_secret_ciphertext = excluded.client_secret_ciphertext,
             updated_at = now()
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
 
       saveEncryptedToken: (record) =>
-        sql`
+        execVoid(sql`
           INSERT INTO peal_oauth_tokens (
             account_ref_id, workspace_id, account_kind, platform, external_account_id, handle,
             access_token_ciphertext, refresh_token_ciphertext, service_url, login_customer_id,
@@ -3050,10 +2019,10 @@ export const OperationalStorePostgres: Layer.Layer<
             scopes = excluded.scopes,
             x_analytics_opt_in = excluded.x_analytics_opt_in,
             updated_at = now()
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
 
       saveMediaAsset: (record) =>
-        sql`
+        execVoid(sql`
           INSERT INTO peal_media_assets (
             workspace_id, media_asset_id, file_name, content_type, byte_size, object_key, public_url, created_at
           )
@@ -3067,10 +2036,10 @@ export const OperationalStorePostgres: Layer.Layer<
             byte_size = excluded.byte_size,
             object_key = excluded.object_key,
             public_url = excluded.public_url
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
 
       saveOAuthState: (record) =>
-        sql`
+        execVoid(sql`
           INSERT INTO peal_oauth_states (
             state, workspace_id, kind, provider, code_verifier, redirect_after, connect_token_hash, expires_at
           )
@@ -3079,10 +2048,10 @@ export const OperationalStorePostgres: Layer.Layer<
             ${record.codeVerifier}, ${record.redirectAfter}, ${record.connectTokenHash},
             ${isoFromMs(record.expiresAtMs)}::timestamptz
           )
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
 
       saveVisitorToken: (record) =>
-        sql`
+        execVoid(sql`
           INSERT INTO peal_visitor_tokens (
             token_hash, workspace_id, kind, resource_id, metadata_json, revoked, expires_at
           )
@@ -3094,7 +2063,7 @@ export const OperationalStorePostgres: Layer.Layer<
             metadata_json = excluded.metadata_json,
             revoked = excluded.revoked,
             expires_at = excluded.expires_at
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
 
       saveWebhookEndpoint: (record) =>
         Effect.gen(function* () {
@@ -3111,20 +2080,17 @@ export const OperationalStorePostgres: Layer.Layer<
         }).pipe(Effect.mapError(mapSqlError)),
 
       touchApiKeyLastUsed: (id) =>
-        sql`UPDATE peal_api_keys SET last_used_at = now() WHERE id = ${id}`.pipe(
-          Effect.asVoid,
-          Effect.mapError(mapSqlError),
-        ),
+        execVoid(sql`UPDATE peal_api_keys SET last_used_at = now() WHERE id = ${id}`),
 
       updateTokenXAnalyticsOptIn: (workspaceId, accountRefId, enabled) =>
-        sql`
+        execVoid(sql`
           UPDATE peal_oauth_tokens
           SET x_analytics_opt_in = ${enabled}, updated_at = now()
           WHERE account_ref_id = ${accountRefId} AND workspace_id = ${workspaceId}
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
 
       upsertMembership: (record) =>
-        sql`
+        execVoid(sql`
           INSERT INTO peal_workspace_memberships (workspace_id, user_id, role, email, name, mfa_enabled, updated_at)
           VALUES (${record.workspaceId}, ${record.userId}, ${record.role}, ${record.email}, ${record.name}, ${record.mfaEnabled}, now())
           ON CONFLICT (workspace_id, user_id) DO UPDATE SET
@@ -3133,10 +2099,10 @@ export const OperationalStorePostgres: Layer.Layer<
             name = excluded.name,
             mfa_enabled = excluded.mfa_enabled,
             updated_at = now()
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
 
       upsertSamlConfig: (record) =>
-        sql`
+        execVoid(sql`
           INSERT INTO peal_enterprise_saml (
             workspace_id, provider_id, domain, entity_id, acs_url, entry_point,
             issuer, metadata_url, certificate, verification_token, enabled, domain_verified, updated_at
@@ -3160,10 +2126,10 @@ export const OperationalStorePostgres: Layer.Layer<
             enabled = excluded.enabled,
             domain_verified = excluded.domain_verified,
             updated_at = now()
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
 
       upsertScimConfig: (record) =>
-        sql`
+        execVoid(sql`
           INSERT INTO peal_enterprise_scim (workspace_id, connection_id, endpoint_url, token_prefix, token_hash, enabled, last_synced_at, synced_members_count, updated_at)
           VALUES (${record.workspaceId}, ${record.connectionId}, ${record.endpointUrl}, ${record.tokenPrefix}, ${record.tokenHash}, ${record.enabled}, ${record.lastSyncedAt}, ${record.syncedMembersCount}, now())
           ON CONFLICT (workspace_id) DO UPDATE SET
@@ -3173,10 +2139,10 @@ export const OperationalStorePostgres: Layer.Layer<
             last_synced_at = excluded.last_synced_at,
             synced_members_count = excluded.synced_members_count,
             updated_at = now()
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
 
       upsertWorkspaceBilling: (snapshot) =>
-        sql`
+        execVoid(sql`
           INSERT INTO peal_workspace_billing (
             workspace_id, tier, billing_enabled, byo_x_app_configured,
             stripe_customer_id, stripe_subscription_id, updated_at
@@ -3193,7 +2159,7 @@ export const OperationalStorePostgres: Layer.Layer<
             stripe_customer_id = excluded.stripe_customer_id,
             stripe_subscription_id = excluded.stripe_subscription_id,
             updated_at = now()
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `),
     };
   }),
 );

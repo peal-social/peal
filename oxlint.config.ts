@@ -250,22 +250,6 @@ export default defineConfig({
       excludeFiles: effectPackages,
     })),
     {
-      // `scripts/test-preload.ts` implements Chai's untyped `assert` bridge for bun test.
-      files: ["scripts/test-preload.ts"],
-      rules: {
-        "anti-slop/no-runtime-typeof": "off",
-        "anti-slop/no-unknown-parameters": "off",
-        "anti-slop/no-unsafe-dictionary-type": "off",
-        "typescript/no-unsafe-argument": "off",
-        "typescript/no-unsafe-assignment": "off",
-        "typescript/no-unsafe-call": "off",
-        "typescript/no-unsafe-member-access": "off",
-        "typescript/no-unsafe-return": "off",
-        "typescript/no-unsafe-type-assertion": "off",
-        "typescript/strict-boolean-expressions": "off",
-      },
-    },
-    {
       // Root config files import untyped third-party presets (ultracite / oxlint).
       files: ["oxlint.config.ts", "oxfmt.config.ts", "vite.config.ts"],
       rules: {

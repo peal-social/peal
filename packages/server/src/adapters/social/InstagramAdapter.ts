@@ -4,13 +4,14 @@ import {
   createIGUserMediaPublish,
   getIGMedia,
 } from "@distilled.cloud/meta-business/meta-business";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { SocialPlatformAdapter } from "./SocialAdapter.ts";
-import { SocialAdapterError, classifyDistilledError } from "./SocialAdapter.ts";
+import { SocialAdapterError, makeDistilledRunner, pollUntilReady } from "./SocialAdapter.ts";
+
+const IgStatusCodeSchema = Schema.Struct({ status_code: Schema.String });
 
 /**
  * Instagram adapter powered by `@distilled.cloud/meta-business` (Graph API v27.0):
@@ -37,9 +38,11 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
       });
     }
 
-    const creds = MetaCredentials.fromAccessToken({
-      accessToken: input.credentials.accessToken,
-    });
+    const run = makeDistilledRunner(
+      "instagram",
+      httpClient,
+      MetaCredentials.fromAccessToken({ accessToken: input.credentials.accessToken }),
+    );
     const igUserId = input.credentials.externalAccountId;
     const format =
       input.targetOptions.platform === "instagram"
@@ -50,34 +53,28 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
 
     if (format === "story") {
       const isVideo = firstMedia.mimeType.startsWith("video/");
-      const container = yield* createIGUserMedia({
-        ig_user_id: igUserId,
-        ...(isVideo ? { video_url: firstMedia.url } : { image_url: firstMedia.url }),
-        media_type: "STORIES",
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyDistilledError("instagram", String(err))),
+      const container = yield* run(
+        createIGUserMedia({
+          ig_user_id: igUserId,
+          ...(isVideo ? { video_url: firstMedia.url } : { image_url: firstMedia.url }),
+          media_type: "STORIES",
+        }),
       );
-
       creationId = container.id;
     } else if (input.media.length === 1 && firstMedia.mimeType.startsWith("video/")) {
       const shareToFeed =
         input.targetOptions.platform === "instagram"
           ? (input.targetOptions.shareToFeed ?? true)
           : true;
-      const container = yield* createIGUserMedia({
-        caption: input.text,
-        ig_user_id: igUserId,
-        media_type: "REELS",
-        share_to_feed: shareToFeed,
-        video_url: firstMedia.url,
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyDistilledError("instagram", String(err))),
+      const container = yield* run(
+        createIGUserMedia({
+          caption: input.text,
+          ig_user_id: igUserId,
+          media_type: "REELS",
+          share_to_feed: shareToFeed,
+          video_url: firstMedia.url,
+        }),
       );
-
       creationId = container.id;
     } else if (input.media.length > 1) {
       const childIds = yield* Effect.forEach(
@@ -85,14 +82,13 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
         (item) => {
           const isVideo = item.mimeType.startsWith("video/");
 
-          return createIGUserMedia({
-            ig_user_id: igUserId,
-            ...(isVideo ? { video_url: item.url } : { image_url: item.url }),
-            is_carousel_item: true,
-          }).pipe(
-            Effect.provide(creds),
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.mapError((err) => classifyDistilledError("instagram", String(err))),
+          return run(
+            createIGUserMedia({
+              ig_user_id: igUserId,
+              ...(isVideo ? { video_url: item.url } : { image_url: item.url }),
+              is_carousel_item: true,
+            }),
+          ).pipe(
             Effect.flatMap((child) =>
               child.id !== undefined
                 ? Effect.succeed(child.id)
@@ -107,30 +103,24 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
         { concurrency: 3 },
       );
 
-      const parent = yield* createIGUserMedia({
-        caption: input.text,
-        children: childIds,
-        ig_user_id: igUserId,
-        media_type: "CAROUSEL",
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyDistilledError("instagram", String(err))),
+      const parent = yield* run(
+        createIGUserMedia({
+          caption: input.text,
+          children: childIds,
+          ig_user_id: igUserId,
+          media_type: "CAROUSEL",
+        }),
       );
-
       creationId = parent.id;
     } else {
-      const container = yield* createIGUserMedia({
-        ...(firstMedia.altText !== undefined ? { alt_text: firstMedia.altText } : {}),
-        caption: input.text,
-        ig_user_id: igUserId,
-        image_url: firstMedia.url,
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyDistilledError("instagram", String(err))),
+      const container = yield* run(
+        createIGUserMedia({
+          ...(firstMedia.altText !== undefined ? { alt_text: firstMedia.altText } : {}),
+          caption: input.text,
+          ig_user_id: igUserId,
+          image_url: firstMedia.url,
+        }),
       );
-
       creationId = container.id;
     }
 
@@ -143,51 +133,39 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
     }
 
     // Video/Reels containers process asynchronously on Meta Graph API; poll with progressive backoff up to ~30s.
-    const hasVideo = input.media.some((item) => item.mimeType.startsWith("video/"));
-    if (hasVideo) {
-      for (let attempt = 0; attempt < 20; attempt += 1) {
-        const statusRes = yield* getIGMedia({
-          fields: ["id", "status_code"],
-          ig_media_id: creationId,
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.orElseSucceed(() => undefined),
-        );
-
-        const code = Option.getOrUndefined(
-          Schema.decodeUnknownOption(Schema.Struct({ status_code: Schema.String }))(statusRes),
-        )?.status_code;
-        if (code === undefined || code === "FINISHED" || code === "PUBLISHED") {
-          break;
-        }
-        if (code === "ERROR" || code === "EXPIRED") {
-          return yield* new SocialAdapterError({
-            kind: "media_rejected",
-            platform: "instagram",
-            reason: `Instagram video container failed processing with status_code=${code}`,
-          });
-        }
-
-        if (attempt < 19) {
-          let backoffMs = 2000;
-          if (attempt < 2) {
-            backoffMs = 250;
-          } else if (attempt < 6) {
-            backoffMs = 1000;
-          }
-          yield* Effect.sleep(Duration.millis(backoffMs));
-        }
-      }
+    if (input.media.some((item) => item.mimeType.startsWith("video/"))) {
+      const containerIdToPoll = creationId;
+      yield* pollUntilReady<void>({
+        maxAttempts: 20,
+        onTimeout: { _tag: "Succeed", value: undefined },
+        platform: "instagram",
+        poll: () =>
+          run(getIGMedia({ fields: ["id", "status_code"], ig_media_id: containerIdToPoll })).pipe(
+            Effect.orElseSucceed(() => undefined),
+            Effect.map((statusRes) => {
+              const code = Option.getOrUndefined(
+                Schema.decodeUnknownOption(IgStatusCodeSchema)(statusRes),
+              )?.status_code;
+              if (code === undefined || code === "FINISHED" || code === "PUBLISHED") {
+                return { _tag: "Done" as const, value: undefined };
+              }
+              if (code === "ERROR" || code === "EXPIRED") {
+                return {
+                  _tag: "Failed" as const,
+                  reason: `Instagram video container failed processing with status_code=${code}`,
+                };
+              }
+              return { _tag: "Pending" as const };
+            }),
+          ),
+      });
     }
 
-    const published = yield* createIGUserMediaPublish({
-      creation_id: creationId,
-      ig_user_id: igUserId,
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("instagram", String(err))),
+    const published = yield* run(
+      createIGUserMediaPublish({
+        creation_id: creationId,
+        ig_user_id: igUserId,
+      }),
     );
 
     const mediaId = published.id;
@@ -211,17 +189,17 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
   }),
 
   verifyLive: Effect.fn(function* (credentials, externalPostId) {
-    const creds = MetaCredentials.fromAccessToken({
-      accessToken: credentials.accessToken,
-    });
+    const run = makeDistilledRunner(
+      "instagram",
+      httpClient,
+      MetaCredentials.fromAccessToken({ accessToken: credentials.accessToken }),
+    );
 
-    const media = yield* getIGMedia({
-      fields: ["id", "permalink", "media_type"],
-      ig_media_id: externalPostId,
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("instagram", String(err))),
+    const media = yield* run(
+      getIGMedia({
+        fields: ["id", "permalink", "media_type"],
+        ig_media_id: externalPostId,
+      }),
     );
 
     const ok = media.id === externalPostId;

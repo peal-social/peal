@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DomainAi from "@alchemy.run/domain/Ai";
 import { PealApi, pealMcpExpose } from "@peal/domain";
+import { allApiScopes } from "@peal/shared/Roles";
 import { McpProtocol, McpServer } from "effect/ai";
 import * as Layer from "effect/Layer";
 
@@ -24,23 +25,9 @@ export const buildOAuthProtectedResourceMetadata = (
     authorization_servers: [base],
     bearer_methods_supported: ["header"],
     resource: `${base}/api/mcp`,
-    scopes_supported: [
-      "workspace:read",
-      "workspace:write",
-      "workspace:publish",
-      "ads:read",
-      "ads:propose",
-    ],
+    scopes_supported: allApiScopes,
   };
 };
-
-/**
- * Canonical list of MCP tool names exposed by `DomainAi.toMcp(PealApi, { expose: pealMcpExpose })`.
- * Human-owner-only ad approval/rollback and destructive commands are structurally excluded.
- */
-export const pealMcpToolkit = DomainAi.toToolkit(PealApi, {
-  expose: pealMcpExpose,
-});
 
 /**
  * Domain-derived MCP tools layer with strong consistency so an agent's read tool
@@ -51,8 +38,7 @@ export const PealMcpToolsLayer = DomainAi.toMcp(PealApi, {
 }).pipe(Layer.provide(Layer.succeed(Domain.DefaultConsistency, "strong")));
 
 /**
- * Streamable HTTP MCP transport mounted at `/api/mcp` (default stateful `v2025_11_25`
- * for long-lived Node/Bun/Docker processes, or request-scoped `v2026_07_28` for Workers).
+ * Streamable HTTP MCP transport mounted at `/api/mcp` (`v2025_11_25`).
  */
 export const PealMcpHttpLayer = PealMcpToolsLayer.pipe(
   Layer.provide(
@@ -60,17 +46,6 @@ export const PealMcpHttpLayer = PealMcpToolsLayer.pipe(
       name: "peal",
       path: "/api/mcp",
       protocols: [McpProtocol.v2025_11_25],
-      version: "2.0.0",
-    }),
-  ),
-);
-
-export const PealMcpWorkerLayer = PealMcpToolsLayer.pipe(
-  Layer.provide(
-    McpServer.layerHttpRequestScoped({
-      name: "peal",
-      path: "/api/mcp",
-      protocols: [McpProtocol.v2026_07_28],
       version: "2.0.0",
     }),
   ),

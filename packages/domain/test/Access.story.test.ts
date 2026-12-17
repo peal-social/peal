@@ -13,15 +13,6 @@ import {
   RevokeApiKey,
 } from "../src/access/ApiKey.command.ts";
 import { ErasureNotifier } from "../src/access/ErasureNotifier.external.ts";
-import { OAuthClient } from "../src/access/OAuthClient.aggregate.ts";
-import {
-  GrantOAuthConsent,
-  OAuthConsentAlreadyExists,
-  OAuthConsentGranted,
-  OAuthConsentId,
-  OAuthConsentRevoked,
-  RevokeOAuthConsent,
-} from "../src/access/OAuthClient.command.ts";
 import { Workspace } from "../src/access/Workspace.aggregate.ts";
 import {
   AcceptInvitation,
@@ -72,6 +63,7 @@ describe("Access model", () => {
         new WorkspaceCreated({
           name: "Peal Studio",
           ownerId,
+          ownerSecondFactor: false,
           slug: "peal-studio",
           timeZone: TimeZone.make("America/New_York"),
           workspaceId: wsId,
@@ -94,6 +86,7 @@ describe("Access model", () => {
           invitationId: InvitationId.make("inv_1"),
           invitedBy: ownerId,
           role: "editor",
+          workspaceName: "Peal Studio",
         }),
       ),
       // Unverified session cannot accept an invitation even if cmd.email matches
@@ -157,6 +150,7 @@ describe("Access model", () => {
       Story.then(
         wsRef,
         new InvitationAccepted({
+          email: "editor@example.com",
           invitationId: InvitationId.make("inv_1"),
           role: "editor",
           userId: editorId,
@@ -186,11 +180,9 @@ describe("Access model", () => {
     ),
   );
 
-  it.effect("issues and revokes scoped API keys and MCP OAuth consents for owners only", () => {
+  it.effect("issues and revokes scoped API keys for owners only", () => {
     const keyId = ApiKeyId.make("key_mcp_1");
-    const consentId = OAuthConsentId.make("oauth_1");
     const keyRef = ApiKey.ref(keyId);
-    const consentRef = OAuthClient.ref(consentId);
 
     return story(
       Story.provide(CurrentActor, humanMember(wsId, editorId, "editor")),
@@ -240,47 +232,10 @@ describe("Access model", () => {
         }),
       ),
       Story.replied({ apiKeyId: keyId }),
-      Story.when(
-        new GrantOAuthConsent({
-          clientId: "cursor-mcp",
-          clientName: "Cursor",
-          consentId,
-          scopes: ["workspace:read", "ads:read"],
-          workspaceId: wsId,
-        }),
-      ),
-      Story.then(
-        consentRef,
-        new OAuthConsentGranted({
-          clientId: "cursor-mcp",
-          clientName: "Cursor",
-          consentId,
-          grantedBy: ownerId,
-          scopes: ["workspace:read", "ads:read"],
-          workspaceId: wsId,
-        }),
-      ),
-      Story.view(WorkspaceKeys, wsId, (view) => {
-        const keySummary = view.apiKeys[keyId];
-        const oauthSummary = view.oauthClients[consentId];
-
-        return keySummary?.label === "Claude Agent" && oauthSummary?.clientName === "Cursor";
-      }),
+      Story.view(WorkspaceKeys, wsId, (view) => view.apiKeys[keyId]?.label === "Claude Agent"),
       Story.when(new RevokeApiKey({ apiKeyId: keyId, workspaceId: wsId })),
       Story.then(keyRef, new ApiKeyRevoked({ apiKeyId: keyId, workspaceId: wsId })),
-      Story.when(new RevokeOAuthConsent({ consentId, workspaceId: wsId })),
-      Story.then(consentRef, new OAuthConsentRevoked({ consentId, workspaceId: wsId })),
-      Story.when(
-        new GrantOAuthConsent({
-          clientId: "cursor-mcp",
-          clientName: "Cursor",
-          consentId,
-          scopes: ["workspace:read"],
-          workspaceId: wsId,
-        }),
-      ),
-      Story.rejected(new OAuthConsentAlreadyExists()),
-      Story.view(WorkspaceKeys, wsId, { apiKeys: {}, oauthClients: {} }),
+      Story.view(WorkspaceKeys, wsId, { apiKeys: {} }),
     );
   });
 });

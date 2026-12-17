@@ -21,7 +21,13 @@ export {
   type PealAreaChartPoint,
   type PealChartMetricTab,
 } from "./PealAreaChart.ts";
-export { PealBadge, type PealBadgeOptions, type PealBadgeTone } from "./PealBadge.ts";
+export {
+  PealBadge,
+  PealPlatformPill,
+  type PealBadgeOptions,
+  type PealBadgeTone,
+  type PealPlatformPillOptions,
+} from "./PealBadge.ts";
 export {
   PealButton,
   type PealButtonOptions,
@@ -44,9 +50,14 @@ export {
 export { PealCopyButton, type PealCopyButtonOptions } from "./PealCopyButton.ts";
 export { PealEmptyState, type PealEmptyStateOptions } from "./PealEmptyState.ts";
 export {
+  PealCopyField,
   PealInput,
+  PealSelect,
   PealTextarea,
+  type PealCopyFieldOptions,
   type PealInputOptions,
+  type PealSelectOption,
+  type PealSelectOptions,
   type PealTextareaOptions,
 } from "./PealField.ts";
 export {
@@ -70,7 +81,13 @@ export {
 export { PealKbd, type PealKbdOptions } from "./PealKbd.ts";
 export { PealMarkSvg, type PealMarkSvgOptions } from "./PealMarkSvg.ts";
 export { PealMeter, type PealMeterOptions } from "./PealMeter.ts";
-export { PealModal, type PealModalOptions, type PealModalSize } from "./PealModal.ts";
+export {
+  PealDrawer,
+  PealModal,
+  type PealDrawerOptions,
+  type PealModalOptions,
+  type PealModalSize,
+} from "./PealModal.ts";
 export { PealSettingsFormCard, type PealSettingsFormCardOptions } from "./PealSettingsFormCard.ts";
 export {
   PealSettingsListCard,

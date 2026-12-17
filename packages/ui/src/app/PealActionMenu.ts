@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
 import { PealIcon, pealIcons } from "./PealIcon.ts";
+import { popoverWrapper, renderDismissBackdrop } from "./popoverHelpers.ts";
 
 export interface PealActionMenuItem<M> {
   readonly danger?: boolean;
@@ -19,21 +20,9 @@ export interface PealActionMenuOptions<M> {
 }
 
 /** Compact row-level `⋯` kebab action menu popover. */
-export const PealActionMenu = <M>(h: Html.H<M>, options: PealActionMenuOptions<M>) => {
-  const root = options.open
-    ? h.div
-        .class("relative inline-flex")
-        .on("keydown", ({ key }) => (key === "Escape" ? options.onClose : undefined), {
-          preventDefault: true,
-        })
-    : h.div.class("relative inline-flex");
-
-  return root.children(
-    options.open &&
-      h.div
-        .attrs({ "aria-hidden": "true" })
-        .class("fixed inset-0 z-30 bg-transparent")
-        .on("click", options.onClose),
+export const PealActionMenu = <M>(h: Html.H<M>, options: PealActionMenuOptions<M>) =>
+  popoverWrapper(h, "relative inline-flex", options.open, () => options.onClose).children(
+    options.open && renderDismissBackdrop(h, options.onClose),
     h.button
       .attrs({
         "aria-expanded": options.open ? "true" : "false",
@@ -82,4 +71,3 @@ export const PealActionMenu = <M>(h: Html.H<M>, options: PealActionMenuOptions<M
           ),
         ),
   );
-};

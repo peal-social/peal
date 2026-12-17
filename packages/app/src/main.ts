@@ -11,7 +11,6 @@ import {
   readPersistedSessionScope,
 } from "./persistence/AppPersistence.ts";
 import { AppRoute } from "./routes.ts";
-import { WorkspaceSnapshotQuery } from "./state/WorkspaceData.ts";
 
 const rootElement = document.getElementById("app");
 
@@ -19,29 +18,33 @@ if (rootElement !== null) {
   const isDemoPath =
     window.location.pathname === "/demo" || window.location.pathname.startsWith("/demo/");
 
-  if (!isDemoPath) {
-    void bootRuntimeConfig();
-  }
+  const mountApp = async () => {
+    // Lock runtime split-origin API/App URLs before LiveDomainUiLayer binds `/rpc`.
+    if (!isDemoPath) {
+      await bootRuntimeConfig();
+    }
 
-  const sessionScope = isDemoPath
-    ? { userId: "demo", workspaceId: "ws_demo" }
-    : readPersistedSessionScope();
+    const sessionScope = isDemoPath
+      ? { userId: "demo", workspaceId: "ws_demo" }
+      : readPersistedSessionScope();
 
-  const devToolsLayer = import.meta.env.DEV
-    ? DevTools.layer({ position: "BottomRight", server: "http://127.0.0.1:4774" })
-    : Layer.empty;
+    const devToolsLayer = import.meta.env.DEV
+      ? DevTools.layer({ position: "BottomRight", server: "http://127.0.0.1:4774" })
+      : Layer.empty;
 
-  const appLayers = Layer.mergeAll(
-    BrowserRouter.layer({ routes: AppRoute }),
-    WorkspaceSnapshotQuery.layerLive,
-    makeAppPersistenceLayer(sessionScope.userId, sessionScope.workspaceId),
-    LiveDomainUiLayer,
-    devToolsLayer,
-  );
+    const appLayers = Layer.mergeAll(
+      BrowserRouter.layer({ routes: AppRoute }),
+      makeAppPersistenceLayer(sessionScope.userId, sessionScope.workspaceId),
+      LiveDomainUiLayer,
+      devToolsLayer,
+    );
 
-  const main = BrowserHost.mount(App, Router.props(AppRoute), rootElement).pipe(
-    Layer.provide(appLayers),
-  );
+    const main = BrowserHost.mount(App, Router.props(AppRoute), rootElement).pipe(
+      Layer.provide(appLayers),
+    );
 
-  Effect.runFork(Layer.launch(main));
+    Effect.runFork(Layer.launch(main));
+  };
+
+  void mountApp();
 }

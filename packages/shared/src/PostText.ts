@@ -1,4 +1,3 @@
-import * as Schema from "effect/Schema";
 import type { MediaType, SocialPlatform } from "./Platforms.ts";
 import { mediaKindOf } from "./Platforms.ts";
 import type { TargetOptions } from "./TargetOptions.ts";
@@ -6,33 +5,16 @@ import { xLinksIn } from "./XLinks.ts";
 
 export { xLinksIn, type XLink } from "./XLinks.ts";
 
-/** Maximum text stored on a post part, in UTF-16 code units. */
-export const maxPostTextLength = 65_536;
-
-/** Maximum alt text length stored on an attachment. */
-export const maxAltTextLength = 5000;
-
-/** Maximum media attachments on a single post part. */
-export const maxMediaPerPost = 35;
-
 /** Maximum follow-up parts after the first part (25 parts total). */
 export const maxFollowUps = 24;
 
-/** Maximum delay before a follow-up part, in seconds (24 hours). */
-export const maxPartDelaySeconds = 86_400;
-
-export const TextUnitSchema = Schema.Literals([
-  "graphemes",
-  "codePoints",
-  "utf8Bytes",
-  "emojiBytes",
-  "utf16Units",
-  "weighted",
-]).annotate({
-  description: "How a social platform measures text length.",
-  identifier: "TextUnit",
-});
-export type TextUnit = typeof TextUnitSchema.Type;
+export type TextUnit =
+  | "graphemes"
+  | "codePoints"
+  | "utf8Bytes"
+  | "emojiBytes"
+  | "utf16Units"
+  | "weighted";
 
 const graphemes = new Intl.Segmenter("und", { granularity: "grapheme" });
 
@@ -184,22 +166,6 @@ export interface FollowUpRules {
   readonly maximum: number;
 }
 
-export type PollDuration =
-  | {
-      readonly _tag: "range";
-      readonly maximumMinutes: number;
-      readonly minimumMinutes: number;
-    }
-  | { readonly _tag: "platformDecides" };
-
-export interface PollRules {
-  readonly choiceLimit: TextLimit;
-  readonly duration: PollDuration;
-  readonly maxChoices: number;
-  readonly minChoices: number;
-  readonly multipleChoice: boolean;
-}
-
 export interface PostFormatRules {
   readonly followUps?: FollowUpRules;
   readonly maxMedia?: number;
@@ -217,7 +183,6 @@ export interface PlatformRules {
   readonly maxMentions?: number;
   readonly media?: MediaRules;
   readonly mediaRequired: boolean;
-  readonly poll?: PollRules;
   readonly postFormats?: Readonly<Record<string, PostFormatRules>>;
   readonly sendsText?: boolean;
   readonly textLimits: readonly TextLimit[];
@@ -327,7 +292,6 @@ const facebookReel: PostFormatRules = {
 };
 
 const thread: FollowUpRules = { kind: "thread", maximum: maxFollowUps };
-const shortChoices: TextLimit = { maximum: 25, unit: "codePoints" };
 
 const firstComment = (
   textLimits: readonly TextLimit[],
@@ -440,13 +404,6 @@ export const platformRules: Readonly<Record<SocialPlatform, PlatformRules>> = {
       showsAltText: true,
     },
     mediaRequired: false,
-    poll: {
-      choiceLimit: shortChoices,
-      duration: { _tag: "platformDecides" },
-      maxChoices: 4,
-      minChoices: 2,
-      multipleChoice: false,
-    },
     textLimits: [{ maximum: 500, unit: "emojiBytes" }],
   },
   tiktok: {
@@ -483,13 +440,6 @@ export const platformRules: Readonly<Record<SocialPlatform, PlatformRules>> = {
       showsAltText: true,
     },
     mediaRequired: false,
-    poll: {
-      choiceLimit: shortChoices,
-      duration: { _tag: "range", maximumMinutes: 10_080, minimumMinutes: 5 },
-      maxChoices: 4,
-      minChoices: 2,
-      multipleChoice: false,
-    },
     textLimits: [{ maximum: 280, unit: "weighted" }],
   },
   youtube: {

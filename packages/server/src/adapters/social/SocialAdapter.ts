@@ -1,7 +1,11 @@
+import * as DistilledCategory from "@distilled.cloud/core/category";
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import type { TargetOptions } from "@peal/shared/TargetOptions";
 import * as Context from "effect/Context";
-import type * as Effect from "effect/Effect";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
+import type * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
@@ -111,7 +115,6 @@ export interface SocialPlatformAdapter {
 }
 
 export interface SocialAdapterRegistryShape {
-  readonly all: readonly SocialPlatformAdapter[];
   readonly get: (platform: SocialPlatform) => SocialPlatformAdapter;
 }
 
@@ -164,3 +167,103 @@ export const classifyDistilledError = (
     reason: message,
   });
 };
+
+export const classifyDistilledSdkError = <E>(
+  platform: SocialPlatform,
+  error: E,
+): SocialAdapterError => {
+  if (Schema.is(SocialAdapterError)(error)) {
+    return error;
+  }
+
+  const reason = String(error);
+  if (DistilledCategory.isAuthError(error)) {
+    return new SocialAdapterError({ kind: "auth_expired", platform, reason });
+  }
+  if (DistilledCategory.isThrottlingError(error)) {
+    return new SocialAdapterError({ kind: "rate_limited", platform, reason });
+  }
+  if (DistilledCategory.isBadRequestError(error)) {
+    return new SocialAdapterError({ kind: "content_rejected", platform, reason });
+  }
+  if (DistilledCategory.isNetworkError(error) || DistilledCategory.isTimeoutError(error)) {
+    return new SocialAdapterError({ kind: "network_error", platform, reason });
+  }
+
+  return classifyDistilledError(platform, reason);
+};
+
+/**
+ * Provides credentials + SSRF-guarded `HttpClient` to a `@distilled.cloud/*` social SDK call
+ * and normalizes failures into typed `SocialAdapterError`.
+ */
+export const makeDistilledRunner =
+  <Creds, CredErr = never>(
+    platform: SocialPlatform,
+    httpClient: HttpClient.HttpClient,
+    credLayer: Layer.Layer<Creds, CredErr>,
+  ) =>
+  <A, E>(
+    effect: Effect.Effect<A, E, Creds | HttpClient.HttpClient>,
+  ): Effect.Effect<A, SocialAdapterError> =>
+    effect.pipe(
+      Effect.provide(credLayer),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.mapError((err) => classifyDistilledSdkError(platform, err)),
+    );
+
+export type PollDecision<A> =
+  | { readonly _tag: "Done"; readonly value: A }
+  | { readonly _tag: "Failed"; readonly reason: string }
+  | { readonly _tag: "Pending"; readonly delayMs?: number };
+
+const defaultPollBackoffMs = (attempt: number): number => {
+  if (attempt < 2) {
+    return 250;
+  }
+  if (attempt < 6) {
+    return 1000;
+  }
+
+  return 2000;
+};
+
+/**
+ * Progressive-backoff media transcoding poller shared across Bluesky, Instagram, Threads, and X.
+ */
+export const pollUntilReady = <A>(options: {
+  readonly maxAttempts: number;
+  readonly onTimeout:
+    | { readonly _tag: "Fail"; readonly reason: string }
+    | { readonly _tag: "Succeed"; readonly value: A };
+  readonly platform: SocialPlatform;
+  readonly poll: (attempt: number) => Effect.Effect<PollDecision<A>, SocialAdapterError>;
+}): Effect.Effect<A, SocialAdapterError> =>
+  Effect.gen(function* () {
+    for (let attempt = 0; attempt < options.maxAttempts; attempt += 1) {
+      const decision = yield* options.poll(attempt);
+      if (decision._tag === "Done") {
+        return decision.value;
+      }
+      if (decision._tag === "Failed") {
+        return yield* new SocialAdapterError({
+          kind: "media_rejected",
+          platform: options.platform,
+          reason: decision.reason,
+        });
+      }
+      if (attempt < options.maxAttempts - 1) {
+        yield* Effect.sleep(Duration.millis(decision.delayMs ?? defaultPollBackoffMs(attempt)));
+      }
+    }
+
+    if (options.onTimeout._tag === "Succeed") {
+      return options.onTimeout.value;
+    }
+
+    return yield* new SocialAdapterError({
+      kind: "media_rejected",
+      platform: options.platform,
+      reason: options.onTimeout.reason,
+    });
+  });

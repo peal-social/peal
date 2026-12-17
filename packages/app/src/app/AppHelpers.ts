@@ -1,3 +1,4 @@
+import { daysInUtcMonth } from "@peal/shared/Ads";
 import type { MediaType } from "@peal/shared/Platforms";
 import { xLinksIn } from "@peal/shared/PostText";
 import type { PlanTier } from "@peal/shared/Pricing";
@@ -36,40 +37,94 @@ export const findWorkspaceBySlug = (
 ): SampleWorkspace | undefined =>
   snapshot.workspaces.find((ws) => ws.slug === slug || ws.id === slug);
 
-export const workspaceSlugOfRoute = (route: AppRoute): string | null =>
-  AppRoute.match(route, {
-    AccountSettings: () => null,
-    AccountSettingsAppearance: () => null,
-    AccountSettingsNotifications: () => null,
-    AccountSettingsSecurity: () => null,
-    Ads: ({ params }) => params.workspace,
-    Analytics: ({ params }) => params.workspace,
-    Connect: () => null,
-    Demo: () => "demo",
-    Index: () => null,
-    Invite: () => null,
-    Login: () => null,
-    Media: ({ params }) => params.workspace,
-    NotFound: () => null,
-    OAuthConsent: () => null,
-    OnboardingWelcome: () => null,
-    Publish: ({ params }) => params.workspace,
-    PublishNew: ({ params }) => params.workspace,
-    PublishPost: ({ params }) => params.workspace,
-    Review: () => null,
-    SettingsApiKeys: ({ params }) => params.workspace,
-    SettingsBilling: ({ params }) => params.workspace,
-    SettingsConnections: ({ params }) => params.workspace,
-    SettingsGeneral: ({ params }) => params.workspace,
-    SettingsLogs: ({ params }) => params.workspace,
-    SettingsMcp: ({ params }) => params.workspace,
-    SettingsMembers: ({ params }) => params.workspace,
-    SettingsOAuthApps: ({ params }) => params.workspace,
-    SettingsSecurity: ({ params }) => params.workspace,
-    SettingsWebhooks: ({ params }) => params.workspace,
-    Signup: () => null,
-    WorkspaceIndex: ({ params }) => params.workspace,
-  });
+interface RouteMeta {
+  readonly isSettings: boolean;
+  readonly nav: PealNavId;
+  readonly settingsNav?: PealSettingsNavId;
+  readonly title: string;
+}
+
+const ROUTE_META: Readonly<Record<AppRoute["_tag"], RouteMeta>> = {
+  AccountSettings: {
+    isSettings: true,
+    nav: "settings",
+    settingsNav: "accountGeneral",
+    title: "General",
+  },
+  AccountSettingsAppearance: {
+    isSettings: true,
+    nav: "settings",
+    settingsNav: "accountAppearance",
+    title: "Appearance",
+  },
+  AccountSettingsNotifications: {
+    isSettings: true,
+    nav: "settings",
+    settingsNav: "accountNotifications",
+    title: "Notifications",
+  },
+  AccountSettingsSecurity: {
+    isSettings: true,
+    nav: "settings",
+    settingsNav: "accountSecurity",
+    title: "Security",
+  },
+  Ads: { isSettings: false, nav: "ads", title: "Ads" },
+  Analytics: { isSettings: false, nav: "analytics", title: "Analytics" },
+  Connect: { isSettings: false, nav: "settings", title: "Connect accounts" },
+  Demo: { isSettings: false, nav: "publish", title: "Publish" },
+  Index: { isSettings: false, nav: "publish", title: "Publish" },
+  Invite: { isSettings: false, nav: "settings", title: "Accept invitation" },
+  Login: { isSettings: false, nav: "publish", title: "Sign in" },
+  Media: { isSettings: false, nav: "media", title: "Media" },
+  NotFound: { isSettings: false, nav: "publish", title: "Not found" },
+  OAuthConsent: { isSettings: false, nav: "settings", title: "Authorize access" },
+  OnboardingWelcome: { isSettings: false, nav: "publish", title: "Welcome" },
+  Publish: { isSettings: false, nav: "publish", title: "Publish" },
+  PublishNew: { isSettings: false, nav: "publish", title: "Publish" },
+  PublishPost: { isSettings: false, nav: "publish", title: "Publish" },
+  Review: { isSettings: false, nav: "publish", title: "Review" },
+  SettingsApiKeys: { isSettings: true, nav: "settings", settingsNav: "apiKeys", title: "API Keys" },
+  SettingsBilling: { isSettings: true, nav: "settings", settingsNav: "billing", title: "Billing" },
+  SettingsConnections: {
+    isSettings: true,
+    nav: "settings",
+    settingsNav: "connections",
+    title: "Connections",
+  },
+  SettingsGeneral: { isSettings: true, nav: "settings", settingsNav: "general", title: "General" },
+  SettingsLogs: { isSettings: true, nav: "settings", settingsNav: "logs", title: "Logs" },
+  SettingsMcp: { isSettings: true, nav: "settings", settingsNav: "mcp", title: "MCP" },
+  SettingsMembers: { isSettings: true, nav: "settings", settingsNav: "members", title: "Members" },
+  SettingsOAuthApps: {
+    isSettings: true,
+    nav: "settings",
+    settingsNav: "oauthApps",
+    title: "OAuth",
+  },
+  SettingsSecurity: {
+    isSettings: true,
+    nav: "settings",
+    settingsNav: "security",
+    title: "Security",
+  },
+  SettingsWebhooks: {
+    isSettings: true,
+    nav: "settings",
+    settingsNav: "webhooks",
+    title: "Webhooks",
+  },
+  Signup: { isSettings: false, nav: "publish", title: "Create account" },
+  WorkspaceIndex: { isSettings: false, nav: "publish", title: "Publish" },
+};
+
+export const workspaceSlugOfRoute = (route: AppRoute): string | null => {
+  if (route._tag === "Demo") {
+    return "demo";
+  }
+
+  return "params" in route && "workspace" in route.params ? route.params.workspace : null;
+};
 
 export const isDemoRoute = (route: AppRoute): boolean =>
   route._tag === "Demo" || workspaceSlugOfRoute(route) === "demo";
@@ -246,13 +301,6 @@ export const parseDurationLabelMs = (durationLabel: string): number | undefined 
   return undefined;
 };
 
-const daysInUtcMonth = (year: number, monthOneBased: number): number => {
-  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-  const lengths = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
-
-  return lengths[monthOneBased - 1] ?? 31;
-};
-
 export const remainingDaysInCurrentUtcMonth = (nowMs?: number): number => {
   const resolvedNow = nowMs ?? Effect.runSync(Clock.currentTimeMillis);
   const parts = DateTime.toPartsUtc(DateTime.makeUnsafe(resolvedNow));
@@ -363,40 +411,7 @@ export const scheduledLabelForDayOfWeek = (
   return `${dayOfWeek} · ${timePart}`;
 };
 
-export const isSettingsRoute = (route: AppRoute): boolean =>
-  AppRoute.match(route, {
-    AccountSettings: () => true,
-    AccountSettingsAppearance: () => true,
-    AccountSettingsNotifications: () => true,
-    AccountSettingsSecurity: () => true,
-    Ads: () => false,
-    Analytics: () => false,
-    Connect: () => false,
-    Demo: () => false,
-    Index: () => false,
-    Invite: () => false,
-    Login: () => false,
-    Media: () => false,
-    NotFound: () => false,
-    OAuthConsent: () => false,
-    OnboardingWelcome: () => false,
-    Publish: () => false,
-    PublishNew: () => false,
-    PublishPost: () => false,
-    Review: () => false,
-    SettingsApiKeys: () => true,
-    SettingsBilling: () => true,
-    SettingsConnections: () => true,
-    SettingsGeneral: () => true,
-    SettingsLogs: () => true,
-    SettingsMcp: () => true,
-    SettingsMembers: () => true,
-    SettingsOAuthApps: () => true,
-    SettingsSecurity: () => true,
-    SettingsWebhooks: () => true,
-    Signup: () => false,
-    WorkspaceIndex: () => false,
-  });
+export const isSettingsRoute = (route: AppRoute): boolean => ROUTE_META[route._tag].isSettings;
 
 export const toggleDisplayProp = (current: readonly string[], propId: string): readonly string[] =>
   current.includes(propId) ? current.filter((item) => item !== propId) : [...current, propId];
@@ -412,110 +427,12 @@ export const isFilterableRoute = (route: AppRoute): boolean =>
   route._tag === "SettingsSecurity" ||
   route._tag === "SettingsLogs";
 
-export const navIdOfRoute = (route: AppRoute): PealNavId =>
-  AppRoute.match(route, {
-    AccountSettings: (): PealNavId => "settings",
-    AccountSettingsAppearance: (): PealNavId => "settings",
-    AccountSettingsNotifications: (): PealNavId => "settings",
-    AccountSettingsSecurity: (): PealNavId => "settings",
-    Ads: (): PealNavId => "ads",
-    Analytics: (): PealNavId => "analytics",
-    Connect: (): PealNavId => "settings",
-    Demo: (): PealNavId => "publish",
-    Index: (): PealNavId => "publish",
-    Invite: (): PealNavId => "settings",
-    Login: (): PealNavId => "publish",
-    Media: (): PealNavId => "media",
-    NotFound: (): PealNavId => "publish",
-    OAuthConsent: (): PealNavId => "settings",
-    OnboardingWelcome: (): PealNavId => "publish",
-    Publish: (): PealNavId => "publish",
-    PublishNew: (): PealNavId => "publish",
-    PublishPost: (): PealNavId => "publish",
-    Review: (): PealNavId => "publish",
-    SettingsApiKeys: (): PealNavId => "settings",
-    SettingsBilling: (): PealNavId => "settings",
-    SettingsConnections: (): PealNavId => "settings",
-    SettingsGeneral: (): PealNavId => "settings",
-    SettingsLogs: (): PealNavId => "settings",
-    SettingsMcp: (): PealNavId => "settings",
-    SettingsMembers: (): PealNavId => "settings",
-    SettingsOAuthApps: (): PealNavId => "settings",
-    SettingsSecurity: (): PealNavId => "settings",
-    SettingsWebhooks: (): PealNavId => "settings",
-    Signup: (): PealNavId => "publish",
-    WorkspaceIndex: (): PealNavId => "publish",
-  });
+export const navIdOfRoute = (route: AppRoute): PealNavId => ROUTE_META[route._tag].nav;
 
 export const settingsNavIdOfRoute = (route: AppRoute): PealSettingsNavId | undefined =>
-  AppRoute.match(route, {
-    AccountSettings: (): PealSettingsNavId | undefined => "accountGeneral",
-    AccountSettingsAppearance: (): PealSettingsNavId | undefined => "accountAppearance",
-    AccountSettingsNotifications: (): PealSettingsNavId | undefined => "accountNotifications",
-    AccountSettingsSecurity: (): PealSettingsNavId | undefined => "accountSecurity",
-    Ads: (): PealSettingsNavId | undefined => undefined,
-    Analytics: (): PealSettingsNavId | undefined => undefined,
-    Connect: (): PealSettingsNavId | undefined => undefined,
-    Demo: (): PealSettingsNavId | undefined => undefined,
-    Index: (): PealSettingsNavId | undefined => undefined,
-    Invite: (): PealSettingsNavId | undefined => undefined,
-    Login: (): PealSettingsNavId | undefined => undefined,
-    Media: (): PealSettingsNavId | undefined => undefined,
-    NotFound: (): PealSettingsNavId | undefined => undefined,
-    OAuthConsent: (): PealSettingsNavId | undefined => undefined,
-    OnboardingWelcome: (): PealSettingsNavId | undefined => undefined,
-    Publish: (): PealSettingsNavId | undefined => undefined,
-    PublishNew: (): PealSettingsNavId | undefined => undefined,
-    PublishPost: (): PealSettingsNavId | undefined => undefined,
-    Review: (): PealSettingsNavId | undefined => undefined,
-    SettingsApiKeys: (): PealSettingsNavId | undefined => "apiKeys",
-    SettingsBilling: (): PealSettingsNavId | undefined => "billing",
-    SettingsConnections: (): PealSettingsNavId | undefined => "connections",
-    SettingsGeneral: (): PealSettingsNavId | undefined => "general",
-    SettingsLogs: (): PealSettingsNavId | undefined => "logs",
-    SettingsMcp: (): PealSettingsNavId | undefined => "mcp",
-    SettingsMembers: (): PealSettingsNavId | undefined => "members",
-    SettingsOAuthApps: (): PealSettingsNavId | undefined => "oauthApps",
-    SettingsSecurity: (): PealSettingsNavId | undefined => "security",
-    SettingsWebhooks: (): PealSettingsNavId | undefined => "webhooks",
-    Signup: (): PealSettingsNavId | undefined => undefined,
-    WorkspaceIndex: (): PealSettingsNavId | undefined => undefined,
-  });
+  ROUTE_META[route._tag].settingsNav;
 
-export const pageTitleOfRoute = (route: AppRoute): string =>
-  AppRoute.match(route, {
-    AccountSettings: () => "General",
-    AccountSettingsAppearance: () => "Appearance",
-    AccountSettingsNotifications: () => "Notifications",
-    AccountSettingsSecurity: () => "Security",
-    Ads: () => "Ads",
-    Analytics: () => "Analytics",
-    Connect: () => "Connect accounts",
-    Demo: () => "Publish",
-    Index: () => "Publish",
-    Invite: () => "Accept invitation",
-    Login: () => "Sign in",
-    Media: () => "Media",
-    NotFound: () => "Not found",
-    OAuthConsent: () => "Authorize access",
-    OnboardingWelcome: () => "Welcome",
-    Publish: () => "Publish",
-    PublishNew: () => "Publish",
-    PublishPost: () => "Publish",
-    Review: () => "Review",
-    SettingsApiKeys: () => "API Keys",
-    SettingsBilling: () => "Billing",
-    SettingsConnections: () => "Connections",
-    SettingsGeneral: () => "General",
-    SettingsLogs: () => "Logs",
-    SettingsMcp: () => "MCP",
-    SettingsMembers: () => "Members",
-    SettingsOAuthApps: () => "OAuth",
-    SettingsSecurity: () => "Security",
-    SettingsWebhooks: () => "Webhooks",
-    Signup: () => "Create account",
-    WorkspaceIndex: () => "Publish",
-  });
+export const pageTitleOfRoute = (route: AppRoute): string => ROUTE_META[route._tag].title;
 
 const sectionPusher: Readonly<
   Record<PealNavId, (slug: string) => ReturnType<typeof AppNavigation.Publish.push>>

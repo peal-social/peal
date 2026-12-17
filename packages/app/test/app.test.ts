@@ -1,4 +1,4 @@
-import { assert, describe, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -6,7 +6,7 @@ import { Router, UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
-import { App } from "../src/App.ts";
+import { App, LiveDomainUiLayer } from "../src/App.ts";
 import { AdsView } from "../src/features/ads/AdsView.ts";
 import {
   clearUserPersistence,
@@ -15,10 +15,7 @@ import {
 } from "../src/persistence/AppPersistence.ts";
 import { pealDomainUi } from "../src/persistence/DomainClients.ts";
 import { AppRoute } from "../src/routes.ts";
-import {
-  makeInitialWorkspaceSnapshot,
-  WorkspaceSnapshotQuery,
-} from "../src/state/WorkspaceData.ts";
+import { makeInitialWorkspaceSnapshot } from "../src/state/WorkspaceData.ts";
 
 const firstOf = (locator: Locator.Locator): Locator.Locator =>
   Locator.make(`first(${locator.description})`, (root) => Locator.all(root, locator).slice(0, 1));
@@ -26,7 +23,7 @@ const firstOf = (locator: Locator.Locator): Locator.Locator =>
 const makeTestAppLayer = (initialPath: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
-    WorkspaceSnapshotQuery.layerSample,
+    LiveDomainUiLayer,
     makeAppPersistenceLayer("user_test", "ws_northstar"),
   );
 
@@ -39,15 +36,15 @@ describe("Peal V2 Core Shell, Publish & Onboarding", () => {
           route: AppRoute.Publish({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish")));
 
-        assert.notInclude(rendered.html, ">Publishing<");
-        assert.include(rendered.html, "Insights");
-        assert.include(rendered.html, "Publish");
-        assert.include(rendered.html, "Media");
-        assert.include(rendered.html, "Analytics");
-        assert.include(rendered.html, "Ads");
-        assert.include(rendered.html, "Settings");
-        assert.include(rendered.html, "Q4 Vision Latency Benchmarks");
-        assert.notInclude(rendered.html, "Switch to dark mode");
+        expect(rendered.html).not.toContain(">Publishing<");
+        expect(rendered.html).toContain("Insights");
+        expect(rendered.html).toContain("Publish");
+        expect(rendered.html).toContain("Media");
+        expect(rendered.html).toContain("Analytics");
+        expect(rendered.html).toContain("Ads");
+        expect(rendered.html).toContain("Settings");
+        expect(rendered.html).toContain("Q4 Vision Latency Benchmarks");
+        expect(rendered.html).not.toContain("Switch to dark mode");
       }),
   );
 
@@ -59,12 +56,12 @@ describe("Peal V2 Core Shell, Publish & Onboarding", () => {
           route: AppRoute.OnboardingWelcome(),
         }).pipe(Effect.provide(makeTestAppLayer("/onboarding/welcome")));
 
-        assert.include(rendered.html, "Welcome to Peal");
-        assert.include(rendered.html, "For creators");
-        assert.include(rendered.html, "For agencies");
-        assert.include(rendered.html, "Continue as a creator");
-        assert.include(rendered.html, "Continue as an agency");
-        assert.include(rendered.html, "maya@northstar.example");
+        expect(rendered.html).toContain("Welcome to Peal");
+        expect(rendered.html).toContain("For creators");
+        expect(rendered.html).toContain("For agencies");
+        expect(rendered.html).toContain("Continue as a creator");
+        expect(rendered.html).toContain("Continue as an agency");
+        expect(rendered.html).toContain("maya@northstar.example");
       }),
   );
 
@@ -75,8 +72,6 @@ describe("Peal V2 Core Shell, Publish & Onboarding", () => {
         const composerScene = yield* HtmlScene.make(App, {
           route: AppRoute.PublishNew({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish/new")));
-
-        composerScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
         const copyField = HtmlLocator.role("textbox", { name: "Post copy" });
         composerScene.type(copyField, "Read the benchmark at https://peal.social/docs");
@@ -129,7 +124,6 @@ describe("Peal V2 Core Shell, Publish & Onboarding", () => {
           route: AppRoute.Publish({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish")));
 
-        publishScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         publishScene.expect(Locator.text("Draft saved")).toExist();
         publishScene.click(HtmlLocator.role("button", { name: "Retry" }));
         publishScene.expect(Locator.text("Draft saved")).toBeAbsent();
@@ -172,12 +166,12 @@ describe("Peal V2 Core Shell, Publish & Onboarding", () => {
 
     const removed = clearUserPersistence("user_a", fakeStorage);
 
-    assert.equal(removed, 2);
-    assert.isFalse(store.has(`${persistencePrefixFor("user_a", "ws_1")}snap`));
-    assert.isTrue(store.has(`${persistencePrefixFor("user_b", "ws_1")}snap`));
-    assert.isTrue(store.has("unrelated_key"));
-    assert.isDefined(pealDomainUi.CreatePost);
-    assert.isDefined(pealDomainUi.ProposeAdChange);
+    expect(removed).toBe(2);
+    expect(store.has(`${persistencePrefixFor("user_a", "ws_1")}snap`)).toBe(false);
+    expect(store.has(`${persistencePrefixFor("user_b", "ws_1")}snap`)).toBe(true);
+    expect(store.has("unrelated_key")).toBe(true);
+    expect(pealDomainUi.CreatePost).toBeDefined();
+    expect(pealDomainUi.ProposeAdChange).toBeDefined();
   });
 });
 
@@ -189,8 +183,6 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         const adsScene = yield* HtmlScene.make(App, {
           route: AppRoute.Ads({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/ads")));
-
-        adsScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
         adsScene.expect(Locator.text("Attribution: 1d_view_7d_click")).toExist();
         adsScene.click(HtmlLocator.role("tab", { name: /Change Sheets/u }));
@@ -212,7 +204,10 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         const snapshot = makeInitialWorkspaceSnapshot();
         const northstar = snapshot.workspaces[0];
 
-        assert.isDefined(northstar);
+        expect(northstar).toBeDefined();
+        if (northstar === undefined) {
+          return;
+        }
 
         const zeroCapAccounts = northstar.adAccounts.map((acct) =>
           acct.id === "ad_meta_northstar"
@@ -254,8 +249,8 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
 
         const rendered = yield* HtmlServer.renderToHtml(AdsZeroCapProbe, {});
 
-        assert.include(rendered.html, "Exceeds spend ceiling");
-        assert.include(rendered.html, 'aria-disabled="true"');
+        expect(rendered.html).toContain("Exceeds spend ceiling");
+        expect(rendered.html).toContain('aria-disabled="true"');
       }),
   );
 
@@ -267,15 +262,14 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
           route: AppRoute.Review({ params: { token: "wk_dec15_northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/review/wk_dec15_northstar")));
 
-        assert.include(rendered.html, "Review");
-        assert.notInclude(rendered.html, "Back to workspace");
-        assert.notInclude(rendered.html, ">Workspace<");
+        expect(rendered.html).toContain("Review");
+        expect(rendered.html).not.toContain("Back to workspace");
+        expect(rendered.html).not.toContain(">Workspace<");
 
         const reviewScene = yield* HtmlScene.make(App, {
           route: AppRoute.Review({ params: { token: "wk_dec15_northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/review/wk_dec15_northstar")));
 
-        reviewScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         // External review visitors cannot trigger workspace keyboard shortcuts
         reviewScene.fireDocument("keydown", { key: "c" }).expectIgnored();
         reviewScene.expect(Locator.text("Northstar Robotics — Review")).toExist();
@@ -300,7 +294,6 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
           route: AppRoute.Analytics({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/analytics")));
 
-        analyticsScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         analyticsScene.expect(Locator.text("Peal")).toExist();
         analyticsScene.expect(Locator.text("Native")).toExist();
         analyticsScene
@@ -342,7 +335,6 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
           route: AppRoute.SettingsGeneral({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/settings")));
 
-        generalScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         generalScene.expect(Locator.text("Back to workspace")).toExist();
         // Save Changes starts disabled until dirty
         generalScene
@@ -377,7 +369,6 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
           route: AppRoute.SettingsConnections({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/settings/connections")));
 
-        connScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         connScene.expect(Locator.text("1 connection token expiring soon")).toBeAbsent();
         connScene.click(HtmlLocator.role("button", { name: "Client connect link" }));
         connScene.expect(HtmlLocator.role("dialog", { name: "Client connect link" })).toExist();
@@ -389,7 +380,6 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
           route: AppRoute.SettingsBilling({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/settings/billing")));
 
-        billingScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         billingScene.click(HtmlLocator.role("button", { name: "Remove card" }));
         billingScene.expect(Locator.text("No payment method on file")).toExist();
         billingScene.click(HtmlLocator.role("button", { name: "Cancel plan" }));
@@ -402,7 +392,6 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
           route: AppRoute.SettingsApiKeys({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/settings/api-keys")));
 
-        keysScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         keysScene.click(HtmlLocator.role("button", { name: "Create API key" }));
         keysScene.expect(HtmlLocator.role("dialog", { name: "Create API key" })).toExist();
         keysScene.type(HtmlLocator.role("textbox", { name: "Name" }), "Deploy Bot");
@@ -417,7 +406,6 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
           route: AppRoute.SettingsMcp({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/settings/mcp")));
 
-        mcpScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         mcpScene.expect(Locator.text("Peal Remote MCP Server")).toExist();
         mcpScene.expect(Locator.text("Human-approval guardrail enforced server-side")).toBeAbsent();
         mcpScene.expect(Locator.text('"mcpServers"')).toExist();
@@ -434,16 +422,15 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
           route: AppRoute.AccountSettingsSecurity(),
         }).pipe(Effect.provide(makeTestAppLayer("/account/settings/security")));
 
-        assert.include(secRendered.html, "Sign-in methods");
-        assert.include(secRendered.html, "Multi-factor authentication");
-        assert.include(secRendered.html, "Active sessions");
-        assert.notInclude(secRendered.html, "Change Password");
+        expect(secRendered.html).toContain("Sign-in methods");
+        expect(secRendered.html).toContain("Multi-factor authentication");
+        expect(secRendered.html).toContain("Active sessions");
+        expect(secRendered.html).not.toContain("Change Password");
 
         const secScene = yield* HtmlScene.make(App, {
           route: AppRoute.AccountSettingsSecurity(),
         }).pipe(Effect.provide(makeTestAppLayer("/account/settings/security")));
 
-        secScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         // Disconnect GitHub -> Google remains as last sign-in method and becomes guarded
         secScene.click(firstOf(HtmlLocator.role("button", { name: "Disconnect" })));
         secScene
@@ -454,7 +441,6 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
           route: AppRoute.AccountSettingsAppearance(),
         }).pipe(Effect.provide(makeTestAppLayer("/account/settings/appearance")));
 
-        appearanceScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         appearanceScene.click(HtmlLocator.role("radio", { name: /Dark/u }));
         appearanceScene
           .expect(HtmlLocator.role("radio", { name: /Dark/u }))
@@ -475,8 +461,6 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         const publishScene = yield* HtmlScene.make(App, {
           route: AppRoute.Publish({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish")));
-
-        publishScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
         // Keyboard F shortcut opens Level 1 filter categories
         publishScene.fireDocument("keydown", { key: "f" }).expectDefaultPrevented();
@@ -528,7 +512,6 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
           route: AppRoute.Media({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/media")));
 
-        mediaScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         mediaScene.click(HtmlLocator.role("button", { name: "Display" }));
         mediaScene.click(HtmlLocator.role("button", { name: "List" }));
         mediaScene
@@ -549,7 +532,6 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
           route: AppRoute.SettingsGeneral({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/settings")));
 
-        wsScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         wsScene.expect(HtmlLocator.role("textbox", { name: "Workspace name" })).toExist();
         wsScene.expect(HtmlLocator.role("textbox", { name: "Workspace slug" })).toExist();
         wsScene.expect(HtmlLocator.role("textbox", { name: "Workspace ID" })).toExist();
@@ -573,7 +555,6 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
           route: AppRoute.AccountSettings(),
         }).pipe(Effect.provide(makeTestAppLayer("/account/settings")));
 
-        acctScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         acctScene.expect(HtmlLocator.role("textbox", { name: "Your name" })).toExist();
         acctScene.expect(HtmlLocator.role("textbox", { name: "Email address" })).toExist();
         acctScene.expect(HtmlLocator.role("textbox", { name: "User ID" })).toExist();
@@ -605,8 +586,6 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         const scene = yield* HtmlScene.make(App, {
           route: AppRoute.Publish({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish")));
-
-        scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
         // Usage footer is removed from the sidebar
         scene.expect(Locator.text("Usage")).toBeAbsent();
@@ -642,8 +621,8 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
           route: AppRoute.SettingsGeneral({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/settings")));
 
-        assert.notInclude(settingsRendered.html, "maya@northstar.example");
-        assert.notInclude(settingsRendered.html, 'aria-label="Breadcrumb"');
+        expect(settingsRendered.html).not.toContain("maya@northstar.example");
+        expect(settingsRendered.html).not.toContain('aria-label="Breadcrumb"');
       }),
   );
 
@@ -654,13 +633,13 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         const loginHtml = yield* HtmlServer.renderToHtml(App, {
           route: AppRoute.Login(),
         }).pipe(Effect.provide(makeTestAppLayer("/login")));
-        assert.include(loginHtml.html, "Sign in to Peal");
-        assert.include(loginHtml.html, "Continue with SAML 2.0 SSO");
+        expect(loginHtml.html).toContain("Sign in to Peal");
+        expect(loginHtml.html).toContain("Continue with SAML 2.0 SSO");
 
         const signupHtml = yield* HtmlServer.renderToHtml(App, {
           route: AppRoute.Signup(),
         }).pipe(Effect.provide(makeTestAppLayer("/signup")));
-        assert.include(signupHtml.html, "Create your Peal account");
+        expect(signupHtml.html).toContain("Create your Peal account");
 
         const consentHtml = yield* HtmlServer.renderToHtml(App, {
           route: AppRoute.OAuthConsent({
@@ -677,15 +656,14 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
             ),
           ),
         );
-        assert.include(consentHtml.html, "Authorize application access");
-        assert.include(consentHtml.html, "claude-desktop");
-        assert.include(consentHtml.html, "workspace:publish");
+        expect(consentHtml.html).toContain("Authorize application access");
+        expect(consentHtml.html).toContain("claude-desktop");
+        expect(consentHtml.html).toContain("workspace:publish");
 
         // Media screen opens Upload media modal with real binary file picker
         const mediaScene = yield* HtmlScene.make(App, {
           route: AppRoute.Media({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/media")));
-        mediaScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         mediaScene.click(HtmlLocator.role("button", { name: "Upload media" }));
         mediaScene.expect(HtmlLocator.role("dialog", { name: "Upload media" })).toExist();
         mediaScene.expect(Locator.text("Select file (direct zero-recompression upload)")).toExist();

@@ -1,12 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
   CancelPost,
-  CloseBillingAccount,
   ConnectSocialAccount,
   CreatePost,
   CreateWorkspace,
   DisconnectSocialAccount,
-  InitializeBilling,
   MarkTokenExpiringSoon,
   PealApi,
   SchedulePost,
@@ -28,7 +26,6 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Headers from "effect/http/Headers";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -38,14 +35,9 @@ import { AdAdapterRegistry } from "../src/adapters/ads/AdAdapter.ts";
 import { AdAdapterRegistryLive, SocialAdapterRegistryLive } from "../src/adapters/Registry.ts";
 import { fetchMediaBytes } from "../src/adapters/social/MediaFetch.ts";
 import { SocialAdapterRegistry } from "../src/adapters/social/SocialAdapter.ts";
-import { AuthService, AuthServiceLive, SessionLive } from "../src/auth/AuthService.ts";
-import {
-  PealBetterAuth,
-  PealBetterAuthLive,
-  sha256Base64UrlUnpadded,
-} from "../src/auth/EnterpriseAuth.ts";
-import { AdCredentialStoreVaultLive, TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
-import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
+import { AuthService } from "../src/auth/AuthService.ts";
+import { PealBetterAuth, sha256Base64UrlUnpadded } from "../src/auth/EnterpriseAuth.ts";
+import { TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { processStripeWebhook, signStripeWebhookPayload } from "../src/billing/StripeWebhook.ts";
 import {
   DEV_AUTH_SECRET_PLACEHOLDER,
@@ -55,27 +47,22 @@ import {
   resolvePostHogApiHost,
   validateServerConfigSecrets,
 } from "../src/config/ServerConfig.ts";
-import { OperationalStore, OperationalStoreMemory, sha256Hex } from "../src/db/OperationalStore.ts";
+import { OperationalStore, sha256Hex } from "../src/db/OperationalStore.ts";
 import { refreshAdOAuthToken, refreshSocialOAuthToken } from "../src/http/OAuthConnectRoutes.ts";
-import { PealFullServerRoutes } from "../src/http/PealHttpServer.ts";
-import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
-import { MediaStorage, MediaStorageLive, MediaStorageMemory } from "../src/media/MediaStorage.ts";
+import { Mailer } from "../src/mail/Mailer.ts";
+import { MediaStorage, MediaStorageLive } from "../src/media/MediaStorage.ts";
 import {
   PublicHttp,
   PublicHttpFake,
   resolveAndValidateOutboundUrl,
   validateOutboundUrl,
 } from "../src/outbound/PublicHttp.ts";
-import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
-import {
-  PostHogService,
-  PostHogServiceLive,
-  PostHogServiceMemory,
-} from "../src/telemetry/PostHogService.ts";
-import { ErasureCascadeLive, eraseWorkspaceCascade } from "../src/workers/ErasureWorker.ts";
+import { PostHogService, PostHogServiceLive } from "../src/telemetry/PostHogService.ts";
+import { OperationalStorePglite, makeTestAppLayer, makeTestHttpStack } from "../src/testing.ts";
+import { eraseWorkspaceCascade } from "../src/workers/ErasureWorker.ts";
 import { runLiveVerificationOnce } from "../src/workers/LiveVerificationWorker.ts";
 import { runMetricsSyncAllWorkspacesOnce } from "../src/workers/MetricsSyncWorker.ts";
-import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
+import { runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 import { runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
 import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts";
 
@@ -264,7 +251,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
         }).pipe(
           Effect.provide(
             TokenVaultLive.pipe(
-              Layer.provide(Layer.mergeAll(ServerConfigTest(), OperationalStoreMemory)),
+              Layer.provide(Layer.mergeAll(ServerConfigTest(), OperationalStorePglite)),
             ),
           ),
         );
@@ -507,78 +494,35 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           }),
         );
 
-        const cfg = ServerConfigTest({
-          apiUrl: "https://api.peal.example",
-          appUrl: "https://app.peal.example",
-          billingEnabled: true,
-          googleAdsClientId: Option.some("gads_client_1"),
-          googleAdsClientSecret: Option.some(Redacted.make("gads_secret_1")),
-          googleAdsDeveloperToken: Option.some(Redacted.make("gads_dev_tok_1")),
-          linkedinClientId: Option.some("li_client_1"),
-          linkedinClientSecret: Option.some(Redacted.make("li_secret_1")),
-          metaAppId: Option.some("meta_app_1"),
-          metaAppSecret: Option.some(Redacted.make("meta_secret_1")),
-          s3AccessKeyId: Option.none(),
-          s3SecretAccessKey: Option.none(),
-          stripeApiKey: Option.some(Redacted.make("sk_test_hardening")),
-          stripePriceAgency: Option.some("price_agency_49"),
-          stripePricePro: Option.some("price_pro_29"),
-          stripePriceScale: Option.some("price_scale_99"),
-          stripeWebhookSecret: Option.some(Redacted.make(stripeSecret)),
-          tiktokClientKey: Option.some("tt_key_1"),
-          tiktokClientSecret: Option.some(Redacted.make("tt_secret_1")),
-          xClientId: Option.some("x_client_1"),
-          xClientSecret: Option.some(Redacted.make("x_secret_1")),
-          youtubeClientId: Option.some("yt_client_1"),
-          youtubeClientSecret: Option.some(Redacted.make("yt_secret_1")),
-        });
-
-        const runtime = makePealRuntimeInMemory({ manual: true });
-        const payments = makePaymentProviderMemory();
-        const executor = makeAdExecutorMemory();
-
-        const baseInfra = Layer.mergeAll(
-          cfg,
+        const { req, runtime, sharedLayer } = yield* makeTestHttpStack({
+          config: {
+            apiUrl: "https://api.peal.example",
+            appUrl: "https://app.peal.example",
+            billingEnabled: true,
+            googleAdsClientId: Option.some("gads_client_1"),
+            googleAdsClientSecret: Option.some(Redacted.make("gads_secret_1")),
+            googleAdsDeveloperToken: Option.some(Redacted.make("gads_dev_tok_1")),
+            linkedinClientId: Option.some("li_client_1"),
+            linkedinClientSecret: Option.some(Redacted.make("li_secret_1")),
+            metaAppId: Option.some("meta_app_1"),
+            metaAppSecret: Option.some(Redacted.make("meta_secret_1")),
+            s3AccessKeyId: Option.none(),
+            s3SecretAccessKey: Option.none(),
+            stripeApiKey: Option.some(Redacted.make("sk_test_hardening")),
+            stripePriceAgency: Option.some("price_agency_49"),
+            stripePricePro: Option.some("price_pro_29"),
+            stripePriceScale: Option.some("price_scale_99"),
+            stripeWebhookSecret: Option.some(Redacted.make(stripeSecret)),
+            tiktokClientKey: Option.some("tt_key_1"),
+            tiktokClientSecret: Option.some(Redacted.make("tt_secret_1")),
+            xClientId: Option.some("x_client_1"),
+            xClientSecret: Option.some(Redacted.make("x_secret_1")),
+            youtubeClientId: Option.some("yt_client_1"),
+            youtubeClientSecret: Option.some(Redacted.make("yt_secret_1")),
+          },
           fakeHttp,
-          OperationalStoreMemory,
-          MailerMemory,
-          PostHogServiceMemory,
-          MediaStorageMemory,
-          SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-          AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
-        );
-        const authAndVault = Layer.mergeAll(
-          PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
-          TokenVaultLive.pipe(Layer.provide(baseInfra)),
-        );
-        const fullInfra = Layer.mergeAll(
-          baseInfra,
-          authAndVault,
-          AuthServiceLive.pipe(Layer.provide(Layer.mergeAll(baseInfra, authAndVault))),
-          AdCredentialStoreVaultLive.pipe(Layer.provide(authAndVault)),
-        );
-        const externals = Layer.mergeAll(
-          SessionLive,
-          ErasureCascadeLive,
-          ReconnectAlertsLive,
-          payments.layer,
-          PublishDispatcherLive,
-          executor.layer,
-        ).pipe(Layer.provide(fullInfra));
-        const appLayer = Layer.mergeAll(
-          fullInfra,
-          externals,
-          runtime.layer.pipe(Layer.provide(externals)),
-        );
-
-        const sharedCtx = yield* Layer.build(appLayer);
-        const sharedLayer = Layer.succeedContext(sharedCtx);
-        const httpLayer = PealFullServerRoutes.pipe(Layer.provide(sharedLayer));
-        const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
-        yield* Effect.addFinalizer(() => Effect.promise(dispose));
-
-        const req = (path: string, init?: RequestInit) =>
-          Effect.promise(() => handler(new Request(`https://api.peal.example${path}`, init)));
+          manual: true,
+        });
 
         yield* Effect.gen(function* () {
           const auth = yield* AuthService;
@@ -1341,6 +1285,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             method: "POST",
           });
           expect(inviteRes.status).toBe(200);
+          yield* runtime.control.drain;
           const emails = yield* mailer.getSentEmails;
           expect(emails.some((e) => e.email.kind === "reviewBatchReady")).toBe(true);
           expect(emails.some((e) => e.email.kind === "workspaceInvitation")).toBe(true);
@@ -1395,6 +1340,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(rpcInviteRejected.status).toBe(200);
           const rpcFailText = yield* Effect.promise(() => rpcInviteRejected.text());
           expect(rpcFailText).toContain('"Failure"');
+          yield* runtime.control.drain;
 
           const emailsAfterRpc = yield* mailer.getSentEmails;
           expect(
@@ -1581,66 +1527,23 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           return { body: JSON.stringify({ ok: true }), status: 200 };
         });
 
-        const baseConfig = ServerConfigTest({
-          apiUrl: "https://api.peal.example",
-          appUrl: "https://app.peal.example",
-          billingEnabled: true,
-          googleAdsDeveloperToken: Option.some(Redacted.make("dev_tok_reg")),
-          linkedinClientId: Option.some("li_cid_reg"),
-          linkedinClientSecret: Option.some(Redacted.make("li_sec_reg")),
-          metaAppId: Option.some("meta_cid_reg"),
-          metaAppSecret: Option.some(Redacted.make("meta_sec_reg")),
-          s3AccessKeyId: Option.none(),
-          s3SecretAccessKey: Option.none(),
-          stripeWebhookSecret: Option.some(Redacted.make("whsec_reg_test")),
-        });
-
-        const runtime = makePealRuntimeInMemory({ manual: true });
-        const payments = makePaymentProviderMemory();
-        const executor = makeAdExecutorMemory();
-
-        const baseInfra = Layer.mergeAll(
-          baseConfig,
+        const { req, runtime, sharedLayer } = yield* makeTestHttpStack({
+          config: {
+            apiUrl: "https://api.peal.example",
+            appUrl: "https://app.peal.example",
+            billingEnabled: true,
+            googleAdsDeveloperToken: Option.some(Redacted.make("dev_tok_reg")),
+            linkedinClientId: Option.some("li_cid_reg"),
+            linkedinClientSecret: Option.some(Redacted.make("li_sec_reg")),
+            metaAppId: Option.some("meta_cid_reg"),
+            metaAppSecret: Option.some(Redacted.make("meta_sec_reg")),
+            s3AccessKeyId: Option.none(),
+            s3SecretAccessKey: Option.none(),
+            stripeWebhookSecret: Option.some(Redacted.make("whsec_reg_test")),
+          },
           fakeHttp,
-          OperationalStoreMemory,
-          MailerMemory,
-          PostHogServiceMemory,
-          MediaStorageMemory,
-          SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-          AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, baseConfig))),
-        );
-        const authAndVault = Layer.mergeAll(
-          PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
-          TokenVaultLive.pipe(Layer.provide(baseInfra)),
-        );
-        const fullInfra = Layer.mergeAll(
-          baseInfra,
-          authAndVault,
-          AuthServiceLive.pipe(Layer.provide(Layer.mergeAll(baseInfra, authAndVault))),
-          AdCredentialStoreVaultLive.pipe(Layer.provide(authAndVault)),
-        );
-        const externals = Layer.mergeAll(
-          SessionLive,
-          ErasureCascadeLive,
-          ReconnectAlertsLive,
-          payments.layer,
-          PublishDispatcherLive,
-          executor.layer,
-        ).pipe(Layer.provide(fullInfra));
-        const appLayer = Layer.mergeAll(
-          fullInfra,
-          externals,
-          runtime.layer.pipe(Layer.provide(externals)),
-        );
-
-        const sharedCtx = yield* Layer.build(appLayer);
-        const sharedLayer = Layer.succeedContext(sharedCtx);
-        const httpLayer = PealFullServerRoutes.pipe(Layer.provide(sharedLayer));
-        const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
-        yield* Effect.addFinalizer(() => Effect.promise(dispose));
-
-        const req = (path: string, init?: RequestInit) =>
-          Effect.promise(() => handler(new Request(`https://api.peal.example${path}`, init)));
+          manual: true,
+        });
 
         yield* Effect.gen(function* () {
           const auth = yield* AuthService;
@@ -1875,7 +1778,6 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
 
           // 6. Bug #7: ConnectLink maxUses=1 blocks 2nd OAuth callback; LinkedIn URN & IG Business Account resolution
           // Upgrade wsId to agency so clientConnectLinksIncluded = true
-          const sysHeaders = yield* auth.internalSystemHeaders("reg-test");
           yield* store.upsertWorkspaceBilling({
             billingEnabled: true,
             byoXAppConfigured: false,
@@ -2118,28 +2020,14 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(mcpTrailing.headers.get("www-authenticate")).toContain("resource_metadata=");
 
           // 9. Bug #12: Stripe webhook failure releases event.id dedupe lock so retry succeeds!
-          // Trigger 500 on a closed billing workspace, then verify deleteStripeEvent released lock
-          const closedWs = WorkspaceId.make("ws_stripe_retry_1");
-          yield* peal
-            .InitializeBilling(
-              new InitializeBilling({
-                billingEnabled: true,
-                workspaceId: closedWs,
-              }),
-              { headers: sysHeaders },
-            )
-            .pipe(Effect.ignore);
-          yield* peal
-            .CloseBillingAccount(new CloseBillingAccount({ workspaceId: closedWs }), {
-              headers: sysHeaders,
-            })
-            .pipe(Effect.ignore);
+          // Trigger a real 500 inside processStripeWebhook, then verify deleteStripeEvent released lock
+          const retryWs = WorkspaceId.make("ws_stripe_retry_1");
           const failPayload = JSON.stringify({
             data: {
               object: {
                 customer: "cus_retry_1",
                 id: "sub_retry_1",
-                metadata: { tier: "pro", workspaceId: closedWs },
+                metadata: { tier: "pro", workspaceId: retryWs },
                 status: "active",
               },
             },
@@ -2148,7 +2036,15 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           });
           const failSig = yield* signStripeWebhookPayload(failPayload, "whsec_reg_test", nowMs);
           const firstStripeExit = yield* Effect.exit(
-            processStripeWebhook({ rawBody: failPayload, signatureHeader: failSig }),
+            processStripeWebhook({ rawBody: failPayload, signatureHeader: failSig }).pipe(
+              Effect.provideService(AuthService, {
+                ...auth,
+                internalSystemHeaders: () =>
+                  Effect.succeed(
+                    Headers.fromInput({ authorization: "Bearer invalid_transient_token" }),
+                  ),
+              }),
+            ),
           );
           expect(Exit.isFailure(firstStripeExit)).toBe(true);
           // Lock MUST have been deleted so a second delivery is NOT falsely deduplicated!
@@ -2326,59 +2222,26 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           }),
         );
 
-        const cfg = ServerConfigTest({
-          googleAdsClientId: Option.some("gads_cid_rot"),
-          googleAdsClientSecret: Option.some(Redacted.make("gads_sec_rot")),
-          linkedinClientId: Option.some("li_cid_rot"),
-          linkedinClientSecret: Option.some(Redacted.make("li_sec_rot")),
-          metaAppId: Option.some("meta_cid_rot"),
-          metaAppSecret: Option.some(Redacted.make("meta_sec_rot")),
-          threadsAppId: Option.some("th_cid_rot"),
-          threadsAppSecret: Option.some(Redacted.make("th_sec_rot")),
-          tiktokClientKey: Option.some("tt_key_rot"),
-          tiktokClientSecret: Option.some(Redacted.make("tt_sec_rot")),
-          xClientId: Option.some("x_cid_default"),
-          xClientSecret: Option.some(Redacted.make("x_sec_default")),
-          youtubeClientId: Option.some("yt_cid_rot"),
-          youtubeClientSecret: Option.some(Redacted.make("yt_sec_rot")),
-        });
-
-        const runtime = makePealRuntimeInMemory({ manual: true });
-        const payments = makePaymentProviderMemory();
-        const executor = makeAdExecutorMemory();
-        const baseInfra = Layer.mergeAll(
-          cfg,
+        const { appLayer, cfg, runtime } = makeTestAppLayer({
+          config: {
+            googleAdsClientId: Option.some("gads_cid_rot"),
+            googleAdsClientSecret: Option.some(Redacted.make("gads_sec_rot")),
+            linkedinClientId: Option.some("li_cid_rot"),
+            linkedinClientSecret: Option.some(Redacted.make("li_sec_rot")),
+            metaAppId: Option.some("meta_cid_rot"),
+            metaAppSecret: Option.some(Redacted.make("meta_sec_rot")),
+            threadsAppId: Option.some("th_cid_rot"),
+            threadsAppSecret: Option.some(Redacted.make("th_sec_rot")),
+            tiktokClientKey: Option.some("tt_key_rot"),
+            tiktokClientSecret: Option.some(Redacted.make("tt_sec_rot")),
+            xClientId: Option.some("x_cid_default"),
+            xClientSecret: Option.some(Redacted.make("x_sec_default")),
+            youtubeClientId: Option.some("yt_cid_rot"),
+            youtubeClientSecret: Option.some(Redacted.make("yt_sec_rot")),
+          },
           fakeHttp,
-          OperationalStoreMemory,
-          MailerMemory,
-          PostHogServiceMemory,
-          MediaStorageMemory,
-          SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-          AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
-        );
-        const authAndVault = Layer.mergeAll(
-          PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
-          TokenVaultLive.pipe(Layer.provide(baseInfra)),
-        );
-        const fullInfra = Layer.mergeAll(
-          baseInfra,
-          authAndVault,
-          AuthServiceLive.pipe(Layer.provide(Layer.mergeAll(baseInfra, authAndVault))),
-          AdCredentialStoreVaultLive.pipe(Layer.provide(authAndVault)),
-        );
-        const externals = Layer.mergeAll(
-          SessionLive,
-          ErasureCascadeLive,
-          ReconnectAlertsLive,
-          payments.layer,
-          PublishDispatcherLive,
-          executor.layer,
-        ).pipe(Layer.provide(fullInfra));
-        const appLayer = Layer.mergeAll(
-          fullInfra,
-          externals,
-          runtime.layer.pipe(Layer.provide(externals)),
-        );
+          manual: true,
+        });
 
         yield* Effect.gen(function* () {
           const auth = yield* AuthService;
@@ -2969,7 +2832,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
                 linkedinClientSecret: Option.none(),
               }),
               TokenVaultLive.pipe(
-                Layer.provide(Layer.mergeAll(ServerConfigTest(), OperationalStoreMemory)),
+                Layer.provide(Layer.mergeAll(ServerConfigTest(), OperationalStorePglite)),
               ),
               PublicHttpFake(() =>
                 Effect.gen(function* () {
@@ -3005,7 +2868,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             Effect.provide([
               ServerConfigTest(),
               TokenVaultLive.pipe(
-                Layer.provide(Layer.mergeAll(ServerConfigTest(), OperationalStoreMemory)),
+                Layer.provide(Layer.mergeAll(ServerConfigTest(), OperationalStorePglite)),
               ),
               PublicHttpFake(() =>
                 Effect.gen(function* () {
@@ -3043,7 +2906,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           }).pipe(
             Effect.provide([
               cfg,
-              TokenVaultLive.pipe(Layer.provide(Layer.mergeAll(cfg, OperationalStoreMemory))),
+              TokenVaultLive.pipe(Layer.provide(Layer.mergeAll(cfg, OperationalStorePglite))),
               PublicHttpFake((request) => {
                 if (request.url === "https://graph.facebook.com/v22.0/oauth/access_token") {
                   return {
@@ -3108,7 +2971,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           }).pipe(
             Effect.provide([
               cfg,
-              TokenVaultLive.pipe(Layer.provide(Layer.mergeAll(cfg, OperationalStoreMemory))),
+              TokenVaultLive.pipe(Layer.provide(Layer.mergeAll(cfg, OperationalStorePglite))),
               PublicHttpFake(() => ({
                 body: JSON.stringify({
                   access_token: "stale_should_ignore",
@@ -3256,53 +3119,21 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               }),
             );
 
-            const cfg = ServerConfigTest({
-              s3AccessKeyId: Option.some(Redacted.make("AKIAIOSFODNN7EXAMPLE")),
-              s3Bucket: "peal-priv",
-              s3Endpoint: Option.some("https://acct.r2.cloudflarestorage.com"),
-              s3PublicBaseUrl: input.s3PublicBaseUrl,
-              s3Region: "auto",
-              s3SecretAccessKey: Option.some(
-                Redacted.make("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"),
-              ),
-            });
-
-            const runtime = makePealRuntimeInMemory({ manual: true });
-            const payments = makePaymentProviderMemory();
-            const executor = makeAdExecutorMemory();
-            const baseInfra = Layer.mergeAll(
-              cfg,
+            const { appLayer, runtime } = makeTestAppLayer({
+              config: {
+                s3AccessKeyId: Option.some(Redacted.make("AKIAIOSFODNN7EXAMPLE")),
+                s3Bucket: "peal-priv",
+                s3Endpoint: Option.some("https://acct.r2.cloudflarestorage.com"),
+                s3PublicBaseUrl: input.s3PublicBaseUrl,
+                s3Region: "auto",
+                s3SecretAccessKey: Option.some(
+                  Redacted.make("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"),
+                ),
+              },
               fakeHttp,
-              OperationalStoreMemory,
-              MailerMemory,
-              PostHogServiceMemory,
-              MediaStorageLive.pipe(Layer.provide(cfg)),
-              SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-              AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
-            );
-            const authAndVault = Layer.mergeAll(
-              PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
-              TokenVaultLive.pipe(Layer.provide(baseInfra)),
-            );
-            const fullInfra = Layer.mergeAll(
-              baseInfra,
-              authAndVault,
-              AuthServiceLive.pipe(Layer.provide(Layer.mergeAll(baseInfra, authAndVault))),
-              AdCredentialStoreVaultLive.pipe(Layer.provide(authAndVault)),
-            );
-            const externals = Layer.mergeAll(
-              SessionLive,
-              ErasureCascadeLive,
-              ReconnectAlertsLive,
-              payments.layer,
-              PublishDispatcherLive,
-              executor.layer,
-            ).pipe(Layer.provide(fullInfra));
-            const appLayer = Layer.mergeAll(
-              fullInfra,
-              externals,
-              runtime.layer.pipe(Layer.provide(externals)),
-            );
+              manual: true,
+              mediaStorage: MediaStorageLive,
+            });
 
             return yield* Effect.gen(function* () {
               const auth = yield* AuthService;
@@ -3913,60 +3744,18 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           return { body: "{}", status: 200 };
         });
 
-        const cfg = ServerConfigTest({
-          apiUrl: "https://api.peal.example",
-          appUrl: "https://app.peal.example",
-          metaAppId: Option.some("meta_ll_id"),
-          metaAppSecret: Option.some(Redacted.make("meta_ll_secret")),
-          threadsAppId: Option.some("th_ll_id"),
-          threadsAppSecret: Option.some(Redacted.make("th_ll_secret")),
-        });
-
-        const runtime = makePealRuntimeInMemory({ manual: true });
-        const payments = makePaymentProviderMemory();
-        const executor = makeAdExecutorMemory();
-        const baseInfra = Layer.mergeAll(
-          cfg,
+        const { req, runtime, sharedLayer } = yield* makeTestHttpStack({
+          config: {
+            apiUrl: "https://api.peal.example",
+            appUrl: "https://app.peal.example",
+            metaAppId: Option.some("meta_ll_id"),
+            metaAppSecret: Option.some(Redacted.make("meta_ll_secret")),
+            threadsAppId: Option.some("th_ll_id"),
+            threadsAppSecret: Option.some(Redacted.make("th_ll_secret")),
+          },
           fakeHttp,
-          OperationalStoreMemory,
-          MailerMemory,
-          PostHogServiceMemory,
-          MediaStorageMemory,
-          SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-          AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
-        );
-        const authAndVault = Layer.mergeAll(
-          PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
-          TokenVaultLive.pipe(Layer.provide(baseInfra)),
-        );
-        const fullInfra = Layer.mergeAll(
-          baseInfra,
-          authAndVault,
-          AuthServiceLive.pipe(Layer.provide(Layer.mergeAll(baseInfra, authAndVault))),
-          AdCredentialStoreVaultLive.pipe(Layer.provide(authAndVault)),
-        );
-        const externals = Layer.mergeAll(
-          SessionLive,
-          ErasureCascadeLive,
-          ReconnectAlertsLive,
-          payments.layer,
-          PublishDispatcherLive,
-          executor.layer,
-        ).pipe(Layer.provide(fullInfra));
-        const appLayer = Layer.mergeAll(
-          fullInfra,
-          externals,
-          runtime.layer.pipe(Layer.provide(externals)),
-        );
-
-        const sharedCtx = yield* Layer.build(appLayer);
-        const sharedLayer = Layer.succeedContext(sharedCtx);
-        const httpLayer = PealFullServerRoutes.pipe(Layer.provide(sharedLayer));
-        const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
-        yield* Effect.addFinalizer(() => Effect.promise(dispose));
-
-        const req = (path: string, init?: RequestInit) =>
-          Effect.promise(() => handler(new Request(`https://api.peal.example${path}`, init)));
+          manual: true,
+        });
 
         yield* Effect.gen(function* () {
           const auth = yield* AuthService;

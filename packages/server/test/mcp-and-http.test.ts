@@ -17,7 +17,8 @@ import {
   makePealRuntimeInMemory,
   makePublishDispatcherMemory,
 } from "../src/runtime/PealRuntime.ts";
-import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 
 const wsId = WorkspaceId.make("ws_http_mcp_1");
 const ownerId = UserId.make("usr_http_owner");
@@ -81,7 +82,7 @@ const makeServerLayer = () => {
 
   const externals = Layer.mergeAll(
     SessionLive,
-    ErasureNotifierLive,
+    ErasureCascadeLive,
     ReconnectAlertsLive,
     payments.layer,
     dispatcher.layer,
@@ -169,6 +170,9 @@ describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Se
           "../../../fern/openapi/openapi.json",
         );
         const fernSpecRaw = readFileSync(fernSpecPath, "utf-8");
+        expect(servedSpec).toEqual(
+          Schema.decodeSync(Schema.fromJsonString(Schema.Json))(fernSpecRaw),
+        );
         expect(fernSpecRaw).toContain('"x-fern-sdk-group-name": "posts"');
         expect(fernSpecRaw).toContain('"x-fern-sdk-method-name": "proposeChange"');
         expect(fernSpecRaw).toContain('"x-fern-streaming"');

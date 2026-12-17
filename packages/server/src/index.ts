@@ -21,7 +21,6 @@ export * from "./config/ServerConfig.ts";
 export {
   OperationalStore,
   OperationalStoreError,
-  OperationalStoreMemory,
   OperationalStorePostgres,
   sha256Hex,
   type AuditEventRecord,
@@ -38,14 +37,11 @@ export {
   type PersistedApiKeyRecord,
   type ScheduledJobRecord,
   type VisitorTokenRecord as OperationalVisitorTokenRecord,
-  type WebhookDeliveryRecord,
   type WebhookEndpointRecord,
   type WorkspaceBillingSnapshot,
   type WorkspaceMembershipRecord,
 } from "./db/OperationalStore.ts";
-export * from "./db/schema.ts";
 export * from "./http/BillingRoutes.ts";
-export * from "./http/DomainSync.ts";
 export * from "./http/EnterpriseRoutes.ts";
 export * from "./http/HttpHelpers.ts";
 export * from "./http/OAuthConnectRoutes.ts";
@@ -55,6 +51,7 @@ export * from "./mail/Mailer.ts";
 export * from "./mcp/PealMcpServer.ts";
 export * from "./media/MediaStorage.ts";
 export * from "./outbound/PublicHttp.ts";
+export * from "./runtime/OperationalSync.ts";
 export * from "./runtime/PealRuntime.ts";
 export * from "./runtime/PostgresClusterRuntime.ts";
 export * from "./telemetry/PostHogService.ts";

@@ -3,7 +3,6 @@ import * as BunServices from "@effect/platform-bun/BunServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { ApiKey } from "../src/access/ApiKey.aggregate.ts";
-import { OAuthClient } from "../src/access/OAuthClient.aggregate.ts";
 import { ConnectLink } from "../src/accounts/ConnectLink.aggregate.ts";
 import { SocialAccount } from "../src/accounts/SocialAccount.aggregate.ts";
 import { BillingAccount } from "../src/billing/BillingAccount.aggregate.ts";
@@ -25,25 +24,6 @@ describe("Phase 1 formal SMT proofs (Prove)", () => {
             report,
             ["ActiveKeyHasAtLeastOneScope", "RevokedKeyStaysRevoked"],
             ["IssueApiKey", "RevokeApiKey"],
-          ),
-        ).toEqual([]);
-      }).pipe(Effect.provide(BunServices.layer)),
-    proofTimeoutMs,
-  );
-
-  it.effect(
-    "proves OAuthClient keeps non-empty scopes",
-    () =>
-      Effect.gen(function* () {
-        const report = yield* Prove.report(OAuthClient, {
-          source: at("src/access/OAuthClient.aggregate.ts"),
-        });
-
-        expect(
-          holdsFor(
-            report,
-            ["ActiveConsentHasScopes", "RevokedConsentStaysRevoked"],
-            ["GrantOAuthConsent", "RevokeOAuthConsent"],
           ),
         ).toEqual([]);
       }).pipe(Effect.provide(BunServices.layer)),
@@ -97,7 +77,7 @@ describe("Phase 1 formal SMT proofs (Prove)", () => {
   );
 
   it.effect(
-    "proves BillingAccount keeps self-hosted unlimited, spend non-negative, and closed accounts closed",
+    "proves BillingAccount keeps self-hosted unlimited and spend non-negative",
     () =>
       Effect.gen(function* () {
         const report = yield* Prove.report(BillingAccount, {
@@ -107,11 +87,7 @@ describe("Phase 1 formal SMT proofs (Prove)", () => {
         expect(
           holdsFor(
             report,
-            [
-              "SelfHostedIsAlwaysSelfHostedTier",
-              "XMonthSpendNeverNegative",
-              "ClosedAccountStaysClosed",
-            ],
+            ["SelfHostedIsAlwaysSelfHostedTier", "XMonthSpendNeverNegative"],
             [
               "InitializeBilling",
               "ChangePlanTier",
@@ -120,7 +96,6 @@ describe("Phase 1 formal SMT proofs (Prove)", () => {
               "ConfigureXGuardrail",
               "RecordXPostUsage",
               "ResetBillingPeriod",
-              "CloseBillingAccount",
             ],
           ),
         ).toEqual([]);

@@ -24,12 +24,10 @@ import * as Scope from "effect/Scope";
 import { SqlClient } from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { WorkflowEngine } from "effect/workflow";
+import { escapeLikePattern } from "../workers/WorkerHelpers.ts";
 
 const MAX_CACHED_INSTANCES = 1024;
 const AlarmRowSchema = Schema.Struct({ object: Schema.String });
-
-const escapeLikePattern = (value: string): string =>
-  value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
 
 const makeObjectRuntimeContext = (id: string) => ({
   Type: "Peal.PostgresClusterObject",

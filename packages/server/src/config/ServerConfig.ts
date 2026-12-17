@@ -16,76 +16,6 @@ export class ServerConfigValidationError extends Schema.TaggedError<
   reason: Schema.String,
 }) {}
 
-export interface ServerConfigValues {
-  readonly apiUrl: string;
-  readonly appDistDir: Option.Option<string>;
-  readonly appUrl: string;
-  readonly authSecret: Redacted.Redacted<string>;
-  readonly billingEnabled: boolean;
-  readonly blueskyOAuthClientId: Option.Option<string>;
-  readonly databaseUrl: Option.Option<Redacted.Redacted<string>>;
-  readonly emailFrom: string;
-  readonly enableLocalDevSeed: boolean;
-  readonly encryptionKey: Redacted.Redacted<string>;
-  readonly githubClientId: Option.Option<string>;
-  readonly githubClientSecret: Option.Option<Redacted.Redacted<string>>;
-  readonly googleAdsClientId: Option.Option<string>;
-  readonly googleAdsClientSecret: Option.Option<Redacted.Redacted<string>>;
-  readonly googleAdsDeveloperToken: Option.Option<Redacted.Redacted<string>>;
-  readonly googleClientId: Option.Option<string>;
-  readonly googleClientSecret: Option.Option<Redacted.Redacted<string>>;
-  readonly host: string;
-  readonly linkedinClientId: Option.Option<string>;
-  readonly linkedinClientSecret: Option.Option<Redacted.Redacted<string>>;
-  readonly metaAppId: Option.Option<string>;
-  readonly metaAppSecret: Option.Option<Redacted.Redacted<string>>;
-  readonly nodeEnv: string;
-  readonly port: number;
-  readonly posthogApiHost: Option.Option<string>;
-  readonly posthogApiKey: Option.Option<Redacted.Redacted<string>>;
-  readonly posthogHost: string;
-  readonly posthogProjectId: Option.Option<string>;
-  readonly posthogPublicKey: Option.Option<string>;
-  readonly resendApiKey: Option.Option<Redacted.Redacted<string>>;
-  readonly s3AccessKeyId: Option.Option<Redacted.Redacted<string>>;
-  readonly s3Bucket: string;
-  readonly s3Endpoint: Option.Option<string>;
-  readonly s3PublicBaseUrl: Option.Option<string>;
-  readonly s3Region: string;
-  readonly s3SecretAccessKey: Option.Option<Redacted.Redacted<string>>;
-  readonly stripeApiKey: Option.Option<Redacted.Redacted<string>>;
-  readonly stripePriceAgency: Option.Option<string>;
-  readonly stripePricePro: Option.Option<string>;
-  readonly stripePriceScale: Option.Option<string>;
-  readonly stripeWebhookSecret: Option.Option<Redacted.Redacted<string>>;
-  readonly threadsAppId: Option.Option<string>;
-  readonly threadsAppSecret: Option.Option<Redacted.Redacted<string>>;
-  readonly tiktokClientKey: Option.Option<string>;
-  readonly tiktokClientSecret: Option.Option<Redacted.Redacted<string>>;
-  readonly xClientId: Option.Option<string>;
-  readonly xClientSecret: Option.Option<Redacted.Redacted<string>>;
-  readonly youtubeClientId: Option.Option<string>;
-  readonly youtubeClientSecret: Option.Option<Redacted.Redacted<string>>;
-}
-
-/**
- * Resolves the PostHog REST API base URL (used for GDPR person bulk deletion) separately from
- * the ingestion host (`POSTHOG_HOST`, e.g. `https://eu.i.posthog.com` -> `https://eu.posthog.com`).
- */
-export const resolvePostHogApiHost = (
-  config: Pick<ServerConfigValues, "posthogApiHost" | "posthogHost">,
-): string => {
-  if (Option.isSome(config.posthogApiHost)) {
-    return config.posthogApiHost.value.replace(/\/+$/u, "");
-  }
-
-  const trimmed = config.posthogHost.replace(/\/+$/u, "");
-
-  return trimmed
-    .replace("://eu.i.posthog.com", "://eu.posthog.com")
-    .replace("://us.i.posthog.com", "://us.posthog.com");
-};
-
 const optionalNonEmptyString = (name: string): Config.Config<Option.Option<string>> =>
   Config.option(Config.String(name)).pipe(
     Config.map((value) =>
@@ -114,7 +44,7 @@ const optionalNonEmptyRedacted = (
  * Canonical Effect `Config` definition for Peal V2 server runtime.
  * Every variable declared here is documented in `packages/site` `environment-variables.mdx`.
  */
-export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all({
+export const ServerConfigSchema = Config.all({
   apiUrl: Config.String("PEAL_API_URL").pipe(Config.withDefault("http://localhost:4000")),
   appDistDir: optionalNonEmptyString("PEAL_APP_DIST_DIR"),
   appUrl: Config.String("PEAL_APP_URL").pipe(Config.withDefault("http://localhost:5173")),
@@ -171,6 +101,26 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
   youtubeClientId: optionalNonEmptyString("YOUTUBE_CLIENT_ID"),
   youtubeClientSecret: optionalNonEmptyRedacted("YOUTUBE_CLIENT_SECRET"),
 });
+
+export type ServerConfigValues = Config.Success<typeof ServerConfigSchema>;
+
+/**
+ * Resolves the PostHog REST API base URL (used for GDPR person bulk deletion) separately from
+ * the ingestion host (`POSTHOG_HOST`, e.g. `https://eu.i.posthog.com` -> `https://eu.posthog.com`).
+ */
+export const resolvePostHogApiHost = (
+  config: Pick<ServerConfigValues, "posthogApiHost" | "posthogHost">,
+): string => {
+  if (Option.isSome(config.posthogApiHost)) {
+    return config.posthogApiHost.value.replace(/\/+$/u, "");
+  }
+
+  const trimmed = config.posthogHost.replace(/\/+$/u, "");
+
+  return trimmed
+    .replace("://eu.i.posthog.com", "://eu.posthog.com")
+    .replace("://us.i.posthog.com", "://us.posthog.com");
+};
 
 /**
  * Fails closed whenever default dev placeholder secrets or short secrets (< 32 chars)

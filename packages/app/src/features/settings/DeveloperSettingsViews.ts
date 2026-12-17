@@ -68,8 +68,6 @@ bearer_token_env_var = "PEAL_API_KEY"`,
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`,
 });
 
-export const mcpSnippets: Readonly<Record<McpClientTab, string>> = buildMcpSnippets(mcpEndpointUrl);
-
 const mcpSnippetLangs: Readonly<Record<McpClientTab, PealCodeLang>> = {
   claude: "json",
   codex: "toml",
@@ -153,6 +151,50 @@ const isLogStatusFilter = (value: string): value is DevLogStatusFilter =>
 
 const isLogSort = (value: string): value is DevLogSort => value === "newest" || value === "latency";
 
+const renderBadgeOverflowList = <M>(h: Html.H<M>, prefix: string, items: readonly string[]) => [
+  ...items.slice(0, 2).map((item) =>
+    PealBadge(h, {
+      key: `${prefix}-${item}`,
+      label: item,
+      tone: "neutral",
+    }),
+  ),
+  items.length > 2 &&
+    PealBadge(h, {
+      label: `+${String(items.length - 2)}`,
+      tone: "neutral",
+    }),
+];
+
+const renderLogPayloadPanel = <M>(
+  h: Html.H<M>,
+  options: {
+    readonly ariaLabel: string;
+    readonly code: string;
+    readonly copied: boolean;
+    readonly heading: string;
+    readonly onCopy: M;
+  },
+) =>
+  h.div.class("space-y-1.5").children(
+    h.div.class("flex items-center justify-between gap-2").children(
+      h.p
+        .class("text-[10px] font-medium uppercase tracking-wider text-muted-foreground")
+        .children(options.heading),
+      PealCopyButton(h, {
+        ariaLabel: options.ariaLabel,
+        copied: options.copied,
+        onCopy: options.onCopy,
+      }),
+    ),
+    PealCodeBlock(h, {
+      code: options.code,
+      lang: "json",
+      rounded: "md",
+      surface: "adaptive",
+    }),
+  );
+
 const methodBadgeTone = (method: string): "blue" | "yellow" | "danger" | "neutral" => {
   if (method === "POST") {
     return "blue";
@@ -212,20 +254,9 @@ export const DeveloperApiKeysSettingsView = <M>(
               h.div
                 .class("min-w-0 md:col-span-2")
                 .children(h.p.class("truncate font-medium text-foreground").children(apiKey.name)),
-              h.div.class("flex flex-wrap items-center gap-1 md:col-span-3").children(
-                apiKey.scopes.slice(0, 2).map((scope) =>
-                  PealBadge(h, {
-                    key: `${apiKey.id}-${scope}`,
-                    label: scope,
-                    tone: "neutral",
-                  }),
-                ),
-                apiKey.scopes.length > 2 &&
-                  PealBadge(h, {
-                    label: `+${String(apiKey.scopes.length - 2)}`,
-                    tone: "neutral",
-                  }),
-              ),
+              h.div
+                .class("flex flex-wrap items-center gap-1 md:col-span-3")
+                .children(...renderBadgeOverflowList(h, apiKey.id, apiKey.scopes)),
               h.span
                 .class("text-xs tabular-nums text-muted-foreground md:col-span-2")
                 .children(apiKey.createdAt),
@@ -347,20 +378,9 @@ export const DeveloperOAuthAppsSettingsView = <M>(
                 }),
               ),
               h.div.class("flex items-center justify-between gap-2 md:col-span-3").children(
-                h.div.class("flex flex-wrap items-center gap-1").children(
-                  app.scopes.slice(0, 2).map((scope) =>
-                    PealBadge(h, {
-                      key: `${app.id}-${scope}`,
-                      label: scope,
-                      tone: "neutral",
-                    }),
-                  ),
-                  app.scopes.length > 2 &&
-                    PealBadge(h, {
-                      label: `+${String(app.scopes.length - 2)}`,
-                      tone: "neutral",
-                    }),
-                ),
+                h.div
+                  .class("flex flex-wrap items-center gap-1")
+                  .children(...renderBadgeOverflowList(h, app.id, app.scopes)),
                 PealActionMenu(h, {
                   ariaLabel: `Actions for ${app.name}`,
                   items: [
@@ -574,20 +594,9 @@ export const DeveloperWebhooksSettingsView = <M>(
                   tone: hook.active ? "success" : "neutral",
                 }),
               ),
-              h.div.class("flex flex-wrap gap-1 md:col-span-3").children(
-                hook.events.slice(0, 2).map((eventName) =>
-                  PealBadge(h, {
-                    key: `${hook.id}-${eventName}`,
-                    label: eventName,
-                    tone: "neutral",
-                  }),
-                ),
-                hook.events.length > 2 &&
-                  PealBadge(h, {
-                    label: `+${String(hook.events.length - 2)}`,
-                    tone: "neutral",
-                  }),
-              ),
+              h.div
+                .class("flex flex-wrap gap-1 md:col-span-3")
+                .children(...renderBadgeOverflowList(h, hook.id, hook.events)),
               h.div.class("flex items-center justify-end gap-1.5 md:col-span-2").children(
                 PealCopyButton(h, {
                   ariaLabel: `Copy signing secret for ${hook.url}`,
@@ -947,54 +956,28 @@ export const DeveloperLogsSettingsView = <M>(
                   "grid grid-cols-1 gap-3 border-t border-border bg-sidebar px-5 py-3.5 md:grid-cols-2",
                 )
                 .children(
-                  h.div.class("space-y-1.5").children(
-                    h.div.class("flex items-center justify-between gap-2").children(
-                      h.p
-                        .class(
-                          "text-[10px] font-medium uppercase tracking-wider text-muted-foreground",
-                        )
-                        .children("Request payload"),
-                      PealCopyButton(h, {
-                        ariaLabel: `Copy request payload for ${entry.id}`,
-                        copied: options.copiedFieldId === `req-${entry.id}`,
-                        onCopy: options.onCopyLogPayload(
-                          `req-${entry.id}`,
-                          "Request payload",
-                          entry.requestSummary,
-                        ),
-                      }),
+                  renderLogPayloadPanel(h, {
+                    ariaLabel: `Copy request payload for ${entry.id}`,
+                    code: entry.requestSummary,
+                    copied: options.copiedFieldId === `req-${entry.id}`,
+                    heading: "Request payload",
+                    onCopy: options.onCopyLogPayload(
+                      `req-${entry.id}`,
+                      "Request payload",
+                      entry.requestSummary,
                     ),
-                    PealCodeBlock(h, {
-                      className: "rounded-md",
-                      code: entry.requestSummary,
-                      lang: "json",
-                      surface: "adaptive",
-                    }),
-                  ),
-                  h.div.class("space-y-1.5").children(
-                    h.div.class("flex items-center justify-between gap-2").children(
-                      h.p
-                        .class(
-                          "text-[10px] font-medium uppercase tracking-wider text-muted-foreground",
-                        )
-                        .children("Response body"),
-                      PealCopyButton(h, {
-                        ariaLabel: `Copy response body for ${entry.id}`,
-                        copied: options.copiedFieldId === `res-${entry.id}`,
-                        onCopy: options.onCopyLogPayload(
-                          `res-${entry.id}`,
-                          "Response body",
-                          entry.responseSummary,
-                        ),
-                      }),
+                  }),
+                  renderLogPayloadPanel(h, {
+                    ariaLabel: `Copy response body for ${entry.id}`,
+                    code: entry.responseSummary,
+                    copied: options.copiedFieldId === `res-${entry.id}`,
+                    heading: "Response body",
+                    onCopy: options.onCopyLogPayload(
+                      `res-${entry.id}`,
+                      "Response body",
+                      entry.responseSummary,
                     ),
-                    PealCodeBlock(h, {
-                      className: "rounded-md",
-                      code: entry.responseSummary,
-                      lang: "json",
-                      surface: "adaptive",
-                    }),
-                  ),
+                  }),
                 ),
           );
         }),

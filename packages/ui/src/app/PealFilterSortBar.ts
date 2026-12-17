@@ -3,7 +3,9 @@ import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
 import type { PealIconNode } from "./PealIcon.ts";
 import { PealIcon, pealIcons } from "./PealIcon.ts";
+import { PealKbd } from "./PealKbd.ts";
 import { PealSwitch } from "./PealSwitch.ts";
+import { popoverWrapper, renderDismissBackdrop } from "./popoverHelpers.ts";
 
 export interface PealFilterSelectOption {
   readonly count?: number;
@@ -89,33 +91,7 @@ export interface PealFilterSortBarOptions<
   readonly searchValue?: string;
 }
 
-const renderSearchIcon = <M>(h: Html.H<M>) =>
-  PealIcon(
-    h,
-    pealIcons.search,
-    "pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground",
-  );
-
-const renderFilterIcon = <M>(h: Html.H<M>) =>
-  PealIcon(h, pealIcons.listFilter, "h-3.5 w-3.5 shrink-0 text-muted-foreground");
-
-const renderDisplayIcon = <M>(h: Html.H<M>) =>
-  PealIcon(h, pealIcons.slidersHorizontal, "h-3.5 w-3.5 shrink-0 text-muted-foreground");
-
-const renderSortIcon = <M>(h: Html.H<M>) =>
-  PealIcon(h, pealIcons.arrowUpDown, "h-3.5 w-3.5 shrink-0 text-muted-foreground");
-
-const renderChevron = <M>(h: Html.H<M>) =>
-  PealIcon(h, pealIcons.chevronDown, "h-3.5 w-3.5 shrink-0 text-muted-foreground");
-
-const renderChevronRight = <M>(h: Html.H<M>) =>
-  PealIcon(h, pealIcons.chevronRight, "h-3.5 w-3.5 shrink-0 text-muted-foreground");
-
-const renderBackIcon = <M>(h: Html.H<M>) =>
-  PealIcon(h, pealIcons.chevronLeft, "h-3.5 w-3.5 shrink-0");
-
-const renderCheck = <M>(h: Html.H<M>) =>
-  PealIcon(h, pealIcons.check, "h-3.5 w-3.5 shrink-0 text-foreground", 2);
+const toolbarIconClass = "h-3.5 w-3.5 shrink-0 text-muted-foreground";
 
 /**
  * Reusable calm toolbar with left-aligned Search / view tabs and right-aligned 2-level searchable
@@ -188,7 +164,7 @@ export const PealFilterSortBar = <
               h.span
                 .class("text-[11px] tabular-nums text-muted-foreground")
                 .children(String(opt.count)),
-            selected && renderCheck(h),
+            selected && PealIcon(h, pealIcons.check, "h-3.5 w-3.5 shrink-0 text-foreground", 2),
           ),
       );
   };
@@ -220,7 +196,7 @@ export const PealFilterSortBar = <
                 "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
               )
               .on("click", onBackFilterCategory)
-              .children(renderBackIcon(h)),
+              .children(PealIcon(h, pealIcons.chevronLeft, "h-3.5 w-3.5 shrink-0")),
             onChangeFilterQuery !== undefined
               ? h.input
                   .attrs({
@@ -282,12 +258,7 @@ export const PealFilterSortBar = <
                 .value(options.filterQuery ?? "")
                 .on("input", ({ value }) => onChangeFilterQuery(value))
             : h.span.class("flex-1 text-[13px] text-muted-foreground").children("Filter…"),
-          h.kbd
-            .attr("aria-hidden", "true")
-            .class(
-              "inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-sidebar px-1 font-mono text-[11px] text-muted-foreground",
-            )
-            .children("F"),
+          PealKbd(h, { keys: "F" }),
         ),
       h.div
         .attrs({ "aria-label": "Filter categories", role: "listbox" })
@@ -325,7 +296,7 @@ export const PealFilterSortBar = <
                               "rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground",
                             )
                             .children(filter.activeLabel),
-                        renderChevronRight(h),
+                        PealIcon(h, pealIcons.chevronRight, toolbarIconClass),
                       ),
                   ),
               ),
@@ -334,12 +305,7 @@ export const PealFilterSortBar = <
   };
 
   return h.div.class(cx("space-y-2.5", options.className)).children(
-    usePopovers &&
-      openMenu !== null &&
-      h.div
-        .attrs({ "aria-hidden": "true" })
-        .class("fixed inset-0 z-30 bg-transparent")
-        .on("click", onCloseMenu),
+    usePopovers && openMenu !== null && renderDismissBackdrop(h, onCloseMenu),
 
     h.div.class("flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between").children(
       // Left: optional leftActions (e.g. List/Calendar tabs) + Search input
@@ -347,7 +313,11 @@ export const PealFilterSortBar = <
         options.leftActions !== undefined && options.leftActions,
         onChangeSearch !== undefined &&
           h.div.class("relative w-full sm:w-64").children(
-            renderSearchIcon(h),
+            PealIcon(
+              h,
+              pealIcons.search,
+              "pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground",
+            ),
             h.input
               .attrs({
                 "aria-label": options.searchAriaLabel ?? options.searchPlaceholder ?? "Search",
@@ -368,23 +338,10 @@ export const PealFilterSortBar = <
       h.div.class("relative flex flex-wrap items-center justify-end gap-2").children(
         filters.length > 0 &&
           usePopovers &&
-          (openMenu === "filter"
-            ? h.div.class("inline-flex sm:relative").on(
-                "keydown",
-                ({ key }) => {
-                  if (key !== "Escape") {
-                    return undefined;
-                  }
-
-                  if (activeCategory !== null && onBackFilterCategory !== undefined) {
-                    return onBackFilterCategory;
-                  }
-
-                  return onCloseMenu;
-                },
-                { preventDefault: true },
-              )
-            : h.div.class("inline-flex sm:relative")
+          popoverWrapper(h, "inline-flex sm:relative", openMenu === "filter", () =>
+            activeCategory !== null && onBackFilterCategory !== undefined
+              ? onBackFilterCategory
+              : onCloseMenu,
           ).children(
             h.button
               .attrs({
@@ -402,7 +359,7 @@ export const PealFilterSortBar = <
               )
               .on("click", onToggleMenu("filter"))
               .children(
-                renderFilterIcon(h),
+                PealIcon(h, pealIcons.listFilter, toolbarIconClass),
                 h.span.children("Filter"),
                 activeChips.length > 0 &&
                   h.span
@@ -410,7 +367,7 @@ export const PealFilterSortBar = <
                       "inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 text-[10px] font-semibold tabular-nums text-background",
                     )
                     .children(String(activeChips.length)),
-                renderChevron(h),
+                PealIcon(h, pealIcons.chevronDown, toolbarIconClass),
               ),
             openMenu === "filter" &&
               h.div
@@ -424,13 +381,11 @@ export const PealFilterSortBar = <
         // Reusable Display popover (View modes + Ordering + Toggles + Display Properties)
         display !== undefined &&
           usePopovers &&
-          (openMenu === "display"
-            ? h.div
-                .class("inline-flex sm:relative")
-                .on("keydown", ({ key }) => (key === "Escape" ? onCloseMenu : undefined), {
-                  preventDefault: true,
-                })
-            : h.div.class("inline-flex sm:relative")
+          popoverWrapper(
+            h,
+            "inline-flex sm:relative",
+            openMenu === "display",
+            () => onCloseMenu,
           ).children(
             h.button
               .attrs({
@@ -448,11 +403,11 @@ export const PealFilterSortBar = <
               )
               .on("click", onToggleMenu("display"))
               .children(
-                renderDisplayIcon(h),
+                PealIcon(h, pealIcons.slidersHorizontal, toolbarIconClass),
                 h.span.children("Display"),
                 display.isDirty === true &&
                   h.span.attr("aria-hidden", "true").class("h-1.5 w-1.5 rounded-full bg-[#415eee]"),
-                renderChevron(h),
+                PealIcon(h, pealIcons.chevronDown, toolbarIconClass),
               ),
             openMenu === "display" &&
               h.div
@@ -510,7 +465,10 @@ export const PealFilterSortBar = <
                       h.label
                         .attr("for", display.ordering.id)
                         .class("inline-flex items-center gap-2 font-medium text-foreground")
-                        .children(renderSortIcon(h), display.ordering.label ?? "Ordering"),
+                        .children(
+                          PealIcon(h, pealIcons.arrowUpDown, toolbarIconClass),
+                          display.ordering.label ?? "Ordering",
+                        ),
                       h.div.class("relative inline-flex items-center").children(
                         h.select
                           .attrs({ "data-slot": "select", id: display.ordering.id })
@@ -531,7 +489,7 @@ export const PealFilterSortBar = <
                         h.span
                           .attr("aria-hidden", "true")
                           .class("pointer-events-none absolute top-1/2 right-2 -translate-y-1/2")
-                          .children(renderChevron(h)),
+                          .children(PealIcon(h, pealIcons.chevronDown, toolbarIconClass)),
                       ),
                     ),
 

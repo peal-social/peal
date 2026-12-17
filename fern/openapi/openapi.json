@@ -4,14 +4,14 @@
     "title": "Peal V2 API",
     "version": "2.0.0",
     "description": "Open-source social media scheduling (8 networks) and Meta/Google Ads control plane for teams and AI agents.",
-    "license": {
-      "identifier": "Apache-2.0",
-      "name": "Apache-2.0 (SDKs & OpenAPI contract; server is AGPL-3.0-only)"
-    },
     "contact": {
       "email": "hello@peal.social",
       "name": "Peal Team",
       "url": "https://peal.social/docs"
+    },
+    "license": {
+      "identifier": "Apache-2.0",
+      "name": "Apache-2.0 (SDKs & OpenAPI contract; server is AGPL-3.0-only)"
     }
   },
   "paths": {
@@ -22,16 +22,6 @@
         ],
         "operationId": "Peal.AcceptInvitation",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AcceptInvitationRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -97,6 +87,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptInvitationRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Accept workspace invitation",
         "description": "Accepts a pending workspace member invitation for the authenticated human user.",
         "x-fern-sdk-group-name": "workspaces",
@@ -110,34 +110,11 @@
         ],
         "operationId": "Peal.ApproveAdChange",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ApproveAdChangeRequest"
-              },
-              "example": {
-                "commandId": "cmd_approve_prop_meta_01",
-                "consistency": "strong",
-                "input": {
-                  "adAccountId": "ad_meta_northstar",
-                  "proposalId": "prop_meta_01",
-                  "remainingDaysInMonth": 15,
-                  "workspaceId": "ws_northstar"
-                }
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandReceipt"
-                },
                 "example": {
                   "commits": [
                     {
@@ -150,6 +127,9 @@
                   "sig": null,
                   "stream": "ad:ws_northstar:prop_meta_01",
                   "version": 2
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -214,6 +194,26 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "commandId": "cmd_approve_prop_meta_01",
+                "consistency": "strong",
+                "input": {
+                  "adAccountId": "ad_meta_northstar",
+                  "proposalId": "prop_meta_01",
+                  "remainingDaysInMonth": 15,
+                  "workspaceId": "ws_northstar"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ApproveAdChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Approve an Ads Change Sheet",
         "description": "Human-owner-only approval of a pending Meta or Google Ads Change Sheet proposal. Reads authoritative account status and spend ceilings server-side, executes the change live, and verifies post-write state.",
         "x-fern-sdk-group-name": "ads",
@@ -227,16 +227,6 @@
         ],
         "operationId": "Peal.CancelPost",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CancelPostRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -289,6 +279,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelPostRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Cancel a post",
         "description": "Cancels a draft, in-review, or scheduled post before dispatch without deleting its audit trail.",
         "x-fern-sdk-group-name": "posts",
@@ -302,16 +302,6 @@
         ],
         "operationId": "Peal.CancelSubscription",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CancelSubscriptionRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -371,6 +361,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelSubscriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Cancel workspace subscription",
         "description": "Human-owner-only 1-click self-serve cancellation at the end of the current billing period.",
         "x-fern-sdk-group-name": "billing",
@@ -384,16 +384,6 @@
         ],
         "operationId": "Peal.ChangeMemberRole",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChangeMemberRoleRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -459,6 +449,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeMemberRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Change a member's role",
         "description": "Updates a workspace member's RBAC role (`owner`, `editor`, or `approver`).",
         "x-fern-sdk-group-name": "workspaces",
@@ -472,16 +472,6 @@
         ],
         "operationId": "Peal.ConfigureAdAccountWrites",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConfigureAdAccountWritesRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -547,6 +537,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureAdAccountWritesRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Configure ad account write permissions",
         "description": "Human-owner-only toggle to opt a connected Meta or Google Ad account out of read-only mode and configure its daily budget ceiling.",
         "x-fern-sdk-group-name": "ads",
@@ -560,16 +560,6 @@
         ],
         "operationId": "Peal.ConfigureQueueSlots",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConfigureQueueSlotsRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -619,6 +609,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureQueueSlotsRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Configure recurring queue slots",
         "description": "Configures recurring weekly publishing slots in the workspace timezone for queue-based scheduling.",
         "x-fern-sdk-group-name": "queues",
@@ -632,16 +632,6 @@
         ],
         "operationId": "Peal.ConfigureXGuardrail",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConfigureXGuardrailRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -701,6 +691,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureXGuardrailRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Configure X API spend guardrail",
         "description": "Configures the workspace X API billing mode (`includedAllowance`, `atCostCapped`, or `byoApp`) and monthly spend cap.",
         "x-fern-sdk-group-name": "billing",
@@ -714,16 +714,6 @@
         ],
         "operationId": "Peal.ConnectAdAccount",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConnectAdAccountRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -773,6 +763,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectAdAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Connect an ad account",
         "description": "Connects a Meta Ads or Google Ads account. All ad accounts start in read-only mode by default.",
         "x-fern-sdk-group-name": "ads",
@@ -786,16 +786,6 @@
         ],
         "operationId": "Peal.ConnectSocialAccount",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConnectSocialAccountRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -852,6 +842,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectSocialAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Connect a social account",
         "description": "Connects one of the 8 supported social networks (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) via OAuth.",
         "x-fern-sdk-group-name": "connections",
@@ -865,43 +865,11 @@
         ],
         "operationId": "Peal.CreateConnectLink",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateConnectLinkRequest"
-              },
-              "example": {
-                "commandId": "cmd_connect_link_01",
-                "input": {
-                  "allowedAdNetworks": [
-                    "meta"
-                  ],
-                  "allowedPlatforms": [
-                    "linkedin",
-                    "instagram",
-                    "tiktok"
-                  ],
-                  "connectLinkId": "lnk_northstar_q4",
-                  "expiresAt": "2026-12-30T23:59:59.000Z",
-                  "label": "Northstar Q4 Client Onboarding",
-                  "maxUses": 5,
-                  "tokenDigest": "sha256_demo_digest_northstar_q4",
-                  "workspaceId": "ws_northstar"
-                }
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreateConnectLinkResponse"
-                },
                 "example": {
                   "commits": [
                     {
@@ -914,6 +882,9 @@
                   "sig": null,
                   "stream": "post:ws_northstar:post_q4_launch",
                   "version": 1
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CreateConnectLinkResponse"
                 }
               }
             }
@@ -966,6 +937,35 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "commandId": "cmd_connect_link_01",
+                "input": {
+                  "allowedAdNetworks": [
+                    "meta"
+                  ],
+                  "allowedPlatforms": [
+                    "linkedin",
+                    "instagram",
+                    "tiktok"
+                  ],
+                  "connectLinkId": "lnk_northstar_q4",
+                  "expiresAt": "2026-12-30T23:59:59.000Z",
+                  "label": "Northstar Q4 Client Onboarding",
+                  "maxUses": 5,
+                  "tokenDigest": "sha256_demo_digest_northstar_q4",
+                  "workspaceId": "ws_northstar"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/CreateConnectLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Create a client OAuth connect link",
         "description": "Generates a scoped, zero-password `/connect/:token` link so agency clients can authorize social accounts directly via OAuth.",
         "x-fern-sdk-group-name": "connections",
@@ -979,58 +979,11 @@
         ],
         "operationId": "Peal.CreatePost",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreatePostRequest"
-              },
-              "example": {
-                "commandId": "cmd_create_post_q4_launch",
-                "consistency": "strong",
-                "input": {
-                  "idempotencyKey": "release_2026_12_15",
-                  "parts": [
-                    {
-                      "mediaIds": [
-                        "med_img_03"
-                      ],
-                      "text": "Shipping Peal V2 with native Effect 4 publishing, zero-recompression uploads, and human-approved Ads Change Sheets."
-                    }
-                  ],
-                  "postId": "post_q4_launch",
-                  "targets": [
-                    {
-                      "platform": "linkedin",
-                      "socialAccountId": "conn_li_northstar",
-                      "targetId": "tgt_li_01"
-                    },
-                    {
-                      "platform": "x",
-                      "socialAccountId": "conn_x_northstar",
-                      "targetId": "tgt_x_01"
-                    },
-                    {
-                      "platform": "bluesky",
-                      "socialAccountId": "conn_bsky_northstar",
-                      "targetId": "tgt_bsky_01"
-                    }
-                  ],
-                  "workspaceId": "ws_northstar"
-                }
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreatePostResponse"
-                },
                 "example": {
                   "commits": [
                     {
@@ -1045,6 +998,9 @@
                   "sig": null,
                   "stream": "post:ws_northstar:post_q4_launch",
                   "version": 1
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CreatePostResponse"
                 }
               }
             }
@@ -1096,6 +1052,50 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "commandId": "cmd_create_post_q4_launch",
+                "consistency": "strong",
+                "input": {
+                  "idempotencyKey": "release_2026_12_15",
+                  "parts": [
+                    {
+                      "mediaIds": [
+                        "med_img_03"
+                      ],
+                      "text": "Shipping Peal V2 with native Effect 4 publishing, zero-recompression uploads, and human-approved Ads Change Sheets."
+                    }
+                  ],
+                  "postId": "post_q4_launch",
+                  "targets": [
+                    {
+                      "platform": "linkedin",
+                      "socialAccountId": "conn_li_northstar",
+                      "targetId": "tgt_li_01"
+                    },
+                    {
+                      "platform": "x",
+                      "socialAccountId": "conn_x_northstar",
+                      "targetId": "tgt_x_01"
+                    },
+                    {
+                      "platform": "bluesky",
+                      "socialAccountId": "conn_bsky_northstar",
+                      "targetId": "tgt_bsky_01"
+                    }
+                  ],
+                  "workspaceId": "ws_northstar"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/CreatePostRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Create a social post",
         "description": "Creates a multi-network social post draft validated against each network's live text, media, and Peal Cloud X link-post blocking rules.",
         "x-fern-sdk-group-name": "posts",
@@ -1109,37 +1109,11 @@
         ],
         "operationId": "Peal.CreateReviewBatch",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateReviewBatchRequest"
-              },
-              "example": {
-                "commandId": "cmd_review_batch_wk51",
-                "input": {
-                  "expiresAt": "2026-12-22T23:59:59.000Z",
-                  "postIds": [
-                    "post_q4_launch"
-                  ],
-                  "reviewBatchId": "rev_wk51_northstar",
-                  "title": "Week of Dec 15–21",
-                  "tokenDigest": "sha256_demo_review_wk51",
-                  "workspaceId": "ws_northstar"
-                }
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreateReviewBatchResponse"
-                },
                 "example": {
                   "commits": [
                     {
@@ -1152,6 +1126,9 @@
                   "sig": null,
                   "stream": "post:ws_northstar:post_q4_launch",
                   "version": 1
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CreateReviewBatchResponse"
                 }
               }
             }
@@ -1200,6 +1177,29 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "commandId": "cmd_review_batch_wk51",
+                "input": {
+                  "expiresAt": "2026-12-22T23:59:59.000Z",
+                  "postIds": [
+                    "post_q4_launch"
+                  ],
+                  "reviewBatchId": "rev_wk51_northstar",
+                  "title": "Week of Dec 15–21",
+                  "tokenDigest": "sha256_demo_review_wk51",
+                  "workspaceId": "ws_northstar"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/CreateReviewBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Create a client review batch",
         "description": "Creates a zero-login `/review/:token` weekly approval link so clients can approve or request changes from mobile with no Peal account.",
         "x-fern-sdk-group-name": "reviews",
@@ -1213,16 +1213,6 @@
         ],
         "operationId": "Peal.CreateWorkspace",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateWorkspaceRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -1282,6 +1272,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWorkspaceRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Create a workspace",
         "description": "Creates a new Peal workspace owned by the authenticated user with its canonical IANA timezone.",
         "x-fern-sdk-group-name": "workspaces",
@@ -1295,16 +1295,6 @@
         ],
         "operationId": "Peal.DeleteMediaAsset",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DeleteMediaAssetRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -1357,6 +1347,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteMediaAssetRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Delete a media asset",
         "description": "Removes a media asset from the workspace library and deletes its stored bytes.",
         "x-fern-sdk-group-name": "media",
@@ -1370,16 +1370,6 @@
         ],
         "operationId": "Peal.DisconnectAdAccount",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DisconnectAdAccountRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -1439,6 +1429,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisconnectAdAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Disconnect an ad account",
         "description": "Disconnects a Meta Ads or Google Ads account and revokes its stored vault credentials.",
         "x-fern-sdk-group-name": "ads",
@@ -1452,16 +1452,6 @@
         ],
         "operationId": "Peal.DisconnectSocialAccount",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DisconnectSocialAccountRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -1521,6 +1511,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisconnectSocialAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Disconnect a social connection",
         "description": "Disconnects a social connection and erases its encrypted OAuth tokens from the workspace vault.",
         "x-fern-sdk-group-name": "connections",
@@ -1534,16 +1534,6 @@
         ],
         "operationId": "Peal.EraseWorkspace",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EraseWorkspaceRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -1602,6 +1592,16 @@
               }
             }
           }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EraseWorkspaceRequest"
+              }
+            }
+          },
+          "required": true
         },
         "summary": "Erase workspace permanently",
         "description": "Human-owner-only GDPR self-serve erasure of the workspace, scheduled posts, OAuth vault tokens, and analytics profiles.",
@@ -1616,16 +1616,6 @@
         ],
         "operationId": "Peal.InviteMember",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InviteMemberRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -1685,6 +1675,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteMemberRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Invite a workspace member",
         "description": "Invites a teammate to the workspace with zero per-seat surcharges (`owner`, `editor`, or `approver`).",
         "x-fern-sdk-group-name": "workspaces",
@@ -1698,16 +1698,6 @@
         ],
         "operationId": "Peal.IssueApiKey",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IssueApiKeyRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -1770,6 +1760,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueApiKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Issue a scoped API key",
         "description": "Issues a scoped workspace API key (`PEAL_API_KEY`) for SDK, CLI, or MCP automation.",
         "x-fern-sdk-group-name": "workspaces",
@@ -1783,16 +1783,6 @@
         ],
         "operationId": "Peal.MarkMediaReady",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MarkMediaReadyRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -1848,6 +1838,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkMediaReadyRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Finalize a media upload",
         "description": "Marks a direct-to-S3 presigned upload complete and records its verified dimensions and alt text without cloud re-compression.",
         "x-fern-sdk-group-name": "media",
@@ -1861,43 +1861,11 @@
         ],
         "operationId": "Peal.ProposeAdChange",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProposeAdChangeRequest"
-              },
-              "example": {
-                "commandId": "cmd_propose_meta_01",
-                "input": {
-                  "adAccountId": "ad_meta_northstar",
-                  "campaignId": "cmp_meta_retarg",
-                  "currentValue": "$100/day",
-                  "estimatedDailySpendDeltaCents": 2000,
-                  "field": "dailyBudgetUsd",
-                  "kind": "updateBudget",
-                  "linkedPostId": null,
-                  "network": "meta",
-                  "proposalId": "prop_meta_01",
-                  "proposedDailyBudgetCents": 12000,
-                  "proposedValue": "$120/day",
-                  "rationale": "7-day click ROAS reached 3.8x with zero frequency fatigue.",
-                  "targetRef": "adset_q4_retarg",
-                  "workspaceId": "ws_northstar"
-                }
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProposeAdChangeResponse"
-                },
                 "example": {
                   "commits": [
                     {
@@ -1910,6 +1878,9 @@
                   "sig": null,
                   "stream": "ad:ws_northstar:prop_meta_01",
                   "version": 2
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProposeAdChangeResponse"
                 }
               }
             }
@@ -1955,6 +1926,35 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "commandId": "cmd_propose_meta_01",
+                "input": {
+                  "adAccountId": "ad_meta_northstar",
+                  "campaignId": "cmp_meta_retarg",
+                  "currentValue": "$100/day",
+                  "estimatedDailySpendDeltaCents": 2000,
+                  "field": "dailyBudgetUsd",
+                  "kind": "updateBudget",
+                  "linkedPostId": null,
+                  "network": "meta",
+                  "proposalId": "prop_meta_01",
+                  "proposedDailyBudgetCents": 12000,
+                  "proposedValue": "$120/day",
+                  "rationale": "7-day click ROAS reached 3.8x with zero frequency fatigue.",
+                  "targetRef": "adset_q4_retarg",
+                  "workspaceId": "ws_northstar"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ProposeAdChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Propose an Ads Change Sheet",
         "description": "Creates a safety-first Ads Change Sheet proposal (budget, status, schedule, or boost). Safe for AI agents; requires human owner approval before executing.",
         "x-fern-sdk-group-name": "ads",
@@ -1968,16 +1968,6 @@
         ],
         "operationId": "Peal.RecordReviewDecision",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RecordReviewDecisionRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2042,6 +2032,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordReviewDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Record a client review decision",
         "description": "Records an `approved` or `changesRequested` client decision on a post in a review batch.",
         "x-fern-sdk-group-name": "reviews",
@@ -2055,40 +2055,11 @@
         ],
         "operationId": "Peal.RegisterWebhookEndpoint",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegisterWebhookEndpointRequest"
-              },
-              "example": {
-                "commandId": "cmd_register_hook_01",
-                "input": {
-                  "endpointId": "wh_northstar_ops",
-                  "events": [
-                    "post.published",
-                    "post.failed",
-                    "social_account.reconnect_required",
-                    "ad_change.proposed",
-                    "ad_change.updated"
-                  ],
-                  "secret": "whsec_northstar_demo_signing_key",
-                  "url": "https://hooks.northstar.example/peal",
-                  "workspaceId": "ws_northstar"
-                }
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RegisterWebhookEndpointResponse"
-                },
                 "example": {
                   "commits": [
                     {
@@ -2101,6 +2072,9 @@
                   "sig": null,
                   "stream": "post:ws_northstar:post_q4_launch",
                   "version": 1
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterWebhookEndpointResponse"
                 }
               }
             }
@@ -2156,6 +2130,32 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "commandId": "cmd_register_hook_01",
+                "input": {
+                  "endpointId": "wh_northstar_ops",
+                  "events": [
+                    "post.published",
+                    "post.failed",
+                    "social_account.reconnect_required",
+                    "ad_change.proposed",
+                    "ad_change.updated"
+                  ],
+                  "secret": "whsec_northstar_demo_signing_key",
+                  "url": "https://hooks.northstar.example/peal",
+                  "workspaceId": "ws_northstar"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/RegisterWebhookEndpointRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Register a webhook endpoint",
         "description": "Registers an outbound Standard Webhooks endpoint signed with HMAC-SHA256 (`webhook-id`, `webhook-timestamp`, `webhook-signature`).",
         "x-fern-sdk-group-name": "webhooks",
@@ -2169,16 +2169,6 @@
         ],
         "operationId": "Peal.RejectAdChange",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RejectAdChangeRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2241,6 +2231,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectAdChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Reject an Ads Change Sheet",
         "description": "Human-owner-only rejection of a pending Ads Change Sheet proposal with an audit note.",
         "x-fern-sdk-group-name": "ads",
@@ -2254,16 +2254,6 @@
         ],
         "operationId": "Peal.RemoveMember",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RemoveMemberRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2329,6 +2319,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveMemberRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Remove a workspace member",
         "description": "Removes a member from the workspace and revokes access.",
         "x-fern-sdk-group-name": "workspaces",
@@ -2342,16 +2342,6 @@
         ],
         "operationId": "Peal.RemovePaymentMethod",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RemovePaymentMethodRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2414,6 +2404,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemovePaymentMethodRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Remove stored payment method",
         "description": "Human-owner-only 1-click removal of the stored payment method on file.",
         "x-fern-sdk-group-name": "billing",
@@ -2427,16 +2427,6 @@
         ],
         "operationId": "Peal.RenameWorkspace",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RenameWorkspaceRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2489,6 +2479,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameWorkspaceRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Rename workspace",
         "description": "Renames the workspace display label.",
         "x-fern-sdk-group-name": "workspaces",
@@ -2502,35 +2502,11 @@
         ],
         "operationId": "Peal.ReserveMediaUpload",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReserveMediaUploadRequest"
-              },
-              "example": {
-                "commandId": "cmd_reserve_media_01",
-                "input": {
-                  "byteSize": 28400000,
-                  "contentType": "video/mp4",
-                  "fileName": "warehouse-reel-v3-original.mp4",
-                  "mediaId": "med_reel_q4",
-                  "storageKey": "ws_northstar/med_reel_q4/warehouse-reel-v3-original.mp4",
-                  "workspaceId": "ws_northstar"
-                }
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReserveMediaUploadResponse"
-                },
                 "example": {
                   "commits": [
                     {
@@ -2543,6 +2519,9 @@
                   "sig": null,
                   "stream": "post:ws_northstar:post_q4_launch",
                   "version": 1
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReserveMediaUploadResponse"
                 }
               }
             }
@@ -2588,6 +2567,27 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "commandId": "cmd_reserve_media_01",
+                "input": {
+                  "byteSize": 28400000,
+                  "contentType": "video/mp4",
+                  "fileName": "warehouse-reel-v3-original.mp4",
+                  "mediaId": "med_reel_q4",
+                  "storageKey": "ws_northstar/med_reel_q4/warehouse-reel-v3-original.mp4",
+                  "workspaceId": "ws_northstar"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ReserveMediaUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Reserve a media upload",
         "description": "Reserves a zero-recompression direct S3-compatible media upload and validates MIME type and byte size limits upfront.",
         "x-fern-sdk-group-name": "media",
@@ -2601,16 +2601,6 @@
         ],
         "operationId": "Peal.ReviewPost",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReviewPostRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2673,6 +2663,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewPostRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Review a post",
         "description": "Approves or requests revisions on a post awaiting workspace review.",
         "x-fern-sdk-group-name": "posts",
@@ -2686,16 +2686,6 @@
         ],
         "operationId": "Peal.RevokeApiKey",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RevokeApiKeyRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2755,6 +2745,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeApiKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Revoke an API key",
         "description": "Immediately revokes a scoped workspace API key.",
         "x-fern-sdk-group-name": "workspaces",
@@ -2768,16 +2768,6 @@
         ],
         "operationId": "Peal.RevokeConnectLink",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RevokeConnectLinkRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2837,6 +2827,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeConnectLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Revoke a client connect link",
         "description": "Revokes a client `/connect/:token` OAuth link.",
         "x-fern-sdk-group-name": "connections",
@@ -2850,16 +2850,6 @@
         ],
         "operationId": "Peal.RevokeInvitation",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RevokeInvitationRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2922,6 +2912,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeInvitationRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Revoke a pending invitation",
         "description": "Revokes a pending workspace member invitation.",
         "x-fern-sdk-group-name": "workspaces",
@@ -2935,16 +2935,6 @@
         ],
         "operationId": "Peal.RevokeReviewBatch",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RevokeReviewBatchRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2997,6 +2987,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeReviewBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Revoke a client review batch",
         "description": "Revokes a client `/review/:token` weekly approval link.",
         "x-fern-sdk-group-name": "reviews",
@@ -3010,16 +3010,6 @@
         ],
         "operationId": "Peal.RevokeWebhookEndpoint",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RevokeWebhookEndpointRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -3079,6 +3069,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeWebhookEndpointRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Revoke a webhook endpoint",
         "description": "Revokes an outbound webhook endpoint and stops deliveries.",
         "x-fern-sdk-group-name": "webhooks",
@@ -3092,32 +3092,11 @@
         ],
         "operationId": "Peal.RollbackAdChange",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RollbackAdChangeRequest"
-              },
-              "example": {
-                "commandId": "cmd_rollback_prop_meta_01",
-                "consistency": "strong",
-                "input": {
-                  "proposalId": "prop_meta_01",
-                  "workspaceId": "ws_northstar"
-                }
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandReceipt"
-                },
                 "example": {
                   "commits": [
                     {
@@ -3130,6 +3109,9 @@
                   "sig": null,
                   "stream": "ad:ws_northstar:prop_meta_01",
                   "version": 2
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -3185,6 +3167,24 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "commandId": "cmd_rollback_prop_meta_01",
+                "consistency": "strong",
+                "input": {
+                  "proposalId": "prop_meta_01",
+                  "workspaceId": "ws_northstar"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/RollbackAdChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Rollback an approved Ads Change Sheet",
         "description": "Human-owner-only 1-click rollback that restores the exact pre-change Meta or Google Ads state captured on the Change Sheet.",
         "x-fern-sdk-group-name": "ads",
@@ -3198,34 +3198,11 @@
         ],
         "operationId": "Peal.SchedulePost",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SchedulePostRequest"
-              },
-              "example": {
-                "commandId": "cmd_schedule_post_q4_launch",
-                "consistency": "strong",
-                "input": {
-                  "postId": "post_q4_launch",
-                  "scheduledAt": "2026-12-18T15:00:00.000Z",
-                  "timeZone": "America/New_York",
-                  "workspaceId": "ws_northstar"
-                }
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandReceipt"
-                },
                 "example": {
                   "commits": [
                     {
@@ -3238,6 +3215,9 @@
                   "sig": null,
                   "stream": "post:ws_northstar:post_q4_launch",
                   "version": 1
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CommandReceipt"
                 }
               }
             }
@@ -3293,6 +3273,26 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "commandId": "cmd_schedule_post_q4_launch",
+                "consistency": "strong",
+                "input": {
+                  "postId": "post_q4_launch",
+                  "scheduledAt": "2026-12-18T15:00:00.000Z",
+                  "timeZone": "America/New_York",
+                  "workspaceId": "ws_northstar"
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/SchedulePostRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Schedule a post",
         "description": "Schedules a validated post for exact-timestamp or queue-slot publishing across all selected networks.",
         "x-fern-sdk-group-name": "posts",
@@ -3306,16 +3306,6 @@
         ],
         "operationId": "Peal.SetXAnalyticsOptIn",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetXAnalyticsOptInRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -3381,6 +3371,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetXAnalyticsOptInRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Toggle X analytics opt-in",
         "description": "Opts an X connection in or out of post-level X analytics reads ($0.005/call X API cost; off by default).",
         "x-fern-sdk-group-name": "connections",
@@ -3394,16 +3394,6 @@
         ],
         "operationId": "Peal.SubmitPostForReview",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SubmitPostForReviewRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -3459,6 +3449,16 @@
             }
           }
         },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitPostForReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "summary": "Submit a post for review",
         "description": "Moves a draft post into `inReview` so internal approvers or external clients can sign off before publishing.",
         "x-fern-sdk-group-name": "posts",
@@ -3472,16 +3472,6 @@
         ],
         "operationId": "Peal.UpdatePost",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdatePostRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -3542,6 +3532,16 @@
               }
             }
           }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePostRequest"
+              }
+            }
+          },
+          "required": true
         },
         "summary": "Update a post",
         "description": "Updates copy, media attachments, first comment, thread parts, or targets on an existing post draft.",
@@ -4931,9 +4931,6 @@
                         "cancelAtPeriodEnd": {
                           "type": "boolean"
                         },
-                        "closed": {
-                          "type": "boolean"
-                        },
                         "hasPaymentMethod": {
                           "type": "boolean"
                         },
@@ -4962,7 +4959,6 @@
                       "required": [
                         "billingEnabled",
                         "cancelAtPeriodEnd",
-                        "closed",
                         "hasPaymentMethod",
                         "tier",
                         "xBillingMode",
@@ -5100,37 +5096,10 @@
                             ],
                             "additionalProperties": false
                           }
-                        },
-                        "oauthClients": {
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "object",
-                            "properties": {
-                              "clientId": {
-                                "type": "string"
-                              },
-                              "clientName": {
-                                "type": "string"
-                              },
-                              "scopes": {
-                                "type": "array",
-                                "items": {
-                                  "$ref": "#/components/schemas/ApiScope"
-                                }
-                              }
-                            },
-                            "required": [
-                              "clientId",
-                              "clientName",
-                              "scopes"
-                            ],
-                            "additionalProperties": false
-                          }
                         }
                       },
                       "required": [
-                        "apiKeys",
-                        "oauthClients"
+                        "apiKeys"
                       ],
                       "additionalProperties": false
                     },
@@ -6348,7 +6317,6 @@
         "enum": [
           "pendingApproval",
           "approved",
-          "executing",
           "verified",
           "failed",
           "rejected",

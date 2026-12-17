@@ -62,11 +62,11 @@ import {
   makePublishDispatcherMemory,
 } from "../src/runtime/PealRuntime.ts";
 import {
-  ErasureNotifierLive,
   PostHogService,
   PostHogServiceLive,
   PostHogServiceMemory,
 } from "../src/telemetry/PostHogService.ts";
+import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 
 describe("PublicHttp SSRF & response guardrails", () => {
   it.effect(
@@ -587,7 +587,7 @@ describe("Distilled Mailer (Resend), PostHog telemetry, and Stripe PaymentProvid
         const runtime = makePealRuntimeInMemory({ manual: true });
         const externals = Layer.mergeAll(
           SessionLive,
-          ErasureNotifierLive,
+          ErasureCascadeLive,
           ReconnectAlertsLive,
           StripePaymentProviderLive,
           publishMem.layer,
@@ -695,7 +695,7 @@ describe("Full 7-model PealRuntimeMemory integration", () => {
 
       const externalsLayer = Layer.mergeAll(
         SessionLive,
-        ErasureNotifierLive,
+        ErasureCascadeLive,
         ReconnectAlertsLive,
         paymentsMem.layer,
         publishMem.layer,

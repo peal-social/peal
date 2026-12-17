@@ -1,5 +1,7 @@
+import type { SocialPlatform } from "@peal/shared/Platforms";
 import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
+import { socialPlatformMeta } from "../tokens/index.ts";
 
 export type PealBadgeTone = "neutral" | "blue" | "lavender" | "yellow" | "success" | "danger";
 
@@ -36,4 +38,33 @@ export const PealBadge = <M>(h: Html.H<M>, options: PealBadgeOptions) => {
   );
 
   return (options.key !== undefined ? span.key(options.key) : span).children(options.label);
+};
+
+export interface PealPlatformPillOptions {
+  readonly className?: string;
+  readonly key?: string;
+  readonly label?: "short" | "full";
+  readonly platform: SocialPlatform;
+  readonly shape?: "pill" | "circle";
+}
+
+/** Consistent platform identity pill/avatar using `socialPlatformMeta`. */
+export const PealPlatformPill = <M>(h: Html.H<M>, options: PealPlatformPillOptions) => {
+  const meta = socialPlatformMeta[options.platform];
+  const isCircle = options.shape === "circle";
+  const span = h.span
+    .attr("title", meta.label)
+    .class(
+      cx(
+        isCircle
+          ? "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold"
+          : "inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold leading-none whitespace-nowrap",
+        meta.badgeClass,
+        options.className,
+      ),
+    );
+
+  return (options.key !== undefined ? span.key(options.key) : span).children(
+    options.label === "full" ? meta.label : meta.shortLabel,
+  );
 };

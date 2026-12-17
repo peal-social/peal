@@ -1,9 +1,9 @@
-import type { SocialPlatform } from "@peal/shared/Platforms";
-import { allSocialPlatforms } from "@peal/shared/Platforms";
+import { allSocialPlatforms, SocialPlatform } from "@peal/shared/Platforms";
 import {
   hasXLink,
   measureText,
   platformRules,
+  rulesFor,
   validatePostPart,
   xLinksIn,
 } from "@peal/shared/PostText";
@@ -33,18 +33,7 @@ export const ComposerDraft = Schema.Struct({
   firstComment: Schema.String,
   instagramFormat: Schema.Literals(["feed", "reel", "story"]),
   mediaIds: Schema.Array(Schema.String),
-  platforms: Schema.Array(
-    Schema.Literals([
-      "linkedin",
-      "x",
-      "instagram",
-      "facebook",
-      "tiktok",
-      "youtube",
-      "threads",
-      "bluesky",
-    ]),
-  ),
+  platforms: Schema.Array(SocialPlatform),
   scheduledAtLabel: Schema.String,
   text: Schema.String,
   threadFollowUp: Schema.String,
@@ -220,34 +209,29 @@ export const evaluateComposerDraft = (
       }
     }
 
-    if (platform === "x" || platform === "bluesky") {
+    const followUpRules = rulesFor(platform, targetOptions).followUps;
+
+    if (followUpRules?.kind === "thread") {
       const followText = followUpForPlatform(draft, platform).trim();
-      if (followText.length > 0 && primaryLimit !== undefined) {
-        const followLength = measureText(followText, primaryLimit.unit);
-        if (followLength > primaryLimit.maximum) {
+      if (followText.length > 0) {
+        for (const issue of validatePostPart(platform, followText, [], targetOptions, true)) {
           extraIssues.push({
-            code: "followup_too_long",
-            message: `Self-reply exceeds ${socialPlatformMeta[platform].label} limit (${String(followLength)} / ${String(primaryLimit.maximum)}).`,
+            code: `followup_${issue.code}`,
+            message: `Self-reply (${socialPlatformMeta[platform].label}): ${issue.message}`,
           });
         }
       }
     }
 
-    if (
-      (platform === "linkedin" ||
-        platform === "instagram" ||
-        platform === "facebook" ||
-        platform === "youtube") &&
-      draft.firstComment.trim().length > 0 &&
-      primaryLimit !== undefined
-    ) {
-      const commentLimit = Math.min(primaryLimit.maximum, 2200);
-      const commentLen = measureText(draft.firstComment.trim(), primaryLimit.unit);
-      if (commentLen > commentLimit) {
-        extraIssues.push({
-          code: "first_comment_too_long",
-          message: `First comment exceeds ${socialPlatformMeta[platform].label} limit (${String(commentLen)} / ${String(commentLimit)}).`,
-        });
+    if (followUpRules?.kind === "comment") {
+      const commentText = draft.firstComment.trim();
+      if (commentText.length > 0) {
+        for (const issue of validatePostPart(platform, commentText, [], targetOptions, true)) {
+          extraIssues.push({
+            code: `first_comment_${issue.code}`,
+            message: `First comment (${socialPlatformMeta[platform].label}): ${issue.message}`,
+          });
+        }
       }
     }
 
@@ -279,15 +263,23 @@ export const evaluateComposerDraft = (
   };
 };
 
+export type ComposerEvaluation = ReturnType<typeof evaluateComposerDraft>;
+
 /** Sticky Composer footer bar keeping scheduling & submit actions always above the fold. */
-export const ComposerStickyFooter = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) => {
+export const ComposerStickyFooter = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  evaluation?: ComposerEvaluation,
+) => {
   const { draft } = options;
-  const { hasBlockingIssues, issueCount, xLinkBlocked } = evaluateComposerDraft(
-    draft,
-    options.mediaAssets,
-    options.xLinkPostsBlockedOnCloud,
-    options.connections,
-  );
+  const { hasBlockingIssues, issueCount, xLinkBlocked } =
+    evaluation ??
+    evaluateComposerDraft(
+      draft,
+      options.mediaAssets,
+      options.xLinkPostsBlockedOnCloud,
+      options.connections,
+    );
   const checkCount = Math.max(1, issueCount + (xLinkBlocked ? 1 : 0));
 
   return h.footer
@@ -376,7 +368,11 @@ export const ComposerStickyFooter = <M>(h: Html.H<M>, options: ComposerViewOptio
  * live X API `$0.20` link-post guardrail, IG Story/Reel/Feed format, TikTok Direct/Draft mode,
  * first comments, threads, and zero-recompression media picker.
  */
-export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) => {
+export const ComposerView = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  evaluation?: ComposerEvaluation,
+) => {
   const { draft } = options;
   const {
     hasBlockingIssues,
@@ -388,23 +384,25 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
     xLinkBlocked,
     xMainHasLink,
     xSelected,
-  } = evaluateComposerDraft(
-    draft,
-    options.mediaAssets,
-    options.xLinkPostsBlockedOnCloud,
-    options.connections,
-  );
+  } =
+    evaluation ??
+    evaluateComposerDraft(
+      draft,
+      options.mediaAssets,
+      options.xLinkPostsBlockedOnCloud,
+      options.connections,
+    );
   const checkCount = Math.max(1, issueCount + (xLinkBlocked ? 1 : 0));
   const connectedPlatforms = new Set(options.connections.map((item) => item.platform));
 
   const instagramSelected = draft.platforms.includes("instagram");
   const tiktokSelected = draft.platforms.includes("tiktok");
-  const supportsFirstComment =
-    draft.platforms.includes("linkedin") ||
-    draft.platforms.includes("instagram") ||
-    draft.platforms.includes("facebook") ||
-    draft.platforms.includes("youtube");
-  const supportsThread = draft.platforms.includes("x") || draft.platforms.includes("bluesky");
+  const supportsFirstComment = draft.platforms.some(
+    (platform) => platformRules[platform].followUps?.kind === "comment",
+  );
+  const supportsThread = draft.platforms.some(
+    (platform) => platformRules[platform].followUps?.kind === "thread",
+  );
   const activePreviewPlatform: SocialPlatform | null =
     options.previewPlatform !== null && draft.platforms.includes(options.previewPlatform)
       ? options.previewPlatform

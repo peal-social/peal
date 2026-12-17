@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { SocialPlatform } from "@peal/shared/Platforms";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -8,8 +9,7 @@ import { AdAdapterRegistry } from "../src/adapters/ads/AdAdapter.ts";
 import {
   AdAdapterRegistryLive,
   SocialAdapterRegistryLive,
-  deliverStandardWebhook,
-  syncWorkspaceNativeAnalytics,
+  signStandardWebhook,
 } from "../src/adapters/Registry.ts";
 import { SocialAdapterRegistry } from "../src/adapters/social/SocialAdapter.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
@@ -415,7 +415,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
 
         yield* Effect.gen(function* () {
           const registry = yield* SocialAdapterRegistry;
-          expect(registry.all.length).toBe(8);
+          expect(SocialPlatform.literals.map((platform) => registry.get(platform)).length).toBe(8);
 
           // 1. LinkedIn post + first comment + live verify
           const li = registry.get("linkedin");
@@ -605,38 +605,26 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
           expect(bskyLive.publiclyVisible).toBe(true);
 
           // Day-1 Native Post Analytics sync across connections
-          const nativeMetrics = yield* syncWorkspaceNativeAnalytics([
-            { credentials: liCreds, platform: "linkedin" },
-            { credentials: ytCreds, platform: "youtube" },
-            { credentials: bskyCreds, platform: "bluesky" },
-          ]);
+          const nativeMetrics = (yield* Effect.all(
+            [
+              li.fetchNativePosts(liCreds, 25),
+              yt.fetchNativePosts(ytCreds, 25),
+              bsky.fetchNativePosts(bskyCreds, 25),
+            ],
+            { concurrency: 3 },
+          )).flat();
           expect(nativeMetrics.length).toBe(3);
           expect(nativeMetrics.every((row) => row.source === "native")).toBe(true);
 
-          // Standard Webhooks HMAC-SHA256 delivery (2xx succeeds, 5xx fails cleanly)
-          const hookStatus = yield* deliverStandardWebhook({
+          // Standard Webhooks HMAC-SHA256 signing format (`v1,<base64>`)
+          const signature = yield* signStandardWebhook({
+            body: JSON.stringify({ postId: "post_1", workspaceId: "ws_1" }),
             eventId: "evt_1",
-            eventType: "post.published",
-            payload: { postId: "post_1", workspaceId: "ws_1" },
-            target: {
-              secret: "whsec_cGVhbF90ZXN0X3NlY3JldA==",
-              url: "https://hooks.northwind.example/peal",
-            },
+            secret: "whsec_cGVhbF90ZXN0X3NlY3JldA==",
+            timestampSeconds: 1_765_843_200,
           });
-          expect(hookStatus).toBe(200);
-
-          const hookFailure = yield* Effect.exit(
-            deliverStandardWebhook({
-              eventId: "evt_2",
-              eventType: "post.published",
-              payload: { postId: "post_1", workspaceId: "ws_1" },
-              target: {
-                secret: "whsec_cGVhbF90ZXN0X3NlY3JldA==",
-                url: "https://hooks.northwind.example/peal-fail",
-              },
-            }),
-          );
-          expect(Exit.isFailure(hookFailure)).toBe(true);
+          expect(signature.startsWith("v1,")).toBe(true);
+          expect(signature.length).toBeGreaterThan(20);
         }).pipe(Effect.provide(layer));
       }),
   );

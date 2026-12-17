@@ -8,7 +8,6 @@ import { requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 import { ApiKey } from "./ApiKey.aggregate.ts";
-import { OAuthClient } from "./OAuthClient.aggregate.ts";
 
 const ActiveApiKeySummary = Schema.Struct({
   label: Schema.String,
@@ -16,15 +15,8 @@ const ActiveApiKeySummary = Schema.Struct({
   scopes: Schema.Array(ApiScope),
 });
 
-const ActiveOAuthSummary = Schema.Struct({
-  clientId: Schema.String,
-  clientName: Schema.String,
-  scopes: Schema.Array(ApiScope),
-});
-
 export const WorkspaceKeysViewState = Schema.Struct({
   apiKeys: Schema.Record(Schema.String, ActiveApiKeySummary),
-  oauthClients: Schema.Record(Schema.String, ActiveOAuthSummary),
 });
 
 export class WorkspaceKeys extends Domain.View("WorkspaceKeys", {
@@ -44,30 +36,13 @@ export class WorkspaceKeys extends Domain.View("WorkspaceKeys", {
       ...view,
       apiKeys: Record.remove(view.apiKeys, event.apiKeyId),
     }),
-    OAuthConsentGranted: (view, event) => ({
-      ...view,
-      oauthClients: {
-        ...view.oauthClients,
-        [event.consentId]: {
-          clientId: event.clientId,
-          clientName: event.clientName,
-          scopes: event.scopes,
-        },
-      },
-    }),
-    OAuthConsentRevoked: (view, event) => ({
-      ...view,
-      oauthClients: Record.remove(view.oauthClients, event.consentId),
-    }),
   },
-  from: [ApiKey, OAuthClient],
-  initial: { apiKeys: {}, oauthClients: {} },
+  from: [ApiKey],
+  initial: { apiKeys: {} },
   key: WorkspaceId,
   keyOf: {
     ApiKeyIssued: ({ event }) => event.workspaceId,
     ApiKeyRevoked: ({ event }) => event.workspaceId,
-    OAuthConsentGranted: ({ event }) => event.workspaceId,
-    OAuthConsentRevoked: ({ event }) => event.workspaceId,
   },
   middleware: [Session],
   rejects: [Forbidden],

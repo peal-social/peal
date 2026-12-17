@@ -2,17 +2,13 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import { BillingAccount } from "./BillingAccount.aggregate.ts";
-import {
-  BillingAccountClosed,
-  PaymentMethodRemoved,
-  SubscriptionCanceled,
-} from "./BillingAccount.command.ts";
+import { PaymentMethodRemoved, SubscriptionCanceled } from "./BillingAccount.command.ts";
 import { PaymentProvider } from "./PaymentProvider.external.ts";
 
-/** Syncs 1-click subscription cancellation, card removal, and account closure to Stripe. */
+/** Syncs 1-click subscription cancellation and card removal to Stripe. */
 export class BillingSync extends Domain.Policy("BillingSync", {
   from: BillingAccount,
-  on: [SubscriptionCanceled, PaymentMethodRemoved, BillingAccountClosed],
+  on: [SubscriptionCanceled, PaymentMethodRemoved],
 }) {}
 
 export const BillingSyncLive = BillingSync.toLayer(
@@ -22,26 +18,6 @@ export const BillingSyncLive = BillingSync.toLayer(
     return Effect.fn(function* ({ event }) {
       yield* Match.value(event).pipe(
         Match.tagsExhaustive({
-          BillingAccountClosed: Effect.fn(function* (closed) {
-            if (closed.stripeSubscriptionId !== null) {
-              yield* payments
-                .cancelSubscription({
-                  cancelImmediately: true,
-                  stripeSubscriptionId: closed.stripeSubscriptionId,
-                  workspaceId: closed.workspaceId,
-                })
-                .pipe(Effect.catchTag("PaymentSyncFailed", () => Effect.void));
-            }
-
-            if (closed.stripeCustomerId !== null) {
-              yield* payments
-                .detachPaymentMethods({
-                  stripeCustomerId: closed.stripeCustomerId,
-                  workspaceId: closed.workspaceId,
-                })
-                .pipe(Effect.catchTag("PaymentSyncFailed", () => Effect.void));
-            }
-          }),
           PaymentMethodRemoved: (removed) =>
             removed.stripeCustomerId === null
               ? Effect.void

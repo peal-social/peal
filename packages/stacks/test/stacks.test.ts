@@ -5,7 +5,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Docker from "@alchemy.run/docker";
 import * as GitHub from "@alchemy.run/github";
 import * as Stripe from "@alchemy.run/stripe";
-import { assert, describe, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import * as Alchemy from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import { AlchemyContextLive } from "alchemy/AlchemyContext";
@@ -62,33 +62,33 @@ const readProp = (
   key: string,
 ): unknown => {
   const rawProps: unknown = resources[logicalId]?.Props;
-  assert.isTrue(Predicate.isObject(rawProps), `Expected object Props for ${logicalId}`);
+  expect(Predicate.isObject(rawProps), `Expected object Props for ${logicalId}`).toBe(true);
 
   return Predicate.isObject(rawProps) ? rawProps[key] : undefined;
 };
 
 describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
   it("exports default and named Alchemy stacks for all 4 entrypoints with EU residency defaults", () => {
-    assert.deepEqual([...stackNames], ["app", "site", "telemetry", "global"]);
+    expect([...stackNames]).toEqual(["app", "site", "telemetry", "global"]);
 
-    assert.strictEqual(AppStackDefault, AppStack);
-    assert.strictEqual(SiteStackDefault, SiteStack);
-    assert.strictEqual(TelemetryStackDefault, TelemetryStack);
-    assert.strictEqual(GlobalStackDefault, GlobalStack);
+    expect(AppStackDefault).toBe(AppStack);
+    expect(SiteStackDefault).toBe(SiteStack);
+    expect(TelemetryStackDefault).toBe(TelemetryStack);
+    expect(GlobalStackDefault).toBe(GlobalStack);
 
-    assert.equal(AppStack.stackName, "PealApp");
-    assert.equal(SiteStack.stackName, "PealSite");
-    assert.equal(TelemetryStack.stackName, "PealTelemetry");
-    assert.equal(GlobalStack.stackName, "PealGlobal");
+    expect(AppStack.stackName).toBe("PealApp");
+    expect(SiteStack.stackName).toBe("PealSite");
+    expect(TelemetryStack.stackName).toBe("PealTelemetry");
+    expect(GlobalStack.stackName).toBe("PealGlobal");
 
-    assert.equal(PEAL_EU_RESIDENCY.cloudflareJurisdiction, "eu");
-    assert.equal(PEAL_EU_RESIDENCY.cloudflareLocationHint, "weur");
-    assert.equal(PEAL_EU_RESIDENCY.resendRegion, "eu-west-1");
-    assert.equal(PEAL_EU_RESIDENCY.axiomEdgeDeployment, "eu-central-1");
-    assert.equal(PEAL_EU_RESIDENCY.stripeHeadOfficeCountry, "FR");
-    assert.equal(PEAL_EU_RESIDENCY.posthogHost, "https://eu.i.posthog.com");
-    assert.equal(PEAL_EU_RESIDENCY.posthogApiHost, "https://eu.posthog.com");
-    assert.equal(PEAL_EU_RESIDENCY.scalewayServerModel, "Start-2-L");
+    expect(PEAL_EU_RESIDENCY.cloudflareJurisdiction).toBe("eu");
+    expect(PEAL_EU_RESIDENCY.cloudflareLocationHint).toBe("weur");
+    expect(PEAL_EU_RESIDENCY.resendRegion).toBe("eu-west-1");
+    expect(PEAL_EU_RESIDENCY.axiomEdgeDeployment).toBe("eu-central-1");
+    expect(PEAL_EU_RESIDENCY.stripeHeadOfficeCountry).toBe("FR");
+    expect(PEAL_EU_RESIDENCY.posthogHost).toBe("https://eu.i.posthog.com");
+    expect(PEAL_EU_RESIDENCY.posthogApiHost).toBe("https://eu.posthog.com");
+    expect(PEAL_EU_RESIDENCY.scalewayServerModel).toBe("Start-2-L");
   });
 
   it.live("loads every stack entrypoint through Alchemist.importStack", () =>
@@ -102,7 +102,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
 
       for (const [file, expectedName] of entrypoints) {
         const loaded = yield* Alchemist.importStack(resolve(import.meta.dirname, "../src", file));
-        assert.equal(loaded.stackName, expectedName);
+        expect(loaded.stackName).toBe(expectedName);
       }
     }).pipe(Effect.provide(PlatformServices)),
   );
@@ -112,14 +112,14 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
 
     for (const file of stackFiles) {
       const content = readFileSync(resolve(import.meta.dirname, "../src", file), "utf8");
-      assert.isFalse(
+      expect(
         content.includes("localState("),
         `packages/stacks/src/${file} must use remote Cloudflare state instead of localState()`,
-      );
-      assert.isTrue(
+      ).toBe(false);
+      expect(
         content.includes("export default "),
         `packages/stacks/src/${file} must default-export its Alchemy.Stack`,
-      );
+      ).toBe(true);
     }
   });
 
@@ -148,7 +148,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         name: "BETTER_AUTH_SECRET",
       }).parse(emptyProvider),
     );
-    assert.isTrue(Exit.isFailure(missingProdSecret));
+    expect(Exit.isFailure(missingProdSecret)).toBe(true);
 
     const placeholderProdSecret = Effect.runSyncExit(
       resolveStageSecret({
@@ -157,7 +157,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         name: "BETTER_AUTH_SECRET",
       }).parse(placeholderProvider),
     );
-    assert.isTrue(Exit.isFailure(placeholderProdSecret));
+    expect(Exit.isFailure(placeholderProdSecret)).toBe(true);
 
     const weakPgPassword = Effect.runSyncExit(
       resolveStageSecret({
@@ -166,7 +166,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         name: "PEAL_POSTGRES_PASSWORD",
       }).parse(placeholderProvider),
     );
-    assert.isTrue(Exit.isFailure(weakPgPassword));
+    expect(Exit.isFailure(weakPgPassword)).toBe(true);
 
     const validSecret = Effect.runSync(
       resolveStageSecret({
@@ -175,7 +175,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         name: "BETTER_AUTH_SECRET",
       }).parse(validProdProvider),
     );
-    assert.equal(Redacted.value(validSecret), "prod-secret-9f8e7d6c5b4a32109f8e7d6c5b4a3210");
+    expect(Redacted.value(validSecret)).toBe("prod-secret-9f8e7d6c5b4a32109f8e7d6c5b4a3210");
 
     const devSecret = Effect.runSync(
       resolveStageSecret({
@@ -184,38 +184,38 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         name: "BETTER_AUTH_SECRET",
       }).parse(emptyProvider),
     );
-    assert.equal(Redacted.value(devSecret), "dev-fallback");
+    expect(Redacted.value(devSecret)).toBe("dev-fallback");
 
     const missingProdHost = Effect.runSyncExit(resolveDockerSshEndpoint(true).parse(emptyProvider));
-    assert.isTrue(Exit.isFailure(missingProdHost));
+    expect(Exit.isFailure(missingProdHost)).toBe(true);
 
     const validProdHost = Effect.runSync(resolveDockerSshEndpoint(true).parse(validProdProvider));
-    assert.deepEqual(validProdHost, Option.some("host=ssh://deploy@scaleway-eu.peal.example"));
+    expect(validProdHost).toEqual(Option.some("host=ssh://deploy@scaleway-eu.peal.example"));
 
     const devHost = Effect.runSync(resolveDockerSshEndpoint(false).parse(emptyProvider));
-    assert.deepEqual(devHost, Option.none());
+    expect(devHost).toEqual(Option.none());
 
     const invalidSchemeHost = Effect.runSyncExit(
       resolveDockerSshEndpoint(true).parse(badDockerSchemeProvider),
     );
-    assert.isTrue(Exit.isFailure(invalidSchemeHost));
+    expect(Exit.isFailure(invalidSchemeHost)).toBe(true);
 
     const passwordSshHost = Effect.runSyncExit(
       resolveDockerSshEndpoint(false).parse(passwordDockerSshProvider),
     );
-    assert.isTrue(Exit.isFailure(passwordSshHost));
+    expect(Exit.isFailure(passwordSshHost)).toBe(true);
 
-    assert.equal(normalizeDockerSshEndpoint("host=ssh://deploy@host"), "host=ssh://deploy@host");
+    expect(normalizeDockerSshEndpoint("host=ssh://deploy@host")).toBe("host=ssh://deploy@host");
 
     const missingProdStripe = Effect.runSyncExit(
       resolveStageProviderSecret({ isProd: true, name: "STRIPE_API_KEY" }).parse(emptyProvider),
     );
-    assert.isTrue(Exit.isFailure(missingProdStripe));
+    expect(Exit.isFailure(missingProdStripe)).toBe(true);
 
     const devStripe = Effect.runSync(
       resolveStageProviderSecret({ isProd: false, name: "STRIPE_API_KEY" }).parse(emptyProvider),
     );
-    assert.deepEqual(devStripe, Option.none());
+    expect(devStripe).toEqual(Option.none());
   });
 
   it("URL-encodes special characters in Postgres DATABASE_URL passwords", () => {
@@ -227,18 +227,18 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
     });
 
     const parsed = new URL(Redacted.value(url));
-    assert.equal(parsed.protocol, "postgres:");
-    assert.equal(parsed.hostname, "postgres");
-    assert.equal(parsed.port, "5432");
-    assert.equal(parsed.username, "peal");
-    assert.equal(decodeURIComponent(parsed.password), "p@ss:w/rd#1?2+3%4");
-    assert.equal(parsed.pathname, "/peal");
+    expect(parsed.protocol).toBe("postgres:");
+    expect(parsed.hostname).toBe("postgres");
+    expect(parsed.port).toBe("5432");
+    expect(parsed.username).toBe("peal");
+    expect(decodeURIComponent(parsed.password)).toBe("p@ss:w/rd#1?2+3%4");
+    expect(parsed.pathname).toBe("/peal");
   });
 
   it.live("resolves SiteStack rootDir relative to import.meta.url and serves static 404.html", () =>
     Effect.gen(function* () {
       const siteDir = decodeURIComponent(new URL("../../site", import.meta.url).pathname);
-      assert.isTrue(existsSync(resolve(siteDir, "package.json")));
+      expect(existsSync(resolve(siteDir, "package.json"))).toBe(true);
 
       const testSiteStack = Alchemy.Stack(
         "PealSite",
@@ -255,10 +255,10 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
       );
 
       const assetsProp = readProp(compiled.resources, "Site", "assets");
-      assert.isTrue(Predicate.isObject(assetsProp));
+      expect(Predicate.isObject(assetsProp)).toBe(true);
 
       if (Predicate.isObject(assetsProp)) {
-        assert.equal(assetsProp["notFoundHandling"], "404-page");
+        expect(assetsProp["notFoundHandling"]).toBe("404-page");
       }
     }).pipe(Effect.asVoid),
   );
@@ -285,50 +285,50 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         );
 
         const devIds = Object.keys(devCompiled.resources);
-        assert.isTrue(devIds.includes("PealDockerHost"));
-        assert.isTrue(devIds.includes("PealMediaBucket"));
-        assert.isTrue(devIds.includes("PealMediaS3Token"));
-        assert.isTrue(devIds.includes("PealPostgres"));
-        assert.isTrue(devIds.includes("PealServer"));
-        assert.isTrue(devIds.includes("PealCloudflared"));
-        assert.isTrue(devIds.includes("PealTunnel"));
-        assert.isTrue(devIds.includes("PealTunnelConfig"));
-        assert.isTrue(devIds.includes("PealApiDns"));
-        assert.isTrue(devIds.includes("PealAppDns"));
-        assert.isFalse(
+        expect(devIds.includes("PealDockerHost")).toBe(true);
+        expect(devIds.includes("PealMediaBucket")).toBe(true);
+        expect(devIds.includes("PealMediaS3Token")).toBe(true);
+        expect(devIds.includes("PealPostgres")).toBe(true);
+        expect(devIds.includes("PealServer")).toBe(true);
+        expect(devIds.includes("PealCloudflared")).toBe(true);
+        expect(devIds.includes("PealTunnel")).toBe(true);
+        expect(devIds.includes("PealTunnelConfig")).toBe(true);
+        expect(devIds.includes("PealApiDns")).toBe(true);
+        expect(devIds.includes("PealAppDns")).toBe(true);
+        expect(
           devIds.includes("PealStripeTaxSettings"),
           "non-prod stages must not contend on account-global Stripe.TaxSettings",
-        );
-        assert.isFalse(devIds.includes("PealPublishQueue"));
-        assert.isFalse(devIds.includes("PealPublishDlq"));
+        ).toBe(false);
+        expect(devIds.includes("PealPublishQueue")).toBe(false);
+        expect(devIds.includes("PealPublishDlq")).toBe(false);
 
         // Local staging defaults must not collide with ServerConfig's rejected dev placeholders
         const devSrvEnv = readProp(devCompiled.resources, "PealServer", "environment");
-        assert.isTrue(Predicate.isObject(devSrvEnv));
+        expect(Predicate.isObject(devSrvEnv)).toBe(true);
 
         if (Predicate.isObject(devSrvEnv)) {
           const devAuth = devSrvEnv["BETTER_AUTH_SECRET"];
           const devEnc = devSrvEnv["PEAL_ENCRYPTION_KEY"];
-          assert.isTrue(Redacted.isRedacted(devAuth));
-          assert.isTrue(Redacted.isRedacted(devEnc));
+          expect(Redacted.isRedacted(devAuth)).toBe(true);
+          expect(Redacted.isRedacted(devEnc)).toBe(true);
 
           if (Redacted.isRedacted(devAuth)) {
             const raw = Redacted.value(devAuth);
-            assert.isTrue(Predicate.isString(raw));
+            expect(Predicate.isString(raw)).toBe(true);
 
             if (Predicate.isString(raw)) {
-              assert.isAtLeast(raw.length, 32);
-              assert.notEqual(raw, "dev-only-better-auth-secret-replace-in-production");
+              expect(raw.length).toBeGreaterThanOrEqual(32);
+              expect(raw).not.toBe("dev-only-better-auth-secret-replace-in-production");
             }
           }
 
           if (Redacted.isRedacted(devEnc)) {
             const raw = Redacted.value(devEnc);
-            assert.isTrue(Predicate.isString(raw));
+            expect(Predicate.isString(raw)).toBe(true);
 
             if (Predicate.isString(raw)) {
-              assert.isAtLeast(raw.length, 32);
-              assert.notEqual(raw, "dev-only-encryption-key-replace-in-production");
+              expect(raw.length).toBeGreaterThanOrEqual(32);
+              expect(raw).not.toBe("dev-only-encryption-key-replace-in-production");
             }
           }
         }
@@ -343,7 +343,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           Effect.scoped,
           Effect.exit,
         );
-        assert.isTrue(Exit.isFailure(remoteStagingMissingSecrets));
+        expect(Exit.isFailure(remoteStagingMissingSecrets)).toBe(true);
 
         // Prod stage fails closed when secrets or PEAL_DOCKER_SSH_HOST are missing
         const prodMissingExit = yield* testAppStack.pipe(
@@ -351,7 +351,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           Effect.scoped,
           Effect.exit,
         );
-        assert.isTrue(Exit.isFailure(prodMissingExit));
+        expect(Exit.isFailure(prodMissingExit)).toBe(true);
 
         // Prod stage compiles cleanly with real secrets and Scaleway SSH host
         const prodCompiled = yield* testAppStack.pipe(
@@ -369,35 +369,35 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         );
 
         const prodIds = Object.keys(prodCompiled.resources);
-        assert.isTrue(prodIds.includes("PealStripeTaxSettings"));
-        assert.equal(prodCompiled.resources["PealPostgresData"]?.RemovalPolicy, "protect");
-        assert.equal(prodCompiled.resources["PealMediaBucket"]?.RemovalPolicy, "protect");
+        expect(prodIds.includes("PealStripeTaxSettings")).toBe(true);
+        expect(prodCompiled.resources["PealPostgresData"]?.RemovalPolicy).toBe("protect");
+        expect(prodCompiled.resources["PealMediaBucket"]?.RemovalPolicy).toBe("protect");
 
-        assert.equal(readProp(prodCompiled.resources, "PealPostgres", "start"), true);
-        assert.isDefined(readProp(prodCompiled.resources, "PealPostgres", "healthcheck"));
-        assert.equal(readProp(prodCompiled.resources, "PealServer", "start"), true);
-        assert.isDefined(readProp(prodCompiled.resources, "PealServer", "healthcheck"));
-        assert.isUndefined(readProp(prodCompiled.resources, "PealServer", "ports"));
-        assert.equal(readProp(prodCompiled.resources, "PealCloudflared", "start"), true);
+        expect(readProp(prodCompiled.resources, "PealPostgres", "start")).toBe(true);
+        expect(readProp(prodCompiled.resources, "PealPostgres", "healthcheck")).toBeDefined();
+        expect(readProp(prodCompiled.resources, "PealServer", "start")).toBe(true);
+        expect(readProp(prodCompiled.resources, "PealServer", "healthcheck")).toBeDefined();
+        expect(readProp(prodCompiled.resources, "PealServer", "ports")).toBeUndefined();
+        expect(readProp(prodCompiled.resources, "PealCloudflared", "start")).toBe(true);
         const r2Cors = readProp(prodCompiled.resources, "PealMediaBucket", "cors");
-        assert.isTrue(Array.isArray(r2Cors) && r2Cors.length > 0);
+        expect(Array.isArray(r2Cors) && r2Cors.length > 0).toBe(true);
 
         const srvEnv = readProp(prodCompiled.resources, "PealServer", "environment");
-        assert.isTrue(Predicate.isObject(srvEnv));
+        expect(Predicate.isObject(srvEnv)).toBe(true);
 
         if (Predicate.isObject(srvEnv)) {
-          assert.isDefined(srvEnv["S3_ENDPOINT"]);
-          assert.isDefined(srvEnv["S3_ACCESS_KEY_ID"]);
-          assert.isDefined(srvEnv["S3_SECRET_ACCESS_KEY"]);
-          assert.isDefined(srvEnv["STRIPE_PRICE_PRO"]);
-          assert.isDefined(srvEnv["STRIPE_PRICE_AGENCY"]);
-          assert.isDefined(srvEnv["STRIPE_PRICE_SCALE"]);
-          assert.isDefined(srvEnv["STRIPE_WEBHOOK_SECRET"]);
-          assert.isDefined(srvEnv["STRIPE_API_KEY"]);
-          assert.isDefined(srvEnv["RESEND_API_KEY"]);
-          assert.equal(srvEnv["POSTHOG_API_HOST"], "https://eu.posthog.com");
-          assert.equal(srvEnv["PEAL_API_URL"], "https://api.peal.social");
-          assert.equal(srvEnv["PEAL_APP_URL"], "https://app.peal.social");
+          expect(srvEnv["S3_ENDPOINT"]).toBeDefined();
+          expect(srvEnv["S3_ACCESS_KEY_ID"]).toBeDefined();
+          expect(srvEnv["S3_SECRET_ACCESS_KEY"]).toBeDefined();
+          expect(srvEnv["STRIPE_PRICE_PRO"]).toBeDefined();
+          expect(srvEnv["STRIPE_PRICE_AGENCY"]).toBeDefined();
+          expect(srvEnv["STRIPE_PRICE_SCALE"]).toBeDefined();
+          expect(srvEnv["STRIPE_WEBHOOK_SECRET"]).toBeDefined();
+          expect(srvEnv["STRIPE_API_KEY"]).toBeDefined();
+          expect(srvEnv["RESEND_API_KEY"]).toBeDefined();
+          expect(srvEnv["POSTHOG_API_HOST"]).toBe("https://eu.posthog.com");
+          expect(srvEnv["PEAL_API_URL"]).toBe("https://api.peal.social");
+          expect(srvEnv["PEAL_APP_URL"]).toBe("https://app.peal.social");
         }
       }).pipe(Effect.asVoid),
   );
@@ -418,9 +418,9 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         Effect.scoped,
       );
 
-      assert.isTrue(
+      expect(
         Output.isOutput(readProp(compiled.resources, "OtelIngestToken", "datasetCapabilities")),
-      );
+      ).toBe(true);
     }).pipe(Effect.asVoid),
   );
 
@@ -441,8 +441,8 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
       );
 
       for (const id of ["PealTypeScriptSdkRepo", "PealPythonSdkRepo"]) {
-        assert.equal(readProp(compiled.resources, id, "autoInit"), true);
-        assert.equal(readProp(compiled.resources, id, "licenseTemplate"), "apache-2.0");
+        expect(readProp(compiled.resources, id, "autoInit")).toBe(true);
+        expect(readProp(compiled.resources, id, "licenseTemplate")).toBe("apache-2.0");
       }
     }).pipe(Effect.asVoid),
   );

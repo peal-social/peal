@@ -1,4 +1,4 @@
-import { assert, describe, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { UiSchema } from "effect/ui";
@@ -12,6 +12,7 @@ import {
   PealButton,
   PealCodeBlock,
   PealCommandPalette,
+  PealDrawer,
   PealEmptyState,
   PealFilterSortBar,
   PealIdentitySettingsCard,
@@ -207,13 +208,13 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
       const play = yield* HtmlPlay.make(ShellHarness, { sidebarMode: "workspace" });
 
       yield* play.click(HtmlLocator.role("button", { name: /Northstar/u }));
-      assert.isTrue(play.root.model()?.workspaceMenuOpen);
+      expect(play.root.model()?.workspaceMenuOpen).toBe(true);
 
       yield* play.keydown(HtmlLocator.role("button", { name: /Northstar/u }), "Escape");
-      assert.isFalse(play.root.model()?.workspaceMenuOpen);
+      expect(play.root.model()?.workspaceMenuOpen).toBe(false);
 
       yield* play.click(HtmlLocator.role("button", { name: "Open navigation menu" }));
-      assert.isTrue(play.root.model()?.mobileOpen);
+      expect(play.root.model()?.mobileOpen).toBe(true);
 
       yield* play.keydown(
         Locator.inside(
@@ -222,7 +223,7 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
         ),
         "Escape",
       );
-      assert.isFalse(play.root.model()?.mobileOpen);
+      expect(play.root.model()?.mobileOpen).toBe(false);
     }).pipe(Effect.provide(TestHost.layer())),
   );
 });
@@ -328,8 +329,8 @@ describe("@peal/ui PealCommandPalette keyboard navigation and ARIA", () => {
         yield* play.expect(newPostOpt).toHaveAttribute("aria-selected", "true");
         yield* play.keydown(searchBox, "Enter");
 
-        assert.deepStrictEqual(play.root.model()?.selected, ["act-new"]);
-        assert.isFalse(play.root.model()?.open);
+        expect(play.root.model()?.selected).toStrictEqual(["act-new"]);
+        expect(play.root.model()?.open).toBe(false);
       }).pipe(Effect.provide(TestHost.layer())),
   );
 
@@ -341,12 +342,12 @@ describe("@peal/ui PealCommandPalette keyboard navigation and ARIA", () => {
       yield* play.type(searchBox, "zzzz-nonexistent");
       yield* play.expect(Locator.text("No matching commands.")).toExist();
       yield* play.keydown(searchBox, "Enter");
-      assert.deepStrictEqual(play.root.model()?.selected, []);
-      assert.isTrue(play.root.model()?.open);
+      expect(play.root.model()?.selected).toStrictEqual([]);
+      expect(play.root.model()?.open).toBe(true);
 
       yield* play.keydown(searchBox, "Escape");
-      assert.isFalse(play.root.model()?.open);
-      assert.equal(play.root.model()?.closedCount, 1);
+      expect(play.root.model()?.open).toBe(false);
+      expect(play.root.model()?.closedCount).toBe(1);
     }).pipe(Effect.provide(TestHost.layer())),
   );
 });
@@ -395,8 +396,8 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
           .toBeAbsent();
 
         yield* play.click(HtmlLocator.role("button", { name: "Close modal" }));
-        assert.equal(play.root.model()?.closeCount, 1);
-        assert.isFalse(play.root.model()?.open);
+        expect(play.root.model()?.closeCount).toBe(1);
+        expect(play.root.model()?.open).toBe(false);
       }).pipe(Effect.provide(TestHost.layer())),
   );
 
@@ -443,8 +444,8 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
       yield* play.expect(tabTwo).toBeFocused();
 
       yield* play.click(tabTwo);
-      assert.equal(play.root.model()?.active, "two");
-      assert.equal(play.root.model()?.selectCount, 1);
+      expect(play.root.model()?.active).toBe("two");
+      expect(play.root.model()?.selectCount).toBe(1);
       yield* play.expect(tabTwo).toHaveAttribute("aria-selected", "true");
       yield* play.expect(tabTwo).toHaveAttribute("tabindex", "0");
       yield* play.expect(tabOne).toHaveAttribute("tabindex", "-1");
@@ -499,19 +500,19 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
 
         const { html } = yield* HtmlServer.renderToHtml(FieldHarness, {});
 
-        assert.include(html, 'id="ws-name"');
-        assert.include(html, 'aria-describedby="ws-name-error"');
-        assert.include(html, 'id="ws-name-error"');
-        assert.include(html, 'aria-describedby="ws-slug-hint"');
-        assert.include(html, 'id="ws-slug-hint"');
-        assert.include(html, 'aria-describedby="post-copy-error"');
-        assert.include(html, 'id="post-copy-error"');
+        expect(html).toContain('id="ws-name"');
+        expect(html).toContain('aria-describedby="ws-name-error"');
+        expect(html).toContain('id="ws-name-error"');
+        expect(html).toContain('aria-describedby="ws-slug-hint"');
+        expect(html).toContain('id="ws-slug-hint"');
+        expect(html).toContain('aria-describedby="post-copy-error"');
+        expect(html).toContain('id="post-copy-error"');
 
         // Disabled input must not simultaneously carry enabled `bg-white` and disabled `bg-zinc-50`
         const slugMatch = /<input[^>]*id="ws-slug"[^>]*>/u.exec(html);
-        assert.isNotNull(slugMatch);
-        assert.include(slugMatch[0], "bg-zinc-50");
-        assert.notInclude(slugMatch[0], "bg-white");
+        expect(slugMatch).not.toBeNull();
+        expect(slugMatch?.[0]).toContain("bg-zinc-50");
+        expect(slugMatch?.[0]).not.toContain("bg-white");
       }),
   );
 
@@ -548,11 +549,11 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
         const { html } = yield* HtmlServer.renderToHtml(MeterHarness, {});
         const [exactPart, overPart] = html.split('data-case="over"');
 
-        assert.isDefined(exactPart);
-        assert.isDefined(overPart);
-        assert.include(exactPart, "bg-amber-500");
-        assert.notInclude(exactPart, "bg-red-500");
-        assert.include(overPart, "bg-red-500");
+        expect(exactPart).toBeDefined();
+        expect(overPart).toBeDefined();
+        expect(exactPart).toContain("bg-amber-500");
+        expect(exactPart).not.toContain("bg-red-500");
+        expect(overPart).toContain("bg-red-500");
       }),
   );
 
@@ -613,14 +614,14 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
                 onToggle: () => SimpleMessage.Noop(),
               }),
               PealCodeBlock(h, {
-                className: "border-0 bg-transparent p-0",
                 code: '{"ok":true}',
+                embedded: true,
                 lang: "json",
               }),
               PealCodeBlock(h, {
-                className: "rounded-md",
                 code: '{"ok":true}',
                 lang: "json",
+                rounded: "md",
                 surface: "adaptive",
               }),
               PealFilterSortBar(h, {
@@ -645,54 +646,54 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
         const { html } = yield* HtmlServer.renderToHtml(VisualHarness, {});
 
         // PealEmptyState uses h2, never skips to h3
-        assert.include(html, "<h2");
-        assert.notInclude(html, "<h3");
+        expect(html).toContain("<h2");
+        expect(html).not.toContain("<h3");
 
         // PealAreaChart includes both primary and secondary series in scrubber aria-label
-        assert.include(html, 'aria-label="Dec 14: Peal 1.2k, Native 340"');
+        expect(html).toContain('aria-label="Dec 14: Peal 1.2k, Native 340"');
 
         // PealActionMenu open trigger has no border-transparent vs border-border clash, and no backdrop button
         const menuTrigger = /<button[^>]*aria-label="Row actions"[^>]*>/u.exec(html);
-        assert.isNotNull(menuTrigger);
-        assert.include(menuTrigger[0], "border-border");
-        assert.notInclude(menuTrigger[0], "border-transparent");
-        assert.notInclude(html, 'aria-label="Close row actions"');
-        assert.notInclude(html, 'aria-label="Close toolbar menu"');
+        expect(menuTrigger).not.toBeNull();
+        expect(menuTrigger?.[0]).toContain("border-border");
+        expect(menuTrigger?.[0]).not.toContain("border-transparent");
+        expect(html).not.toContain('aria-label="Close row actions"');
+        expect(html).not.toContain('aria-label="Close toolbar menu"');
 
         // PealButton dangerSolid shortcut badge keeps light text in dark mode (not dark:text-zinc-800)
-        assert.notInclude(html, "bg-white/20 text-white dark:text-zinc-800");
+        expect(html).not.toContain("bg-white/20 text-white dark:text-zinc-800");
         // Disabled primary shortcut badge does not clash bg-white/15 with bg-zinc-200/80
         const disabledKbd = /<kbd[^>]*>⌘S<\/kbd>/u.exec(html);
-        assert.isNotNull(disabledKbd);
-        assert.include(disabledKbd[0], "bg-zinc-200/80");
-        assert.notInclude(disabledKbd[0], "bg-white/15");
+        expect(disabledKbd).not.toBeNull();
+        expect(disabledKbd?.[0]).toContain("bg-zinc-200/80");
+        expect(disabledKbd?.[0]).not.toContain("bg-white/15");
 
         // Unchecked PealSwitch thumb stays light in dark mode (no dark:bg-zinc-950 dark cutout)
         const switchThumb = /<span[^>]*data-unchecked[^>]*><\/span>/u.exec(html);
-        assert.isNotNull(switchThumb);
-        assert.include(switchThumb[0], "bg-white");
-        assert.notInclude(switchThumb[0], "dark:bg-zinc-950");
+        expect(switchThumb).not.toBeNull();
+        expect(switchThumb?.[0]).toContain("bg-white");
+        expect(switchThumb?.[0]).not.toContain("dark:bg-zinc-950");
 
         // PealButton dangerSolid shortcut badge keeps light text in dark mode (not dark:text-zinc-800)
         const dangerKbd = /<kbd[^>]*>⌘⌫<\/kbd>/u.exec(html);
-        assert.isNotNull(dangerKbd);
-        assert.include(dangerKbd[0], "text-white");
-        assert.notInclude(dangerKbd[0], "dark:text-zinc-800");
+        expect(dangerKbd).not.toBeNull();
+        expect(dangerKbd?.[0]).toContain("text-white");
+        expect(dangerKbd?.[0]).not.toContain("dark:text-zinc-800");
 
-        // PealCodeBlock omits conflicting default box classes when caller overrides them
+        // PealCodeBlock supports embedded and compact rounded modes cleanly
         const preMatches = [...html.matchAll(/<pre[^>]*>/gu)].map((match) => match[0]);
-        assert.equal(preMatches.length, 2);
+        expect(preMatches.length).toBe(2);
         const embeddedPre = preMatches[0] ?? "";
-        assert.include(embeddedPre, "border-0 bg-transparent p-0");
-        assert.notInclude(embeddedPre, "bg-zinc-950");
-        assert.notInclude(embeddedPre, "p-4");
-        assert.notInclude(embeddedPre, "border-border");
+        expect(embeddedPre).toContain("border-0 bg-transparent p-0");
+        expect(embeddedPre).not.toContain("bg-zinc-950");
+        expect(embeddedPre).not.toContain("p-4");
+        expect(embeddedPre).not.toContain("border-border");
 
         const adaptivePre = preMatches[1] ?? "";
-        assert.include(adaptivePre, "rounded-md");
-        assert.notInclude(adaptivePre, "rounded-lg");
-        assert.include(adaptivePre, "text-[11px]");
-        assert.notInclude(adaptivePre, "text-xs");
+        expect(adaptivePre).toContain("rounded-md");
+        expect(adaptivePre).not.toContain("rounded-lg");
+        expect(adaptivePre).toContain("text-[11px]");
+        expect(adaptivePre).not.toContain("text-xs");
       }),
   );
 
@@ -763,19 +764,19 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
         // Empty cancel must NOT dispatch empty filename
         yield* play.change(fileInput, { files: [], value: "" });
         yield* play.expectIgnored();
-        assert.deepStrictEqual(play.root.model()?.files, []);
+        expect(play.root.model()?.files).toStrictEqual([]);
 
         // Real selected file reports clean filename
         yield* play.change(fileInput, {
           files: [new File(["png"], "brand-logo.png", { type: "image/png" })],
           value: "C:\\fakepath\\brand-logo.png",
         });
-        assert.deepStrictEqual(play.root.model()?.files, ["brand-logo.png"]);
+        expect(play.root.model()?.files).toStrictEqual(["brand-logo.png"]);
       }).pipe(Effect.provide(TestHost.layer())),
   );
 
   it.effect(
-    "renders PealToastStack as top-layer popover, ignores empty PealField errors, preserves PealCodeBlock padding axes, and supports distinct PealModal/PealTabs keys",
+    "renders PealToastStack as top-layer popover, ignores empty PealField errors, renders PealDrawer as modal dialog, and supports distinct PealModal/PealTabs keys",
     () =>
       Effect.gen(function* () {
         const SsrMessage = UiSchema.TaggedEnum({
@@ -802,7 +803,6 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
                 value: "",
               }),
               PealCodeBlock(h, {
-                className: "px-2 sm:p-0",
                 code: "echo ok",
                 lang: "bash",
               }),
@@ -840,6 +840,14 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
                 open: true,
                 title: "Modal B",
               }),
+              PealDrawer(h, {
+                children: [h.p.children("Drawer body")],
+                closeAriaLabel: "Close composer drawer",
+                key: "drawer-a",
+                onClose: SsrMessage.Noop(),
+                open: true,
+                title: "New post",
+              }),
               PealToastStack(h, {
                 onDismiss: () => SsrMessage.Noop(),
                 toasts: [{ id: "t1", title: "Copied to clipboard", tone: "success" }],
@@ -850,21 +858,25 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
         const { html } = yield* HtmlServer.renderToHtml(SsrHarness, {});
 
         // Top-layer toast stack renders with popover="manual" + data-slot="toaster"
-        assert.include(html, 'data-slot="toaster"');
-        assert.include(html, 'popover="manual"');
+        expect(html).toContain('data-slot="toaster"');
+        expect(html).toContain('popover="manual"');
 
         // Empty whitespace error does NOT set aria-invalid or hide hint
         const emptyErrInput = /<input[^>]*id="empty-err"[^>]*>/u.exec(html);
-        assert.isNotNull(emptyErrInput);
-        assert.notInclude(emptyErrInput[0], "aria-invalid");
-        assert.include(emptyErrInput[0], 'aria-describedby="empty-err-hint"');
-        assert.include(html, 'id="empty-err-hint"');
+        expect(emptyErrInput).not.toBeNull();
+        expect(emptyErrInput?.[0]).not.toContain("aria-invalid");
+        expect(emptyErrInput?.[0]).toContain('aria-describedby="empty-err-hint"');
+        expect(html).toContain('id="empty-err-hint"');
 
-        // PealCodeBlock preserves vertical padding when only px-2 is passed (and ignores responsive sm:p-0)
+        // PealCodeBlock applies dark surface padding by default
         const preMatch = /<pre[^>]*data-language="bash"[^>]*>/u.exec(html);
-        assert.isNotNull(preMatch);
-        assert.include(preMatch[0], "py-4");
-        assert.notInclude(preMatch[0], " p-4");
+        expect(preMatch).not.toBeNull();
+        expect(preMatch?.[0]).toContain("p-4");
+        expect(preMatch?.[0]).toContain("bg-zinc-950");
+
+        // PealDrawer uses effect/ui/kit Dialog (aria-labelledby, non-focusable backdrop, close button)
+        expect(html).toContain('aria-label="Close composer drawer"');
+        expect(html).toContain("Drawer body");
       }),
   );
 
@@ -1044,26 +1056,26 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
 
         // While modalB is open, PealToastStack remains exposed (not inert) and dismissible without closing modalB
         yield* play.click(HtmlLocator.role("button", { name: "Dismiss notification" }));
-        assert.deepStrictEqual(play.root.model()?.toasts, []);
-        assert.isTrue(play.root.model()?.modalBOpen);
+        expect(play.root.model()?.toasts).toStrictEqual([]);
+        expect(play.root.model()?.modalBOpen).toBe(true);
 
         // Close modalB so underlying page popovers are interactive
         yield* play.click(HtmlLocator.role("button", { name: "Close modal" }));
-        assert.isFalse(play.root.model()?.modalBOpen);
+        expect(play.root.model()?.modalBOpen).toBe(false);
 
         yield* play.keydown(HtmlLocator.role("button", { name: "Item actions" }), "Escape");
-        assert.isFalse(play.root.model()?.actionMenuOpen);
+        expect(play.root.model()?.actionMenuOpen).toBe(false);
 
         const filterBackBtn = HtmlLocator.role("button", { name: "Back to filter categories" });
         yield* play.keydown(filterBackBtn, "Escape");
-        assert.isNull(play.root.model()?.activeCategory);
-        assert.isTrue(play.root.model()?.filterOpen);
+        expect(play.root.model()?.activeCategory).toBeNull();
+        expect(play.root.model()?.filterOpen).toBe(true);
 
         yield* play.keydown(HtmlLocator.role("button", { name: /Filter/u }), "Escape");
-        assert.isFalse(play.root.model()?.filterOpen);
+        expect(play.root.model()?.filterOpen).toBe(false);
 
         yield* play.keydown(HtmlLocator.role("button", { name: "Edit logo" }), "Escape");
-        assert.isFalse(play.root.model()?.identityMenuOpen);
+        expect(play.root.model()?.identityMenuOpen).toBe(false);
       }).pipe(Effect.provide(TestHost.layer())),
   );
 });

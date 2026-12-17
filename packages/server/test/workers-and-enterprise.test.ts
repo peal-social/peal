@@ -22,35 +22,21 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Headers from "effect/http/Headers";
-import * as HttpRouter from "effect/http/HttpRouter";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { AdAdapterRegistryLive, SocialAdapterRegistryLive } from "../src/adapters/Registry.ts";
-import { AuthService, AuthServiceLive, SessionLive } from "../src/auth/AuthService.ts";
-import { PealBetterAuthLive } from "../src/auth/EnterpriseAuth.ts";
-import {
-  AdCredentialStoreVaultLive,
-  TokenVault,
-  TokenVaultLive,
-  decryptSecret,
-  encryptSecret,
-} from "../src/auth/TokenVault.ts";
-import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
+import { AuthService } from "../src/auth/AuthService.ts";
+import { TokenVault, decryptSecret, encryptSecret } from "../src/auth/TokenVault.ts";
 import { signStripeWebhookPayload } from "../src/billing/StripeWebhook.ts";
-import { ServerConfigTest } from "../src/config/ServerConfig.ts";
-import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
-import { PealFullServerRoutes } from "../src/http/PealHttpServer.ts";
-import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
-import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
+import { OperationalStore } from "../src/db/OperationalStore.ts";
+import { Mailer } from "../src/mail/Mailer.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
-import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
-import { PostHogService, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
-import { ErasureCascadeLive, runErasureOnce } from "../src/workers/ErasureWorker.ts";
+import { PostHogService } from "../src/telemetry/PostHogService.ts";
+import { makeTestHttpStack } from "../src/testing.ts";
+import { runErasureOnce } from "../src/workers/ErasureWorker.ts";
 import { runLiveVerificationOnce } from "../src/workers/LiveVerificationWorker.ts";
 import { syncWorkspaceMetricsOnce } from "../src/workers/MetricsSyncWorker.ts";
-import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
+import { runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 import { runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
 import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts";
 
@@ -139,57 +125,19 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
           return { body: "{}", status: 200 };
         });
 
-        const cfg = ServerConfigTest({
-          apiUrl: "https://api.peal.example",
-          appUrl: "https://app.peal.example",
-          billingEnabled: true,
-          stripeWebhookSecret: Option.some(Redacted.make(stripeSecret)),
-        });
-        const runtimeHarness = makePealRuntimeInMemory();
-        const payments = makePaymentProviderMemory();
-        const adExec = makeAdExecutorMemory();
-
-        const baseInfra = Layer.mergeAll(
-          cfg,
+        const {
+          handler,
+          runtime: runtimeHarness,
+          sharedLayer,
+        } = yield* makeTestHttpStack({
+          config: {
+            apiUrl: "https://api.peal.example",
+            appUrl: "https://app.peal.example",
+            billingEnabled: true,
+            stripeWebhookSecret: Option.some(Redacted.make(stripeSecret)),
+          },
           fakeHttp,
-          OperationalStoreMemory,
-          MailerMemory,
-          PostHogServiceMemory,
-          MediaStorageMemory,
-          SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-          AdAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-        );
-        const authAndVault = Layer.mergeAll(
-          PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
-          TokenVaultLive.pipe(Layer.provide(baseInfra)),
-        );
-        const fullInfra = Layer.mergeAll(
-          baseInfra,
-          authAndVault,
-          AuthServiceLive.pipe(Layer.provide(Layer.mergeAll(baseInfra, authAndVault))),
-          AdCredentialStoreVaultLive.pipe(Layer.provide(authAndVault)),
-        );
-        const externals = Layer.mergeAll(
-          SessionLive,
-          ErasureCascadeLive,
-          ReconnectAlertsLive,
-          payments.layer,
-          PublishDispatcherLive,
-          adExec.layer,
-        ).pipe(Layer.provide(fullInfra));
-        const appLayer = Layer.mergeAll(
-          fullInfra,
-          externals,
-          runtimeHarness.layer.pipe(Layer.provide(externals)),
-        );
-
-        const sharedContext = yield* Layer.build(appLayer);
-        const sharedLayer = Layer.succeedContext(sharedContext);
-        const httpLayer = PealFullServerRoutes.pipe(Layer.provide(sharedLayer));
-        const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, {
-          disableLogger: true,
         });
-        yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
         yield* Effect.gen(function* () {
           const auth = yield* AuthService;

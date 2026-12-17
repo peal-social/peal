@@ -1,3 +1,5 @@
+import * as TimingSafeEqualNode from "@distilled.cloud/core/timing-safe-equal-node";
+import * as StripeWebhooks from "@distilled.cloud/stripe/Webhooks";
 import {
   ChangePlanTier,
   InitializeBilling,
@@ -12,6 +14,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
@@ -26,40 +29,10 @@ export class StripeWebhookError extends Schema.TaggedError<
 }) {}
 
 const STRIPE_TOLERANCE_SECONDS = 300;
+const TIMESTAMP_PART_RE = /^\d+$/u;
 
 const bytesToHex = (bytes: Uint8Array): string =>
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-
-const timingSafeEqualHex = (left: string, right: string): boolean => {
-  if (left.length !== right.length) {
-    return false;
-  }
-
-  let diff = 0;
-
-  for (let idx = 0; idx < left.length; idx += 1) {
-    diff |= (left.codePointAt(idx) ?? 0) ^ (right.codePointAt(idx) ?? 0);
-  }
-
-  return diff === 0;
-};
-
-const computeHmacSha256Hex = async (secret: string, payload: string): Promise<string> => {
-  const key = await globalThis.crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { hash: "SHA-256", name: "HMAC" },
-    false,
-    ["sign"],
-  );
-  const signature = await globalThis.crypto.subtle.sign(
-    "HMAC",
-    key,
-    new TextEncoder().encode(payload),
-  );
-
-  return bytesToHex(new Uint8Array(signature));
-};
 
 /**
  * Computes a valid Stripe `Stripe-Signature` header (`t=...,v1=...`) for tests and tooling.
@@ -70,13 +43,44 @@ export const signStripeWebhookPayload = (
   timestampSeconds: number,
 ): Effect.Effect<string> =>
   Effect.promise(async () => {
-    const sig = await computeHmacSha256Hex(secret, `${String(timestampSeconds)}.${rawBody}`);
+    const encoder = new TextEncoder();
+    const key = await globalThis.crypto.subtle.importKey(
+      "raw",
+      encoder.encode(secret),
+      { hash: "SHA-256", name: "HMAC" },
+      false,
+      ["sign"],
+    );
+    const digest = await globalThis.crypto.subtle.sign(
+      "HMAC",
+      key,
+      encoder.encode(`${String(timestampSeconds)}.${rawBody}`),
+    );
 
-    return `t=${String(timestampSeconds)},v1=${sig}`;
+    return `t=${String(timestampSeconds)},v1=${bytesToHex(new Uint8Array(digest))}`;
   });
 
+const extractStripeHeaderTimestamp = (signatureHeader: string): number | null => {
+  for (const part of signatureHeader.split(",")) {
+    const eqIdx = part.indexOf("=");
+    if (eqIdx === -1) {
+      continue;
+    }
+    const key = part.slice(0, eqIdx).trim();
+    const value = part.slice(eqIdx + 1).trim();
+    if (key === "t" && TIMESTAMP_PART_RE.test(value)) {
+      const parsed = Number.parseInt(value, 10);
+      if (Number.isSafeInteger(parsed)) {
+        return parsed;
+      }
+    }
+  }
+  return null;
+};
+
 /**
- * Verifies a Stripe webhook `Stripe-Signature` header using HMAC-SHA256 + constant-time compare + 5m replay window.
+ * Verifies a Stripe webhook `Stripe-Signature` header using `@distilled.cloud/stripe/Webhooks`
+ * (HMAC-SHA256 + constant-time compare) plus a deterministic `nowMs`-based 5-minute replay window.
  */
 export const verifyStripeWebhookSignature = (
   rawBody: string,
@@ -84,23 +88,9 @@ export const verifyStripeWebhookSignature = (
   secret: string,
   nowMs: number,
 ): Effect.Effect<{ readonly reason?: string; readonly valid: boolean }> =>
-  Effect.promise(async () => {
-    let timestamp: number | null = null;
-    const candidates: string[] = [];
-
-    for (const part of signatureHeader.split(",")) {
-      const [key, value] = part.trim().split("=");
-      if (key === "t" && value !== undefined && /^\d+$/u.test(value)) {
-        const parsed = Number.parseInt(value, 10);
-        if (Number.isSafeInteger(parsed)) {
-          timestamp = parsed;
-        }
-      } else if (key === "v1" && value !== undefined && value.length > 0) {
-        candidates.push(value);
-      }
-    }
-
-    if (timestamp === null || candidates.length === 0) {
+  Effect.gen(function* () {
+    const timestamp = extractStripeHeaderTimestamp(signatureHeader);
+    if (timestamp === null) {
       return { reason: "Malformed Stripe-Signature header", valid: false };
     }
 
@@ -109,12 +99,16 @@ export const verifyStripeWebhookSignature = (
       return { reason: "Stripe webhook timestamp outside 5-minute replay window", valid: false };
     }
 
-    const expected = await computeHmacSha256Hex(secret, `${String(timestamp)}.${rawBody}`);
-    const matched = candidates.some((candidate) => timingSafeEqualHex(candidate, expected));
+    const outcome = yield* StripeWebhooks.verifySignature({
+      payload: rawBody,
+      secret: Redacted.make(secret),
+      signature: signatureHeader,
+      toleranceSeconds: 0,
+    }).pipe(Effect.provide(TimingSafeEqualNode.layer), Effect.result);
 
-    return matched
+    return Result.isSuccess(outcome)
       ? { valid: true }
-      : { reason: "Stripe webhook signature mismatch", valid: false };
+      : { reason: outcome.failure.message, valid: false };
   });
 
 const StripeMetadataSchema = Schema.Struct({
@@ -139,31 +133,21 @@ type StripeWebhookObject = typeof StripeWebhookObjectSchema.Type;
 
 const StripeWebhookEventSchema = Schema.fromJsonString(
   Schema.Struct({
-    data: Schema.Struct({
-      object: StripeWebhookObjectSchema,
-    }),
+    data: Schema.Struct({ object: StripeWebhookObjectSchema }),
     id: Schema.String,
     type: Schema.String,
   }),
 );
 
 const StripeAuditMetadataSchema = Schema.fromJsonString(
-  Schema.Struct({
-    eventId: Schema.String,
-    eventType: Schema.String,
-  }),
+  Schema.Struct({ eventId: Schema.String, eventType: Schema.String }),
 );
 
 const nonEmpty = (value: string | null | undefined): string | null =>
   value !== undefined && value !== null && value.length > 0 ? value : null;
 
-const resolvePlanTier = (raw: string | null, fallback: PlanTier = "pro"): PlanTier => {
-  if (raw === "pro" || raw === "agency" || raw === "scale" || raw === "free") {
-    return raw;
-  }
-
-  return fallback;
-};
+const resolvePlanTier = (raw: string | null, fallback: PlanTier = "pro"): PlanTier =>
+  raw === "pro" || raw === "agency" || raw === "scale" || raw === "free" ? raw : fallback;
 
 const extractWorkspaceId = (obj: StripeWebhookObject): string | null =>
   nonEmpty(obj.metadata?.workspaceId) ??
@@ -173,13 +157,14 @@ const extractWorkspaceId = (obj: StripeWebhookObject): string | null =>
 const extractTier = (obj: StripeWebhookObject, fallback: PlanTier = "pro"): PlanTier =>
   resolvePlanTier(nonEmpty(obj.metadata?.planTier) ?? nonEmpty(obj.metadata?.tier), fallback);
 
-const isUnpaidOrInactiveSubscriptionStatus = (status: string | null): boolean =>
-  status === "canceled" ||
-  status === "unpaid" ||
-  status === "incomplete" ||
-  status === "incomplete_expired" ||
-  status === "paused" ||
-  status === "expired";
+const UNPAID_OR_INACTIVE_STATUSES = new Set([
+  "canceled",
+  "unpaid",
+  "incomplete",
+  "incomplete_expired",
+  "paused",
+  "expired",
+]);
 
 export interface StripeWebhookOutcome {
   readonly deduplicated?: boolean;
@@ -285,6 +270,25 @@ export const processStripeWebhook = (input: {
         subscriptionIdRaw !== null ? StripeId.make(subscriptionIdRaw) : null;
       const cancelAtPeriodEnd = obj.cancel_at_period_end === true;
 
+      const needsEntitlements =
+        event.type === "checkout.session.completed" ||
+        event.type === "customer.subscription.created" ||
+        event.type === "customer.subscription.updated" ||
+        event.type === "customer.subscription.deleted" ||
+        event.type === "payment_method.detached";
+      const currentEntitlements = needsEntitlements
+        ? yield* peal.WorkspaceEntitlements.get(workspaceId, { headers }).pipe(
+            Effect.orElseSucceed(() => null),
+          )
+        : null;
+      const existingBilling =
+        event.type === "checkout.session.completed" ||
+        event.type === "customer.subscription.created" ||
+        event.type === "customer.subscription.updated" ||
+        event.type === "customer.subscription.deleted"
+          ? yield* store.getWorkspaceBilling(workspaceId).pipe(Effect.orElseSucceed(() => null))
+          : null;
+
       let handled = false;
       let syncedTier: PlanTier | null = null;
 
@@ -294,13 +298,8 @@ export const processStripeWebhook = (input: {
         event.type === "customer.subscription.updated"
       ) {
         const status = nonEmpty(obj.status);
-        const paymentStatus = nonEmpty(obj.payment_status);
         const isCheckoutUnpaid =
-          event.type === "checkout.session.completed" && paymentStatus === "unpaid";
-
-        const currentEntitlements = yield* peal.WorkspaceEntitlements.get(workspaceId, {
-          headers,
-        }).pipe(Effect.orElseSucceed(() => null));
+          event.type === "checkout.session.completed" && nonEmpty(obj.payment_status) === "unpaid";
         const existingPaidTier: PlanTier =
           currentEntitlements !== null &&
           (currentEntitlements.tier === "pro" ||
@@ -310,7 +309,7 @@ export const processStripeWebhook = (input: {
             : "pro";
 
         const tier =
-          isUnpaidOrInactiveSubscriptionStatus(status) || isCheckoutUnpaid
+          (status !== null && UNPAID_OR_INACTIVE_STATUSES.has(status)) || isCheckoutUnpaid
             ? "free"
             : extractTier(obj, existingPaidTier);
         const effectiveHasPaymentMethod =
@@ -318,10 +317,7 @@ export const processStripeWebhook = (input: {
 
         yield* peal
           .InitializeBilling(
-            new InitializeBilling({
-              billingEnabled: config.billingEnabled,
-              workspaceId,
-            }),
+            new InitializeBilling({ billingEnabled: config.billingEnabled, workspaceId }),
             { headers },
           )
           .pipe(Effect.ignore);
@@ -352,19 +348,10 @@ export const processStripeWebhook = (input: {
       } else if (event.type === "customer.subscription.deleted") {
         // Preserve `hasPaymentMethod` and `stripeCustomerId` on subscription deletion so the
         // owner can still invoke 1-click `RemovePaymentMethod` to detach saved cards in Stripe!
-        const currentEntitlements = yield* peal.WorkspaceEntitlements.get(workspaceId, {
-          headers,
-        }).pipe(Effect.orElseSucceed(() => null));
-        const existingBilling = yield* store
-          .getWorkspaceBilling(workspaceId)
-          .pipe(Effect.orElseSucceed(() => null));
+        const existingCustomerId = nonEmpty(existingBilling?.stripeCustomerId);
         const effectiveCustomerId =
           stripeCustomerId ??
-          (existingBilling?.stripeCustomerId !== null &&
-          existingBilling?.stripeCustomerId !== undefined &&
-          existingBilling.stripeCustomerId.length > 0
-            ? StripeId.make(existingBilling.stripeCustomerId)
-            : null);
+          (existingCustomerId !== null ? StripeId.make(existingCustomerId) : null);
 
         yield* peal
           .ChangePlanTier(
@@ -398,10 +385,6 @@ export const processStripeWebhook = (input: {
       } else if (event.type === "payment_method.detached") {
         // Detaching an old/expired card while a paid subscription is active must NOT silently downgrade
         // the workspace to "free"; subscription cancellation is governed by customer.subscription.deleted.
-        const currentEntitlements = yield* peal.WorkspaceEntitlements.get(workspaceId, {
-          headers,
-        }).pipe(Effect.orElseSucceed(() => null));
-
         if (currentEntitlements === null || currentEntitlements.tier === "free") {
           yield* peal
             .ChangePlanTier(
@@ -421,9 +404,6 @@ export const processStripeWebhook = (input: {
       }
 
       if (syncedTier !== null) {
-        const existingBilling = yield* store
-          .getWorkspaceBilling(workspaceId)
-          .pipe(Effect.orElseSucceed(() => null));
         yield* store
           .upsertWorkspaceBilling({
             billingEnabled: config.billingEnabled,
@@ -477,12 +457,7 @@ export const processStripeWebhook = (input: {
           .pipe(Effect.ignore);
       }
 
-      return {
-        eventId: event.id,
-        eventType: event.type,
-        handled,
-        workspaceId,
-      };
+      return { eventId: event.id, eventType: event.type, handled, workspaceId };
     });
 
     // Release event.id deduplication lock on failure so Stripe's retry can succeed after transient errors.

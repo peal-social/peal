@@ -17,7 +17,6 @@ import {
 import { Forbidden } from "../shared/Rejections.ts";
 import {
   ActiveSubscriptionBlocksCardRemoval,
-  BillingAccountClosed,
   BillingAlreadyInitialized,
   BillingInitialized,
   BillingNotActive,
@@ -25,7 +24,6 @@ import {
   ByoXAppStatusUpdated,
   CancelSubscription,
   ChangePlanTier,
-  CloseBillingAccount,
   ConfigureXGuardrail,
   InitializeBilling,
   NonNegativeCents,
@@ -58,7 +56,6 @@ export const BillingAccountState = Schema.Union([
     xMonthlyCapCents: NonNegativeCents,
     xStandardPostsUsed: NonNegativeCents,
   }),
-  Schema.TaggedStruct("Closed", {}),
 ]);
 export type BillingAccountState = typeof BillingAccountState.Type;
 
@@ -102,7 +99,6 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
     SetByoXAppConfigured,
     RecordXPostUsage,
     ResetBillingPeriod,
-    CloseBillingAccount,
   ],
   decide: {
     CancelSubscription: Effect.fn(function* (state, cmd) {
@@ -139,23 +135,6 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
           stripeCustomerId: cmd.stripeCustomerId,
           stripeSubscriptionId: cmd.stripeSubscriptionId,
           tier: nextTier,
-          workspaceId: cmd.workspaceId,
-        }),
-      ];
-    }),
-    CloseBillingAccount: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "close billing account");
-
-      if (state._tag === "Closed") {
-        return [];
-      }
-
-      const active = yield* activeBilling(state);
-
-      return [
-        new BillingAccountClosed({
-          stripeCustomerId: active.stripeCustomerId,
-          stripeSubscriptionId: active.stripeSubscriptionId,
           workspaceId: cmd.workspaceId,
         }),
       ];
@@ -283,7 +262,6 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
     }),
   },
   evolve: {
-    BillingAccountClosed: () => ({ _tag: "Closed" as const }),
     BillingInitialized: (_, event) => ({
       _tag: "Active" as const,
       billingEnabled: event.billingEnabled,
@@ -356,8 +334,4 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
   },
   keyOf: (cmd) => cmd.workspaceId,
   state: BillingAccountState,
-  transitions: {
-    ClosedAccountStaysClosed: ({ after, before }) =>
-      before._tag !== "Closed" || after._tag === "Closed",
-  },
 }) {}

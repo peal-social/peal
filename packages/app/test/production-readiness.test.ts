@@ -1,4 +1,4 @@
-import { assert, describe, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { SubscribableEventType } from "@peal/shared/WebhookEvents";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -6,8 +6,8 @@ import * as Schema from "effect/Schema";
 import { Router, UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Locator } from "effect/ui/testing";
-import { App } from "../src/App.ts";
+import { Locator, Story } from "effect/ui/testing";
+import { App, AppMessage, LiveDomainUiLayer } from "../src/App.ts";
 import {
   formatUtcDateBucket,
   parseLogTimestampMs,
@@ -53,7 +53,6 @@ import {
   makeEmptyWorkspaceRecord,
   makeEmptyWorkspaceSnapshot,
   makeInitialWorkspaceSnapshot,
-  WorkspaceSnapshotQuery,
 } from "../src/state/WorkspaceData.ts";
 import {
   captureAppEvent,
@@ -67,7 +66,7 @@ import {
 const makeTestAppLayer = (initialPath: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
-    WorkspaceSnapshotQuery.layerSample,
+    LiveDomainUiLayer,
     makeAppPersistenceLayer("user_test", "ws_test"),
   );
 
@@ -78,25 +77,25 @@ describe("Production isolation, routes, and demo sandbox", () => {
     const empty = makeEmptyWorkspaceSnapshot();
     const serialized = JSON.stringify(empty);
 
-    assert.equal(empty.workspaces.length, 0);
-    assert.equal(empty.activeWorkspaceId, "");
-    assert.equal(empty.account.email, "");
-    assert.notInclude(serialized, "Northstar");
-    assert.notInclude(serialized, "user_maya");
-    assert.notInclude(serialized, "maya@northstar.example");
-    assert.notInclude(serialized, "whsec_northstar");
+    expect(empty.workspaces.length).toBe(0);
+    expect(empty.activeWorkspaceId).toBe("");
+    expect(empty.account.email).toBe("");
+    expect(serialized).not.toContain("Northstar");
+    expect(serialized).not.toContain("user_maya");
+    expect(serialized).not.toContain("maya@northstar.example");
+    expect(serialized).not.toContain("whsec_northstar");
   });
 
   it("isolates demo snapshot under slug 'demo' with zero legacy hardcoded secrets", () => {
     const demo = makeDemoWorkspaceSnapshot();
     const serialized = JSON.stringify(demo);
 
-    assert.equal(demo.workspaces.length, 1);
-    assert.equal(demo.workspaces[0]?.slug, "demo");
-    assert.equal(demo.workspaces[0]?.id, "ws_demo");
-    assert.equal(demo.account.id, "user_demo");
-    assert.notInclude(serialized, "user_maya");
-    assert.notInclude(serialized, "whsec_northstar");
+    expect(demo.workspaces.length).toBe(1);
+    expect(demo.workspaces[0]?.slug).toBe("demo");
+    expect(demo.workspaces[0]?.id).toBe("ws_demo");
+    expect(demo.account.id).toBe("user_demo");
+    expect(serialized).not.toContain("user_maya");
+    expect(serialized).not.toContain("whsec_northstar");
   });
 
   it.effect(
@@ -107,8 +106,8 @@ describe("Production isolation, routes, and demo sandbox", () => {
           route: AppRoute.Demo(),
         }).pipe(Effect.provide(makeTestAppLayer("/demo")));
 
-        assert.include(demoHtml.html, "Interactive sandbox");
-        assert.include(demoHtml.html, "Northstar Robotics");
+        expect(demoHtml.html).toContain("Interactive sandbox");
+        expect(demoHtml.html).toContain("Northstar Robotics");
 
         const inviteHtml = yield* HtmlServer.renderToHtml(App, {
           route: AppRoute.Invite({
@@ -121,22 +120,22 @@ describe("Production isolation, routes, and demo sandbox", () => {
           ),
         );
 
-        assert.include(inviteHtml.html, "Workspace invitation");
-        assert.include(inviteHtml.html, "inv_acme_42");
-        assert.include(inviteHtml.html, "ws_acme");
+        expect(inviteHtml.html).toContain("Workspace invitation");
+        expect(inviteHtml.html).toContain("inv_acme_42");
+        expect(inviteHtml.html).toContain("ws_acme");
 
         const onboardingPlanHtml = yield* HtmlServer.renderToHtml(App, {
           route: AppRoute.OnboardingWelcome({ search: { plan: "agency" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/onboarding/welcome?plan=agency")));
 
-        assert.include(onboardingPlanHtml.html, "Selected plan: agency");
+        expect(onboardingPlanHtml.html).toContain("Selected plan: agency");
 
         // Root `/` renders without RouteMismatch
         const indexHtml = yield* HtmlServer.renderToHtml(App, {
           route: AppRoute.Index(),
         }).pipe(Effect.provide(makeTestAppLayer("/")));
 
-        assert.isAbove(indexHtml.html.length, 0);
+        expect(indexHtml.html.length).toBeGreaterThan(0);
       }),
   );
 });
@@ -182,25 +181,31 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
       },
     ]);
 
-    assert.include(csv, `"'=HYPERLINK(""https://evil.example"",""Click"")"`);
-    assert.include(csv, `"'+cmd|' /C calc'!A0\r\nsecond line"`);
-    assert.include(csv, `,'@2026-12-16,`);
-    assert.include(csv, `,'-1+1,`);
-    assert.include(csv, `,'\tDec 17,`);
+    expect(csv).toContain(`"'=HYPERLINK(""https://evil.example"",""Click"")"`);
+    expect(csv).toContain(`"'+cmd|' /C calc'!A0\r\nsecond line"`);
+    expect(csv).toContain(`,'@2026-12-16,`);
+    expect(csv).toContain(`,'-1+1,`);
+    expect(csv).toContain(`,'\tDec 17,`);
   });
 
   it("enforces Composer unconnected-platform guard, Reel video check, follow-up/first-comment limits, and Bluesky thread preservation", () => {
     const snapshot = makeInitialWorkspaceSnapshot();
     const northstar = snapshot.workspaces[0];
-    assert.isDefined(northstar);
+    expect(northstar).toBeDefined();
+    if (northstar === undefined) {
+      return;
+    }
 
     const firstConn = northstar.connections[0];
-    assert.isDefined(firstConn);
+    expect(firstConn).toBeDefined();
+    if (firstConn === undefined) {
+      return;
+    }
 
     // Default draft contains no promotional boilerplate text and only picks connected platforms
     const defaultDraft = makeDefaultComposerDraft([firstConn]);
-    assert.equal(defaultDraft.text, "");
-    assert.deepEqual(defaultDraft.platforms, [firstConn.platform]);
+    expect(defaultDraft.text).toBe("");
+    expect(defaultDraft.platforms).toEqual([firstConn.platform]);
 
     // Selecting an unconnected platform blocks submission
     const onlyLinkedIn = northstar.connections.filter((c) => c.platform === "linkedin");
@@ -214,16 +219,19 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
       true,
       onlyLinkedIn,
     );
-    assert.isTrue(unconnectedEval.hasBlockingIssues);
+    expect(unconnectedEval.hasBlockingIssues).toBe(true);
     const ytIssues = unconnectedEval.platformValidations.find(
       (v) => v.platform === "youtube",
     )?.issues;
-    assert.isDefined(ytIssues);
-    assert.isTrue(ytIssues.some((issue) => issue.code === "platform_not_connected"));
+    expect(ytIssues).toBeDefined();
+    expect(ytIssues?.some((issue) => issue.code === "platform_not_connected")).toBe(true);
 
     // Instagram Reel without a video asset is blocked
     const imageAsset = northstar.mediaAssets.find((m) => m.contentType.startsWith("image/"));
-    assert.isDefined(imageAsset);
+    expect(imageAsset).toBeDefined();
+    if (imageAsset === undefined) {
+      return;
+    }
     const reelEval = evaluateComposerDraft(
       {
         ...defaultDraft,
@@ -236,10 +244,10 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
       true,
       northstar.connections,
     );
-    assert.isTrue(reelEval.hasBlockingIssues);
+    expect(reelEval.hasBlockingIssues).toBe(true);
     const igIssues = reelEval.platformValidations.find((v) => v.platform === "instagram")?.issues;
-    assert.isDefined(igIssues);
-    assert.isTrue(igIssues.some((issue) => issue.message.includes("video")));
+    expect(igIssues).toBeDefined();
+    expect(igIssues?.some((issue) => issue.message.includes("video"))).toBe(true);
 
     // Oversized follow-up reply (>300 graphemes on Bluesky) is caught
     const longFollowUpEval = evaluateComposerDraft(
@@ -253,7 +261,34 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
       true,
       northstar.connections,
     );
-    assert.isTrue(longFollowUpEval.hasBlockingIssues);
+    expect(longFollowUpEval.hasBlockingIssues).toBe(true);
+
+    // Bug #6 regression: LinkedIn first comment follows @peal/shared/PostText (3,000 chars, not 2,200 clamp)
+    const validLinkedInCommentEval = evaluateComposerDraft(
+      {
+        ...defaultDraft,
+        firstComment: "c".repeat(2500),
+        platforms: ["linkedin"],
+        text: "LinkedIn root post",
+      },
+      northstar.mediaAssets,
+      true,
+      northstar.connections,
+    );
+    expect(validLinkedInCommentEval.hasBlockingIssues).toBe(false);
+
+    const oversizedLinkedInCommentEval = evaluateComposerDraft(
+      {
+        ...defaultDraft,
+        firstComment: "c".repeat(3100),
+        platforms: ["linkedin"],
+        text: "LinkedIn root post",
+      },
+      northstar.mediaAssets,
+      true,
+      northstar.connections,
+    );
+    expect(oversizedLinkedInCommentEval.hasBlockingIssues).toBe(true);
 
     // X link strip override keeps Bluesky's shared threadFollowUp untouched
     const xStrippedEval = evaluateComposerDraft(
@@ -268,8 +303,8 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
       true,
       northstar.connections,
     );
-    assert.isFalse(xStrippedEval.xHasLink);
-    assert.isFalse(xStrippedEval.xLinkBlocked);
+    expect(xStrippedEval.xHasLink).toBe(false);
+    expect(xStrippedEval.xLinkBlocked).toBe(false);
   });
 
   it.effect(
@@ -278,7 +313,10 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
         const linkedPost = snapshot.workspaces[0]?.posts.find((p) => p.linkedAdCampaignId !== null);
-        assert.isDefined(linkedPost);
+        expect(linkedPost).toBeDefined();
+        if (linkedPost === undefined) {
+          return;
+        }
 
         const scene = yield* HtmlScene.make(App, {
           route: AppRoute.PublishPost({
@@ -286,22 +324,20 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
           }),
         }).pipe(Effect.provide(makeTestAppLayer(`/northstar/publish/${linkedPost.id}`)));
 
-        scene.loaded("persistedWorkspace", snapshot);
-
         // Escape while typing in Composer input must be ignored (does not discard edits or leave Composer)
         scene.fireDocument("keydown", { editable: true, key: "Escape" }).expectIgnored();
         scene.expect(HtmlLocator.role("textbox", { name: "Post copy" })).toExist();
 
         // Scheduled label updates cleanly when switching day of week
-        assert.equal(scheduledLabelForDayOfWeek("Fri", "Thu · 14:30 UTC"), "Fri · 14:30 UTC");
+        expect(scheduledLabelForDayOfWeek("Fri", "Thu · 14:30 UTC")).toBe("Fri · 14:30 UTC");
       }),
   );
 
   it("computes remainingDaysInCurrentUtcMonth dynamically across leap and non-leap years", () => {
-    assert.equal(remainingDaysInCurrentUtcMonth(Date.UTC(2026, 0, 1)), 31);
-    assert.equal(remainingDaysInCurrentUtcMonth(Date.UTC(2026, 0, 31)), 1);
-    assert.equal(remainingDaysInCurrentUtcMonth(Date.UTC(2024, 1, 1)), 29);
-    assert.equal(remainingDaysInCurrentUtcMonth(Date.UTC(2026, 1, 1)), 28);
+    expect(remainingDaysInCurrentUtcMonth(Date.UTC(2026, 0, 1))).toBe(31);
+    expect(remainingDaysInCurrentUtcMonth(Date.UTC(2026, 0, 31))).toBe(1);
+    expect(remainingDaysInCurrentUtcMonth(Date.UTC(2024, 1, 1))).toBe(29);
+    expect(remainingDaysInCurrentUtcMonth(Date.UTC(2026, 1, 1))).toBe(28);
   });
 
   it.effect(
@@ -310,7 +346,10 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
         const northstar = snapshot.workspaces[0];
-        assert.isDefined(northstar);
+        expect(northstar).toBeDefined();
+        if (northstar === undefined) {
+          return;
+        }
 
         const AdsGuardProbe = Html.component({
           message: ProbeMessage,
@@ -344,9 +383,9 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
 
         const rendered = yield* HtmlServer.renderToHtml(AdsGuardProbe, {});
 
-        assert.include(rendered.html, "Connect a Meta Ads account under Accounts");
-        assert.include(rendered.html, "Ad account not connected");
-        assert.include(rendered.html, 'aria-disabled="true"');
+        expect(rendered.html).toContain("Connect a Meta Ads account under Accounts");
+        expect(rendered.html).toContain("Ad account not connected");
+        expect(rendered.html).toContain('aria-disabled="true"');
       }),
   );
 
@@ -355,10 +394,10 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
     const t2 = parseLogTimestampMs("Dec 15, 2026 · 08:30 UTC");
     const t3 = parseLogTimestampMs("2026-12-16T09:00:00Z");
 
-    assert.isBelow(t1, t2);
-    assert.isBelow(t2, t3);
-    assert.equal(formatUtcDateBucket("2026-12-16T09:00:00Z"), "Dec 16");
-    assert.equal(formatUtcDateBucket("Dec 15 · 09:00:04"), "Dec 15");
+    expect(t1).toBeLessThan(t2);
+    expect(t2).toBeLessThan(t3);
+    expect(formatUtcDateBucket("2026-12-16T09:00:00Z")).toBe("Dec 16");
+    expect(formatUtcDateBucket("Dec 15 · 09:00:04")).toBe("Dec 15");
   });
 });
 
@@ -367,7 +406,10 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
     Effect.gen(function* () {
       const snapshot = makeInitialWorkspaceSnapshot();
       const northstar = snapshot.workspaces[0];
-      assert.isDefined(northstar);
+      expect(northstar).toBeDefined();
+      if (northstar === undefined) {
+        return;
+      }
 
       const singleOwnerWorkspace = {
         ...northstar,
@@ -435,10 +477,10 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
       });
 
       const rendered = yield* HtmlServer.renderToHtml(MembersProbe, {});
-      assert.include(rendered.html, 'aria-label="MFA enabled"');
-      assert.include(rendered.html, 'aria-label="MFA disabled"');
-      assert.include(rendered.html, "disabled");
-      assert.include(rendered.html, "At least one owner is required");
+      expect(rendered.html).toContain('aria-label="MFA enabled"');
+      expect(rendered.html).toContain('aria-label="MFA disabled"');
+      expect(rendered.html).toContain("disabled");
+      expect(rendered.html).toContain("At least one owner is required");
     }),
   );
 
@@ -446,7 +488,10 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
     Effect.gen(function* () {
       const snapshot = makeInitialWorkspaceSnapshot();
       const northstar = snapshot.workspaces[0];
-      assert.isDefined(northstar);
+      expect(northstar).toBeDefined();
+      if (northstar === undefined) {
+        return;
+      }
 
       const SelfHostedBillingProbe = Html.component({
         message: ProbeMessage,
@@ -476,9 +521,9 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
       });
 
       const rendered = yield* HtmlServer.renderToHtml(SelfHostedBillingProbe, {});
-      assert.include(rendered.html, "Self-hosted · $0");
-      assert.include(rendered.html, "Billing is disabled on this self-hosted Peal instance");
-      assert.notInclude(rendered.html, "Cancel plan");
+      expect(rendered.html).toContain("Self-hosted · $0");
+      expect(rendered.html).toContain("Billing is disabled on this self-hosted Peal instance");
+      expect(rendered.html).not.toContain("Cancel plan");
     }),
   );
 
@@ -488,7 +533,10 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
         const northstar = snapshot.workspaces[0];
-        assert.isDefined(northstar);
+        expect(northstar).toBeDefined();
+        if (northstar === undefined) {
+          return;
+        }
 
         const TwoFactorAuthProbe = Html.component({
           message: ProbeMessage,
@@ -528,9 +576,9 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
         });
 
         const twoFactorHtml = yield* HtmlServer.renderToHtml(TwoFactorAuthProbe, {});
-        assert.include(twoFactorHtml.html, "Two-factor verification");
-        assert.include(twoFactorHtml.html, "Verify &amp; sign in");
-        assert.include(twoFactorHtml.html, "Use a backup recovery code");
+        expect(twoFactorHtml.html).toContain("Two-factor verification");
+        expect(twoFactorHtml.html).toContain("Verify &amp; sign in");
+        expect(twoFactorHtml.html).toContain("Use a backup recovery code");
 
         const multiScopeWorkspace = {
           ...northstar,
@@ -627,14 +675,14 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
         });
 
         const secDevHtml = yield* HtmlServer.renderToHtml(SecurityAndDevProbe, {});
-        assert.include(secDevHtml.html, "_peal-sso-verify.acme.example");
-        assert.include(secDevHtml.html, "Verify DNS");
-        assert.include(secDevHtml.html, "synced members");
-        assert.include(secDevHtml.html, "No token generated yet");
-        assert.include(secDevHtml.html, "+3");
-        assert.include(secDevHtml.html, "cURL");
-        assert.notInclude(secDevHtml.html, "Generic JSON");
-        assert.include(secDevHtml.html, "https://api.selfhost.example/api/mcp");
+        expect(secDevHtml.html).toContain("_peal-sso-verify.acme.example");
+        expect(secDevHtml.html).toContain("Verify DNS");
+        expect(secDevHtml.html).toContain("synced members");
+        expect(secDevHtml.html).toContain("No token generated yet");
+        expect(secDevHtml.html).toContain("+3");
+        expect(secDevHtml.html).toContain("cURL");
+        expect(secDevHtml.html).not.toContain("Generic JSON");
+        expect(secDevHtml.html).toContain("https://api.selfhost.example/api/mcp");
       }),
   );
 
@@ -660,29 +708,29 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
       },
     };
 
-    assert.equal(readThemePreference(throwingStorage), "system");
-    assert.doesNotThrow(() => {
+    expect(readThemePreference(throwingStorage)).toBe("system");
+    expect(() => {
       saveThemePreference("dark", throwingStorage);
-    });
-    assert.equal(readOnboardingRole(throwingStorage), null);
-    assert.doesNotThrow(() => {
+    }).not.toThrow();
+    expect(readOnboardingRole(throwingStorage)).toBe(null);
+    expect(() => {
       saveOnboardingRole("creator", throwingStorage);
-    });
-    assert.equal(readDefaultWorkspaceSlug(throwingStorage, "fallback"), "fallback");
-    assert.doesNotThrow(() => {
+    }).not.toThrow();
+    expect(readDefaultWorkspaceSlug(throwingStorage, "fallback")).toBe("fallback");
+    expect(() => {
       saveDefaultWorkspaceSlug("acme", throwingStorage);
-    });
-    assert.equal(clearUserPersistence("user_1", throwingStorage), 0);
+    }).not.toThrow();
+    expect(clearUserPersistence("user_1", throwingStorage)).toBe(0);
 
     resetPostHogOnSignOut();
-    assert.equal(pendingPostHogQueueLength(), 0);
+    expect(pendingPostHogQueueLength()).toBe(0);
     captureAppPageview("/northstar/publish");
     identifyAppUser("user_42", { email: "alex@acme.example" });
     groupAppWorkspace("ws_42", { name: "Acme", planTier: "pro" });
     captureAppEvent("post_scheduled", { platformCount: 2 });
-    assert.equal(pendingPostHogQueueLength(), 4);
+    expect(pendingPostHogQueueLength()).toBe(4);
     resetPostHogOnSignOut();
-    assert.equal(pendingPostHogQueueLength(), 0);
+    expect(pendingPostHogQueueLength()).toBe(0);
   });
 
   it.effect("navigates Calendar Week Prev/Next/Today and switches to a 7-column Month grid", () =>
@@ -694,7 +742,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
         }),
       }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish?view=calendar")));
 
-      scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
       scene.expect(Locator.text("Week of Dec 15–21, 2026")).toExist();
 
       scene.click(HtmlLocator.role("button", { name: "Next week" }));
@@ -710,16 +757,16 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
 
   it("uses canonical SubscribableEventType webhook names, clean initials, and scoped local metadata persistence", () => {
     for (const eventName of allWebhookEvents) {
-      assert.isTrue(Schema.is(SubscribableEventType)(eventName), `invalid event: ${eventName}`);
+      expect(Schema.is(SubscribableEventType)(eventName), `invalid event: ${eventName}`).toBe(true);
     }
 
     const demo = makeDemoWorkspaceSnapshot();
     for (const hook of demo.workspaces[0]?.webhooks ?? []) {
       for (const eventName of hook.events) {
-        assert.isTrue(
+        expect(
           Schema.is(SubscribableEventType)(eventName),
           `invalid demo event: ${eventName}`,
-        );
+        ).toBe(true);
       }
     }
 
@@ -728,9 +775,9 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
       name: "Acme Studio",
       slug: "acme-studio",
     });
-    assert.equal(emptyWs.logoInitials, "AS");
-    assert.equal(reviewTokenOf(""), "");
-    assert.equal(reviewTokenOf("https://app.peal.social/review/rev_123"), "rev_123");
+    expect(emptyWs.logoInitials).toBe("AS");
+    expect(reviewTokenOf("")).toBe("");
+    expect(reviewTokenOf("https://app.peal.social/review/rev_123")).toBe("rev_123");
 
     const store = new Map<string, string>();
     const memoryStorage: Storage = {
@@ -768,12 +815,12 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
     );
 
     const loaded = readWorkspaceLocalMeta("user_1", "ws_1", memoryStorage);
-    assert.equal(loaded?.clientConnectLink, "https://app.peal.social/connect/con_real");
-    assert.equal(loaded?.webhooks?.length, 1);
-    assert.isNull(readWorkspaceLocalMeta("user_2", "ws_1", memoryStorage));
+    expect(loaded?.clientConnectLink).toBe("https://app.peal.social/connect/con_real");
+    expect(loaded?.webhooks?.length).toBe(1);
+    expect(readWorkspaceLocalMeta("user_2", "ws_1", memoryStorage)).toBeNull();
 
     clearWorkspacePersistence("user_1", "ws_1", memoryStorage);
-    assert.isNull(readWorkspaceLocalMeta("user_1", "ws_1", memoryStorage));
+    expect(readWorkspaceLocalMeta("user_1", "ws_1", memoryStorage)).toBeNull();
 
     const throwingStorage: Storage = {
       clear: () => {
@@ -795,7 +842,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
         throw new Error("QuotaExceededError");
       },
     };
-    assert.isDefined(makeAppPersistenceLayer("user_1", "ws_1", throwingStorage));
+    expect(makeAppPersistenceLayer("user_1", "ws_1", throwingStorage)).toBeDefined();
   });
 
   it.effect(
@@ -821,6 +868,66 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
           ],
         };
 
+        const makeModalStubOptions = (
+          overrides: Partial<Parameters<typeof AppModals<typeof ProbeMessage.Type>>[1]>,
+        ): Parameters<typeof AppModals<typeof ProbeMessage.Type>>[1] => ({
+          activeModal: "none",
+          apiKeyName: "",
+          apiKeyPreset: "all",
+          apiKeyScopes: [],
+          copiedFieldId: null,
+          deleteAccountConfirm: "",
+          deleteWorkspacePhrase: "",
+          deleteWorkspaceSlugConfirm: "",
+          inviteEmail: "",
+          inviteRole: "editor",
+          newWorkspaceName: "",
+          newWorkspaceSlug: "",
+          oauthAppName: "",
+          oauthRedirectUri: "",
+          onChangeApiKeyName: () => ProbeMessage.Noop(),
+          onChangeDeleteAccountConfirm: () => ProbeMessage.Noop(),
+          onChangeDeleteWorkspacePhrase: () => ProbeMessage.Noop(),
+          onChangeDeleteWorkspaceSlug: () => ProbeMessage.Noop(),
+          onChangeInviteEmail: () => ProbeMessage.Noop(),
+          onChangeInviteRole: () => ProbeMessage.Noop(),
+          onChangeNewWorkspaceName: () => ProbeMessage.Noop(),
+          onChangeNewWorkspaceSlug: () => ProbeMessage.Noop(),
+          onChangeOAuthAppName: () => ProbeMessage.Noop(),
+          onChangeOAuthRedirectUri: () => ProbeMessage.Noop(),
+          onChangeUploadAltText: () => ProbeMessage.Noop(),
+          onChangeUploadFilename: () => ProbeMessage.Noop(),
+          onChangeUploadMediaType: () => ProbeMessage.Noop(),
+          onChangeWebhookUrl: () => ProbeMessage.Noop(),
+          onClose: ProbeMessage.Noop(),
+          onConfirmCancelPlan: ProbeMessage.Noop(),
+          onConfirmDeleteAccount: ProbeMessage.Noop(),
+          onConfirmDeleteWorkspace: ProbeMessage.Noop(),
+          onConnectPlatform: () => ProbeMessage.Noop(),
+          onCopyValue: () => ProbeMessage.Noop(),
+          onOpenClientConnectPreview: ProbeMessage.Noop(),
+          onResetClientConnectLink: ProbeMessage.Noop(),
+          onSelectApiKeyPreset: () => ProbeMessage.Noop(),
+          onSubmitCreateApiKey: ProbeMessage.Noop(),
+          onSubmitCreateWebhook: ProbeMessage.Noop(),
+          onSubmitCreateWorkspace: ProbeMessage.Noop(),
+          onSubmitInviteMember: ProbeMessage.Noop(),
+          onSubmitRegisterOAuthApp: ProbeMessage.Noop(),
+          onSubmitUploadMedia: ProbeMessage.Noop(),
+          onToggleApiKeyScope: () => ProbeMessage.Noop(),
+          onToggleWebhookEvent: () => ProbeMessage.Noop(),
+          recoveryCodes: [],
+          revealTokenLabel: "",
+          revealTokenValue: "",
+          uploadAltText: "",
+          uploadFilename: "",
+          uploadMediaType: "image/jpeg",
+          webhookEvents: [],
+          webhookUrl: "",
+          workspace: emptyWs,
+          ...overrides,
+        });
+
         const TwoFactorModalProbe = Html.component({
           message: ProbeMessage,
           model: Schema.Null,
@@ -830,68 +937,18 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
           update: { Noop: ($) => $.model },
           view: (h) =>
             h.div.children(
-              AppModals(h, {
-                activeModal: "twoFactorSetup",
-                apiKeyName: "",
-                apiKeyPreset: "all",
-                apiKeyScopes: [],
-                copiedFieldId: null,
-                deleteAccountConfirm: "",
-                deleteWorkspacePhrase: "",
-                deleteWorkspaceSlugConfirm: "",
-                inviteEmail: "",
-                inviteRole: "editor",
-                newWorkspaceName: "",
-                newWorkspaceSlug: "",
-                oauthAppName: "",
-                oauthRedirectUri: "",
-                onChangeApiKeyName: () => ProbeMessage.Noop(),
-                onChangeDeleteAccountConfirm: () => ProbeMessage.Noop(),
-                onChangeDeleteWorkspacePhrase: () => ProbeMessage.Noop(),
-                onChangeDeleteWorkspaceSlug: () => ProbeMessage.Noop(),
-                onChangeInviteEmail: () => ProbeMessage.Noop(),
-                onChangeInviteRole: () => ProbeMessage.Noop(),
-                onChangeNewWorkspaceName: () => ProbeMessage.Noop(),
-                onChangeNewWorkspaceSlug: () => ProbeMessage.Noop(),
-                onChangeOAuthAppName: () => ProbeMessage.Noop(),
-                onChangeOAuthRedirectUri: () => ProbeMessage.Noop(),
-                onChangeTwoFactorSetupCode: () => ProbeMessage.Noop(),
-                onChangeUploadAltText: () => ProbeMessage.Noop(),
-                onChangeUploadFilename: () => ProbeMessage.Noop(),
-                onChangeUploadMediaType: () => ProbeMessage.Noop(),
-                onChangeWebhookUrl: () => ProbeMessage.Noop(),
-                onClose: ProbeMessage.Noop(),
-                onConfirmCancelPlan: ProbeMessage.Noop(),
-                onConfirmDeleteAccount: ProbeMessage.Noop(),
-                onConfirmDeleteWorkspace: ProbeMessage.Noop(),
-                onConfirmTwoFactorSetup: ProbeMessage.Noop(),
-                onConnectPlatform: () => ProbeMessage.Noop(),
-                onCopyValue: () => ProbeMessage.Noop(),
-                onOpenClientConnectPreview: ProbeMessage.Noop(),
-                onResetClientConnectLink: ProbeMessage.Noop(),
-                onSelectApiKeyPreset: () => ProbeMessage.Noop(),
-                onSubmitCreateApiKey: ProbeMessage.Noop(),
-                onSubmitCreateWebhook: ProbeMessage.Noop(),
-                onSubmitCreateWorkspace: ProbeMessage.Noop(),
-                onSubmitInviteMember: ProbeMessage.Noop(),
-                onSubmitRegisterOAuthApp: ProbeMessage.Noop(),
-                onSubmitUploadMedia: ProbeMessage.Noop(),
-                onToggleApiKeyScope: () => ProbeMessage.Noop(),
-                onToggleWebhookEvent: () => ProbeMessage.Noop(),
-                recoveryCodes: [],
-                revealTokenLabel: "",
-                revealTokenValue: "",
-                twoFactorSetupCode: "123456",
-                twoFactorSetupError: null,
-                twoFactorTotpUri:
-                  "otpauth://totp/Peal:alex%40acme.example?secret=JBSWY3DPEHPK3PXP&issuer=Peal",
-                uploadAltText: "",
-                uploadFilename: "",
-                uploadMediaType: "image/jpeg",
-                webhookEvents: [],
-                webhookUrl: "",
-                workspace: emptyWs,
-              }),
+              AppModals(
+                h,
+                makeModalStubOptions({
+                  activeModal: "twoFactorSetup",
+                  onChangeTwoFactorSetupCode: () => ProbeMessage.Noop(),
+                  onConfirmTwoFactorSetup: ProbeMessage.Noop(),
+                  twoFactorSetupCode: "123456",
+                  twoFactorSetupError: null,
+                  twoFactorTotpUri:
+                    "otpauth://totp/Peal:alex%40acme.example?secret=JBSWY3DPEHPK3PXP&issuer=Peal",
+                }),
+              ),
             ),
         });
 
@@ -915,62 +972,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
           update: { Noop: ($) => $.model },
           view: (h) =>
             h.div.children(
-              AppModals(h, {
-                activeModal: "clientConnectLink",
-                apiKeyName: "",
-                apiKeyPreset: "all",
-                apiKeyScopes: [],
-                copiedFieldId: null,
-                deleteAccountConfirm: "",
-                deleteWorkspacePhrase: "",
-                deleteWorkspaceSlugConfirm: "",
-                inviteEmail: "",
-                inviteRole: "editor",
-                newWorkspaceName: "",
-                newWorkspaceSlug: "",
-                oauthAppName: "",
-                oauthRedirectUri: "",
-                onChangeApiKeyName: () => ProbeMessage.Noop(),
-                onChangeDeleteAccountConfirm: () => ProbeMessage.Noop(),
-                onChangeDeleteWorkspacePhrase: () => ProbeMessage.Noop(),
-                onChangeDeleteWorkspaceSlug: () => ProbeMessage.Noop(),
-                onChangeInviteEmail: () => ProbeMessage.Noop(),
-                onChangeInviteRole: () => ProbeMessage.Noop(),
-                onChangeNewWorkspaceName: () => ProbeMessage.Noop(),
-                onChangeNewWorkspaceSlug: () => ProbeMessage.Noop(),
-                onChangeOAuthAppName: () => ProbeMessage.Noop(),
-                onChangeOAuthRedirectUri: () => ProbeMessage.Noop(),
-                onChangeUploadAltText: () => ProbeMessage.Noop(),
-                onChangeUploadFilename: () => ProbeMessage.Noop(),
-                onChangeUploadMediaType: () => ProbeMessage.Noop(),
-                onChangeWebhookUrl: () => ProbeMessage.Noop(),
-                onClose: ProbeMessage.Noop(),
-                onConfirmCancelPlan: ProbeMessage.Noop(),
-                onConfirmDeleteAccount: ProbeMessage.Noop(),
-                onConfirmDeleteWorkspace: ProbeMessage.Noop(),
-                onConnectPlatform: () => ProbeMessage.Noop(),
-                onCopyValue: () => ProbeMessage.Noop(),
-                onOpenClientConnectPreview: ProbeMessage.Noop(),
-                onResetClientConnectLink: ProbeMessage.Noop(),
-                onSelectApiKeyPreset: () => ProbeMessage.Noop(),
-                onSubmitCreateApiKey: ProbeMessage.Noop(),
-                onSubmitCreateWebhook: ProbeMessage.Noop(),
-                onSubmitCreateWorkspace: ProbeMessage.Noop(),
-                onSubmitInviteMember: ProbeMessage.Noop(),
-                onSubmitRegisterOAuthApp: ProbeMessage.Noop(),
-                onSubmitUploadMedia: ProbeMessage.Noop(),
-                onToggleApiKeyScope: () => ProbeMessage.Noop(),
-                onToggleWebhookEvent: () => ProbeMessage.Noop(),
-                recoveryCodes: [],
-                revealTokenLabel: "",
-                revealTokenValue: "",
-                uploadAltText: "",
-                uploadFilename: "",
-                uploadMediaType: "image/jpeg",
-                webhookEvents: [],
-                webhookUrl: "",
-                workspace: emptyWs,
-              }),
+              AppModals(h, makeModalStubOptions({ activeModal: "clientConnectLink" })),
               AuthScreenView(h, {
                 authEmail: "alex@acme.example",
                 authError: null,
@@ -1049,6 +1051,48 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
             ),
           )
           .toExist();
+      }),
+  );
+
+  it.effect(
+    "rolls back optimistic snapshot mutations when RemoteActionCompleted reports a server failure",
+    () =>
+      Effect.gen(function* () {
+        const story = yield* Story.make(App, {
+          route: AppRoute.Publish({ params: { workspace: "northstar" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish")));
+
+        const originalSnapshot = story.model.snapshot;
+        const deletedPost = originalSnapshot.workspaces[0]?.posts[0];
+        expect(deletedPost).toBeDefined();
+        if (deletedPost === undefined) {
+          return;
+        }
+
+        story.send(AppMessage.DeletedPost({ postId: deletedPost.id }));
+        expect(
+          story.model.snapshot.workspaces[0]?.posts.some((post) => post.id === deletedPost.id),
+        ).toBe(false);
+
+        story.send(
+          AppMessage.RemoteActionCompleted({
+            error: "Forbidden: insufficient role",
+            ok: false,
+            rollbackSnapshot: originalSnapshot,
+            successMessage: null,
+          }),
+        );
+
+        expect(
+          story.model.snapshot.workspaces[0]?.posts.some((post) => post.id === deletedPost.id),
+        ).toBe(true);
+        expect(
+          story.model.toasts.some(
+            (toast) =>
+              toast.tone === "danger" &&
+              toast.description?.includes("Forbidden: insufficient role"),
+          ),
+        ).toBe(true);
       }),
   );
 });

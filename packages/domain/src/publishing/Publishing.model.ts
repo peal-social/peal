@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 import { requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { updateViewEntry } from "../shared/ViewHelpers.ts";
 import { MediaAsset } from "./MediaAsset.aggregate.ts";
 import { Post } from "./Post.aggregate.ts";
 import {
@@ -136,16 +137,11 @@ const PostSummary = Schema.Struct({
 
 export class WorkspacePosts extends Domain.View("WorkspacePosts", {
   evolve: {
-    PostCancelled: (view, event) => {
-      const existing = view.posts[event.postId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            posts: { ...view.posts, [event.postId]: { ...existing, status: "cancelled" as const } },
-          };
-    },
+    PostCancelled: (view, event) =>
+      updateViewEntry(view, "posts", event.postId, (existing) => ({
+        ...existing,
+        status: "cancelled" as const,
+      })),
     PostCreated: (view, event) => ({
       ...view,
       posts: {
@@ -162,117 +158,53 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
         },
       },
     }),
-    PostPublishingStarted: (view, event) => {
-      const existing = view.posts[event.postId];
+    PostPublishingStarted: (view, event) =>
+      updateViewEntry(view, "posts", event.postId, (existing) => ({
+        ...existing,
+        status: "publishing" as const,
+      })),
+    PostReviewed: (view, event) =>
+      updateViewEntry(view, "posts", event.postId, (existing) => ({
+        ...existing,
+        status: event.decision === "approved" ? ("approved" as const) : ("draft" as const),
+      })),
+    PostScheduled: (view, event) =>
+      updateViewEntry(view, "posts", event.postId, (existing) => ({
+        ...existing,
+        scheduledAt: event.scheduledAt,
+        status: "scheduled" as const,
+        timeZone: event.timeZone,
+      })),
+    PostSubmittedForReview: (view, event) =>
+      updateViewEntry(view, "posts", event.postId, (existing) => ({
+        ...existing,
+        status: "inReview" as const,
+      })),
+    PostUpdated: (view, event) =>
+      updateViewEntry(view, "posts", event.postId, (existing) => {
+        const resetsSchedule =
+          existing.status === "scheduled" ||
+          existing.status === "approved" ||
+          existing.status === "failed" ||
+          existing.status === "partialFailure";
 
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            posts: {
-              ...view.posts,
-              [event.postId]: { ...existing, status: "publishing" as const },
-            },
-          };
-    },
-    PostReviewed: (view, event) => {
-      const existing = view.posts[event.postId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            posts: {
-              ...view.posts,
-              [event.postId]: {
-                ...existing,
-                status: event.decision === "approved" ? ("approved" as const) : ("draft" as const),
-              },
-            },
-          };
-    },
-    PostScheduled: (view, event) => {
-      const existing = view.posts[event.postId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            posts: {
-              ...view.posts,
-              [event.postId]: {
-                ...existing,
-                scheduledAt: event.scheduledAt,
-                status: "scheduled" as const,
-                timeZone: event.timeZone,
-              },
-            },
-          };
-    },
-    PostSubmittedForReview: (view, event) => {
-      const existing = view.posts[event.postId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            posts: { ...view.posts, [event.postId]: { ...existing, status: "inReview" as const } },
-          };
-    },
-    PostUpdated: (view, event) => {
-      const existing = view.posts[event.postId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            posts: {
-              ...view.posts,
-              [event.postId]: {
-                ...existing,
-                partCount: event.parts.length,
-                parts: [...event.parts],
-                previewText: (event.parts[0]?.text ?? "").slice(0, 140),
-                scheduledAt:
-                  existing.status === "scheduled" ||
-                  existing.status === "approved" ||
-                  existing.status === "failed" ||
-                  existing.status === "partialFailure"
-                    ? null
-                    : existing.scheduledAt,
-                status:
-                  existing.status === "failed" ||
-                  existing.status === "partialFailure" ||
-                  existing.status === "approved" ||
-                  existing.status === "scheduled"
-                    ? ("draft" as const)
-                    : existing.status,
-                targetCount: event.targets.length,
-                targets: [...event.targets],
-                timeZone:
-                  existing.status === "scheduled" ||
-                  existing.status === "approved" ||
-                  existing.status === "failed" ||
-                  existing.status === "partialFailure"
-                    ? null
-                    : (existing.timeZone ?? null),
-              },
-            },
-          };
-    },
-    TargetOutcomeRecorded: (view, event) => {
-      const existing = view.posts[event.postId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            posts: {
-              ...view.posts,
-              [event.postId]: { ...existing, status: event.nextPostStatus },
-            },
-          };
-    },
+        return {
+          ...existing,
+          partCount: event.parts.length,
+          parts: [...event.parts],
+          previewText: (event.parts[0]?.text ?? "").slice(0, 140),
+          scheduledAt: resetsSchedule ? null : existing.scheduledAt,
+          status: resetsSchedule ? ("draft" as const) : existing.status,
+          targetCount: event.targets.length,
+          targets: [...event.targets],
+          timeZone: resetsSchedule ? null : (existing.timeZone ?? null),
+        };
+      }),
+    TargetOutcomeRecorded: (view, event) =>
+      updateViewEntry(view, "posts", event.postId, (existing) => ({
+        ...existing,
+        status: event.nextPostStatus,
+      })),
   },
   from: [Post],
   initial: { posts: {} },

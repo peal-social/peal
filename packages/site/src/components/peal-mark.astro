@@ -21,7 +21,7 @@ const { idPrefix = "site", size = 28 } = Astro.props;
   <defs>
     {
       pealMark.ribbons.map((ribbon) => (
-        <clipPath id={`${idPrefix}-peal-mark-${ribbon.id}`}>
+        <clipPath id={`${idPrefix}-${ribbon.id}`}>
           <path d={ribbon.clipPath} />
         </clipPath>
       ))
@@ -29,7 +29,7 @@ const { idPrefix = "site", size = 28 } = Astro.props;
   </defs>
   {
     pealMark.ribbons.map((ribbon) => (
-      <g clip-path={`url(#${idPrefix}-peal-mark-${ribbon.id})`}>
+      <g clip-path={`url(#${idPrefix}-${ribbon.id})`}>
         <path d={ribbon.clipPath} fill={ribbon.baseFill} />
         <path d={ribbon.highlightPath} fill={ribbon.highlightFill} />
       </g>

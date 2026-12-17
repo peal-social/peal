@@ -6,16 +6,31 @@ import type { Actor, MemberActor } from "./Actor.ts";
 import { CurrentActor } from "./CurrentActor.context.ts";
 import { Forbidden, HumanSessionRequired } from "./Rejections.ts";
 
-const hasScopeForCredential = (
-  actor: MemberActor,
-  requiredScope: ApiScope | undefined,
-): boolean => {
-  if (actor.via._tag === "Session") {
-    return true;
-  }
+export type SignedInActor = Extract<Actor, { readonly _tag: "Member" | "Person" | "System" }>;
+export type SystemActor = Extract<Actor, { readonly _tag: "System" }>;
 
-  return requiredScope !== undefined && actor.via.scopes.includes(requiredScope);
-};
+const requireWorkspaceMember = (
+  actor: Actor,
+  workspaceId: WorkspaceId,
+): Effect.Effect<MemberActor, Forbidden> =>
+  actor._tag === "Member" && actor.workspaceId === workspaceId
+    ? Effect.succeed(actor)
+    : Effect.fail(new Forbidden({ reason: "Actor does not belong to this workspace." }));
+
+const requireHumanSessionMember = (
+  actor: Actor,
+  workspaceId: WorkspaceId,
+  action: string,
+): Effect.Effect<MemberActor, Forbidden | HumanSessionRequired> =>
+  Effect.gen(function* () {
+    const member = yield* requireWorkspaceMember(actor, workspaceId);
+
+    if (member.via._tag !== "Session") {
+      return yield* new HumanSessionRequired({ action });
+    }
+
+    return member;
+  });
 
 /**
  * Requires either a `System` actor or a `Member` of `workspaceId` whose role holds
@@ -33,19 +48,40 @@ export const requireWorkspaceAccess = (
       return actor;
     }
 
-    if (actor._tag !== "Member" || actor.workspaceId !== workspaceId) {
-      return yield* new Forbidden({ reason: "Actor does not belong to this workspace." });
+    const member = yield* requireWorkspaceMember(actor, workspaceId);
+
+    if (!roleHasCapability(member.role, capability)) {
+      return yield* new Forbidden({ reason: `Role "${member.role}" lacks "${capability}".` });
     }
 
-    if (!roleHasCapability(actor.role, capability)) {
-      return yield* new Forbidden({ reason: `Role "${actor.role}" lacks "${capability}".` });
-    }
-
-    if (!hasScopeForCredential(actor, requiredScope)) {
+    if (
+      member.via._tag !== "Session" &&
+      (requiredScope === undefined || !member.via.scopes.includes(requiredScope))
+    ) {
       return yield* new Forbidden({ reason: "Token lacks required API/MCP scope." });
     }
 
-    return actor;
+    return member;
+  });
+
+/**
+ * Requires an interactive signed-in **human** `owner` browser session in `workspaceId`
+ * (rejects `System`, API keys, and MCP OAuth tokens) so paid ad spend approvals always
+ * carry a real human owner `userId`.
+ */
+export const requireInteractiveHumanOwner = (
+  workspaceId: WorkspaceId,
+  action: string,
+): Effect.Effect<MemberActor, Forbidden | HumanSessionRequired, CurrentActor> =>
+  Effect.gen(function* () {
+    const actor = yield* CurrentActor;
+    const member = yield* requireHumanSessionMember(actor, workspaceId, action);
+
+    if (member.role !== "owner") {
+      return yield* new Forbidden({ reason: `Only a workspace owner may ${action}.` });
+    }
+
+    return member;
   });
 
 /**
@@ -60,54 +96,10 @@ export const requireHumanOwner = (
   Effect.gen(function* () {
     const actor = yield* CurrentActor;
 
-    if (actor._tag === "System") {
-      return actor;
-    }
-
-    if (actor._tag !== "Member" || actor.workspaceId !== workspaceId) {
-      return yield* new Forbidden({ reason: "Actor does not belong to this workspace." });
-    }
-
-    if (actor.via._tag !== "Session") {
-      return yield* new HumanSessionRequired({ action });
-    }
-
-    if (actor.role !== "owner") {
-      return yield* new Forbidden({ reason: `Only a workspace owner may ${action}.` });
-    }
-
-    return actor;
+    return actor._tag === "System"
+      ? actor
+      : yield* requireInteractiveHumanOwner(workspaceId, action);
   });
-
-/**
- * Requires an interactive signed-in **human** `owner` browser session in `workspaceId`
- * (rejects `System`, API keys, and MCP OAuth tokens) so paid ad spend approvals always
- * carry a real human owner `userId`.
- */
-export const requireInteractiveHumanOwner = (
-  workspaceId: WorkspaceId,
-  action: string,
-): Effect.Effect<MemberActor, Forbidden | HumanSessionRequired, CurrentActor> =>
-  Effect.gen(function* () {
-    const actor = yield* CurrentActor;
-
-    if (actor._tag !== "Member" || actor.workspaceId !== workspaceId) {
-      return yield* new Forbidden({ reason: "Actor does not belong to this workspace." });
-    }
-
-    if (actor.via._tag !== "Session") {
-      return yield* new HumanSessionRequired({ action });
-    }
-
-    if (actor.role !== "owner") {
-      return yield* new Forbidden({ reason: `Only a workspace owner may ${action}.` });
-    }
-
-    return actor;
-  });
-
-export type SignedInActor = Extract<Actor, { readonly _tag: "Member" | "Person" | "System" }>;
-export type SystemActor = Extract<Actor, { readonly _tag: "System" }>;
 
 /** Requires an internal `System` actor (workers, verified webhooks, internal policies). */
 export const requireSystem = (
@@ -116,11 +108,9 @@ export const requireSystem = (
   Effect.gen(function* () {
     const actor = yield* CurrentActor;
 
-    if (actor._tag === "System") {
-      return actor;
-    }
-
-    return yield* new Forbidden({ reason: `Only system workers may ${action}.` });
+    return actor._tag === "System"
+      ? actor
+      : yield* new Forbidden({ reason: `Only system workers may ${action}.` });
   });
 
 /** Requires a human browser session (`Session`) with a workspace capability (or `System`). */
@@ -136,19 +126,13 @@ export const requireHumanWorkspaceAccess = (
       return actor;
     }
 
-    if (actor._tag !== "Member" || actor.workspaceId !== workspaceId) {
-      return yield* new Forbidden({ reason: "Actor does not belong to this workspace." });
+    const member = yield* requireHumanSessionMember(actor, workspaceId, action);
+
+    if (!roleHasCapability(member.role, capability)) {
+      return yield* new Forbidden({ reason: `Role "${member.role}" lacks "${capability}".` });
     }
 
-    if (actor.via._tag !== "Session") {
-      return yield* new HumanSessionRequired({ action });
-    }
-
-    if (!roleHasCapability(actor.role, capability)) {
-      return yield* new Forbidden({ reason: `Role "${actor.role}" lacks "${capability}".` });
-    }
-
-    return actor;
+    return member;
   });
 
 /** Requires a signed-in human (`Person` or `Member` via `Session`) to create a workspace. */
@@ -158,11 +142,7 @@ export const requireSignedInHuman = (
   Effect.gen(function* () {
     const actor = yield* CurrentActor;
 
-    if (actor._tag === "System") {
-      return actor;
-    }
-
-    if (actor._tag === "Person") {
+    if (actor._tag === "System" || actor._tag === "Person") {
       return actor;
     }
 

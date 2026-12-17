@@ -17,7 +17,9 @@ export type PealCodeSurface = "dark" | "adaptive";
 export interface PealCodeBlockOptions {
   readonly className?: string;
   readonly code: string;
+  readonly embedded?: boolean;
   readonly lang: PealCodeLang;
+  readonly rounded?: "md" | "lg";
   readonly surface?: PealCodeSurface;
 }
 
@@ -126,59 +128,24 @@ const fontStyleClass = (fontStyle: number | undefined): string => {
   return cx(italic && "italic", bold && "font-semibold", underline && "underline");
 };
 
-const buildPreClass = (surface: PealCodeSurface, className: string | undefined): string => {
-  const extraTokens =
-    className === undefined ? [] : className.split(/\s+/u).filter((token) => token.length > 0);
-  const unprefixed = extraTokens.filter((token) => !token.includes(":"));
-  const hasRadius = unprefixed.some((token) => token.startsWith("rounded"));
-  const hasBorderZero = unprefixed.some((token) => token === "border-0" || token === "border-none");
-  const hasBorderWidth =
-    hasBorderZero ||
-    unprefixed.some((token) => token === "border" || /^border-(?:2|4|8|\[)/u.test(token));
-  const hasBorderColor =
-    hasBorderZero ||
-    unprefixed.some(
-      (token) =>
-        token.startsWith("border-") &&
-        !/^border-(?:0|2|4|8|none|solid|dashed|dotted|double|hidden|collapse|separate|spacing-|x|y|t|r|b|l|s|e)/u.test(
-          token,
-        ),
-    );
-  const hasBg = unprefixed.some((token) => token.startsWith("bg-"));
-  const hasAllPadding = unprefixed.some((token) => token.startsWith("p-"));
-  const hasPaddingX = hasAllPadding || unprefixed.some((token) => /^p[xlrse]-/u.test(token));
-  const hasPaddingY = hasAllPadding || unprefixed.some((token) => /^p[ytb]-/u.test(token));
-  const hasTextSize = unprefixed.some((token) =>
-    /^text-(?:xs|sm|base|lg|xl|\d+xl|\[)/u.test(token),
-  );
-  const hasTextColor = unprefixed.some(
-    (token) =>
-      token.startsWith("text-") &&
-      !/^text-(?:xs|sm|base|lg|xl|\d+xl|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip|\[)/u.test(
-        token,
-      ),
-  );
+const buildPreClass = (
+  surface: PealCodeSurface,
+  embedded: boolean,
+  rounded: "md" | "lg",
+  className: string | undefined,
+): string => {
   const isDarkSurface = surface === "dark";
-
-  let paddingClass: string | false = false;
-
-  if (!hasPaddingX && !hasPaddingY) {
-    paddingClass = isDarkSurface ? "p-4" : "p-2.5";
-  } else if (!hasPaddingX) {
-    paddingClass = isDarkSurface ? "px-4" : "px-2.5";
-  } else if (!hasPaddingY) {
-    paddingClass = isDarkSurface ? "py-4" : "py-2.5";
-  }
 
   return cx(
     "overflow-x-auto font-mono leading-relaxed",
-    !hasRadius && "rounded-lg",
-    !hasBorderWidth && "border",
-    !hasBorderColor && "border-border",
-    !hasBg && (isDarkSurface ? "bg-zinc-950" : "bg-background"),
-    paddingClass,
-    !hasTextSize && (isDarkSurface ? "text-xs" : "text-[11px]"),
-    !hasTextColor && (isDarkSurface ? "text-zinc-100" : "text-foreground"),
+    embedded
+      ? "border-0 bg-transparent p-0"
+      : cx(
+          rounded === "md" ? "rounded-md" : "rounded-lg",
+          "border border-border",
+          isDarkSurface ? "bg-zinc-950 p-4" : "bg-background p-2.5",
+        ),
+    isDarkSurface ? "text-xs text-zinc-100" : "text-[11px] text-foreground",
     className,
   );
 };
@@ -193,7 +160,9 @@ export const PealCodeBlock = <M>(h: Html.H<M>, options: PealCodeBlockOptions) =>
 
   return h.pre
     .attrs({ "data-language": options.lang })
-    .class(buildPreClass(surface, options.className))
+    .class(
+      buildPreClass(surface, options.embedded === true, options.rounded ?? "lg", options.className),
+    )
     .children(
       h.code.class("block").children(
         lines.map((line, lineIndex) =>

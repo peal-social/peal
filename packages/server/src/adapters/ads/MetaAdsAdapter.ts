@@ -9,20 +9,18 @@ import {
   updateCampaign,
 } from "@distilled.cloud/meta-business/meta-business";
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClient from "effect/http/HttpClient";
 import * as Schema from "effect/Schema";
 import type { AdNetworkAdapter } from "./AdAdapter.ts";
-import { AdAdapterError, parseProposedDailyBudgetCents } from "./AdAdapter.ts";
+import { AdAdapterError, makeAdRunner, parseProposedDailyBudgetCents } from "./AdAdapter.ts";
 
 const toMetaAttributionWindows = (window: string): string[] => {
   if (window === "7d_click") {
     return ["7d_click"];
   }
-
   if (window === "28d_click" || window === "30d_click") {
     return ["28d_click"];
   }
-
   return ["7d_click", "1d_view"];
 };
 
@@ -30,9 +28,7 @@ const toUsdCents = (raw: string | number | undefined): number => {
   if (raw === undefined) {
     return 0;
   }
-
   const parsed = Number(raw);
-
   return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed * 100)) : 0;
 };
 
@@ -68,21 +64,21 @@ const verifyMetaCampaignOwnership = (
  */
 export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetworkAdapter => ({
   applyAndVerify: Effect.fn(function* (input) {
-    const creds = MetaCredentials.fromAccessToken({
-      accessToken: input.credentials.accessToken,
-    });
+    const run = makeAdRunner(
+      "meta",
+      httpClient,
+      MetaCredentials.fromAccessToken({ accessToken: input.credentials.accessToken }),
+    );
 
     if (input.kind === "createPausedCampaign" || input.kind === "boostOrganicPost") {
-      const created = yield* createAdAccountCampaigns({
-        ad_account_id: input.credentials.externalAccountId,
-        name: input.proposedValue,
-        objective: "OUTCOME_ENGAGEMENT",
-        special_ad_categories: [],
-        status: "PAUSED",
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
+      const created = yield* run(
+        createAdAccountCampaigns({
+          ad_account_id: input.credentials.externalAccountId,
+          name: input.proposedValue,
+          objective: "OUTCOME_ENGAGEMENT",
+          special_ad_categories: [],
+          status: "PAUSED",
+        }),
       );
 
       const newId = created.id;
@@ -100,83 +96,61 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
           input.proposedValue,
         );
         const cleanupCampaign = () =>
-          updateCampaign({ campaign_id: newId, status: "DELETED" }).pipe(
-            Effect.provide(creds),
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.ignore,
-          );
+          run(updateCampaign({ campaign_id: newId, status: "DELETED" })).pipe(Effect.ignore);
 
-        const adSetRes = yield* createAdAccountAdsets({
-          ad_account_id: input.credentials.externalAccountId,
-          billing_event: "IMPRESSIONS",
-          campaign_id: newId,
-          daily_budget: boostDailyBudgetCents,
-          name: `${input.proposedValue} — Ad Set`,
-          optimization_goal: "POST_ENGAGEMENT",
-          status: "PAUSED",
-          targeting: {
-            geo_locations: { countries: ["US"] },
-          },
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
-          Effect.tapError(cleanupCampaign),
-        );
+        const adSetRes = yield* run(
+          createAdAccountAdsets({
+            ad_account_id: input.credentials.externalAccountId,
+            billing_event: "IMPRESSIONS",
+            campaign_id: newId,
+            daily_budget: boostDailyBudgetCents,
+            name: `${input.proposedValue} — Ad Set`,
+            optimization_goal: "POST_ENGAGEMENT",
+            status: "PAUSED",
+            targeting: { geo_locations: { countries: ["US"] } },
+          }),
+        ).pipe(Effect.tapError(cleanupCampaign));
 
         const parsedAdSetId = Schema.decodeUnknownOption(Schema.String)(adSetRes["id"]);
         const adSetId = parsedAdSetId._tag === "Some" ? parsedAdSetId.value : undefined;
         if (adSetId === undefined || adSetId.length === 0) {
           yield* cleanupCampaign();
-
           return yield* new AdAdapterError({
             network: "meta",
             reason: "Meta createAdAccountAdsets returned no adset id for boost",
           });
         }
 
-        const creativeRes = yield* createAdAccountAdcreatives({
-          ad_account_id: input.credentials.externalAccountId,
-          name: `${input.proposedValue} — Creative`,
-          object_story_id: input.targetRef,
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
-          Effect.tapError(cleanupCampaign),
-        );
+        const creativeRes = yield* run(
+          createAdAccountAdcreatives({
+            ad_account_id: input.credentials.externalAccountId,
+            name: `${input.proposedValue} — Creative`,
+            object_story_id: input.targetRef,
+          }),
+        ).pipe(Effect.tapError(cleanupCampaign));
 
         const creativeId = creativeRes.id;
         if (creativeId === undefined || creativeId.length === 0) {
           yield* cleanupCampaign();
-
           return yield* new AdAdapterError({
             network: "meta",
             reason: "Meta createAdAccountAdcreatives returned no creative id for boost",
           });
         }
 
-        yield* createAdAccountAds({
-          ad_account_id: input.credentials.externalAccountId,
-          adset_id: adSetId,
-          creative: { id: creativeId, object_story_id: input.targetRef },
-          name: `${input.proposedValue} — Ad`,
-          status: "PAUSED",
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
-          Effect.tapError(cleanupCampaign),
-        );
+        yield* run(
+          createAdAccountAds({
+            ad_account_id: input.credentials.externalAccountId,
+            adset_id: adSetId,
+            creative: { id: creativeId, object_story_id: input.targetRef },
+            name: `${input.proposedValue} — Ad`,
+            status: "PAUSED",
+          }),
+        ).pipe(Effect.tapError(cleanupCampaign));
       }
 
-      const verified = yield* getCampaign({
-        campaign_id: newId,
-        fields: ["id", "account_id", "status", "name"],
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
+      const verified = yield* run(
+        getCampaign({ campaign_id: newId, fields: ["id", "account_id", "status", "name"] }),
       );
 
       return {
@@ -192,13 +166,11 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
       });
     }
 
-    const before = yield* getCampaign({
-      campaign_id: input.targetRef,
-      fields: ["id", "account_id", "status", "daily_budget"],
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
+    const before = yield* run(
+      getCampaign({
+        campaign_id: input.targetRef,
+        fields: ["id", "account_id", "status", "daily_budget"],
+      }),
     );
 
     yield* verifyMetaCampaignOwnership(
@@ -218,15 +190,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
         input.proposedValue,
       );
       expectedValue = String(safeCents);
-
-      yield* updateCampaign({
-        campaign_id: input.targetRef,
-        daily_budget: safeCents,
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
-      );
+      yield* run(updateCampaign({ campaign_id: input.targetRef, daily_budget: safeCents }));
     } else {
       // Verify live daily budget before resuming so hidden high-budget campaigns cannot bypass caps.
       if (
@@ -248,24 +212,14 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
 
       const nextStatus = input.kind === "pauseCampaign" ? "PAUSED" : "ACTIVE";
       expectedValue = nextStatus;
-
-      yield* updateCampaign({
-        campaign_id: input.targetRef,
-        status: nextStatus,
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
-      );
+      yield* run(updateCampaign({ campaign_id: input.targetRef, status: nextStatus }));
     }
 
-    const after = yield* getCampaign({
-      campaign_id: input.targetRef,
-      fields: ["id", "account_id", "status", "daily_budget"],
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
+    const after = yield* run(
+      getCampaign({
+        campaign_id: input.targetRef,
+        fields: ["id", "account_id", "status", "daily_budget"],
+      }),
     );
 
     const liveVerifiedValue =
@@ -289,25 +243,23 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
     conversionAction,
     credentials,
   }) {
-    const creds = MetaCredentials.fromAccessToken({
-      accessToken: credentials.accessToken,
-    });
-
-    // Use `this_month` so `currentMonthSpendCents` reflects true month-to-date spend.
-    const insights = yield* listAdAccountInsights({
-      action_attribution_windows: toMetaAttributionWindows(attributionWindow),
-      ad_account_id: credentials.externalAccountId,
-      date_preset: "this_month",
-      level: "campaign",
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
+    const run = makeAdRunner(
+      "meta",
+      httpClient,
+      MetaCredentials.fromAccessToken({ accessToken: credentials.accessToken }),
     );
 
-    const rows = insights.data ?? [];
+    // Use `this_month` so `currentMonthSpendCents` reflects true month-to-date spend.
+    const insights = yield* run(
+      listAdAccountInsights({
+        action_attribution_windows: toMetaAttributionWindows(attributionWindow),
+        ad_account_id: credentials.externalAccountId,
+        date_preset: "this_month",
+        level: "campaign",
+      }),
+    );
 
-    return rows.flatMap((row) => {
+    return (insights.data ?? []).flatMap((row) => {
       const campaignId = row.campaign_id;
       if (campaignId === undefined || campaignId.length === 0) {
         return [];
@@ -337,79 +289,67 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
 
   network: "meta",
 
-  rollbackChange: Effect.fn(
-    function* (input) {
-      const creds = MetaCredentials.fromAccessToken({
-        accessToken: input.credentials.accessToken,
-      });
+  rollbackChange: Effect.fn(function* (input) {
+    const run = makeAdRunner(
+      "meta",
+      httpClient,
+      MetaCredentials.fromAccessToken({ accessToken: input.credentials.accessToken }),
+    );
 
-      if (input.previousValueSnapshot.startsWith("delete:")) {
-        const createdCampaignId = input.previousValueSnapshot.slice("delete:".length);
-        if (createdCampaignId.length === 0) {
-          return yield* new AdAdapterError({
-            network: "meta",
-            reason: "Missing created campaign id in delete rollback snapshot",
-          });
-        }
-
-        const existing = yield* getCampaign({
-          campaign_id: createdCampaignId,
-          fields: ["id", "account_id"],
-        }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
-
-        yield* verifyMetaCampaignOwnership(
-          existing.account_id,
-          input.credentials.externalAccountId,
-          createdCampaignId,
-        );
-
-        yield* updateCampaign({
-          campaign_id: createdCampaignId,
-          status: "DELETED",
-        }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
-
-        return { reverted: true };
+    if (input.previousValueSnapshot.startsWith("delete:")) {
+      const createdCampaignId = input.previousValueSnapshot.slice("delete:".length);
+      if (createdCampaignId.length === 0) {
+        return yield* new AdAdapterError({
+          network: "meta",
+          reason: "Missing created campaign id in delete rollback snapshot",
+        });
       }
 
-      const existing = yield* getCampaign({
-        campaign_id: input.targetRef,
-        fields: ["id", "account_id"],
-      }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
-
+      const existing = yield* run(
+        getCampaign({ campaign_id: createdCampaignId, fields: ["id", "account_id"] }),
+      );
       yield* verifyMetaCampaignOwnership(
         existing.account_id,
         input.credentials.externalAccountId,
-        input.targetRef,
+        createdCampaignId,
       );
+      yield* run(updateCampaign({ campaign_id: createdCampaignId, status: "DELETED" }));
 
-      if (/^\d+$/u.test(input.previousValueSnapshot)) {
-        const prevCents = Number.parseInt(input.previousValueSnapshot, 10);
-        yield* updateCampaign({
+      return { reverted: true };
+    }
+
+    const existing = yield* run(
+      getCampaign({ campaign_id: input.targetRef, fields: ["id", "account_id"] }),
+    );
+    yield* verifyMetaCampaignOwnership(
+      existing.account_id,
+      input.credentials.externalAccountId,
+      input.targetRef,
+    );
+
+    if (/^\d+$/u.test(input.previousValueSnapshot)) {
+      const prevCents = Number.parseInt(input.previousValueSnapshot, 10);
+      yield* run(
+        updateCampaign({
           campaign_id: input.targetRef,
           daily_budget: Number.isFinite(prevCents) ? prevCents : 0,
-        }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+        }),
+      );
 
-        return { reverted: true };
-      }
+      return { reverted: true };
+    }
 
-      if (input.previousValueSnapshot === "ACTIVE" || input.previousValueSnapshot === "PAUSED") {
-        yield* updateCampaign({
-          campaign_id: input.targetRef,
-          status: input.previousValueSnapshot,
-        }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+    if (input.previousValueSnapshot === "ACTIVE" || input.previousValueSnapshot === "PAUSED") {
+      yield* run(
+        updateCampaign({ campaign_id: input.targetRef, status: input.previousValueSnapshot }),
+      );
 
-        return { reverted: true };
-      }
+      return { reverted: true };
+    }
 
-      return yield* new AdAdapterError({
-        network: "meta",
-        reason: `Unsupported rollback snapshot "${input.previousValueSnapshot}"`,
-      });
-    },
-    Effect.mapError((err) =>
-      Schema.is(AdAdapterError)(err)
-        ? err
-        : new AdAdapterError({ network: "meta", reason: String(err) }),
-    ),
-  ),
+    return yield* new AdAdapterError({
+      network: "meta",
+      reason: `Unsupported rollback snapshot "${input.previousValueSnapshot}"`,
+    });
+  }),
 });

@@ -4,7 +4,8 @@ import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
+import { OperationalStore } from "../src/db/OperationalStore.ts";
+import { OperationalStorePglite } from "../src/testing.ts";
 
 type Act =
   | { readonly op: "enqueue"; readonly jobId: string }
@@ -48,7 +49,7 @@ interface State {
 interface StoreApp {
   readonly completedJobs: Set<string>;
   readonly runningJobs: Set<string>;
-  readonly runtime: ManagedRuntime.ManagedRuntime<OperationalStore, never>;
+  readonly runtime: ManagedRuntime.ManagedRuntime<OperationalStore, unknown>;
 }
 
 const FIXED_RUN_AT_MS = 1_000_000;
@@ -160,7 +161,7 @@ const storeHost = host<StoreApp, Act, Reply, Snap>({
   open: () => ({
     completedJobs: new Set<string>(),
     runningJobs: new Set<string>(),
-    runtime: ManagedRuntime.make(OperationalStoreMemory),
+    runtime: ManagedRuntime.make(OperationalStorePglite),
   }),
 });
 

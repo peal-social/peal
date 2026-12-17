@@ -25,6 +25,7 @@ import type {
   SampleChangeProposal,
   SamplePost,
 } from "../../state/WorkspaceData.ts";
+import { buildWeightedAreaSeries } from "../shared/FeatureHelpers.ts";
 
 export type AdsTab = "overview" | "queue" | "accounts";
 export type AdsChartRange = "7d" | "14d" | "30d";
@@ -65,7 +66,6 @@ const proposalTone: Readonly<
   >
 > = {
   approved: "blue",
-  executing: "blue",
   failed: "danger",
   pendingApproval: "yellow",
   rejected: "neutral",
@@ -75,28 +75,12 @@ const proposalTone: Readonly<
 
 const proposalLabel: Readonly<Record<SampleChangeProposal["status"], string>> = {
   approved: "Approved",
-  executing: "Executing",
   failed: "Failed",
   pendingApproval: "Pending approval",
   rejected: "Rejected",
   rolledBack: "Rolled back",
   verified: "Live verified",
 };
-
-const adsDateLabels: readonly string[] = [
-  "Nov 18",
-  "Nov 21",
-  "Nov 24",
-  "Nov 27",
-  "Nov 30",
-  "Dec 02",
-  "Dec 04",
-  "Dec 06",
-  "Dec 08",
-  "Dec 10",
-  "Dec 12",
-  "Dec 14",
-];
 
 const adsTrendWeights: readonly number[] = [
   0.072, 0.076, 0.079, 0.081, 0.084, 0.085, 0.086, 0.087, 0.088, 0.089, 0.09, 0.092,
@@ -113,17 +97,6 @@ const buildAdsSeries = (
   metric: AdsMetricTab,
   range: AdsChartRange,
 ): readonly PealAreaChartPoint[] => {
-  let windowCount = adsDateLabels.length;
-
-  if (range === "7d") {
-    windowCount = 6;
-  } else if (range === "14d") {
-    windowCount = 9;
-  }
-
-  const labels = adsDateLabels.slice(-windowCount);
-  const rawWeights = adsTrendWeights.slice(-windowCount);
-  const weightSum = rawWeights.reduce((sum, weight) => sum + weight, 0) || 1;
   const pick = (campaign: SampleAdCampaign): number => {
     if (metric === "spend") {
       return campaign.spendCents;
@@ -138,15 +111,7 @@ const buildAdsSeries = (
     .filter((campaign) => campaign.network === "google")
     .reduce((sum, campaign) => sum + pick(campaign), 0);
 
-  return labels.map((label, index) => {
-    const share = (rawWeights[index] ?? 0) / weightSum;
-
-    return {
-      label,
-      primary: Math.round(metaTotal * share),
-      secondary: Math.round(googleTotal * share),
-    };
-  });
+  return buildWeightedAreaSeries(range, adsTrendWeights, metaTotal, googleTotal);
 };
 
 /**

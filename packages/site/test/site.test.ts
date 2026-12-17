@@ -191,14 +191,7 @@ describe("@peal/site documentation and marketing invariants", () => {
       "utf-8"
     );
 
-    const indexTsSource = readFileSync(
-      path.join(siteRoot, "src/index.ts"),
-      "utf-8"
-    );
-
     expect(pkgSource.toLowerCase()).not.toContain("blog");
-    expect(indexTsSource.toLowerCase()).not.toContain("blog");
-    expect(indexTsSource).not.toContain("Phase 8");
   });
 
   it("renders built static site pages without double-highlighting /docs/mcp", () => {

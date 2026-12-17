@@ -4,9 +4,9 @@ import {
   PealBadge,
   PealButton,
   PealCallout,
-  PealIcon,
-  pealIcons,
   PealIdentitySettingsCard,
+  PealInput,
+  PealSelect,
   PealSettingsFormCard,
   PealSettingsListCard,
   PealSwitch,
@@ -124,33 +124,17 @@ export const AccountGeneralSettingsView = <M>(
     }),
     PealSettingsFormCard(h, {
       children: [
-        h.div.class("relative").children(
-          h.label
-            .attr("for", "account-default-workspace")
-            .class("sr-only")
-            .children("Default workspace"),
-          h.select
-            .attr("id", "account-default-workspace")
-            .class(
-              "h-9.5 w-full appearance-none rounded-md border border-zinc-300 bg-background pr-8 pl-3 text-[13.5px] text-foreground focus:border-zinc-500 focus:outline-none dark:border-zinc-700 cursor-pointer",
-            )
-            .value(options.defaultWorkspaceDraft)
-            .on("change", ({ value }) => options.onChangeDefaultWorkspaceDraft(value))
-            .children(
-              options.workspaces.map((ws) =>
-                h.option
-                  .key(`default-ws-${ws.id}`)
-                  .attr("value", ws.slug)
-                  .class("bg-card text-foreground")
-                  .children(`${ws.name} (/${ws.slug})`),
-              ),
-            ),
-          PealIcon(
-            h,
-            pealIcons.chevronDown,
-            "pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground",
-          ),
-        ),
+        PealSelect(h, {
+          hideLabel: true,
+          id: "account-default-workspace",
+          label: "Default workspace",
+          onChange: options.onChangeDefaultWorkspaceDraft,
+          options: options.workspaces.map((ws) => ({
+            label: `${ws.name} (/${ws.slug})`,
+            value: ws.slug,
+          })),
+          value: options.defaultWorkspaceDraft,
+        }),
       ],
       description: "Choose the workspace to show by default when you sign in.",
       footerAction: [
@@ -220,70 +204,66 @@ export const AccountSecuritySettingsView = <M>(
     (account.googleConnected ? 1 : 0) + (account.githubConnected ? 1 : 0);
   const otherSessionsCount = account.sessions.filter((session) => !session.current).length;
 
+  const oauthProviderRows: readonly {
+    readonly configured: boolean;
+    readonly connected: boolean;
+    readonly detail: string;
+    readonly envHint: string;
+    readonly id: "google" | "github";
+    readonly label: string;
+  }[] = [
+    {
+      configured: googleConfigured,
+      connected: account.googleConnected,
+      detail: account.googleEmail,
+      envHint: "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET",
+      id: "google",
+      label: "Google",
+    },
+    {
+      configured: githubConfigured,
+      connected: account.githubConnected,
+      detail: account.githubHandle,
+      envHint: "GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET",
+      id: "github",
+      label: "GitHub",
+    },
+  ];
+
   return h.div.class("space-y-6").children(
     PealSettingsFormCard(h, {
       children: [
         PealSettingsListCard(h, {
-          children: [
-            h.div
-              .key("provider-google")
+          children: oauthProviderRows.map((provider) => {
+            let statusText = `Not configured on this server (set ${provider.envHint})`;
+            if (provider.connected) {
+              statusText = `Connected · ${provider.detail}`;
+            } else if (provider.configured) {
+              statusText = "Not connected";
+            }
+
+            return h.div
+              .key(`provider-${provider.id}`)
               .class("flex flex-wrap items-center justify-between gap-3 px-4 py-3.5")
               .children(
-                h.div.class("space-y-0.5").children(
-                  h.p.class("text-[13.5px] font-medium text-foreground").children("Google"),
-                  h.p.class("text-xs text-muted-foreground").children(
-                    (() => {
-                      if (account.googleConnected) {
-                        return `Connected · ${account.googleEmail}`;
-                      }
-
-                      return googleConfigured
-                        ? "Not connected"
-                        : "Not configured on this server (set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET)";
-                    })(),
+                h.div
+                  .class("space-y-0.5")
+                  .children(
+                    h.p.class("text-[13.5px] font-medium text-foreground").children(provider.label),
+                    h.p.class("text-xs text-muted-foreground").children(statusText),
                   ),
-                ),
                 PealButton(h, {
-                  children: [account.googleConnected ? "Disconnect" : "Connect"],
+                  children: [provider.connected ? "Disconnect" : "Connect"],
                   disabled:
-                    (account.googleConnected && connectedProviderCount <= 1) ||
-                    (!account.googleConnected && !googleConfigured),
+                    (provider.connected && connectedProviderCount <= 1) ||
+                    (!provider.connected && !provider.configured),
                   focusableWhenDisabled: true,
-                  onPress: options.onToggleOAuthProvider("google"),
+                  onPress: options.onToggleOAuthProvider(provider.id),
                   size: "sm",
-                  variant: account.googleConnected ? "secondary" : "primary",
+                  variant: provider.connected ? "secondary" : "primary",
                 }),
-              ),
-            h.div
-              .key("provider-github")
-              .class("flex flex-wrap items-center justify-between gap-3 px-4 py-3.5")
-              .children(
-                h.div.class("space-y-0.5").children(
-                  h.p.class("text-[13.5px] font-medium text-foreground").children("GitHub"),
-                  h.p.class("text-xs text-muted-foreground").children(
-                    (() => {
-                      if (account.githubConnected) {
-                        return `Connected · ${account.githubHandle}`;
-                      }
-
-                      return githubConfigured
-                        ? "Not connected"
-                        : "Not configured on this server (set GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET)";
-                    })(),
-                  ),
-                ),
-                PealButton(h, {
-                  children: [account.githubConnected ? "Disconnect" : "Connect"],
-                  disabled:
-                    (account.githubConnected && connectedProviderCount <= 1) ||
-                    (!account.githubConnected && !githubConfigured),
-                  focusableWhenDisabled: true,
-                  onPress: options.onToggleOAuthProvider("github"),
-                  size: "sm",
-                  variant: account.githubConnected ? "secondary" : "primary",
-                }),
-              ),
-          ],
+              );
+          }),
         }),
       ],
       description: "Passwordless OAuth sign-in methods linked to your Peal account.",
@@ -305,24 +285,16 @@ export const AccountSecuritySettingsView = <M>(
       children: [
         h.div.class("space-y-4").children(
           options.onChangeMfaPasswordDraft !== undefined &&
-            h.div.class("space-y-1.5").children(
-              h.label
-                .attr("for", "account-mfa-password")
-                .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-                .children("Confirm current password (required to change MFA or regenerate codes)"),
-              h.input
-                .attrs({
-                  autocomplete: "current-password",
-                  id: "account-mfa-password",
-                  placeholder: "••••••••••••",
-                  type: "password",
-                })
-                .class(
-                  "h-8.5 w-full max-w-sm rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none",
-                )
-                .value(options.mfaPasswordDraft ?? "")
-                .on("input", ({ value }) => options.onChangeMfaPasswordDraft?.(value)),
-            ),
+            PealInput(h, {
+              autocomplete: "current-password",
+              className: "max-w-sm",
+              id: "account-mfa-password",
+              label: "Confirm current password (required to change MFA or regenerate codes)",
+              onInput: options.onChangeMfaPasswordDraft,
+              placeholder: "••••••••••••",
+              type: "password",
+              value: options.mfaPasswordDraft ?? "",
+            }),
           PealSwitch(h, {
             align: "right",
             checked: account.mfaEnabled,

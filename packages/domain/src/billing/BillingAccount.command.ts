@@ -68,12 +68,6 @@ export class ByoXAppStatusUpdated extends Domain.Event("ByoXAppStatusUpdated", {
   workspaceId: WorkspaceId,
 }) {}
 
-export class BillingAccountClosed extends Domain.Event("BillingAccountClosed", {
-  stripeCustomerId: Schema.NullOr(StripeId),
-  stripeSubscriptionId: Schema.NullOr(StripeId),
-  workspaceId: WorkspaceId,
-}) {}
-
 export class InitializeBilling extends Domain.Command("InitializeBilling", {
   events: [BillingInitialized],
   input: {
@@ -155,13 +149,4 @@ export class SetByoXAppConfigured extends Domain.Command("SetByoXAppConfigured",
   },
   middleware: [Session],
   rejects: [Forbidden, BillingNotActive],
-}) {}
-
-export class CloseBillingAccount extends Domain.Command("CloseBillingAccount", {
-  events: [BillingAccountClosed],
-  input: {
-    workspaceId: WorkspaceId,
-  },
-  middleware: [Session],
-  rejects: [Forbidden, HumanSessionRequired, BillingNotActive],
 }) {}
