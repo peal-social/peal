@@ -23,39 +23,48 @@ export class TokenVaultError extends Schema.TaggedError<
 }) {}
 
 const ENVELOPE_PREFIX = "v1:";
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder();
+const aesKeyCache = new Map<string, Promise<CryptoKey>>();
+const MAX_AES_KEY_CACHE = 16;
 
-const bytesToBase64 = (bytes: Uint8Array): string => {
-  let binary = "";
-
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
-
-  return globalThis.btoa(binary);
-};
+const bytesToBase64 = (bytes: Uint8Array): string =>
+  Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
 
 const base64ToBytes = (encoded: string): Uint8Array<ArrayBuffer> => {
-  const binary = globalThis.atob(encoded);
-  const buffer = new ArrayBuffer(binary.length);
-  const bytes = new Uint8Array(buffer);
-
-  for (let idx = 0; idx < binary.length; idx += 1) {
-    bytes[idx] = binary.codePointAt(idx) ?? 0;
+  const buf = Buffer.from(encoded, "base64");
+  if (buf.toString("base64") !== encoded) {
+    throw new Error("Malformed base64 encoding");
   }
+  const out = new Uint8Array(new ArrayBuffer(buf.byteLength));
+  out.set(buf);
 
-  return bytes;
+  return out;
 };
 
-const deriveAesKey = async (masterSecret: string): Promise<CryptoKey> => {
-  const digest = await globalThis.crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(masterSecret),
-  );
+const deriveAesKey = (masterSecret: string): Promise<CryptoKey> => {
+  const cached = aesKeyCache.get(masterSecret);
 
-  return globalThis.crypto.subtle.importKey("raw", digest, { name: "AES-GCM" }, false, [
-    "encrypt",
-    "decrypt",
-  ]);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const keyPromise = globalThis.crypto.subtle
+    .digest("SHA-256", utf8Encoder.encode(masterSecret))
+    .then((digest) =>
+      globalThis.crypto.subtle.importKey("raw", digest, { name: "AES-GCM" }, false, [
+        "encrypt",
+        "decrypt",
+      ]),
+    );
+
+  if (aesKeyCache.size >= MAX_AES_KEY_CACHE) {
+    aesKeyCache.clear();
+  }
+
+  aesKeyCache.set(masterSecret, keyPromise);
+
+  return keyPromise;
 };
 
 /**
@@ -73,7 +82,7 @@ export const encryptSecret = (
       const cipher = await globalThis.crypto.subtle.encrypt(
         { iv, name: "AES-GCM" },
         key,
-        new TextEncoder().encode(plaintext),
+        utf8Encoder.encode(plaintext),
       );
 
       return `${ENVELOPE_PREFIX}${bytesToBase64(iv)}.${bytesToBase64(new Uint8Array(cipher))}`;
@@ -94,12 +103,14 @@ export const decryptSecret = (
         throw new Error("Unsupported ciphertext envelope version");
       }
 
-      const [ivB64, ctB64] = envelope.slice(ENVELOPE_PREFIX.length).split(".");
+      const dotIndex = envelope.indexOf(".", ENVELOPE_PREFIX.length);
 
-      if (ivB64 === undefined || ctB64 === undefined) {
+      if (dotIndex === -1 || envelope.indexOf(".", dotIndex + 1) !== -1) {
         throw new Error("Malformed AES-256-GCM envelope");
       }
 
+      const ivB64 = envelope.slice(ENVELOPE_PREFIX.length, dotIndex);
+      const ctB64 = envelope.slice(dotIndex + 1);
       const key = await deriveAesKey(masterSecret);
       const plain = await globalThis.crypto.subtle.decrypt(
         { iv: base64ToBytes(ivB64), name: "AES-GCM" },
@@ -107,7 +118,7 @@ export const decryptSecret = (
         base64ToBytes(ctB64),
       );
 
-      return new TextDecoder().decode(plain);
+      return utf8Decoder.decode(plain);
     },
   });
 

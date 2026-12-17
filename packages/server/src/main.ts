@@ -239,9 +239,30 @@ const StaticAppSpaRoutes = HttpRouter.use(
       return;
     }
 
+    const indexHtml = yield* fs.readFileString(indexPath).pipe(Effect.orElseSucceed(() => ""));
+    const indexResponse = HttpServerResponse.html(indexHtml).pipe(
+      HttpServerResponse.setHeader("cache-control", "no-cache"),
+      HttpServerResponse.setHeader("x-content-type-options", "nosniff"),
+      HttpServerResponse.setHeader("x-frame-options", "DENY"),
+      HttpServerResponse.setHeader("referrer-policy", "strict-origin-when-cross-origin"),
+    );
+
+    const staticAssetCache = new Map<string, HttpServerResponse.HttpServerResponse | null>();
+    const MAX_STATIC_ASSET_CACHE = 256;
+
     const serveAsset = (pathname: string) =>
       Effect.gen(function* () {
         const cleanRelative = safeDecodePathname(pathname).replace(/^\/+/u, "");
+
+        if (cleanRelative === "" || cleanRelative === "index.html") {
+          return indexResponse;
+        }
+
+        const cached = staticAssetCache.get(cleanRelative);
+        if (cached !== undefined) {
+          return cached ?? indexResponse;
+        }
+
         const candidate = pathApi.resolve(distRoot, cleanRelative);
 
         if (candidate.startsWith(`${distRoot}${pathApi.sep}`)) {
@@ -252,13 +273,9 @@ const StaticAppSpaRoutes = HttpRouter.use(
 
             if (bytes !== null) {
               const isImmutableAsset = cleanRelative.startsWith("assets/");
-              let cacheControl = "public, max-age=3600";
-
-              if (isImmutableAsset) {
-                cacheControl = "public, max-age=31536000, immutable";
-              } else if (cleanRelative === "index.html") {
-                cacheControl = "no-cache";
-              }
+              const cacheControl = isImmutableAsset
+                ? "public, max-age=31536000, immutable"
+                : "public, max-age=3600";
 
               const contentType = contentTypeForPath(candidate);
               let response = HttpServerResponse.uint8Array(bytes, {
@@ -273,19 +290,20 @@ const StaticAppSpaRoutes = HttpRouter.use(
                 response = HttpServerResponse.setHeader(response, "x-frame-options", "DENY");
               }
 
+              if (staticAssetCache.size < MAX_STATIC_ASSET_CACHE) {
+                staticAssetCache.set(cleanRelative, response);
+              }
+
               return response;
             }
           }
         }
 
-        const html = yield* fs.readFileString(indexPath).pipe(Effect.orElseSucceed(() => ""));
+        if (staticAssetCache.size < MAX_STATIC_ASSET_CACHE) {
+          staticAssetCache.set(cleanRelative, null);
+        }
 
-        return HttpServerResponse.html(html).pipe(
-          HttpServerResponse.setHeader("cache-control", "no-cache"),
-          HttpServerResponse.setHeader("x-content-type-options", "nosniff"),
-          HttpServerResponse.setHeader("x-frame-options", "DENY"),
-          HttpServerResponse.setHeader("referrer-policy", "strict-origin-when-cross-origin"),
-        );
+        return indexResponse;
       });
 
     yield* router.add("GET", "/", () => serveAsset("/index.html"));

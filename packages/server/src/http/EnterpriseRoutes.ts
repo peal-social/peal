@@ -123,6 +123,29 @@ const timingSafeEqualHex = (left: string, right: string): boolean => {
   return diff === 0;
 };
 
+const utf8Encoder = new TextEncoder();
+const localMediaHmacKeyCache = new Map<string, Promise<CryptoKey>>();
+
+const getLocalMediaHmacKey = (secret: string): Promise<CryptoKey> => {
+  const existing = localMediaHmacKeyCache.get(secret);
+  if (existing !== undefined) {
+    return existing;
+  }
+
+  const created = globalThis.crypto.subtle.importKey(
+    "raw",
+    utf8Encoder.encode(secret),
+    { hash: "SHA-256", name: "HMAC" },
+    false,
+    ["sign"],
+  );
+  if (localMediaHmacKeyCache.size >= 16) {
+    localMediaHmacKeyCache.clear();
+  }
+  localMediaHmacKeyCache.set(secret, created);
+  return created;
+};
+
 const signLocalMediaToken = (
   secret: string,
   action: "put" | "get",
@@ -132,20 +155,14 @@ const signLocalMediaToken = (
   binding?: { readonly byteSize: number; readonly contentType: string },
 ): Effect.Effect<string> =>
   Effect.promise(async () => {
-    const key = await globalThis.crypto.subtle.importKey(
-      "raw",
-      new TextEncoder().encode(secret),
-      { hash: "SHA-256", name: "HMAC" },
-      false,
-      ["sign"],
-    );
+    const key = await getLocalMediaHmacKey(secret);
     const payload =
       binding !== undefined
         ? `${action}|${workspaceId}|${assetId}|${binding.contentType}|${String(binding.byteSize)}|${String(expMs)}`
         : `${action}|${workspaceId}|${assetId}|${String(expMs)}`;
-    const sig = await globalThis.crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
+    const sig = await globalThis.crypto.subtle.sign("HMAC", key, utf8Encoder.encode(payload));
 
-    return Array.from(new Uint8Array(sig), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    return Buffer.from(sig).toString("hex");
   });
 
 const verifyLocalMediaSignature = (
@@ -482,23 +499,20 @@ export const EnterpriseRoutes = HttpRouter.use(
     );
 
     // 3. Public runtime config (EU PostHog + enabled auth providers; zero secrets)
-    yield* router.add("GET", "/api/config", () =>
-      Effect.succeed(
-        HttpServerResponse.jsonUnsafe({
-          apiUrl: config.apiUrl,
-          appUrl: config.appUrl,
-          billingEnabled: config.billingEnabled,
-          posthogHost: config.posthogHost,
-          posthogProxyPath: "/pulse/site/e",
-          posthogPublicKey: Option.getOrNull(config.posthogPublicKey),
-          providers: {
-            github: Option.isSome(config.githubClientId),
-            google: Option.isSome(config.googleClientId),
-            saml: true,
-          },
-        }),
-      ),
-    );
+    const publicConfigResponse = HttpServerResponse.jsonUnsafe({
+      apiUrl: config.apiUrl,
+      appUrl: config.appUrl,
+      billingEnabled: config.billingEnabled,
+      posthogHost: config.posthogHost,
+      posthogProxyPath: "/pulse/site/e",
+      posthogPublicKey: Option.getOrNull(config.posthogPublicKey),
+      providers: {
+        github: Option.isSome(config.githubClientId),
+        google: Option.isSome(config.googleClientId),
+        saml: true,
+      },
+    });
+    yield* router.add("GET", "/api/config", () => Effect.succeed(publicConfigResponse));
 
     // 4. PostHog EU first-party relay (`/pulse/site/e/*` -> `${POSTHOG_HOST}/*`) with bounded body streaming
     yield* router.add("*", "/pulse/site/e/*", (request) =>
@@ -839,7 +853,9 @@ export const EnterpriseRoutes = HttpRouter.use(
             store.getScimConfig(workspaceId).pipe(Effect.orElseSucceed(() => null)),
             store.listOAuthApps(workspaceId).pipe(Effect.orElseSucceed(() => [])),
             store.listApiKeys(workspaceId).pipe(Effect.orElseSucceed(() => [])),
-            store.listAuditEvents(workspaceId, 100).pipe(Effect.orElseSucceed(() => [])),
+            member.isOwner
+              ? store.listAuditEvents(workspaceId, 100).pipe(Effect.orElseSucceed(() => []))
+              : Effect.succeed([]),
             store.listDeveloperLogs(workspaceId, 100).pipe(Effect.orElseSucceed(() => [])),
           ],
           { concurrency: 6 },

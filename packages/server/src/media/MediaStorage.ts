@@ -268,49 +268,48 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
   Effect.gen(function* () {
     const config = yield* ServerConfig;
 
+    const cachedS3Layer: Layer.Layer<S3Credentials.Credentials | S3Region.Region> | null =
+      Option.isSome(config.s3AccessKeyId) && Option.isSome(config.s3SecretAccessKey)
+        ? Layer.mergeAll(
+            Layer.succeed(
+              S3Credentials.Credentials,
+              Effect.succeed({
+                accessKeyId: config.s3AccessKeyId.value,
+                region: config.s3Region,
+                secretAccessKey: config.s3SecretAccessKey.value,
+                sessionToken: undefined,
+              }),
+            ),
+            Layer.succeed(S3Region.Region, Effect.succeed(config.s3Region)),
+          )
+        : null;
+
     const buildS3Layer = (): Effect.Effect<
       Layer.Layer<S3Credentials.Credentials | S3Region.Region>,
       MediaStorageError
-    > => {
-      if (Option.isNone(config.s3AccessKeyId) || Option.isNone(config.s3SecretAccessKey)) {
-        return Effect.fail(
-          new MediaStorageError({
-            reason:
-              "S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are required for live media presigning",
-          }),
-        );
-      }
-
-      const accessKeyId = config.s3AccessKeyId.value;
-      const secretAccessKey = config.s3SecretAccessKey.value;
-      const region = config.s3Region;
-
-      return Effect.succeed(
-        Layer.mergeAll(
-          Layer.succeed(
-            S3Credentials.Credentials,
-            Effect.succeed({
-              accessKeyId,
-              region,
-              secretAccessKey,
-              sessionToken: undefined,
+    > =>
+      cachedS3Layer !== null
+        ? Effect.succeed(cachedS3Layer)
+        : Effect.fail(
+            new MediaStorageError({
+              reason:
+                "S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are required for live media presigning",
             }),
-          ),
-          Layer.succeed(S3Region.Region, Effect.succeed(region)),
-        ),
-      );
-    };
+          );
 
-    const buildObjectUrl = (encodedObjectKey: string): string => {
-      const endpointBase = Option.getOrElse(
-        config.s3Endpoint,
-        () => `https://${config.s3Bucket}.s3.${config.s3Region}.amazonaws.com`,
-      ).replace(/\/+$/, "");
+    const endpointBase = Option.getOrElse(
+      config.s3Endpoint,
+      () => `https://${config.s3Bucket}.s3.${config.s3Region}.amazonaws.com`,
+    ).replace(/\/+$/, "");
+    const objectUrlPrefix = Option.isSome(config.s3Endpoint)
+      ? `${endpointBase}/${encodeRfc3986Segment(config.s3Bucket)}/`
+      : `${endpointBase}/`;
+    const publicBasePrefix = Option.isSome(config.s3PublicBaseUrl)
+      ? `${config.s3PublicBaseUrl.value.replace(/\/+$/, "")}/`
+      : null;
 
-      return Option.isSome(config.s3Endpoint)
-        ? `${endpointBase}/${encodeRfc3986Segment(config.s3Bucket)}/${encodedObjectKey}`
-        : `${endpointBase}/${encodedObjectKey}`;
-    };
+    const buildObjectUrl = (encodedObjectKey: string): string =>
+      `${objectUrlPrefix}${encodedObjectKey}`;
 
     const presignUpload: MediaStorageShape["presignUpload"] = Effect.fn(function* (input) {
       yield* validateSafeStorageId("workspaceId", input.workspaceId);
@@ -337,9 +336,8 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
         Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
       );
 
-      const publicUrl = Option.isSome(config.s3PublicBaseUrl)
-        ? `${config.s3PublicBaseUrl.value.replace(/\/+$/, "")}/${encodedObjectKey}`
-        : targetUrl;
+      const publicUrl =
+        publicBasePrefix !== null ? `${publicBasePrefix}${encodedObjectKey}` : targetUrl;
 
       return {
         bucket: config.s3Bucket,

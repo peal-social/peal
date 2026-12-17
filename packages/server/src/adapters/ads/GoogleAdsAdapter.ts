@@ -103,28 +103,25 @@ export const makeGoogleAdsAdapter = (
 ): AdNetworkAdapter => {
   const developerToken = options?.developerToken?.trim();
   const requireDeveloperToken = options?.requireDeveloperToken === true;
+  let cachedHttpClient: HttpClient.HttpClient | null = null;
+  if (developerToken !== undefined && developerToken.length > 0) {
+    cachedHttpClient = baseHttpClient.pipe(
+      HttpClient.mapRequest(HttpClientRequest.setHeader("developer-token", developerToken)),
+    );
+  } else if (!requireDeveloperToken) {
+    cachedHttpClient = baseHttpClient;
+  }
 
-  const resolveHttpClient = (): Effect.Effect<HttpClient.HttpClient, AdAdapterError> => {
-    if (developerToken !== undefined && developerToken.length > 0) {
-      return Effect.succeed(
-        baseHttpClient.pipe(
-          HttpClient.mapRequest(HttpClientRequest.setHeader("developer-token", developerToken)),
-        ),
-      );
-    }
-
-    if (requireDeveloperToken) {
-      return Effect.fail(
-        new AdAdapterError({
-          network: "google",
-          reason:
-            "GOOGLE_ADS_DEVELOPER_TOKEN is required to call the Google Ads v26 API. Configure it in server environment variables.",
-        }),
-      );
-    }
-
-    return Effect.succeed(baseHttpClient);
-  };
+  const resolveHttpClient = (): Effect.Effect<HttpClient.HttpClient, AdAdapterError> =>
+    cachedHttpClient !== null
+      ? Effect.succeed(cachedHttpClient)
+      : Effect.fail(
+          new AdAdapterError({
+            network: "google",
+            reason:
+              "GOOGLE_ADS_DEVELOPER_TOKEN is required to call the Google Ads v26 API. Configure it in server environment variables.",
+          }),
+        );
 
   return {
     applyAndVerify: Effect.fn(
@@ -306,8 +303,15 @@ export const makeGoogleAdsAdapter = (
       const customerId = credentials.externalAccountId.replaceAll("-", "");
       const loginCustomerId = credentials.loginCustomerId?.replaceAll("-", "");
 
-      // Query true month-to-date (`THIS_MONTH`) spend and traffic metrics.
-      const response = yield* searchCustomersGoogleAds({
+      const trimmedAction = conversionAction.trim();
+      const shouldQueryConversionFilter =
+        trimmedAction.length > 0 &&
+        trimmedAction !== "all" &&
+        SAFE_CONVERSION_ACTION_RE.test(trimmedAction);
+
+      // Run true month-to-date (`THIS_MONTH`) traffic/cost query and optional conversion-action
+      // query concurrently (GAQL prohibits combining both in one SELECT).
+      const mainQuery = searchCustomersGoogleAds({
         customerId,
         ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
         query:
@@ -318,40 +322,36 @@ export const makeGoogleAdsAdapter = (
         Effect.mapError((err) => new AdAdapterError({ network: "google", reason: String(err) })),
       );
 
-      // Query conversion-action-filtered conversions separately (GAQL prohibits selecting
-      // impressions/clicks/cost alongside segments.conversion_action_name in the same query).
+      const convQuery = shouldQueryConversionFilter
+        ? searchCustomersGoogleAds({
+            customerId,
+            ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
+            query: `SELECT campaign.id, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date DURING THIS_MONTH AND segments.conversion_action_name = '${trimmedAction.replaceAll("'", "")}'`,
+          }).pipe(
+            Effect.provide(creds),
+            Effect.provideService(HttpClient.HttpClient, httpClient),
+            Effect.result,
+          )
+        : Effect.succeed(null);
+
+      const [response, convOutcome] = yield* Effect.all([mainQuery, convQuery], {
+        concurrency: 2,
+      });
+
       const conversionsByCampaign = new Map<
         string,
         { readonly conversions: number; readonly conversionsValue: number }
       >();
       let appliedConversionFilter = false;
-      const trimmedAction = conversionAction.trim();
-      if (
-        trimmedAction.length > 0 &&
-        trimmedAction !== "all" &&
-        SAFE_CONVERSION_ACTION_RE.test(trimmedAction)
-      ) {
-        const escapedAction = trimmedAction.replaceAll("'", "");
-        const convOutcome = yield* searchCustomersGoogleAds({
-          customerId,
-          ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
-          query: `SELECT campaign.id, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date DURING THIS_MONTH AND segments.conversion_action_name = '${escapedAction}'`,
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.result,
-        );
-
-        if (Result.isSuccess(convOutcome)) {
-          appliedConversionFilter = true;
-          for (const row of convOutcome.success.results ?? []) {
-            const cid = row.campaign?.id;
-            if (cid !== undefined && cid.length > 0) {
-              conversionsByCampaign.set(cid, {
-                conversions: row.metrics?.conversions ?? 0,
-                conversionsValue: row.metrics?.conversionsValue ?? 0,
-              });
-            }
+      if (convOutcome !== null && Result.isSuccess(convOutcome)) {
+        appliedConversionFilter = true;
+        for (const row of convOutcome.success.results ?? []) {
+          const cid = row.campaign?.id;
+          if (cid !== undefined && cid.length > 0) {
+            conversionsByCampaign.set(cid, {
+              conversions: row.metrics?.conversions ?? 0,
+              conversionsValue: row.metrics?.conversionsValue ?? 0,
+            });
           }
         }
       }

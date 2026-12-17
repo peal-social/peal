@@ -26,9 +26,12 @@ export class StripeWebhookError extends Schema.TaggedError<
 }) {}
 
 const STRIPE_TOLERANCE_SECONDS = 300;
+const utf8Encoder = new TextEncoder();
+const hmacKeyCache = new Map<string, Promise<CryptoKey>>();
+const MAX_HMAC_KEY_CACHE = 16;
 
 const bytesToHex = (bytes: Uint8Array): string =>
-  Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("hex");
 
 const timingSafeEqualHex = (left: string, right: string): boolean => {
   if (left.length !== right.length) {
@@ -44,19 +47,33 @@ const timingSafeEqualHex = (left: string, right: string): boolean => {
   return diff === 0;
 };
 
-const computeHmacSha256Hex = async (secret: string, payload: string): Promise<string> => {
-  const key = await globalThis.crypto.subtle.importKey(
+const getHmacKey = (secret: string): Promise<CryptoKey> => {
+  const cached = hmacKeyCache.get(secret);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const keyPromise = globalThis.crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(secret),
+    utf8Encoder.encode(secret),
     { hash: "SHA-256", name: "HMAC" },
     false,
     ["sign"],
   );
-  const signature = await globalThis.crypto.subtle.sign(
-    "HMAC",
-    key,
-    new TextEncoder().encode(payload),
-  );
+
+  if (hmacKeyCache.size >= MAX_HMAC_KEY_CACHE) {
+    hmacKeyCache.clear();
+  }
+
+  hmacKeyCache.set(secret, keyPromise);
+
+  return keyPromise;
+};
+
+const computeHmacSha256Hex = async (secret: string, payload: string): Promise<string> => {
+  const key = await getHmacKey(secret);
+  const signature = await globalThis.crypto.subtle.sign("HMAC", key, utf8Encoder.encode(payload));
 
   return bytesToHex(new Uint8Array(signature));
 };

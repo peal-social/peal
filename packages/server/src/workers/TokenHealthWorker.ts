@@ -77,6 +77,9 @@ type RefreshAttemptOutcome =
   | { readonly kind: "not_attempted" }
   | { readonly kind: "refreshed" };
 
+const isSelfExchangeSocialPlatform = (platform: SocialPlatform): boolean =>
+  platform === "facebook" || platform === "instagram" || platform === "threads";
+
 const attemptAdTokenRefresh = (
   token: EncryptedOAuthTokenRecord,
   network: AdNetwork,
@@ -84,6 +87,11 @@ const attemptAdTokenRefresh = (
   refreshLeadMs: number,
 ): Effect.Effect<RefreshAttemptOutcome, never, ServerConfig | TokenVault | PublicHttp> =>
   Effect.gen(function* () {
+    // Google Ads tokens require an explicit refresh token; skip DB re-read + AES decrypt when absent.
+    if (network === "google" && token.refreshTokenCiphertext === null) {
+      return { kind: "not_attempted" };
+    }
+
     const vault = yield* TokenVault;
     const stored = yield* vault
       .getAdCredential(token.accountRefId, {
@@ -142,6 +150,11 @@ const attemptSocialTokenRefresh = (
   ServerConfig | TokenVault | PublicHttp | typeof PealApi.Client.Identifier
 > =>
   Effect.gen(function* () {
+    // Platforms without self-exchange cannot refresh without a stored refresh token; skip vault fetch + decrypt.
+    if (token.refreshTokenCiphertext === null && !isSelfExchangeSocialPlatform(platform)) {
+      return { kind: "not_attempted" };
+    }
+
     const vault = yield* TokenVault;
     const peal = yield* PealApi.Client;
     const stored = yield* vault
@@ -240,8 +253,14 @@ export const runTokenHealthOnce = (
 
     const nowMs = yield* Clock.currentTimeMillis;
     const todayBucket = String(Math.floor(nowMs / 86_400_000));
-    const tokens = yield* store.listExpiringTokens(windowMs).pipe(Effect.orElseSucceed(() => []));
-    const headers = yield* auth.internalSystemHeaders("token-health-worker");
+    const appBase = config.appUrl.replace(/\/+$/u, "");
+    const [tokens, headers] = yield* Effect.all(
+      [
+        store.listExpiringTokens(windowMs).pipe(Effect.orElseSucceed(() => [])),
+        auth.internalSystemHeaders("token-health-worker"),
+      ],
+      { concurrency: 2 },
+    );
 
     let expiredCount = 0;
     let expiringSoonCount = 0;
@@ -249,192 +268,209 @@ export const runTokenHealthOnce = (
     let refreshedCount = 0;
     let refreshFailedCount = 0;
 
-    for (const token of tokens) {
-      if (token.expiresAtMs === null) {
-        continue;
-      }
+    yield* Effect.forEach(
+      tokens,
+      (token) =>
+        Effect.gen(function* () {
+          if (token.expiresAtMs === null) {
+            return;
+          }
 
-      const workspaceId = WorkspaceId.make(token.workspaceId);
-      const expiryDayBucket = String(Math.floor(token.expiresAtMs / 86_400_000));
+          const expiresAtMs = token.expiresAtMs;
+          const workspaceId = WorkspaceId.make(token.workspaceId);
+          const expiryDayBucket = String(Math.floor(expiresAtMs / 86_400_000));
 
-      if (token.accountKind === "ad") {
-        if (!isAdNetwork(token.platform)) {
-          continue;
-        }
+          if (token.accountKind === "ad") {
+            if (!isAdNetwork(token.platform)) {
+              return;
+            }
 
-        const leadMs = Math.min(windowMs, adRefreshLeadMs(token.platform));
-        const refreshOutcome = yield* attemptAdTokenRefresh(token, token.platform, nowMs, leadMs);
-        if (refreshOutcome.kind === "healthy_skip") {
-          continue;
-        }
-        if (refreshOutcome.kind === "refreshed") {
-          refreshedCount += 1;
-          continue;
-        }
-        const refreshFailed = refreshOutcome.kind === "failed";
-        if (refreshFailed) {
-          refreshFailedCount += 1;
-        }
+            const adNetwork = token.platform;
+            const leadMs = Math.min(windowMs, adRefreshLeadMs(adNetwork));
+            const refreshOutcome = yield* attemptAdTokenRefresh(token, adNetwork, nowMs, leadMs);
+            if (refreshOutcome.kind === "healthy_skip") {
+              return;
+            }
+            if (refreshOutcome.kind === "refreshed") {
+              refreshedCount += 1;
+              return;
+            }
+            const refreshFailed = refreshOutcome.kind === "failed";
+            if (refreshFailed) {
+              refreshFailedCount += 1;
+            }
 
-        const isExpired = token.expiresAtMs <= nowMs;
-        if (isExpired) {
-          expiredCount += 1;
-        } else {
-          expiringSoonCount += 1;
-        }
+            const isExpired = expiresAtMs <= nowMs;
+            if (isExpired) {
+              expiredCount += 1;
+            } else {
+              expiringSoonCount += 1;
+            }
 
-        const within72h = token.expiresAtMs <= nowMs + THREE_DAYS_MS;
-        if (isExpired || refreshFailed || within72h) {
-          const alertKey = `${isExpired ? "ad-expired" : "ad-expiring"}:${token.accountRefId}:${expiryDayBucket}`;
-          const shouldAlert = yield* store
-            .recordTokenAlertIfNew({
-              accountRefId: token.accountRefId,
-              alertKey,
-              cooldownMs: ALERT_COOLDOWN_MS,
-              workspaceId: token.workspaceId,
-            })
-            .pipe(Effect.orElseSucceed(() => false));
-
-          if (shouldAlert) {
-            adAccountsAlerted += 1;
-            const owners = yield* store
-              .listOwnerEmails(token.workspaceId)
-              .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
-            const reconnectUrl = `${config.appUrl.replace(/\/+$/u, "")}/${encodeURIComponent(token.workspaceId)}/ads?reconnect=${encodeURIComponent(token.accountRefId)}`;
-            const adPlatformLabel = token.platform === "google" ? "Google Ads" : "Meta Ads";
-            const refreshSuffix = refreshFailed ? " Automatic token refresh failed." : "";
-            const within72hSuffix = within72h ? " (within 72 hours)" : "";
-            const reason = isExpired
-              ? `${adPlatformLabel} OAuth token expired at ${DateTime.formatIso(DateTime.makeUnsafe(token.expiresAtMs))}.${refreshSuffix} Reconnect to resume spend sync and approved Change Sheets.`
-              : `${adPlatformLabel} OAuth token expires on ${DateTime.formatIso(DateTime.makeUnsafe(token.expiresAtMs))}${within72hSuffix}.${refreshSuffix} Reconnect before spend sync pauses.`;
-
-            for (const to of owners) {
-              yield* mailer
-                .send({
-                  email: {
-                    connectionHandle: token.handle,
-                    kind: "accountReconnectRequired",
-                    platform: token.platform === "google" ? "google" : "meta",
-                    reason,
-                    reconnectUrl,
-                    workspaceName: token.workspaceId,
-                  },
-                  idempotencyKey: `${alertKey}-${todayBucket}-${to}`,
-                  to,
+            const within72h = expiresAtMs <= nowMs + THREE_DAYS_MS;
+            if (isExpired || refreshFailed || within72h) {
+              const alertKey = `${isExpired ? "ad-expired" : "ad-expiring"}:${token.accountRefId}:${expiryDayBucket}`;
+              const shouldAlert = yield* store
+                .recordTokenAlertIfNew({
+                  accountRefId: token.accountRefId,
+                  alertKey,
+                  cooldownMs: ALERT_COOLDOWN_MS,
+                  workspaceId: token.workspaceId,
                 })
+                .pipe(Effect.orElseSucceed(() => false));
+
+              if (shouldAlert) {
+                adAccountsAlerted += 1;
+                const owners = yield* store
+                  .listOwnerEmails(token.workspaceId)
+                  .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
+                const reconnectUrl = `${appBase}/${encodeURIComponent(token.workspaceId)}/ads?reconnect=${encodeURIComponent(token.accountRefId)}`;
+                const adPlatformLabel = adNetwork === "google" ? "Google Ads" : "Meta Ads";
+                const refreshSuffix = refreshFailed ? " Automatic token refresh failed." : "";
+                const within72hSuffix = within72h ? " (within 72 hours)" : "";
+                const reason = isExpired
+                  ? `${adPlatformLabel} OAuth token expired at ${DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs))}.${refreshSuffix} Reconnect to resume spend sync and approved Change Sheets.`
+                  : `${adPlatformLabel} OAuth token expires on ${DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs))}${within72hSuffix}.${refreshSuffix} Reconnect before spend sync pauses.`;
+
+                yield* Effect.forEach(
+                  owners,
+                  (to) =>
+                    mailer
+                      .send({
+                        email: {
+                          connectionHandle: token.handle,
+                          kind: "accountReconnectRequired",
+                          platform: adNetwork,
+                          reason,
+                          reconnectUrl,
+                          workspaceName: token.workspaceId,
+                        },
+                        idempotencyKey: `${alertKey}-${todayBucket}-${to}`,
+                        to,
+                      })
+                      .pipe(Effect.ignore),
+                  { concurrency: 4, discard: true },
+                );
+              }
+            }
+            return;
+          }
+
+          if (token.accountKind !== "social" || !isSocialPlatform(token.platform)) {
+            return;
+          }
+
+          const socialPlatform = token.platform;
+          const leadMs = Math.min(windowMs, socialRefreshLeadMs(socialPlatform));
+          const refreshOutcome = yield* attemptSocialTokenRefresh(
+            token,
+            socialPlatform,
+            nowMs,
+            leadMs,
+            headers,
+          );
+          if (
+            refreshOutcome.kind === "healthy_skip" ||
+            refreshOutcome.kind === "disconnected_purged"
+          ) {
+            return;
+          }
+          if (refreshOutcome.kind === "refreshed") {
+            refreshedCount += 1;
+            return;
+          }
+          const refreshFailed = refreshOutcome.kind === "failed";
+          if (refreshFailed) {
+            refreshFailedCount += 1;
+          }
+
+          const socialAccountId = SocialAccountId.make(token.accountRefId);
+          const refreshSuffix = refreshFailed ? " Automatic token refresh failed." : "";
+
+          if (expiresAtMs <= nowMs) {
+            expiredCount += 1;
+            const alertKey = `social-expired:${token.accountRefId}:${expiryDayBucket}`;
+            const shouldMark = yield* store
+              .recordTokenAlertIfNew({
+                accountRefId: token.accountRefId,
+                alertKey,
+                cooldownMs: ALERT_COOLDOWN_MS,
+                workspaceId: token.workspaceId,
+              })
+              .pipe(Effect.orElseSucceed(() => true));
+
+            if (shouldMark) {
+              yield* peal
+                .MarkNeedsReconnect(
+                  new MarkNeedsReconnect({
+                    reason: `OAuth access token expired at ${DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs))}.${refreshSuffix}`,
+                    socialAccountId,
+                    workspaceId,
+                  }),
+                  { headers },
+                )
                 .pipe(Effect.ignore);
             }
+            return;
           }
-        }
-        continue;
-      }
 
-      if (token.accountKind !== "social" || !isSocialPlatform(token.platform)) {
-        continue;
-      }
-
-      const leadMs = Math.min(windowMs, socialRefreshLeadMs(token.platform));
-      const refreshOutcome = yield* attemptSocialTokenRefresh(
-        token,
-        token.platform,
-        nowMs,
-        leadMs,
-        headers,
-      );
-      if (refreshOutcome.kind === "healthy_skip" || refreshOutcome.kind === "disconnected_purged") {
-        continue;
-      }
-      if (refreshOutcome.kind === "refreshed") {
-        refreshedCount += 1;
-        continue;
-      }
-      const refreshFailed = refreshOutcome.kind === "failed";
-      if (refreshFailed) {
-        refreshFailedCount += 1;
-      }
-
-      const socialAccountId = SocialAccountId.make(token.accountRefId);
-      const refreshSuffix = refreshFailed ? " Automatic token refresh failed." : "";
-
-      if (token.expiresAtMs <= nowMs) {
-        expiredCount += 1;
-        const alertKey = `social-expired:${token.accountRefId}:${expiryDayBucket}`;
-        const shouldMark = yield* store
-          .recordTokenAlertIfNew({
-            accountRefId: token.accountRefId,
-            alertKey,
-            cooldownMs: ALERT_COOLDOWN_MS,
-            workspaceId: token.workspaceId,
-          })
-          .pipe(Effect.orElseSucceed(() => true));
-
-        if (shouldMark) {
+          expiringSoonCount += 1;
           yield* peal
-            .MarkNeedsReconnect(
-              new MarkNeedsReconnect({
-                reason: `OAuth access token expired at ${DateTime.formatIso(DateTime.makeUnsafe(token.expiresAtMs))}.${refreshSuffix}`,
+            .MarkTokenExpiringSoon(
+              new MarkTokenExpiringSoon({
+                expiresAt: DateTime.makeUnsafe(expiresAtMs),
                 socialAccountId,
                 workspaceId,
               }),
               { headers },
             )
             .pipe(Effect.ignore);
-        }
-        continue;
-      }
 
-      expiringSoonCount += 1;
-      yield* peal
-        .MarkTokenExpiringSoon(
-          new MarkTokenExpiringSoon({
-            expiresAt: DateTime.makeUnsafe(token.expiresAtMs),
-            socialAccountId,
-            workspaceId,
-          }),
-          { headers },
-        )
-        .pipe(Effect.ignore);
+          const within72h = expiresAtMs <= nowMs + THREE_DAYS_MS;
+          if (refreshFailed || within72h) {
+            const alertKey = `social-expiring-3d:${token.accountRefId}:${expiryDayBucket}`;
+            const shouldAlert = yield* store
+              .recordTokenAlertIfNew({
+                accountRefId: token.accountRefId,
+                alertKey,
+                cooldownMs: ALERT_COOLDOWN_MS,
+                workspaceId: token.workspaceId,
+              })
+              .pipe(Effect.orElseSucceed(() => false));
 
-      const within72h = token.expiresAtMs <= nowMs + THREE_DAYS_MS;
-      if (refreshFailed || within72h) {
-        const alertKey = `social-expiring-3d:${token.accountRefId}:${expiryDayBucket}`;
-        const shouldAlert = yield* store
-          .recordTokenAlertIfNew({
-            accountRefId: token.accountRefId,
-            alertKey,
-            cooldownMs: ALERT_COOLDOWN_MS,
-            workspaceId: token.workspaceId,
-          })
-          .pipe(Effect.orElseSucceed(() => false));
+            if (!shouldAlert) {
+              return;
+            }
 
-        if (!shouldAlert) {
-          continue;
-        }
+            const owners = yield* store
+              .listOwnerEmails(token.workspaceId)
+              .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
+            const reconnectUrl = `${appBase}/${encodeURIComponent(token.workspaceId)}/settings/connections?reconnect=${encodeURIComponent(token.accountRefId)}`;
+            const within72hSuffix = within72h ? " (within 72 hours)" : "";
 
-        const owners = yield* store
-          .listOwnerEmails(token.workspaceId)
-          .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
-        const reconnectUrl = `${config.appUrl.replace(/\/+$/u, "")}/${encodeURIComponent(token.workspaceId)}/settings/connections?reconnect=${encodeURIComponent(token.accountRefId)}`;
-        const within72hSuffix = within72h ? " (within 72 hours)" : "";
-
-        for (const to of owners) {
-          yield* mailer
-            .send({
-              email: {
-                connectionHandle: token.handle,
-                kind: "accountReconnectRequired",
-                platform: token.platform,
-                reason: `OAuth token expires on ${DateTime.formatIso(DateTime.makeUnsafe(token.expiresAtMs))}${within72hSuffix}.${refreshSuffix} Reconnect before scheduled posts run.`,
-                reconnectUrl,
-                workspaceName: token.workspaceId,
-              },
-              idempotencyKey: `token-expiring-3d-${token.accountRefId}-${expiryDayBucket}-${todayBucket}-${to}`,
-              to,
-            })
-            .pipe(Effect.ignore);
-        }
-      }
-    }
+            yield* Effect.forEach(
+              owners,
+              (to) =>
+                mailer
+                  .send({
+                    email: {
+                      connectionHandle: token.handle,
+                      kind: "accountReconnectRequired",
+                      platform: socialPlatform,
+                      reason: `OAuth token expires on ${DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs))}${within72hSuffix}.${refreshSuffix} Reconnect before scheduled posts run.`,
+                      reconnectUrl,
+                      workspaceName: token.workspaceId,
+                    },
+                    idempotencyKey: `token-expiring-3d-${token.accountRefId}-${expiryDayBucket}-${todayBucket}-${to}`,
+                    to,
+                  })
+                  .pipe(Effect.ignore),
+              { concurrency: 4, discard: true },
+            );
+          }
+        }),
+      { concurrency: 6, discard: true },
+    );
 
     return {
       adAccountsAlerted,

@@ -25,8 +25,10 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
+import * as Result from "effect/Result";
 import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
+import type { WorkspaceBillingSnapshot } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { PealBetterAuth } from "./EnterpriseAuth.ts";
 
@@ -85,6 +87,23 @@ export interface AuthServiceShape {
 export class AuthService extends Context.Service<AuthService, AuthServiceShape>()(
   "Peal/AuthService",
 ) {}
+
+/**
+ * Per-HTTP-request authentication resolution memo. Provided fresh by HTTP middleware
+ * for the duration of a single request so middleware, RPC `SessionLive`, `DomainSync`,
+ * and developer logging resolve credentials at most once per request with zero cross-request caching.
+ */
+export const RequestAuthMemo = Context.Reference<
+  Map<string, Result.Result<Actor, NotSignedIn>> | undefined
+>("Peal/RequestAuthMemo", {
+  defaultValue: () => undefined,
+});
+
+const authMemoKey = (headers: Headers.Headers): string =>
+  `${headers["x-peal-internal-system-token"] ?? ""}\0${headers["x-peal-internal-system-name"] ?? ""}\0${headers["authorization"] ?? ""}\0${headers["x-peal-workspace-id"] ?? ""}\0${headers["x-peal-review-token"] ?? ""}\0${headers["x-peal-connect-token"] ?? ""}\0${headers["cookie"] ?? ""}`;
+
+const API_KEY_TOUCH_INTERVAL_MS = 60_000;
+const MAX_API_KEY_TOUCH_TRACKED = 2048;
 
 /**
  * Creates a Better Auth instance wired from `ServerConfigValues` (email/password + optional Google & GitHub).
@@ -408,27 +427,51 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
         AuthServiceMemory,
       );
 
+      const apiKeyLastTouchedMs = new Map<string, number>();
+
+      const buildEntitlements = (
+        billing: WorkspaceBillingSnapshot | null,
+        activeSocialAccountCount: number,
+      ): MemberEntitlements => {
+        const billingEnabled = billing?.billingEnabled ?? defaultBillingEnabled;
+        const tier = billing?.tier ?? (billingEnabled ? "free" : "selfHosted");
+        const limits = entitlementsFor(tier, billingEnabled);
+
+        return {
+          activeSocialAccountCount,
+          adsWriteApprovalEnabled: limits.adsWriteApprovalEnabled,
+          clientConnectLinksIncluded: limits.clientConnectLinksIncluded,
+          maxSocialAccounts: limits.maxSocialAccounts,
+        };
+      };
+
+      const attachEntitlements = (
+        actor: Extract<Actor, { readonly _tag: "Member" }>,
+        billing: WorkspaceBillingSnapshot | null,
+        activeSocialAccountCount: number,
+      ): Effect.Effect<Actor> =>
+        DateTime.now.pipe(
+          Effect.map((now) => ({
+            ...actor,
+            entitlements: buildEntitlements(billing, activeSocialAccountCount),
+            remainingDaysInMonth: remainingDaysInUtcMonth(now),
+          })),
+        );
+
       const resolveWorkspaceEntitlements = (
         workspaceId: string,
       ): Effect.Effect<MemberEntitlements> =>
-        Effect.gen(function* () {
-          const billing = yield* store
-            .getWorkspaceBilling(workspaceId)
-            .pipe(Effect.orElseSucceed(() => null));
-          const billingEnabled = billing?.billingEnabled ?? defaultBillingEnabled;
-          const tier = billing?.tier ?? (billingEnabled ? "free" : "selfHosted");
-          const limits = entitlementsFor(tier, billingEnabled);
-          const activeSocialAccountCount = yield* store
-            .countWorkspaceTokens(workspaceId, "social")
-            .pipe(Effect.orElseSucceed(() => 0));
-
-          return {
-            activeSocialAccountCount,
-            adsWriteApprovalEnabled: limits.adsWriteApprovalEnabled,
-            clientConnectLinksIncluded: limits.clientConnectLinksIncluded,
-            maxSocialAccounts: limits.maxSocialAccounts,
-          };
-        });
+        Effect.all(
+          [
+            store.getWorkspaceBilling(workspaceId).pipe(Effect.orElseSucceed(() => null)),
+            store.countWorkspaceTokens(workspaceId, "social").pipe(Effect.orElseSucceed(() => 0)),
+          ],
+          { concurrency: 2 },
+        ).pipe(
+          Effect.map(([billing, activeSocialAccountCount]) =>
+            buildEntitlements(billing, activeSocialAccountCount),
+          ),
+        );
 
       const enrichMemberActor = (actor: Actor): Effect.Effect<Actor> =>
         Effect.gen(function* () {
@@ -447,21 +490,6 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
             entitlements,
             remainingDaysInMonth,
           };
-        });
-
-      const resolveMembershipForUser = (userId: string, requestedWorkspaceId: string | undefined) =>
-        Effect.gen(function* () {
-          if (requestedWorkspaceId !== undefined && requestedWorkspaceId.trim().length > 0) {
-            return yield* store
-              .getMembership(requestedWorkspaceId.trim(), userId)
-              .pipe(Effect.orElseSucceed(() => null));
-          }
-
-          const memberships = yield* store
-            .listMembershipsForUser(userId)
-            .pipe(Effect.orElseSucceed(() => []));
-
-          return memberships[0] ?? null;
         });
 
       const registerApiKey: AuthServiceShape["registerApiKey"] = (record) =>
@@ -488,166 +516,206 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
 
       const revokeApiKey: AuthServiceShape["revokeApiKey"] = (apiKeyId) =>
         Effect.gen(function* () {
+          apiKeyLastTouchedMs.delete(apiKeyId);
           yield* memory.revokeApiKey(apiKeyId);
           yield* store.revokeApiKey(apiKeyId).pipe(Effect.ignore);
         });
 
-      const resolveHeaders: AuthServiceShape["resolveHeaders"] = Effect.fn(function* (headers) {
-        const fromMemory = yield* memory.resolveHeaders(headers).pipe(Effect.option);
-        if (Option.isSome(fromMemory)) {
-          return yield* enrichMemberActor(fromMemory.value);
-        }
+      const resolveHeadersUncached: AuthServiceShape["resolveHeaders"] = Effect.fn(
+        function* (headers) {
+          const fromMemory = yield* memory.resolveHeaders(headers).pipe(Effect.option);
+          if (Option.isSome(fromMemory)) {
+            return yield* enrichMemberActor(fromMemory.value);
+          }
 
-        if (headers["x-peal-internal-system-token"] !== undefined) {
-          return yield* new NotSignedIn();
-        }
-
-        const authHeader = headers["authorization"];
-        const requestedWorkspaceId = headers["x-peal-workspace-id"];
-
-        if (authHeader !== undefined) {
-          const token = extractBearerToken(authHeader);
-          if (token === null) {
+          if (headers["x-peal-internal-system-token"] !== undefined) {
             return yield* new NotSignedIn();
           }
 
-          const secretHash = yield* sha256Hex(token);
-          const persistedKey = yield* store
-            .findApiKeyByHash(secretHash)
-            .pipe(Effect.orElseSucceed(() => null));
+          const authHeader = headers["authorization"];
+          const requestedWorkspaceId = headers["x-peal-workspace-id"];
 
-          if (persistedKey !== null) {
-            if (persistedKey.revoked) {
+          if (authHeader !== undefined) {
+            const token = extractBearerToken(authHeader);
+            if (token === null) {
               return yield* new NotSignedIn();
             }
 
-            // Re-verify active workspace membership so removed members cannot retain API key access.
-            const membership = yield* store
-              .getMembership(persistedKey.workspaceId, persistedKey.userId)
+            const secretHash = yield* sha256Hex(token);
+            const apiKeyCtx = yield* store
+              .resolveApiKeyAuthContext(secretHash)
               .pipe(Effect.orElseSucceed(() => null));
-            if (membership === null) {
+
+            if (apiKeyCtx !== null) {
+              const nowMs = yield* Clock.currentTimeMillis;
+              const lastTouched = apiKeyLastTouchedMs.get(apiKeyCtx.apiKey.id);
+              if (lastTouched === undefined || nowMs - lastTouched >= API_KEY_TOUCH_INTERVAL_MS) {
+                if (apiKeyLastTouchedMs.size >= MAX_API_KEY_TOUCH_TRACKED) {
+                  apiKeyLastTouchedMs.clear();
+                }
+                apiKeyLastTouchedMs.set(apiKeyCtx.apiKey.id, nowMs);
+                yield* store.touchApiKeyLastUsed(apiKeyCtx.apiKey.id).pipe(Effect.ignore);
+              }
+
+              return yield* attachEntitlements(
+                apiKeyMember(
+                  WorkspaceId.make(apiKeyCtx.apiKey.workspaceId),
+                  UserId.make(apiKeyCtx.apiKey.userId),
+                  apiKeyCtx.membershipRole,
+                  ApiKeyId.make(apiKeyCtx.apiKey.id),
+                  apiKeyCtx.apiKey.scopes,
+                ),
+                apiKeyCtx.billing,
+                apiKeyCtx.activeSocialAccountCount,
+              );
+            }
+
+            if (token.startsWith("peal_sk_")) {
               return yield* new NotSignedIn();
             }
 
-            yield* store.touchApiKeyLastUsed(persistedKey.id).pipe(Effect.ignore);
+            const oauth = yield* betterAuthService.verifyOAuthBearer(token);
 
-            return yield* enrichMemberActor(
-              apiKeyMember(
-                WorkspaceId.make(persistedKey.workspaceId),
-                UserId.make(persistedKey.userId),
-                membership.role,
-                ApiKeyId.make(persistedKey.id),
-                persistedKey.scopes,
-              ),
-            );
-          }
+            if (oauth.active && oauth.userId !== undefined && oauth.clientId !== undefined) {
+              const apiScopes = oauth.scopes.filter(isApiScope);
 
-          const oauth = yield* betterAuthService.verifyOAuthBearer(token);
+              // Never inflate OIDC-only scopes (e.g. ["openid"]) to workspace:read!
+              if (apiScopes.length === 0) {
+                return yield* new NotSignedIn();
+              }
 
-          if (oauth.active && oauth.userId !== undefined && oauth.clientId !== undefined) {
-            const apiScopes = oauth.scopes.filter(isApiScope);
+              // Enforce workspace binding when the OAuth app belongs to a specific workspace.
+              const effectiveWorkspaceId = oauth.workspaceId ?? requestedWorkspaceId;
+              if (
+                oauth.workspaceId !== undefined &&
+                requestedWorkspaceId !== undefined &&
+                requestedWorkspaceId.trim().length > 0 &&
+                requestedWorkspaceId.trim() !== oauth.workspaceId
+              ) {
+                return yield* new NotSignedIn();
+              }
 
-            // Never inflate OIDC-only scopes (e.g. ["openid"]) to workspace:read!
-            if (apiScopes.length === 0) {
-              return yield* new NotSignedIn();
+              const memberCtx = yield* store
+                .resolveMemberAuthContext(oauth.userId, effectiveWorkspaceId)
+                .pipe(Effect.orElseSucceed(() => null));
+
+              // Never escalate an OAuth bearer token to a human Person actor!
+              if (memberCtx === null) {
+                return yield* new NotSignedIn();
+              }
+
+              return yield* attachEntitlements(
+                mcpMember(
+                  WorkspaceId.make(memberCtx.membership.workspaceId),
+                  UserId.make(oauth.userId),
+                  memberCtx.membership.role,
+                  oauth.clientId,
+                  apiScopes,
+                ),
+                memberCtx.billing,
+                memberCtx.activeSocialAccountCount,
+              );
             }
 
-            // Enforce workspace binding when the OAuth app belongs to a specific workspace.
-            const effectiveWorkspaceId = oauth.workspaceId ?? requestedWorkspaceId;
-            if (
-              oauth.workspaceId !== undefined &&
-              requestedWorkspaceId !== undefined &&
-              requestedWorkspaceId.trim().length > 0 &&
-              requestedWorkspaceId.trim() !== oauth.workspaceId
-            ) {
-              return yield* new NotSignedIn();
-            }
-
-            const membership = yield* resolveMembershipForUser(oauth.userId, effectiveWorkspaceId);
-
-            // Never escalate an OAuth bearer token to a human Person actor!
-            if (membership === null) {
-              return yield* new NotSignedIn();
-            }
-
-            return yield* enrichMemberActor(
-              mcpMember(
-                WorkspaceId.make(membership.workspaceId),
-                UserId.make(oauth.userId),
-                membership.role,
-                oauth.clientId,
-                apiScopes,
-              ),
-            );
-          }
-
-          return yield* new NotSignedIn();
-        }
-
-        // Durable visitor capability tokens (/review/:token, /connect/:token)
-        const reviewToken = headers["x-peal-review-token"];
-        const connectToken = headers["x-peal-connect-token"];
-        if (reviewToken !== undefined || connectToken !== undefined) {
-          const rawVisitorToken = (reviewToken ?? connectToken ?? "").trim();
-          if (rawVisitorToken.length === 0) {
             return yield* new NotSignedIn();
           }
 
-          const expectedKind = reviewToken !== undefined ? "review" : "connect";
-          const tokenHash = yield* sha256Hex(rawVisitorToken);
-          const persistedVisitor = yield* store
-            .findVisitorTokenByHash(tokenHash)
-            .pipe(Effect.orElseSucceed(() => null));
-          const nowMs = yield* Clock.currentTimeMillis;
+          // Durable visitor capability tokens (/review/:token, /connect/:token)
+          const reviewToken = headers["x-peal-review-token"];
+          const connectToken = headers["x-peal-connect-token"];
+          if (reviewToken !== undefined || connectToken !== undefined) {
+            const rawVisitorToken = (reviewToken ?? connectToken ?? "").trim();
+            if (rawVisitorToken.length === 0) {
+              return yield* new NotSignedIn();
+            }
 
-          if (
-            persistedVisitor !== null &&
-            !persistedVisitor.revoked &&
-            persistedVisitor.kind === expectedKind &&
-            persistedVisitor.expiresAtMs > nowMs
-          ) {
-            return visitor(persistedVisitor.tokenHash);
+            const expectedKind = reviewToken !== undefined ? "review" : "connect";
+            const tokenHash = yield* sha256Hex(rawVisitorToken);
+            const persistedVisitor = yield* store
+              .findVisitorTokenByHash(tokenHash)
+              .pipe(Effect.orElseSucceed(() => null));
+            const nowMs = yield* Clock.currentTimeMillis;
+
+            if (
+              persistedVisitor !== null &&
+              !persistedVisitor.revoked &&
+              persistedVisitor.kind === expectedKind &&
+              persistedVisitor.expiresAtMs > nowMs
+            ) {
+              return visitor(persistedVisitor.tokenHash);
+            }
+
+            // Never fall through to session cookies when an explicit visitor token header was supplied.
+            return yield* new NotSignedIn();
           }
 
-          // Never fall through to session cookies when an explicit visitor token header was supplied.
-          return yield* new NotSignedIn();
+          if (headers["cookie"] === undefined) {
+            return yield* new NotSignedIn();
+          }
+
+          const webHeaders = new globalThis.Headers();
+          for (const [key, value] of Object.entries(headers)) {
+            webHeaders.set(key, value);
+          }
+
+          const sessionResult = yield* betterAuthService.getSession(webHeaders);
+
+          if (sessionResult === null) {
+            return yield* new NotSignedIn();
+          }
+
+          const memberCtx = yield* store
+            .resolveMemberAuthContext(sessionResult.userId, requestedWorkspaceId)
+            .pipe(Effect.orElseSucceed(() => null));
+
+          if (memberCtx !== null) {
+            return yield* attachEntitlements(
+              humanMember(
+                WorkspaceId.make(memberCtx.membership.workspaceId),
+                UserId.make(sessionResult.userId),
+                memberCtx.membership.role,
+                sessionResult.twoFactorEnabled || memberCtx.membership.mfaEnabled,
+                {
+                  email: sessionResult.email,
+                  emailVerified: sessionResult.emailVerified,
+                },
+              ),
+              memberCtx.billing,
+              memberCtx.activeSocialAccountCount,
+            );
+          }
+
+          return person(UserId.make(sessionResult.userId), sessionResult.twoFactorEnabled, {
+            email: sessionResult.email,
+            emailVerified: sessionResult.emailVerified,
+          });
+        },
+      );
+
+      const resolveHeaders: AuthServiceShape["resolveHeaders"] = Effect.fn(function* (headers) {
+        const memo = yield* RequestAuthMemo;
+        if (memo === undefined) {
+          return yield* resolveHeadersUncached(headers);
         }
 
-        const webHeaders = new globalThis.Headers();
-        for (const [key, value] of Object.entries(headers)) {
-          webHeaders.set(key, value);
+        const key = authMemoKey(headers);
+        const cached = memo.get(key);
+        if (cached !== undefined) {
+          if (Result.isSuccess(cached)) {
+            return cached.success;
+          }
+
+          return yield* cached.failure;
         }
 
-        const sessionResult = yield* betterAuthService.getSession(webHeaders);
+        const outcome = yield* resolveHeadersUncached(headers).pipe(Effect.result);
+        memo.set(key, outcome);
 
-        if (sessionResult === null) {
-          return yield* new NotSignedIn();
+        if (Result.isSuccess(outcome)) {
+          return outcome.success;
         }
 
-        const membership = yield* resolveMembershipForUser(
-          sessionResult.userId,
-          requestedWorkspaceId,
-        );
-
-        if (membership !== null) {
-          return yield* enrichMemberActor(
-            humanMember(
-              WorkspaceId.make(membership.workspaceId),
-              UserId.make(sessionResult.userId),
-              membership.role,
-              sessionResult.twoFactorEnabled || membership.mfaEnabled,
-              {
-                email: sessionResult.email,
-                emailVerified: sessionResult.emailVerified,
-              },
-            ),
-          );
-        }
-
-        return person(UserId.make(sessionResult.userId), sessionResult.twoFactorEnabled, {
-          email: sessionResult.email,
-          emailVerified: sessionResult.emailVerified,
-        });
+        return yield* outcome.failure;
       });
 
       return {
