@@ -79,6 +79,33 @@ export const requireHumanOwner = (
     return actor;
   });
 
+/**
+ * Requires an interactive signed-in **human** `owner` browser session in `workspaceId`
+ * (rejects `System`, API keys, and MCP OAuth tokens) so paid ad spend approvals always
+ * carry a real human owner `userId`.
+ */
+export const requireInteractiveHumanOwner = (
+  workspaceId: WorkspaceId,
+  action: string,
+): Effect.Effect<MemberActor, Forbidden | HumanSessionRequired, CurrentActor> =>
+  Effect.gen(function* () {
+    const actor = yield* CurrentActor;
+
+    if (actor._tag !== "Member" || actor.workspaceId !== workspaceId) {
+      return yield* new Forbidden({ reason: "Actor does not belong to this workspace." });
+    }
+
+    if (actor.via._tag !== "Session") {
+      return yield* new HumanSessionRequired({ action });
+    }
+
+    if (actor.role !== "owner") {
+      return yield* new Forbidden({ reason: `Only a workspace owner may ${action}.` });
+    }
+
+    return actor;
+  });
+
 export type SignedInActor = Extract<Actor, { readonly _tag: "Member" | "Person" | "System" }>;
 export type SystemActor = Extract<Actor, { readonly _tag: "System" }>;
 

@@ -1,11 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
-import {
-  AdChangeKind,
-  AdChangeStatus,
-  AdNetwork,
-  AdProposalActorKind,
-  exceedsSpendCeiling,
-} from "@peal/shared/Ads";
+import { AdChangeKind, AdChangeStatus, AdNetwork, AdProposalActorKind } from "@peal/shared/Ads";
 import {
   AdAccountId,
   AdCampaignId,
@@ -18,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
   requireHumanOwner,
+  requireInteractiveHumanOwner,
   requireSystem,
   requireWorkspaceAccess,
 } from "../shared/Authorization.ts";
@@ -28,8 +23,6 @@ import {
   AdAccountCommittedSpendUpdated,
   AdAccountNotFound,
   AdCents,
-  computeNextTargetDailyBudget,
-  computeNextTotalCommittedDailyBudget,
   computeOtherTargetsCommittedDailyBudget,
 } from "./AdAccount.aggregate.ts";
 
@@ -441,8 +434,11 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
   keyOf: (cmd) => ({ account: cmd.adAccountId, proposal: cmd.proposalId }),
   decide: ({ account, proposal }, cmd) =>
     Effect.gen(function* () {
-      // STRICT HUMAN-ONLY OWNER GATE: API keys & MCP agents can NEVER approve ad spend!
-      const actor = yield* requireHumanOwner(cmd.workspaceId, "approve an ad change proposal");
+      // STRICT HUMAN-ONLY OWNER GATE: API keys, MCP agents, and System workers can NEVER approve ad spend!
+      const actor = yield* requireInteractiveHumanOwner(
+        cmd.workspaceId,
+        "approve an ad change proposal",
+      );
 
       if (
         proposal.state._tag !== "Existing" ||
@@ -464,6 +460,42 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
         return yield* new AdAccountNotApprovedForWrites();
       }
 
+      if (proposal.state.proposedDailyBudgetCents > account.state.ceiling.dailyBudgetCapCents) {
+        return yield* new AdSpendCeilingExceeded({
+          dailyBudgetCapCents: account.state.ceiling.dailyBudgetCapCents,
+          monthlySpendCeilingCents: account.state.ceiling.monthlySpendCeilingCents,
+          proposedDailyBudgetCents: proposal.state.proposedDailyBudgetCents,
+        });
+      }
+
+      const existingProposal = proposal.state;
+      const connectedAccount = account.state;
+
+      const makeApprovedEvent = () =>
+        proposal.record(
+          new AdChangeApproved({
+            adAccountId: existingProposal.adAccountId,
+            approvedBy: actor.userId,
+            approvedWithinCeiling: true,
+            ceilingDailyBudgetCapCents: connectedAccount.ceiling.dailyBudgetCapCents,
+            ceilingMonthlySpendCents: connectedAccount.ceiling.monthlySpendCeilingCents,
+            field: existingProposal.field,
+            kind: existingProposal.kind,
+            network: existingProposal.network,
+            proposalId: cmd.proposalId,
+            proposedDailyBudgetCents: existingProposal.proposedDailyBudgetCents,
+            proposedValue: existingProposal.proposedValue,
+            targetRef: existingProposal.targetRef,
+            workspaceId: cmd.workspaceId,
+          }),
+        );
+
+      // Adding a negative keyword never increases or changes committed campaign spend, so it
+      // stays approvable even at/above monthly ceiling and emits no account spend mutation.
+      if (proposal.state.kind === "addNegativeKeyword") {
+        return [makeApprovedEvent()];
+      }
+
       if (
         (proposal.state.kind === "resumeCampaign" || proposal.state.kind === "boostOrganicPost") &&
         proposal.state.proposedDailyBudgetCents <= 0
@@ -474,59 +506,44 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
         });
       }
 
-      if (proposal.state.proposedDailyBudgetCents > account.state.ceiling.dailyBudgetCapCents) {
-        return yield* new AdSpendCeilingExceeded({
-          dailyBudgetCapCents: account.state.ceiling.dailyBudgetCapCents,
-          monthlySpendCeilingCents: account.state.ceiling.monthlySpendCeilingCents,
-          proposedDailyBudgetCents: proposal.state.proposedDailyBudgetCents,
-        });
-      }
-
-      // Always use server-computed remaining UTC days attached to CurrentActor by Session
-      // middleware (falling back to conservative full-month 31 days when unset) — NEVER trust
-      // client-supplied `cmd.remainingDaysInMonth`.
-      const serverRemainingDays =
-        actor._tag === "Member" && actor.remainingDaysInMonth !== undefined
-          ? actor.remainingDaysInMonth
-          : 31;
-
-      const isNonSpendingChange =
-        proposal.state.kind === "pauseCampaign" || proposal.state.kind === "addNegativeKeyword";
-      // Subtract this target's prior committed daily budget so updating or lowering the SAME
-      // campaign's budget replaces its slot rather than double-counting it, while separate
-      // campaigns still accumulate against the account's monthly spend ceiling.
+      // Subtract this target's prior committed daily budget once so updating, lowering, or
+      // pausing the SAME campaign replaces its slot rather than double-counting it, while
+      // separate campaigns still accumulate against the account's monthly spend ceiling.
       const otherTargetsCommitted = computeOtherTargetsCommittedDailyBudget(
         account.state.committedDailyBudgetCents,
         account.state.committedTargetBudgets,
         proposal.state.targetRef,
       );
-      const nextTargetDailyBudget = computeNextTargetDailyBudget(
-        proposal.state.kind,
-        account.state.committedTargetBudgets,
-        proposal.state.targetRef,
-        proposal.state.proposedDailyBudgetCents,
-      );
-      const nextTotalCommittedDaily = computeNextTotalCommittedDailyBudget(
-        proposal.state.kind,
-        account.state.committedDailyBudgetCents,
-        account.state.committedTargetBudgets,
-        proposal.state.targetRef,
-        proposal.state.proposedDailyBudgetCents,
-      );
 
-      // Non-spending actions (pausing a runaway campaign or adding a negative keyword) must
-      // ALWAYS be approvable even when currentMonthSpendCents has already reached or exceeded
-      // the monthly ceiling, so owners can stop spend immediately!
-      if (
-        !isNonSpendingChange &&
-        exceedsSpendCeiling(
-          account.state.ceiling,
-          proposal.state.proposedDailyBudgetCents,
-          account.state.currentMonthSpendCents,
-          serverRemainingDays,
-          otherTargetsCommitted,
-        )
-      ) {
+      // Pausing a runaway campaign must ALWAYS be approvable even when currentMonthSpendCents
+      // has already reached or exceeded the monthly ceiling, and clears this target's slot.
+      if (proposal.state.kind === "pauseCampaign") {
+        return [
+          makeApprovedEvent(),
+          account.record(
+            new AdAccountCommittedSpendUpdated({
+              adAccountId: proposal.state.adAccountId,
+              committedDailyBudgetCents: otherTargetsCommitted,
+              targetDailyBudgetCents: 0,
+              targetRef: proposal.state.targetRef,
+              workspaceId: cmd.workspaceId,
+            }),
+          ),
+        ];
+      }
+
+      // Always use server-computed remaining UTC days attached to CurrentActor by Session
+      // middleware (falling back to conservative full-month 31 days when unset) — NEVER trust
+      // client-supplied `cmd.remainingDaysInMonth`.
+      const serverRemainingDays = actor.remainingDaysInMonth ?? 31;
+
+      // Daily cap (`proposedDailyBudgetCents <= dailyBudgetCapCents`) is already verified above,
+      // and all three spend inputs are non-negative (`AdCents` / `1..31` days).
+      const projectedMonthSpendCents =
+        account.state.currentMonthSpendCents +
+        (otherTargetsCommitted + proposal.state.proposedDailyBudgetCents) * serverRemainingDays;
+
+      if (projectedMonthSpendCents > account.state.ceiling.monthlySpendCeilingCents) {
         return yield* new AdSpendCeilingExceeded({
           dailyBudgetCapCents: account.state.ceiling.dailyBudgetCapCents,
           monthlySpendCeilingCents: account.state.ceiling.monthlySpendCeilingCents,
@@ -534,31 +551,14 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
         });
       }
 
-      const approvedBy = actor._tag === "Member" ? actor.userId : UserId.make("system");
-
       return [
-        proposal.record(
-          new AdChangeApproved({
-            adAccountId: proposal.state.adAccountId,
-            approvedBy,
-            approvedWithinCeiling: true,
-            ceilingDailyBudgetCapCents: account.state.ceiling.dailyBudgetCapCents,
-            ceilingMonthlySpendCents: account.state.ceiling.monthlySpendCeilingCents,
-            field: proposal.state.field,
-            kind: proposal.state.kind,
-            network: proposal.state.network,
-            proposalId: cmd.proposalId,
-            proposedDailyBudgetCents: proposal.state.proposedDailyBudgetCents,
-            proposedValue: proposal.state.proposedValue,
-            targetRef: proposal.state.targetRef,
-            workspaceId: cmd.workspaceId,
-          }),
-        ),
+        makeApprovedEvent(),
         account.record(
           new AdAccountCommittedSpendUpdated({
             adAccountId: proposal.state.adAccountId,
-            committedDailyBudgetCents: nextTotalCommittedDaily,
-            targetDailyBudgetCents: nextTargetDailyBudget,
+            committedDailyBudgetCents:
+              otherTargetsCommitted + proposal.state.proposedDailyBudgetCents,
+            targetDailyBudgetCents: proposal.state.proposedDailyBudgetCents,
             targetRef: proposal.state.targetRef,
             workspaceId: cmd.workspaceId,
           }),

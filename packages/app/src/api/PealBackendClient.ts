@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { pealDomainUi } from "../persistence/DomainClients.ts";
+import { stripTrailingSlashes } from "../state/WorkspaceData.ts";
 import { currentPostHogSessionHeader, initPostHog } from "../telemetry/PostHogClient.ts";
 import type {} from "../vite-env.d.ts";
 
@@ -370,7 +371,7 @@ let activeWorkspaceHeaderId = "";
 let authCookieSessionMemory = false;
 
 const normalizeOrigin = (raw: string | undefined): string =>
-  (raw ?? "").trim().replace(/\/+$/u, "");
+  stripTrailingSlashes((raw ?? "").trim());
 
 const envApiBaseUrl = (): string => normalizeOrigin(import.meta.env.VITE_PEAL_API_URL);
 const envAppBaseUrl = (): string => normalizeOrigin(import.meta.env.VITE_PEAL_APP_URL);
@@ -646,7 +647,7 @@ export const bootRuntimeConfig = (): Promise<RuntimePublicConfig | null> => {
     }
 
     if (cfg.posthogPublicKey !== null) {
-      const normalizedProxy = cfg.posthogProxyPath.replace(/\/+$/u, "");
+      const normalizedProxy = stripTrailingSlashes(cfg.posthogProxyPath);
       const relayHost = normalizedProxy.startsWith("/")
         ? `${apiUrl(normalizedProxy)}/`
         : `${normalizedProxy}/`;

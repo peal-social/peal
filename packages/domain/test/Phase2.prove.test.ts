@@ -39,16 +39,10 @@ describe("Phase 2 formal SMT proofs (Prove)", () => {
   );
 
   it.effect(
-    "proves AdChangeProposal guarantees human approval within spend cap and irreversible reject/rollback",
+    "proves AdChangeProposal aggregate commands preserve human-approver invariant and irreversible reject/rollback",
     () =>
       Effect.gen(function* () {
         const report = yield* Prove.report(AdChangeProposal, {
-          decisions: [
-            {
-              decision: ApproveAdChangeDecision,
-              source: at("src/ads/AdChangeProposal.aggregate.ts"),
-            },
-          ],
           source: at("src/ads/AdChangeProposal.aggregate.ts"),
         });
 
@@ -62,7 +56,6 @@ describe("Phase 2 formal SMT proofs (Prove)", () => {
             ],
             [
               "ProposeAdChange",
-              "ApproveAdChange",
               "RejectAdChange",
               "MarkAdChangeVerified",
               "MarkAdChangeFailed",
@@ -70,6 +63,36 @@ describe("Phase 2 formal SMT proofs (Prove)", () => {
             ],
           ),
         ).toEqual([]);
+      }).pipe(Effect.provide(BunServices.layer)),
+    proofTimeoutMs,
+  );
+
+  it.effect(
+    "proves ApproveAdChangeDecision enforces interactive human approval within spend cap across AdAccount and AdChangeProposal",
+    () =>
+      Effect.gen(function* () {
+        const report = yield* Prove.decisionReport(ApproveAdChangeDecision, {
+          source: at("src/ads/AdChangeProposal.aggregate.ts"),
+        });
+
+        expect(report.schema._tag === "Proved" || report.schema._tag === "Bounded").toBe(true);
+
+        const requiredRules = [
+          "AdAccount.DailyCapNeverExceedsMonthlyCeiling",
+          "AdAccount.DisconnectedAccountDropsVaultAndCaps",
+          "AdChangeProposal.ApprovedOrVerifiedAlwaysHasHumanApprover",
+          "AdChangeProposal.RejectedProposalStaysRejected",
+          "AdChangeProposal.RolledBackProposalStaysRolledBack",
+        ];
+
+        for (const name of requiredRules) {
+          const rule = report.rules.find((entry) => entry.name === name);
+          expect(rule, `Expected decision rule ${name} in report`).toBeDefined();
+          expect(
+            rule?.verdict._tag === "Proved" || rule?.verdict._tag === "Bounded",
+            `Expected ${name} to be Proved or Bounded, got ${JSON.stringify(rule?.verdict)}`,
+          ).toBe(true);
+        }
       }).pipe(Effect.provide(BunServices.layer)),
     proofTimeoutMs,
   );

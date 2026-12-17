@@ -118,47 +118,20 @@ export const CommittedTargetBudget = Schema.Struct({
 export type CommittedTargetBudget = typeof CommittedTargetBudget.Type;
 
 export const lookupCommittedTargetBudget = (
-  budgets: readonly CommittedTargetBudget[] | undefined,
+  budgets: readonly CommittedTargetBudget[],
   targetRef: string,
 ): number => {
-  if (budgets === undefined) return 0;
   const found = budgets.find((entry) => entry.targetRef === targetRef);
   return found !== undefined ? found.dailyBudgetCents : 0;
 };
 
 export const computeOtherTargetsCommittedDailyBudget = (
-  existingCommitted: number | undefined,
-  budgets: readonly CommittedTargetBudget[] | undefined,
+  existingCommitted: number,
+  budgets: readonly CommittedTargetBudget[],
   targetRef: string,
 ): number => {
-  const total = existingCommitted ?? 0;
   const previousForTarget = lookupCommittedTargetBudget(budgets, targetRef);
-  return total > previousForTarget ? total - previousForTarget : 0;
-};
-
-export const computeNextTargetDailyBudget = (
-  kind: string,
-  budgets: readonly CommittedTargetBudget[] | undefined,
-  targetRef: string,
-  proposedDailyBudgetCents: number,
-): number => {
-  if (kind === "pauseCampaign") return 0;
-  if (kind === "addNegativeKeyword") return lookupCommittedTargetBudget(budgets, targetRef);
-  return proposedDailyBudgetCents;
-};
-
-export const computeNextTotalCommittedDailyBudget = (
-  kind: string,
-  existingCommitted: number | undefined,
-  budgets: readonly CommittedTargetBudget[] | undefined,
-  targetRef: string,
-  proposedDailyBudgetCents: number,
-): number => {
-  const total = existingCommitted ?? 0;
-  if (kind === "addNegativeKeyword") return total;
-  const otherTargets = computeOtherTargetsCommittedDailyBudget(total, budgets, targetRef);
-  if (kind === "pauseCampaign") return otherTargets;
-  return otherTargets + proposedDailyBudgetCents;
+  return existingCommitted > previousForTarget ? existingCommitted - previousForTarget : 0;
 };
 
 export const AdAccountState = Schema.Union([
@@ -166,8 +139,8 @@ export const AdAccountState = Schema.Union([
   Schema.TaggedStruct("Connected", {
     adAccountId: AdAccountId,
     ceiling: AdSpendCeiling,
-    committedDailyBudgetCents: Schema.optionalKey(AdCents),
-    committedTargetBudgets: Schema.optionalKey(Schema.Array(CommittedTargetBudget)),
+    committedDailyBudgetCents: AdCents,
+    committedTargetBudgets: Schema.Array(CommittedTargetBudget),
     currentMonthSpendCents: AdCents,
     defaultAttributionWindow: AttributionWindow,
     displayName: Schema.NonEmptyString,
@@ -302,7 +275,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
             ...state,
             committedDailyBudgetCents: event.committedDailyBudgetCents,
             committedTargetBudgets: [
-              ...(state.committedTargetBudgets ?? []).filter(
+              ...state.committedTargetBudgets.filter(
                 (entry) => entry.targetRef !== event.targetRef,
               ),
               {
@@ -325,11 +298,11 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
       },
       committedDailyBudgetCents:
         state._tag === "Connected" && state.workspaceId === event.workspaceId
-          ? (state.committedDailyBudgetCents ?? 0)
+          ? state.committedDailyBudgetCents
           : 0,
       committedTargetBudgets:
         state._tag === "Connected" && state.workspaceId === event.workspaceId
-          ? (state.committedTargetBudgets ?? [])
+          ? state.committedTargetBudgets
           : [],
       currentMonthSpendCents:
         state._tag === "Connected" && state.workspaceId === event.workspaceId

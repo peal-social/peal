@@ -1104,6 +1104,14 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
   ],
 });
 
+export const stripTrailingSlashes = (value: string): string => {
+  let end = value.length;
+  while (end > 0 && value.codePointAt(end - 1) === 0x2f) {
+    end -= 1;
+  }
+  return value.slice(0, end);
+};
+
 /**
  * Creates a clean, empty production workspace record containing zero demo/sample fixtures.
  */
@@ -1118,7 +1126,7 @@ export const makeEmptyWorkspaceRecord = (input?: {
   const id = input?.id ?? "";
   const slug = input?.slug ?? (id.length > 0 ? id : "workspace");
   const name = input?.name ?? "Workspace";
-  const apiBase = (input?.apiBase ?? "").replace(/\/+$/u, "");
+  const apiBase = stripTrailingSlashes(input?.apiBase ?? "");
   const providerId = id.length > 0 ? `peal_${id}` : "peal_workspace";
 
   return {
