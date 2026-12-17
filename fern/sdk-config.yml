@@ -1,6 +1,6 @@
 schemaVersion: sdk-config/v1
 sdkName: Peal
-sdkVersion: 0.1.0
+sdkVersion: 2.0.0-alpha.0
 apiVersion: 2.0.0
 
 # Canonical OpenAPI 3.1.0 exported directly from `@peal/domain` (`DomainHttp.toHttpApi`)
@@ -59,7 +59,7 @@ docs:
     introduction: |
       Official Apache-2.0 SDK for **Peal** — the open-source social media scheduling (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) and Meta/Google Ads control plane for teams and AI agents.
 
-      Set `PEAL_API_KEY` in your environment (or pass `token` / `api_key` to the client constructor), and point `baseUrl` / `base_url` at your own instance when self-hosting.
+      Set `PEAL_API_KEY` in your environment (or pass `token` to the client constructor), and point `baseUrl` / `base_url` at your own instance when self-hosting.
     defaultEndpoint:
       method: POST
       path: /v1/CreatePost
@@ -119,7 +119,7 @@ docs:
           AI agents and scoped API keys may call `ads.proposeChange` to create structured Meta/Google Ads Change Sheets, while `ads.approveChange`, `ads.rejectChange`, `ads.rollbackChange`, `ads.configureWrites`, `billing.cancelSubscription`, `billing.removePaymentMethod`, and `workspaces.erase` require a human owner session (returning `403 HumanSessionRequired` for non-human keys).
       - title: Self-Hosted Instances
         content: |
-          Self-hosting Peal is $0 with unlimited connections and seats. Pass `environment: PealEnvironment.Local` (or `baseUrl: "https://peal.yourdomain.com"`) to target your own server.
+          Self-hosting Peal is $0 with unlimited connections and seats. Pass `environment: PealEnvironment.Local` / `baseUrl: "https://peal.yourdomain.com"` (TypeScript) or `environment=PealEnvironment.LOCAL` / `base_url="https://peal.yourdomain.com"` (Python) to target your own server.
 
 # External Apache-2.0 SDK repositories provisioned via `@alchemy.run/github` in `packages/stacks`.
 # Run `fern generate --target typescript` and `fern generate --target python` explicitly

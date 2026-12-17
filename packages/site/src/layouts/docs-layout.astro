@@ -29,6 +29,44 @@ const docLinks = [
   { href: "/docs/self-hosting", label: "2-Container Self-Hosting" },
   { href: "/docs/environment-variables", label: "Environment Variables" },
 ] as const;
+
+const wrapBareTables = (html: string): string => {
+  const tokenPattern = /<div\b[^>]*>|<\/div>|<table\b[\s\S]*?<\/table>/gu;
+  let result = "";
+  let lastIndex = 0;
+  let wrapDepth = 0;
+
+  for (const match of html.matchAll(tokenPattern)) {
+    const [token] = match;
+    const start = match.index;
+
+    result += html.slice(lastIndex, start);
+
+    if (token.startsWith("<div")) {
+      if (wrapDepth > 0 || /\bclass="[^"]*\bdocs-table-wrap\b/u.test(token)) {
+        wrapDepth += 1;
+      }
+
+      result += token;
+    } else if (token === "</div>") {
+      if (wrapDepth > 0) {
+        wrapDepth -= 1;
+      }
+
+      result += token;
+    } else if (wrapDepth === 0) {
+      result += `<div class="docs-table-wrap" tabindex="0" role="region" aria-label="Scrollable table">${token}</div>`;
+    } else {
+      result += token;
+    }
+
+    lastIndex = start + token.length;
+  }
+
+  return result + html.slice(lastIndex);
+};
+
+const contentHtml = wrapBareTables(await Astro.slots.render("default"));
 ---
 
 <BaseLayout title={resolvedTitle} description={resolvedDescription}>
@@ -61,8 +99,9 @@ const docLinks = [
       </nav>
     </aside>
 
-    <article class="docs-prose min-w-0 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xs sm:p-8">
-      <slot />
-    </article>
+    <article
+      class="docs-prose min-w-0 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xs sm:p-8"
+      set:html={contentHtml}
+    />
   </div>
 </BaseLayout>

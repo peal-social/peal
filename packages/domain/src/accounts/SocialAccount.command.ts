@@ -81,7 +81,7 @@ export class ConnectSocialAccount extends Domain.Command("ConnectSocialAccount",
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden],
+  rejects: [Forbidden, HumanSessionRequired],
   reply: { socialAccountId: SocialAccountId },
 }) {}
 

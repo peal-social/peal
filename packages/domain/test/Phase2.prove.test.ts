@@ -3,7 +3,10 @@ import * as BunServices from "@effect/platform-bun/BunServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { AdAccount } from "../src/ads/AdAccount.aggregate.ts";
-import { AdChangeProposal } from "../src/ads/AdChangeProposal.aggregate.ts";
+import {
+  AdChangeProposal,
+  ApproveAdChangeDecision,
+} from "../src/ads/AdChangeProposal.aggregate.ts";
 import { MediaAsset } from "../src/publishing/MediaAsset.aggregate.ts";
 import { WebhookEndpoint } from "../src/publishing/QueueAndWebhooks.aggregate.ts";
 import { holdsFor, proofTimeoutMs } from "./proof.ts";
@@ -40,6 +43,12 @@ describe("Phase 2 formal SMT proofs (Prove)", () => {
     () =>
       Effect.gen(function* () {
         const report = yield* Prove.report(AdChangeProposal, {
+          decisions: [
+            {
+              decision: ApproveAdChangeDecision,
+              source: at("src/ads/AdChangeProposal.aggregate.ts"),
+            },
+          ],
           source: at("src/ads/AdChangeProposal.aggregate.ts"),
         });
 
@@ -92,9 +101,13 @@ describe("Phase 2 formal SMT proofs (Prove)", () => {
           source: at("src/publishing/QueueAndWebhooks.aggregate.ts"),
         });
 
-        expect(holdsFor(report, ["RevokedWebhookStaysRevoked"], ["RevokeWebhookEndpoint"])).toEqual(
-          [],
-        );
+        expect(
+          holdsFor(
+            report,
+            ["RevokedWebhookStaysRevoked"],
+            ["RegisterWebhookEndpoint", "RevokeWebhookEndpoint"],
+          ),
+        ).toEqual([]);
       }).pipe(Effect.provide(BunServices.layer)),
     proofTimeoutMs,
   );

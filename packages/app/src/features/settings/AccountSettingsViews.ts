@@ -1,0 +1,658 @@
+import type { PealThemeMode } from "@peal/ui/app";
+import {
+  cx,
+  PealBadge,
+  PealButton,
+  PealCallout,
+  PealIcon,
+  pealIcons,
+  PealIdentitySettingsCard,
+  PealSettingsFormCard,
+  PealSettingsListCard,
+  PealSwitch,
+} from "@peal/ui/app";
+import type { Html } from "effect/ui/html";
+import type {
+  SampleAccountProfile,
+  SampleNotificationPrefs,
+  SampleWorkspace,
+} from "../../state/WorkspaceData.ts";
+
+const avatarPresets: readonly string[] = ["AR", "PL", "MC", "NR"];
+
+export interface AccountGeneralViewOptions<M> {
+  readonly account: SampleAccountProfile;
+  readonly accountDeleted: boolean;
+  readonly avatarDraft: string;
+  readonly avatarMenuOpen: boolean;
+  readonly copiedFieldId: string | null;
+  readonly defaultWorkspaceDraft: string;
+  readonly emailDraft: string;
+  readonly nameDraft: string;
+  readonly onChangeAvatarDraft: (initials: string) => M;
+  readonly onChangeDefaultWorkspaceDraft: (slug: string) => M;
+  readonly onChangeEmailDraft: (email: string) => M;
+  readonly onChangeNameDraft: (name: string) => M;
+  readonly onCloseAvatarMenu: M;
+  readonly onCopyUserId: M;
+  readonly onOpenDeleteAccountModal: M;
+  readonly onSaveAccountDefaultWorkspace: M;
+  readonly onSaveAccountIdentity: M;
+  readonly onSelectAvatarFile: (filename: string) => M;
+  readonly onToggleAvatarMenu: M;
+  readonly workspaces: readonly SampleWorkspace[];
+}
+
+/** `/account/settings` — Unified Account identity card (Name, Email, ID, Avatar) shared with Workspace General. */
+export const AccountGeneralSettingsView = <M>(
+  h: Html.H<M>,
+  options: AccountGeneralViewOptions<M>,
+) => {
+  const { account } = options;
+  const nameDirty =
+    options.nameDraft.trim().length > 0 && options.nameDraft.trim() !== account.name;
+  const emailDirty =
+    options.emailDraft.trim().length > 0 && options.emailDraft.trim() !== account.email;
+  const avatarDirty = options.avatarDraft !== account.avatarInitials;
+  const identityDirty = nameDirty || emailDirty || avatarDirty;
+  const defaultWsDirty = options.defaultWorkspaceDraft !== account.defaultWorkspaceSlug;
+
+  return h.div.class("space-y-6").children(
+    PealIdentitySettingsCard(h, {
+      description: "Manage your display name, email address, account identifier, and avatar.",
+      dirty: identityDirty,
+      footerHint: "Changing your email requires confirming a verification link.",
+      idCopied: options.copiedFieldId === "acct-user-id",
+      idCopyAriaLabel: "Copy User ID",
+      idFieldId: "account-user-id",
+      idHint: "Identifies your account in audit trails and API logs.",
+      idLabel: "User ID",
+      idValue: account.id !== undefined && account.id.length > 0 ? account.id : "—",
+      key: "acct-identity-card",
+      mediaControls: avatarPresets.map((preset) => {
+        const selected = options.avatarDraft === preset;
+
+        return h.button
+          .key(`avatar-${preset}`)
+          .attrs({
+            "aria-pressed": selected ? "true" : "false",
+            type: "button",
+          })
+          .class(
+            cx(
+              "inline-flex h-8 w-8 items-center justify-center rounded-full border text-xs font-semibold transition-colors cursor-pointer",
+              selected
+                ? "border-foreground bg-foreground text-background"
+                : "border-border bg-background text-muted-foreground hover:text-foreground",
+            ),
+          )
+          .on("click", options.onChangeAvatarDraft(preset))
+          .children(preset);
+      }),
+      mediaDescription: "Shown in the sidebar footer and Change Sheet approvals.",
+      mediaEditAriaLabel: `${options.avatarDraft} — Change account avatar`,
+      mediaLabel: "Avatar",
+      mediaMenuOpen: options.avatarMenuOpen,
+      mediaPreview: [
+        h.span
+          .class(
+            "flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary text-base font-semibold text-primary-foreground",
+          )
+          .children(options.avatarDraft),
+      ],
+      nameField: {
+        id: "account-name",
+        label: "Your name",
+        onInput: options.onChangeNameDraft,
+        placeholder: "Alex Rivera",
+        value: options.nameDraft,
+      },
+      onCloseMediaMenu: options.onCloseAvatarMenu,
+      onCopyId: options.onCopyUserId,
+      onSave: options.onSaveAccountIdentity,
+      onSelectMediaFile: options.onSelectAvatarFile,
+      onToggleMediaMenu: options.onToggleAvatarMenu,
+      secondaryField: {
+        id: "account-email",
+        label: "Email address",
+        onInput: options.onChangeEmailDraft,
+        placeholder: "alex@company.example",
+        type: "email",
+        value: options.emailDraft,
+      },
+      title: "Account",
+    }),
+    PealSettingsFormCard(h, {
+      children: [
+        h.div.class("relative").children(
+          h.label
+            .attr("for", "account-default-workspace")
+            .class("sr-only")
+            .children("Default workspace"),
+          h.select
+            .attr("id", "account-default-workspace")
+            .class(
+              "h-9.5 w-full appearance-none rounded-md border border-zinc-300 bg-background pr-8 pl-3 text-[13.5px] text-foreground focus:border-zinc-500 focus:outline-none dark:border-zinc-700 cursor-pointer",
+            )
+            .value(options.defaultWorkspaceDraft)
+            .on("change", ({ value }) => options.onChangeDefaultWorkspaceDraft(value))
+            .children(
+              options.workspaces.map((ws) =>
+                h.option
+                  .key(`default-ws-${ws.id}`)
+                  .attr("value", ws.slug)
+                  .class("bg-card text-foreground")
+                  .children(`${ws.name} (/${ws.slug})`),
+              ),
+            ),
+          PealIcon(
+            h,
+            pealIcons.chevronDown,
+            "pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground",
+          ),
+        ),
+      ],
+      description: "Choose the workspace to show by default when you sign in.",
+      footerAction: [
+        PealButton(h, {
+          children: ["Save Changes"],
+          disabled: !defaultWsDirty,
+          onPress: options.onSaveAccountDefaultWorkspace,
+          size: "sm",
+          variant: "primary",
+        }),
+      ],
+      footerHint: `Current redirect target: /${account.defaultWorkspaceSlug}/publish`,
+      key: "acct-default-ws-card",
+      title: "Your Default Workspace",
+    }),
+    PealSettingsFormCard(h, {
+      children: options.accountDeleted
+        ? [
+            PealCallout(h, {
+              body: "Local cache cleared and account deletion scheduled.",
+              title: "Account deletion requested",
+              tone: "success",
+            }),
+          ]
+        : [],
+      danger: true,
+      description:
+        "Permanently delete your Peal account, OAuth sign-in links, and active sessions. This action cannot be undone.",
+      footerAction: [
+        PealButton(h, {
+          children: ["Delete Account"],
+          onPress: options.onOpenDeleteAccountModal,
+          size: "sm",
+          variant: "dangerSolid",
+        }),
+      ],
+      key: "acct-delete-card",
+      title: "Delete Account",
+    }),
+  );
+};
+
+export interface AccountSecurityViewOptions<M> {
+  readonly account: SampleAccountProfile;
+  readonly githubEnabled?: boolean;
+  readonly googleEnabled?: boolean;
+  readonly isLiveMode?: boolean;
+  readonly mfaPasswordDraft?: string;
+  readonly onChangeMfaPasswordDraft?: (password: string) => M;
+  readonly onRegenerateRecoveryCodes: M;
+  readonly onRevokeAllOtherSessions: M;
+  readonly onRevokeSession: (sessionId: string) => M;
+  readonly onToggleMfa: (enabled: boolean) => M;
+  readonly onToggleOAuthProvider: (provider: "google" | "github") => M;
+}
+
+/** `/account/settings/security` — Passwordless OAuth sign-in methods, MFA with inline pill, and Active Sessions. */
+export const AccountSecuritySettingsView = <M>(
+  h: Html.H<M>,
+  options: AccountSecurityViewOptions<M>,
+) => {
+  const { account } = options;
+  const isLive = options.isLiveMode === true;
+  const googleConfigured = !isLive || options.googleEnabled === true;
+  const githubConfigured = !isLive || options.githubEnabled === true;
+  const connectedProviderCount =
+    (account.googleConnected ? 1 : 0) + (account.githubConnected ? 1 : 0);
+  const otherSessionsCount = account.sessions.filter((session) => !session.current).length;
+
+  return h.div.class("space-y-6").children(
+    PealSettingsFormCard(h, {
+      children: [
+        PealSettingsListCard(h, {
+          children: [
+            h.div
+              .key("provider-google")
+              .class("flex flex-wrap items-center justify-between gap-3 px-4 py-3.5")
+              .children(
+                h.div.class("space-y-0.5").children(
+                  h.p.class("text-[13.5px] font-medium text-foreground").children("Google"),
+                  h.p.class("text-xs text-muted-foreground").children(
+                    (() => {
+                      if (account.googleConnected) {
+                        return `Connected · ${account.googleEmail}`;
+                      }
+
+                      return googleConfigured
+                        ? "Not connected"
+                        : "Not configured on this server (set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET)";
+                    })(),
+                  ),
+                ),
+                PealButton(h, {
+                  children: [account.googleConnected ? "Disconnect" : "Connect"],
+                  disabled:
+                    (account.googleConnected && connectedProviderCount <= 1) ||
+                    (!account.googleConnected && !googleConfigured),
+                  focusableWhenDisabled: true,
+                  onPress: options.onToggleOAuthProvider("google"),
+                  size: "sm",
+                  variant: account.googleConnected ? "secondary" : "primary",
+                }),
+              ),
+            h.div
+              .key("provider-github")
+              .class("flex flex-wrap items-center justify-between gap-3 px-4 py-3.5")
+              .children(
+                h.div.class("space-y-0.5").children(
+                  h.p.class("text-[13.5px] font-medium text-foreground").children("GitHub"),
+                  h.p.class("text-xs text-muted-foreground").children(
+                    (() => {
+                      if (account.githubConnected) {
+                        return `Connected · ${account.githubHandle}`;
+                      }
+
+                      return githubConfigured
+                        ? "Not connected"
+                        : "Not configured on this server (set GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET)";
+                    })(),
+                  ),
+                ),
+                PealButton(h, {
+                  children: [account.githubConnected ? "Disconnect" : "Connect"],
+                  disabled:
+                    (account.githubConnected && connectedProviderCount <= 1) ||
+                    (!account.githubConnected && !githubConfigured),
+                  focusableWhenDisabled: true,
+                  onPress: options.onToggleOAuthProvider("github"),
+                  size: "sm",
+                  variant: account.githubConnected ? "secondary" : "primary",
+                }),
+              ),
+          ],
+        }),
+      ],
+      description: "Passwordless OAuth sign-in methods linked to your Peal account.",
+      footerHint: (() => {
+        if (isLive && !googleConfigured && !githubConfigured) {
+          return "Configure Google or GitHub OAuth environment variables on your server to enable social sign-in.";
+        }
+
+        return connectedProviderCount <= 1
+          ? "At least one OAuth sign-in method must remain connected."
+          : `${String(connectedProviderCount)} OAuth sign-in methods linked.`;
+      })(),
+      fullWidth: true,
+      key: "acct-oauth-methods-card",
+      title: "Sign-in methods",
+    }),
+
+    PealSettingsFormCard(h, {
+      children: [
+        h.div.class("space-y-4").children(
+          options.onChangeMfaPasswordDraft !== undefined &&
+            h.div.class("space-y-1.5").children(
+              h.label
+                .attr("for", "account-mfa-password")
+                .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+                .children("Confirm current password (required to change MFA or regenerate codes)"),
+              h.input
+                .attrs({
+                  autocomplete: "current-password",
+                  id: "account-mfa-password",
+                  placeholder: "••••••••••••",
+                  type: "password",
+                })
+                .class(
+                  "h-8.5 w-full max-w-sm rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none",
+                )
+                .value(options.mfaPasswordDraft ?? "")
+                .on("input", ({ value }) => options.onChangeMfaPasswordDraft?.(value)),
+            ),
+          PealSwitch(h, {
+            align: "right",
+            checked: account.mfaEnabled,
+            description:
+              "Require a TOTP authenticator code before approving high-spend ad Change Sheets or rotating keys.",
+            label: "Authenticator app (TOTP)",
+            name: "account-mfa-totp",
+            onToggle: options.onToggleMfa,
+          }),
+          account.mfaEnabled &&
+            h.div
+              .class(
+                "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-sidebar px-3.5 py-2.5 text-xs",
+              )
+              .children(
+                h.span
+                  .class("text-muted-foreground")
+                  .children(
+                    `Single-use recovery codes remaining: ${String(account.mfaRecoveryRemaining)} of 10`,
+                  ),
+                PealButton(h, {
+                  children: ["Regenerate codes"],
+                  onPress: options.onRegenerateRecoveryCodes,
+                  size: "sm",
+                  variant: "secondary",
+                }),
+              ),
+        ),
+      ],
+      description: "Protect your account by adding an extra layer of security.",
+      footerHint: account.mfaEnabled
+        ? "TOTP verified on this account."
+        : "Recommended for all workspace owners.",
+      fullWidth: true,
+      key: "acct-mfa-card",
+      title: "Multi-factor authentication",
+      titleBadge: [
+        PealBadge(h, {
+          label: account.mfaEnabled ? "Enabled" : "Off",
+          tone: account.mfaEnabled ? "success" : "neutral",
+        }),
+      ],
+    }),
+
+    PealSettingsFormCard(h, {
+      children: [
+        account.sessions.length === 0
+          ? h.p
+              .class("text-xs text-muted-foreground")
+              .children("No active sessions found for this account.")
+          : PealSettingsListCard(h, {
+              children: account.sessions.map((session) =>
+                h.div
+                  .key(session.id)
+                  .class(
+                    "flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-xs transition-colors hover:bg-sidebar/50",
+                  )
+                  .children(
+                    h.div
+                      .class("space-y-0.5")
+                      .children(
+                        h.div
+                          .class("flex items-center gap-2")
+                          .children(
+                            h.p
+                              .class("text-[13px] font-medium text-foreground")
+                              .children(session.device),
+                            session.current &&
+                              PealBadge(h, { label: "This device", tone: "success" }),
+                          ),
+                        h.p
+                          .class("text-muted-foreground")
+                          .children(`${session.location} · ${session.ip} · ${session.lastActive}`),
+                      ),
+                    !session.current &&
+                      PealButton(h, {
+                        children: ["Sign out"],
+                        onPress: options.onRevokeSession(session.id),
+                        size: "sm",
+                        variant: "secondary",
+                      }),
+                  ),
+              ),
+            }),
+      ],
+      description:
+        "Browsers and CLI sessions signed in to your Peal account. Signing out doesn't revoke API keys.",
+      fullWidth: true,
+      headerAction: [
+        otherSessionsCount > 0 &&
+          PealButton(h, {
+            children: ["Sign out all other sessions"],
+            onPress: options.onRevokeAllOtherSessions,
+            size: "sm",
+            variant: "primary",
+          }),
+      ],
+      key: "acct-sessions-card",
+      title: "Active sessions",
+    }),
+  );
+};
+
+export interface AccountAppearanceViewOptions<M> {
+  readonly onChangeTheme: (theme: PealThemeMode) => M;
+  readonly systemDark: boolean;
+  readonly theme: PealThemeMode;
+}
+
+const themeCards: readonly {
+  readonly description: string;
+  readonly id: PealThemeMode;
+  readonly label: string;
+}[] = [
+  { description: "Crisp neutral daylight canvas.", id: "light", label: "Light" },
+  { description: "Low-glare dark zinc surfaces.", id: "dark", label: "Dark" },
+  { description: "Follows your OS color scheme automatically.", id: "system", label: "System" },
+];
+
+const renderThemePreview = <M>(h: Html.H<M>, mode: PealThemeMode) => {
+  if (mode === "system") {
+    return h.div
+      .attr("aria-hidden", "true")
+      .class("grid h-20 grid-cols-2 overflow-hidden rounded-lg border border-border")
+      .children(
+        h.div
+          .class("flex bg-white p-2")
+          .children(
+            h.div.class("w-5 rounded-xs bg-zinc-100"),
+            h.div
+              .class("ml-1.5 flex-1 space-y-1.5 pt-0.5")
+              .children(
+                h.div.class("h-1.5 w-10 rounded-full bg-zinc-900"),
+                h.div.class("h-1.5 w-full rounded-full bg-zinc-200"),
+                h.div.class("h-1.5 w-3/4 rounded-full bg-zinc-200"),
+              ),
+          ),
+        h.div
+          .class("flex bg-[#0f0f12] p-2")
+          .children(
+            h.div.class("w-5 rounded-xs bg-[#18181b]"),
+            h.div
+              .class("ml-1.5 flex-1 space-y-1.5 pt-0.5")
+              .children(
+                h.div.class("h-1.5 w-10 rounded-full bg-zinc-100"),
+                h.div.class("h-1.5 w-full rounded-full bg-zinc-800"),
+                h.div.class("h-1.5 w-3/4 rounded-full bg-zinc-800"),
+              ),
+          ),
+      );
+  }
+
+  const dark = mode === "dark";
+
+  return h.div
+    .attr("aria-hidden", "true")
+    .class(
+      cx(
+        "flex h-20 overflow-hidden rounded-lg border border-border",
+        dark ? "bg-[#0f0f12]" : "bg-white",
+      ),
+    )
+    .children(
+      h.div
+        .class(
+          cx(
+            "w-12 border-r p-2 space-y-1.5",
+            dark ? "border-zinc-800 bg-[#09090b]" : "border-zinc-200 bg-zinc-50",
+          ),
+        )
+        .children(
+          h.div.class(cx("h-2 w-6 rounded-full", dark ? "bg-zinc-200" : "bg-zinc-900")),
+          h.div.class(cx("h-1.5 w-8 rounded-full", dark ? "bg-zinc-700" : "bg-zinc-300")),
+          h.div.class(cx("h-1.5 w-7 rounded-full", dark ? "bg-zinc-800" : "bg-zinc-200")),
+        ),
+      h.div
+        .class("flex-1 space-y-2 p-2.5")
+        .children(
+          h.div.class(cx("h-2 w-16 rounded-full", dark ? "bg-zinc-100" : "bg-zinc-900")),
+          h.div
+            .class("grid grid-cols-2 gap-1.5")
+            .children(
+              h.div.class(
+                cx(
+                  "h-8 rounded border",
+                  dark ? "border-zinc-800 bg-zinc-900" : "border-zinc-200 bg-zinc-50",
+                ),
+              ),
+              h.div.class(
+                cx(
+                  "h-8 rounded border",
+                  dark ? "border-zinc-800 bg-zinc-900" : "border-zinc-200 bg-zinc-50",
+                ),
+              ),
+            ),
+        ),
+    );
+};
+
+/** `/account/settings/appearance` — Visual Light / Dark / System theme cards. */
+export const AccountAppearanceSettingsView = <M>(
+  h: Html.H<M>,
+  options: AccountAppearanceViewOptions<M>,
+) =>
+  h.div.class("space-y-6").children(
+    PealSettingsFormCard(h, {
+      children: [
+        h.div
+          .attrs({ "aria-label": "Theme preference", role: "radiogroup" })
+          .class("grid grid-cols-1 gap-3 sm:grid-cols-3")
+          .children(
+            themeCards.map((card) => {
+              const selected = options.theme === card.id;
+
+              return h.button
+                .key(`theme-card-${card.id}`)
+                .attrs({
+                  "aria-checked": selected ? "true" : "false",
+                  role: "radio",
+                  type: "button",
+                })
+                .class(
+                  cx(
+                    "flex flex-col gap-3 rounded-xl border p-3 text-left transition-colors cursor-pointer",
+                    selected
+                      ? "border-foreground bg-sidebar ring-1 ring-foreground"
+                      : "border-border bg-background hover:border-zinc-400 dark:hover:border-zinc-600",
+                  ),
+                )
+                .on("click", options.onChangeTheme(card.id))
+                .children(
+                  renderThemePreview(h, card.id),
+                  h.div
+                    .class("space-y-0.5")
+                    .children(
+                      h.div
+                        .class("flex items-center justify-between")
+                        .children(
+                          h.span
+                            .class("text-[13.5px] font-semibold text-foreground")
+                            .children(card.label),
+                          selected && PealBadge(h, { label: "Active", tone: "blue" }),
+                        ),
+                      h.p.class("text-xs text-muted-foreground").children(card.description),
+                    ),
+                );
+            }),
+          ),
+      ],
+      description: "Choose how Peal renders across every workspace on this device.",
+      footerHint:
+        options.theme === "system"
+          ? `Currently resolving to ${options.systemDark ? "dark" : "light"} mode from your OS.`
+          : `Persisted locally as ${options.theme} mode.`,
+      fullWidth: true,
+      key: "acct-appearance-card",
+      title: "Theme",
+    }),
+  );
+
+export interface AccountNotificationsViewOptions<M> {
+  readonly notifications: SampleNotificationPrefs;
+  readonly onToggleNotification: (key: keyof SampleNotificationPrefs, enabled: boolean) => M;
+}
+
+const notificationRows: readonly {
+  readonly description: string;
+  readonly key: keyof SampleNotificationPrefs;
+  readonly label: string;
+}[] = [
+  {
+    description: "Email alerts 7 days and 24 hours before a connected social OAuth token expires.",
+    key: "expiringTokens",
+    label: "Expiring OAuth tokens",
+  },
+  {
+    description:
+      "Immediate alert when a scheduled post fails; original draft and media are always preserved.",
+    key: "publishingFailures",
+    label: "Publishing failures",
+  },
+  {
+    description: "Notify when an external reviewer approves or requests changes on a review batch.",
+    key: "reviewDecisions",
+    label: "Client review decisions",
+  },
+  {
+    description:
+      "Notify workspace owners when a teammate or MCP agent proposes a Meta/Google Ads Change Sheet.",
+    key: "adProposals",
+    label: "Ad change proposals requiring sign-off",
+  },
+  {
+    description:
+      "Monday morning summary of organic reach, published count, and paid spend ceilings.",
+    key: "weeklyDigest",
+    label: "Weekly digest",
+  },
+];
+
+/** `/account/settings/notifications` — Flat notification toggle rows with right-aligned switches. */
+export const AccountNotificationsSettingsView = <M>(
+  h: Html.H<M>,
+  options: AccountNotificationsViewOptions<M>,
+) =>
+  h.div.class("space-y-6").children(
+    PealSettingsFormCard(h, {
+      children: [
+        PealSettingsListCard(h, {
+          children: notificationRows.map((row) =>
+            h.div
+              .key(`notif-${row.key}`)
+              .class("px-4 py-3.5 transition-colors hover:bg-sidebar/50")
+              .children(
+                PealSwitch(h, {
+                  align: "right",
+                  checked: options.notifications[row.key],
+                  description: row.description,
+                  label: row.label,
+                  name: `notif-${row.key}`,
+                  onToggle: (enabled) => options.onToggleNotification(row.key, enabled),
+                }),
+              ),
+          ),
+        }),
+      ],
+      description: "Email notification rules across all of your Peal workspaces.",
+      footerHint: "Changes apply immediately across all workspaces.",
+      fullWidth: true,
+      key: "acct-notifications-card",
+      title: "Email Notifications",
+    }),
+  );

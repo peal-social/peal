@@ -13,6 +13,7 @@ export class BillingNotActive extends Domain.Rejection("BillingNotActive") {}
 export class ActiveSubscriptionBlocksCardRemoval extends Domain.Rejection(
   "ActiveSubscriptionBlocksCardRemoval",
 ) {}
+export class XLinkPostBlockedOnCloud extends Domain.Rejection("XLinkPostBlockedOnCloud") {}
 export class XMonthlyCapExceeded extends Domain.Rejection("XMonthlyCapExceeded", {
   capCents: NonNegativeCents,
   projectedSpendCents: NonNegativeCents,
@@ -25,6 +26,7 @@ export class BillingInitialized extends Domain.Event("BillingInitialized", {
 }) {}
 
 export class PlanTierChanged extends Domain.Event("PlanTierChanged", {
+  cancelAtPeriodEnd: Schema.optionalKey(Schema.Boolean),
   hasPaymentMethod: Schema.Boolean,
   stripeCustomerId: Schema.NullOr(StripeId),
   stripeSubscriptionId: Schema.NullOr(StripeId),
@@ -61,6 +63,11 @@ export class BillingPeriodReset extends Domain.Event("BillingPeriodReset", {
   workspaceId: WorkspaceId,
 }) {}
 
+export class ByoXAppStatusUpdated extends Domain.Event("ByoXAppStatusUpdated", {
+  configured: Schema.Boolean,
+  workspaceId: WorkspaceId,
+}) {}
+
 export class BillingAccountClosed extends Domain.Event("BillingAccountClosed", {
   stripeCustomerId: Schema.NullOr(StripeId),
   stripeSubscriptionId: Schema.NullOr(StripeId),
@@ -80,6 +87,7 @@ export class InitializeBilling extends Domain.Command("InitializeBilling", {
 export class ChangePlanTier extends Domain.Command("ChangePlanTier", {
   events: [PlanTierChanged],
   input: {
+    cancelAtPeriodEnd: Schema.optionalKey(Schema.Boolean),
     hasPaymentMethod: Schema.Boolean,
     stripeCustomerId: Schema.NullOr(StripeId),
     stripeSubscriptionId: Schema.NullOr(StripeId),
@@ -127,12 +135,22 @@ export class RecordXPostUsage extends Domain.Command("RecordXPostUsage", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, BillingNotActive, XMonthlyCapExceeded],
+  rejects: [Forbidden, BillingNotActive, XLinkPostBlockedOnCloud, XMonthlyCapExceeded],
 }) {}
 
 export class ResetBillingPeriod extends Domain.Command("ResetBillingPeriod", {
   events: [BillingPeriodReset],
   input: {
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden, BillingNotActive],
+}) {}
+
+export class SetByoXAppConfigured extends Domain.Command("SetByoXAppConfigured", {
+  events: [ByoXAppStatusUpdated],
+  input: {
+    configured: Schema.Boolean,
     workspaceId: WorkspaceId,
   },
   middleware: [Session],

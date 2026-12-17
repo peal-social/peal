@@ -5,7 +5,7 @@ import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
 import { LiveVerificationState } from "@peal/shared/WebhookEvents";
 import * as Schema from "effect/Schema";
-import { Forbidden } from "../shared/Rejections.ts";
+import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 
 export const PostPart = Schema.Struct({
@@ -83,6 +83,7 @@ export class PostReviewed extends Domain.Event("PostReviewed", {
 }) {}
 
 export class PostScheduled extends Domain.Event("PostScheduled", {
+  approvedByHuman: Schema.optionalKey(Schema.Boolean),
   postId: PostId,
   scheduledAt: Schema.DateTimeUtc,
   timeZone: TimeZone,
@@ -100,8 +101,10 @@ export class TargetOutcomeRecorded extends Domain.Event("TargetOutcomeRecorded",
   liveVerification: LiveVerificationState,
   nextPostStatus: PostStatus,
   permalink: Schema.NullOr(Schema.String),
+  platform: Schema.optionalKey(SocialPlatform),
   platformPostId: Schema.NullOr(Schema.String),
   postId: PostId,
+  socialAccountId: Schema.optionalKey(SocialAccountId),
   status: TargetOutcomeStatus,
   targetId: PostTargetId,
   workspaceId: WorkspaceId,
@@ -165,7 +168,7 @@ export class ReviewPost extends Domain.Command("ReviewPost", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, PostNotFound, PostNotEditable],
+  rejects: [Forbidden, HumanSessionRequired, PostNotFound, PostNotEditable],
 }) {}
 
 export class SchedulePost extends Domain.Command("SchedulePost", {
@@ -177,7 +180,7 @@ export class SchedulePost extends Domain.Command("SchedulePost", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, PostNotFound, PostCannotSchedule],
+  rejects: [Forbidden, HumanSessionRequired, PostNotFound, PostCannotSchedule],
 }) {}
 
 export class StartPostPublishing extends Domain.Command("StartPostPublishing", {
@@ -187,7 +190,7 @@ export class StartPostPublishing extends Domain.Command("StartPostPublishing", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, PostNotFound, PostCannotSchedule],
+  rejects: [Forbidden, HumanSessionRequired, PostNotFound, PostCannotSchedule],
 }) {}
 
 export class RecordTargetOutcome extends Domain.Command("RecordTargetOutcome", {

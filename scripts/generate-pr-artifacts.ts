@@ -40,11 +40,21 @@ export interface EndpointSummary {
   readonly tag: string;
 }
 
+export interface ChangedAreaSummary {
+  readonly area: string;
+  readonly fileCount: number;
+  readonly sampleFiles: readonly string[];
+}
+
 export interface DiffSummary {
   readonly baseRef: string;
+  readonly changedAreas: readonly ChangedAreaSummary[];
+  readonly changedFiles: readonly string[];
   readonly commits: number;
+  readonly commitSubjects: readonly string[];
   readonly filesChanged: number;
   readonly headSha: string;
+  readonly prTitle: string;
   readonly shortstat: string;
 }
 
@@ -126,6 +136,48 @@ const runGit = (rootDir: string, args: readonly string[]): string => {
   }
 };
 
+const areaOfFile = (filePath: string): string => {
+  const parts = filePath.split("/");
+
+  if (parts[0] === "packages" && parts[1] !== undefined) {
+    return `packages/${parts[1]}`;
+  }
+
+  if (parts[0] === ".github") {
+    return ".github";
+  }
+
+  if (parts[0] === "fern" || parts[0] === "scripts") {
+    return parts[0];
+  }
+
+  return "root";
+};
+
+const summarizeChangedAreas = (
+  changedFiles: readonly string[]
+): readonly ChangedAreaSummary[] => {
+  const grouped = new Map<string, string[]>();
+
+  for (const file of changedFiles) {
+    const area = areaOfFile(file);
+    const list = grouped.get(area) ?? [];
+
+    list.push(file);
+    grouped.set(area, list);
+  }
+
+  return [...grouped.entries()]
+    .map(([area, files]) => ({
+      area,
+      fileCount: files.length,
+      sampleFiles: files.slice(0, 5),
+    }))
+    .toSorted(
+      (a, b) => b.fileCount - a.fileCount || a.area.localeCompare(b.area)
+    );
+};
+
 const collectPackages = (
   rootDir: string
 ): readonly WorkspacePackageSummary[] => {
@@ -200,33 +252,66 @@ const collectEndpoints = (rootDir: string): readonly EndpointSummary[] => {
   return endpoints;
 };
 
-const collectDiffSummary = (rootDir: string, baseRef: string): DiffSummary => {
+const collectDiffSummary = (
+  rootDir: string,
+  baseRef: string,
+  prTitle: string
+): DiffSummary => {
+  const trimmedBaseRef = baseRef.trim();
+
+  if (trimmedBaseRef.length === 0 || trimmedBaseRef.startsWith("-")) {
+    throw new Error(`Invalid base ref for PR diff: "${baseRef}"`);
+  }
+
   const headSha =
     runGit(rootDir, ["rev-parse", "--short=12", "HEAD"]) || "unknown";
 
-  const range = `${baseRef}...HEAD`;
+  // Three-dot range computes the PR diff against merge-base(baseRef, HEAD).
+  // Two-dot range enumerates ONLY commits reachable from HEAD and not baseRef
+  // (using three dots for rev-list/log would include unrelated commits on baseRef).
+  const diffRange = `${trimmedBaseRef}...HEAD`;
+  const commitRange = `${trimmedBaseRef}..HEAD`;
 
   const shortstat =
-    runGit(rootDir, ["diff", "--shortstat", range]) ||
+    runGit(rootDir, ["diff", "--shortstat", diffRange]) ||
     "Local snapshot (base ref unavailable in shallow clone)";
 
-  const filesOutput = runGit(rootDir, ["diff", "--name-only", range]);
+  const filesOutput = runGit(rootDir, ["diff", "--name-only", diffRange]);
 
-  const filesChanged =
-    filesOutput.length === 0
-      ? 0
-      : filesOutput.split("\n").filter(Boolean).length;
+  const changedFiles =
+    filesOutput.length === 0 ? [] : filesOutput.split("\n").filter(Boolean);
 
-  const commitCountRaw = runGit(rootDir, ["rev-list", "--count", range]);
+  const commitCountRaw = runGit(rootDir, ["rev-list", "--count", commitRange]);
 
   const commits =
     commitCountRaw.length === 0 ? 0 : Math.trunc(Number(commitCountRaw));
 
+  const logOutput = runGit(rootDir, [
+    "log",
+    "--no-merges",
+    "--format=%s",
+    "-n",
+    "20",
+    commitRange,
+  ]);
+
+  const commitSubjects =
+    logOutput.length === 0 ? [] : logOutput.split("\n").filter(Boolean);
+
+  const resolvedTitle =
+    prTitle.trim().length > 0
+      ? prTitle.trim()
+      : (commitSubjects[0] ?? `Pull Request @ ${headSha}`);
+
   return {
     baseRef,
+    changedAreas: summarizeChangedAreas(changedFiles),
+    changedFiles,
     commits: Number.isNaN(commits) ? 0 : commits,
-    filesChanged,
+    commitSubjects,
+    filesChanged: changedFiles.length,
     headSha,
+    prTitle: resolvedTitle,
     shortstat,
   };
 };
@@ -235,32 +320,32 @@ const defaultGates = (): readonly GateCheckResult[] => [
   {
     command: "bun run check",
     name: "Format & Oxlint (tsrs + anti-slop)",
-    status: "pass",
+    status: "skipped",
   },
   {
     command: "bun run typecheck",
     name: "TypeScript 7 / tsrs Workspace Check",
-    status: "pass",
+    status: "skipped",
   },
   {
     command: "bun run test",
-    name: "Root + 9 Workspace Test Suites",
-    status: "pass",
+    name: "Root & Workspace Test Suites",
+    status: "skipped",
   },
   {
     command: "bun run build",
     name: "Full Workspace Build (app, site, cli, server)",
-    status: "pass",
+    status: "skipped",
   },
   {
-    command: "npx fern-api@5.250.0 check",
-    name: "Fern OpenAPI & SDK Config Check",
-    status: "pass",
+    command: "bun test ./scripts/fern-sdk-contract.test.ts",
+    name: "OpenAPI 3.1.0 & Fern SDK Contract",
+    status: "skipped",
   },
   {
     command: "docker compose config --services",
     name: "2-Container Self-Host Compose",
-    status: "pass",
+    status: "skipped",
   },
 ];
 
@@ -286,6 +371,51 @@ const gateBadge = (status: GateCheckResult["status"]): string => {
   }
 
   return "SKIP";
+};
+
+const buildChecklistItems = (diff: DiffSummary): readonly string[] => {
+  const touched = new Set(diff.changedAreas.map((entry) => entry.area));
+
+  const items: string[] = [
+    "All CI verification gates (format, Oxlint, typecheck, tests, build, OpenAPI contract) pass for this commit.",
+  ];
+
+  if (
+    touched.has("packages/ui") ||
+    touched.has("packages/app") ||
+    touched.has("packages/site")
+  ) {
+    items.push(
+      "UI/site changes verified live via @effect/ui-devtools MCP and chrome-devtools-cli across desktop and 390px mobile viewports."
+    );
+  }
+
+  if (
+    touched.has("packages/domain") ||
+    touched.has("packages/shared") ||
+    touched.has("fern")
+  ) {
+    items.push(
+      "OpenAPI 3.1.0 contract re-exported without drift and human-only ad/erasure commands remain excluded from pealMcpExpose."
+    );
+  }
+
+  if (
+    touched.has("packages/server") ||
+    touched.has("packages/stacks") ||
+    touched.has(".github") ||
+    touched.has("root")
+  ) {
+    items.push(
+      "Self-hosting docker-compose.yaml remains strictly 2 containers (peal + postgres) with no root .env.example or secret leaks."
+    );
+  }
+
+  items.push(
+    "Dual-license boundaries (Apache-2.0 integration packages never depending on AGPL-3.0-only packages) pass scripts/repo-invariants.test.ts."
+  );
+
+  return items;
 };
 
 const renderAssessmentMarkdown = (data: {
@@ -317,6 +447,21 @@ const renderAssessmentMarkdown = (data: {
     )
     .join("\n");
 
+  const areaRows =
+    data.diff.changedAreas.length > 0
+      ? data.diff.changedAreas
+          .map(
+            (area) =>
+              `| \`${area.area}\` | ${String(area.fileCount)} | ${area.sampleFiles.map((file) => `\`${file}\``).join(", ")} |`
+          )
+          .join("\n")
+      : "| _(none)_ | 0 | No changed files detected against base ref |";
+
+  const commitLines =
+    data.diff.commitSubjects.length > 0
+      ? data.diff.commitSubjects.map((subject) => `- ${subject}`).join("\n")
+      : "- _(No commit history available in shallow clone)_";
+
   const packageRows = data.packages
     .map(
       (pkg) =>
@@ -337,19 +482,24 @@ const renderAssessmentMarkdown = (data: {
     })
     .join("\n");
 
+  const checklistLines = buildChecklistItems(data.diff)
+    .map((item) => `- [ ] ${item}`)
+    .join("\n");
+
   const lines = [
-    "# Peal V2 Pull Request Assessment",
+    `# Pull Request Assessment: ${data.diff.prTitle}`,
     "",
     `> Commit \`${data.diff.headSha}\` against \`${data.diff.baseRef}\` — ${String(data.diff.commits)} commit(s), ${String(data.diff.filesChanged)} file(s) changed (${data.diff.shortstat}).`,
     "",
-    "## Executive Summary",
+    "## Diff Overview",
     "",
-    "This pull request delivers the clean-slate **Peal V2** rewrite on Effect 4, `@alchemy.run/domain`, Effect UI, Vite 8, Astro 7, and Fern SDKs:",
+    "| Area | Files Changed | Sample Paths |",
+    "| --- | ---: | --- |",
+    areaRows,
     "",
-    "- **Calm, minimalist Effect UI webapp** (`@peal/ui/app` + `@peal/app`): collapsible inset sidebar modeled on `effectcn` and `ui.shadcn.com`, monochrome zinc surfaces, de-bloated copy, pure Effect UI SVG interactive area charts (`7d` / `14d` / `30d`), 8-network Composer with X `$0.20` link guardrail, Day-1 Peal + Native analytics, safety-first Meta/Google Ads Change Sheets, and zero-login `/review/:token` + `/connect/:token` flows.",
-    `- **Zero-drift domain naming** (\`@peal/domain\`): canonical \`Connections\`, \`Posts\`, \`Media\`, \`Ads\`, \`Analytics\`, \`Reviews\`, \`Queues\`, \`Webhooks\`, \`Billing\`, and \`Workspaces\` across **${String(pealHttpExpose.length)}** HTTP/OpenAPI endpoints, **${String(pealCliExpose.length)}** CLI commands, and **${String(pealMcpExpose.length)}** Streamable HTTP MCP tools.`,
-    `- **Ergonomic Fern SDKs** (\`fern/sdk-config.yml\` + \`fern/openapi/openapi.json\`): clean resource namespaces across **${String(groups.length)}** groups, inherited \`PEAL_API_KEY\` bearer auth, shared \`CommandReceipt\` read-your-writes schema, **${String(streamingCount)}** SSE \`watch\` streams, \`.withRawResponse()\` / \`.with_raw_response\`, TypeScript \`PealClient\`, and Python sync \`Peal\` + async \`AsyncPeal\`.`,
-    `- **Dual-license invariant**: **${String(apachePackages.length)}** permissive \`Apache-2.0\` packages (\`packages/shared\`, \`packages/skills\`) + **${String(agplPackages.length)}** \`AGPL-3.0-only\` workspace packages, with zero permissive-to-AGPL dependencies.`,
+    "### Commits Included",
+    "",
+    commitLines,
     "",
     "## Verification Gates",
     "",
@@ -357,7 +507,13 @@ const renderAssessmentMarkdown = (data: {
     "| --- | --- | --- |",
     gateRows,
     "",
-    "## 11-Package Workspace & License Boundary",
+    "## Repository Contract Snapshot",
+    "",
+    `- **Domain API surface**: **${String(pealHttpExpose.length)}** HTTP/OpenAPI endpoints (${String(streamingCount)} SSE streams), **${String(pealCliExpose.length)}** CLI commands, and **${String(pealMcpExpose.length)}** curated MCP tools across **${String(groups.length)}** SDK namespaces.`,
+    `- **Dual-license invariant**: **${String(apachePackages.length)}** permissive \`Apache-2.0\` packages (\`packages/shared\`, \`packages/skills\`) + **${String(agplPackages.length)}** \`AGPL-3.0-only\` workspace packages.`,
+    `- **Human-only MCP exclusion**: \`${humanOnlyExcludedMcpCommands.join("`, `")}\` remain structurally omitted from \`pealMcpExpose\`.`,
+    "",
+    `## Workspace Packages & Licenses (${String(data.packages.length)} packages)`,
     "",
     "| Directory | Package | License | Purpose |",
     "| --- | --- | --- | --- |",
@@ -369,19 +525,9 @@ const renderAssessmentMarkdown = (data: {
     "| --- | --- | --- |",
     groupRows,
     "",
-    "## Safety & Governance Invariants",
+    "## Reviewer Checklist",
     "",
-    `- **Human-only MCP exclusion**: \`${humanOnlyExcludedMcpCommands.join("`, `")}\` are structurally omitted from \`pealMcpExpose\`.`,
-    "- **Ad account read-only default**: Every connected Meta Ads and Google Ads account starts read-only until a human workspace owner opts in.",
-    "- **Self-hosting simplicity**: Root `docker-compose.yaml` stays strictly 2 containers (`peal` + `postgres`), documented in `SELF_HOST.md`.",
-    "",
-    "## Reviewer Focus Checklist",
-    "",
-    "- [ ] Inspect the calm inset shell, de-bloated copy, and interactive area charts in `packages/ui/src/app/` and `packages/app/src/`.",
-    "- [ ] Verify canonical `Connections` naming with zero drift across `@peal/domain`, OpenAPI, Fern SDKs, CLI, MCP, Skills, Webapp, and Docs.",
-    "- [ ] Confirm `fern/openapi/openapi.json` and `fern/sdk-config.yml` inherit `PEAL_API_KEY` bearer auth, `CommandReceipt`, and SSE annotations.",
-    "- [ ] Confirm human-only ad approval commands remain structurally excluded from `pealMcpExpose` in `packages/domain/src/Apis.api.ts`.",
-    "- [ ] Confirm dual-license boundaries (`packages/shared`, `packages/skills` = `Apache-2.0`) pass `scripts/repo-invariants.test.ts`.",
+    checklistLines,
     "",
   ];
 
@@ -394,8 +540,11 @@ const renderInteractiveTourHtml = (data: {
   readonly gates: readonly GateCheckResult[];
   readonly packages: readonly WorkspacePackageSummary[];
 }): string => {
+  const checklistItems = buildChecklistItems(data.diff);
+
   const payloadJson = escapeScriptJson(
     JSON.stringify({
+      checklistItems,
       diff: data.diff,
       endpoints: data.endpoints,
       gates: data.gates,
@@ -411,12 +560,20 @@ const renderInteractiveTourHtml = (data: {
 
   const passCount = data.gates.filter((gate) => gate.status === "pass").length;
 
+  const apacheCount = data.packages.filter(
+    (pkg) => pkg.license === "Apache-2.0"
+  ).length;
+
+  const agplCount = data.packages.filter(
+    (pkg) => pkg.license === "AGPL-3.0-only"
+  ).length;
+
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Peal V2 Pull Request Review Tour</title>
+    <title>Peal Pull Request Review Tour — ${escapeHtml(data.diff.prTitle)}</title>
     <style>
       :root {
         --bg: #fafafa;
@@ -489,6 +646,7 @@ const renderInteractiveTourHtml = (data: {
         font-variant-numeric: tabular-nums;
       }
       .pill.pass { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+      .pill.fail { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
       .pill.blue { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
       .pill.lavender { background: #f5f3ff; border-color: #ddd6fe; color: #6d28d9; }
       nav.tabs {
@@ -640,19 +798,19 @@ const renderInteractiveTourHtml = (data: {
     <div class="shell">
       <header>
         <div class="title-wrap">
-          <h1>Peal V2 Pull Request Review Tour</h1>
+          <h1>Pull Request Review Tour: ${escapeHtml(data.diff.prTitle)}</h1>
           <p>Commit ${escapeHtml(data.diff.headSha)} · Base ${escapeHtml(data.diff.baseRef)} · ${escapeHtml(data.diff.shortstat)}</p>
         </div>
         <div class="meta-pills">
           <span class="pill pass">${String(passCount)}/${String(data.gates.length)} Gates Passing</span>
-          <span class="pill blue">${String(data.endpoints.length)} OpenAPI Endpoints</span>
+          <span class="pill blue">${String(data.diff.filesChanged)} Files Changed</span>
           <span class="pill lavender">${String(pealMcpExpose.length)} MCP Tools</span>
         </div>
       </header>
 
       <nav class="tabs" role="tablist" aria-label="Review tour sections">
-        <button type="button" role="tab" aria-selected="true" data-tab="overview">Overview &amp; Gates</button>
-        <button type="button" role="tab" aria-selected="false" data-tab="packages">11 Packages &amp; Licenses</button>
+        <button type="button" role="tab" aria-selected="true" data-tab="overview">Diff &amp; Gates</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="packages">Packages &amp; Licenses</button>
         <button type="button" role="tab" aria-selected="false" data-tab="api">API, Fern SDK &amp; MCP</button>
         <button type="button" role="tab" aria-selected="false" data-tab="checklist">Reviewer Checklist</button>
       </nav>
@@ -661,9 +819,14 @@ const renderInteractiveTourHtml = (data: {
         <section id="panel-overview" class="panel active">
           <div class="kpi-grid">
             <div class="kpi">
+              <div class="label">Diff Footprint</div>
+              <div class="val">${String(data.diff.filesChanged)}</div>
+              <div class="sub">${String(data.diff.commits)} commit(s) vs ${escapeHtml(data.diff.baseRef)}</div>
+            </div>
+            <div class="kpi">
               <div class="label">Workspace Packages</div>
               <div class="val">${String(data.packages.length)}</div>
-              <div class="sub">2 Apache-2.0 · 9 AGPL-3.0-only</div>
+              <div class="sub">${String(apacheCount)} Apache-2.0 · ${String(agplCount)} AGPL-3.0-only</div>
             </div>
             <div class="kpi">
               <div class="label">OpenAPI &amp; Fern SDK</div>
@@ -675,16 +838,22 @@ const renderInteractiveTourHtml = (data: {
               <div class="val">${String(pealMcpExpose.length)}</div>
               <div class="sub">${String(humanOnlyExcludedMcpCommands.length)} human-only ops excluded</div>
             </div>
-            <div class="kpi">
-              <div class="label">Diff Footprint</div>
-              <div class="val">${String(data.diff.commits)}</div>
-              <div class="sub">${String(data.diff.filesChanged)} file(s) changed vs ${escapeHtml(data.diff.baseRef)}</div>
-            </div>
+          </div>
+
+          <div class="card">
+            <h2>Changed Areas</h2>
+            <p class="desc">Files modified in this pull request grouped by workspace package or top-level directory.</p>
+            <table>
+              <thead>
+                <tr><th>Area</th><th>Files</th><th>Sample Paths</th></tr>
+              </thead>
+              <tbody id="areas-body"></tbody>
+            </table>
           </div>
 
           <div class="card">
             <h2>Verification Gates</h2>
-            <p class="desc">Live checks executed for this commit across formatting, Oxlint, tsrs, tests, builds, Fern, and Docker Compose.</p>
+            <p class="desc">Live checks executed for this commit across formatting, Oxlint, tsrs, tests, builds, OpenAPI 3.1.0 contract, and Docker Compose.</p>
             <table>
               <thead>
                 <tr><th>Status</th><th>Gate</th><th>Command</th></tr>
@@ -692,27 +861,15 @@ const renderInteractiveTourHtml = (data: {
               <tbody id="gates-body"></tbody>
             </table>
           </div>
-
-          <div class="card">
-            <h2>Calm Webapp &amp; Safety Highlights</h2>
-            <p class="desc">Key product improvements shipped in this rewrite PR.</p>
-            <table>
-              <tbody>
-                <tr><td><strong>Calm Inset Shell</strong></td><td>Rebuilt <code>@peal/ui/app</code> with <code>effectcn</code> monochrome zinc tokens, collapsible icon rail, floating rounded canvas, and pure Effect UI SVG interactive area charts (zero React/Recharts).</td></tr>
-                <tr><td><strong>Ergonomic Fern SDKs</strong></td><td>Clean namespaces across 10 groups, inherited <code>PEAL_API_KEY</code> bearer auth, shared <code>CommandReceipt</code>, SSE <code>watch</code> annotations, TypeScript <code>PealClient</code> + <code>.withRawResponse()</code>, Python sync <code>Peal</code> + async <code>AsyncPeal</code>.</td></tr>
-                <tr><td><strong>Ads Change Sheets</strong></td><td>Meta &amp; Google Ads accounts start read-only; AI agents can only propose changes; human owners approve, verify live state, and roll back in 1 click.</td></tr>
-              </tbody>
-            </table>
-          </div>
         </section>
 
         <section id="panel-packages" class="panel">
           <div class="card">
-            <h2>11-Package Monorepo &amp; Dual-License Invariant</h2>
+            <h2>Monorepo Packages &amp; Dual-License Invariant</h2>
             <p class="desc">Permissive Apache-2.0 integration packages never depend on AGPL-3.0-only core packages.</p>
             <div class="toolbar">
               <div class="chip-group" id="license-filters">
-                <button type="button" class="chip active" data-license="all">All (11)</button>
+                <button type="button" class="chip active" data-license="all">All (${String(data.packages.length)})</button>
                 <button type="button" class="chip" data-license="AGPL-3.0-only">AGPL-3.0-only</button>
                 <button type="button" class="chip" data-license="Apache-2.0">Apache-2.0</button>
               </div>
@@ -746,7 +903,7 @@ const renderInteractiveTourHtml = (data: {
         <section id="panel-checklist" class="panel">
           <div class="card">
             <h2>Reviewer Sign-Off Checklist</h2>
-            <p class="desc" id="checklist-progress-label">0 of 5 items checked</p>
+            <p class="desc" id="checklist-progress-label">0 of ${String(checklistItems.length)} items checked</p>
             <div class="progress-track"><div class="progress-fill" id="checklist-progress-fill"></div></div>
             <div id="checklist-items"></div>
           </div>
@@ -773,15 +930,52 @@ const renderInteractiveTourHtml = (data: {
           });
         });
 
+        function el(tag, className, text) {
+          var node = document.createElement(tag);
+          if (className) node.className = className;
+          if (text !== undefined) node.textContent = String(text);
+          return node;
+        }
+        function tdCode(text) {
+          var td = document.createElement("td");
+          td.appendChild(el("code", "", text));
+          return td;
+        }
+
+        // Changed areas table
+        var areasBody = document.getElementById("areas-body");
+        var areas = (data.diff && data.diff.changedAreas) || [];
+        if (areas.length === 0) {
+          var emptyTr = document.createElement("tr");
+          emptyTr.appendChild(el("td", "", "No changed files detected against base ref"));
+          emptyTr.appendChild(el("td", "", "0"));
+          emptyTr.appendChild(el("td", "", ""));
+          areasBody.appendChild(emptyTr);
+        } else {
+          areas.forEach(function (area) {
+            var tr = document.createElement("tr");
+            tr.appendChild(tdCode(area.area));
+            tr.appendChild(el("td", "", area.fileCount));
+            var sampleTd = document.createElement("td");
+            (area.sampleFiles || []).forEach(function (file, idx) {
+              if (idx > 0) sampleTd.appendChild(document.createTextNode(", "));
+              sampleTd.appendChild(el("code", "", file));
+            });
+            tr.appendChild(sampleTd);
+            areasBody.appendChild(tr);
+          });
+        }
+
         // Gates table
         var gatesBody = document.getElementById("gates-body");
         (data.gates || []).forEach(function (gate) {
           var tr = document.createElement("tr");
-          var badgeClass = gate.status === "pass" ? "pill pass" : "pill";
-          tr.innerHTML =
-            '<td><span class="' + badgeClass + '">' + gate.status.toUpperCase() + "</span></td>" +
-            "<td>" + gate.name + "</td>" +
-            "<td><code>" + gate.command + "</code></td>";
+          var badgeTd = document.createElement("td");
+          var badgeClass = gate.status === "pass" ? "pill pass" : gate.status === "fail" ? "pill fail" : "pill";
+          badgeTd.appendChild(el("span", badgeClass, String(gate.status || "").toUpperCase()));
+          tr.appendChild(badgeTd);
+          tr.appendChild(el("td", "", gate.name));
+          tr.appendChild(tdCode(gate.command));
           gatesBody.appendChild(tr);
         });
 
@@ -789,17 +983,17 @@ const renderInteractiveTourHtml = (data: {
         var activeLicense = "all";
         var packagesBody = document.getElementById("packages-body");
         function renderPackages() {
-          packagesBody.innerHTML = "";
+          packagesBody.textContent = "";
           (data.packages || [])
             .filter(function (pkg) { return activeLicense === "all" || pkg.license === activeLicense; })
             .forEach(function (pkg) {
               var tr = document.createElement("tr");
-              var cls = pkg.license === "Apache-2.0" ? "pill blue" : "pill";
-              tr.innerHTML =
-                "<td><code>" + pkg.directory + "</code></td>" +
-                "<td><code>" + pkg.name + "</code></td>" +
-                '<td><span class="' + cls + '">' + pkg.license + "</span></td>" +
-                "<td>" + pkg.description + "</td>";
+              var licTd = document.createElement("td");
+              licTd.appendChild(el("span", pkg.license === "Apache-2.0" ? "pill blue" : "pill", pkg.license));
+              tr.appendChild(tdCode(pkg.directory));
+              tr.appendChild(tdCode(pkg.name));
+              tr.appendChild(licTd);
+              tr.appendChild(el("td", "", pkg.description));
               packagesBody.appendChild(tr);
             });
         }
@@ -824,7 +1018,7 @@ const renderInteractiveTourHtml = (data: {
         var groupFilters = document.getElementById("group-filters");
         var endpointsBody = document.getElementById("endpoints-body");
         function renderEndpoints() {
-          endpointsBody.innerHTML = "";
+          endpointsBody.textContent = "";
           var q = searchQuery.toLowerCase();
           endpoints
             .filter(function (ep) {
@@ -839,12 +1033,15 @@ const renderInteractiveTourHtml = (data: {
             })
             .forEach(function (ep) {
               var tr = document.createElement("tr");
-              var streamBadge = ep.streaming ? ' <span class="pill lavender">SSE</span>' : "";
-              tr.innerHTML =
-                "<td><code>" + ep.httpMethod + "</code>" + streamBadge + "</td>" +
-                "<td><code>" + ep.group + "." + ep.method + "()</code></td>" +
-                "<td><code>" + ep.path + "</code></td>" +
-                "<td>" + ep.summary + "</td>";
+              var methodTd = tdCode(ep.httpMethod);
+              if (ep.streaming) {
+                methodTd.appendChild(document.createTextNode(" "));
+                methodTd.appendChild(el("span", "pill lavender", "SSE"));
+              }
+              tr.appendChild(methodTd);
+              tr.appendChild(tdCode(ep.group + "." + ep.method + "()"));
+              tr.appendChild(tdCode(ep.path));
+              tr.appendChild(el("td", "", ep.summary));
               endpointsBody.appendChild(tr);
             });
         }
@@ -869,13 +1066,7 @@ const renderInteractiveTourHtml = (data: {
         renderEndpoints();
 
         // Reviewer checklist
-        var checklistItems = [
-          "Calm inset sidebar, collapsible icon rail, and monochrome zinc hierarchy verified on desktop and 390px mobile.",
-          "Interactive PealAreaChart renders smoothly across 7d, 14d, and 30d ranges in pure Effect UI SVG.",
-          "Fern OpenAPI inherits bearerAuth (PEAL_API_KEY), deduplicates CommandReceipt, and annotates all 3 SSE streams.",
-          "Human-owner-only ad approval and erasure commands stay structurally excluded from MCP.",
-          "Self-hosting docker-compose.yaml stays strictly 2 containers (peal + postgres) with Apache-2.0 / AGPL-3.0-only boundaries intact."
-        ];
+        var checklistItems = data.checklistItems || [];
         var checklistContainer = document.getElementById("checklist-items");
         var progressLabel = document.getElementById("checklist-progress-label");
         var progressFill = document.getElementById("checklist-progress-fill");
@@ -884,13 +1075,17 @@ const renderInteractiveTourHtml = (data: {
           var checked = 0;
           boxes.forEach(function (b) { if (b.checked) checked += 1; });
           progressLabel.textContent = checked + " of " + boxes.length + " items checked";
-          progressFill.style.width = Math.round((checked / boxes.length) * 100) + "%";
+          progressFill.style.width = boxes.length === 0 ? "0%" : Math.round((checked / boxes.length) * 100) + "%";
         }
         checklistItems.forEach(function (text, idx) {
           var label = document.createElement("label");
           label.className = "checklist-item";
-          label.innerHTML = '<input type="checkbox" data-idx="' + idx + '" /><span>' + text + "</span>";
-          label.querySelector("input").addEventListener("change", updateProgress);
+          var input = document.createElement("input");
+          input.type = "checkbox";
+          input.setAttribute("data-idx", String(idx));
+          input.addEventListener("change", updateProgress);
+          label.appendChild(input);
+          label.appendChild(el("span", "", text));
           checklistContainer.appendChild(label);
         });
       })();
@@ -904,12 +1099,13 @@ export interface GeneratePrArtifactsOptions {
   readonly baseRef?: string;
   readonly gatesJsonPath?: string;
   readonly outDir?: string;
+  readonly prTitle?: string;
   readonly rootDir?: string;
 }
 
 /**
  * Generates commit-tied GitHub Pull Request Artifacts (`assessment.md` for `type=generic`
- * and `peal-v2-review-tour.html` for `type=embedded_html`) from live repository metadata.
+ * and `peal-review-tour.html` for `type=embedded_html`) from live git diff and repository metadata.
  */
 export const generatePrArtifacts = (
   options: GeneratePrArtifactsOptions = {}
@@ -917,16 +1113,17 @@ export const generatePrArtifacts = (
   const rootDir = options.rootDir ?? path.resolve(import.meta.dirname, "..");
   const outDir = options.outDir ?? path.resolve(rootDir, ".local/pr-artifacts");
   const baseRef = options.baseRef ?? "origin/main";
+  const prTitle = options.prTitle ?? "";
 
   mkdirSync(outDir, { recursive: true });
 
   const packages = collectPackages(rootDir);
   const endpoints = collectEndpoints(rootDir);
-  const diff = collectDiffSummary(rootDir, baseRef);
+  const diff = collectDiffSummary(rootDir, baseRef, prTitle);
   const gates = loadGates(options.gatesJsonPath);
 
   const assessmentPath = path.resolve(outDir, "assessment.md");
-  const tourPath = path.resolve(outDir, "peal-v2-review-tour.html");
+  const tourPath = path.resolve(outDir, "peal-review-tour.html");
 
   writeFileSync(
     assessmentPath,
@@ -984,6 +1181,7 @@ interface ParsedCliArgs {
   readonly gatesJsonPath: string | undefined;
   readonly outDir: string | undefined;
   readonly prNumber: string | undefined;
+  readonly prTitle: string | undefined;
   readonly publish: boolean;
   readonly repo: string | undefined;
   readonly sha: string | undefined;
@@ -994,6 +1192,7 @@ const parseCliArgs = (argv: readonly string[]): ParsedCliArgs => {
   let gatesJsonPath: string | undefined;
   let outDir: string | undefined;
   let prNumber: string | undefined;
+  let prTitle: string | undefined;
   let publish = false;
   let repo: string | undefined;
   let sha: string | undefined;
@@ -1013,6 +1212,9 @@ const parseCliArgs = (argv: readonly string[]): ParsedCliArgs => {
     } else if (token === "--out-dir" && next !== undefined) {
       outDir = next;
       i += 1;
+    } else if (token === "--pr-title" && next !== undefined) {
+      prTitle = next;
+      i += 1;
     } else if (token === "--repo" && next !== undefined) {
       repo = next;
       i += 1;
@@ -1025,13 +1227,23 @@ const parseCliArgs = (argv: readonly string[]): ParsedCliArgs => {
     }
   }
 
-  return { baseRef, gatesJsonPath, outDir, prNumber, publish, repo, sha };
+  return {
+    baseRef,
+    gatesJsonPath,
+    outDir,
+    prNumber,
+    prTitle,
+    publish,
+    repo,
+    sha,
+  };
 };
 
 interface MutablePrArtifactsOptions {
   baseRef: string;
   gatesJsonPath?: string;
   outDir?: string;
+  prTitle?: string;
 }
 
 if (import.meta.main) {
@@ -1047,6 +1259,10 @@ if (import.meta.main) {
 
   if (cli.outDir !== undefined) {
     options.outDir = cli.outDir;
+  }
+
+  if (cli.prTitle !== undefined) {
+    options.prTitle = cli.prTitle;
   }
 
   const result = generatePrArtifacts(options);
@@ -1077,7 +1293,7 @@ if (import.meta.main) {
 
     publishSinglePrArtifact({
       filePath: result.tourPath,
-      name: "Peal V2 Review Tour",
+      name: "PR Review Tour",
       prNumber: cli.prNumber,
       repo: cli.repo,
       sha: cli.sha,
@@ -1085,7 +1301,7 @@ if (import.meta.main) {
     });
 
     process.stdout.write(
-      `Published PR Assessment (generic) and Peal V2 Review Tour (embedded_html) to ${cli.repo}#${cli.prNumber} @ ${cli.sha}.\n`
+      `Published PR Assessment (generic) and PR Review Tour (embedded_html) to ${cli.repo}#${cli.prNumber} @ ${cli.sha}.\n`
     );
   }
 }

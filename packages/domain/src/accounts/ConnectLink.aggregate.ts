@@ -49,7 +49,17 @@ export class ConnectLink extends Domain.Aggregate("ConnectLink", {
   commands: [CreateConnectLink, RecordConnectLinkUse, RevokeConnectLink],
   decide: {
     CreateConnectLink: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "create a client connect link");
+      const actor = yield* requireHumanOwner(cmd.workspaceId, "create a client connect link");
+
+      if (
+        actor._tag === "Member" &&
+        actor.entitlements !== undefined &&
+        !actor.entitlements.clientConnectLinksIncluded
+      ) {
+        return yield* new Forbidden({
+          reason: "Client connect links require the Agency plan or higher (or self-hosted mode).",
+        });
+      }
 
       if (state._tag !== "Absent") {
         return yield* new ConnectLinkAlreadyExists();
@@ -116,16 +126,12 @@ export class ConnectLink extends Domain.Aggregate("ConnectLink", {
     RevokeConnectLink: Effect.fn(function* (state, cmd) {
       yield* requireHumanOwner(cmd.workspaceId, "revoke a client connect link");
 
-      if (state._tag === "Absent") {
+      if (state._tag === "Absent" || state.workspaceId !== cmd.workspaceId) {
         return yield* new ConnectLinkNotFound();
       }
 
       if (state._tag === "Revoked") {
         return [];
-      }
-
-      if (state.workspaceId !== cmd.workspaceId) {
-        return yield* new ConnectLinkNotFound();
       }
 
       return [

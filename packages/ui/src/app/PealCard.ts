@@ -36,20 +36,20 @@ export const PealCard = <M, C extends View.Children<M> = [], A extends View.Chil
     .children(
       hasHeader &&
         h.header
-          .class("flex flex-wrap items-start justify-between gap-3 px-5 pt-5 pb-1")
+          .class("flex items-start justify-between gap-3 px-5 pt-5 pb-1")
           .children(
             h.div
-              .class("min-w-0 space-y-0.5")
+              .class("min-w-0 flex-1 space-y-0.5")
               .children(
                 options.title !== undefined &&
                   h.h2
                     .class(
-                      "text-[14px] font-medium tracking-[-0.01em] text-zinc-950 dark:text-zinc-50",
+                      "truncate text-[14px] font-medium tracking-[-0.01em] text-zinc-950 dark:text-zinc-50",
                     )
                     .children(options.title),
                 options.description !== undefined &&
                   h.p
-                    .class("text-xs text-zinc-500 dark:text-zinc-400")
+                    .class("truncate text-xs text-zinc-500 dark:text-zinc-400")
                     .children(options.description),
               ),
             options.action !== undefined &&

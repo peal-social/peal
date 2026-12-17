@@ -5,7 +5,7 @@ import { defineConfig } from "vite";
 export default defineConfig({
   build: {
     outDir: "dist",
-    sourcemap: true,
+    sourcemap: false,
     target: "es2022",
   },
   plugins: [
@@ -25,8 +25,10 @@ export default defineConfig({
       "/api": "http://127.0.0.1:4000",
       "/healthz": "http://127.0.0.1:4000",
       "/openapi.json": "http://127.0.0.1:4000",
+      "/pulse": "http://127.0.0.1:4000",
       "/rpc": "http://127.0.0.1:4000",
       "/v1": "http://127.0.0.1:4000",
+      "/webhooks": "http://127.0.0.1:4000",
     },
     strictPort: true,
   },

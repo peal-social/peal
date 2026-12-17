@@ -17,6 +17,7 @@ export class AdExecutor extends Domain.ExternalSystem("AdExecutor", {
       kind: AdChangeKind,
       network: AdNetwork,
       proposalId: AdChangeProposalId,
+      proposedDailyBudgetCents: Schema.Int,
       proposedValue: Schema.String,
       targetRef: Schema.NonEmptyString,
       workspaceId: WorkspaceId,

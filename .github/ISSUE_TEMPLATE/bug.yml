@@ -12,7 +12,7 @@ body:
         sent twice), the **Platform behaviour** form asks for what helps most.
 
         **Remove secrets before you send:** API keys, tokens, cookies,
-        `PEAL_TOKEN_KEYS`, email addresses and anyone else's content.
+        `PEAL_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`, email addresses and anyone else's content.
         For a vulnerability, follow [SECURITY.md](https://github.com/peal-social/peal/blob/main/SECURITY.md) instead.
   - type: dropdown
     id: environment
@@ -33,7 +33,7 @@ body:
         - Web app
         - Server or HTTP API
         - Publishing or scheduling
-        - Analytics or inbox
+        - Analytics or Meta/Google Ads
         - Billing
         - Webhooks
         - Command line (peal)
@@ -49,7 +49,7 @@ body:
     attributes:
       label: Version
       description: The commit, image tag or SDK version, or the date you saw it on peal.social.
-      placeholder: "main at 932df602, peal-sdk 0.4.0-beta.1, …"
+      placeholder: "main at 932df602, @peal-social/sdk 2.0.0-alpha.0, …"
     validations:
       required: true
   - type: textarea

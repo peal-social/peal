@@ -66,16 +66,12 @@ export class ApiKey extends Domain.Aggregate("ApiKey", {
     RevokeApiKey: Effect.fn(function* (state, cmd) {
       yield* requireHumanOwner(cmd.workspaceId, "revoke an API key");
 
-      if (state._tag === "Absent") {
+      if (state._tag === "Absent" || state.workspaceId !== cmd.workspaceId) {
         return yield* new ApiKeyNotFound();
       }
 
       if (state._tag === "Revoked") {
         return [];
-      }
-
-      if (state.workspaceId !== cmd.workspaceId) {
-        return yield* new ApiKeyNotFound();
       }
 
       return [new ApiKeyRevoked({ apiKeyId: cmd.apiKeyId, workspaceId: cmd.workspaceId })];

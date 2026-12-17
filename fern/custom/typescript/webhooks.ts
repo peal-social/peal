@@ -3,6 +3,7 @@
 // Custom wrapper ergonomics for Standard Webhooks verification.
 
 export interface StandardWebhookHeaders {
+  readonly [key: string]: string | undefined;
   readonly "webhook-id"?: string | undefined;
   readonly "webhook-signature"?: string | undefined;
   readonly "webhook-timestamp"?: string | undefined;
@@ -41,7 +42,19 @@ const getHeader = (
     return headers.get(name) ?? undefined;
   }
 
-  return headers[name];
+  const direct = headers[name];
+
+  if (direct !== undefined) {
+    return direct;
+  }
+
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === name) {
+      return value;
+    }
+  }
+
+  return undefined;
 };
 
 const decodeBase64Bytes = (encoded: string): Uint8Array<ArrayBuffer> | null => {
@@ -60,6 +73,62 @@ const decodeBase64Bytes = (encoded: string): Uint8Array<ArrayBuffer> | null => {
   }
 };
 
+const decodeSecretBytes = (secret: string): Uint8Array<ArrayBuffer> => {
+  const encoder = new TextEncoder();
+
+  if (secret.startsWith("whsec_")) {
+    const rawPart = secret.slice("whsec_".length).trim();
+
+    if (rawPart.length === 0) {
+      throw new PealWebhookVerificationError("Webhook secret is required");
+    }
+
+    const decoded = decodeBase64Bytes(rawPart);
+
+    if (decoded !== null) {
+      if (decoded.length === 0) {
+        throw new PealWebhookVerificationError("Webhook secret is required");
+      }
+
+      return decoded;
+    }
+  }
+
+  return encoder.encode(secret);
+};
+
+const validateTimestampWithinWindow = (
+  webhookTimestamp: string,
+  options: VerifyWebhookOptions
+): void => {
+  if (!/^\d+$/u.test(webhookTimestamp)) {
+    throw new PealWebhookVerificationError("Invalid webhook-timestamp header");
+  }
+
+  const parsedTimestamp = Number(webhookTimestamp);
+
+  if (!Number.isSafeInteger(parsedTimestamp)) {
+    throw new PealWebhookVerificationError("Invalid webhook-timestamp header");
+  }
+
+  const nowSeconds = options.nowSeconds ?? Math.floor(Date.now() / 1000);
+  const toleranceSeconds = options.toleranceSeconds ?? 300;
+
+  if (!Number.isFinite(nowSeconds)) {
+    throw new PealWebhookVerificationError("Invalid nowSeconds option");
+  }
+
+  if (!Number.isFinite(toleranceSeconds) || toleranceSeconds < 0) {
+    throw new PealWebhookVerificationError("Invalid toleranceSeconds option");
+  }
+
+  if (Math.abs(nowSeconds - parsedTimestamp) > toleranceSeconds) {
+    throw new PealWebhookVerificationError(
+      `Webhook timestamp outside ${String(toleranceSeconds)}s tolerance window`
+    );
+  }
+};
+
 /**
  * Verifies Peal Standard Webhooks HMAC-SHA256 signature headers (`webhook-id`,
  * `webhook-timestamp`, `webhook-signature` with `v1,<base64>` and rotation support)
@@ -75,34 +144,24 @@ export const verifyStandardWebhookSignature = async (
     throw new PealWebhookVerificationError("Webhook secret is required");
   }
 
-  const webhookId = getHeader(headers, "webhook-id");
-  const webhookTimestamp = getHeader(headers, "webhook-timestamp");
-  const webhookSignature = getHeader(headers, "webhook-signature");
+  const webhookId = getHeader(headers, "webhook-id")?.trim();
+  const webhookTimestamp = getHeader(headers, "webhook-timestamp")?.trim();
+  const webhookSignature = getHeader(headers, "webhook-signature")?.trim();
 
   if (
     webhookId === undefined ||
+    webhookId.length === 0 ||
     webhookTimestamp === undefined ||
-    webhookSignature === undefined
+    webhookTimestamp.length === 0 ||
+    webhookSignature === undefined ||
+    webhookSignature.length === 0
   ) {
     throw new PealWebhookVerificationError(
       "Missing Standard Webhooks headers (webhook-id, webhook-timestamp, webhook-signature)"
     );
   }
 
-  const parsedTimestamp = Number(webhookTimestamp);
-
-  if (!Number.isFinite(parsedTimestamp)) {
-    throw new PealWebhookVerificationError("Invalid webhook-timestamp header");
-  }
-
-  const nowSeconds = options.nowSeconds ?? Math.floor(Date.now() / 1000);
-  const toleranceSeconds = options.toleranceSeconds ?? 300;
-
-  if (Math.abs(nowSeconds - parsedTimestamp) > toleranceSeconds) {
-    throw new PealWebhookVerificationError(
-      `Webhook timestamp outside ${String(toleranceSeconds)}s tolerance window`
-    );
-  }
+  validateTimestampWithinWindow(webhookTimestamp, options);
 
   const candidates = webhookSignature
     .split(/\s+/u)
@@ -119,7 +178,7 @@ export const verifyStandardWebhookSignature = async (
 
   const key = await globalThis.crypto.subtle.importKey(
     "raw",
-    encoder.encode(secret),
+    decodeSecretBytes(secret),
     { hash: "SHA-256", name: "HMAC" },
     false,
     ["verify"]
@@ -150,20 +209,24 @@ export const verifyStandardWebhookSignature = async (
 };
 
 const isVerifiedEvent = (value: unknown): value is VerifiedPealWebhookEvent => {
-  if (typeof value !== "object" || value === null) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return false;
   }
 
   return (
     "event_id" in value &&
     typeof value.event_id === "string" &&
+    value.event_id.trim().length > 0 &&
     "type" in value &&
     typeof value.type === "string" &&
+    value.type.trim().length > 0 &&
     "timestamp" in value &&
     typeof value.timestamp === "number" &&
+    Number.isSafeInteger(value.timestamp) &&
     "data" in value &&
     typeof value.data === "object" &&
-    value.data !== null
+    value.data !== null &&
+    !Array.isArray(value.data)
   );
 };
 

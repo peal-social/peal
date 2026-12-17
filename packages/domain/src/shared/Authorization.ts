@@ -80,6 +80,49 @@ export const requireHumanOwner = (
   });
 
 export type SignedInActor = Extract<Actor, { readonly _tag: "Member" | "Person" | "System" }>;
+export type SystemActor = Extract<Actor, { readonly _tag: "System" }>;
+
+/** Requires an internal `System` actor (workers, verified webhooks, internal policies). */
+export const requireSystem = (
+  action: string,
+): Effect.Effect<SystemActor, Forbidden, CurrentActor> =>
+  Effect.gen(function* () {
+    const actor = yield* CurrentActor;
+
+    if (actor._tag === "System") {
+      return actor;
+    }
+
+    return yield* new Forbidden({ reason: `Only system workers may ${action}.` });
+  });
+
+/** Requires a human browser session (`Session`) with a workspace capability (or `System`). */
+export const requireHumanWorkspaceAccess = (
+  workspaceId: WorkspaceId,
+  capability: string,
+  action: string,
+): Effect.Effect<Actor, Forbidden | HumanSessionRequired, CurrentActor> =>
+  Effect.gen(function* () {
+    const actor = yield* CurrentActor;
+
+    if (actor._tag === "System") {
+      return actor;
+    }
+
+    if (actor._tag !== "Member" || actor.workspaceId !== workspaceId) {
+      return yield* new Forbidden({ reason: "Actor does not belong to this workspace." });
+    }
+
+    if (actor.via._tag !== "Session") {
+      return yield* new HumanSessionRequired({ action });
+    }
+
+    if (!roleHasCapability(actor.role, capability)) {
+      return yield* new Forbidden({ reason: `Role "${actor.role}" lacks "${capability}".` });
+    }
+
+    return actor;
+  });
 
 /** Requires a signed-in human (`Person` or `Member` via `Session`) to create a workspace. */
 export const requireSignedInHuman = (

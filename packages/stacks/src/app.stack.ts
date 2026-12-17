@@ -1,145 +1,472 @@
+import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Docker from "@alchemy.run/docker";
 import * as Stripe from "@alchemy.run/stripe";
 import { planRateCard } from "@peal/shared/Pricing";
 import * as Alchemy from "alchemy";
+import type { Input } from "alchemy/Input";
+import * as Output from "alchemy/Output";
+import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import { Stage } from "alchemy/Stage";
 import * as Config from "effect/Config";
+import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import {
+  buildPostgresUrl,
+  optionalConfigRedacted,
+  optionalConfigString,
+  PEAL_EU_RESIDENCY,
+  pealCloudState,
+  resolveDockerSshEndpoint,
+  resolveStageProviderSecret,
+  resolveStageSecret,
+} from "./eu-config.ts";
+
+const CLOUDFLARED_IMAGE = "cloudflare/cloudflared:2026.2.0";
+
+const OPTIONAL_STRING_ENV_VARS = [
+  "S3_PUBLIC_BASE_URL",
+  "POSTHOG_PROJECT_ID",
+  "POSTHOG_PUBLIC_KEY",
+  "GITHUB_CLIENT_ID",
+  "GOOGLE_CLIENT_ID",
+  "LINKEDIN_CLIENT_ID",
+  "X_CLIENT_ID",
+  "META_APP_ID",
+  "THREADS_APP_ID",
+  "TIKTOK_CLIENT_KEY",
+  "YOUTUBE_CLIENT_ID",
+  "BLUESKY_OAUTH_CLIENT_ID",
+  "GOOGLE_ADS_CLIENT_ID",
+  "AXIOM_OTLP_ENDPOINT",
+  "AXIOM_TRACES_DATASET",
+] as const;
+
+const OPTIONAL_SECRET_ENV_VARS = [
+  "POSTHOG_API_KEY",
+  "GITHUB_CLIENT_SECRET",
+  "GOOGLE_CLIENT_SECRET",
+  "LINKEDIN_CLIENT_SECRET",
+  "X_CLIENT_SECRET",
+  "META_APP_SECRET",
+  "THREADS_APP_SECRET",
+  "TIKTOK_CLIENT_SECRET",
+  "YOUTUBE_CLIENT_SECRET",
+  "GOOGLE_ADS_CLIENT_SECRET",
+  "GOOGLE_ADS_DEVELOPER_TOKEN",
+  "AXIOM_API_TOKEN",
+] as const;
+
+class MissingStripeWebhookSecretError extends Schema.TaggedError<
+  MissingStripeWebhookSecretError,
+  { readonly brand: unique symbol }
+>()("MissingStripeWebhookSecretError", {
+  stage: Schema.String,
+}) {}
 
 /**
- * Lean 2-container Peal V2 Cloud application stack (`peal` + `postgres:18`)
- * plus flat USD Stripe catalog (`$29 Pro / $49 Agency / $99 Scale`) derived from `@peal/shared/Pricing`.
+ * EU-first Peal V2 Cloud application stack on a remote Scaleway Start-2-L Docker host:
+ * - `Docker.Context` over SSH (`PEAL_DOCKER_SSH_HOST`, fail-closed in `prod`)
+ * - Cloudflare Tunnel + proxied split-origin DNS (`api.peal.social` + `app.peal.social` with explicit CORS)
+ * - Cloudflare R2 EU media bucket (`jurisdiction: "eu"`, `locationHint: "weur"`, browser upload CORS)
+ *   + bucket-scoped R2 S3 credentials (`AccountApiToken`, identical to `Cloudflare.R2.S3Credentials`)
+ * - Running Docker containers (`start: true`, healthchecks, DAG ordering) for `postgres:18`, `PealServer`, and `cloudflared`
+ * - Stripe EU flat USD catalog (`$29 Pro / $49 Agency / $99 Scale`), `/webhooks/stripe` signing secret wired into `PealServer`,
+ *   and `prod`-only account-global `Stripe.TaxSettings` (`headOffice.country: "FR"`)
+ * - Resend EU (`RESEND_API_KEY` + `PEAL_EMAIL_FROM`) and PostHog EU (`https://eu.i.posthog.com`)
+ * - Remote Cloudflare state backend (`Cloudflare.state()`).
+ *
+ * Self-hosters remain completely unaffected: root `docker-compose.yaml` stays 2 containers with zero cloud lock-in.
  */
+export const appStackProgram = Effect.gen(function* () {
+  const stage = yield* Stage;
+  const digest = yield* Digest.Digest;
+  const isProd = stage === "prod";
+
+  const apiHostname = isProd ? "api.peal.social" : `${stage}-api.peal.social`;
+  const appHostname = isProd ? "app.peal.social" : `${stage}-app.peal.social`;
+  const apiUrl = `https://${apiHostname}`;
+  const appUrl = `https://${appHostname}`;
+
+  const dockerSshEndpoint = yield* resolveDockerSshEndpoint(isProd);
+  // Fail closed on secrets for prod AND any remote Docker host exposed via Cloudflare Tunnel.
+  // Local-only non-prod dry runs use >=32-char non-placeholder defaults compatible with ServerConfig.
+  const requireStrictSecrets = isProd || Option.isSome(dockerSshEndpoint);
+  const postgresPassword = yield* resolveStageSecret({
+    devDefault: `local-${stage}-postgres-password-0123456789`,
+    isProd: requireStrictSecrets,
+    minLength: 16,
+    name: "PEAL_POSTGRES_PASSWORD",
+  });
+  const authSecret = yield* resolveStageSecret({
+    devDefault: `local-${stage}-better-auth-secret-0123456789abcdef`,
+    isProd: requireStrictSecrets,
+    minLength: 32,
+    name: "BETTER_AUTH_SECRET",
+  });
+  const encryptionKey = yield* resolveStageSecret({
+    devDefault: `local-${stage}-encryption-key-0123456789abcdef`,
+    isProd: requireStrictSecrets,
+    minLength: 32,
+    name: "PEAL_ENCRYPTION_KEY",
+  });
+  const stripeApiKey = yield* resolveStageProviderSecret({
+    isProd,
+    name: "STRIPE_API_KEY",
+  });
+  const resendApiKey = yield* resolveStageProviderSecret({
+    isProd,
+    name: "RESEND_API_KEY",
+  });
+  const emailFrom = yield* Config.String("PEAL_EMAIL_FROM").pipe(
+    Config.withDefault("Peal <no-reply@peal.social>"),
+  );
+  const serverImage = yield* Config.String("PEAL_SERVER_IMAGE").pipe(
+    Config.withDefault("ghcr.io/peal-social/peal:latest"),
+  );
+
+  const optionalEnvironment: Record<string, Input<string | Redacted.Redacted<string>>> = {};
+
+  for (const envName of OPTIONAL_STRING_ENV_VARS) {
+    const maybeValue = yield* optionalConfigString(envName);
+
+    if (Option.isSome(maybeValue)) {
+      optionalEnvironment[envName] = maybeValue.value;
+    }
+  }
+
+  for (const envName of OPTIONAL_SECRET_ENV_VARS) {
+    const maybeSecret = yield* optionalConfigRedacted(envName);
+
+    if (Option.isSome(maybeSecret)) {
+      optionalEnvironment[envName] = maybeSecret.value;
+    }
+  }
+
+  // 1. Cloudflare R2 EU media bucket (zero-recompression originals, EU jurisdiction + browser upload CORS)
+  const mediaBucket = yield* Cloudflare.R2.Bucket("PealMediaBucket", {
+    cors: [
+      {
+        allowedHeaders: ["content-type", "content-length", "x-amz-*"],
+        allowedMethods: ["GET", "PUT", "HEAD"],
+        allowedOrigins: [appUrl, apiUrl],
+        exposeHeaders: ["etag"],
+        id: "peal-direct-media-uploads",
+        maxAgeSeconds: 3600,
+      },
+    ],
+    jurisdiction: PEAL_EU_RESIDENCY.cloudflareJurisdiction,
+    locationHint: PEAL_EU_RESIDENCY.cloudflareLocationHint,
+    name: `peal-${stage}-media`,
+  }).pipe(RemovalPolicy.protect(isProd));
+
+  // Bucket-scoped R2 S3 API token for Docker container SigV4 signing (same derivation as Cloudflare.R2.S3Credentials)
+  const mediaS3Token = yield* Cloudflare.ApiToken.AccountApiToken("PealMediaS3Token", {
+    name: `peal-${stage}-r2-s3`,
+    policies: [
+      Output.all(mediaBucket.accountId, mediaBucket.bucketName, mediaBucket.jurisdiction).pipe(
+        Output.map(([accountId, bucketName, jurisdiction]) => ({
+          effect: "allow" as const,
+          permissionGroups: [
+            "Workers R2 Storage Bucket Item Read",
+            "Workers R2 Storage Bucket Item Write",
+          ],
+          resources: {
+            [`com.cloudflare.edge.r2.bucket.${accountId}_${jurisdiction}_${bucketName}`]: "*",
+          },
+        })),
+      ),
+    ],
+  });
+
+  const s3Endpoint = Output.all(mediaBucket.accountId, mediaBucket.jurisdiction).pipe(
+    Output.map(([accountId, jurisdiction]) =>
+      jurisdiction === "default"
+        ? `https://${accountId}.r2.cloudflarestorage.com`
+        : `https://${accountId}.${jurisdiction}.r2.cloudflarestorage.com`,
+    ),
+  );
+  const s3AccessKeyId = mediaS3Token.tokenId.pipe(Output.map(Redacted.make));
+  const s3SecretAccessKey = mediaS3Token.value.pipe(
+    Output.mapEffect((tokenValue) =>
+      digest
+        .digestHex(Digest.sha256, new TextEncoder().encode(Redacted.value(tokenValue)))
+        .pipe(Effect.map(Redacted.make)),
+    ),
+  );
+
+  // 2. Stripe EU flat USD catalog ($29 Pro, $49 Agency, $99 Scale) + /webhooks/stripe
+  // Account-global Stripe.TaxSettings is reconciled exclusively in `prod` to avoid cross-stage contention.
+  const taxSettings = isProd
+    ? yield* Stripe.TaxSettings("PealStripeTaxSettings", {
+        defaults: {
+          taxBehavior: "exclusive",
+        },
+        headOffice: {
+          address: {
+            country: PEAL_EU_RESIDENCY.stripeHeadOfficeCountry,
+          },
+        },
+      })
+    : undefined;
+
+  const product = yield* Stripe.Product("PealCloudProduct", {
+    description:
+      "Peal V2 flat USD cloud workspace: 8 social networks, Remote MCP, and Meta/Google Ads Change Sheets.",
+    name: isProd ? "Peal Cloud" : `Peal Cloud (${stage})`,
+    statementDescriptor: "PEAL SOCIAL",
+  });
+
+  const proPrice = yield* Stripe.Price("PealProPrice", {
+    currency: "usd",
+    lookupKey: `peal_${stage}_pro_monthly`,
+    nickname: "Pro ($29/mo · 10 connections)",
+    product,
+    recurring: { interval: "month" },
+    unitAmount: planRateCard.pro.monthlyPriceUsdCents,
+  });
+
+  const agencyPrice = yield* Stripe.Price("PealAgencyPrice", {
+    currency: "usd",
+    lookupKey: `peal_${stage}_agency_monthly`,
+    nickname: "Agency ($49/mo · 30 connections + client links)",
+    product,
+    recurring: { interval: "month" },
+    unitAmount: planRateCard.agency.monthlyPriceUsdCents,
+  });
+
+  const scalePrice = yield* Stripe.Price("PealScalePrice", {
+    currency: "usd",
+    lookupKey: `peal_${stage}_scale_monthly`,
+    nickname: "Scale ($99/mo · 100 connections)",
+    product,
+    recurring: { interval: "month" },
+    unitAmount: planRateCard.scale.monthlyPriceUsdCents,
+  });
+
+  const webhook = yield* Stripe.WebhookEndpoint("PealStripeWebhook", {
+    description: `Peal ${stage} billing lifecycle webhook`,
+    enabledEvents: [
+      "checkout.session.completed",
+      "customer.subscription.created",
+      "customer.subscription.updated",
+      "customer.subscription.deleted",
+      "invoice.paid",
+      "payment_method.detached",
+    ],
+    url: `${apiUrl}/webhooks/stripe`,
+  });
+
+  const stripeWebhookSecret = webhook.secret.pipe(
+    Output.mapEffect((secret) =>
+      secret !== undefined
+        ? Effect.succeed(secret)
+        : Effect.die(new MissingStripeWebhookSecretError({ stage })),
+    ),
+  );
+
+  // 3. Remote Scaleway Start-2-L Docker host context + private bridge network + durable Postgres volume
+  const dockerHost = yield* Docker.Context("PealDockerHost", {
+    description: Option.isSome(dockerSshEndpoint)
+      ? `Peal ${stage} Scaleway ${PEAL_EU_RESIDENCY.scalewayServerModel} remote Docker host`
+      : `Peal ${stage} local Docker host`,
+    ...(Option.isSome(dockerSshEndpoint) ? { docker: dockerSshEndpoint.value } : {}),
+    name: `peal-${stage}-host`,
+  });
+
+  const network = yield* Docker.Network("PealNetwork", {
+    context: dockerHost,
+    driver: "bridge",
+    name: `peal-${stage}-net`,
+  });
+
+  const pgVolume = yield* Docker.Volume("PealPostgresData", {
+    context: dockerHost,
+    name: `peal-${stage}-postgres-data`,
+  }).pipe(RemovalPolicy.protect(isProd));
+
+  // 4. Running PostgreSQL 18 + unified Peal server containers with healthchecks and DAG ordering
+  const postgres = yield* Docker.Container("PealPostgres", {
+    context: dockerHost,
+    environment: {
+      POSTGRES_DB: "peal",
+      POSTGRES_PASSWORD: postgresPassword,
+      POSTGRES_USER: "peal",
+    },
+    healthcheck: {
+      cmd: ["CMD-SHELL", "pg_isready -U peal -d peal"],
+      interval: "5 seconds",
+      retries: 10,
+      startPeriod: "10 seconds",
+      timeout: "5 seconds",
+    },
+    image: "postgres:18",
+    name: `peal-${stage}-postgres`,
+    networks: [{ aliases: ["postgres"], name: network.name }],
+    restart: "unless-stopped",
+    start: true,
+    volumes: [
+      {
+        containerPath: "/var/lib/postgresql",
+        hostPath: pgVolume.name,
+      },
+    ],
+  });
+
+  const serverEnvironment = {
+    BETTER_AUTH_SECRET: authSecret,
+    DATABASE_URL: buildPostgresUrl({
+      database: "peal",
+      host: "postgres",
+      password: postgresPassword,
+      user: "peal",
+    }),
+    HOST: "0.0.0.0",
+    NODE_ENV: "production",
+    PEAL_API_URL: apiUrl,
+    PEAL_APP_DIST_DIR: "/app/packages/app/dist",
+    PEAL_APP_URL: appUrl,
+    PEAL_BILLING_ENABLED: "true",
+    PEAL_EMAIL_FROM: emailFrom,
+    PEAL_ENCRYPTION_KEY: encryptionKey,
+    PORT: "3001",
+    POSTHOG_API_HOST: PEAL_EU_RESIDENCY.posthogApiHost,
+    POSTHOG_HOST: PEAL_EU_RESIDENCY.posthogHost,
+    S3_ACCESS_KEY_ID: s3AccessKeyId,
+    S3_BUCKET: mediaBucket.bucketName,
+    S3_ENDPOINT: s3Endpoint,
+    S3_REGION: "auto",
+    S3_SECRET_ACCESS_KEY: s3SecretAccessKey,
+    STRIPE_PRICE_AGENCY: agencyPrice.id,
+    STRIPE_PRICE_PRO: proPrice.id,
+    STRIPE_PRICE_SCALE: scalePrice.id,
+    STRIPE_WEBHOOK_SECRET: stripeWebhookSecret,
+    ...(Option.isSome(stripeApiKey) ? { STRIPE_API_KEY: stripeApiKey.value } : {}),
+    ...(Option.isSome(resendApiKey) ? { RESEND_API_KEY: resendApiKey.value } : {}),
+    ...optionalEnvironment,
+  } satisfies Record<string, Input<string | Redacted.Redacted<string>>>;
+
+  const server = yield* Docker.Container("PealServer", {
+    context: dockerHost,
+    environment: serverEnvironment,
+    healthcheck: {
+      cmd: [
+        "CMD",
+        "bun",
+        "-e",
+        "const r = await fetch('http://127.0.0.1:3001/healthz'); if (!r.ok) process.exit(1);",
+      ],
+      interval: "15 seconds",
+      retries: 5,
+      startPeriod: "15 seconds",
+      timeout: "5 seconds",
+    },
+    image: serverImage,
+    labels: {
+      "peal.postgres-container-id": postgres.id,
+      "peal.stage": stage,
+    },
+    name: `peal-${stage}-server`,
+    networks: [{ aliases: ["peal"], name: network.name }],
+    ...(!isProd && Option.isNone(dockerSshEndpoint)
+      ? { ports: [{ external: 3101, internal: 3001, protocol: "tcp" as const }] }
+      : {}),
+    restart: "unless-stopped",
+    start: true,
+  });
+
+  // 5. Cloudflare Tunnel + split-origin proxied DNS (api.peal.social + app.peal.social)
+  const zone = Cloudflare.Zone.Zone.lookup({ name: "peal.social" });
+
+  const tunnel = yield* Cloudflare.Tunnel.Tunnel("PealTunnel", {
+    name: `peal-${stage}-tunnel`,
+  });
+
+  const tunnelConfig = yield* Cloudflare.Tunnel.Configuration("PealTunnelConfig", {
+    ingress: [
+      {
+        hostname: apiHostname,
+        service: "http://peal:3001",
+      },
+      {
+        hostname: appHostname,
+        service: "http://peal:3001",
+      },
+    ],
+    tunnelId: tunnel.tunnelId,
+  });
+
+  const tunnelCnameTarget = Output.interpolate`${tunnel.tunnelId}.cfargotunnel.com`;
+
+  const apiDns = yield* Cloudflare.DNS.Record("PealApiDns", {
+    content: tunnelCnameTarget,
+    name: apiHostname,
+    proxied: true,
+    type: "CNAME",
+    zoneId: zone.zoneId,
+  });
+
+  const appDns = yield* Cloudflare.DNS.Record("PealAppDns", {
+    content: tunnelCnameTarget,
+    name: appHostname,
+    proxied: true,
+    type: "CNAME",
+    zoneId: zone.zoneId,
+  });
+
+  const cloudflared = yield* Docker.Container("PealCloudflared", {
+    command: ["tunnel", "--no-autoupdate", "run"],
+    context: dockerHost,
+    environment: {
+      TUNNEL_TOKEN: tunnel.token,
+    },
+    image: CLOUDFLARED_IMAGE,
+    labels: {
+      "peal.server-container-id": server.id,
+      "peal.stage": stage,
+      "peal.tunnel-id": tunnelConfig.tunnelId,
+    },
+    name: `peal-${stage}-cloudflared`,
+    networks: [{ aliases: ["cloudflared"], name: network.name }],
+    restart: "unless-stopped",
+    start: true,
+  });
+
+  return {
+    agencyPriceId: agencyPrice.id,
+    apiDnsRecordId: apiDns.recordId,
+    apiUrl,
+    appDnsRecordId: appDns.recordId,
+    appUrl,
+    cloudflaredContainerId: cloudflared.id,
+    dockerContextName: dockerHost.name,
+    euJurisdiction: PEAL_EU_RESIDENCY.cloudflareJurisdiction,
+    mediaBucketName: mediaBucket.bucketName,
+    mediaS3Endpoint: s3Endpoint,
+    postgresContainerId: postgres.id,
+    proPriceId: proPrice.id,
+    resendRegion: PEAL_EU_RESIDENCY.resendRegion,
+    scalePriceId: scalePrice.id,
+    serverContainerId: server.id,
+    stage,
+    ...(taxSettings !== undefined ? { stripeTaxStatus: taxSettings.status } : {}),
+    stripeWebhookId: webhook.id,
+    tunnelId: tunnel.tunnelId,
+  };
+});
+
 export const AppStack = Alchemy.Stack(
   "PealApp",
   {
-    providers: Layer.mergeAll(Docker.providers(), Stripe.providers()),
-    state: Alchemy.localState(),
+    providers: Layer.mergeAll(Cloudflare.providers(), Docker.providers()).pipe(
+      Layer.provideMerge(Stripe.providers()),
+    ),
+    state: pealCloudState(),
   },
-  Effect.gen(function* () {
-    const stage = yield* Stage;
-    const isProd = stage === "prod";
-    const apiUrl = isProd ? "https://api.peal.social" : `https://${stage}-api.peal.social`;
-    const appUrl = isProd ? "https://app.peal.social" : `https://${stage}-app.peal.social`;
-
-    const postgresPassword = yield* Config.Redacted("PEAL_POSTGRES_PASSWORD").pipe(
-      Config.withDefault(Redacted.make("peal")),
-    );
-    const authSecret = yield* Config.Redacted("BETTER_AUTH_SECRET").pipe(
-      Config.withDefault(Redacted.make("dev-only-better-auth-secret-replace-in-production")),
-    );
-    const encryptionKey = yield* Config.Redacted("PEAL_ENCRYPTION_KEY").pipe(
-      Config.withDefault(Redacted.make("dev-only-encryption-key-replace-in-production")),
-    );
-    const serverImage = yield* Config.String("PEAL_SERVER_IMAGE").pipe(
-      Config.withDefault("ghcr.io/peal-social/peal:latest"),
-    );
-
-    // 1. Lean 2-container Docker runtime (postgres:18 + unified Peal server)
-    const network = yield* Docker.Network("PealNetwork", {
-      driver: "bridge",
-      name: `peal-${stage}-net`,
-    });
-
-    const pgVolume = yield* Docker.Volume("PealPostgresData", {
-      name: `peal-${stage}-postgres-data`,
-    });
-
-    const postgres = yield* Docker.Container("PealPostgres", {
-      environment: {
-        POSTGRES_DB: "peal",
-        POSTGRES_PASSWORD: postgresPassword,
-        POSTGRES_USER: "peal",
-      },
-      image: "postgres:18",
-      name: `peal-${stage}-postgres`,
-      networks: [{ aliases: ["postgres"], name: network.name }],
-      restart: "unless-stopped",
-      volumes: [
-        {
-          containerPath: "/var/lib/postgresql/data",
-          hostPath: pgVolume.name,
-        },
-      ],
-    });
-
-    const server = yield* Docker.Container("PealServer", {
-      environment: {
-        BETTER_AUTH_SECRET: authSecret,
-        DATABASE_URL: Redacted.make(
-          `postgres://peal:${Redacted.value(postgresPassword)}@postgres:5432/peal`,
-        ),
-        PEAL_API_URL: apiUrl,
-        PEAL_APP_URL: appUrl,
-        PEAL_BILLING_ENABLED: "true",
-        PEAL_ENCRYPTION_KEY: encryptionKey,
-        PORT: "3001",
-      },
-      image: serverImage,
-      name: `peal-${stage}-server`,
-      networks: [{ aliases: ["peal"], name: network.name }],
-      ports: [{ external: 3001, internal: 3001, protocol: "tcp" }],
-      restart: "unless-stopped",
-    });
-
-    // 2. Flat USD Stripe catalog ($29 Pro, $49 Agency, $99 Scale — zero per-connection/seat add-ons)
-    const product = yield* Stripe.Product("PealCloudProduct", {
-      description:
-        "Peal V2 flat USD cloud workspace: 8 social networks, Remote MCP, and Meta/Google Ads Change Sheets.",
-      name: isProd ? "Peal Cloud" : `Peal Cloud (${stage})`,
-      statementDescriptor: "PEAL SOCIAL",
-    });
-
-    const proPrice = yield* Stripe.Price("PealProPrice", {
-      currency: "usd",
-      lookupKey: `peal_${stage}_pro_monthly`,
-      nickname: "Pro ($29/mo · 10 accounts)",
-      product,
-      recurring: { interval: "month" },
-      unitAmount: planRateCard.pro.monthlyPriceUsdCents,
-    });
-
-    const agencyPrice = yield* Stripe.Price("PealAgencyPrice", {
-      currency: "usd",
-      lookupKey: `peal_${stage}_agency_monthly`,
-      nickname: "Agency ($49/mo · 30 accounts + client links)",
-      product,
-      recurring: { interval: "month" },
-      unitAmount: planRateCard.agency.monthlyPriceUsdCents,
-    });
-
-    const scalePrice = yield* Stripe.Price("PealScalePrice", {
-      currency: "usd",
-      lookupKey: `peal_${stage}_scale_monthly`,
-      nickname: "Scale ($99/mo · 100 accounts)",
-      product,
-      recurring: { interval: "month" },
-      unitAmount: planRateCard.scale.monthlyPriceUsdCents,
-    });
-
-    const webhook = yield* Stripe.WebhookEndpoint("PealStripeWebhook", {
-      description: `Peal ${stage} billing lifecycle webhook`,
-      enabledEvents: [
-        "checkout.session.completed",
-        "customer.subscription.updated",
-        "customer.subscription.deleted",
-        "payment_method.detached",
-      ],
-      url: `${apiUrl}/webhooks/stripe`,
-    });
-
-    return {
-      agencyPriceId: agencyPrice.id,
-      apiUrl,
-      appUrl,
-      postgresContainerId: postgres.id,
-      proPriceId: proPrice.id,
-      scalePriceId: scalePrice.id,
-      serverContainerId: server.id,
-      stage,
-      stripeWebhookId: webhook.id,
-    };
-  }),
+  appStackProgram,
 );
+
+export default AppStack;

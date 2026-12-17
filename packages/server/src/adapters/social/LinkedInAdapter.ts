@@ -1,20 +1,27 @@
 import * as LinkedInCredentials from "@distilled.cloud/linkedin/Credentials";
+import type { CreatePostRequestContent } from "@distilled.cloud/linkedin/linkedin";
 import {
   createPost,
   createSocialActionComment,
+  finalizeUploadVideo,
   findPostsByAuthor,
   getPost,
+  initializeUploadDocument,
+  initializeUploadImage,
+  initializeUploadVideo,
 } from "@distilled.cloud/linkedin/linkedin";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
-import type { SocialPlatformAdapter } from "./SocialAdapter.ts";
+import * as Redacted from "effect/Redacted";
+import { fetchMediaBytes, uploadBinaryPut } from "./MediaFetch.ts";
+import type { SocialMediaAttachment, SocialPlatformAdapter } from "./SocialAdapter.ts";
 import { SocialAdapterError, classifyDistilledError } from "./SocialAdapter.ts";
 
 /**
  * LinkedIn adapter powered by `@distilled.cloud/linkedin`:
  * - Personal profiles (`urn:li:person:...`) & Company Pages (`urn:li:organization:...`)
- * - Text, link, image/video, and PDF document/carousel commentary
+ * - Full binary uploads: single/multi-image (`initializeUploadImage`), PDF document carousels (`initializeUploadDocument`), and chunked video (`initializeUploadVideo` -> PUT -> `finalizeUploadVideo`)
  * - Native first comment (`createSocialActionComment`)
  * - Live post verification (`getPost`) & Day-1 native post analytics (`findPostsByAuthor`)
  */
@@ -67,11 +74,180 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
     const creds = LinkedInCredentials.fromAccessToken({
       accessToken: input.credentials.accessToken,
     });
+    const authHeader = `Bearer ${Redacted.value(input.credentials.accessToken)}`;
+    const ownerUrn = input.credentials.externalAccountId;
 
-    const hasPdf = input.media.some((item) => item.mimeType === "application/pdf");
-    const warnings: string[] = [];
-    if (hasPdf) {
-      warnings.push("PDF attached as LinkedIn carousel document.");
+    const uploadImageAsset = (asset: SocialMediaAttachment) =>
+      Effect.gen(function* () {
+        const bytes = yield* fetchMediaBytes(
+          httpClient,
+          "linkedin",
+          asset.url,
+          input.workspaceId !== undefined ? { expectedWorkspaceId: input.workspaceId } : undefined,
+        );
+        const init = yield* initializeUploadImage({
+          initializeUploadRequest: { owner: ownerUrn },
+        }).pipe(
+          Effect.provide(creds),
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+          Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+        );
+
+        const uploadUrl = init.value?.uploadUrl;
+        const imageUrn = init.value?.image;
+        if (uploadUrl === undefined || imageUrn === undefined) {
+          return yield* new SocialAdapterError({
+            kind: "media_rejected",
+            platform: "linkedin",
+            reason: "LinkedIn initializeUploadImage did not return uploadUrl and image URN",
+          });
+        }
+
+        yield* uploadBinaryPut(httpClient, "linkedin", uploadUrl, bytes, asset.mimeType, {
+          authorization: authHeader,
+        });
+
+        return {
+          ...(asset.altText !== undefined ? { altText: asset.altText } : {}),
+          id: imageUrn,
+        };
+      });
+
+    const uploadDocumentAsset = (asset: SocialMediaAttachment) =>
+      Effect.gen(function* () {
+        const bytes = yield* fetchMediaBytes(
+          httpClient,
+          "linkedin",
+          asset.url,
+          input.workspaceId !== undefined ? { expectedWorkspaceId: input.workspaceId } : undefined,
+        );
+        const init = yield* initializeUploadDocument({
+          initializeUploadRequest: { owner: ownerUrn },
+        }).pipe(
+          Effect.provide(creds),
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+          Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+        );
+
+        const uploadUrl = init.value?.uploadUrl;
+        const documentUrn = init.value?.document;
+        if (uploadUrl === undefined || documentUrn === undefined) {
+          return yield* new SocialAdapterError({
+            kind: "media_rejected",
+            platform: "linkedin",
+            reason: "LinkedIn initializeUploadDocument did not return uploadUrl and document URN",
+          });
+        }
+
+        yield* uploadBinaryPut(httpClient, "linkedin", uploadUrl, bytes, asset.mimeType, {
+          authorization: authHeader,
+        });
+
+        const title =
+          input.targetOptions.platform === "linkedin" &&
+          input.targetOptions.documentTitle !== undefined
+            ? input.targetOptions.documentTitle
+            : (asset.altText ?? "Document");
+
+        return { id: documentUrn, title };
+      });
+
+    const uploadVideoAsset = (asset: SocialMediaAttachment) =>
+      Effect.gen(function* () {
+        const bytes = yield* fetchMediaBytes(
+          httpClient,
+          "linkedin",
+          asset.url,
+          input.workspaceId !== undefined ? { expectedWorkspaceId: input.workspaceId } : undefined,
+        );
+        const init = yield* initializeUploadVideo({
+          initializeUploadRequest: {
+            fileSizeBytes: bytes.byteLength,
+            owner: ownerUrn,
+            uploadCaptions: false,
+            uploadThumbnail: false,
+          },
+        }).pipe(
+          Effect.provide(creds),
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+          Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+        );
+
+        const videoUrn = init.value?.video;
+        const instructions = init.value?.uploadInstructions ?? [];
+        if (videoUrn === undefined || instructions.length === 0) {
+          return yield* new SocialAdapterError({
+            kind: "media_rejected",
+            platform: "linkedin",
+            reason: "LinkedIn initializeUploadVideo did not return video URN and upload parts",
+          });
+        }
+
+        const uploadedPartIds: string[] = [];
+
+        for (const instruction of instructions) {
+          const partUrl = instruction.uploadUrl;
+          if (partUrl === undefined) {
+            continue;
+          }
+
+          const firstByte = instruction.firstByte ?? 0;
+          const lastByte = Math.min(
+            instruction.lastByte ?? bytes.byteLength - 1,
+            bytes.byteLength - 1,
+          );
+          const chunk = bytes.subarray(firstByte, lastByte + 1);
+          const putRes = yield* uploadBinaryPut(
+            httpClient,
+            "linkedin",
+            partUrl,
+            chunk,
+            "application/octet-stream",
+          );
+          if (putRes.etag !== undefined) {
+            uploadedPartIds.push(putRes.etag);
+          }
+        }
+
+        yield* finalizeUploadVideo({
+          finalizeUploadRequest: {
+            ...(init.value?.uploadToken !== undefined
+              ? { uploadToken: init.value.uploadToken }
+              : {}),
+            uploadedPartIds,
+            video: videoUrn,
+          },
+        }).pipe(
+          Effect.provide(creds),
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+          Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+        );
+
+        return {
+          ...(asset.altText !== undefined ? { title: asset.altText } : {}),
+          id: videoUrn,
+        };
+      });
+
+    let content: CreatePostRequestContent | undefined;
+    const pdfAsset = input.media.find((item) => item.mimeType === "application/pdf");
+    const videoAsset = input.media.find((item) => item.mimeType.startsWith("video/"));
+    const imageAssets = input.media.filter((item) => item.mimeType.startsWith("image/"));
+
+    if (pdfAsset !== undefined) {
+      const uploadedDoc = yield* uploadDocumentAsset(pdfAsset);
+      content = { media: uploadedDoc };
+    } else if (videoAsset !== undefined) {
+      const uploadedVideo = yield* uploadVideoAsset(videoAsset);
+      content = { media: uploadedVideo };
+    } else if (imageAssets.length === 1 && imageAssets[0] !== undefined) {
+      const uploadedImg = yield* uploadImageAsset(imageAssets[0]);
+      content = { media: uploadedImg };
+    } else if (imageAssets.length > 1) {
+      const uploadedImages = yield* Effect.forEach(imageAssets, uploadImageAsset, {
+        concurrency: 3,
+      });
+      content = { multiImage: { images: uploadedImages } };
     }
 
     const visibility =
@@ -81,8 +257,9 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
         : "PUBLIC";
 
     const created = yield* createPost({
-      author: input.credentials.externalAccountId,
+      author: ownerUrn,
       commentary: input.text,
+      ...(content !== undefined ? { content } : {}),
       distribution: {
         feedDistribution: "MAIN_FEED",
         targetEntities: [],
@@ -106,11 +283,12 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
     }
 
     let firstCommentId: string | undefined;
+    const warnings: string[] = [];
     const firstCommentText = input.firstComment;
 
     if (firstCommentText !== undefined && firstCommentText.trim().length > 0) {
-      const commentRes = yield* createSocialActionComment({
-        actor: input.credentials.externalAccountId,
+      const commentExit = yield* createSocialActionComment({
+        actor: ownerUrn,
         message: { text: firstCommentText.trim() },
         object: externalPostId,
         socialActionId: externalPostId,
@@ -118,9 +296,16 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
         Effect.provide(creds),
         Effect.provideService(HttpClient.HttpClient, httpClient),
         Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+        Effect.result,
       );
 
-      firstCommentId = commentRes.id ?? commentRes.commentUrn;
+      if (commentExit._tag === "Success") {
+        firstCommentId = commentExit.success.id ?? commentExit.success.commentUrn;
+      } else {
+        warnings.push(
+          `Post published to LinkedIn, but optional first comment failed: ${commentExit.failure.reason}`,
+        );
+      }
     }
 
     return {

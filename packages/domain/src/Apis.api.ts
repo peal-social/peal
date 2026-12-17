@@ -4,6 +4,7 @@ import type * as DomainCli from "@alchemy.run/domain/Cli";
 import * as DomainHttp from "@alchemy.run/domain/Http";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as OpenApi from "effect/http-api/OpenApi";
+import * as Schema from "effect/Schema";
 import { Peal } from "./Peal.model.ts";
 
 /**
@@ -46,8 +47,6 @@ export const pealHttpExpose = [
   "RevokeConnectLink",
   "WorkspaceConnections.get",
   "WorkspaceConnections.watch",
-  "InitializeBilling",
-  "ChangePlanTier",
   "CancelSubscription",
   "RemovePaymentMethod",
   "ConfigureXGuardrail",
@@ -79,8 +78,6 @@ export const pealHttpExpose = [
   "RollbackAdChange",
   "WorkspaceAds.get",
   "WorkspaceAds.watch",
-  "RecordOrganicPostMetrics",
-  "RecordPaidCampaignSnapshot",
   "WorkspaceAnalytics.get",
 ] as const satisfies readonly DomainHttp.Exposable<typeof PealApi>[];
 
@@ -106,8 +103,6 @@ export const pealCliExpose = [
   "CreateConnectLink",
   "RevokeConnectLink",
   "WorkspaceConnections.get",
-  "InitializeBilling",
-  "ChangePlanTier",
   "CancelSubscription",
   "RemovePaymentMethod",
   "ConfigureXGuardrail",
@@ -137,8 +132,6 @@ export const pealCliExpose = [
   "RejectAdChange",
   "RollbackAdChange",
   "WorkspaceAds.get",
-  "RecordOrganicPostMetrics",
-  "RecordPaidCampaignSnapshot",
   "WorkspaceAnalytics.get",
 ] as const satisfies readonly DomainCli.Exposable<typeof PealApi>[];
 
@@ -165,12 +158,9 @@ export const pealMcpExpose = [
   "CancelPost",
   "ConfigureQueueSlots",
   "CreateReviewBatch",
-  "CreateConnectLink",
   "WorkspaceAnalytics.get",
   "WorkspaceAds.get",
   "ProposeAdChange",
-  "RecordOrganicPostMetrics",
-  "RecordPaidCampaignSnapshot",
 ] as const satisfies readonly DomainAi.Exposable<typeof PealApi>[];
 
 /** Domain-derived HTTP surface (`group`, `api`, `layer`, `layerFor`). */
@@ -188,6 +178,193 @@ export const PealPublicHttpApi = HttpApi.make("PealApi")
     "Open-source social media scheduling (8 networks) and Meta/Google Ads control plane for teams and AI agents.",
   );
 
-/** Builds the canonical OpenAPI 3.1.0 document straight from `PealPublicHttpApi`. */
-export const buildPealOpenApiDocument = (): OpenApi.OpenAPISpec =>
-  OpenApi.fromApi(PealPublicHttpApi);
+const JsonObjectSchema = Schema.Record(Schema.String, Schema.Json);
+const JsonArraySchema = Schema.Array(Schema.Json);
+const JsonFromStringSchema = Schema.fromJsonString(Schema.Json);
+
+const isJsonObject = (value: Schema.Json): value is { readonly [key: string]: Schema.Json } =>
+  Schema.is(JsonObjectSchema)(value);
+
+const isJsonArray = (value: Schema.Json): value is readonly Schema.Json[] =>
+  Schema.is(JsonArraySchema)(value);
+
+const isNonFiniteNumericBranch = (value: Schema.Json): boolean => {
+  if (!isJsonObject(value) || value["type"] !== "string") {
+    return false;
+  }
+
+  const enumVals = value["enum"];
+  if (enumVals !== undefined && isJsonArray(enumVals) && enumVals.length > 0) {
+    return enumVals.every((v) => v === "Infinity" || v === "-Infinity" || v === "NaN");
+  }
+
+  return (
+    value["const"] === "Infinity" || value["const"] === "-Infinity" || value["const"] === "NaN"
+  );
+};
+
+const sanitizeJsonNode = (value: Schema.Json): Schema.Json => {
+  if (isJsonArray(value)) {
+    return value.map((item) => sanitizeJsonNode(item));
+  }
+
+  if (!isJsonObject(value)) {
+    return value;
+  }
+
+  const out: Record<string, Schema.Json> = {};
+
+  for (const [key, raw] of Object.entries(value)) {
+    if (key === "security" && isJsonArray(raw) && raw.length === 0) {
+      continue;
+    }
+
+    if ((key === "anyOf" || key === "oneOf") && isJsonArray(raw)) {
+      const cleaned = raw
+        .filter((branch) => !isNonFiniteNumericBranch(branch))
+        .map((branch) => sanitizeJsonNode(branch));
+
+      const onlyBranch = cleaned[0];
+      if (cleaned.length === 1 && onlyBranch !== undefined && isJsonObject(onlyBranch)) {
+        Object.assign(out, onlyBranch);
+        continue;
+      }
+
+      out[key] = cleaned;
+      continue;
+    }
+
+    out[key] = sanitizeJsonNode(raw);
+  }
+
+  return out;
+};
+
+type OpenApiSchemaObject = OpenApi.OpenAPISpec["components"]["schemas"][string];
+
+const sanitizeOpenApiJsonSchema = (
+  schema: OpenApiSchemaObject | OpenApi.OpenAPISpecParameter["schema"],
+): OpenApiSchemaObject => {
+  const parsed = Schema.decodeOption(JsonFromStringSchema)(JSON.stringify(schema));
+  if (parsed._tag === "None") {
+    return {};
+  }
+
+  const cleaned = sanitizeJsonNode(parsed.value);
+
+  return isJsonObject(cleaned) ? cleaned : {};
+};
+
+const sanitizeOpenApiContent = (
+  content: OpenApi.OpenApiSpecContent,
+): OpenApi.OpenApiSpecContent => {
+  const out: Record<string, OpenApi.OpenApiSpecMediaType> = {};
+  for (const [mediaType, spec] of Object.entries(content)) {
+    out[mediaType] = {
+      ...spec,
+      ...(spec.schema !== undefined ? { schema: sanitizeOpenApiJsonSchema(spec.schema) } : {}),
+    };
+  }
+
+  return out;
+};
+
+const sanitizeOpenApiOperation = (
+  op: OpenApi.OpenAPISpecOperation,
+): OpenApi.OpenAPISpecOperation => {
+  const { parameters, requestBody, responses, security, ...rest } = op;
+
+  const cleanResponses: Record<string, OpenApi.OpenApiSpecResponse> = {};
+  for (const [statusCode, response] of Object.entries(responses)) {
+    cleanResponses[statusCode] = {
+      ...response,
+      ...(response.content !== undefined
+        ? { content: sanitizeOpenApiContent(response.content) }
+        : {}),
+    };
+  }
+
+  return {
+    ...rest,
+    parameters: parameters.map((param) => ({
+      ...param,
+      schema: sanitizeOpenApiJsonSchema(param.schema),
+    })),
+    ...(requestBody !== undefined
+      ? {
+          requestBody: {
+            ...requestBody,
+            content: sanitizeOpenApiContent(requestBody.content),
+          },
+        }
+      : {}),
+    responses: cleanResponses,
+    security: security.length > 0 ? security : [{ bearerAuth: [] }],
+  };
+};
+
+/**
+ * Builds the canonical enriched OpenAPI 3.1.0 document straight from `PealPublicHttpApi`,
+ * stripping Effect's non-finite numeric `"Infinity"`/`"NaN"` union branches and empty
+ * per-operation `security: []` overrides while attaching `bearerAuth`, `servers`, and valid
+ * OpenAPI 3.1.0 `info.license` (`identifier` only — mutually exclusive with `url`).
+ */
+export const buildPealOpenApiDocument = (): OpenApi.OpenAPISpec => {
+  const base = OpenApi.fromApi(PealPublicHttpApi);
+  const cleanSchemas: Record<string, OpenApiSchemaObject> = {};
+
+  for (const [key, schema] of Object.entries(base.components.schemas)) {
+    cleanSchemas[key] = sanitizeOpenApiJsonSchema(schema);
+  }
+
+  const cleanPaths: Record<string, OpenApi.OpenAPISpecPathItem> = {};
+  for (const [routePath, pathItem] of Object.entries(base.paths)) {
+    cleanPaths[routePath] = {
+      ...pathItem,
+      ...(pathItem.get !== undefined ? { get: sanitizeOpenApiOperation(pathItem.get) } : {}),
+      ...(pathItem.post !== undefined ? { post: sanitizeOpenApiOperation(pathItem.post) } : {}),
+      ...(pathItem.put !== undefined ? { put: sanitizeOpenApiOperation(pathItem.put) } : {}),
+      ...(pathItem.patch !== undefined ? { patch: sanitizeOpenApiOperation(pathItem.patch) } : {}),
+      ...(pathItem.delete !== undefined
+        ? { delete: sanitizeOpenApiOperation(pathItem.delete) }
+        : {}),
+    };
+  }
+
+  return {
+    ...base,
+    components: {
+      ...base.components,
+      schemas: cleanSchemas,
+      securitySchemes: {
+        ...base.components.securitySchemes,
+        bearerAuth: {
+          bearerFormat: "API Key or OAuth 2.1 Token",
+          description:
+            "Authenticate with a Peal API key (`peal_sk_...`) or OAuth 2.1 bearer token.",
+          scheme: "bearer",
+          type: "http",
+        },
+      },
+    },
+    info: {
+      ...base.info,
+      license: {
+        identifier: "Apache-2.0",
+        name: "Apache-2.0 (SDKs & OpenAPI contract; server is AGPL-3.0-only)",
+      },
+    },
+    paths: cleanPaths,
+    security: [{ bearerAuth: [] }],
+    servers: [
+      {
+        description: "Peal Cloud API",
+        url: "https://api.peal.social",
+      },
+      {
+        description: "Local / Self-Hosted",
+        url: "http://127.0.0.1:4000",
+      },
+    ],
+  };
+};

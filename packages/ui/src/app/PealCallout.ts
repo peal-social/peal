@@ -28,6 +28,7 @@ export interface PealCalloutOptions<M, A extends View.Children<M> = []> {
   readonly action?: A;
   readonly body: string;
   readonly className?: string;
+  readonly key?: string;
   readonly role?: "alert" | "status" | "note";
   readonly title: string;
   readonly tone?: PealCalloutTone;
@@ -39,8 +40,9 @@ export const PealCallout = <M, A extends View.Children<M> = []>(
   options: PealCalloutOptions<M, A>,
 ) => {
   const tone = options.tone ?? "info";
+  const root = options.key !== undefined ? h.div.key(options.key) : h.div;
 
-  return h.div
+  return root
     .attr("role", options.role ?? (tone === "danger" || tone === "warning" ? "alert" : "status"))
     .class(
       cx(

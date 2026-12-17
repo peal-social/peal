@@ -10,6 +10,7 @@ import { NonNegativeCents } from "./BillingAccount.command.ts";
 
 export const WorkspaceEntitlementsViewState = Schema.Struct({
   billingEnabled: Schema.Boolean,
+  byoXAppConfigured: Schema.optionalKey(Schema.Boolean),
   cancelAtPeriodEnd: Schema.Boolean,
   closed: Schema.Boolean,
   hasPaymentMethod: Schema.Boolean,
@@ -56,13 +57,21 @@ export class WorkspaceEntitlements extends Domain.View("WorkspaceEntitlements", 
       xMonthSpendCents: 0,
       xStandardPostsUsed: 0,
     }),
+    ByoXAppStatusUpdated: (view, event) => ({
+      ...view,
+      byoXAppConfigured: event.configured,
+      xBillingMode:
+        !event.configured && view.billingEnabled && view.xBillingMode === "byoApp"
+          ? ("includedAllowance" as const)
+          : view.xBillingMode,
+    }),
     PaymentMethodRemoved: (view) => ({
       ...view,
       hasPaymentMethod: false,
     }),
     PlanTierChanged: (view, event) => ({
       ...view,
-      cancelAtPeriodEnd: false,
+      cancelAtPeriodEnd: event.cancelAtPeriodEnd ?? false,
       hasPaymentMethod: event.hasPaymentMethod,
       tier: event.tier,
     }),

@@ -1,5 +1,5 @@
 name: 📡 Platform behaviour
-description: A channel posts, connects or counts wrongly on one social platform.
+description: A connection posts, connects or counts wrongly on one social or ads platform.
 type: Bug
 labels: [bug]
 title: "[Platform] "
@@ -16,20 +16,17 @@ body:
     attributes:
       label: Platform
       options:
-        - Mastodon
-        - Bluesky
         - LinkedIn (profile)
         - LinkedIn (page)
         - X
-        - Threads
         - Instagram
         - Facebook Pages
         - TikTok
         - YouTube
-        - Pinterest
-        - Snapchat
-        - Google Business Profile
-        - Meta ads
+        - Threads
+        - Bluesky
+        - Meta Ads
+        - Google Ads
     validations:
       required: true
   - type: dropdown
@@ -41,10 +38,10 @@ body:
         - Connecting or reconnecting the account
         - Publishing a post
         - Media (images, videos, documents)
-        - Threads or per-channel text
+        - Threads or per-connection text
         - A post marked unconfirmed, or posted twice
         - Analytics counts
-        - Inbox comments or replies
+        - Ads Change Sheets or read-only sync
         - Something else
     validations:
       required: true
@@ -62,7 +59,7 @@ body:
     id: what-happened
     attributes:
       label: What happened?
-      description: What Peal showed for the channel's attempt, and what you see on the platform itself.
+      description: What Peal showed for the connection's attempt, and what you see on the platform itself.
     validations:
       required: true
   - type: textarea

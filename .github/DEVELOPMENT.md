@@ -15,7 +15,7 @@ with [Effect 4](https://effect.website) and Alchemy (`@alchemy.run/*`):
 | [`packages/skills`](../packages/skills) | Apache-2.0 agent skill & plugin manifests (`@peal-social/skills`)                                                                             |
 | [`fern`](../fern/sdk-config.yml)        | Fern SDK config (`org: peal`) generating external Apache-2.0 TypeScript & Python SDK repos from `@peal/domain` OpenAPI 3.1                    |
 | [`packages/domain`](../packages/domain) | 7 lean `@alchemy.run/domain` models (`access`, `accounts`, `publishing`, `reviews`, `ads`, `analytics`, `billing`)                            |
-| [`packages/server`](../packages/server) | Effect HTTP API, Effect Cluster, Drizzle (Effect), Better Auth, 8 social + 2 ads adapters, curated 20-tool Remote MCP, PostHog server capture |
+| [`packages/server`](../packages/server) | Effect HTTP API, Effect Cluster, Drizzle (Effect), Better Auth, 8 social + 2 ads adapters, curated 17-tool Remote MCP, PostHog server capture |
 | [`packages/ui`](../packages/ui)         | Split subpath exports: `./tokens`, `./marketing` (Astro), `./app` (Effect UI primitives + shadcn-style shell)                                 |
 | [`packages/app`](../packages/app)       | Effect UI webapp (Vite 8 + `@effect/ui-devtools` + `@alchemy.run/domain/EffectUI` persistence + PostHog)                                      |
 | [`packages/cli`](../packages/cli)       | Official CLI (`@peal-social/cli`)                                                                                                             |

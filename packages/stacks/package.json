@@ -16,14 +16,23 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
     "build": "tsrs --noEmit --fast -p tsconfig.json",
-    "test": "bun test --preload ../../scripts/test-preload.ts"
+    "deploy:app": "alchemy deploy --config src/app.stack.ts",
+    "deploy:global": "alchemy deploy --config src/global.stack.ts",
+    "deploy:site": "alchemy deploy --config src/site.stack.ts",
+    "deploy:telemetry": "alchemy deploy --config src/telemetry.stack.ts",
+    "plan:app": "alchemy plan --config src/app.stack.ts",
+    "plan:global": "alchemy plan --config src/global.stack.ts",
+    "plan:site": "alchemy plan --config src/site.stack.ts",
+    "plan:telemetry": "alchemy plan --config src/telemetry.stack.ts",
+    "test": "bun test --preload ../../scripts/test-preload.ts",
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json"
   },
   "dependencies": {
     "@alchemy.run/axiom": "2.0.0-beta.88",
     "@alchemy.run/cloudflare": "2.0.0-beta.88",
     "@alchemy.run/docker": "2.0.0-beta.88",
+    "@alchemy.run/frontend-frameworks": "2.0.0-beta.88",
     "@alchemy.run/github": "2.0.0-beta.88",
     "@alchemy.run/stripe": "2.0.0-beta.88",
     "@peal/shared": "workspace:*",

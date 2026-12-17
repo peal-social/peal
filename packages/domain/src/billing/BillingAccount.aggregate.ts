@@ -1,9 +1,20 @@
 import * as Domain from "@alchemy.run/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
-import { entitlementsFor, PlanTier, xApiCostCents, XBillingMode } from "@peal/shared/Pricing";
+import {
+  entitlementsFor,
+  isXLinkPostBlocked,
+  PlanTier,
+  xApiCostCents,
+  XBillingMode,
+} from "@peal/shared/Pricing";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { requireHumanOwner, requireWorkspaceAccess } from "../shared/Authorization.ts";
+import {
+  requireHumanOwner,
+  requireSystem,
+  requireWorkspaceAccess,
+} from "../shared/Authorization.ts";
+import { Forbidden } from "../shared/Rejections.ts";
 import {
   ActiveSubscriptionBlocksCardRemoval,
   BillingAccountClosed,
@@ -11,6 +22,7 @@ import {
   BillingInitialized,
   BillingNotActive,
   BillingPeriodReset,
+  ByoXAppStatusUpdated,
   CancelSubscription,
   ChangePlanTier,
   CloseBillingAccount,
@@ -22,9 +34,11 @@ import {
   RecordXPostUsage,
   RemovePaymentMethod,
   ResetBillingPeriod,
+  SetByoXAppConfigured,
   StripeId,
   SubscriptionCanceled,
   XGuardrailConfigured,
+  XLinkPostBlockedOnCloud,
   XMonthlyCapExceeded,
   XPostUsageRecorded,
 } from "./BillingAccount.command.ts";
@@ -33,6 +47,7 @@ export const BillingAccountState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Active", {
     billingEnabled: Schema.Boolean,
+    byoXAppConfigured: Schema.optionalKey(Schema.Boolean),
     cancelAtPeriodEnd: Schema.Boolean,
     hasPaymentMethod: Schema.Boolean,
     stripeCustomerId: Schema.NullOr(StripeId),
@@ -84,6 +99,7 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
     CancelSubscription,
     RemovePaymentMethod,
     ConfigureXGuardrail,
+    SetByoXAppConfigured,
     RecordXPostUsage,
     ResetBillingPeriod,
     CloseBillingAccount,
@@ -110,12 +126,15 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
       ];
     }),
     ChangePlanTier: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "change billing tier");
+      yield* requireSystem("change billing tier");
       const active = yield* activeBilling(state);
       const nextTier: PlanTier = active.billingEnabled ? cmd.tier : "selfHosted";
 
       return [
         new PlanTierChanged({
+          ...(cmd.cancelAtPeriodEnd !== undefined
+            ? { cancelAtPeriodEnd: cmd.cancelAtPeriodEnd }
+            : {}),
           hasPaymentMethod: cmd.hasPaymentMethod,
           stripeCustomerId: cmd.stripeCustomerId,
           stripeSubscriptionId: cmd.stripeSubscriptionId,
@@ -142,8 +161,21 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
       ];
     }),
     ConfigureXGuardrail: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "configure X API spend guardrails");
+      const actor = yield* requireHumanOwner(cmd.workspaceId, "configure X API spend guardrails");
       const active = yield* activeBilling(state);
+
+      if (
+        actor._tag !== "System" &&
+        active.billingEnabled &&
+        active.tier !== "selfHosted" &&
+        cmd.mode === "byoApp" &&
+        active.byoXAppConfigured !== true
+      ) {
+        return yield* new Forbidden({
+          reason:
+            "Configure and save BYO X Developer App credentials in Connections settings before switching to byoApp mode.",
+        });
+      }
 
       if (active.xBillingMode === cmd.mode && active.xMonthlyCapCents === cmd.monthlyCapCents) {
         return [];
@@ -157,8 +189,19 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
         }),
       ];
     }),
+    SetByoXAppConfigured: Effect.fn(function* (state, cmd) {
+      yield* requireSystem("update BYO X App credential status");
+      yield* activeBilling(state);
+
+      return [
+        new ByoXAppStatusUpdated({
+          configured: cmd.configured,
+          workspaceId: cmd.workspaceId,
+        }),
+      ];
+    }),
     InitializeBilling: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "billing:manage");
+      yield* requireSystem("initialize billing");
 
       if (state._tag !== "Absent") {
         return yield* new BillingAlreadyInitialized();
@@ -177,6 +220,11 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
     RecordXPostUsage: Effect.fn(function* (state, cmd) {
       yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:publish", "workspace:publish");
       const active = yield* activeBilling(state);
+
+      if (cmd.hasLink && isXLinkPostBlocked(active)) {
+        return yield* new XLinkPostBlockedOnCloud();
+      }
+
       const chargeCents = computeXPostChargeCents(active, cmd.hasLink);
       const projectedSpendCents = active.xMonthSpendCents + chargeCents;
 
@@ -228,7 +276,7 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
       ];
     }),
     ResetBillingPeriod: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "billing:manage");
+      yield* requireSystem("reset billing period");
       yield* activeBilling(state);
 
       return [new BillingPeriodReset({ workspaceId: cmd.workspaceId })];
@@ -251,13 +299,26 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
     }),
     BillingPeriodReset: (state) =>
       state._tag === "Active" ? { ...state, xMonthSpendCents: 0, xStandardPostsUsed: 0 } : state,
+    ByoXAppStatusUpdated: (state, event) =>
+      state._tag === "Active"
+        ? {
+            ...state,
+            byoXAppConfigured: event.configured,
+            // Removing BYO X credentials on Cloud reverts xBillingMode to includedAllowance so
+            // $0.20 link posts are immediately blocked again.
+            xBillingMode:
+              !event.configured && state.billingEnabled && state.xBillingMode === "byoApp"
+                ? ("includedAllowance" as const)
+                : state.xBillingMode,
+          }
+        : state,
     PaymentMethodRemoved: (state) =>
       state._tag === "Active" ? { ...state, hasPaymentMethod: false } : state,
     PlanTierChanged: (state, event) =>
       state._tag === "Active"
         ? {
             ...state,
-            cancelAtPeriodEnd: false,
+            cancelAtPeriodEnd: event.cancelAtPeriodEnd ?? false,
             hasPaymentMethod: event.hasPaymentMethod,
             stripeCustomerId: event.stripeCustomerId,
             stripeSubscriptionId: event.stripeSubscriptionId,

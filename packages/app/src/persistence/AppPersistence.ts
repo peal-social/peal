@@ -1,27 +1,95 @@
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as Schema from "effect/Schema";
 import { QueryPersistence } from "effect/ui";
+import { SampleMediaAsset, SampleWebhookEndpoint } from "../state/WorkspaceData.ts";
 
-export const APP_CACHE_VERSION = "2.0.0";
+export const APP_CACHE_VERSION = "2.2.0";
 export const THEME_STORAGE_KEY = "peal:theme";
+export const ONBOARDING_STORAGE_KEY = "peal:onboarding";
+export const DEFAULT_WORKSPACE_STORAGE_KEY = "peal:default-workspace";
+const SESSION_USER_STORAGE_KEY = "peal:session:userId";
+const SESSION_WORKSPACE_STORAGE_KEY = "peal:session:workspaceId";
 
 export type PersistedTheme = "system" | "light" | "dark";
+export type PersistedOnboardingRole = "creator" | "agency";
 
 /** Builds the user+workspace-scoped localStorage prefix so distinct users never share cached reads. */
 export const persistencePrefixFor = (userId: string, workspaceId: string): string =>
   `peal:${userId}:${workspaceId}:`;
 
-const hasBrowserStorage = (): boolean => "localStorage" in globalThis;
-
-/** Reads the user's persisted theme preference (`system`, `light`, or `dark`), safe in SSR/tests. */
-export const readThemePreference = (storage?: Storage): PersistedTheme => {
-  const target = storage ?? (hasBrowserStorage() ? globalThis.localStorage : undefined);
-
-  if (target === undefined) {
-    return "system";
+const resolveLocalStorage = (storage?: Storage): Storage | undefined => {
+  if (storage !== undefined) {
+    return storage;
   }
 
-  const stored = target.getItem(THEME_STORAGE_KEY);
+  try {
+    return "localStorage" in globalThis ? globalThis.localStorage : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const resolveSessionStorage = (): Storage | undefined => {
+  try {
+    return "sessionStorage" in globalThis ? globalThis.sessionStorage : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const safeGetItem = (storage: Storage | undefined, key: string): string | null => {
+  if (storage === undefined) {
+    return null;
+  }
+
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
+const safeSetItem = (storage: Storage | undefined, key: string, value: string): void => {
+  if (storage === undefined) {
+    return;
+  }
+
+  try {
+    storage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or private-browsing SecurityError.
+  }
+};
+
+const safeRemoveItem = (storage: Storage | undefined, key: string): void => {
+  if (storage === undefined) {
+    return;
+  }
+
+  try {
+    storage.removeItem(key);
+  } catch {
+    // Ignore storage quota or private-browsing SecurityError.
+  }
+};
+
+/** Synchronizes the root `<html>` `.dark` class with the active theme so no pre-paint dark FOUC persists. */
+export const syncDocumentThemeClass = (theme: PersistedTheme, systemDark: boolean): void => {
+  const dark = theme === "dark" || (theme === "system" && systemDark);
+  try {
+    if ("document" in globalThis && globalThis.document?.documentElement !== undefined) {
+      globalThis.document.documentElement.classList.toggle("dark", dark);
+    }
+  } catch {
+    // Ignore non-DOM hosts.
+  }
+};
+
+/** Reads the user's persisted theme preference (`system`, `light`, or `dark`), safe in SSR/tests/private mode. */
+export const readThemePreference = (storage?: Storage): PersistedTheme => {
+  const stored = safeGetItem(resolveLocalStorage(storage), THEME_STORAGE_KEY);
 
   if (stored === "light" || stored === "dark" || stored === "system") {
     return stored;
@@ -32,21 +100,185 @@ export const readThemePreference = (storage?: Storage): PersistedTheme => {
 
 /** Persists the user's theme preference cleanly in browser `localStorage`. */
 export const saveThemePreference = (theme: PersistedTheme, storage?: Storage): void => {
-  const target = storage ?? (hasBrowserStorage() ? globalThis.localStorage : undefined);
+  safeSetItem(resolveLocalStorage(storage), THEME_STORAGE_KEY, theme);
+};
 
-  if (target !== undefined) {
-    target.setItem(THEME_STORAGE_KEY, theme);
+/** Reads the user's onboarding selection (`creator` | `agency` | `null`), safe in SSR/tests/private mode. */
+export const readOnboardingRole = (storage?: Storage): PersistedOnboardingRole | null => {
+  const stored = safeGetItem(resolveLocalStorage(storage), ONBOARDING_STORAGE_KEY);
+
+  if (stored === "creator" || stored === "agency") {
+    return stored;
+  }
+
+  return null;
+};
+
+/** Persists the user's onboarding selection cleanly in browser `localStorage`. */
+export const saveOnboardingRole = (
+  role: PersistedOnboardingRole | null,
+  storage?: Storage,
+): void => {
+  const target = resolveLocalStorage(storage);
+
+  if (role === null) {
+    safeRemoveItem(target, ONBOARDING_STORAGE_KEY);
+  } else {
+    safeSetItem(target, ONBOARDING_STORAGE_KEY, role);
+  }
+};
+
+/** Reads the user's preferred default workspace slug used for `/` redirects. */
+export const readDefaultWorkspaceSlug = (storage?: Storage, fallback = ""): string => {
+  const stored = safeGetItem(resolveLocalStorage(storage), DEFAULT_WORKSPACE_STORAGE_KEY);
+
+  return stored !== null && stored.trim().length > 0 ? stored.trim() : fallback;
+};
+
+/** Persists the user's preferred default workspace slug cleanly in browser `localStorage`. */
+export const saveDefaultWorkspaceSlug = (slug: string, storage?: Storage): void => {
+  const trimmed = slug.trim();
+  const target = resolveLocalStorage(storage);
+
+  if (trimmed.length === 0) {
+    safeRemoveItem(target, DEFAULT_WORKSPACE_STORAGE_KEY);
+  } else {
+    safeSetItem(target, DEFAULT_WORKSPACE_STORAGE_KEY, trimmed);
+  }
+};
+
+export interface PersistedSessionScope {
+  readonly userId: string;
+  readonly workspaceId: string;
+}
+
+/** Reads the current browser session's persistence scope (real signed-in user/workspace, never hardcoded sample IDs). */
+export const readPersistedSessionScope = (): PersistedSessionScope => {
+  const session = resolveSessionStorage();
+  const userId = safeGetItem(session, SESSION_USER_STORAGE_KEY)?.trim() ?? "";
+  const workspaceId = safeGetItem(session, SESSION_WORKSPACE_STORAGE_KEY)?.trim() ?? "";
+
+  return {
+    userId: userId.length > 0 ? userId : "anonymous",
+    workspaceId: workspaceId.length > 0 ? workspaceId : "pending",
+  };
+};
+
+/** Records the signed-in user and workspace ID in `sessionStorage` for scoped client cache keys. */
+export const savePersistedSessionScope = (userId: string, workspaceId: string): void => {
+  const session = resolveSessionStorage();
+
+  if (userId.trim().length > 0) {
+    safeSetItem(session, SESSION_USER_STORAGE_KEY, userId.trim());
+  }
+
+  if (workspaceId.trim().length > 0) {
+    safeSetItem(session, SESSION_WORKSPACE_STORAGE_KEY, workspaceId.trim());
+  } else {
+    safeRemoveItem(session, SESSION_WORKSPACE_STORAGE_KEY);
+  }
+};
+
+/** Clears session persistence scope markers on sign-out or account deletion. */
+export const clearPersistedSessionScope = (): void => {
+  const session = resolveSessionStorage();
+  safeRemoveItem(session, SESSION_USER_STORAGE_KEY);
+  safeRemoveItem(session, SESSION_WORKSPACE_STORAGE_KEY);
+};
+
+const PostLocalMetaSchema = Schema.Struct({
+  firstComment: Schema.optional(Schema.String),
+  linkedAdCampaignId: Schema.optional(Schema.NullOr(Schema.String)),
+  liveVerified: Schema.optional(Schema.Boolean),
+  liveVerifiedNote: Schema.optional(Schema.NullOr(Schema.String)),
+  sortOrder: Schema.optional(Schema.Finite),
+  title: Schema.optional(Schema.String),
+  xThreadFollowUpOverride: Schema.optional(Schema.String),
+});
+
+const WorkspaceLocalMetaSchema = Schema.Struct({
+  clientConnectLink: Schema.optional(Schema.String),
+  logoColor: Schema.optional(Schema.String),
+  mediaAssets: Schema.optional(Schema.Array(SampleMediaAsset)),
+  postMetaById: Schema.optional(Schema.Record(Schema.String, PostLocalMetaSchema)),
+  reviewShareLink: Schema.optional(Schema.String),
+  webhooks: Schema.optional(Schema.Array(SampleWebhookEndpoint)),
+});
+
+export type WorkspaceLocalMeta = typeof WorkspaceLocalMetaSchema.Type;
+const WorkspaceLocalMetaJson = Schema.fromJsonString(WorkspaceLocalMetaSchema);
+
+const workspaceMetaKey = (userId: string, workspaceId: string): string =>
+  `${persistencePrefixFor(userId, workspaceId)}meta`;
+
+/**
+ * Reads user+workspace-scoped client-retained metadata (uploaded media references,
+ * registered webhooks, client connect/review URLs, and post display metadata) so reloads
+ * preserve items without a backend list endpoint, while strictly isolated per user+workspace.
+ */
+export const readWorkspaceLocalMeta = (
+  userId: string,
+  workspaceId: string,
+  storage?: Storage,
+): WorkspaceLocalMeta | null => {
+  if (userId.trim().length === 0 || workspaceId.trim().length === 0) {
+    return null;
+  }
+
+  const raw = safeGetItem(resolveLocalStorage(storage), workspaceMetaKey(userId, workspaceId));
+  if (raw === null || raw.trim().length === 0) {
+    return null;
+  }
+
+  const decoded = Schema.decodeOption(WorkspaceLocalMetaJson)(raw);
+
+  return Option.isSome(decoded) ? decoded.value : null;
+};
+
+/** Persists user+workspace-scoped client-retained metadata (evicted on sign-out/erasure). */
+export const saveWorkspaceLocalMeta = (
+  userId: string,
+  workspaceId: string,
+  meta: WorkspaceLocalMeta,
+  storage?: Storage,
+): void => {
+  if (userId.trim().length === 0 || workspaceId.trim().length === 0) {
+    return;
+  }
+
+  const encoded = Schema.encodeOption(WorkspaceLocalMetaJson)(meta);
+  if (Option.isSome(encoded)) {
+    safeSetItem(resolveLocalStorage(storage), workspaceMetaKey(userId, workspaceId), encoded.value);
+  }
+};
+
+const resolveWritableLocalStorage = (storage?: Storage): Storage | undefined => {
+  const candidate = resolveLocalStorage(storage);
+  if (candidate === undefined) {
+    return undefined;
+  }
+
+  const probeKey = "__peal_storage_probe__";
+  try {
+    candidate.setItem(probeKey, "1");
+    candidate.removeItem(probeKey);
+
+    return candidate;
+  } catch {
+    return undefined;
   }
 };
 
 /**
- * Provides Effect UI `QueryPersistence` backed by browser `localStorage` when available,
- * falling back cleanly to in-memory `KeyValueStore` in SSR/test hosts.
+ * Provides Effect UI `QueryPersistence` backed by browser `localStorage` when available and writable,
+ * falling back cleanly to in-memory `KeyValueStore` in SSR/tests/sandboxed iframes.
  */
-export const makeAppPersistenceLayer = (userId: string, workspaceId: string) => {
-  const storageLayer = hasBrowserStorage()
-    ? KeyValueStore.layerStorage(() => globalThis.localStorage)
-    : KeyValueStore.layerMemory;
+export const makeAppPersistenceLayer = (userId: string, workspaceId: string, storage?: Storage) => {
+  const browserStorage = resolveWritableLocalStorage(storage);
+  const storageLayer =
+    browserStorage !== undefined
+      ? KeyValueStore.layerStorage(() => browserStorage)
+      : KeyValueStore.layerMemory;
 
   return QueryPersistence.layerKvs({
     maxAge: "7 days",
@@ -60,25 +292,63 @@ export const makeAppPersistenceLayer = (userId: string, workspaceId: string) => 
  * Called on sign-out and on workspace/account erasure so no private read cache lingers.
  */
 export const clearUserPersistence = (userId: string, storage?: Storage): number => {
-  const target = storage ?? (hasBrowserStorage() ? globalThis.localStorage : undefined);
+  const target = resolveLocalStorage(storage);
 
-  if (target === undefined) {
+  if (target === undefined || userId.trim().length === 0) {
     return 0;
   }
 
   const userPrefix = `peal:${userId}:`;
   const keysToRemove: string[] = [];
 
-  for (let index = 0; index < target.length; index += 1) {
-    const key = target.key(index);
+  try {
+    for (let index = 0; index < target.length; index += 1) {
+      const key = target.key(index);
 
-    if (key !== null && key.startsWith(userPrefix)) {
-      keysToRemove.push(key);
+      if (key !== null && key.startsWith(userPrefix)) {
+        keysToRemove.push(key);
+      }
     }
+
+    for (const key of keysToRemove) {
+      target.removeItem(key);
+    }
+  } catch {
+    return keysToRemove.length;
   }
 
-  for (const key of keysToRemove) {
-    target.removeItem(key);
+  return keysToRemove.length;
+};
+
+/** Evicts persisted Effect UI query entries for a single workspace belonging to `userId`. */
+export const clearWorkspacePersistence = (
+  userId: string,
+  workspaceId: string,
+  storage?: Storage,
+): number => {
+  const target = resolveLocalStorage(storage);
+
+  if (target === undefined || userId.trim().length === 0 || workspaceId.trim().length === 0) {
+    return 0;
+  }
+
+  const prefix = persistencePrefixFor(userId, workspaceId);
+  const keysToRemove: string[] = [];
+
+  try {
+    for (let index = 0; index < target.length; index += 1) {
+      const key = target.key(index);
+
+      if (key !== null && key.startsWith(prefix)) {
+        keysToRemove.push(key);
+      }
+    }
+
+    for (const key of keysToRemove) {
+      target.removeItem(key);
+    }
+  } catch {
+    return keysToRemove.length;
   }
 
   return keysToRemove.length;

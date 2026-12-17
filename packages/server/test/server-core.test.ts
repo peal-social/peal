@@ -1,18 +1,25 @@
+import * as S3Credentials from "@distilled.cloud/s3/Credentials";
+import * as S3Endpoint from "@distilled.cloud/s3/Endpoint";
+import * as S3Presign from "@distilled.cloud/s3/Presign";
+import * as S3Region from "@distilled.cloud/s3/Region";
 import { describe, expect, it } from "@effect/vitest";
 import {
   ApproveAdChange,
+  BillingAccount,
   CancelSubscription,
   ChangePlanTier,
   ConfigureAdAccountWrites,
   ConnectAdAccount,
   ConnectSocialAccount,
   CreateWorkspace,
+  CurrentActor,
   EraseWorkspace,
   InitializeBilling,
   MarkTokenExpiringSoon,
   PealApi,
   ProposeAdChange,
   RemovePaymentMethod,
+  system,
 } from "@peal/domain";
 import {
   AdAccountId,
@@ -33,14 +40,20 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
+import * as Result from "effect/Result";
 import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
 import {
   StripePaymentProviderLive,
   makePaymentProviderMemory,
 } from "../src/billing/StripePaymentProvider.ts";
-import { ServerConfigTest } from "../src/config/ServerConfig.ts";
+import { ServerConfigTest, makeTestServerConfig } from "../src/config/ServerConfig.ts";
 import { Mailer, MailerLive, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
-import { MediaStorage, MediaStorageLive } from "../src/media/MediaStorage.ts";
+import {
+  MediaStorage,
+  MediaStorageLive,
+  MediaStorageMemory,
+  isSafeMediaObjectKey,
+} from "../src/media/MediaStorage.ts";
 import { PublicHttp, PublicHttpFake, validateOutboundUrl } from "../src/outbound/PublicHttp.ts";
 import {
   handleHealthCheck,
@@ -159,6 +172,265 @@ describe("MediaStorageLive (@distilled.cloud/s3/Presign)", () => {
         );
         expect(Exit.isFailure(rejected)).toBe(true);
       }).pipe(Effect.provide(MediaStorageLive.pipe(Layer.provide(ServerConfigTest())))),
+  );
+
+  it.effect(
+    "omits duplicate bucket segment on AWS virtual-hosted S3 URLs when S3_ENDPOINT is unset",
+    () =>
+      Effect.gen(function* () {
+        const storage = yield* MediaStorage;
+        const signed = yield* storage.presignUpload({
+          byteSize: 1024,
+          filename: "clip.mp4",
+          mediaAssetId: MediaAssetId.make("med_aws"),
+          mimeType: "video/mp4",
+          workspaceId: WorkspaceId.make("ws_aws"),
+        });
+
+        expect(signed.uploadUrl).toContain(
+          "https://peal-test-media.s3.us-east-1.amazonaws.com/workspaces/ws_aws/media/med_aws/clip.mp4",
+        );
+        expect(signed.uploadUrl).not.toContain("/peal-test-media/workspaces/");
+      }).pipe(
+        Effect.provide(
+          MediaStorageLive.pipe(Layer.provide(ServerConfigTest({ s3Endpoint: Option.none() }))),
+        ),
+      ),
+  );
+
+  it.effect(
+    "neutralizes dot-segment filenames and preserves bucket segment in custom-endpoint publicUrl (BUG-064)",
+    () =>
+      Effect.gen(function* () {
+        const storage = yield* MediaStorage;
+        const signed = yield* storage.presignUpload({
+          byteSize: 2048,
+          filename: "..",
+          mediaAssetId: MediaAssetId.make("med_traversal"),
+          mimeType: "image/png",
+          workspaceId: WorkspaceId.make("ws_r2"),
+        });
+
+        expect(signed.objectKey.endsWith("/asset.bin")).toBe(true);
+        expect(signed.objectKey).not.toContain("..");
+        expect(signed.publicUrl).toBe(
+          "https://s3.eu-central.example/peal-test-media/workspaces/ws_r2/media/med_traversal/asset.bin",
+        );
+      }).pipe(
+        Effect.provide(
+          MediaStorageLive.pipe(
+            Layer.provide(
+              ServerConfigTest({
+                s3Endpoint: Option.some("https://s3.eu-central.example"),
+                s3PublicBaseUrl: Option.none(),
+              }),
+            ),
+          ),
+        ),
+      ),
+  );
+
+  it.effect(
+    "presignDownload enforces strict objectKey path validation, diagnostic sanitization, and RFC 3986 SigV4 parity across MediaStorageLive and MediaStorageMemory",
+    () =>
+      Effect.gen(function* () {
+        const validKey = "workspaces/ws_media/media/med_1/hero.png";
+        const validDottedFilenameKey = "workspaces/ws_media/media/med_1/v1.2..draft.png";
+        const specialKeys = [
+          {
+            encodedPath: "workspaces/ws_media/media/med_1/caf%C3%A9%20photo.png",
+            key: "workspaces/ws_media/media/med_1/café photo.png",
+          },
+          {
+            encodedPath: "workspaces/ws_media/media/med_1/a%2Bb.png",
+            key: "workspaces/ws_media/media/med_1/a+b.png",
+          },
+          {
+            encodedPath: "workspaces/ws_media/media/med_1/foo%2520bar.png",
+            key: "workspaces/ws_media/media/med_1/foo%20bar.png",
+          },
+          {
+            encodedPath: "workspaces/ws_media/media/med_1/a%21b%28c%29%2Ad%27e.png",
+            key: "workspaces/ws_media/media/med_1/a!b(c)*d'e.png",
+          },
+        ] as const;
+        const rejectedKeys = [
+          "./workspaces/ws_media/media/med_1/hero.png",
+          "workspaces/ws_media/./media/med_1/hero.png",
+          "workspaces/ws_media/media/med_1/.",
+          "workspaces/ws_media/../ws_other/media/med_1/hero.png",
+          "workspaces/ws_media/media/%2e%2e/ws_other/secret.png",
+          "workspaces/ws_media/media/%2E%2E/ws_other/secret.png",
+          "workspaces/ws_media/media/.%2e/ws_other/secret.png",
+          "workspaces/ws_media/media/%2e/hero.png",
+          "workspaces/ws_media/media/%252e%252e/ws_other/secret.png",
+          "workspaces/ws_media/media/%25%32%65%25%32%65/ws_other/secret.png",
+          "workspaces/ws_media/media/%252525252e%252525252e/ws_other/secret.png",
+          "workspaces/ws_media/media/med_1%2fsecret.png",
+          "workspaces/ws_media/media/med_1%5csecret.png",
+          "workspaces/ws_media/media/med_1/hero.png?response-content-type=text/html",
+          "workspaces/ws_media/media/med_1/hero.png%3fresponse-content-type=text/html",
+          "workspaces/ws_media/media/med_1/hero.png#fragment",
+          "workspaces/ws_media/media/med_1/hero.png%23fragment",
+          "workspaces/ws_media\\media\\med_1\\hero.png",
+          "workspaces/ws_media/media/med_1\\..\\secret.png",
+          "/workspaces/ws_media/media/med_1/hero.png",
+          "",
+          "   ",
+          "workspaces/ws_media//media/med_1/hero.png",
+          "workspaces/ws_media/media/med_1/",
+          "workspaces//media/med_1/hero.png",
+          "workspaces/ws_media/ /hero.png",
+          "workspaces/ws_media/%20/hero.png",
+          "workspaces/ws_media/%20..%20/hero.png",
+          " workspaces/ws_media/media/med_1/hero.png",
+          "workspaces/ws_media/media/med_1/hero.png ",
+          "workspaces/ws_media/media/med_1/hero.png\u0000",
+          "workspaces/ws_media/media/.\t./ws_other/secret.png",
+          "workspaces/ws_media/media/med_1/hero.png\r\nFAKE=1\u001b[31m",
+          "workspaces/ws_media/media/med_1/hero.png\u007f",
+          "workspaces/ws_media/media/med_1/hero.png\u0085",
+          "workspaces/ws_media/media/med_1/hero\u009b31m.png",
+          "workspaces/ws_media/media/med_1/hero%c2%85.png",
+          "workspaces/ws_media/media/med_1/hero%c2%9b.png",
+          "workspaces/ws_media/media/..\u0085/secret.png",
+          "workspaces/ws_media/media/med_1/hero\u2028.png",
+          "workspaces/ws_media/media/med_1/hero\u2029.png",
+          "workspaces/ws_media/media/med_1/hero%e2%80%a8.png",
+          "workspaces/ws_media/media/med_1/\ud800.png",
+          "workspaces/ws_media/media/med_1/\udfff.png",
+          "workspaces/ws_media/media/med_1/hero%00.png",
+          "workspaces/ws_media/media/med_1/%ZZ.png",
+          `workspaces/ws_media/media/med_1/${"a".repeat(1024)}.png`,
+          `workspaces/ws_media/media/med_1/${"é".repeat(520)}.png`,
+          "backups/db-dump.sql",
+          "workspaces/ws_media",
+          "workspaces/ws_media/",
+          "workspaces/ws bad/media/med_1/hero.png",
+        ] as const;
+
+        expect(isSafeMediaObjectKey(validKey)).toBe(true);
+        expect(isSafeMediaObjectKey(validKey, "ws_media")).toBe(true);
+        expect(isSafeMediaObjectKey(validKey, "ws_other")).toBe(false);
+        expect(isSafeMediaObjectKey(validKey, "")).toBe(false);
+        expect(isSafeMediaObjectKey(validKey, "../ws_media")).toBe(false);
+        expect(isSafeMediaObjectKey(validDottedFilenameKey, "ws_media")).toBe(true);
+
+        const verifySigV4Parity = (input: {
+          readonly customEndpoint: Option.Option<string>;
+          readonly key: string;
+          readonly signedUrl: string;
+        }) =>
+          Effect.gen(function* () {
+            const parsed = new URL(input.signedUrl);
+            const datetime = parsed.searchParams.get("X-Amz-Date") ?? "";
+            const cfg = makeTestServerConfig({ s3Endpoint: input.customEndpoint });
+            const refLayer = Layer.mergeAll(
+              Layer.succeed(
+                S3Credentials.Credentials,
+                Effect.succeed({
+                  accessKeyId: Option.getOrThrow(cfg.s3AccessKeyId),
+                  region: cfg.s3Region,
+                  secretAccessKey: Option.getOrThrow(cfg.s3SecretAccessKey),
+                  sessionToken: undefined,
+                }),
+              ),
+              Layer.succeed(S3Region.Region, Effect.succeed(cfg.s3Region)),
+              Layer.succeed(
+                S3Endpoint.Endpoint,
+                Effect.succeed(Option.getOrUndefined(input.customEndpoint)),
+              ),
+            );
+            const referenceUrl = yield* S3Presign.presignS3Url({
+              bucket: cfg.s3Bucket,
+              datetime,
+              expiresIn: 900,
+              key: input.key,
+              method: "GET",
+              region: cfg.s3Region,
+            }).pipe(Effect.provide(refLayer));
+
+            expect(input.signedUrl).toBe(referenceUrl);
+          });
+
+        const assertStoragePresignDownload = (
+          mode: "live-custom-endpoint" | "live-aws-vhost" | "memory",
+        ) =>
+          Effect.gen(function* () {
+            const storage = yield* MediaStorage;
+
+            const signedUpload = yield* storage.presignUpload({
+              byteSize: 1024,
+              filename: "launch hero.png",
+              mediaAssetId: MediaAssetId.make("med_1"),
+              mimeType: "image/png",
+              workspaceId: WorkspaceId.make("ws_media"),
+            });
+            const roundTripUrl = yield* storage.presignDownload(signedUpload.objectKey, 600);
+            expect(roundTripUrl).toContain(signedUpload.objectKey);
+
+            const signedUrl = yield* storage.presignDownload(validKey, 900);
+            expect(signedUrl).toContain(validKey);
+            if (mode !== "memory") {
+              expect(signedUrl).toContain("X-Amz-Algorithm=AWS4-HMAC-SHA256");
+              expect(signedUrl).toContain("X-Amz-Signature=");
+              expect(signedUrl).toContain("X-Amz-Expires=900");
+              if (mode === "live-aws-vhost") {
+                expect(signedUrl).toContain(
+                  `https://peal-test-media.s3.us-east-1.amazonaws.com/${validKey}`,
+                );
+                expect(signedUrl).not.toContain("/peal-test-media/workspaces/");
+              }
+            }
+
+            const dottedUrl = yield* storage.presignDownload(validDottedFilenameKey, 900);
+            expect(dottedUrl).toContain(validDottedFilenameKey);
+
+            for (const item of specialKeys) {
+              expect(isSafeMediaObjectKey(item.key, "ws_media")).toBe(true);
+              const specialUrl = yield* storage.presignDownload(item.key, 900);
+              const parsed = new URL(specialUrl);
+              expect(parsed.pathname.endsWith(`/${item.encodedPath}`)).toBe(true);
+              if (mode === "live-custom-endpoint") {
+                yield* verifySigV4Parity({
+                  customEndpoint: Option.some("https://s3.us-east-1.amazonaws.com"),
+                  key: item.key,
+                  signedUrl: specialUrl,
+                });
+              } else if (mode === "live-aws-vhost") {
+                yield* verifySigV4Parity({
+                  customEndpoint: Option.none(),
+                  key: item.key,
+                  signedUrl: specialUrl,
+                });
+              }
+            }
+
+            for (const unsafeKey of rejectedKeys) {
+              expect(isSafeMediaObjectKey(unsafeKey)).toBe(false);
+              const res = yield* storage.presignDownload(unsafeKey).pipe(Effect.result);
+              expect(Result.isFailure(res)).toBe(true);
+              if (Result.isFailure(res)) {
+                expect(res.failure._tag).toBe("MediaStorageError");
+                // Error diagnostics must never emit raw control chars, line separators, or unbounded input.
+                expect(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(res.failure.reason)).toBe(
+                  false,
+                );
+                expect(res.failure.reason.length).toBeLessThanOrEqual(256);
+              }
+            }
+          });
+
+        yield* assertStoragePresignDownload("live-custom-endpoint").pipe(
+          Effect.provide(MediaStorageLive.pipe(Layer.provide(ServerConfigTest()))),
+        );
+        yield* assertStoragePresignDownload("live-aws-vhost").pipe(
+          Effect.provide(
+            MediaStorageLive.pipe(Layer.provide(ServerConfigTest({ s3Endpoint: Option.none() }))),
+          ),
+        );
+        yield* assertStoragePresignDownload("memory").pipe(Effect.provide(MediaStorageMemory));
+      }),
   );
 });
 
@@ -333,6 +605,7 @@ describe("Distilled Mailer (Resend), PostHog telemetry, and Stripe PaymentProvid
           const mailer = yield* Mailer;
           const posthog = yield* PostHogService;
           const billing = yield* PealApi.Client;
+          const billingAggregate = yield* BillingAccount;
 
           const wsId = WorkspaceId.make("ws_stripe_1");
           const ownerId = UserId.make("usr_alice");
@@ -368,21 +641,22 @@ describe("Distilled Mailer (Resend), PostHog telemetry, and Stripe PaymentProvid
           const erased = yield* posthog.erasePerson("usr_alice");
           expect(erased).toBe(true);
 
-          // Drive StripePaymentProviderLive through BillingApi's 1-click cancel & card-removal policy!
-          yield* billing.InitializeBilling(
-            new InitializeBilling({ billingEnabled: true, workspaceId: wsId }),
-            { headers: ownerHeaders },
-          );
-          yield* billing.ChangePlanTier(
-            new ChangePlanTier({
-              hasPaymentMethod: true,
-              stripeCustomerId: "cus_1",
-              stripeSubscriptionId: "sub_1",
-              tier: "pro",
-              workspaceId: wsId,
-            }),
-            { headers: ownerHeaders },
-          );
+          // System billing lifecycle initializes & applies verified Stripe plan tier,
+          // then human owner executes 1-click cancel & card removal via PealApi!
+          yield* billingAggregate
+            .send(new InitializeBilling({ billingEnabled: true, workspaceId: wsId }))
+            .pipe(Effect.provideService(CurrentActor, system("workspace-init")));
+          yield* billingAggregate
+            .send(
+              new ChangePlanTier({
+                hasPaymentMethod: true,
+                stripeCustomerId: "cus_1",
+                stripeSubscriptionId: "sub_1",
+                tier: "pro",
+                workspaceId: wsId,
+              }),
+            )
+            .pipe(Effect.provideService(CurrentActor, system("stripe-webhook")));
           yield* billing.CancelSubscription(
             new CancelSubscription({ cancelImmediately: false, workspaceId: wsId }),
             { headers: ownerHeaders },
@@ -563,13 +837,7 @@ describe("Full 7-model PealRuntimeMemory integration", () => {
         );
         yield* ads.ApproveAdChange(
           new ApproveAdChange({
-            accountStatus: "writesApproved",
-            ceiling: {
-              currency: "USD",
-              dailyBudgetCapCents: 20_000,
-              monthlySpendCeilingCents: 300_000,
-            },
-            currentMonthSpendCents: 50_000,
+            adAccountId: adAccId,
             proposalId: propId,
             remainingDaysInMonth: 15,
             workspaceId: wsId,

@@ -563,6 +563,7 @@ export interface PartValidationIssue {
   readonly code:
     | "alt_text_too_long"
     | "aspect_ratio_out_of_range"
+    | "dimensions_out_of_range"
     | "duration_out_of_range"
     | "forbidden_character"
     | "media_byte_size_out_of_range"
@@ -630,6 +631,32 @@ const validateMediaFormat = (
         message: "Media aspect ratio is outside platform limits.",
       });
     }
+  }
+
+  if (
+    limit.maxPixels !== undefined &&
+    attachment.width !== undefined &&
+    attachment.height !== undefined &&
+    attachment.width * attachment.height > limit.maxPixels
+  ) {
+    issues.push({
+      code: "dimensions_out_of_range",
+      message: `Media pixel count exceeds ${String(limit.maxPixels)} pixels.`,
+    });
+  }
+
+  if (
+    limit.sideRange !== undefined &&
+    ((attachment.width !== undefined &&
+      (attachment.width < limit.sideRange.minimum || attachment.width > limit.sideRange.maximum)) ||
+      (attachment.height !== undefined &&
+        (attachment.height < limit.sideRange.minimum ||
+          attachment.height > limit.sideRange.maximum)))
+  ) {
+    issues.push({
+      code: "dimensions_out_of_range",
+      message: `Media dimensions must be between ${String(limit.sideRange.minimum)} and ${String(limit.sideRange.maximum)} pixels per side.`,
+    });
   }
 };
 

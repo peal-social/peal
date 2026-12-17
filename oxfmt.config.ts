@@ -2,7 +2,6 @@ import core from "ultracite/oxlint/core";
 
 // Generated files, vendored upstream sources, and license texts stay verbatim.
 export const generated = [
-  "packages/site/changelog.json",
   ".local/**",
   ".trail/**",
   ".repos",
@@ -20,8 +19,6 @@ export const generated = [
   "packages/shared/LICENSE",
   "packages/skills/LICENSE",
   "packages/skills/skills/peal/LICENSE",
-  "packages/server/src/Migrations.generated.ts",
-  "packages/server/src/auth/AuthSchema.ts",
 ];
 
 // Flattened packages built on Effect, Effect UI, and Alchemy.

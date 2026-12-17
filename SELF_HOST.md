@@ -2,7 +2,7 @@
 
 Peal is licensed under **AGPL-3.0-only** and runs on your own server with **exactly 2 containers**:
 
-1. **`peal`** — Unified Effect 4 server, Effect UI web app, `/v1` HTTP API, `/rpc` CLI endpoint, and `/api/mcp` Remote MCP server on port `3001`.
+1. **`peal`** — Non-root (`bun`) unified Effect 4 server, Effect UI web app, `/v1` HTTP API, `/rpc` CLI endpoint, and `/api/mcp` Remote MCP server on port `3001`.
 2. **`postgres`** — PostgreSQL 18 storing durable domain events, projections, scheduled jobs, and Better Auth sessions.
 
 There is **no Redis**, **no Temporal**, **no Elasticsearch**, and **no `.env.example`** at the repository root.
@@ -23,17 +23,20 @@ export PEAL_API_URL="https://peal.yourdomain.com"
 docker compose up -d
 ```
 
-Open `http://localhost:3001` (or your HTTPS reverse proxy such as Caddy or Cloudflare Tunnel).
+Open `http://localhost:3001` (or your HTTPS reverse proxy such as Caddy or Cloudflare Tunnel). Override `PEAL_PORT` to bind a different host port, `PEAL_IMAGE` to pin a specific release tag, or `DATABASE_URL` to point at an external PostgreSQL 18 database.
 
 ## Baseline vs. Production Checklist
 
-| Concern             | Baseline Self-Host (`$0`)                                                                                               | Production Self-Host                                                                                                                                                     |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Billing & limits    | `PEAL_BILLING_ENABLED=false` (default — unlimited accounts, unlimited seats, Remote MCP & client review links unlocked) | Keep `PEAL_BILLING_ENABLED=false` unless operating a multi-tenant commercial deployment                                                                                  |
-| Secrets             | Replace `BETTER_AUTH_SECRET`, `PEAL_ENCRYPTION_KEY`, and `POSTGRES_PASSWORD`                                            | Rotate via your VPS secret manager; never commit secrets                                                                                                                 |
-| Media uploads       | Text-only scheduling works immediately                                                                                  | Configure `S3_BUCKET`, `S3_ENDPOINT`, `S3_PUBLIC_BASE_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (Cloudflare R2, AWS S3, or MinIO) for original-byte SigV4 uploads |
-| Transactional email | Optional                                                                                                                | Set `RESEND_API_KEY` + `PEAL_EMAIL_FROM` for team invites and proactive 7-day / 3-day OAuth expiry alerts                                                                |
-| Sign-in providers   | Email/session auth enabled                                                                                              | Optionally add `GITHUB_CLIENT_ID`/`SECRET` or `GOOGLE_CLIENT_ID`/`SECRET`                                                                                                |
+All optional integration variables are forwarded automatically by `docker-compose.yaml` (`${VAR:-}`): export them in your shell or pass `--env-file` without editing the Compose file.
+
+| Concern             | Baseline Self-Host (`$0`)                                                                                                  | Production Self-Host                                                                                                                                                                                 |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Billing & limits    | `PEAL_BILLING_ENABLED=false` (default — unlimited connections, unlimited seats, Remote MCP & client review links unlocked) | Keep `PEAL_BILLING_ENABLED=false` unless operating a multi-tenant commercial deployment                                                                                                              |
+| Secrets             | Replace `BETTER_AUTH_SECRET`, `PEAL_ENCRYPTION_KEY`, and `POSTGRES_PASSWORD`                                               | Rotate via your VPS secret manager; never commit secrets                                                                                                                                             |
+| Media uploads       | Text-only scheduling works immediately                                                                                     | Configure `S3_BUCKET`, `S3_ENDPOINT`, `S3_PUBLIC_BASE_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (Cloudflare R2, AWS S3, or MinIO) for original-byte SigV4 uploads                             |
+| Transactional email | Optional                                                                                                                   | Set `RESEND_API_KEY` + `PEAL_EMAIL_FROM` for team invites and proactive 7-day / 3-day OAuth expiry alerts                                                                                            |
+| Sign-in providers   | Email/session auth enabled                                                                                                 | Optionally add `GITHUB_CLIENT_ID`/`SECRET` or `GOOGLE_CLIENT_ID`/`SECRET`                                                                                                                            |
+| Social & Ads OAuth  | Connect platforms incrementally                                                                                            | Set per-platform OAuth credentials (`LINKEDIN_*`, `X_*`, `META_*`, `THREADS_*`, `TIKTOK_*`, `YOUTUBE_*`, `BLUESKY_OAUTH_CLIENT_ID`, `GOOGLE_ADS_*` including `GOOGLE_ADS_DEVELOPER_TOKEN`) as needed |
 
 Every environment variable accepted by Peal is documented in [environment-variables.mdx](./packages/site/src/pages/docs/environment-variables.mdx).
 

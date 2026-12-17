@@ -4,8 +4,11 @@ import {
   createIGUserMediaPublish,
   getIGMedia,
 } from "@distilled.cloud/meta-business/meta-business";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { SocialPlatformAdapter } from "./SocialAdapter.ts";
 import { SocialAdapterError, classifyDistilledError } from "./SocialAdapter.ts";
 
@@ -137,6 +140,45 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
         platform: "instagram",
         reason: "Instagram container creation returned no creation_id",
       });
+    }
+
+    // Video/Reels containers process asynchronously on Meta Graph API; poll with progressive backoff up to ~30s.
+    const hasVideo = input.media.some((item) => item.mimeType.startsWith("video/"));
+    if (hasVideo) {
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        const statusRes = yield* getIGMedia({
+          fields: ["id", "status_code"],
+          ig_media_id: creationId,
+        }).pipe(
+          Effect.provide(creds),
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+          Effect.orElseSucceed(() => undefined),
+        );
+
+        const code = Option.getOrUndefined(
+          Schema.decodeUnknownOption(Schema.Struct({ status_code: Schema.String }))(statusRes),
+        )?.status_code;
+        if (code === undefined || code === "FINISHED" || code === "PUBLISHED") {
+          break;
+        }
+        if (code === "ERROR" || code === "EXPIRED") {
+          return yield* new SocialAdapterError({
+            kind: "media_rejected",
+            platform: "instagram",
+            reason: `Instagram video container failed processing with status_code=${code}`,
+          });
+        }
+
+        if (attempt < 19) {
+          let backoffMs = 2000;
+          if (attempt < 2) {
+            backoffMs = 250;
+          } else if (attempt < 6) {
+            backoffMs = 1000;
+          }
+          yield* Effect.sleep(Duration.millis(backoffMs));
+        }
+      }
     }
 
     const published = yield* createIGUserMediaPublish({

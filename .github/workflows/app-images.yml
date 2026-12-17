@@ -1,15 +1,19 @@
 name: App Image
 
 # Publishes the unified 2-container self-host image (`ghcr.io/peal-social/peal`)
-# from the root `Dockerfile` for linux/amd64 and linux/arm64.
+# from the root `Dockerfile` natively for linux/amd64 and linux/arm64, then merges
+# them into one multi-arch OCI manifest index with zero QEMU emulation.
 on:
   push:
     branches: [main]
     tags: ["v*"]
     paths:
       - Dockerfile
+      - .dockerignore
       - package.json
       - bun.lock
+      - tsconfig.base.json
+      - scripts/**
       - packages/shared/**
       - packages/domain/**
       - packages/emails/**
@@ -18,6 +22,15 @@ on:
       - packages/app/**
       - .github/workflows/app-images.yml
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional version tag to publish (defaults to sha-<short>)"
+        required: false
+        default: ""
+      tag_latest:
+        description: "Also update the :latest tag (only recommended for stable releases)"
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -26,9 +39,70 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-push:
+  meta:
     if: github.repository == 'peal-social/peal' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag_latest: ${{ steps.meta.outputs.tag_latest }}
+    steps:
+      - id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GIT_REF: ${{ github.ref }}
+          GIT_REF_NAME: ${{ github.ref_name }}
+          GIT_SHA: ${{ github.sha }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_TAG_LATEST: ${{ inputs.tag_latest }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            if ! printf '%s' "$INPUT_TAG" | grep -Eq '^[0-9A-Za-z._-]+$'; then
+              echo "Invalid Docker tag input: $INPUT_TAG" >&2
+              exit 1
+            fi
+            version="$INPUT_TAG"
+          else
+            case "$GIT_REF" in
+              refs/tags/v*)
+                version="${GIT_REF_NAME#v}"
+                ;;
+              *)
+                version="sha-$(printf '%s' "$GIT_SHA" | cut -c1-12)"
+                ;;
+            esac
+          fi
+
+          # Only tag :latest on stable semver vX.Y.Z tags (never main commits or prereleases)
+          # unless explicitly requested on workflow_dispatch.
+          tag_latest="false"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$INPUT_TAG_LATEST" = "true" ]; then
+              tag_latest="true"
+            fi
+          elif printf '%s' "$GIT_REF" | grep -Eq '^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            tag_latest="true"
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag_latest=$tag_latest" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: [meta]
+    name: Build (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+            platform: linux/amd64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -44,24 +118,51 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      - name: Build and push multi-arch Peal image
+      - name: Build and push native ${{ matrix.arch }} image
         env:
-          GIT_REF: ${{ github.ref }}
-          GIT_REF_NAME: ${{ github.ref_name }}
+          ARCH: ${{ matrix.arch }}
           GIT_SHA: ${{ github.sha }}
+          PLATFORM: ${{ matrix.platform }}
+          VERSION: ${{ needs.meta.outputs.version }}
         run: |
           docker buildx create --use
-          case "$GIT_REF" in
-            refs/tags/v*)
-              tag="${GIT_REF_NAME#v}"
-              ;;
-            *)
-              tag="sha-$(printf '%s' "$GIT_SHA" | cut -c1-12)"
-              ;;
-          esac
           docker buildx build \
-            --platform linux/amd64,linux/arm64 \
+            --platform "$PLATFORM" \
             --push \
-            -t "ghcr.io/peal-social/peal:${tag}" \
-            -t "ghcr.io/peal-social/peal:latest" \
+            --label "org.opencontainers.image.title=Peal" \
+            --label "org.opencontainers.image.description=Open-source social media scheduling and Meta/Google Ads control plane" \
+            --label "org.opencontainers.image.source=https://github.com/peal-social/peal" \
+            --label "org.opencontainers.image.licenses=AGPL-3.0-only" \
+            --label "org.opencontainers.image.revision=${GIT_SHA}" \
+            --label "org.opencontainers.image.version=${VERSION}" \
+            -t "ghcr.io/peal-social/peal:${VERSION}-${ARCH}" \
             .
+
+  merge:
+    needs: [meta, build]
+    name: Merge Multi-Arch Manifest
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Create multi-arch OCI manifest index
+        env:
+          TAG_LATEST: ${{ needs.meta.outputs.tag_latest }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          repo="ghcr.io/peal-social/peal"
+          tags=(-t "${repo}:${VERSION}")
+          if [ "$TAG_LATEST" = "true" ]; then
+            tags+=(-t "${repo}:latest")
+          fi
+          docker buildx imagetools create "${tags[@]}" \
+            "${repo}:${VERSION}-amd64" \
+            "${repo}:${VERSION}-arm64"

@@ -4,19 +4,27 @@ import type { PlanTier } from "@peal/shared/Pricing";
 import { planRateCard } from "@peal/shared/Pricing";
 import {
   adNetworkMeta,
+  formatInteger,
+  formatUsdCents,
+  socialPlatformMeta,
+} from "../tokens/index.ts";
+
+export { planRateCard } from "@peal/shared/Pricing";
+export {
+  adNetworkMeta,
+  formatInteger,
   formatUsdCents,
   pealBrandColors,
   pealMark,
   socialPlatformMeta,
 } from "../tokens/index.ts";
 
-export {
-  adNetworkMeta,
-  formatUsdCents,
-  pealBrandColors,
-  pealMark,
-  socialPlatformMeta,
-} from "../tokens/index.ts";
+/** Canonical server-enforced direct upload limits matching `MediaStorage` (`@peal/server`). */
+export const pealMediaUploadLimits = {
+  imageMb: 50,
+  pdfMb: 100,
+  videoGb: 1,
+} as const;
 
 export interface MarketingPricingCard {
   readonly badge: string;
@@ -48,11 +56,6 @@ export const siteNavLinks = [
   { href: "/changelog", label: "Changelog" },
 ] as const;
 
-export const sitePostHogConfig = {
-  relayHost: "/pulse/site/e/",
-  uiHost: "https://us.posthog.com",
-} as const;
-
 const tierCopy: Readonly<
   Record<
     PlanTier,
@@ -68,16 +71,15 @@ const tierCopy: Readonly<
 > = {
   agency: {
     badge: "Most popular for agencies",
-    ctaHref: "https://app.peal.social/signup?plan=agency",
-    ctaLabel: "Start Agency ($49/mo)",
-    description:
-      "Flat agency pricing with zero-login mobile client review batches and zero-password OAuth connect links.",
+    ctaHref: "https://app.peal.social/onboarding/welcome?plan=agency",
+    ctaLabel: `Start Agency (${formatUsdCents(planRateCard.agency.monthlyPriceUsdCents)}/mo)`,
+    description: `${String(planRateCard.agency.maxSocialAccounts ?? 0)} connected social accounts, zero-login mobile client review batches, and zero-password OAuth connect links.`,
     featured: true,
     name: "Agency",
   },
   free: {
     badge: "No credit card required",
-    ctaHref: "https://app.peal.social/signup",
+    ctaHref: "https://app.peal.social/onboarding/welcome",
     ctaLabel: "Start free",
     description:
       "Full 8-network scheduling, Remote MCP, TypeScript/Python SDKs, and read-only Ads analytics.",
@@ -86,19 +88,17 @@ const tierCopy: Readonly<
   },
   pro: {
     badge: "Solo & lean teams",
-    ctaHref: "https://app.peal.social/signup?plan=pro",
-    ctaLabel: "Start Pro ($29/mo)",
-    description:
-      "10 connected social accounts, human-approved Ads Change Sheets, and 200 monthly standard X posts.",
+    ctaHref: "https://app.peal.social/onboarding/welcome?plan=pro",
+    ctaLabel: `Start Pro (${formatUsdCents(planRateCard.pro.monthlyPriceUsdCents)}/mo)`,
+    description: `${String(planRateCard.pro.maxSocialAccounts ?? 0)} connected social accounts, human-approved Ads Change Sheets, and ${formatInteger(planRateCard.pro.includedMonthlyStandardXPosts ?? 0)} monthly standard X posts.`,
     featured: false,
     name: "Pro",
   },
   scale: {
     badge: "High-volume studios",
-    ctaHref: "https://app.peal.social/signup?plan=scale",
-    ctaLabel: "Start Scale ($99/mo)",
-    description:
-      "100 social accounts, 1,000 monthly standard X posts, unlimited seats, and agency approval workflows.",
+    ctaHref: "https://app.peal.social/onboarding/welcome?plan=scale",
+    ctaLabel: `Start Scale (${formatUsdCents(planRateCard.scale.monthlyPriceUsdCents)}/mo)`,
+    description: `${String(planRateCard.scale.maxSocialAccounts ?? 0)} social accounts, ${formatInteger(planRateCard.scale.includedMonthlyStandardXPosts ?? 0)} monthly standard X posts, unlimited seats, and agency approval workflows.`,
     featured: false,
     name: "Scale",
   },
@@ -126,7 +126,7 @@ export const marketingPricingCards: readonly MarketingPricingCard[] = orderedTie
   const xAllowanceText =
     ent.includedMonthlyStandardXPosts === null
       ? "Unlimited X posts (bring your own X App)"
-      : `${String(ent.includedMonthlyStandardXPosts)} included standard X posts/mo ($0.20 link guardrail)`;
+      : `${formatInteger(ent.includedMonthlyStandardXPosts)} included standard X posts/mo (link posts blocked on Cloud)`;
 
   const highlights: string[] = [
     accountsText,
@@ -163,11 +163,11 @@ const platformNotes: Readonly<Record<(typeof allSocialPlatforms)[number], string
   bluesky: "Native AT Protocol threads, 2 MB image check, and alt text.",
   facebook: "Facebook Pages feed, Reels, Stories, and first comment.",
   instagram: "Feed carousels, Reels, Stories (photo & video), and first comment.",
-  linkedin: "Personal & Company Pages, PDF carousels up to 100 MB, and first comment.",
+  linkedin: `Personal & Company Pages, PDF carousels up to ${String(pealMediaUploadLimits.pdfMb)} MB, and first comment.`,
   threads: "Native Threads posts, polls (2–4 choices), and up to 20 mixed media items.",
   tiktok: "Direct Post + Draft/Inbox, 5-min post-publish visibility check, watermark warning.",
-  x: "Threads, polls, explicit $0.20 link-post guardrail, and 1-click move-link-to-self-reply.",
-  youtube: "Shorts & standard video up to 256 GB plus optional pinned first comment.",
+  x: "Threads, polls, standard $0.015 X posts ($0.20 link posts blocked on Peal Cloud; BYO X App or self-host supported).",
+  youtube: `Shorts & standard video (up to ${String(pealMediaUploadLimits.videoGb)} GB via Peal media upload) plus optional pinned first comment.`,
 };
 
 /** Platform specifications derived directly from `@peal/shared/PostText` (`platformRules`). */
@@ -214,12 +214,3 @@ export const marketingAdNetworks = [
     label: adNetworkMeta.google.label,
   },
 ] as const;
-
-export const marketingBrandAccentHex = {
-  blue: pealBrandColors.blue[500],
-  blueDeep: pealBrandColors.blue[600],
-  lavender: pealBrandColors.lavender[600],
-  yellow: pealBrandColors.yellow[500],
-} as const;
-
-export const marketingMarkViewBox = pealMark.viewBox;

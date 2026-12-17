@@ -71,6 +71,7 @@ export class Queue extends Domain.Aggregate("Queue", {
 export const WebhookSecret = Schema.Redacted(Schema.NonEmptyString.check(Schema.isMaxLength(256)));
 export const WebhookUrl = Schema.String.check(Schema.isPattern(/^https:\/\/.+/u));
 
+export class WebhookAlreadyExists extends Domain.Rejection("WebhookAlreadyExists") {}
 export class WebhookNotFound extends Domain.Rejection("WebhookNotFound") {}
 export class EmptyWebhookEvents extends Domain.Rejection("EmptyWebhookEvents") {}
 
@@ -97,7 +98,7 @@ export class RegisterWebhookEndpoint extends Domain.Command("RegisterWebhookEndp
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, HumanSessionRequired, EmptyWebhookEvents],
+  rejects: [Forbidden, HumanSessionRequired, WebhookAlreadyExists, EmptyWebhookEvents],
   reply: { endpointId: WebhookEndpointId },
 }) {}
 
@@ -128,8 +129,12 @@ export const WebhookEndpointState = Schema.Union([
 export class WebhookEndpoint extends Domain.Aggregate("WebhookEndpoint", {
   commands: [RegisterWebhookEndpoint, RevokeWebhookEndpoint],
   decide: {
-    RegisterWebhookEndpoint: Effect.fn(function* (_state, cmd) {
+    RegisterWebhookEndpoint: Effect.fn(function* (state, cmd) {
       yield* requireHumanOwner(cmd.workspaceId, "register a webhook endpoint");
+
+      if (state._tag !== "Absent") {
+        return yield* new WebhookAlreadyExists();
+      }
 
       if (cmd.events.length === 0) {
         return yield* new EmptyWebhookEvents();

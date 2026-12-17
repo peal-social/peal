@@ -10,6 +10,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import time
 from typing import Any, Dict, Mapping, Optional
 
@@ -24,6 +25,23 @@ def _get_header(headers: Mapping[str, str], name: str) -> Optional[str]:
         if key.lower() == target:
             return value
     return None
+
+
+def _decode_secret_bytes(secret: str) -> bytes:
+    if secret.startswith("whsec_"):
+        raw_part = secret[len("whsec_") :].strip()
+        if not raw_part:
+            raise PealWebhookVerificationError("Webhook secret is required")
+        try:
+            decoded = base64.b64decode(raw_part, validate=True)
+            if not decoded:
+                raise PealWebhookVerificationError("Webhook secret is required")
+            return decoded
+        except PealWebhookVerificationError:
+            raise
+        except Exception:
+            pass
+    return secret.encode("utf-8")
 
 
 def verify_standard_webhook_signature(
@@ -42,15 +60,39 @@ def verify_standard_webhook_signature(
     webhook_timestamp = _get_header(headers, "webhook-timestamp")
     webhook_signature = _get_header(headers, "webhook-signature")
 
-    if not webhook_id or not webhook_timestamp or not webhook_signature:
+    if (
+        not webhook_id
+        or not webhook_id.strip()
+        or not webhook_timestamp
+        or not webhook_timestamp.strip()
+        or not webhook_signature
+        or not webhook_signature.strip()
+    ):
         raise PealWebhookVerificationError(
             "Missing Standard Webhooks headers (webhook-id, webhook-timestamp, webhook-signature)"
         )
 
-    try:
-        parsed_timestamp = int(webhook_timestamp)
-    except ValueError as exc:
-        raise PealWebhookVerificationError("Invalid webhook-timestamp header") from exc
+    if (
+        isinstance(tolerance_seconds, bool)
+        or not isinstance(tolerance_seconds, (int, float))
+        or not math.isfinite(tolerance_seconds)
+        or tolerance_seconds < 0
+    ):
+        raise PealWebhookVerificationError("Invalid tolerance_seconds option")
+
+    if now_seconds is not None and (
+        isinstance(now_seconds, bool)
+        or not isinstance(now_seconds, (int, float))
+        or not math.isfinite(now_seconds)
+    ):
+        raise PealWebhookVerificationError("Invalid now_seconds option")
+
+    trimmed_id = webhook_id.strip()
+    trimmed_timestamp = webhook_timestamp.strip()
+    if not (trimmed_timestamp.isascii() and trimmed_timestamp.isdigit()):
+        raise PealWebhookVerificationError("Invalid webhook-timestamp header")
+
+    parsed_timestamp = int(trimmed_timestamp)
 
     current_time = now_seconds if now_seconds is not None else int(time.time())
     if abs(current_time - parsed_timestamp) > tolerance_seconds:
@@ -58,8 +100,8 @@ def verify_standard_webhook_signature(
             f"Webhook timestamp outside {tolerance_seconds}s tolerance window"
         )
 
-    signed_content = f"{webhook_id}.{webhook_timestamp}.{raw_body}".encode("utf-8")
-    digest = hmac.new(secret.encode("utf-8"), signed_content, hashlib.sha256).digest()
+    signed_content = f"{trimmed_id}.{trimmed_timestamp}.{raw_body}".encode("utf-8")
+    digest = hmac.new(_decode_secret_bytes(secret), signed_content, hashlib.sha256).digest()
     expected = "v1," + base64.b64encode(digest).decode("ascii")
 
     candidates = [
@@ -98,8 +140,15 @@ def construct_standard_webhook_event(
     except json.JSONDecodeError as exc:
         raise PealWebhookVerificationError("Webhook body is not valid JSON") from exc
 
-    if not isinstance(payload, dict) or not all(
-        k in payload for k in ("event_id", "type", "timestamp", "data")
+    if (
+        not isinstance(payload, dict)
+        or not isinstance(payload.get("event_id"), str)
+        or not payload["event_id"].strip()
+        or not isinstance(payload.get("type"), str)
+        or not payload["type"].strip()
+        or isinstance(payload.get("timestamp"), bool)
+        or not isinstance(payload.get("timestamp"), int)
+        or not isinstance(payload.get("data"), dict)
     ):
         raise PealWebhookVerificationError(
             "Webhook payload does not match Peal Standard Webhooks envelope"

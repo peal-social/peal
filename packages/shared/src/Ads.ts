@@ -1,3 +1,4 @@
+import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { AdAccountId, AdCampaignId, AdChangeProposalId, PostId } from "./Ids.ts";
 
@@ -95,6 +96,7 @@ export const AdChangeProposalSummary = Schema.Struct({
   linkedPostId: Schema.NullOr(PostId),
   network: AdNetwork,
   proposedByKind: AdProposalActorKind,
+  proposedDailyBudgetCents: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   proposedValue: Schema.String,
   rationale: Schema.NonEmptyString.check(Schema.isMaxLength(2000)),
   status: AdChangeStatus,
@@ -126,7 +128,7 @@ export const AdPerformanceRow = Schema.Struct({
 export type AdPerformanceRow = typeof AdPerformanceRow.Type;
 
 /**
- * Pure guardrail check verifying that a proposed daily budget and projected
+ * Pure guardrail check verifying that a proposed daily budget and cumulative projected
  * monthly spend stay strictly within the owner's configured spend ceilings.
  */
 export const exceedsSpendCeiling = (
@@ -134,8 +136,9 @@ export const exceedsSpendCeiling = (
   proposedDailyBudgetCents: number,
   currentMonthSpendCents: number,
   remainingDaysInMonth: number,
+  committedDailyBudgetCents = 0,
 ): boolean => {
-  if (proposedDailyBudgetCents < 0 || remainingDaysInMonth < 0) {
+  if (proposedDailyBudgetCents < 0 || remainingDaysInMonth < 0 || committedDailyBudgetCents < 0) {
     return true;
   }
 
@@ -144,7 +147,23 @@ export const exceedsSpendCeiling = (
   }
 
   const projectedMonthSpendCents =
-    currentMonthSpendCents + proposedDailyBudgetCents * remainingDaysInMonth;
+    currentMonthSpendCents +
+    (committedDailyBudgetCents + proposedDailyBudgetCents) * remainingDaysInMonth;
 
   return projectedMonthSpendCents > ceiling.monthlySpendCeilingCents;
+};
+
+/**
+ * Computes the inclusive remaining UTC days in the current calendar month (1..31)
+ * on the server so clients cannot spoof `remainingDaysInMonth: 1` to bypass spend caps.
+ */
+export const remainingDaysInUtcMonth = (now: DateTime.Utc): number => {
+  const parts = DateTime.toPartsUtc(now);
+  const year = parts.year;
+  const month = parts.month;
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const monthLengths = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
+  const totalDays = monthLengths[month - 1] ?? 31;
+
+  return Math.max(1, totalDays - parts.day + 1);
 };

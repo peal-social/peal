@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
+import { TimeZone } from "@peal/shared/TimeZone";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
@@ -10,9 +11,13 @@ import { Session } from "../shared/Session.middleware.ts";
 import { MediaAsset } from "./MediaAsset.aggregate.ts";
 import { Post } from "./Post.aggregate.ts";
 import {
+  PostCancelled,
+  PostPart,
   PostPublishingStarted,
   PostScheduled,
   PostStatus,
+  PostTargetSpec,
+  PostUpdated,
   TargetOutcomeRecorded,
 } from "./Post.command.ts";
 import { PublishDispatcher } from "./PublishDispatcher.external.ts";
@@ -22,7 +27,7 @@ export { PublishDispatcher, PublishDispatchFailed } from "./PublishDispatcher.ex
 
 export class PublishNotifications extends Domain.Policy("PublishNotifications", {
   from: Post,
-  on: [PostScheduled, PostPublishingStarted, TargetOutcomeRecorded],
+  on: [PostScheduled, PostUpdated, PostCancelled, PostPublishingStarted, TargetOutcomeRecorded],
 }) {}
 
 export const PublishNotificationsLive = PublishNotifications.toLayer(
@@ -32,17 +37,40 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
     return Effect.fn(function* ({ event }) {
       yield* Match.value(event).pipe(
         Match.tagsExhaustive({
-          PostPublishingStarted: () => Effect.void,
-          PostScheduled: (scheduled) =>
+          PostCancelled: (cancelled) =>
             dispatcher
+              .cancelScheduledPublish({
+                postId: cancelled.postId,
+                workspaceId: cancelled.workspaceId,
+              })
+              .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void)),
+          PostPublishingStarted: () => Effect.void,
+          PostScheduled: Effect.fn(function* (scheduled) {
+            yield* dispatcher
+              .enqueueScheduledPublish({
+                postId: scheduled.postId,
+                scheduledAt: scheduled.scheduledAt,
+                workspaceId: scheduled.workspaceId,
+              })
+              .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void));
+            yield* dispatcher
               .emitWebhook({
                 eventType: "post.scheduled",
                 postId: scheduled.postId,
                 workspaceId: scheduled.workspaceId,
               })
+              .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void));
+          }),
+          PostUpdated: (updated) =>
+            dispatcher
+              .cancelScheduledPublish({
+                postId: updated.postId,
+                workspaceId: updated.workspaceId,
+              })
               .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void)),
           TargetOutcomeRecorded: Effect.fn(function* (outcome) {
-            if (outcome.status === "published") {
+            // Post-level lifecycle webhooks fire once the post settles out of "publishing".
+            if (outcome.nextPostStatus === "published") {
               yield* dispatcher
                 .emitWebhook({
                   eventType: "post.published",
@@ -50,21 +78,40 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
                   workspaceId: outcome.workspaceId,
                 })
                 .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void));
-
-              if (outcome.liveVerification === "pending") {
-                yield* dispatcher
-                  .enqueueLiveVerification({
-                    postId: outcome.postId,
-                    targetId: outcome.targetId,
-                    workspaceId: outcome.workspaceId,
-                  })
-                  .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void));
-              }
-            } else if (outcome.status === "failed" || outcome.status === "unconfirmed") {
+            } else if (
+              outcome.nextPostStatus === "failed" ||
+              outcome.nextPostStatus === "partialFailure"
+            ) {
               yield* dispatcher
                 .emitWebhook({
-                  eventType: outcome.status === "failed" ? "post.failed" : "post.unconfirmed",
+                  eventType: "post.failed",
                   postId: outcome.postId,
+                  workspaceId: outcome.workspaceId,
+                })
+                .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void));
+            } else if (outcome.nextPostStatus === "unconfirmed") {
+              yield* dispatcher
+                .emitWebhook({
+                  eventType: "post.unconfirmed",
+                  postId: outcome.postId,
+                  workspaceId: outcome.workspaceId,
+                })
+                .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void));
+            }
+
+            // Live visibility verification is scheduled per published target (TikTok/YouTube).
+            if (outcome.status === "published" && outcome.liveVerification === "pending") {
+              yield* dispatcher
+                .enqueueLiveVerification({
+                  ...(outcome.platformPostId !== null
+                    ? { externalPostId: outcome.platformPostId }
+                    : {}),
+                  ...(outcome.platform !== undefined ? { platform: outcome.platform } : {}),
+                  postId: outcome.postId,
+                  ...(outcome.socialAccountId !== undefined
+                    ? { socialAccountId: outcome.socialAccountId }
+                    : {}),
+                  targetId: outcome.targetId,
                   workspaceId: outcome.workspaceId,
                 })
                 .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void));
@@ -78,10 +125,13 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
 
 const PostSummary = Schema.Struct({
   partCount: Schema.Int,
+  parts: Schema.optionalKey(Schema.Array(PostPart)),
   previewText: Schema.String,
   scheduledAt: Schema.NullOr(Schema.DateTimeUtc),
   status: PostStatus,
   targetCount: Schema.Int,
+  targets: Schema.optionalKey(Schema.Array(PostTargetSpec)),
+  timeZone: Schema.optionalKey(Schema.NullOr(TimeZone)),
 });
 
 export class WorkspacePosts extends Domain.View("WorkspacePosts", {
@@ -102,10 +152,13 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
         ...view.posts,
         [event.postId]: {
           partCount: event.parts.length,
+          parts: [...event.parts],
           previewText: (event.parts[0]?.text ?? "").slice(0, 140),
           scheduledAt: null,
           status: "draft" as const,
           targetCount: event.targets.length,
+          targets: [...event.targets],
+          timeZone: null,
         },
       },
     }),
@@ -151,6 +204,7 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
                 ...existing,
                 scheduledAt: event.scheduledAt,
                 status: "scheduled" as const,
+                timeZone: event.timeZone,
               },
             },
           };
@@ -177,8 +231,31 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
               [event.postId]: {
                 ...existing,
                 partCount: event.parts.length,
+                parts: [...event.parts],
                 previewText: (event.parts[0]?.text ?? "").slice(0, 140),
+                scheduledAt:
+                  existing.status === "scheduled" ||
+                  existing.status === "approved" ||
+                  existing.status === "failed" ||
+                  existing.status === "partialFailure"
+                    ? null
+                    : existing.scheduledAt,
+                status:
+                  existing.status === "failed" ||
+                  existing.status === "partialFailure" ||
+                  existing.status === "approved" ||
+                  existing.status === "scheduled"
+                    ? ("draft" as const)
+                    : existing.status,
                 targetCount: event.targets.length,
+                targets: [...event.targets],
+                timeZone:
+                  existing.status === "scheduled" ||
+                  existing.status === "approved" ||
+                  existing.status === "failed" ||
+                  existing.status === "partialFailure"
+                    ? null
+                    : (existing.timeZone ?? null),
               },
             },
           };

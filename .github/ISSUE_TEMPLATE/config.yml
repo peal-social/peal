@@ -7,7 +7,7 @@ contact_links:
     url: https://github.com/peal-social/peal/blob/main/SECURITY.md
     about: Never in a public issue. Write to security@peal.social, as the security policy says.
   - name: Read the documentation
-    url: https://docs.peal.social
+    url: https://peal.social/docs
     about: Guides, self-hosting, every environment variable and the API reference.
   - name: Check the service status
     url: https://status.peal.social

@@ -36,6 +36,38 @@ export const formatCompactCount = (value: number): string => {
   return `${sign}${String(Math.round(abs))}`;
 };
 
+/** Engine-independent integer formatting with US thousands commas (zero `Intl` locale drift). */
+export const formatInteger = (value: number): string =>
+  String(Math.round(value)).replaceAll(/\B(?=(\d{3})+(?!\d))/gu, ",");
+
+/** Derives a 2-character uppercase monogram from a workspace or user display name. */
+export const initialsOf = (name: string): string => {
+  const parts = name
+    .trim()
+    .split(/\s+/u)
+    .filter((part) => part.length > 0);
+  const first = parts[0]?.[0] ?? "P";
+  const second = parts[1]?.[0] ?? parts[0]?.[1] ?? "L";
+
+  return `${first}${second}`.toUpperCase();
+};
+
+/** Formats table/list viewing count footers without ever showing "Viewing 1–0 of N". */
+export const formatViewingCount = (
+  shown: number,
+  total: number,
+  singular: string,
+  plural = `${singular}s`,
+): string => {
+  const noun = total === 1 ? singular : plural;
+
+  if (shown === 0) {
+    return `Viewing 0 of ${String(total)} ${noun}`;
+  }
+
+  return `Viewing 1–${String(shown)} of ${String(total)} ${noun}`;
+};
+
 export interface PlatformMeta {
   readonly badgeClass: string;
   readonly dotClass: string;

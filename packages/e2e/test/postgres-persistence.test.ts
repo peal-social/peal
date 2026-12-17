@@ -1,0 +1,1241 @@
+import { describe, expect, it } from "@effect/vitest";
+import {
+  CreatePost,
+  CreateWorkspace,
+  EraseWorkspace,
+  PealApi,
+  SchedulePost,
+} from "@peal/domain";
+import {
+  AdAdapterRegistryLive,
+  AdCredentialStoreVaultLive,
+  AuthService,
+  AuthServiceLive,
+  ErasureCascadeLive,
+  MailerMemory,
+  MediaStorageMemory,
+  OperationalStore,
+  OperationalStorePostgres,
+  PealBetterAuth,
+  PealBetterAuthLive,
+  PealFullServerRoutes,
+  PealRuntimePostgres,
+  PostHogServiceMemory,
+  PublicHttpFake,
+  PublishDispatcherLive,
+  ReconnectAlertsLive,
+  ServerConfigTest,
+  SessionLive,
+  SocialAdapterRegistryLive,
+  TokenVault,
+  TokenVaultLive,
+  eraseWorkspaceCascade,
+  makeAdExecutorMemory,
+  makePaymentProviderMemory,
+  makePostgresSqlLayer,
+  sha256Base64UrlUnpadded,
+} from "@peal/server";
+import {
+  PostId,
+  PostTargetId,
+  SocialAccountId,
+  UserId,
+  WorkspaceId,
+} from "@peal/shared/Ids";
+import { TimeZone } from "@peal/shared/TimeZone";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Headers from "effect/http/Headers";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import { SqlClient } from "effect/sql/SqlClient";
+
+const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
+
+const escapeLike = (value: string): string =>
+  value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
+
+const ScimRotateResponse = Schema.fromJsonString(
+  Schema.Struct({
+    token: Schema.String,
+  })
+);
+
+const ScimUsersListResponse = Schema.fromJsonString(
+  Schema.Struct({
+    schemas: Schema.Array(Schema.String),
+  })
+);
+
+const OAuthAppCreateResponse = Schema.fromJsonString(
+  Schema.Struct({
+    app: Schema.Struct({
+      clientId: Schema.String,
+      id: Schema.String,
+      name: Schema.String,
+    }),
+    clientSecret: Schema.String,
+  })
+);
+
+const EnterpriseStateResponse = Schema.fromJsonString(
+  Schema.Struct({
+    auditLogs: Schema.Array(Schema.Struct({ action: Schema.String })),
+    developerLogs: Schema.Array(Schema.Struct({ endpoint: Schema.String })),
+    oauthApps: Schema.Array(
+      Schema.Struct({ clientId: Schema.String, name: Schema.String })
+    ),
+    saml: Schema.Struct({
+      enabled: Schema.Boolean,
+      entityId: Schema.String,
+    }),
+    scim: Schema.Struct({
+      enabled: Schema.Boolean,
+      tokenPrefix: Schema.String,
+    }),
+  })
+);
+
+const buildPostgresStackLayer = (databaseUrl: string) => {
+  const redactedUrl = Redacted.make(databaseUrl);
+
+  const cfg = ServerConfigTest({
+    apiUrl: "https://api.peal.example",
+    appUrl: "https://app.peal.example",
+    billingEnabled: true,
+    databaseUrl: Option.some(redactedUrl),
+  });
+
+  const sqlLayer = makePostgresSqlLayer(redactedUrl, 6);
+  const fakeHttp = PublicHttpFake(() => ({ body: "{}", status: 200 }));
+  const payments = makePaymentProviderMemory();
+  const adExec = makeAdExecutorMemory();
+
+  const baseInfra = Layer.mergeAll(
+    cfg,
+    sqlLayer,
+    fakeHttp,
+    OperationalStorePostgres.pipe(Layer.provide(sqlLayer)),
+    MailerMemory,
+    PostHogServiceMemory,
+    MediaStorageMemory,
+    SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
+    AdAdapterRegistryLive.pipe(Layer.provide(fakeHttp))
+  );
+
+  const authAndVault = Layer.mergeAll(
+    PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
+    TokenVaultLive.pipe(Layer.provide(baseInfra))
+  );
+
+  const fullInfra = Layer.mergeAll(
+    baseInfra,
+    authAndVault,
+    AuthServiceLive.pipe(
+      Layer.provide(Layer.mergeAll(baseInfra, authAndVault))
+    ),
+    AdCredentialStoreVaultLive.pipe(Layer.provide(authAndVault))
+  );
+
+  const externals = Layer.mergeAll(
+    SessionLive,
+    ErasureCascadeLive,
+    ReconnectAlertsLive,
+    payments.layer,
+    PublishDispatcherLive,
+    adExec.layer
+  ).pipe(Layer.provide(fullInfra));
+
+  return Layer.mergeAll(
+    fullInfra,
+    externals,
+    PealRuntimePostgres.pipe(Layer.provide(Layer.mergeAll(sqlLayer, externals)))
+  );
+};
+
+describe("PostgreSQL 18 Durable Cluster & Better Auth Enterprise Persistence", () => {
+  it.live(
+    "persists domain aggregates, SAML/SCIM/OAuth 2.1, TokenVault, jobs, fingerprints, and GDPR erasure across cold restarts",
+    () =>
+      Effect.gen(function* runPostgresPersistenceE2e() {
+        if (postgresUrl === undefined || postgresUrl.length === 0) {
+          return;
+        }
+
+        const suffix = Date.now().toString(36);
+        const workspaceId = WorkspaceId.make(`ws_pg_${suffix}`);
+        const ownerId = UserId.make(`usr_pg_${suffix}`);
+        const postId = PostId.make(`post_pg_${suffix}`);
+        const targetId = PostTargetId.make(`tgt_pg_${suffix}`);
+        const socialAccountId = SocialAccountId.make(`soc_pg_${suffix}`);
+        const slug = `pg-durable-${suffix}`;
+
+        let scimBearerToken = "";
+        let createdClientId = "";
+
+        // Boot 1: Create durable state and persist to PostgreSQL 18
+        yield* Effect.scoped(
+          Effect.gen(function* runBootOneScope() {
+            const sharedContext = yield* Layer.build(
+              buildPostgresStackLayer(postgresUrl)
+            );
+
+            const sharedLayer = Layer.succeedContext(sharedContext);
+
+            const httpLayer = PealFullServerRoutes.pipe(
+              Layer.provide(sharedLayer)
+            );
+
+            const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, {
+              disableLogger: true,
+            });
+
+            yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+            yield* Effect.gen(function* persistInBootOne() {
+              const auth = yield* AuthService;
+              const store = yield* OperationalStore;
+              const vault = yield* TokenVault;
+              const peal = yield* PealApi.Client;
+
+              yield* store.upsertMembership({
+                email: `owner-${suffix}@peal.example`,
+                mfaEnabled: true,
+                name: "Durable Owner",
+                role: "owner",
+                userId: ownerId,
+                workspaceId,
+              });
+              yield* auth.registerSession({
+                secondFactor: true,
+                token: "pg_person_boot1",
+                userId: ownerId,
+              });
+              yield* auth.registerSession({
+                role: "owner",
+                secondFactor: true,
+                token: "pg_owner_boot1",
+                userId: ownerId,
+                workspaceId,
+              });
+
+              const personHeaders = Headers.fromInput({
+                authorization: "Bearer pg_person_boot1",
+              });
+
+              const ownerHeaders = Headers.fromInput({
+                authorization: "Bearer pg_owner_boot1",
+              });
+
+              yield* peal.CreateWorkspace(
+                new CreateWorkspace({
+                  name: "Durable PG Workspace",
+                  ownerId,
+                  slug,
+                  timeZone: TimeZone.make("Europe/Paris"),
+                  workspaceId,
+                }),
+                { headers: personHeaders }
+              );
+
+              yield* peal.CreatePost(
+                new CreatePost({
+                  idempotencyKey: `idem_pg_${suffix}`,
+                  parts: [
+                    {
+                      mediaIds: [],
+                      text: "Survives PostgreSQL 18 cold restart.",
+                    },
+                  ],
+                  postId,
+                  targets: [
+                    {
+                      platform: "linkedin",
+                      socialAccountId,
+                      targetId,
+                    },
+                  ],
+                  workspaceId,
+                }),
+                { headers: ownerHeaders }
+              );
+
+              yield* peal.SchedulePost(
+                new SchedulePost({
+                  postId,
+                  scheduledAt: DateTime.makeUnsafe("2026-12-24T10:00:00Z"),
+                  timeZone: TimeZone.make("Europe/Paris"),
+                  workspaceId,
+                }),
+                { headers: ownerHeaders }
+              );
+
+              yield* vault.storeSocialCredential({
+                accountRefId: socialAccountId,
+                credentials: {
+                  accessToken: Redacted.make("super_secret_oauth_token_pg_18"),
+                  externalAccountId: "urn:li:person:pg18",
+                  handle: "@durable_pg18",
+                },
+                expiresAtMs: Date.now() + 86_400_000,
+                platform: "linkedin",
+                refreshToken: Redacted.make("refresh_token_pg_18"),
+                scopes: "w_member_social",
+                workspaceId,
+                xAnalyticsOptIn: false,
+              });
+
+              yield* store.enqueueJob({
+                fingerprint: `fp_job_${suffix}`,
+                id: `job_pg_${suffix}`,
+                kind: "publishPost",
+                maxAttempts: 3,
+                payloadJson: JSON.stringify({ postId, workspaceId }),
+                runAtMs: Date.now() - 5000,
+                targetRef: postId,
+                workspaceId,
+              });
+
+              const firstFp = yield* store.checkAndRecordFingerprint({
+                fingerprint: `fp_${suffix}`,
+                postId,
+                targetId,
+                ttlMs: 23 * 3600 * 1000,
+                workspaceId,
+              });
+
+              expect(firstFp.duplicate).toBe(false);
+
+              yield* store.recordDeveloperLog({
+                createdAtIso: new Date().toISOString(),
+                endpoint: "https://hooks.durable.example/peal",
+                id: `dlog_${suffix}`,
+                kind: "webhook",
+                latencyMs: 42,
+                method: "POST",
+                requestSummary: "post.published",
+                responseSummary: "200 OK",
+                statusCode: 200,
+                workspaceId,
+              });
+
+              const samlRes = yield* Effect.promise(
+                async () =>
+                  await handler(
+                    new Request(
+                      `https://api.peal.example/api/enterprise/${workspaceId}/saml`,
+                      {
+                        body: JSON.stringify({
+                          certificate: "SHA-256 durable cert",
+                          domain: "durable.example",
+                          enabled: true,
+                          entityId: "https://idp.durable.example/saml",
+                          issuer: "https://idp.durable.example",
+                          metadataUrl:
+                            "https://idp.durable.example/metadata.xml",
+                        }),
+                        headers: {
+                          authorization: "Bearer pg_owner_boot1",
+                          "content-type": "application/json",
+                        },
+                        method: "PUT",
+                      }
+                    )
+                  )
+              );
+
+              expect(samlRes.status).toBe(200);
+
+              const scimRes = yield* Effect.promise(
+                async () =>
+                  await handler(
+                    new Request(
+                      `https://api.peal.example/api/enterprise/${workspaceId}/scim/rotate-token`,
+                      {
+                        headers: { authorization: "Bearer pg_owner_boot1" },
+                        method: "POST",
+                      }
+                    )
+                  )
+              );
+
+              expect(scimRes.status).toBe(200);
+
+              const scimText = yield* Effect.promise(
+                async () => await scimRes.text()
+              );
+
+              const scimBody = Schema.decodeSync(ScimRotateResponse)(scimText);
+
+              scimBearerToken = scimBody.token;
+              expect(scimBearerToken.startsWith("peal_scim_")).toBe(true);
+
+              const oauthRes = yield* Effect.promise(
+                async () =>
+                  await handler(
+                    new Request(
+                      `https://api.peal.example/api/enterprise/${workspaceId}/oauth-apps`,
+                      {
+                        body: JSON.stringify({
+                          name: "Postgres Durable MCP Client",
+                          redirectUri:
+                            "https://mcp.durable.example/oauth/callback",
+                          scopes: [
+                            "openid",
+                            "workspace:read",
+                            "workspace:write",
+                          ],
+                        }),
+                        headers: {
+                          authorization: "Bearer pg_owner_boot1",
+                          "content-type": "application/json",
+                        },
+                        method: "POST",
+                      }
+                    )
+                  )
+              );
+
+              expect(oauthRes.status).toBe(201);
+
+              const oauthText = yield* Effect.promise(
+                async () => await oauthRes.text()
+              );
+
+              const oauthBody = Schema.decodeSync(OAuthAppCreateResponse)(
+                oauthText
+              );
+
+              createdClientId = oauthBody.app.clientId;
+              expect(oauthBody.clientSecret.length).toBeGreaterThan(10);
+
+              // Wait briefly for async view projections to flush into alchemy_domain_objects
+              for (let attempt = 0; attempt < 40; attempt += 1) {
+                const [membersReady, postsReady] = yield* Effect.all([
+                  peal.WorkspaceMembers.get(workspaceId, {
+                    headers: ownerHeaders,
+                  }),
+                  peal.WorkspacePosts.get(workspaceId, {
+                    headers: ownerHeaders,
+                  }),
+                ]);
+
+                if (
+                  membersReady !== null &&
+                  postsReady?.posts[postId]?.status === "scheduled"
+                ) {
+                  break;
+                }
+
+                yield* Effect.sleep(Duration.millis(25));
+              }
+            }).pipe(Effect.provide(sharedLayer));
+          })
+        );
+
+        // Boot 2: Cold restart against the SAME PostgreSQL 18 database
+        yield* Effect.scoped(
+          Effect.gen(function* runBootTwoScope() {
+            const sharedContext = yield* Layer.build(
+              buildPostgresStackLayer(postgresUrl)
+            );
+
+            const sharedLayer = Layer.succeedContext(sharedContext);
+
+            const httpLayer = PealFullServerRoutes.pipe(
+              Layer.provide(sharedLayer)
+            );
+
+            const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, {
+              disableLogger: true,
+            });
+
+            yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+            yield* Effect.gen(function* verifyAfterColdRestart() {
+              const auth = yield* AuthService;
+              const store = yield* OperationalStore;
+              const vault = yield* TokenVault;
+              const peal = yield* PealApi.Client;
+
+              yield* auth.registerSession({
+                role: "owner",
+                secondFactor: true,
+                token: "pg_owner_boot2",
+                userId: ownerId,
+                workspaceId,
+              });
+
+              const ownerHeaders = Headers.fromInput({
+                authorization: "Bearer pg_owner_boot2",
+              });
+
+              // 1. Domain views survived restart in alchemy_domain_objects
+              const membersView = yield* peal.WorkspaceMembers.get(
+                workspaceId,
+                {
+                  headers: ownerHeaders,
+                }
+              );
+
+              expect(membersView).not.toBeNull();
+              expect(membersView?.name).toBe("Durable PG Workspace");
+              expect(membersView?.slug).toBe(slug);
+
+              const postsView = yield* peal.WorkspacePosts.get(workspaceId, {
+                headers: ownerHeaders,
+              });
+
+              expect(postsView).not.toBeNull();
+              expect(postsView?.posts[postId]).toBeDefined();
+              expect(postsView?.posts[postId]?.status).toBe("scheduled");
+
+              // 2. AES-256-GCM TokenVault decryption survived restart
+              const decrypted =
+                yield* vault.getSocialCredential(socialAccountId);
+
+              expect(Redacted.value(decrypted.credentials.accessToken)).toBe(
+                "super_secret_oauth_token_pg_18"
+              );
+
+              // 3. Atomic 23h fingerprint dedupe survived restart
+              const dupFp = yield* store.checkAndRecordFingerprint({
+                fingerprint: `fp_${suffix}`,
+                postId: PostId.make(`post_dup_${suffix}`),
+                targetId,
+                ttlMs: 23 * 3600 * 1000,
+                workspaceId,
+              });
+
+              expect(dupFp.duplicate).toBe(true);
+              expect(dupFp.existingPostId).toBe(postId);
+
+              // 4. FOR UPDATE SKIP LOCKED job claiming works on Postgres 18
+              const claimed = yield* store.claimDueJobs("publishPost", 10);
+
+              expect(claimed.some((job) => job.id === `job_pg_${suffix}`)).toBe(
+                true
+              );
+              yield* store.completeJob(`job_pg_${suffix}`);
+
+              // 5. Enterprise state survived restart
+              const stateRes = yield* Effect.promise(
+                async () =>
+                  await handler(
+                    new Request(
+                      `https://api.peal.example/api/enterprise/${workspaceId}/state`,
+                      {
+                        headers: { authorization: "Bearer pg_owner_boot2" },
+                      }
+                    )
+                  )
+              );
+
+              expect(stateRes.status).toBe(200);
+
+              const stateText = yield* Effect.promise(
+                async () => await stateRes.text()
+              );
+
+              const state = Schema.decodeSync(EnterpriseStateResponse)(
+                stateText
+              );
+
+              expect(state.saml.enabled).toBe(true);
+              expect(state.saml.entityId).toBe(
+                "https://idp.durable.example/saml"
+              );
+              expect(state.scim.enabled).toBe(true);
+              expect(
+                state.oauthApps.some((app) => app.clientId === createdClientId)
+              ).toBe(true);
+              expect(
+                state.developerLogs.some((log) =>
+                  log.endpoint.includes("durable.example")
+                )
+              ).toBe(true);
+              expect(state.auditLogs.length).toBeGreaterThanOrEqual(3);
+
+              // 6. Live Better Auth SCIM 2.0 endpoint authenticates using persisted SCIM bearer token
+              const scimUsersRes = yield* Effect.promise(
+                async () =>
+                  await handler(
+                    new Request(
+                      "https://api.peal.example/api/auth/scim/v2/Users",
+                      {
+                        headers: { authorization: `Bearer ${scimBearerToken}` },
+                      }
+                    )
+                  )
+              );
+
+              expect(scimUsersRes.status).toBe(200);
+
+              const scimUsersText = yield* Effect.promise(
+                async () => await scimUsersRes.text()
+              );
+
+              const scimUsers = Schema.decodeSync(ScimUsersListResponse)(
+                scimUsersText
+              );
+
+              expect(scimUsers.schemas.length).toBeGreaterThan(0);
+
+              // 7. GDPR cascade erasure removes all workspace operational rows
+              yield* store.deleteWorkspaceData(workspaceId);
+
+              const afterEraseExit = yield* Effect.exit(
+                vault.getSocialCredential(socialAccountId)
+              );
+
+              expect(Exit.isFailure(afterEraseExit)).toBe(true);
+
+              const stateAfterEraseRes = yield* Effect.promise(
+                async () =>
+                  await handler(
+                    new Request(
+                      `https://api.peal.example/api/enterprise/${workspaceId}/state`,
+                      {
+                        headers: { authorization: "Bearer pg_owner_boot2" },
+                      }
+                    )
+                  )
+              );
+
+              expect(stateAfterEraseRes.status).toBe(200);
+
+              const stateAfterEraseText = yield* Effect.promise(
+                async () => await stateAfterEraseRes.text()
+              );
+
+              const stateAfterErase = Schema.decodeSync(
+                EnterpriseStateResponse
+              )(stateAfterEraseText);
+
+              expect(stateAfterErase.oauthApps.length).toBe(0);
+              expect(stateAfterErase.auditLogs.length).toBe(0);
+              expect(stateAfterErase.developerLogs.length).toBe(0);
+            }).pipe(Effect.provide(sharedLayer));
+          })
+        );
+      }),
+    { timeout: 60_000 }
+  );
+
+  it.effect(
+    "enforces strict single-claim concurrency (FOR UPDATE SKIP LOCKED) and single-winner fingerprint dedup across 10 parallel Postgres 18 workers",
+    () =>
+      Effect.gen(function* runPostgresConcurrencyStress() {
+        if (postgresUrl === undefined || postgresUrl.trim().length === 0) {
+          return;
+        }
+
+        const databaseUrl = postgresUrl.trim();
+        const runSuffix = crypto.randomUUID().slice(0, 8);
+        const wsId = `ws_pg_conc_${runSuffix}`;
+
+        yield* Effect.scoped(
+          Effect.gen(function* concurrencyBody() {
+            const sqlLayer = makePostgresSqlLayer(Redacted.make(databaseUrl));
+
+            const storeLayer = OperationalStorePostgres.pipe(
+              Layer.provide(sqlLayer)
+            );
+
+            yield* Effect.gen(function* stressWorkers() {
+              const store = yield* OperationalStore;
+              const nowMs = Date.now();
+
+              // 1. Enqueue 5 due publishPost jobs
+              const jobIds = Array.from(
+                { length: 5 },
+                (_, idx) => `job_conc_${runSuffix}_${String(idx)}`
+              );
+
+              for (const jobId of jobIds) {
+                yield* store.enqueueJob({
+                  fingerprint: `fp_job_${jobId}`,
+                  id: jobId,
+                  kind: "publishPost",
+                  maxAttempts: 3,
+                  payloadJson: "{}",
+                  runAtMs: nowMs - 10_000,
+                  targetRef: jobId,
+                  workspaceId: wsId,
+                });
+              }
+
+              // 2. Race 10 concurrent workers claiming up to 5 jobs each
+              const claimedBatches = yield* Effect.all(
+                Array.from({ length: 10 }, () =>
+                  store.claimDueJobs("publishPost", 5)
+                ),
+                { concurrency: 10 }
+              );
+
+              const claimedForRun = claimedBatches
+                .flat()
+                .filter((job) => job.workspaceId === wsId)
+                .map((job) => job.id);
+
+              expect(claimedForRun.length).toBe(5);
+              expect(new Set(claimedForRun).size).toBe(5);
+
+              // 3. Race 10 concurrent callers on the EXACT same publish fingerprint
+              const sharedFingerprint = `fp_race_${runSuffix}`;
+
+              const raceResults = yield* Effect.all(
+                Array.from({ length: 10 }, (_, idx) =>
+                  store.checkAndRecordFingerprint({
+                    fingerprint: sharedFingerprint,
+                    postId: `post_race_${String(idx)}`,
+                    targetId: `tgt_race_${String(idx)}`,
+                    ttlMs: 60_000,
+                    workspaceId: wsId,
+                  })
+                ),
+                { concurrency: 10 }
+              );
+
+              const winners = raceResults
+                .map((res, idx) => ({ idx, res }))
+                .filter(({ res }) => !res.duplicate);
+
+              const losers = raceResults.filter((res) => res.duplicate);
+
+              expect(winners.length).toBe(1);
+              expect(losers.length).toBe(9);
+
+              const winnerPostId = `post_race_${String(winners[0]?.idx ?? -1)}`;
+
+              for (const loser of losers) {
+                expect(loser.existingPostId).toBe(winnerPostId);
+              }
+
+              // 4. BUG-036: releaseFingerprint ignores wrong postId and releases for owner
+              yield* store.releaseFingerprint(
+                sharedFingerprint,
+                "post_wrong_owner"
+              );
+
+              const stillLocked = yield* store.checkAndRecordFingerprint({
+                fingerprint: sharedFingerprint,
+                postId: "post_other",
+                targetId: "tgt_other",
+                ttlMs: 60_000,
+                workspaceId: wsId,
+              });
+
+              expect(stillLocked.duplicate).toBe(true);
+              expect(stillLocked.existingPostId).toBe(winnerPostId);
+
+              yield* store.releaseFingerprint(sharedFingerprint, winnerPostId);
+
+              const reacquired = yield* store.checkAndRecordFingerprint({
+                fingerprint: sharedFingerprint,
+                postId: "post_retry_ok",
+                targetId: "tgt_retry_ok",
+                ttlMs: 60_000,
+                workspaceId: wsId,
+              });
+
+              expect(reacquired.duplicate).toBe(false);
+
+              // 5. BUG-039: Completed jobs cannot be resurrected by failJob or enqueueJob
+              const [completedJobId] = jobIds;
+
+              if (completedJobId !== undefined) {
+                yield* store.completeJob(completedJobId);
+                yield* store.failJob(
+                  completedJobId,
+                  "late timeout",
+                  nowMs - 10_000
+                );
+                yield* store.enqueueJob({
+                  fingerprint: `fp_job_${completedJobId}`,
+                  id: completedJobId,
+                  kind: "publishPost",
+                  maxAttempts: 3,
+                  payloadJson: "{}",
+                  runAtMs: nowMs - 10_000,
+                  targetRef: completedJobId,
+                  workspaceId: wsId,
+                });
+
+                const reclaimed = yield* store.claimDueJobs("publishPost", 10);
+
+                expect(reclaimed.some((job) => job.id === completedJobId)).toBe(
+                  false
+                );
+              }
+
+              // Clean up stress workspace rows
+              yield* store.deleteWorkspaceData(wsId);
+            }).pipe(Effect.provide(storeLayer));
+          })
+        );
+      }),
+    { timeout: 60_000 }
+  );
+
+  it.live(
+    "verifies live Postgres 18 cold-restart alarms (object column), wildcard-safe GDPR erasure in alchemy_domain_objects, Better Auth OAuth 2.1 & SAML persistence, and stale job lease takeover",
+    () =>
+      Effect.gen(function* runPgReviewRegressions() {
+        if (postgresUrl === undefined || postgresUrl.length === 0) {
+          return;
+        }
+
+        const suffix = `${String(Date.now())}_${Math.random().toString(16).slice(2, 6)}`;
+        const slugSuffix = suffix.replaceAll("_", "-");
+        // Intentionally use `_` + prefix-colliding sibling IDs to prove SQL LIKE escaping!
+        const wsTarget = WorkspaceId.make(`ws_${suffix}`);
+        const wsSiblingPrefix = WorkspaceId.make(`ws_${suffix}0`);
+        const wsSiblingWild = WorkspaceId.make(`wsX${suffix}`);
+        const ownerTarget = UserId.make(`usr_t_${suffix}`);
+        const ownerSib1 = UserId.make(`usr_s1_${suffix}`);
+        const ownerSib2 = UserId.make(`usr_s2_${suffix}`);
+        const postTarget = PostId.make(`post_t_${suffix}`);
+        const postSib = PostId.make(`post_s_${suffix}`);
+
+        const stack1 = buildPostgresStackLayer(postgresUrl);
+        let alarmObjectId = "";
+
+        yield* Effect.scoped(
+          Effect.gen(function* runBoot1() {
+            const ctx = yield* Layer.build(stack1);
+            const shared = Layer.succeedContext(ctx);
+
+            const { dispose, handler } = HttpRouter.toWebHandler(
+              PealFullServerRoutes.pipe(Layer.provide(shared)),
+              { disableLogger: true }
+            );
+
+            yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+            yield* Effect.gen(function* runPhase1() {
+              const sql = yield* SqlClient;
+              const store = yield* OperationalStore;
+              const auth = yield* AuthService;
+              const betterAuth = yield* PealBetterAuth;
+              const peal = yield* PealApi.Client;
+
+              const sysHeaders =
+                yield* auth.internalSystemHeaders("pg-review-test");
+
+              const nowMs = Date.now();
+              const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+
+              // 1. Create target workspace + TWO sibling workspaces (prefix-colliding & `_`-wildcard-colliding)
+              for (const [ws, owner, slug, postId] of [
+                [wsTarget, ownerTarget, `slug-t-${slugSuffix}`, postTarget],
+                [wsSiblingPrefix, ownerSib1, `slug-s1-${slugSuffix}`, postSib],
+                [wsSiblingWild, ownerSib2, `slug-s2-${slugSuffix}`, null],
+              ] as const) {
+                yield* peal.CreateWorkspace(
+                  new CreateWorkspace({
+                    name: `PG ${ws}`,
+                    ownerId: owner,
+                    slug,
+                    timeZone: TimeZone.make("UTC"),
+                    workspaceId: ws,
+                  }),
+                  { headers: sysHeaders }
+                );
+
+                yield* store.upsertMembership({
+                  email: `${owner}@pg-review.example`,
+                  mfaEnabled: false,
+                  name: `Owner ${owner}`,
+                  role: "owner",
+                  userId: owner,
+                  workspaceId: ws,
+                });
+
+                yield* store.saveMediaAsset({
+                  byteSize: 42,
+                  contentType: "image/png",
+                  createdAtIso: nowIso,
+                  fileName: "asset.png",
+                  mediaAssetId: `med_${ws}`,
+                  objectKey: `workspaces/${ws}/media/med_${ws}/asset.png`,
+                  publicUrl: `/api/media/local/${ws}/med_${ws}`,
+                  workspaceId: ws,
+                });
+
+                if (postId !== null) {
+                  yield* peal.CreatePost(
+                    new CreatePost({
+                      idempotencyKey: `idem_${postId}`,
+                      parts: [
+                        { mediaIds: [], text: `Secret post content for ${ws}` },
+                      ],
+                      postId,
+                      targets: [
+                        {
+                          platform: "linkedin",
+                          socialAccountId: SocialAccountId.make(`soc_${ws}`),
+                          targetId: PostTargetId.make(`tgt_${postId}`),
+                        },
+                      ],
+                      workspaceId: ws,
+                    }),
+                    { headers: sysHeaders }
+                  );
+                }
+              }
+
+              // Record a real domain object name from alchemy_domain_objects so we can test cold-restart alarm re-arming!
+              const sibRows = yield* sql<{ readonly object: string }>`
+                SELECT DISTINCT object FROM alchemy_domain_objects
+                WHERE object LIKE ${`%/${escapeLike(wsSiblingPrefix)}`} ESCAPE '\\'
+                LIMIT 1
+              `;
+
+              expect(sibRows.length).toBeGreaterThan(0);
+              alarmObjectId = sibRows[0]?.object ?? "";
+
+              // 2. Bug #2: Erase ONLY wsTarget via domain EraseWorkspace + eraseWorkspaceCascade
+              yield* peal.EraseWorkspace(
+                new EraseWorkspace({
+                  workspaceId: wsTarget,
+                }),
+                { headers: sysHeaders }
+              );
+
+              // Let in-flight aggregate outbox fibers settle before running the GDPR worker cascade
+              yield* Effect.sleep(Duration.millis(120));
+
+              const cascade = yield* eraseWorkspaceCascade({
+                actorUserId: ownerTarget,
+                workspaceId: wsTarget,
+              });
+
+              expect(cascade.purgedTables).toBe(18);
+
+              // Verify alchemy_domain_objects: ZERO event/post/PII rows left for wsTarget,
+              // ONLY PII-free `{"_tag":"Erased"}` meta tombstone remains!
+              const targetRemaining = yield* sql<{
+                readonly key: string;
+                readonly object: string;
+                readonly value: string;
+              }>`
+                SELECT object, key, value FROM alchemy_domain_objects
+                WHERE object LIKE ${`%/${escapeLike(wsTarget)}`} ESCAPE '\\'
+                   OR object LIKE ${`%/${escapeLike(postTarget)}`} ESCAPE '\\'
+                   OR value LIKE ${`%"workspaceId":"${escapeLike(wsTarget)}"%`} ESCAPE '\\'
+              `;
+
+              expect(
+                targetRemaining.some(
+                  (row) =>
+                    row.key === "meta" && row.value.includes('"_tag":"Erased"')
+                )
+              ).toBe(true);
+
+              for (const row of targetRemaining) {
+                expect(row.object).not.toContain("PostAggregate");
+                expect(row.key.startsWith("event:")).toBe(false);
+                expect(row.key.startsWith("outbox:")).toBe(false);
+                expect(row.value).not.toContain("Secret post content");
+              }
+
+              // Verify sibling workspaces (ws_...0 AND wsX...) are 100% UNTOUCHED!
+              const sibPrefixCount = yield* sql<{ readonly cnt: number }>`
+                SELECT COUNT(*)::int AS cnt FROM alchemy_domain_objects
+                WHERE object LIKE ${`%/${escapeLike(wsSiblingPrefix)}`} ESCAPE '\\'
+                   OR object LIKE ${`%/${escapeLike(postSib)}`} ESCAPE '\\'
+              `;
+
+              expect(sibPrefixCount[0]?.cnt ?? 0).toBeGreaterThanOrEqual(2);
+
+              const sibWildCount = yield* sql<{ readonly cnt: number }>`
+                SELECT COUNT(*)::int AS cnt FROM alchemy_domain_objects
+                WHERE object LIKE ${`%/${escapeLike(wsSiblingWild)}`} ESCAPE '\\'
+              `;
+
+              expect(sibWildCount[0]?.cnt ?? 0).toBeGreaterThanOrEqual(1);
+
+              const erasedMedia = yield* store.getMediaAsset(
+                wsTarget,
+                `med_${wsTarget}`
+              );
+
+              const sibPrefixMedia = yield* store.getMediaAsset(
+                wsSiblingPrefix,
+                `med_${wsSiblingPrefix}`
+              );
+
+              const sibWildMedia = yield* store.getMediaAsset(
+                wsSiblingWild,
+                `med_${wsSiblingWild}`
+              );
+
+              expect(erasedMedia).toBeNull();
+              expect(sibPrefixMedia?.fileName).toBe("asset.png");
+              expect(sibWildMedia?.fileName).toBe("asset.png");
+
+              // 3. Bug #5: Live Postgres Better Auth OAuth 2.1 DCR + split-origin authorize redirect + Date revoked check
+              const dcrRes = yield* Effect.promise(
+                async () =>
+                  await handler(
+                    new Request(
+                      "https://api.peal.example/api/auth/oauth2/register",
+                      {
+                        body: JSON.stringify({
+                          client_name: `PG MCP ${suffix}`,
+                          grant_types: ["authorization_code"],
+                          redirect_uris: ["https://mcp.client.example/cb"],
+                          response_types: ["code"],
+                          token_endpoint_auth_method: "none",
+                        }),
+                        headers: { "content-type": "application/json" },
+                        method: "POST",
+                      }
+                    )
+                  )
+              );
+
+              expect(dcrRes.status).toBe(201);
+
+              const dcrText = yield* Effect.promise(
+                async () => await dcrRes.text()
+              );
+
+              const dcrBody = Schema.decodeUnknownSync(
+                Schema.fromJsonString(
+                  Schema.Struct({ client_id: Schema.String })
+                )
+              )(dcrText);
+
+              const authzRes = yield* Effect.promise(
+                async () =>
+                  await handler(
+                    new Request(
+                      `https://api.peal.example/api/auth/oauth2/authorize?client_id=${encodeURIComponent(dcrBody.client_id)}&redirect_uri=${encodeURIComponent("https://mcp.client.example/cb")}&response_type=code&scope=workspace:read&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256`
+                    )
+                  )
+              );
+
+              expect(authzRes.status).toBe(302);
+              expect(
+                (authzRes.headers.get("location") ?? "").startsWith(
+                  "https://app.peal.example/login"
+                )
+              ).toBe(true);
+
+              // Sign up real Better Auth user in Postgres for FK-safe OAuth & SAML persistence
+              const signupEmail = `pg-owner-${suffix}@peal.example`;
+
+              const signupRes = yield* Effect.promise(
+                async () =>
+                  await handler(
+                    new Request(
+                      "https://api.peal.example/api/auth/sign-up/email",
+                      {
+                        body: JSON.stringify({
+                          email: signupEmail,
+                          name: "PG Owner",
+                          password: "StrongPassword!1234",
+                        }),
+                        headers: { "content-type": "application/json" },
+                        method: "POST",
+                      }
+                    )
+                  )
+              );
+
+              expect(signupRes.status).toBe(200);
+
+              const signupText = yield* Effect.promise(
+                async () => await signupRes.text()
+              );
+
+              const signupBody = Schema.decodeUnknownSync(
+                Schema.fromJsonString(
+                  Schema.Struct({ user: Schema.Struct({ id: Schema.String }) })
+                )
+              )(signupText);
+
+              const realUserId = signupBody.user.id;
+              const rawPgOpaque = `pg_opaque_${suffix}`;
+
+              const hashedPgOpaque =
+                yield* sha256Base64UrlUnpadded(rawPgOpaque);
+
+              yield* Effect.promise(async () => {
+                const baCtx = await betterAuth.auth.$context;
+
+                await baCtx.adapter.create({
+                  data: {
+                    clientId: dcrBody.client_id,
+                    createdAt: new Date(),
+                    expiresAt: new Date(Date.now() + 3_600_000),
+                    scopes: ["workspace:read"],
+                    token: hashedPgOpaque,
+                    userId: realUserId,
+                  },
+                  model: "oauthAccessToken",
+                });
+              });
+
+              const activeIntrospect =
+                yield* betterAuth.verifyOAuthBearer(rawPgOpaque);
+
+              expect(activeIntrospect.active).toBe(true);
+
+              // Revoke with real Postgres timestamp (Date) -> verifyOAuthBearer MUST return active: false!
+              yield* Effect.promise(async () => {
+                const baCtx = await betterAuth.auth.$context;
+
+                await baCtx.adapter.update({
+                  model: "oauthAccessToken",
+                  update: { revoked: new Date() },
+                  where: [{ field: "token", value: hashedPgOpaque }],
+                });
+              });
+
+              const revokedIntrospect =
+                yield* betterAuth.verifyOAuthBearer(rawPgOpaque);
+
+              expect(revokedIntrospect.active).toBe(false);
+
+              // 4. Bug #6: Live Postgres SAML provider persists callbackUrl = appUrl/ (NOT acsUrl!)
+              const samlProviderId = `peal_${wsSiblingPrefix}`;
+
+              yield* betterAuth.registerSamlProvider({
+                acsUrl: `https://api.peal.example/api/auth/sso/saml2/sp/acs/${samlProviderId}`,
+                certificate:
+                  "-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A\n-----END CERTIFICATE-----",
+                domain: `pg-${slugSuffix}.example`,
+                domainVerified: true,
+                entityId: `https://api.peal.example/saml/${wsSiblingPrefix}`,
+                entryPoint: "https://idp.pg.example/sso",
+                issuer: "https://idp.pg.example/issuer",
+                ownerUserId: realUserId,
+                providerId: samlProviderId,
+                workspaceId: wsSiblingPrefix,
+              });
+
+              const samlDbRows = yield* sql<{ readonly samlConfig: string }>`
+                SELECT "samlConfig" FROM "ssoProvider" WHERE "providerId" = ${samlProviderId}
+              `;
+
+              expect(samlDbRows.length).toBe(1);
+              expect(samlDbRows[0]?.samlConfig ?? "").toContain(
+                '"callbackUrl":"https://app.peal.example/"'
+              );
+              expect(samlDbRows[0]?.samlConfig ?? "").toContain(
+                '"entryPoint":"https://idp.pg.example/sso"'
+              );
+
+              // 5. Stale job lease takeover on live Postgres 18 (`lease_expires_at <= now()`)
+              const leaseJobId = `job_lease_${suffix}`;
+
+              yield* store.enqueueJob({
+                fingerprint: null,
+                id: leaseJobId,
+                kind: "liveVerification",
+                maxAttempts: 3,
+                payloadJson: "{}",
+                runAtMs: nowMs - 5000,
+                targetRef: "tgt_lease",
+                workspaceId: wsSiblingPrefix,
+              });
+
+              const firstClaim = yield* store.claimDueJobs(
+                "liveVerification",
+                5,
+                15
+              );
+
+              expect(
+                firstClaim.some((j) => j.id === leaseJobId && j.attempts === 1)
+              ).toBe(true);
+
+              yield* Effect.sleep(Duration.millis(50));
+
+              const takeoverClaim = yield* store.claimDueJobs(
+                "liveVerification",
+                5,
+                60_000
+              );
+
+              expect(
+                takeoverClaim.some(
+                  (j) => j.id === leaseJobId && j.attempts === 2
+                )
+              ).toBe(true);
+
+              // 6. Bug #1 setup: Seed an overdue `~alarm` row on a real declared object in Postgres 18
+              expect(alarmObjectId.length).toBeGreaterThan(0);
+
+              yield* sql`
+                INSERT INTO alchemy_domain_objects (object, key, value, at)
+                VALUES (${alarmObjectId}, '~alarm', ${String(nowMs - 1000)}, ${nowMs - 1000})
+                ON CONFLICT (object, key) DO UPDATE SET value = excluded.value, at = excluded.at
+              `;
+            }).pipe(Effect.provide(shared));
+          })
+        );
+
+        // Cold restart #2: PostgresClusterRuntime queries `object` (NOT `id`) and re-arms/clears the persisted `~alarm`!
+        const stack2 = buildPostgresStackLayer(postgresUrl);
+
+        yield* Effect.scoped(
+          Effect.gen(function* runBoot2() {
+            const ctx = yield* Layer.build(stack2);
+            const shared = Layer.succeedContext(ctx);
+
+            yield* Effect.gen(function* runPhase2() {
+              const sql = yield* SqlClient;
+              const store = yield* OperationalStore;
+              const peal = yield* PealApi.Client;
+              const auth = yield* AuthService;
+              const betterAuth = yield* PealBetterAuth;
+
+              const sysHeaders =
+                yield* auth.internalSystemHeaders("pg-review-cold");
+
+              // Give background alarm re-arm queue a moment to execute on boot
+              yield* Effect.sleep(Duration.millis(350));
+
+              const remainingAlarms = yield* sql<{ readonly object: string }>`
+                SELECT object FROM alchemy_domain_objects
+                WHERE object = ${alarmObjectId} AND key = '~alarm'
+              `;
+
+              expect(remainingAlarms.length).toBe(0);
+
+              // Verify ErasedWorkspaceStaysErased STILL holds across cold restart!
+              const recreateExit = yield* Effect.exit(
+                peal.CreateWorkspace(
+                  new CreateWorkspace({
+                    name: "Resurrected",
+                    ownerId: ownerTarget,
+                    slug: `slug-t-${slugSuffix}`,
+                    timeZone: TimeZone.make("UTC"),
+                    workspaceId: wsTarget,
+                  }),
+                  { headers: sysHeaders }
+                )
+              );
+
+              expect(Exit.isFailure(recreateExit)).toBe(true);
+
+              // Clean up sibling test rows
+              yield* betterAuth.deleteWorkspaceAuthData(wsSiblingPrefix);
+              yield* store.deleteWorkspaceData(wsSiblingPrefix);
+              yield* store.deleteWorkspaceData(wsSiblingWild);
+            }).pipe(Effect.provide(shared));
+          })
+        );
+      }),
+    { timeout: 60_000 }
+  );
+});

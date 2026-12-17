@@ -15,11 +15,19 @@ import type * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import { annotatePostHogSession } from "../telemetry/PostHogService.ts";
+import { PostgresDomainPlatformLayer } from "./PostgresClusterRuntime.ts";
 
 export interface RecordedPublishDispatch {
   readonly eventType?: string;
-  readonly kind: "emitWebhook" | "enqueueLiveVerification";
+  readonly externalPostId?: string;
+  readonly kind:
+    | "cancelScheduledPublish"
+    | "emitWebhook"
+    | "enqueueLiveVerification"
+    | "enqueueScheduledPublish";
+  readonly platform?: string;
   readonly postId: string;
+  readonly socialAccountId?: string;
   readonly targetId?: string;
   readonly workspaceId: string;
 }
@@ -32,6 +40,16 @@ export const makePublishDispatcherMemory = () => {
 
   const layer = PublishDispatcher.toLayer(
     Effect.succeed({
+      cancelScheduledPublish: Effect.fn(function* (args) {
+        const entry: RecordedPublishDispatch = {
+          kind: "cancelScheduledPublish",
+          postId: args.postId,
+          workspaceId: args.workspaceId,
+        };
+        yield* Ref.update(dispatchesRef, (items) => [...items, entry]);
+
+        return { cancelled: true };
+      }),
       emitWebhook: Effect.fn(function* (args) {
         const entry: RecordedPublishDispatch = {
           eventType: args.eventType,
@@ -45,9 +63,24 @@ export const makePublishDispatcherMemory = () => {
       }),
       enqueueLiveVerification: Effect.fn(function* (args) {
         const entry: RecordedPublishDispatch = {
+          ...(args.externalPostId !== undefined && args.externalPostId !== null
+            ? { externalPostId: args.externalPostId }
+            : {}),
           kind: "enqueueLiveVerification",
+          ...(args.platform !== undefined ? { platform: args.platform } : {}),
           postId: args.postId,
+          ...(args.socialAccountId !== undefined ? { socialAccountId: args.socialAccountId } : {}),
           targetId: args.targetId,
+          workspaceId: args.workspaceId,
+        };
+        yield* Ref.update(dispatchesRef, (items) => [...items, entry]);
+
+        return { queued: true };
+      }),
+      enqueueScheduledPublish: Effect.fn(function* (args) {
+        const entry: RecordedPublishDispatch = {
+          kind: "enqueueScheduledPublish",
+          postId: args.postId,
           workspaceId: args.workspaceId,
         };
         yield* Ref.update(dispatchesRef, (items) => [...items, entry]);
@@ -149,6 +182,9 @@ export const makePealRuntimeInMemory = (options?: DomainInMemory.Options) => {
 export const PealRuntimeCluster = PealDomainLayer.pipe(
   Layer.provide(DomainCluster.layerEntities()),
 );
+
+/** Single-node PostgreSQL 18 Effect Cluster runtime hosting the unified `Peal` domain model. */
+export const PealRuntimePostgres = PealDomainLayer.pipe(Layer.provide(PostgresDomainPlatformLayer));
 
 export interface HealthStatus {
   readonly models: readonly string[];

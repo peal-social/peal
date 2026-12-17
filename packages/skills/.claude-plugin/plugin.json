@@ -1,10 +1,10 @@
 {
-  "description": "Peal agent skill for 8-network social scheduling and human-approved Meta/Google Ads Change Sheets via 24 curated MCP tools.",
+  "description": "Peal agent skill for 8-network social scheduling and human-approved Meta/Google Ads Change Sheets via 17 curated MCP tools.",
   "license": "Apache-2.0",
   "mcpServers": {
     "peal": {
       "type": "http",
-      "url": "https://app.peal.social/api/mcp"
+      "url": "https://api.peal.social/api/mcp"
     }
   },
   "name": "peal",

@@ -4,15 +4,14 @@
     "title": "Peal V2 API",
     "version": "2.0.0",
     "description": "Open-source social media scheduling (8 networks) and Meta/Google Ads control plane for teams and AI agents.",
+    "license": {
+      "identifier": "Apache-2.0",
+      "name": "Apache-2.0 (SDKs & OpenAPI contract; server is AGPL-3.0-only)"
+    },
     "contact": {
       "email": "hello@peal.social",
       "name": "Peal Team",
       "url": "https://peal.social/docs"
-    },
-    "license": {
-      "identifier": "Apache-2.0",
-      "name": "Apache-2.0 (SDKs & OpenAPI contract; server is AGPL-3.0-only)",
-      "url": "https://www.apache.org/licenses/LICENSE-2.0"
     }
   },
   "paths": {
@@ -23,6 +22,16 @@
         ],
         "operationId": "Peal.AcceptInvitation",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptInvitationRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -88,16 +97,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AcceptInvitationRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Accept workspace invitation",
         "description": "Accepts a pending workspace member invitation for the authenticated human user.",
         "x-fern-sdk-group-name": "workspaces",
@@ -111,6 +110,26 @@
         ],
         "operationId": "Peal.ApproveAdChange",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveAdChangeRequest"
+              },
+              "example": {
+                "commandId": "cmd_approve_prop_meta_01",
+                "consistency": "strong",
+                "input": {
+                  "adAccountId": "ad_meta_northstar",
+                  "proposalId": "prop_meta_01",
+                  "remainingDaysInMonth": 15,
+                  "workspaceId": "ws_northstar"
+                }
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -163,11 +182,14 @@
             }
           },
           "422": {
-            "description": "ProposalNotFound | ProposalNotPending | AdAccountNotApprovedForWrites | AdSpendCeilingExceeded | ConsistencyTimeout | CommandIdReused",
+            "description": "AdAccountNotFound | ProposalNotFound | ProposalNotPending | AdAccountNotApprovedForWrites | AdSpendCeilingExceeded | ConsistencyTimeout | CommandIdReused",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    },
                     {
                       "$ref": "#/components/schemas/ProposalNotFoundEncoded"
                     },
@@ -192,34 +214,8 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ApproveAdChangeRequest"
-              },
-              "example": {
-                "commandId": "cmd_approve_prop_meta_01",
-                "consistency": "strong",
-                "input": {
-                  "accountStatus": "writesApproved",
-                  "ceiling": {
-                    "currency": "USD",
-                    "dailyBudgetCapCents": 25000,
-                    "monthlySpendCeilingCents": 500000
-                  },
-                  "currentMonthSpendCents": 184000,
-                  "proposalId": "prop_meta_01",
-                  "remainingDaysInMonth": 15,
-                  "workspaceId": "ws_northstar"
-                }
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Approve an Ads Change Sheet",
-        "description": "Human-owner-only approval of a pending Meta or Google Ads Change Sheet proposal. Executes the change live and verifies post-write state.",
+        "description": "Human-owner-only approval of a pending Meta or Google Ads Change Sheet proposal. Reads authoritative account status and spend ceilings server-side, executes the change live, and verifies post-write state.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "approveChange"
       }
@@ -231,6 +227,16 @@
         ],
         "operationId": "Peal.CancelPost",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelPostRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -283,16 +289,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CancelPostRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Cancel a post",
         "description": "Cancels a draft, in-review, or scheduled post before dispatch without deleting its audit trail.",
         "x-fern-sdk-group-name": "posts",
@@ -306,6 +302,16 @@
         ],
         "operationId": "Peal.CancelSubscription",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelSubscriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -365,16 +371,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CancelSubscriptionRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Cancel workspace subscription",
         "description": "Human-owner-only 1-click self-serve cancellation at the end of the current billing period.",
         "x-fern-sdk-group-name": "billing",
@@ -388,6 +384,16 @@
         ],
         "operationId": "Peal.ChangeMemberRole",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeMemberRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -453,102 +459,10 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChangeMemberRoleRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Change a member's role",
         "description": "Updates a workspace member's RBAC role (`owner`, `editor`, or `approver`).",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "changeMemberRole"
-      }
-    },
-    "/v1/ChangePlanTier": {
-      "post": {
-        "tags": [
-          "Billing"
-        ],
-        "operationId": "Peal.ChangePlanTier",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Command accepted and committed to the event log.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandReceipt"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "NotSignedIn",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotSignedInEncoded"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden | HumanSessionRequired",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ForbiddenEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/HumanSessionRequiredEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "BillingNotActive | ConsistencyTimeout | CommandIdReused",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/BillingNotActiveEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CommandIdReusedEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChangePlanTierRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "summary": "Change workspace plan tier",
-        "description": "Switches the workspace between flat USD plans (`free`, `pro`, `agency`, `scale`).",
-        "x-fern-sdk-group-name": "billing",
-        "x-fern-sdk-method-name": "changePlanTier"
       }
     },
     "/v1/ConfigureAdAccountWrites": {
@@ -558,6 +472,16 @@
         ],
         "operationId": "Peal.ConfigureAdAccountWrites",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureAdAccountWritesRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -623,16 +547,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConfigureAdAccountWritesRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Configure ad account write permissions",
         "description": "Human-owner-only toggle to opt a connected Meta or Google Ad account out of read-only mode and configure its daily budget ceiling.",
         "x-fern-sdk-group-name": "ads",
@@ -646,6 +560,16 @@
         ],
         "operationId": "Peal.ConfigureQueueSlots",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureQueueSlotsRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -695,16 +619,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConfigureQueueSlotsRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Configure recurring queue slots",
         "description": "Configures recurring weekly publishing slots in the workspace timezone for queue-based scheduling.",
         "x-fern-sdk-group-name": "queues",
@@ -718,6 +632,16 @@
         ],
         "operationId": "Peal.ConfigureXGuardrail",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureXGuardrailRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -777,16 +701,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConfigureXGuardrailRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Configure X API spend guardrail",
         "description": "Configures the workspace X API billing mode (`includedAllowance`, `atCostCapped`, or `byoApp`) and monthly spend cap.",
         "x-fern-sdk-group-name": "billing",
@@ -800,6 +714,16 @@
         ],
         "operationId": "Peal.ConnectAdAccount",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectAdAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -849,16 +773,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConnectAdAccountRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Connect an ad account",
         "description": "Connects a Meta Ads or Google Ads account. All ad accounts start in read-only mode by default.",
         "x-fern-sdk-group-name": "ads",
@@ -872,6 +786,16 @@
         ],
         "operationId": "Peal.ConnectSocialAccount",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectSocialAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -894,11 +818,18 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden | HumanSessionRequired",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HumanSessionRequiredEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -921,16 +852,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConnectSocialAccountRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Connect a social account",
         "description": "Connects one of the 8 supported social networks (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) via OAuth.",
         "x-fern-sdk-group-name": "connections",
@@ -944,6 +865,35 @@
         ],
         "operationId": "Peal.CreateConnectLink",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConnectLinkRequest"
+              },
+              "example": {
+                "commandId": "cmd_connect_link_01",
+                "input": {
+                  "allowedAdNetworks": [
+                    "meta"
+                  ],
+                  "allowedPlatforms": [
+                    "linkedin",
+                    "instagram",
+                    "tiktok"
+                  ],
+                  "connectLinkId": "lnk_northstar_q4",
+                  "expiresAt": "2026-12-30T23:59:59.000Z",
+                  "label": "Northstar Q4 Client Onboarding",
+                  "maxUses": 5,
+                  "tokenDigest": "sha256_demo_digest_northstar_q4",
+                  "workspaceId": "ws_northstar"
+                }
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -1016,35 +966,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateConnectLinkRequest"
-              },
-              "example": {
-                "commandId": "cmd_connect_link_01",
-                "input": {
-                  "allowedAdNetworks": [
-                    "meta"
-                  ],
-                  "allowedPlatforms": [
-                    "linkedin",
-                    "instagram",
-                    "tiktok"
-                  ],
-                  "connectLinkId": "lnk_northstar_q4",
-                  "expiresAt": "2026-12-30T23:59:59.000Z",
-                  "label": "Northstar Q4 Client Onboarding",
-                  "maxUses": 5,
-                  "tokenDigest": "sha256_demo_digest_northstar_q4",
-                  "workspaceId": "ws_northstar"
-                }
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Create a client OAuth connect link",
         "description": "Generates a scoped, zero-password `/connect/:token` link so agency clients can authorize social accounts directly via OAuth.",
         "x-fern-sdk-group-name": "connections",
@@ -1058,6 +979,50 @@
         ],
         "operationId": "Peal.CreatePost",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePostRequest"
+              },
+              "example": {
+                "commandId": "cmd_create_post_q4_launch",
+                "consistency": "strong",
+                "input": {
+                  "idempotencyKey": "release_2026_12_15",
+                  "parts": [
+                    {
+                      "mediaIds": [
+                        "med_img_03"
+                      ],
+                      "text": "Shipping Peal V2 with native Effect 4 publishing, zero-recompression uploads, and human-approved Ads Change Sheets."
+                    }
+                  ],
+                  "postId": "post_q4_launch",
+                  "targets": [
+                    {
+                      "platform": "linkedin",
+                      "socialAccountId": "conn_li_northstar",
+                      "targetId": "tgt_li_01"
+                    },
+                    {
+                      "platform": "x",
+                      "socialAccountId": "conn_x_northstar",
+                      "targetId": "tgt_x_01"
+                    },
+                    {
+                      "platform": "bluesky",
+                      "socialAccountId": "conn_bsky_northstar",
+                      "targetId": "tgt_bsky_01"
+                    }
+                  ],
+                  "workspaceId": "ws_northstar"
+                }
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -1131,52 +1096,8 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreatePostRequest"
-              },
-              "example": {
-                "commandId": "cmd_create_post_q4_launch",
-                "consistency": "strong",
-                "input": {
-                  "idempotencyKey": "release_2026_12_15",
-                  "parts": [
-                    {
-                      "mediaIds": [
-                        "med_img_03"
-                      ],
-                      "text": "Shipping Peal V2 with native Effect 4 publishing, zero-recompression uploads, and human-approved Ads Change Sheets."
-                    }
-                  ],
-                  "postId": "post_q4_launch",
-                  "targets": [
-                    {
-                      "platform": "linkedin",
-                      "socialAccountId": "conn_li_northstar",
-                      "targetId": "tgt_li_01"
-                    },
-                    {
-                      "platform": "x",
-                      "socialAccountId": "conn_x_northstar",
-                      "targetId": "tgt_x_01"
-                    },
-                    {
-                      "platform": "bluesky",
-                      "socialAccountId": "conn_bsky_northstar",
-                      "targetId": "tgt_bsky_01"
-                    }
-                  ],
-                  "workspaceId": "ws_northstar"
-                }
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Create a social post",
-        "description": "Creates a multi-network social post draft validated against each network's live text, media, and X $0.20 link-post rules.",
+        "description": "Creates a multi-network social post draft validated against each network's live text, media, and Peal Cloud X link-post blocking rules.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "create"
       }
@@ -1188,6 +1109,29 @@
         ],
         "operationId": "Peal.CreateReviewBatch",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReviewBatchRequest"
+              },
+              "example": {
+                "commandId": "cmd_review_batch_wk51",
+                "input": {
+                  "expiresAt": "2026-12-22T23:59:59.000Z",
+                  "postIds": [
+                    "post_q4_launch"
+                  ],
+                  "reviewBatchId": "rev_wk51_northstar",
+                  "title": "Week of Dec 15–21",
+                  "tokenDigest": "sha256_demo_review_wk51",
+                  "workspaceId": "ws_northstar"
+                }
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -1256,29 +1200,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateReviewBatchRequest"
-              },
-              "example": {
-                "commandId": "cmd_review_batch_wk51",
-                "input": {
-                  "expiresAt": "2026-12-22T23:59:59.000Z",
-                  "postIds": [
-                    "post_q4_launch"
-                  ],
-                  "reviewBatchId": "rev_wk51_northstar",
-                  "title": "Week of Dec 15–21",
-                  "tokenDigest": "sha256_demo_review_wk51",
-                  "workspaceId": "ws_northstar"
-                }
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Create a client review batch",
         "description": "Creates a zero-login `/review/:token` weekly approval link so clients can approve or request changes from mobile with no Peal account.",
         "x-fern-sdk-group-name": "reviews",
@@ -1292,6 +1213,16 @@
         ],
         "operationId": "Peal.CreateWorkspace",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWorkspaceRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -1351,16 +1282,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateWorkspaceRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Create a workspace",
         "description": "Creates a new Peal workspace owned by the authenticated user with its canonical IANA timezone.",
         "x-fern-sdk-group-name": "workspaces",
@@ -1374,6 +1295,16 @@
         ],
         "operationId": "Peal.DeleteMediaAsset",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteMediaAssetRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -1426,16 +1357,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DeleteMediaAssetRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Delete a media asset",
         "description": "Removes a media asset from the workspace library and deletes its stored bytes.",
         "x-fern-sdk-group-name": "media",
@@ -1449,6 +1370,16 @@
         ],
         "operationId": "Peal.DisconnectAdAccount",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisconnectAdAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -1508,16 +1439,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DisconnectAdAccountRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Disconnect an ad account",
         "description": "Disconnects a Meta Ads or Google Ads account and revokes its stored vault credentials.",
         "x-fern-sdk-group-name": "ads",
@@ -1531,6 +1452,16 @@
         ],
         "operationId": "Peal.DisconnectSocialAccount",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisconnectSocialAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -1590,16 +1521,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DisconnectSocialAccountRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Disconnect a social connection",
         "description": "Disconnects a social connection and erases its encrypted OAuth tokens from the workspace vault.",
         "x-fern-sdk-group-name": "connections",
@@ -1613,65 +1534,6 @@
         ],
         "operationId": "Peal.EraseWorkspace",
         "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Command accepted and committed to the event log.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandReceipt"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "NotSignedIn",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotSignedInEncoded"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden | HumanSessionRequired",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ForbiddenEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/HumanSessionRequiredEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "WorkspaceNotActive | ConsistencyTimeout | CommandIdReused",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/WorkspaceNotActiveEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CommandIdReusedEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        },
         "requestBody": {
           "content": {
             "application/json": {
@@ -1682,94 +1544,6 @@
           },
           "required": true
         },
-        "summary": "Erase workspace permanently",
-        "description": "Human-owner-only GDPR self-serve erasure of the workspace, scheduled posts, OAuth vault tokens, and analytics profiles.",
-        "x-fern-sdk-group-name": "workspaces",
-        "x-fern-sdk-method-name": "erase"
-      }
-    },
-    "/v1/InitializeBilling": {
-      "post": {
-        "tags": [
-          "Billing"
-        ],
-        "operationId": "Peal.InitializeBilling",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Command accepted and committed to the event log.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandReceipt"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "NotSignedIn",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotSignedInEncoded"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ForbiddenEncoded"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "BillingAlreadyInitialized | ConsistencyTimeout | CommandIdReused",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/BillingAlreadyInitializedEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CommandIdReusedEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InitializeBillingRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "summary": "Initialize workspace billing",
-        "description": "Initializes flat USD billing state and default X API spend guardrails for a workspace.",
-        "x-fern-sdk-group-name": "billing",
-        "x-fern-sdk-method-name": "initialize"
-      }
-    },
-    "/v1/InviteMember": {
-      "post": {
-        "tags": [
-          "Workspaces"
-        ],
-        "operationId": "Peal.InviteMember",
-        "parameters": [],
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -1829,6 +1603,19 @@
             }
           }
         },
+        "summary": "Erase workspace permanently",
+        "description": "Human-owner-only GDPR self-serve erasure of the workspace, scheduled posts, OAuth vault tokens, and analytics profiles.",
+        "x-fern-sdk-group-name": "workspaces",
+        "x-fern-sdk-method-name": "erase"
+      }
+    },
+    "/v1/InviteMember": {
+      "post": {
+        "tags": [
+          "Workspaces"
+        ],
+        "operationId": "Peal.InviteMember",
+        "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1838,6 +1625,65 @@
             }
           },
           "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Command accepted and committed to the event log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NotSignedIn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotSignedInEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | HumanSessionRequired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HumanSessionRequiredEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "WorkspaceNotActive | ConsistencyTimeout | CommandIdReused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotActiveEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CommandIdReusedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          }
         },
         "summary": "Invite a workspace member",
         "description": "Invites a teammate to the workspace with zero per-seat surcharges (`owner`, `editor`, or `approver`).",
@@ -1852,6 +1698,16 @@
         ],
         "operationId": "Peal.IssueApiKey",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueApiKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -1914,16 +1770,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IssueApiKeyRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Issue a scoped API key",
         "description": "Issues a scoped workspace API key (`PEAL_API_KEY`) for SDK, CLI, or MCP automation.",
         "x-fern-sdk-group-name": "workspaces",
@@ -1937,6 +1783,16 @@
         ],
         "operationId": "Peal.MarkMediaReady",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkMediaReadyRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -1992,16 +1848,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MarkMediaReadyRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Finalize a media upload",
         "description": "Marks a direct-to-S3 presigned upload complete and records its verified dimensions and alt text without cloud re-compression.",
         "x-fern-sdk-group-name": "media",
@@ -2015,6 +1861,35 @@
         ],
         "operationId": "Peal.ProposeAdChange",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeAdChangeRequest"
+              },
+              "example": {
+                "commandId": "cmd_propose_meta_01",
+                "input": {
+                  "adAccountId": "ad_meta_northstar",
+                  "campaignId": "cmp_meta_retarg",
+                  "currentValue": "$100/day",
+                  "estimatedDailySpendDeltaCents": 2000,
+                  "field": "dailyBudgetUsd",
+                  "kind": "updateBudget",
+                  "linkedPostId": null,
+                  "network": "meta",
+                  "proposalId": "prop_meta_01",
+                  "proposedDailyBudgetCents": 12000,
+                  "proposedValue": "$120/day",
+                  "rationale": "7-day click ROAS reached 3.8x with zero frequency fatigue.",
+                  "targetRef": "adset_q4_retarg",
+                  "workspaceId": "ws_northstar"
+                }
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2080,183 +1955,10 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProposeAdChangeRequest"
-              },
-              "example": {
-                "commandId": "cmd_propose_meta_01",
-                "input": {
-                  "adAccountId": "ad_meta_northstar",
-                  "campaignId": "cmp_meta_retarg",
-                  "currentValue": "$100/day",
-                  "estimatedDailySpendDeltaCents": 2000,
-                  "field": "dailyBudgetUsd",
-                  "kind": "updateBudget",
-                  "linkedPostId": null,
-                  "network": "meta",
-                  "proposalId": "prop_meta_01",
-                  "proposedDailyBudgetCents": 12000,
-                  "proposedValue": "$120/day",
-                  "rationale": "7-day click ROAS reached 3.8x with zero frequency fatigue.",
-                  "targetRef": "adset_q4_retarg",
-                  "workspaceId": "ws_northstar"
-                }
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Propose an Ads Change Sheet",
         "description": "Creates a safety-first Ads Change Sheet proposal (budget, status, schedule, or boost). Safe for AI agents; requires human owner approval before executing.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "proposeChange"
-      }
-    },
-    "/v1/RecordOrganicPostMetrics": {
-      "post": {
-        "tags": [
-          "Analytics"
-        ],
-        "operationId": "Peal.RecordOrganicPostMetrics",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Command accepted and committed to the event log.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandReceipt"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "NotSignedIn",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotSignedInEncoded"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ForbiddenEncoded"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "ConsistencyTimeout | CommandIdReused",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CommandIdReusedEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RecordOrganicPostMetricsRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "summary": "Record organic post metrics",
-        "description": "Ingests Day-1 organic metrics for both Peal-scheduled and native platform posts while preserving exact origin attribution.",
-        "x-fern-sdk-group-name": "analytics",
-        "x-fern-sdk-method-name": "recordOrganicMetrics"
-      }
-    },
-    "/v1/RecordPaidCampaignSnapshot": {
-      "post": {
-        "tags": [
-          "Analytics"
-        ],
-        "operationId": "Peal.RecordPaidCampaignSnapshot",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Command accepted and committed to the event log.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandReceipt"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "NotSignedIn",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotSignedInEncoded"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ForbiddenEncoded"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "ConsistencyTimeout | CommandIdReused",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CommandIdReusedEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RecordPaidCampaignSnapshotRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "summary": "Record paid campaign snapshot",
-        "description": "Ingests a paid Meta Ads or Google Ads performance snapshot with explicit attribution window metadata, strictly separated from organic metrics.",
-        "x-fern-sdk-group-name": "analytics",
-        "x-fern-sdk-method-name": "recordPaidSnapshot"
       }
     },
     "/v1/RecordReviewDecision": {
@@ -2266,6 +1968,16 @@
         ],
         "operationId": "Peal.RecordReviewDecision",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordReviewDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2330,16 +2042,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RecordReviewDecisionRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Record a client review decision",
         "description": "Records an `approved` or `changesRequested` client decision on a post in a review batch.",
         "x-fern-sdk-group-name": "reviews",
@@ -2353,6 +2055,32 @@
         ],
         "operationId": "Peal.RegisterWebhookEndpoint",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterWebhookEndpointRequest"
+              },
+              "example": {
+                "commandId": "cmd_register_hook_01",
+                "input": {
+                  "endpointId": "wh_northstar_ops",
+                  "events": [
+                    "post.published",
+                    "post.failed",
+                    "social_account.reconnect_required",
+                    "ad_change.proposed",
+                    "ad_change.updated"
+                  ],
+                  "secret": "whsec_northstar_demo_signing_key",
+                  "url": "https://hooks.northstar.example/peal",
+                  "workspaceId": "ws_northstar"
+                }
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2405,11 +2133,14 @@
             }
           },
           "422": {
-            "description": "EmptyWebhookEvents | ConsistencyTimeout | CommandIdReused",
+            "description": "WebhookAlreadyExists | EmptyWebhookEvents | ConsistencyTimeout | CommandIdReused",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WebhookAlreadyExistsEncoded"
+                    },
                     {
                       "$ref": "#/components/schemas/EmptyWebhookEventsEncoded"
                     },
@@ -2425,32 +2156,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegisterWebhookEndpointRequest"
-              },
-              "example": {
-                "commandId": "cmd_register_hook_01",
-                "input": {
-                  "endpointId": "wh_northstar_ops",
-                  "events": [
-                    "post.published",
-                    "post.failed",
-                    "social_account.reconnect_required",
-                    "ad_change.proposed",
-                    "ad_change.updated"
-                  ],
-                  "secret": "whsec_northstar_demo_signing_key",
-                  "url": "https://hooks.northstar.example/peal",
-                  "workspaceId": "ws_northstar"
-                }
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Register a webhook endpoint",
         "description": "Registers an outbound Standard Webhooks endpoint signed with HMAC-SHA256 (`webhook-id`, `webhook-timestamp`, `webhook-signature`).",
         "x-fern-sdk-group-name": "webhooks",
@@ -2464,6 +2169,16 @@
         ],
         "operationId": "Peal.RejectAdChange",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectAdChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2526,16 +2241,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RejectAdChangeRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Reject an Ads Change Sheet",
         "description": "Human-owner-only rejection of a pending Ads Change Sheet proposal with an audit note.",
         "x-fern-sdk-group-name": "ads",
@@ -2549,6 +2254,16 @@
         ],
         "operationId": "Peal.RemoveMember",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveMemberRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2614,16 +2329,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RemoveMemberRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Remove a workspace member",
         "description": "Removes a member from the workspace and revokes access.",
         "x-fern-sdk-group-name": "workspaces",
@@ -2637,6 +2342,16 @@
         ],
         "operationId": "Peal.RemovePaymentMethod",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemovePaymentMethodRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2699,16 +2414,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RemovePaymentMethodRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Remove stored payment method",
         "description": "Human-owner-only 1-click removal of the stored payment method on file.",
         "x-fern-sdk-group-name": "billing",
@@ -2722,6 +2427,16 @@
         ],
         "operationId": "Peal.RenameWorkspace",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameWorkspaceRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2774,16 +2489,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RenameWorkspaceRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Rename workspace",
         "description": "Renames the workspace display label.",
         "x-fern-sdk-group-name": "workspaces",
@@ -2797,6 +2502,27 @@
         ],
         "operationId": "Peal.ReserveMediaUpload",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReserveMediaUploadRequest"
+              },
+              "example": {
+                "commandId": "cmd_reserve_media_01",
+                "input": {
+                  "byteSize": 28400000,
+                  "contentType": "video/mp4",
+                  "fileName": "warehouse-reel-v3-original.mp4",
+                  "mediaId": "med_reel_q4",
+                  "storageKey": "ws_northstar/med_reel_q4/warehouse-reel-v3-original.mp4",
+                  "workspaceId": "ws_northstar"
+                }
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2862,27 +2588,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReserveMediaUploadRequest"
-              },
-              "example": {
-                "commandId": "cmd_reserve_media_01",
-                "input": {
-                  "byteSize": 28400000,
-                  "contentType": "video/mp4",
-                  "fileName": "warehouse-reel-v3-original.mp4",
-                  "mediaId": "med_reel_q4",
-                  "storageKey": "ws_northstar/med_reel_q4/warehouse-reel-v3-original.mp4",
-                  "workspaceId": "ws_northstar"
-                }
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Reserve a media upload",
         "description": "Reserves a zero-recompression direct S3-compatible media upload and validates MIME type and byte size limits upfront.",
         "x-fern-sdk-group-name": "media",
@@ -2896,6 +2601,16 @@
         ],
         "operationId": "Peal.ReviewPost",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewPostRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -2918,11 +2633,18 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden | HumanSessionRequired",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HumanSessionRequiredEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -2951,16 +2673,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReviewPostRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Review a post",
         "description": "Approves or requests revisions on a post awaiting workspace review.",
         "x-fern-sdk-group-name": "posts",
@@ -2974,6 +2686,16 @@
         ],
         "operationId": "Peal.RevokeApiKey",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeApiKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -3033,16 +2755,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RevokeApiKeyRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Revoke an API key",
         "description": "Immediately revokes a scoped workspace API key.",
         "x-fern-sdk-group-name": "workspaces",
@@ -3056,6 +2768,16 @@
         ],
         "operationId": "Peal.RevokeConnectLink",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeConnectLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -3115,16 +2837,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RevokeConnectLinkRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Revoke a client connect link",
         "description": "Revokes a client `/connect/:token` OAuth link.",
         "x-fern-sdk-group-name": "connections",
@@ -3138,6 +2850,16 @@
         ],
         "operationId": "Peal.RevokeInvitation",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeInvitationRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -3200,16 +2922,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RevokeInvitationRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Revoke a pending invitation",
         "description": "Revokes a pending workspace member invitation.",
         "x-fern-sdk-group-name": "workspaces",
@@ -3223,6 +2935,16 @@
         ],
         "operationId": "Peal.RevokeReviewBatch",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeReviewBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -3275,16 +2997,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RevokeReviewBatchRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Revoke a client review batch",
         "description": "Revokes a client `/review/:token` weekly approval link.",
         "x-fern-sdk-group-name": "reviews",
@@ -3298,6 +3010,16 @@
         ],
         "operationId": "Peal.RevokeWebhookEndpoint",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeWebhookEndpointRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -3357,16 +3079,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RevokeWebhookEndpointRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Revoke a webhook endpoint",
         "description": "Revokes an outbound webhook endpoint and stops deliveries.",
         "x-fern-sdk-group-name": "webhooks",
@@ -3380,6 +3092,24 @@
         ],
         "operationId": "Peal.RollbackAdChange",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RollbackAdChangeRequest"
+              },
+              "example": {
+                "commandId": "cmd_rollback_prop_meta_01",
+                "consistency": "strong",
+                "input": {
+                  "proposalId": "prop_meta_01",
+                  "workspaceId": "ws_northstar"
+                }
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -3455,24 +3185,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RollbackAdChangeRequest"
-              },
-              "example": {
-                "commandId": "cmd_rollback_prop_meta_01",
-                "consistency": "strong",
-                "input": {
-                  "proposalId": "prop_meta_01",
-                  "workspaceId": "ws_northstar"
-                }
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Rollback an approved Ads Change Sheet",
         "description": "Human-owner-only 1-click rollback that restores the exact pre-change Meta or Google Ads state captured on the Change Sheet.",
         "x-fern-sdk-group-name": "ads",
@@ -3486,6 +3198,26 @@
         ],
         "operationId": "Peal.SchedulePost",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchedulePostRequest"
+              },
+              "example": {
+                "commandId": "cmd_schedule_post_q4_launch",
+                "consistency": "strong",
+                "input": {
+                  "postId": "post_q4_launch",
+                  "scheduledAt": "2026-12-18T15:00:00.000Z",
+                  "timeZone": "America/New_York",
+                  "workspaceId": "ws_northstar"
+                }
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -3521,11 +3253,18 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden | HumanSessionRequired",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HumanSessionRequiredEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -3554,26 +3293,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SchedulePostRequest"
-              },
-              "example": {
-                "commandId": "cmd_schedule_post_q4_launch",
-                "consistency": "strong",
-                "input": {
-                  "postId": "post_q4_launch",
-                  "scheduledAt": "2026-12-18T15:00:00.000Z",
-                  "timeZone": "America/New_York",
-                  "workspaceId": "ws_northstar"
-                }
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Schedule a post",
         "description": "Schedules a validated post for exact-timestamp or queue-slot publishing across all selected networks.",
         "x-fern-sdk-group-name": "posts",
@@ -3587,6 +3306,16 @@
         ],
         "operationId": "Peal.SetXAnalyticsOptIn",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetXAnalyticsOptInRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -3652,16 +3381,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetXAnalyticsOptInRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Toggle X analytics opt-in",
         "description": "Opts an X connection in or out of post-level X analytics reads ($0.005/call X API cost; off by default).",
         "x-fern-sdk-group-name": "connections",
@@ -3675,6 +3394,16 @@
         ],
         "operationId": "Peal.SubmitPostForReview",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitPostForReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -3730,16 +3459,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SubmitPostForReviewRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Submit a post for review",
         "description": "Moves a draft post into `inReview` so internal approvers or external clients can sign off before publishing.",
         "x-fern-sdk-group-name": "posts",
@@ -3753,6 +3472,16 @@
         ],
         "operationId": "Peal.UpdatePost",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePostRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Command accepted and committed to the event log.",
@@ -3814,16 +3543,6 @@
             }
           }
         },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdatePostRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "summary": "Update a post",
         "description": "Updates copy, media attachments, first comment, thread parts, or targets on an existing post draft.",
         "x-fern-sdk-group-name": "posts",
@@ -3843,7 +3562,8 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 128
+              "maxLength": 128,
+              "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
             "description": "Workspace ID (for example, `ws_northstar`)."
@@ -3895,6 +3615,11 @@
                               "ceiling": {
                                 "$ref": "#/components/schemas/AdSpendCeiling"
                               },
+                              "committedDailyBudgetCents": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
                               "currentMonthSpendCents": {
                                 "type": "integer",
                                 "minimum": 0,
@@ -3928,10 +3653,16 @@
                               "adAccountId": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 128
+                                "maxLength": 128,
+                                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                               },
                               "currentValue": {
                                 "type": "string"
+                              },
+                              "estimatedDailySpendDeltaCents": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
                               },
                               "field": {
                                 "type": "string"
@@ -3939,8 +3670,33 @@
                               "kind": {
                                 "$ref": "#/components/schemas/AdChangeKind"
                               },
+                              "liveVerifiedValue": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "network": {
                                 "$ref": "#/components/schemas/AdNetwork"
+                              },
+                              "previousValueSnapshot": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "proposedDailyBudgetCents": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
                               },
                               "proposedValue": {
                                 "type": "string"
@@ -3950,6 +3706,9 @@
                               },
                               "status": {
                                 "$ref": "#/components/schemas/AdChangeStatus"
+                              },
+                              "targetRef": {
+                                "type": "string"
                               }
                             },
                             "required": [
@@ -4030,7 +3789,8 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 128
+              "maxLength": 128,
+              "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
             "description": "Workspace ID (for example, `ws_northstar`)."
@@ -4076,6 +3836,11 @@
                                         "ceiling": {
                                           "$ref": "#/components/schemas/AdSpendCeiling"
                                         },
+                                        "committedDailyBudgetCents": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
                                         "currentMonthSpendCents": {
                                           "type": "integer",
                                           "minimum": 0,
@@ -4109,10 +3874,16 @@
                                         "adAccountId": {
                                           "type": "string",
                                           "minLength": 1,
-                                          "maxLength": 128
+                                          "maxLength": 128,
+                                          "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                                         },
                                         "currentValue": {
                                           "type": "string"
+                                        },
+                                        "estimatedDailySpendDeltaCents": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
                                         },
                                         "field": {
                                           "type": "string"
@@ -4120,8 +3891,33 @@
                                         "kind": {
                                           "$ref": "#/components/schemas/AdChangeKind"
                                         },
+                                        "liveVerifiedValue": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
                                         "network": {
                                           "$ref": "#/components/schemas/AdNetwork"
+                                        },
+                                        "previousValueSnapshot": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "proposedDailyBudgetCents": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
                                         },
                                         "proposedValue": {
                                           "type": "string"
@@ -4131,6 +3927,9 @@
                                         },
                                         "status": {
                                           "$ref": "#/components/schemas/AdChangeStatus"
+                                        },
+                                        "targetRef": {
+                                          "type": "string"
                                         }
                                       },
                                       "required": [
@@ -4364,7 +4163,8 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 128
+              "maxLength": 128,
+              "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
             "description": "Workspace ID (for example, `ws_northstar`)."
@@ -4436,7 +4236,8 @@
                                   {
                                     "type": "string",
                                     "minLength": 1,
-                                    "maxLength": 128
+                                    "maxLength": 128,
+                                    "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                                   },
                                   {
                                     "type": "null"
@@ -4551,7 +4352,8 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 128
+              "maxLength": 128,
+              "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
             "description": "Workspace ID (for example, `ws_northstar`)."
@@ -4739,7 +4541,8 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 128
+              "maxLength": 128,
+              "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
             "description": "Workspace ID (for example, `ws_northstar`)."
@@ -5074,7 +4877,8 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 128
+              "maxLength": 128,
+              "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
             "description": "Workspace ID (for example, `ws_northstar`)."
@@ -5119,6 +4923,9 @@
                       "type": "object",
                       "properties": {
                         "billingEnabled": {
+                          "type": "boolean"
+                        },
+                        "byoXAppConfigured": {
                           "type": "boolean"
                         },
                         "cancelAtPeriodEnd": {
@@ -5223,7 +5030,8 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 128
+              "maxLength": 128,
+              "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
             "description": "Workspace ID (for example, `ws_northstar`)."
@@ -5384,7 +5192,8 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 128
+              "maxLength": 128,
+              "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
             "description": "Workspace ID (for example, `ws_northstar`)."
@@ -5560,7 +5369,8 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 128
+              "maxLength": 128,
+              "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
             "description": "Workspace ID (for example, `ws_northstar`)."
@@ -5614,6 +5424,31 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
+                              "parts": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "mediaIds": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 128,
+                                        "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                      }
+                                    },
+                                    "text": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "mediaIds",
+                                    "text"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
                               "previewText": {
                                 "type": "string"
                               },
@@ -5646,6 +5481,73 @@
                                 "type": "integer",
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
+                              },
+                              "targets": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "options": {
+                                      "$ref": "#/components/schemas/TargetOptions"
+                                    },
+                                    "overrideParts": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "mediaIds": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 128,
+                                              "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                            }
+                                          },
+                                          "text": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "mediaIds",
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "platform": {
+                                      "$ref": "#/components/schemas/SocialPlatform"
+                                    },
+                                    "socialAccountId": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128,
+                                      "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                    },
+                                    "targetId": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128,
+                                      "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                    }
+                                  },
+                                  "required": [
+                                    "platform",
+                                    "socialAccountId",
+                                    "targetId"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "timeZone": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             },
                             "required": [
@@ -5722,7 +5624,8 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 128
+              "maxLength": 128,
+              "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
             "description": "Workspace ID (for example, `ws_northstar`)."
@@ -5770,6 +5673,31 @@
                                           "minimum": -9007199254740991,
                                           "maximum": 9007199254740991
                                         },
+                                        "parts": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "mediaIds": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 128,
+                                                  "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                                }
+                                              },
+                                              "text": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "mediaIds",
+                                              "text"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
                                         "previewText": {
                                           "type": "string"
                                         },
@@ -5802,6 +5730,73 @@
                                           "type": "integer",
                                           "minimum": -9007199254740991,
                                           "maximum": 9007199254740991
+                                        },
+                                        "targets": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "options": {
+                                                "$ref": "#/components/schemas/TargetOptions"
+                                              },
+                                              "overrideParts": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "mediaIds": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 128,
+                                                        "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                                      }
+                                                    },
+                                                    "text": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "mediaIds",
+                                                    "text"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              },
+                                              "platform": {
+                                                "$ref": "#/components/schemas/SocialPlatform"
+                                              },
+                                              "socialAccountId": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 128,
+                                                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                              },
+                                              "targetId": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 128,
+                                                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                              }
+                                            },
+                                            "required": [
+                                              "platform",
+                                              "socialAccountId",
+                                              "targetId"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "timeZone": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
@@ -6031,7 +6026,8 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 128
+              "maxLength": 128,
+              "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
             "description": "Workspace ID (for example, `ws_northstar`)."
@@ -6240,7 +6236,8 @@
           "adAccountId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "attributionWindow": {
             "$ref": "#/components/schemas/AttributionWindow"
@@ -6248,7 +6245,8 @@
           "campaignId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "clicks": {
             "type": "integer",
@@ -6279,7 +6277,8 @@
               {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
               },
               {
                 "type": "null"
@@ -6406,447 +6405,6 @@
         ],
         "additionalProperties": false,
         "description": "Owner-set hard daily and monthly USD spend caps on an ad account."
-      },
-      "XBillingMode": {
-        "type": "string",
-        "enum": [
-          "includedAllowance",
-          "atCostCapped",
-          "byoApp"
-        ],
-        "description": "How a workspace handles X API publishing costs beyond its included monthly standard-post allowance."
-      },
-      "PlanTier": {
-        "type": "string",
-        "enum": [
-          "free",
-          "pro",
-          "agency",
-          "scale",
-          "selfHosted"
-        ],
-        "description": "Peal billing tier: free, pro ($29), agency ($49), scale ($99), or selfHosted ($0)."
-      },
-      "ApiScope": {
-        "type": "string",
-        "enum": [
-          "workspace:read",
-          "workspace:write",
-          "workspace:publish",
-          "ads:read",
-          "ads:propose"
-        ],
-        "description": "Scoped permission granted to an API key or MCP OAuth token. Destructive billing and ad spend approvals remain human-only."
-      },
-      "WorkspaceRole": {
-        "type": "string",
-        "enum": [
-          "owner",
-          "editor",
-          "approver"
-        ],
-        "description": "A workspace member's role: owner, editor, or approver."
-      },
-      "CommandIdReusedEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "CommandIdReused"
-            ]
-          },
-          "commandId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
-          "commandId"
-        ],
-        "additionalProperties": false
-      },
-      "ProposalNotVerifiedEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ProposalNotVerified"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "ProposalNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ProposalNotFound"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "HumanSessionRequiredEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "HumanSessionRequired"
-            ]
-          },
-          "action": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
-          "action"
-        ],
-        "additionalProperties": false
-      },
-      "ProposalNotPendingEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ProposalNotPending"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "AdSpendCeilingExceededEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "AdSpendCeilingExceeded"
-            ]
-          },
-          "dailyBudgetCapCents": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "monthlySpendCeilingCents": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "proposedDailyBudgetCents": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          }
-        },
-        "required": [
-          "_tag",
-          "dailyBudgetCapCents",
-          "monthlySpendCeilingCents",
-          "proposedDailyBudgetCents"
-        ],
-        "additionalProperties": false
-      },
-      "AdAccountNotApprovedForWritesEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "AdAccountNotApprovedForWrites"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "ProposalAlreadyExistsEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ProposalAlreadyExists"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "AdAccountNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "AdAccountNotFound"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "InvalidSpendCeilingEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "InvalidSpendCeiling"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "AdAccountDisconnectedErrorEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "AdAccountDisconnectedError"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "ReviewBatchNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ReviewBatchNotFound"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "PostNotInReviewBatchEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "PostNotInReviewBatch"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "InvalidReviewTokenEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "InvalidReviewToken"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "ReviewBatchExpiredEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ReviewBatchExpired"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "ReviewBatchClosedEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ReviewBatchClosed"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "ReviewBatchEmptyEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ReviewBatchEmpty"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "ReviewBatchAlreadyExistsEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ReviewBatchAlreadyExists"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "WebhookNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "WebhookNotFound"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "EmptyWebhookEventsEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "EmptyWebhookEvents"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "PostNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "PostNotFound"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "PostCannotScheduleEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "PostCannotSchedule"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "PostNotEditableEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "PostNotEditable"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "EmptyPostTargetsEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "EmptyPostTargets"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "EmptyPostPartsEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "EmptyPostParts"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
       },
       "TargetOptions": {
         "anyOf": [
@@ -7044,7 +6602,8 @@
           "thumbnailMediaId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "title": {
             "type": "string",
@@ -7212,7 +6771,8 @@
           "coverMediaId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "format": {
             "$ref": "#/components/schemas/InstagramFormat"
@@ -7387,6 +6947,462 @@
         "additionalProperties": false,
         "description": "A LinkedIn organization page mentioned inside a post."
       },
+      "XBillingMode": {
+        "type": "string",
+        "enum": [
+          "includedAllowance",
+          "atCostCapped",
+          "byoApp"
+        ],
+        "description": "How a workspace handles X API publishing costs beyond its included monthly standard-post allowance."
+      },
+      "PlanTier": {
+        "type": "string",
+        "enum": [
+          "free",
+          "pro",
+          "agency",
+          "scale",
+          "selfHosted"
+        ],
+        "description": "Peal billing tier: free, pro ($29), agency ($49), scale ($99), or selfHosted ($0)."
+      },
+      "ApiScope": {
+        "type": "string",
+        "enum": [
+          "workspace:read",
+          "workspace:write",
+          "workspace:publish",
+          "ads:read",
+          "ads:propose"
+        ],
+        "description": "Scoped permission granted to an API key or MCP OAuth token. Destructive billing and ad spend approvals remain human-only."
+      },
+      "WorkspaceRole": {
+        "type": "string",
+        "enum": [
+          "owner",
+          "editor",
+          "approver"
+        ],
+        "description": "A workspace member's role: owner, editor, or approver."
+      },
+      "CommandIdReusedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "CommandIdReused"
+            ]
+          },
+          "commandId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "commandId"
+        ],
+        "additionalProperties": false
+      },
+      "AdSpendCeilingExceededEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdSpendCeilingExceeded"
+            ]
+          },
+          "dailyBudgetCapCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "monthlySpendCeilingCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "proposedDailyBudgetCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag",
+          "dailyBudgetCapCents",
+          "monthlySpendCeilingCents",
+          "proposedDailyBudgetCents"
+        ],
+        "additionalProperties": false
+      },
+      "AdAccountNotApprovedForWritesEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdAccountNotApprovedForWrites"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ProposalNotPendingEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ProposalNotPending"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ProposalNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ProposalNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AdAccountNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdAccountNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "HumanSessionRequiredEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "HumanSessionRequired"
+            ]
+          },
+          "action": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "ProposalNotVerifiedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ProposalNotVerified"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ProposalAlreadyExistsEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ProposalAlreadyExists"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "InvalidSpendCeilingEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "InvalidSpendCeiling"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AdAccountDisconnectedErrorEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdAccountDisconnectedError"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ReviewBatchNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ReviewBatchNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "PostNotInReviewBatchEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PostNotInReviewBatch"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "InvalidReviewTokenEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "InvalidReviewToken"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ReviewBatchExpiredEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ReviewBatchExpired"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ReviewBatchClosedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ReviewBatchClosed"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ReviewBatchEmptyEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ReviewBatchEmpty"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ReviewBatchAlreadyExistsEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ReviewBatchAlreadyExists"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "WebhookNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "WebhookNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "EmptyWebhookEventsEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "EmptyWebhookEvents"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "WebhookAlreadyExistsEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "WebhookAlreadyExists"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "PostNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PostNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "PostCannotScheduleEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PostCannotSchedule"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "PostNotEditableEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PostNotEditable"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "EmptyPostTargetsEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "EmptyPostTargets"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "EmptyPostPartsEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "EmptyPostParts"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
       "PostAlreadyExistsEncoded": {
         "type": "object",
         "properties": {
@@ -7482,21 +7498,6 @@
             "type": "string",
             "enum": [
               "ActiveSubscriptionBlocksCardRemoval"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "BillingAlreadyInitializedEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "BillingAlreadyInitialized"
             ]
           }
         },
@@ -7820,6 +7821,11 @@
       "AcceptInvitationInput": {
         "type": "object",
         "properties": {
+          "email": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 320
+          },
           "invitationId": {
             "type": "string",
             "minLength": 1,
@@ -7828,15 +7834,18 @@
           "userId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
+          "email",
           "invitationId",
           "userId",
           "workspaceId"
@@ -7882,39 +7891,33 @@
       "ApproveAdChangeInput": {
         "type": "object",
         "properties": {
-          "accountStatus": {
-            "$ref": "#/components/schemas/AdAccountStatus"
-          },
-          "ceiling": {
-            "$ref": "#/components/schemas/AdSpendCeiling"
-          },
-          "currentMonthSpendCents": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
+          "adAccountId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "proposalId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "remainingDaysInMonth": {
             "type": "integer",
-            "minimum": 0,
+            "minimum": 1,
             "maximum": 31
           },
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
-          "accountStatus",
-          "ceiling",
-          "currentMonthSpendCents",
+          "adAccountId",
           "proposalId",
-          "remainingDaysInMonth",
           "workspaceId"
         ],
         "additionalProperties": false
@@ -7961,12 +7964,14 @@
           "postId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -8020,7 +8025,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -8074,12 +8080,14 @@
           "userId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -8125,97 +8133,14 @@
         ],
         "type": "object"
       },
-      "ChangePlanTierInput": {
-        "type": "object",
-        "properties": {
-          "hasPaymentMethod": {
-            "type": "boolean"
-          },
-          "stripeCustomerId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "stripeSubscriptionId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "tier": {
-            "$ref": "#/components/schemas/PlanTier"
-          },
-          "workspaceId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          }
-        },
-        "required": [
-          "hasPaymentMethod",
-          "stripeCustomerId",
-          "stripeSubscriptionId",
-          "tier",
-          "workspaceId"
-        ],
-        "additionalProperties": false
-      },
-      "ChangePlanTierRequest": {
-        "additionalProperties": false,
-        "description": "Change workspace plan tier",
-        "properties": {
-          "commandId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
-          },
-          "consistency": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ConsistencyMode"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
-          },
-          "input": {
-            "$ref": "#/components/schemas/ChangePlanTierInput",
-            "description": "Validated input payload for ChangePlanTier."
-          }
-        },
-        "required": [
-          "input"
-        ],
-        "type": "object"
-      },
       "ConfigureAdAccountWritesInput": {
         "type": "object",
         "properties": {
           "adAccountId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "dailyBudgetCapCents": {
             "type": "integer",
@@ -8233,7 +8158,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -8328,7 +8254,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -8388,7 +8315,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -8440,7 +8368,8 @@
           "adAccountId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "defaultAttributionWindow": {
             "$ref": "#/components/schemas/AttributionWindow"
@@ -8463,7 +8392,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -8530,7 +8460,8 @@
               "adAccountId": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
               }
             },
             "required": [
@@ -8600,7 +8531,8 @@
           "socialAccountId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "tokenExpiresAt": {
             "anyOf": [
@@ -8620,7 +8552,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -8689,7 +8622,8 @@
               "socialAccountId": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
               }
             },
             "required": [
@@ -8743,7 +8677,8 @@
           "connectLinkId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "expiresAt": {
             "type": "string"
@@ -8766,7 +8701,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -8834,7 +8770,8 @@
               "connectLinkId": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
               }
             },
             "required": [
@@ -8887,7 +8824,8 @@
                   "items": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 128
+                    "maxLength": 128,
+                    "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                   }
                 },
                 "text": {
@@ -8904,7 +8842,8 @@
           "postId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "targets": {
             "type": "array",
@@ -8924,7 +8863,8 @@
                         "items": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 128
+                          "maxLength": 128,
+                          "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                         }
                       },
                       "text": {
@@ -8944,12 +8884,14 @@
                 "socialAccountId": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 128
+                  "maxLength": 128,
+                  "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                 },
                 "targetId": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 128
+                  "maxLength": 128,
+                  "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                 }
               },
               "required": [
@@ -8963,7 +8905,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -9028,7 +8971,8 @@
               "postId": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
               }
             },
             "required": [
@@ -9075,13 +9019,15 @@
             "items": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 128
+              "maxLength": 128,
+              "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             }
           },
           "reviewBatchId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "title": {
             "type": "string",
@@ -9095,7 +9041,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -9161,7 +9108,8 @@
               "reviewBatchId": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
               }
             },
             "required": [
@@ -9208,7 +9156,8 @@
           "ownerId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "slug": {
             "type": "string",
@@ -9220,7 +9169,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -9285,7 +9235,8 @@
               "workspaceId": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
               }
             },
             "required": [
@@ -9327,12 +9278,14 @@
           "mediaId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -9383,12 +9336,14 @@
           "adAccountId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -9439,12 +9394,14 @@
           "socialAccountId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -9495,7 +9452,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -9539,60 +9497,6 @@
         ],
         "type": "object"
       },
-      "InitializeBillingInput": {
-        "type": "object",
-        "properties": {
-          "billingEnabled": {
-            "type": "boolean"
-          },
-          "workspaceId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          }
-        },
-        "required": [
-          "billingEnabled",
-          "workspaceId"
-        ],
-        "additionalProperties": false
-      },
-      "InitializeBillingRequest": {
-        "additionalProperties": false,
-        "description": "Initialize workspace billing",
-        "properties": {
-          "commandId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
-          },
-          "consistency": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ConsistencyMode"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
-          },
-          "input": {
-            "$ref": "#/components/schemas/InitializeBillingInput",
-            "description": "Validated input payload for InitializeBilling."
-          }
-        },
-        "required": [
-          "input"
-        ],
-        "type": "object"
-      },
       "InviteMemberInput": {
         "type": "object",
         "properties": {
@@ -9612,7 +9516,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -9665,7 +9570,8 @@
           "apiKeyId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "digest": {
             "type": "string",
@@ -9691,7 +9597,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -9757,7 +9664,8 @@
               "apiKeyId": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
               }
             },
             "required": [
@@ -9828,7 +9736,8 @@
           "mediaId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "sha256": {
             "type": "string",
@@ -9849,7 +9758,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -9905,14 +9815,16 @@
           "adAccountId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "campaignId": {
             "anyOf": [
               {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
               },
               {
                 "type": "null"
@@ -9939,7 +9851,8 @@
               {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
               },
               {
                 "type": "null"
@@ -9952,7 +9865,8 @@
           "proposalId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "proposedDailyBudgetCents": {
             "type": "integer",
@@ -9973,7 +9887,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -10047,7 +9962,8 @@
               "proposalId": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
               }
             },
             "required": [
@@ -10083,206 +9999,6 @@
         ],
         "type": "object"
       },
-      "RecordOrganicPostMetricsInput": {
-        "type": "object",
-        "properties": {
-          "clicks": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "comments": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "externalPostId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "impressions": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "likes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "metricKey": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          },
-          "platform": {
-            "$ref": "#/components/schemas/SocialPlatform"
-          },
-          "postId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "publishedAt": {
-            "type": "string"
-          },
-          "saves": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "shares": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "socialAccountId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          },
-          "source": {
-            "type": "string",
-            "enum": [
-              "peal",
-              "native"
-            ]
-          },
-          "syncedAt": {
-            "type": "string"
-          },
-          "views": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "workspaceId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          }
-        },
-        "required": [
-          "clicks",
-          "comments",
-          "externalPostId",
-          "impressions",
-          "likes",
-          "metricKey",
-          "platform",
-          "postId",
-          "publishedAt",
-          "saves",
-          "shares",
-          "socialAccountId",
-          "source",
-          "syncedAt",
-          "views",
-          "workspaceId"
-        ],
-        "additionalProperties": false
-      },
-      "RecordOrganicPostMetricsRequest": {
-        "additionalProperties": false,
-        "description": "Record organic post metrics",
-        "properties": {
-          "commandId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
-          },
-          "consistency": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ConsistencyMode"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
-          },
-          "input": {
-            "$ref": "#/components/schemas/RecordOrganicPostMetricsInput",
-            "description": "Validated input payload for RecordOrganicPostMetrics."
-          }
-        },
-        "required": [
-          "input"
-        ],
-        "type": "object"
-      },
-      "RecordPaidCampaignSnapshotInput": {
-        "type": "object",
-        "properties": {
-          "row": {
-            "$ref": "#/components/schemas/AdPerformanceRow"
-          },
-          "syncedAt": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          }
-        },
-        "required": [
-          "row",
-          "syncedAt",
-          "workspaceId"
-        ],
-        "additionalProperties": false
-      },
-      "RecordPaidCampaignSnapshotRequest": {
-        "additionalProperties": false,
-        "description": "Record paid campaign snapshot",
-        "properties": {
-          "commandId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
-          },
-          "consistency": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ConsistencyMode"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
-          },
-          "input": {
-            "$ref": "#/components/schemas/RecordPaidCampaignSnapshotInput",
-            "description": "Validated input payload for RecordPaidCampaignSnapshot."
-          }
-        },
-        "required": [
-          "input"
-        ],
-        "type": "object"
-      },
       "RecordReviewDecisionInput": {
         "type": "object",
         "properties": {
@@ -10306,12 +10022,14 @@
           "postId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "reviewBatchId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "reviewerName": {
             "type": "string",
@@ -10381,7 +10099,8 @@
           "endpointId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "events": {
             "type": "array",
@@ -10417,7 +10136,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -10482,7 +10202,8 @@
               "endpointId": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
               }
             },
             "required": [
@@ -10524,7 +10245,8 @@
           "proposalId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "reason": {
             "type": "string"
@@ -10532,7 +10254,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -10584,12 +10307,14 @@
           "userId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -10640,7 +10365,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -10698,7 +10424,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -10762,7 +10489,8 @@
           "mediaId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "storageKey": {
             "type": "string",
@@ -10771,7 +10499,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -10837,7 +10566,8 @@
               "mediaId": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
               }
             },
             "required": [
@@ -10896,7 +10626,8 @@
           "postId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "reviewerName": {
             "type": "string",
@@ -10905,7 +10636,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -10959,12 +10691,14 @@
           "apiKeyId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -11015,12 +10749,14 @@
           "connectLinkId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -11076,7 +10812,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -11127,12 +10864,14 @@
           "reviewBatchId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -11183,12 +10922,14 @@
           "endpointId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -11239,12 +10980,14 @@
           "proposalId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -11295,7 +11038,8 @@
           "postId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "scheduledAt": {
             "type": "string"
@@ -11306,7 +11050,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -11362,12 +11107,14 @@
           "socialAccountId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -11419,12 +11166,14 @@
           "postId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -11482,7 +11231,8 @@
                   "items": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 128
+                    "maxLength": 128,
+                    "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                   }
                 },
                 "text": {
@@ -11499,7 +11249,8 @@
           "postId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "targets": {
             "type": "array",
@@ -11519,7 +11270,8 @@
                         "items": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 128
+                          "maxLength": 128,
+                          "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                         }
                       },
                       "text": {
@@ -11539,12 +11291,14 @@
                 "socialAccountId": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 128
+                  "maxLength": 128,
+                  "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                 },
                 "targetId": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 128
+                  "maxLength": 128,
+                  "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                 }
               },
               "required": [
@@ -11558,7 +11312,8 @@
           "workspaceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           }
         },
         "required": [
@@ -11654,7 +11409,7 @@
       "name": "Webhooks"
     },
     {
-      "description": "Flat USD plan tiers, X API $0.20 link-post guardrails, and 1-click self-serve cancellation and card removal.",
+      "description": "Flat USD plan tiers, Peal Cloud X $0.20 link-post blocking + standard-post guardrails, and 1-click self-serve cancellation and card removal.",
       "name": "Billing"
     },
     {

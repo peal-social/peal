@@ -8,7 +8,7 @@ description: Connect Claude Desktop, Cursor, or any MCP client to Peal over Stre
 
 # Remote MCP Server
 
-Peal includes a first-party **Streamable HTTP Remote MCP server** at `/api/mcp` on every plan—including Free (`$0/mo`) and AGPL-3.0 self-hosting. It is generated directly from `@peal/domain` via `@alchemy.run/domain/Ai`, guaranteeing zero drift between domain rules and AI agent tools.
+Peal includes a first-party **Streamable HTTP Remote MCP server** at `https://api.peal.social/api/mcp` (`/api/mcp` on self-hosted instances) on every plan—including Free (`$0/mo`) and AGPL-3.0 self-hosting. It is generated directly from `@peal/domain` via `@alchemy.run/domain/Ai`, guaranteeing zero drift between domain rules and AI agent tools.
 
 ## Connect Claude Desktop or Cursor
 
@@ -19,21 +19,21 @@ Add Peal to your MCP client configuration:
   "mcpServers": {
     "peal": {
       "type": "http",
-      "url": "https://app.peal.social/api/mcp"
+      "url": "https://api.peal.social/api/mcp"
     }
   }
 }
 ```
 
-Peal publishes RFC 9728 Protected Resource Metadata at `/.well-known/oauth-protected-resource` so OAuth 2.1 MCP clients discover authorization endpoints and scopes (`workspace:read`, `workspace:write`, `ads:read`, `ads:propose`) automatically. You can also authenticate with a scoped `Authorization: Bearer <PEAL_API_KEY>` header.
+Peal publishes RFC 9728 Protected Resource Metadata at `https://api.peal.social/.well-known/oauth-protected-resource` (and `/.well-known/oauth-protected-resource` on self-hosted instances) so OAuth 2.1 MCP clients discover authorization endpoints and scopes (`workspace:read`, `workspace:write`, `workspace:publish`, `ads:read`, `ads:propose`) automatically. You can also authenticate with a scoped `Authorization: Bearer <PEAL_API_KEY>` header (`peal_sk_...`).
 
-## Curated 20-Tool Surface
+## Curated 17-Tool Surface
 
 Every MCP tool maps 1:1 to an explicitly allowlisted command or view on `PealApi` (`pealMcpExpose` in `packages/domain/src/Apis.api.ts`):
 
 - **Workspace & Reads (7):** `Peal_WorkspaceMembers_get`, `Peal_WorkspaceConnections_get`, `Peal_WorkspaceEntitlements_get`, `Peal_WorkspacePosts_get`, `Peal_WorkspaceReviews_get`, `Peal_WorkspaceAnalytics_get`, `Peal_WorkspaceAds_get`
-- **Media, Publishing, Connections & Reviews (10):** `Peal_ReserveMediaUpload_send`, `Peal_MarkMediaReady_send`, `Peal_CreatePost_send`, `Peal_UpdatePost_send`, `Peal_SubmitPostForReview_send`, `Peal_SchedulePost_send`, `Peal_CancelPost_send`, `Peal_ConfigureQueueSlots_send`, `Peal_CreateReviewBatch_send`, `Peal_CreateConnectLink_send`
-- **Analytics Ingestion & Safety-First Ads (3):** `Peal_ProposeAdChange_send`, `Peal_RecordOrganicPostMetrics_send`, `Peal_RecordPaidCampaignSnapshot_send`
+- **Media, Publishing, Queues & Reviews (9):** `Peal_ReserveMediaUpload_send`, `Peal_MarkMediaReady_send`, `Peal_CreatePost_send`, `Peal_UpdatePost_send`, `Peal_SubmitPostForReview_send`, `Peal_SchedulePost_send`, `Peal_CancelPost_send`, `Peal_ConfigureQueueSlots_send`, `Peal_CreateReviewBatch_send`
+- **Safety-First Ads Proposals (1):** `Peal_ProposeAdChange_send`
 
 ## Structural Safety Invariants (What Agents Cannot Do)
 
@@ -47,4 +47,4 @@ The following 7 sensitive mutations are **structurally omitted** from `pealMcpEx
 - `RemovePaymentMethod`
 - `EraseWorkspace`
 
-AI agents can inspect live performance and draft fully reasoned **Change Sheet proposals** (`Peal_ProposeAdChange_send`), while real ad spend mutations always require an authenticated human workspace owner.
+AI agents can inspect live performance and draft fully reasoned **Change Sheet proposals** (`Peal_ProposeAdChange_send`), while real ad spend mutations always require an authenticated human workspace owner. In addition, `workspace:write` does not imply `workspace:publish` (agents without `workspace:publish` can draft and submit for review without scheduling), and scheduling a YouTube post via API key or MCP requires prior explicit human approval (`HumanSessionRequired`).

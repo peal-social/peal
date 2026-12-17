@@ -4,7 +4,13 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { AdSpendCeiling } from "../src/Ads.ts";
 import { AdChangeProposalSummary, AdPerformanceRow, exceedsSpendCeiling } from "../src/Ads.ts";
-import { AdAccountId, AdCampaignId, AdChangeProposalId, WorkspaceId } from "../src/Ids.ts";
+import {
+  AdAccountId,
+  AdCampaignId,
+  AdChangeProposalId,
+  MediaAssetId,
+  WorkspaceId,
+} from "../src/Ids.ts";
 import { entitlementsFor, planRateCard, xApiCostCents } from "../src/Pricing.ts";
 import { roleHasCapability } from "../src/Roles.ts";
 import {
@@ -26,6 +32,27 @@ describe("Ads safety guardrails and schemas", () => {
     expect(exceedsSpendCeiling(ceiling, 10_001, 0, 1)).toBe(true);
     expect(exceedsSpendCeiling(ceiling, 10_000, 100_001, 10)).toBe(true);
     expect(exceedsSpendCeiling(ceiling, -100, 0, 10)).toBe(true);
+    // Cumulative committed daily budget cannot bypass monthly ceiling
+    expect(exceedsSpendCeiling(ceiling, 6_000, 100_000, 10, 5_000)).toBe(true);
+    expect(exceedsSpendCeiling(ceiling, 5_000, 100_000, 10, 5_000)).toBe(false);
+  });
+
+  it("rejects path traversal and delimiter injection in branded IDs", () => {
+    for (const unsafe of [
+      "../../../ws_victim/media/x",
+      "ws_1/sub",
+      "ws_1:admin",
+      "ws..1",
+      "ws 1",
+      "-leading-dash",
+      "ws_1\\evil",
+    ]) {
+      expect(Option.isNone(Schema.decodeOption(WorkspaceId)(unsafe))).toBe(true);
+      expect(Option.isNone(Schema.decodeOption(MediaAssetId)(unsafe))).toBe(true);
+    }
+
+    expect(Option.isSome(Schema.decodeOption(WorkspaceId)("ws_valid-01"))).toBe(true);
+    expect(Option.isSome(Schema.decodeOption(MediaAssetId)("med_abc-123"))).toBe(true);
   });
 
   it("decodes structured Change Sheet proposals and attribution-tagged performance rows", () => {

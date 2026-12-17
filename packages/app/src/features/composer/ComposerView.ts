@@ -11,6 +11,7 @@ import { xApiCostCents } from "@peal/shared/Pricing";
 import {
   cx,
   formatUsdCents,
+  initialsOf,
   PealBadge,
   PealButton,
   PealCallout,
@@ -23,6 +24,7 @@ import {
 } from "@peal/ui/app";
 import * as Schema from "effect/Schema";
 import type { Html } from "effect/ui/html";
+import { parseDimensionsString, parseDurationLabelMs } from "../../app/AppHelpers.ts";
 import type { SampleConnection, SampleMediaAsset, SamplePost } from "../../state/WorkspaceData.ts";
 
 export const ComposerDraft = Schema.Struct({
@@ -50,24 +52,49 @@ export const ComposerDraft = Schema.Struct({
   title: Schema.String,
   xLinkCapConfirmed: Schema.Boolean,
   xOverrideText: Schema.String,
+  xThreadFollowUpOverride: Schema.optional(Schema.NullOr(Schema.String)),
 });
 export type ComposerDraft = typeof ComposerDraft.Type;
 
-export const makeDefaultComposerDraft = (): ComposerDraft => ({
-  dayOfWeek: "Thu",
-  editingPostId: null,
-  firstComment: "",
-  instagramFormat: "feed",
-  mediaIds: ["med_img_03"],
-  platforms: ["linkedin", "x", "bluesky"],
-  scheduledAtLabel: "Thu Dec 18 · 10:00 AM EST",
-  text: "Shipping Peal V2 with native Effect 4 publishing, zero-recompression uploads, and human-approved Ads Change Sheets.",
-  threadFollowUp: "",
-  tiktokMode: "directPost",
-  title: "Peal V2 Launch Announcement",
-  xLinkCapConfirmed: false,
-  xOverrideText: "",
-});
+const DEFAULT_PREFERRED_PLATFORMS: readonly SocialPlatform[] = ["linkedin", "x", "bluesky"];
+
+export const makeDefaultComposerDraft = (
+  connections?: readonly SampleConnection[],
+): ComposerDraft => {
+  let platforms: SocialPlatform[];
+  if (connections === undefined) {
+    platforms = [...DEFAULT_PREFERRED_PLATFORMS];
+  } else if (connections.length === 0) {
+    platforms = [];
+  } else {
+    const connectedSet = new Set(connections.map((item) => item.platform));
+    const preferred = DEFAULT_PREFERRED_PLATFORMS.filter((platform) => connectedSet.has(platform));
+    if (preferred.length > 0) {
+      platforms = preferred;
+    } else if (connections[0] !== undefined) {
+      platforms = [connections[0].platform];
+    } else {
+      platforms = [];
+    }
+  }
+
+  return {
+    dayOfWeek: "Thu",
+    editingPostId: null,
+    firstComment: "",
+    instagramFormat: "feed",
+    mediaIds: [],
+    platforms,
+    scheduledAtLabel: "Thu · 10:00 AM UTC",
+    text: "",
+    threadFollowUp: "",
+    tiktokMode: "directPost",
+    title: "",
+    xLinkCapConfirmed: false,
+    xOverrideText: "",
+    xThreadFollowUpOverride: null,
+  };
+};
 
 export interface ComposerViewOptions<M> {
   readonly connections: readonly SampleConnection[];
@@ -83,6 +110,7 @@ export interface ComposerViewOptions<M> {
   readonly onChangeTitle: (value: string) => M;
   readonly onChangeXOverride: (value: string) => M;
   readonly onMoveXLinkToReply: M;
+  readonly onRemoveXLinksForCloud: M;
   readonly onSaveDraft: M;
   readonly onSchedulePost: M;
   readonly onSelectPreviewPlatform: (platform: SocialPlatform) => M;
@@ -92,6 +120,8 @@ export interface ComposerViewOptions<M> {
   readonly onToggleXLinkCapConfirmed: (confirmed: boolean) => M;
   readonly previewPlatform: SocialPlatform | null;
   readonly savedNotice: string | null;
+  /** True on Peal Cloud unless the workspace uses BYO X App (`byoApp`) or self-hosted mode. */
+  readonly xLinkPostsBlockedOnCloud: boolean;
 }
 
 const instagramFormatLabels: Readonly<Record<"feed" | "reel" | "story", string>> = {
@@ -103,19 +133,35 @@ const instagramFormatLabels: Readonly<Record<"feed" | "reel" | "story", string>>
 const textForPlatform = (draft: ComposerDraft, platform: SocialPlatform): string =>
   platform === "x" && draft.xOverrideText.trim().length > 0 ? draft.xOverrideText : draft.text;
 
-/**
- * Full 8-platform social Composer with live `@peal/shared/PostText` measurement,
- * live X API `$0.20` link-post guardrail, IG Story/Reel/Feed format, TikTok Direct/Draft mode,
- * first comments, threads, and zero-recompression media picker.
- */
-export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) => {
-  const { draft } = options;
-  const selectedMedia = options.mediaAssets.filter((asset) => draft.mediaIds.includes(asset.id));
+const followUpForPlatform = (draft: ComposerDraft, platform: SocialPlatform): string =>
+  platform === "x" &&
+  draft.xThreadFollowUpOverride !== undefined &&
+  draft.xThreadFollowUpOverride !== null
+    ? draft.xThreadFollowUpOverride
+    : draft.threadFollowUp;
+
+const formatCheckCountLabel = (count: number): string =>
+  count === 1 ? "1 check" : `${String(count)} checks`;
+
+export const evaluateComposerDraft = (
+  draft: ComposerDraft,
+  mediaAssets: readonly SampleMediaAsset[],
+  xLinkPostsBlockedOnCloud = true,
+  connections?: readonly SampleConnection[],
+) => {
+  const selectedMedia = mediaAssets.filter((asset) => draft.mediaIds.includes(asset.id));
   const xSelected = draft.platforms.includes("x");
   const xEffectiveText = textForPlatform(draft, "x");
-  const xDetectedLinks = xSelected ? xLinksIn(xEffectiveText) : [];
-  const xHasLink = xSelected && hasXLink(xEffectiveText);
-  const xLinkBlocked = xHasLink && !draft.xLinkCapConfirmed;
+  const xEffectiveFollowUp = followUpForPlatform(draft, "x");
+  const xMainHasLink = xSelected && hasXLink(xEffectiveText);
+  const xReplyHasLink = xSelected && hasXLink(xEffectiveFollowUp);
+  const xDetectedLinks = xSelected
+    ? [...xLinksIn(xEffectiveText), ...xLinksIn(xEffectiveFollowUp)]
+    : [];
+  const xHasLink = xMainHasLink || xReplyHasLink;
+  const xLinkBlocked = xHasLink && (xLinkPostsBlockedOnCloud || !draft.xLinkCapConfirmed);
+  const connectedPlatforms =
+    connections !== undefined ? new Set(connections.map((item) => item.platform)) : null;
 
   const platformValidations = draft.platforms.map((platform) => {
     const text = textForPlatform(draft, platform);
@@ -130,19 +176,83 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
             platform: "instagram",
           } as const)
         : undefined;
-    const issues = validatePostPart(
+    const baseIssues = validatePostPart(
       platform,
       text,
-      selectedMedia.map((asset) => ({
-        altText: asset.altText,
-        byteSize: asset.byteSize,
-        contentType: asset.contentType,
-      })),
+      selectedMedia.map((asset) => {
+        const parsedDims = parseDimensionsString(asset.dimensions);
+        const width = asset.width ?? parsedDims.width;
+        const height = asset.height ?? parsedDims.height;
+        const durationMs =
+          asset.durationMs ??
+          (asset.durationLabel !== null ? parseDurationLabelMs(asset.durationLabel) : undefined);
+
+        return {
+          altText: asset.altText,
+          byteSize: asset.byteSize,
+          contentType: asset.contentType,
+          ...(durationMs !== undefined ? { durationMs } : {}),
+          ...(height !== undefined ? { height } : {}),
+          ...(width !== undefined ? { width } : {}),
+        };
+      }),
       targetOptions,
     );
 
+    const extraIssues: { readonly code: string; readonly message: string }[] = [];
+
+    if (connectedPlatforms !== null && !connectedPlatforms.has(platform)) {
+      extraIssues.push({
+        code: "platform_not_connected",
+        message: `Connect a ${socialPlatformMeta[platform].label} account in Settings → Connections before scheduling.`,
+      });
+    }
+
+    if (platform === "instagram" && draft.instagramFormat === "reel") {
+      const hasVideo = selectedMedia.some(
+        (asset) => asset.contentType === "video/mp4" || asset.contentType === "video/quicktime",
+      );
+      if (!hasVideo) {
+        extraIssues.push({
+          code: "instagram_reel_video_required",
+          message: "Instagram Reels require at least one MP4 or MOV video attachment.",
+        });
+      }
+    }
+
+    if (platform === "x" || platform === "bluesky") {
+      const followText = followUpForPlatform(draft, platform).trim();
+      if (followText.length > 0 && primaryLimit !== undefined) {
+        const followLength = measureText(followText, primaryLimit.unit);
+        if (followLength > primaryLimit.maximum) {
+          extraIssues.push({
+            code: "followup_too_long",
+            message: `Self-reply exceeds ${socialPlatformMeta[platform].label} limit (${String(followLength)} / ${String(primaryLimit.maximum)}).`,
+          });
+        }
+      }
+    }
+
+    if (
+      (platform === "linkedin" ||
+        platform === "instagram" ||
+        platform === "facebook" ||
+        platform === "youtube") &&
+      draft.firstComment.trim().length > 0 &&
+      primaryLimit !== undefined
+    ) {
+      const commentLimit = Math.min(primaryLimit.maximum, 2200);
+      const commentLen = measureText(draft.firstComment.trim(), primaryLimit.unit);
+      if (commentLen > commentLimit) {
+        extraIssues.push({
+          code: "first_comment_too_long",
+          message: `First comment exceeds ${socialPlatformMeta[platform].label} limit (${String(commentLen)} / ${String(commentLimit)}).`,
+        });
+      }
+    }
+
     return {
-      issues,
+      issues: [...baseIssues, ...extraIssues],
       length,
       maximum,
       platform,
@@ -150,10 +260,142 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
     };
   });
 
+  const issueCount = platformValidations.reduce((sum, entry) => sum + entry.issues.length, 0);
   const hasBlockingIssues =
     draft.platforms.length === 0 ||
     xLinkBlocked ||
     platformValidations.some((entry) => entry.issues.length > 0);
+
+  return {
+    hasBlockingIssues,
+    issueCount,
+    platformValidations,
+    selectedMedia,
+    xDetectedLinks,
+    xHasLink,
+    xLinkBlocked,
+    xMainHasLink,
+    xSelected,
+  };
+};
+
+/** Sticky Composer footer bar keeping scheduling & submit actions always above the fold. */
+export const ComposerStickyFooter = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) => {
+  const { draft } = options;
+  const { hasBlockingIssues, issueCount, xLinkBlocked } = evaluateComposerDraft(
+    draft,
+    options.mediaAssets,
+    options.xLinkPostsBlockedOnCloud,
+    options.connections,
+  );
+  const checkCount = Math.max(1, issueCount + (xLinkBlocked ? 1 : 0));
+
+  return h.footer
+    .class(
+      "sticky bottom-0 z-10 shrink-0 border-t border-border bg-sidebar/95 px-4 py-3 backdrop-blur-xs md:px-7 lg:static",
+    )
+    .children(
+      h.div.class("flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between").children(
+        h.div.class("flex flex-wrap items-center gap-2").children(
+          h.div
+            .attrs({ "aria-label": "Schedule day of week", role: "group" })
+            .class(
+              "inline-flex max-w-full overflow-x-auto rounded-lg border border-border bg-card p-0.5",
+            )
+            .children(
+              (["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const).map((day) => {
+                const active = draft.dayOfWeek === day;
+
+                return h.button
+                  .key(`day-${day}`)
+                  .attrs({ "aria-pressed": active ? "true" : "false", type: "button" })
+                  .class(
+                    cx(
+                      "h-6.5 rounded-md px-2 text-[11px] font-medium transition-colors cursor-pointer",
+                      active
+                        ? "bg-foreground text-background shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground",
+                    ),
+                  )
+                  .on("click", options.onChangeDay(day))
+                  .children(day);
+              }),
+            ),
+          h.div.class("w-full sm:w-52").children(
+            h.label
+              .attr("for", "composer-schedule-label")
+              .class("sr-only")
+              .children("Schedule time"),
+            h.input
+              .attrs({
+                id: "composer-schedule-label",
+                placeholder: "Thu · 10:00 AM UTC",
+                type: "text",
+              })
+              .class(
+                "h-8 w-full rounded-md border border-border bg-card px-2.5 text-xs tabular-nums text-foreground focus:border-zinc-400 focus:outline-none dark:focus:border-zinc-600",
+              )
+              .value(draft.scheduledAtLabel)
+              .on("input", ({ value }) => options.onChangeScheduledAt(value)),
+          ),
+          PealBadge(h, {
+            label: hasBlockingIssues ? formatCheckCountLabel(checkCount) : "Ready",
+            tone: hasBlockingIssues ? "yellow" : "success",
+          }),
+        ),
+        h.div.class("flex flex-wrap items-center justify-end gap-2").children(
+          PealButton(h, {
+            children: ["Save draft"],
+            onPress: options.onSaveDraft,
+            size: "sm",
+            variant: "secondary",
+          }),
+          PealButton(h, {
+            children: ["Send for review"],
+            disabled: hasBlockingIssues,
+            focusableWhenDisabled: true,
+            onPress: options.onSubmitForReview,
+            size: "sm",
+            variant: "lavender",
+          }),
+          PealButton(h, {
+            children: ["Schedule"],
+            disabled: hasBlockingIssues,
+            focusableWhenDisabled: true,
+            onPress: options.onSchedulePost,
+            size: "sm",
+            variant: "primary",
+          }),
+        ),
+      ),
+    );
+};
+
+/**
+ * Full 8-platform social Composer body with live `@peal/shared/PostText` measurement,
+ * live X API `$0.20` link-post guardrail, IG Story/Reel/Feed format, TikTok Direct/Draft mode,
+ * first comments, threads, and zero-recompression media picker.
+ */
+export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) => {
+  const { draft } = options;
+  const {
+    hasBlockingIssues,
+    issueCount,
+    platformValidations,
+    selectedMedia,
+    xDetectedLinks,
+    xHasLink,
+    xLinkBlocked,
+    xMainHasLink,
+    xSelected,
+  } = evaluateComposerDraft(
+    draft,
+    options.mediaAssets,
+    options.xLinkPostsBlockedOnCloud,
+    options.connections,
+  );
+  const checkCount = Math.max(1, issueCount + (xLinkBlocked ? 1 : 0));
+  const connectedPlatforms = new Set(options.connections.map((item) => item.platform));
 
   const instagramSelected = draft.platforms.includes("instagram");
   const tiktokSelected = draft.platforms.includes("tiktok");
@@ -173,6 +415,8 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
       : options.connections.find((connection) => connection.platform === activePreviewPlatform);
   const previewText =
     activePreviewPlatform === null ? "" : textForPlatform(draft, activePreviewPlatform);
+  const previewFollowUp =
+    activePreviewPlatform === null ? "" : followUpForPlatform(draft, activePreviewPlatform);
   const previewShowsFirstComment =
     draft.firstComment.trim().length > 0 &&
     (activePreviewPlatform === "linkedin" ||
@@ -180,126 +424,173 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
       activePreviewPlatform === "facebook" ||
       activePreviewPlatform === "youtube");
   const previewShowsThread =
-    draft.threadFollowUp.trim().length > 0 &&
+    previewFollowUp.trim().length > 0 &&
     (activePreviewPlatform === "x" || activePreviewPlatform === "bluesky");
-  const issueCount = platformValidations.reduce((sum, entry) => sum + entry.issues.length, 0);
 
-  return h.div.class("grid grid-cols-1 gap-5 lg:grid-cols-12").children(
-    // Left column: editor & platform controls
+  return h.div.class("grid grid-cols-1 gap-6 lg:grid-cols-12").children(
+    // Left column: clean borderless editor & platform controls
     h.div.class("space-y-4 lg:col-span-7").children(
       options.savedNotice !== null &&
         PealCallout(h, {
           body: options.savedNotice,
+          key: "composer-saved-notice",
           title: "Saved",
           tone: "success",
         }),
-      PealCard(h, {
-        children: [
-          h.div.class("space-y-4").children(
-            h.div.class("space-y-2").children(
-              h.span
-                .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-                .children("Connections"),
-              h.div.class("flex flex-wrap gap-1.5").children(
-                allSocialPlatforms.map((platform) => {
-                  const selected = draft.platforms.includes(platform);
+      h.div
+        .key("composer-fields")
+        .class("space-y-4")
+        .children(
+          h.div.class("space-y-2").children(
+            h.span
+              .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+              .children("Connections"),
+            h.div.class("flex flex-wrap gap-1.5").children(
+              allSocialPlatforms.map((platform) => {
+                const selected = draft.platforms.includes(platform);
+                const connected = connectedPlatforms.has(platform);
+                const disabled = !connected && !selected;
 
-                  return h.button
-                    .key(platform)
-                    .attrs({
-                      "aria-pressed": selected ? "true" : "false",
-                      type: "button",
-                    })
-                    .class(
+                return h.button
+                  .key(platform)
+                  .attrs({
+                    "aria-pressed": selected ? "true" : "false",
+                    ...(disabled ? { disabled: "" } : {}),
+                    title: connected
+                      ? socialPlatformMeta[platform].label
+                      : `Connect ${socialPlatformMeta[platform].label} in Settings → Connections`,
+                    type: "button",
+                  })
+                  .class(
+                    cx(
+                      "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
+                      disabled &&
+                        "cursor-not-allowed opacity-50 border-border bg-muted text-muted-foreground",
+                      !disabled && "cursor-pointer",
+                      !disabled &&
+                        (selected
+                          ? "border-foreground bg-foreground text-background shadow-2xs"
+                          : "border-border bg-card text-muted-foreground hover:border-zinc-300 hover:text-foreground dark:hover:border-zinc-700"),
+                    ),
+                  )
+                  .on("click", options.onTogglePlatform(platform))
+                  .children(
+                    h.span.class(
                       cx(
-                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
-                        selected
-                          ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-950"
-                          : "border-zinc-200/90 bg-white text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-50",
+                        "h-1.5 w-1.5 rounded-full",
+                        selected ? "bg-background/90" : socialPlatformMeta[platform].dotClass,
                       ),
-                    )
-                    .on("click", options.onTogglePlatform(platform))
-                    .children(
-                      h.span.class(
-                        cx(
-                          "h-1.5 w-1.5 rounded-full",
-                          selected &&
-                            (platform === "x" || platform === "tiktok" || platform === "threads")
-                            ? "bg-white/85 dark:bg-zinc-900"
-                            : socialPlatformMeta[platform].dotClass,
-                        ),
-                      ),
-                      socialPlatformMeta[platform].label,
-                    );
-                }),
-              ),
-            ),
-            PealInput(h, {
-              id: "composer-title",
-              label: "Title",
-              onInput: options.onChangeTitle,
-              placeholder: "Q4 Benchmark Carousel",
-              value: draft.title,
-            }),
-            PealTextarea(h, {
-              id: "composer-body",
-              label: "Post copy",
-              onInput: options.onChangeText,
-              placeholder: "Write once, tailor per connection...",
-              rows: 5,
-              value: draft.text,
-            }),
-            xHasLink &&
-              PealCallout(h, {
-                action: [
-                  PealButton(h, {
-                    children: ["Move link to self-reply"],
-                    onPress: options.onMoveXLinkToReply,
-                    size: "sm",
-                    variant: "yellow",
-                  }),
-                ],
-                body: `X charges ${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })} for API link posts (${xDetectedLinks[0]?.url ?? ""}). Move the link to a self-reply or confirm below.`,
-                title: "X link surcharge ($0.20)",
-                tone: "warning",
+                    ),
+                    socialPlatformMeta[platform].label,
+                  );
               }),
-            xHasLink &&
+            ),
+            options.connections.length === 0 &&
+              h.p
+                .class("text-xs text-muted-foreground")
+                .children("No social accounts connected yet. Add one in Settings → Connections."),
+          ),
+          PealInput(h, {
+            id: "composer-title",
+            label: "Title",
+            onInput: options.onChangeTitle,
+            placeholder: "Q4 Benchmark Carousel",
+            value: draft.title,
+          }),
+          PealTextarea(h, {
+            id: "composer-body",
+            label: "Post copy",
+            onInput: options.onChangeText,
+            placeholder: "Write once, tailor per connection…",
+            rows: 5,
+            value: draft.text,
+          }),
+          xHasLink &&
+            options.xLinkPostsBlockedOnCloud &&
+            PealCallout(h, {
+              action: [
+                PealButton(h, {
+                  children: ["Remove links for X"],
+                  onPress: options.onRemoveXLinksForCloud,
+                  size: "sm",
+                  variant: "danger",
+                }),
+              ],
+              body: `X charges ${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })} for API posts or replies containing outbound links (${xDetectedLinks[0]?.url ?? ""}) vs $${(xApiCostCents.standardPost / 100).toFixed(3)} for standard posts, so X link posts are blocked on Peal Cloud. Strip links from X copy/replies (links stay intact on other connections), or switch to Bring Your Own X App in Billing.`,
+              key: "composer-x-link-blocked",
+              title: "X link posts are blocked on Peal Cloud",
+              tone: "danger",
+            }),
+          xHasLink &&
+            !options.xLinkPostsBlockedOnCloud &&
+            PealCallout(h, {
+              ...(xMainHasLink
+                ? {
+                    action: [
+                      PealButton(h, {
+                        children: ["Move link to self-reply"],
+                        onPress: options.onMoveXLinkToReply,
+                        size: "sm",
+                        variant: "yellow",
+                      }),
+                    ],
+                  }
+                : {}),
+              body: xMainHasLink
+                ? `Outbound link detected (${xDetectedLinks[0]?.url ?? ""}). Move the link to a self-reply to protect main-post reach and confirm your BYO X App / self-hosted API link cost (${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })}).`
+                : `Self-reply includes an external link (${xDetectedLinks[0]?.url ?? ""}). Confirm below to schedule under your own X Developer App or self-hosted instance.`,
+              key: "composer-x-link-byo",
+              title: "X link post (BYO App / Self-hosted)",
+              tone: "warning",
+            }),
+          xHasLink &&
+            !options.xLinkPostsBlockedOnCloud &&
+            h.div.key("composer-x-link-confirm").children(
               PealSwitch(h, {
                 checked: draft.xLinkCapConfirmed,
-                label: "Confirm $0.20 X link-post cost",
+                label: "Confirm X link post on own X App",
                 name: "x-link-cap-confirm",
                 onToggle: options.onToggleXLinkCapConfirmed,
               }),
-            xSelected &&
-              PealTextarea(h, {
-                id: "composer-x-override",
-                label: "X override",
-                onInput: options.onChangeXOverride,
-                placeholder: "Optional shorter hook for X...",
-                rows: 2,
-                value: draft.xOverrideText,
-              }),
-            supportsFirstComment &&
-              PealInput(h, {
-                id: "composer-first-comment",
-                label: "First comment",
-                onInput: options.onChangeFirstComment,
-                placeholder: "Auto-posted as the first comment...",
-                value: draft.firstComment,
-              }),
-            supportsThread &&
-              PealTextarea(h, {
-                id: "composer-thread-followup",
-                label: "Self-reply (2/2)",
-                onInput: options.onChangeThreadFollowUp,
-                placeholder: "Add links or follow-up details...",
-                rows: 2,
-                value: draft.threadFollowUp,
-              }),
-          ),
-        ],
-        title: draft.editingPostId === null ? "New post" : "Edit post",
-      }),
+            ),
+          xSelected &&
+            PealTextarea(h, {
+              id: "composer-x-override",
+              label: "X override",
+              onInput: options.onChangeXOverride,
+              placeholder: "Optional shorter hook for X…",
+              rows: 2,
+              value: draft.xOverrideText,
+            }),
+          supportsFirstComment &&
+            PealInput(h, {
+              id: "composer-first-comment",
+              label: "First comment",
+              onInput: options.onChangeFirstComment,
+              placeholder: "Auto-posted as the first comment…",
+              value: draft.firstComment,
+            }),
+          supportsThread &&
+            PealTextarea(h, {
+              id: "composer-thread-followup",
+              label: "Self-reply (2/2)",
+              onInput: options.onChangeThreadFollowUp,
+              placeholder:
+                xSelected && options.xLinkPostsBlockedOnCloud
+                  ? "Follow-up details (links stripped for X on Peal Cloud)…"
+                  : "Add links or follow-up details…",
+              rows: 2,
+              value: draft.threadFollowUp,
+            }),
+          xSelected &&
+            draft.xThreadFollowUpOverride !== undefined &&
+            draft.xThreadFollowUpOverride !== null &&
+            h.p
+              .class("text-[11px] text-muted-foreground")
+              .children(
+                `X self-reply override active (links stripped for X; Bluesky keeps original self-reply): "${draft.xThreadFollowUpOverride || "(empty)"}"`,
+              ),
+        ),
       (instagramSelected || tiktokSelected) &&
         PealCard(h, {
           children: [
@@ -351,7 +642,7 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
         }),
     ),
 
-    // Right column: live post preview, rules meter, media picker, schedule actions
+    // Right column: live post preview, rules meter, zero-recompression media picker
     h.div.class("space-y-4 lg:col-span-5").children(
       PealCard(h, {
         action: [
@@ -403,7 +694,7 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
                       .class(
                         "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-semibold text-white dark:bg-zinc-100 dark:text-zinc-950",
                       )
-                      .children((previewConnection?.name ?? "Peal").slice(0, 2).toUpperCase()),
+                      .children(initialsOf(previewConnection?.name ?? "Peal")),
                     h.div
                       .class("min-w-0")
                       .children(
@@ -438,7 +729,7 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
                     "mt-3 whitespace-pre-wrap text-[13px] leading-relaxed text-zinc-800 dark:text-zinc-200",
                   )
                   .children(
-                    previewText.trim().length > 0 ? previewText : "Start writing your post...",
+                    previewText.trim().length > 0 ? previewText : "Start writing your post…",
                   ),
                 selectedMedia.length > 0 &&
                   h.div
@@ -482,7 +773,7 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
                       h.p
                         .class("text-[10px] font-medium text-zinc-500 dark:text-zinc-400")
                         .children("Self-reply · 2/2"),
-                      h.p.class("mt-0.5").children(draft.threadFollowUp),
+                      h.p.class("mt-0.5").children(previewFollowUp),
                     ),
               ),
         ],
@@ -491,9 +782,7 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
       PealCard(h, {
         action: [
           PealBadge(h, {
-            label: hasBlockingIssues
-              ? `${String(Math.max(1, issueCount + (xLinkBlocked ? 1 : 0)))} check`
-              : "Ready",
+            label: hasBlockingIssues ? formatCheckCountLabel(checkCount) : "Ready",
             tone: hasBlockingIssues ? "yellow" : "success",
           }),
         ],
@@ -531,102 +820,49 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
       }),
       PealCard(h, {
         children: [
-          h.div.class("space-y-2").children(
-            options.mediaAssets.map((asset) => {
-              const attached = draft.mediaIds.includes(asset.id);
+          options.mediaAssets.length === 0 &&
+            h.p
+              .class("text-xs text-muted-foreground")
+              .children("No media assets uploaded yet. Upload files in the Media library first."),
+          options.mediaAssets.length > 0 &&
+            h.div.class("space-y-2").children(
+              options.mediaAssets.map((asset) => {
+                const attached = draft.mediaIds.includes(asset.id);
 
-              return h.button
-                .key(asset.id)
-                .attrs({
-                  "aria-pressed": attached ? "true" : "false",
-                  type: "button",
-                })
-                .class(
-                  cx(
-                    "flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors cursor-pointer",
-                    attached
-                      ? "border-zinc-900/20 bg-zinc-50 text-zinc-950 dark:border-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-50"
-                      : "border-zinc-200/80 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900",
-                  ),
-                )
-                .on("click", options.onToggleMedia(asset.id))
-                .children(
-                  h.div
-                    .class("min-w-0")
-                    .children(
-                      h.p.class("truncate font-medium").children(asset.filename),
-                      h.p
-                        .class("text-[11px] text-zinc-500 dark:text-zinc-400")
-                        .children(`${asset.contentType} · ${asset.dimensions}`),
+                return h.button
+                  .key(asset.id)
+                  .attrs({
+                    "aria-pressed": attached ? "true" : "false",
+                    type: "button",
+                  })
+                  .class(
+                    cx(
+                      "flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors cursor-pointer",
+                      attached
+                        ? "border-zinc-900/20 bg-zinc-50 text-zinc-950 dark:border-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-50"
+                        : "border-zinc-200/80 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900",
                     ),
-                  PealBadge(h, {
-                    label: attached ? "Attached" : "Attach",
-                    tone: attached ? "blue" : "neutral",
-                  }),
-                );
-            }),
-          ),
+                  )
+                  .on("click", options.onToggleMedia(asset.id))
+                  .children(
+                    h.div
+                      .class("min-w-0")
+                      .children(
+                        h.p.class("truncate font-medium").children(asset.filename),
+                        h.p
+                          .class("text-[11px] text-zinc-500 dark:text-zinc-400")
+                          .children(`${asset.contentType} · ${asset.dimensions}`),
+                      ),
+                    PealBadge(h, {
+                      label: attached ? "Attached" : "Attach",
+                      tone: attached ? "blue" : "neutral",
+                    }),
+                  );
+              }),
+            ),
         ],
         description: "Original quality · no re-compression",
         title: "Media",
-      }),
-      PealCard(h, {
-        children: [
-          h.div.class("space-y-3").children(
-            h.div
-              .attrs({ "aria-label": "Schedule day of week", role: "group" })
-              .class(
-                "inline-flex flex-wrap gap-0.5 rounded-lg bg-zinc-100/90 p-0.5 dark:bg-zinc-800/80",
-              )
-              .children(
-                (["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const).map((day) => {
-                  const active = draft.dayOfWeek === day;
-
-                  return h.button
-                    .key(`day-${day}`)
-                    .attrs({ "aria-pressed": active ? "true" : "false", type: "button" })
-                    .class(
-                      cx(
-                        "h-7 rounded-md px-2.5 text-xs font-medium transition-all cursor-pointer",
-                        active
-                          ? "bg-white text-zinc-950 shadow-2xs dark:bg-zinc-950 dark:text-zinc-50"
-                          : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100",
-                      ),
-                    )
-                    .on("click", options.onChangeDay(day))
-                    .children(day);
-                }),
-              ),
-            PealInput(h, {
-              id: "composer-schedule-label",
-              label: "Time (America/New_York)",
-              onInput: options.onChangeScheduledAt,
-              value: draft.scheduledAtLabel,
-            }),
-            h.div.class("flex flex-wrap items-center gap-2 pt-1").children(
-              PealButton(h, {
-                children: ["Schedule"],
-                disabled: hasBlockingIssues,
-                focusableWhenDisabled: true,
-                onPress: options.onSchedulePost,
-                variant: "primary",
-              }),
-              PealButton(h, {
-                children: ["Send for review"],
-                disabled: hasBlockingIssues,
-                focusableWhenDisabled: true,
-                onPress: options.onSubmitForReview,
-                variant: "lavender",
-              }),
-              PealButton(h, {
-                children: ["Save draft"],
-                onPress: options.onSaveDraft,
-                variant: "secondary",
-              }),
-            ),
-          ),
-        ],
-        title: "Schedule",
       }),
     ),
   );

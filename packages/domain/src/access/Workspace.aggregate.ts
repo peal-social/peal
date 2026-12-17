@@ -85,11 +85,38 @@ export class Workspace extends Domain.Aggregate("Workspace", {
         return yield* new Forbidden({ reason: "Cannot accept an invitation for another user." });
       }
 
+      if (actor._tag !== "System") {
+        if (
+          actor.emailVerified !== true ||
+          actor.email === undefined ||
+          actor.email.trim().length === 0
+        ) {
+          return yield* new Forbidden({
+            reason: "A verified session email is required to accept a workspace invitation.",
+          });
+        }
+      }
+
       const active = yield* activeState(state);
       const pending = active.invitations[cmd.invitationId];
 
       if (pending === undefined) {
         return yield* new InvitationNotFound();
+      }
+
+      const expectedEmail = pending.email.trim().toLowerCase();
+      const authenticatedEmail =
+        actor._tag === "System"
+          ? cmd.email.trim().toLowerCase()
+          : (actor.email ?? "").trim().toLowerCase();
+
+      if (
+        expectedEmail !== authenticatedEmail ||
+        expectedEmail !== cmd.email.trim().toLowerCase()
+      ) {
+        return yield* new Forbidden({
+          reason: "Invitation email does not match the accepting user.",
+        });
       }
 
       if (active.members[cmd.userId] !== undefined) {

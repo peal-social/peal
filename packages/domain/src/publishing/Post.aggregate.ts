@@ -3,8 +3,14 @@ import { PostId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
 import { LiveVerificationState } from "@peal/shared/WebhookEvents";
 import * as Effect from "effect/Effect";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
-import { requireWorkspaceAccess } from "../shared/Authorization.ts";
+import {
+  requireHumanWorkspaceAccess,
+  requireSystem,
+  requireWorkspaceAccess,
+} from "../shared/Authorization.ts";
+import { HumanSessionRequired } from "../shared/Rejections.ts";
 import {
   CancelPost,
   CreatePost,
@@ -50,6 +56,7 @@ export type TargetDeliveryState = typeof TargetDeliveryState.Type;
 export const PostState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Existing", {
+    approvedByHuman: Schema.Boolean,
     idempotencyKey: Schema.NonEmptyString,
     parts: Schema.Array(PostPart),
     postId: PostId,
@@ -182,7 +189,7 @@ export class Post extends Domain.Aggregate("Post", {
       ];
     }),
     RecordTargetLiveVerification: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:publish", "workspace:publish");
+      yield* requireSystem("record live verification results");
       const post = yield* existingPost(state, cmd.workspaceId);
 
       if (post.targets[cmd.targetId] === undefined) {
@@ -199,10 +206,12 @@ export class Post extends Domain.Aggregate("Post", {
       ];
     }),
     RecordTargetOutcome: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:publish", "workspace:publish");
+      yield* requireSystem("record post delivery outcomes");
       const post = yield* existingPost(state, cmd.workspaceId);
 
-      if (post.targets[cmd.targetId] === undefined) {
+      const target = post.targets[cmd.targetId];
+
+      if (target === undefined) {
         return yield* new TargetNotFound();
       }
 
@@ -214,8 +223,10 @@ export class Post extends Domain.Aggregate("Post", {
           liveVerification: cmd.liveVerification,
           nextPostStatus,
           permalink: cmd.permalink,
+          platform: target.spec.platform,
           platformPostId: cmd.platformPostId,
           postId: cmd.postId,
+          socialAccountId: target.spec.socialAccountId,
           status: cmd.status,
           targetId: cmd.targetId,
           workspaceId: cmd.workspaceId,
@@ -223,7 +234,11 @@ export class Post extends Domain.Aggregate("Post", {
       ];
     }),
     ReviewPost: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "posts:review");
+      yield* requireHumanWorkspaceAccess(
+        cmd.workspaceId,
+        "posts:review",
+        "review or approve a post",
+      );
       const post = yield* existingPost(state, cmd.workspaceId);
 
       if (!editableStatuses.has(post.status)) {
@@ -242,7 +257,11 @@ export class Post extends Domain.Aggregate("Post", {
     }),
     SchedulePost: Effect.fn(function* (state, cmd) {
       // Requires `workspace:publish`: a `workspace:write`-only AI agent can draft & request review but never publish!
-      yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:publish", "workspace:publish");
+      const actor = yield* requireWorkspaceAccess(
+        cmd.workspaceId,
+        "workspace:publish",
+        "workspace:publish",
+      );
       const post = yield* existingPost(state, cmd.workspaceId);
 
       if (
@@ -253,8 +272,28 @@ export class Post extends Domain.Aggregate("Post", {
         return yield* new PostCannotSchedule();
       }
 
+      const targetsYouTube = Object.values(post.targets).some(
+        (target) => target.spec.platform === "youtube",
+      );
+
+      // Google YouTube OAuth compliance: application-initiated (API key / MCP) YouTube writes require explicit human approval.
+      if (
+        targetsYouTube &&
+        actor._tag === "Member" &&
+        actor.via._tag !== "Session" &&
+        !post.approvedByHuman
+      ) {
+        return yield* new HumanSessionRequired({
+          action: "schedule a YouTube post without explicit human approval",
+        });
+      }
+
+      const approvedByHuman =
+        (actor._tag === "Member" && actor.via._tag === "Session") || post.approvedByHuman;
+
       return [
         new PostScheduled({
+          approvedByHuman,
           postId: cmd.postId,
           scheduledAt: cmd.scheduledAt,
           timeZone: cmd.timeZone,
@@ -263,7 +302,11 @@ export class Post extends Domain.Aggregate("Post", {
       ];
     }),
     StartPostPublishing: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:publish", "workspace:publish");
+      const actor = yield* requireWorkspaceAccess(
+        cmd.workspaceId,
+        "workspace:publish",
+        "workspace:publish",
+      );
       const post = yield* existingPost(state, cmd.workspaceId);
 
       if (
@@ -273,6 +316,20 @@ export class Post extends Domain.Aggregate("Post", {
         post.status !== "partialFailure"
       ) {
         return yield* new PostCannotSchedule();
+      }
+
+      const targetsYouTube = Object.values(post.targets).some(
+        (target) => target.spec.platform === "youtube",
+      );
+
+      // Google YouTube OAuth compliance: any non-human-session dispatch (including System
+      // scheduled workers and API/MCP agents) MUST have prior explicit human approval.
+      const isHumanSession = actor._tag === "Member" && actor.via._tag === "Session";
+
+      if (targetsYouTube && !isHumanSession && !post.approvedByHuman) {
+        return yield* new HumanSessionRequired({
+          action: "publish a YouTube post without explicit human approval",
+        });
       }
 
       return [
@@ -328,6 +385,7 @@ export class Post extends Domain.Aggregate("Post", {
       state._tag === "Existing" ? { ...state, status: "cancelled" as const } : state,
     PostCreated: (_, event) => ({
       _tag: "Existing" as const,
+      approvedByHuman: false,
       idempotencyKey: event.idempotencyKey,
       parts: event.parts,
       postId: event.postId,
@@ -340,12 +398,24 @@ export class Post extends Domain.Aggregate("Post", {
     }),
     PostPublishingStarted: (state, event) =>
       state._tag === "Existing"
-        ? { ...state, round: event.round, status: "publishing" as const }
+        ? {
+            ...state,
+            round: event.round,
+            status: "publishing" as const,
+            // Reset failed targets back to pending so retry rounds do not prematurely settle
+            // derivePostStatus before remaining failed targets finish executing.
+            targets: Record.map(state.targets, (target) =>
+              target.status === "failed"
+                ? { ...target, failureReason: null, status: "pending" as const }
+                : target,
+            ),
+          }
         : state,
     PostReviewed: (state, event) =>
       state._tag === "Existing"
         ? {
             ...state,
+            approvedByHuman: event.decision === "approved",
             status: event.decision === "approved" ? ("approved" as const) : ("draft" as const),
           }
         : state,
@@ -353,6 +423,7 @@ export class Post extends Domain.Aggregate("Post", {
       state._tag === "Existing"
         ? {
             ...state,
+            approvedByHuman: event.approvedByHuman ?? state.approvedByHuman,
             scheduledAt: event.scheduledAt,
             status: "scheduled" as const,
             timeZone: event.timeZone,
@@ -364,13 +435,32 @@ export class Post extends Domain.Aggregate("Post", {
       state._tag === "Existing"
         ? {
             ...state,
+            approvedByHuman: false,
             parts: event.parts,
-            // Preserve draft recoverability when editing a failed post.
+            // Preserve draft recoverability when editing a failed post, and clear "approved"
+            // or "scheduled" status (along with schedule window) whenever content or targets change.
+            scheduledAt:
+              state.status === "scheduled" ||
+              state.status === "approved" ||
+              state.status === "failed" ||
+              state.status === "partialFailure"
+                ? null
+                : state.scheduledAt,
             status:
-              state.status === "failed" || state.status === "partialFailure"
+              state.status === "failed" ||
+              state.status === "partialFailure" ||
+              state.status === "approved" ||
+              state.status === "scheduled"
                 ? ("draft" as const)
                 : state.status,
             targets: buildTargetMap(event.targets),
+            timeZone:
+              state.status === "scheduled" ||
+              state.status === "approved" ||
+              state.status === "failed" ||
+              state.status === "partialFailure"
+                ? null
+                : state.timeZone,
           }
         : state,
     TargetLiveVerified: (state, event) => {

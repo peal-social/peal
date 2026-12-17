@@ -19,14 +19,20 @@ export const makePealCli = (headers?: Headers.Input) =>
     name: "peal",
   });
 
-/** Default `peal` CLI reading `PEAL_API_KEY` from the environment as a bearer token when set. */
+/** Default `peal` CLI reading `PEAL_API_KEY` and optional `PEAL_WORKSPACE_ID` from the environment. */
 export const pealCli = DomainCli.toCli(PealApi, {
   description: "Peal CLI — social media scheduling (8 networks) and Meta/Google Ads control plane.",
   expose: pealCliExpose,
-  headers: Config.option(Config.Redacted("PEAL_API_KEY")).pipe(
-    Effect.map((maybeKey): Headers.Input =>
-      Option.isSome(maybeKey) ? { authorization: `Bearer ${Redacted.value(maybeKey.value)}` } : {},
-    ),
-  ),
+  headers: Effect.gen(function* () {
+    const maybeKey = yield* Config.option(Config.Redacted("PEAL_API_KEY"));
+    const maybeWorkspace = yield* Config.option(Config.String("PEAL_WORKSPACE_ID"));
+    const authToken = Option.isSome(maybeKey) ? Redacted.value(maybeKey.value).trim() : "";
+    const workspaceId = Option.isSome(maybeWorkspace) ? maybeWorkspace.value.trim() : "";
+
+    return {
+      ...(authToken.length > 0 ? { authorization: `Bearer ${authToken}` } : {}),
+      ...(workspaceId.length > 0 ? { "x-peal-workspace-id": workspaceId } : {}),
+    };
+  }),
   name: "peal",
 });

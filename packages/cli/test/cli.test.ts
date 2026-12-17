@@ -80,8 +80,10 @@ const ExternalStubs = Layer.mergeAll(
   ),
   PublishDispatcher.toLayer(
     Effect.succeed({
+      cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
       emitWebhook: () => Effect.succeed({ queued: true }),
       enqueueLiveVerification: () => Effect.succeed({ queued: true }),
+      enqueueScheduledPublish: () => Effect.succeed({ queued: true }),
     }),
   ),
   AdExecutor.toLayer(

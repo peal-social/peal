@@ -29,7 +29,7 @@ body:
     attributes:
       label: Services
       description: Postgres version, the S3 store, the mail provider, the proxy, and the optional features turned on.
-      placeholder: "Postgres 18, an S3-compatible store, SMTP, Caddy; billing off, AI on with an OpenAI-compatible server"
+      placeholder: "Postgres 18, Cloudflare R2 (S3-compatible), Resend, Caddy; PEAL_BILLING_ENABLED=false"
   - type: textarea
     id: problem
     attributes:

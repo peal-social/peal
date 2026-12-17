@@ -1,11 +1,11 @@
 import * as Domain from "@alchemy.run/domain";
 import { AdPerformanceRow } from "@peal/shared/Ads";
-import { AdCampaignId, PostId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
+import { PostId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialPlatform } from "@peal/shared/Platforms";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { requireWorkspaceAccess } from "../shared/Authorization.ts";
+import { requireSystem, requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 
@@ -13,6 +13,17 @@ export const PostMetricKey = Schema.NonEmptyString.check(Schema.isMaxLength(200)
   Schema.brand("PostMetricKey"),
 );
 export type PostMetricKey = typeof PostMetricKey.Type;
+
+export const AdCampaignKey = Schema.NonEmptyString.check(Schema.isMaxLength(320)).pipe(
+  Schema.brand("AdCampaignKey"),
+);
+export type AdCampaignKey = typeof AdCampaignKey.Type;
+
+export const adCampaignSnapshotKey = (
+  workspaceId: WorkspaceId,
+  adAccountId: string,
+  campaignId: string,
+): AdCampaignKey => AdCampaignKey.make(`${workspaceId}:${adAccountId}:${campaignId}`);
 
 export const OrganicPostSource = Schema.Literals(["peal", "native"]);
 export type OrganicPostSource = typeof OrganicPostSource.Type;
@@ -90,8 +101,14 @@ export const PostMetricSnapshotState = Schema.Union([
 export class PostMetricSnapshot extends Domain.Aggregate("PostMetricSnapshot", {
   commands: [RecordOrganicPostMetrics],
   decide: {
-    RecordOrganicPostMetrics: Effect.fn(function* (_state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "analytics:read", "workspace:read");
+    RecordOrganicPostMetrics: Effect.fn(function* (state, cmd) {
+      yield* requireSystem("record synced organic post metrics");
+
+      if (state._tag === "Recorded" && state.workspaceId !== cmd.workspaceId) {
+        return yield* new Forbidden({
+          reason: "Metric snapshot belongs to a different workspace.",
+        });
+      }
 
       return [
         new OrganicPostMetricsRecorded({
@@ -171,8 +188,14 @@ export const AdCampaignSnapshotState = Schema.Union([
 export class AdCampaignSnapshot extends Domain.Aggregate("AdCampaignSnapshot", {
   commands: [RecordPaidCampaignSnapshot],
   decide: {
-    RecordPaidCampaignSnapshot: Effect.fn(function* (_state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "ads:read", "ads:read");
+    RecordPaidCampaignSnapshot: Effect.fn(function* (state, cmd) {
+      yield* requireSystem("record synced paid campaign metrics");
+
+      if (state._tag === "Recorded" && state.workspaceId !== cmd.workspaceId) {
+        return yield* new Forbidden({
+          reason: "Campaign snapshot belongs to a different workspace.",
+        });
+      }
 
       return [
         new PaidCampaignSnapshotRecorded({
@@ -191,9 +214,9 @@ export class AdCampaignSnapshot extends Domain.Aggregate("AdCampaignSnapshot", {
       workspaceId: event.workspaceId,
     }),
   },
-  id: AdCampaignId,
+  id: AdCampaignKey,
   initial: { _tag: "Absent" },
-  keyOf: (cmd) => cmd.row.campaignId,
+  keyOf: (cmd) => adCampaignSnapshotKey(cmd.workspaceId, cmd.row.adAccountId, cmd.row.campaignId),
   state: AdCampaignSnapshotState,
 }) {}
 

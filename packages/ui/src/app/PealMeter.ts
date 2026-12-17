@@ -19,7 +19,7 @@ const meterFillClass = (value: number, max: number): string => {
 
   const ratio = value / max;
 
-  if (ratio >= 1) {
+  if (ratio > 1) {
     return "bg-red-500";
   }
 

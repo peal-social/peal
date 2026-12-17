@@ -34,6 +34,7 @@ import {
 import { WorkspaceConnections } from "../src/accounts/WorkspaceConnections.view.ts";
 import { humanMember, system, visitor } from "../src/shared/Actor.ts";
 import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
+import { Forbidden } from "../src/shared/Rejections.ts";
 
 const story = Story.make(Accounts, {
   layer: AccountsHandlers,
@@ -82,6 +83,25 @@ describe("Accounts model", () => {
         }),
       ),
       Story.replied({ socialAccountId: liId }),
+      // Cross-tenant workspace cannot hijack an existing SocialAccount
+      Story.provide(CurrentActor, humanMember(WorkspaceId.make("ws_other"), ownerId, "owner")),
+      Story.when(
+        new ConnectSocialAccount({
+          displayName: "Hijacked",
+          externalAccountId: "urn:li:organization:9999",
+          handle: "hijack",
+          loginKind: "linkedinPage",
+          platform: "linkedin",
+          socialAccountId: liId,
+          tokenExpiresAt: expiresAt,
+          vaultRef: "vault:hijack",
+          workspaceId: WorkspaceId.make("ws_other"),
+        }),
+      ),
+      Story.rejected(
+        new Forbidden({ reason: "Social connection belongs to a different workspace." }),
+      ),
+      Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
       Story.when(
         new SetXAnalyticsOptIn({ enabled: true, socialAccountId: liId, workspaceId: wsId }),
       ),
@@ -295,6 +315,54 @@ describe("Accounts model", () => {
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.when(new RevokeConnectLink({ connectLinkId: link2Id, workspaceId: wsId })),
         Story.then(link2Ref, new ConnectLinkRevoked({ connectLinkId: link2Id, workspaceId: wsId })),
+        // Free-tier plan entitlements block creating client connect links and exceeding 3 social accounts
+        Story.provide(
+          CurrentActor,
+          humanMember(wsId, ownerId, "owner", false, {
+            entitlements: {
+              activeSocialAccountCount: 3,
+              adsWriteApprovalEnabled: false,
+              clientConnectLinksIncluded: false,
+              maxSocialAccounts: 3,
+            },
+          }),
+        ),
+        Story.when(
+          new CreateConnectLink({
+            allowedAdNetworks: [],
+            allowedPlatforms: ["linkedin"],
+            connectLinkId: ConnectLinkId.make("cl_free_blocked"),
+            expiresAt,
+            label: "Blocked on Free",
+            maxUses: 1,
+            tokenDigest: Redacted.make("digest_free"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(
+          new Forbidden({
+            reason: "Client connect links require the Agency plan or higher (or self-hosted mode).",
+          }),
+        ),
+        Story.when(
+          new ConnectSocialAccount({
+            displayName: "4th Account",
+            externalAccountId: "ext_4",
+            handle: "@fourth",
+            loginKind: null,
+            platform: "bluesky",
+            socialAccountId: SocialAccountId.make("sa_4th_blocked"),
+            tokenExpiresAt: null,
+            vaultRef: "vault:4",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(
+          new Forbidden({
+            reason:
+              "Plan limit reached (3 connected social accounts). Upgrade your plan to connect more accounts.",
+          }),
+        ),
       );
     },
   );

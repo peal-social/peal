@@ -11,6 +11,16 @@ import {
   type VerifyWebhookOptions,
 } from "./webhooks";
 
+const readOptionalEnv = (name: "PEAL_API_KEY" | "PEAL_BASE_URL"): string | undefined => {
+  if (typeof process === "undefined") {
+    return undefined;
+  }
+
+  const raw = process.env?.[name]?.trim();
+
+  return raw && raw.length > 0 ? raw : undefined;
+};
+
 export class PealWebhooksClient extends GeneratedWebhooksClient {
   public async verifySignature(
     rawBody: string,
@@ -48,16 +58,44 @@ export class PealClient extends FernPealClient {
   private _customWebhooks: PealWebhooksClient | undefined;
 
   constructor(options: PealClient.Options = {}) {
-    const envBaseUrl =
-      typeof process !== "undefined" ? process.env?.PEAL_BASE_URL : undefined;
-    const envToken =
-      typeof process !== "undefined" ? process.env?.PEAL_API_KEY : undefined;
+    const { baseUrl, token, ...rest } = options;
 
-    super({
-      ...options,
-      baseUrl: options.baseUrl ?? envBaseUrl,
-      token: options.token ?? envToken,
-    });
+    const explicitBaseUrl =
+      typeof baseUrl === "string" ? baseUrl.trim() : baseUrl;
+
+    if (typeof baseUrl === "string" && explicitBaseUrl === "") {
+      throw new Error("baseUrl must not be empty");
+    }
+
+    if (explicitBaseUrl !== undefined && rest.environment !== undefined) {
+      throw new Error("Cannot specify both baseUrl and environment");
+    }
+
+    const explicitToken = typeof token === "string" ? token.trim() : token;
+    const envBaseUrl = readOptionalEnv("PEAL_BASE_URL");
+    const envToken = readOptionalEnv("PEAL_API_KEY");
+    const resolvedBaseUrl =
+      explicitBaseUrl !== undefined
+        ? explicitBaseUrl
+        : rest.environment === undefined
+          ? envBaseUrl
+          : undefined;
+    const resolvedToken =
+      explicitToken !== undefined && explicitToken !== ""
+        ? explicitToken
+        : envToken;
+
+    const mergedOptions: FernPealClient.Options = { ...rest };
+
+    if (resolvedBaseUrl !== undefined) {
+      mergedOptions.baseUrl = resolvedBaseUrl;
+    }
+
+    if (resolvedToken !== undefined) {
+      mergedOptions.token = resolvedToken;
+    }
+
+    super(mergedOptions);
   }
 
   public override get webhooks(): PealWebhooksClient {

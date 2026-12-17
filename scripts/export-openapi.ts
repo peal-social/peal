@@ -56,20 +56,14 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/ApproveAdChange",
     {
       description:
-        "Human-owner-only approval of a pending Meta or Google Ads Change Sheet proposal. Executes the change live and verifies post-write state.",
+        "Human-owner-only approval of a pending Meta or Google Ads Change Sheet proposal. Reads authoritative account status and spend ceilings server-side, executes the change live, and verifies post-write state.",
       group: "ads",
       method: "approveChange",
       requestExample: {
         commandId: "cmd_approve_prop_meta_01",
         consistency: "strong",
         input: {
-          accountStatus: "writesApproved",
-          ceiling: {
-            currency: "USD",
-            dailyBudgetCapCents: 25_000,
-            monthlySpendCeilingCents: 500_000,
-          },
-          currentMonthSpendCents: 184_000,
+          adAccountId: "ad_meta_northstar",
           proposalId: "prop_meta_01",
           remainingDaysInMonth: 15,
           workspaceId: "ws_northstar",
@@ -111,17 +105,6 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
       method: "changeMemberRole",
       summary: "Change a member's role",
       tag: "Workspaces",
-    },
-  ],
-  [
-    "/v1/ChangePlanTier",
-    {
-      description:
-        "Switches the workspace between flat USD plans (`free`, `pro`, `agency`, `scale`).",
-      group: "billing",
-      method: "changePlanTier",
-      summary: "Change workspace plan tier",
-      tag: "Billing",
     },
   ],
   [
@@ -208,7 +191,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/CreatePost",
     {
       description:
-        "Creates a multi-network social post draft validated against each network's live text, media, and X $0.20 link-post rules.",
+        "Creates a multi-network social post draft validated against each network's live text, media, and Peal Cloud X link-post blocking rules.",
       group: "posts",
       method: "create",
       requestExample: {
@@ -335,17 +318,6 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     },
   ],
   [
-    "/v1/InitializeBilling",
-    {
-      description:
-        "Initializes flat USD billing state and default X API spend guardrails for a workspace.",
-      group: "billing",
-      method: "initialize",
-      summary: "Initialize workspace billing",
-      tag: "Billing",
-    },
-  ],
-  [
     "/v1/InviteMember",
     {
       description:
@@ -408,28 +380,6 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
       responseExample: adReceiptExample,
       summary: "Propose an Ads Change Sheet",
       tag: "Ads",
-    },
-  ],
-  [
-    "/v1/RecordOrganicPostMetrics",
-    {
-      description:
-        "Ingests Day-1 organic metrics for both Peal-scheduled and native platform posts while preserving exact origin attribution.",
-      group: "analytics",
-      method: "recordOrganicMetrics",
-      summary: "Record organic post metrics",
-      tag: "Analytics",
-    },
-  ],
-  [
-    "/v1/RecordPaidCampaignSnapshot",
-    {
-      description:
-        "Ingests a paid Meta Ads or Google Ads performance snapshot with explicit attribution window metadata, strictly separated from organic metrics.",
-      group: "analytics",
-      method: "recordPaidSnapshot",
-      summary: "Record paid campaign snapshot",
-      tag: "Analytics",
     },
   ],
   [
@@ -841,7 +791,7 @@ const resourceTags = [
   },
   {
     description:
-      "Flat USD plan tiers, X API $0.20 link-post guardrails, and 1-click self-serve cancellation and card removal.",
+      "Flat USD plan tiers, Peal Cloud X $0.20 link-post blocking + standard-post guardrails, and 1-click self-serve cancellation and card removal.",
     name: "Billing",
   },
   {
@@ -1440,7 +1390,6 @@ const cleanFernDoc = {
     license: {
       identifier: "Apache-2.0",
       name: "Apache-2.0 (SDKs & OpenAPI contract; server is AGPL-3.0-only)",
-      url: "https://www.apache.org/licenses/LICENSE-2.0",
     },
   },
   paths: sanitizedPaths,

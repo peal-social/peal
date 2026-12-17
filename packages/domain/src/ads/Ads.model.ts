@@ -21,6 +21,7 @@ import {
   AdChangeApproved,
   AdChangeProposal,
   AdChangeRollbackRequested,
+  ApproveAdChangeDecision,
   MarkAdChangeFailed,
   MarkAdChangeVerified,
 } from "./AdChangeProposal.aggregate.ts";
@@ -49,6 +50,7 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                 kind: approved.kind,
                 network: approved.network,
                 proposalId: approved.proposalId,
+                proposedDailyBudgetCents: approved.proposedDailyBudgetCents,
                 proposedValue: approved.proposedValue,
                 targetRef: approved.targetRef,
                 workspaceId: approved.workspaceId,
@@ -110,6 +112,7 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
 
 const AdAccountSummary = Schema.Struct({
   ceiling: AdSpendCeiling,
+  committedDailyBudgetCents: Schema.optionalKey(AdCents),
   currentMonthSpendCents: AdCents,
   displayName: Schema.String,
   network: AdNetwork,
@@ -119,33 +122,61 @@ const AdAccountSummary = Schema.Struct({
 const ChangeSheetRow = Schema.Struct({
   adAccountId: AdAccountId,
   currentValue: Schema.String,
+  estimatedDailySpendDeltaCents: Schema.optionalKey(Schema.Int),
   field: Schema.String,
   kind: AdChangeKind,
+  liveVerifiedValue: Schema.optionalKey(Schema.NullOr(Schema.String)),
   network: AdNetwork,
+  previousValueSnapshot: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  proposedDailyBudgetCents: Schema.optionalKey(AdCents),
   proposedValue: Schema.String,
   rationale: Schema.String,
   status: AdChangeStatus,
+  targetRef: Schema.optionalKey(Schema.String),
 });
 
 export class WorkspaceAds extends Domain.View("WorkspaceAds", {
   evolve: {
-    AdAccountConnected: (view, event) => ({
-      ...view,
-      accounts: {
-        ...view.accounts,
-        [event.adAccountId]: {
-          ceiling: {
-            currency: "USD" as const,
-            dailyBudgetCapCents: 0,
-            monthlySpendCeilingCents: 0,
+    AdAccountCommittedSpendUpdated: (view, event) => {
+      const existing = view.accounts[event.adAccountId];
+
+      return existing === undefined
+        ? view
+        : {
+            ...view,
+            accounts: {
+              ...view.accounts,
+              [event.adAccountId]: {
+                ...existing,
+                committedDailyBudgetCents: event.committedDailyBudgetCents,
+              },
+            },
+          };
+    },
+    AdAccountConnected: (view, event) => {
+      const existing = view.accounts[event.adAccountId];
+
+      return {
+        ...view,
+        accounts: {
+          ...view.accounts,
+          [event.adAccountId]: {
+            ceiling: {
+              currency: "USD" as const,
+              dailyBudgetCapCents: 0,
+              monthlySpendCeilingCents: 0,
+            },
+            ...(existing?.committedDailyBudgetCents !== undefined
+              ? { committedDailyBudgetCents: existing.committedDailyBudgetCents }
+              : {}),
+            currentMonthSpendCents: existing?.currentMonthSpendCents ?? 0,
+            displayName: event.displayName,
+            network: event.network,
+            status: "connectedReadOnly" as const,
           },
-          currentMonthSpendCents: 0,
-          displayName: event.displayName,
-          network: event.network,
-          status: "connectedReadOnly" as const,
         },
-      },
-    }),
+      };
+    },
     AdAccountDisconnected: (view, event) => {
       const existing = view.accounts[event.adAccountId];
 
@@ -155,7 +186,15 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
             ...view,
             accounts: {
               ...view.accounts,
-              [event.adAccountId]: { ...existing, status: "disconnected" as const },
+              [event.adAccountId]: {
+                ...existing,
+                ceiling: {
+                  currency: "USD" as const,
+                  dailyBudgetCapCents: 0,
+                  monthlySpendCeilingCents: 0,
+                },
+                status: "disconnected" as const,
+              },
             },
           };
     },
@@ -170,6 +209,9 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
               ...view.accounts,
               [event.adAccountId]: {
                 ...existing,
+                ...(event.activeDailyBudgetCents !== undefined
+                  ? { committedDailyBudgetCents: event.activeDailyBudgetCents }
+                  : {}),
                 currentMonthSpendCents: event.currentMonthSpendCents,
               },
             },
@@ -225,12 +267,17 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
         [event.proposalId]: {
           adAccountId: event.adAccountId,
           currentValue: event.currentValue,
+          estimatedDailySpendDeltaCents: event.estimatedDailySpendDeltaCents,
           field: event.field,
           kind: event.kind,
+          liveVerifiedValue: null,
           network: event.network,
+          previousValueSnapshot: null,
+          proposedDailyBudgetCents: event.proposedDailyBudgetCents,
           proposedValue: event.proposedValue,
           rationale: event.rationale,
           status: "pendingApproval" as const,
+          targetRef: event.targetRef,
         },
       },
     }),
@@ -269,7 +316,12 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
             ...view,
             proposals: {
               ...view.proposals,
-              [event.proposalId]: { ...existing, status: "verified" as const },
+              [event.proposalId]: {
+                ...existing,
+                liveVerifiedValue: event.liveVerifiedValue,
+                previousValueSnapshot: event.previousValueSnapshot,
+                status: "verified" as const,
+              },
             },
           };
     },
@@ -278,6 +330,7 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
   initial: { accounts: {}, proposals: {} },
   key: WorkspaceId,
   keyOf: {
+    AdAccountCommittedSpendUpdated: ({ event }) => event.workspaceId,
     AdAccountConnected: ({ event }) => event.workspaceId,
     AdAccountDisconnected: ({ event }) => event.workspaceId,
     AdAccountMonthSpendSynced: ({ event }) => event.workspaceId,
@@ -308,6 +361,7 @@ export const WorkspaceAdsLive = WorkspaceAds.toLayer(
 /** Safety-first Meta & Google Ads control plane: read-only defaults, owner spend caps, Change Sheet approvals, live verification, and 1-click rollback. */
 export class Ads extends Domain.Model("Ads", {
   aggregates: [AdAccount, AdChangeProposal],
+  decisions: [ApproveAdChangeDecision],
   policies: [AdChangeExecution],
   views: [WorkspaceAds],
 }) {}

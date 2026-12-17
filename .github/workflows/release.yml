@@ -1,8 +1,8 @@
 name: Release
 
-# Releases standalone workspace packages (`@peal-social/cli` and `@peal-social/skills`)
-# on version tags (`v*`) or manual dispatch. External TypeScript & Python SDKs are
-# generated and released via `.github/workflows/fern-sdks.yml`.
+# Builds, verifies, and publishes standalone npm packages (`@peal-social/cli`, `@peal-social/skills`)
+# and creates the GitHub Release on version tags (`v*`). Container images publish via
+# `.github/workflows/app-images.yml` and external SDKs publish via `.github/workflows/fern-sdks.yml`.
 on:
   push:
     tags: ["v*"]
@@ -17,8 +17,8 @@ concurrency:
 jobs:
   verify-release:
     if: github.repository == 'peal-social/peal'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
@@ -34,9 +34,125 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
+          no-cache: true
 
       - run: bun install --frozen-lockfile
       - run: bun run check
       - run: bun run typecheck
       - run: bun run test
       - run: bun run build
+      - name: Verify bundled CLI binary and npm tarballs
+        run: |
+          node packages/cli/dist/bin.mjs --version
+          node packages/cli/dist/bin.mjs --help
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          npm pack ./packages/cli --pack-destination "$tmp"
+          npm pack ./packages/skills --pack-destination "$tmp"
+          mkdir -p "$tmp/node_modules/@peal-social/cli"
+          tar -xzf "$tmp"/peal-social-cli-*.tgz -C "$tmp/node_modules/@peal-social/cli" --strip-components=1
+          (cd "$tmp" && node --input-type=module -e 'import { pealCli } from "@peal-social/cli"; if (!pealCli) process.exit(1);')
+          (cd "$tmp" && bun -e 'import { pealCli } from "@peal-social/cli"; if (!pealCli) process.exit(1);')
+
+  publish-packages:
+    if: github.repository == 'peal-social/peal' && startsWith(github.ref, 'refs/tags/v')
+    needs: verify-release
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+
+      - run: bun install --frozen-lockfile
+
+      - name: Sync versions to git tag and build CLI
+        env:
+          GIT_REF_NAME: ${{ github.ref_name }}
+        run: |
+          tag_version="${GIT_REF_NAME#v}"
+          if ! printf '%s' "$tag_version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "Invalid semver release tag: $GIT_REF_NAME" >&2
+            exit 1
+          fi
+          TAG_VERSION="$tag_version" bun -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            const version = process.env.TAG_VERSION;
+            for (const file of [
+              "packages/cli/package.json",
+              "packages/skills/package.json",
+              "packages/skills/.claude-plugin/plugin.json",
+              "packages/skills/.cursor-plugin/plugin.json",
+            ]) {
+              const doc = JSON.parse(readFileSync(file, "utf-8"));
+              doc.version = version;
+              writeFileSync(file, JSON.stringify(doc, null, 2) + "\n", "utf-8");
+            }
+          '
+          bun run --cwd packages/cli build
+          cli_version="$(node packages/cli/dist/bin.mjs --version)"
+          echo "Built CLI reports: $cli_version"
+          test "$cli_version" = "peal v$tag_version"
+
+      - name: Publish @peal-social/cli and @peal-social/skills to npm
+        env:
+          GIT_REF_NAME: ${{ github.ref_name }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          tag_version="${GIT_REF_NAME#v}"
+          case "$tag_version" in
+            *-alpha*) dist_tag="alpha" ;;
+            *-beta*) dist_tag="beta" ;;
+            *-rc*) dist_tag="rc" ;;
+            *-*) dist_tag="next" ;;
+            *) dist_tag="latest" ;;
+          esac
+
+          # Support both NPM_TOKEN and npm OIDC Trusted Publishing (`id-token: write`).
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            unset NODE_AUTH_TOKEN
+            if [ -n "${NPM_CONFIG_USERCONFIG:-}" ] && [ -f "$NPM_CONFIG_USERCONFIG" ]; then
+              sed -i '/_authToken=/d' "$NPM_CONFIG_USERCONFIG"
+            fi
+          fi
+
+          npm publish ./packages/cli --access public --provenance --tag "$dist_tag"
+          npm publish ./packages/skills --access public --provenance --tag "$dist_tag"
+
+  github-release:
+    if: github.repository == 'peal-social/peal' && startsWith(github.ref, 'refs/tags/v')
+    needs: [verify-release, publish-packages]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create GitHub Release for tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_REF_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GIT_REF_NAME" --repo "$REPO" >/dev/null 2>&1; then
+            echo "GitHub Release $GIT_REF_NAME already exists."
+            exit 0
+          fi
+          flags=(--repo "$REPO" --title "$GIT_REF_NAME" --generate-notes)
+          case "${GIT_REF_NAME#v}" in
+            *-*) flags+=(--prerelease) ;;
+          esac
+          gh release create "$GIT_REF_NAME" "${flags[@]}"

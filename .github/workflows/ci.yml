@@ -18,10 +18,60 @@ env:
   DO_NOT_TRACK: "1"
 
 jobs:
+  workflows:
+    name: Workflow Syntax & Security (actionlint + zizmor)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    env:
+      ACTIONLINT_VERSION: 1.7.12
+      ACTIONLINT_SHA256_X64: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+      ACTIONLINT_SHA256_ARM64: 325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6
+      ZIZMOR_VERSION: 1.32.0
+      ZIZMOR_SHA256_X64: bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b
+      ZIZMOR_SHA256_ARM64: cb152b207f815116d7fa1c1ee4614f61578803351395052908095e79adfd9fd0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install SHA-256-verified actionlint and zizmor
+        env:
+          RUNNER_ARCH: ${{ runner.arch }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci-tools"
+          if [ "$RUNNER_ARCH" = "ARM64" ]; then
+            actionlint="actionlint_${ACTIONLINT_VERSION}_linux_arm64.tar.gz"
+            actionlint_sha="$ACTIONLINT_SHA256_ARM64"
+            zizmor="zizmor-aarch64-unknown-linux-gnu.tar.gz"
+            zizmor_sha="$ZIZMOR_SHA256_ARM64"
+          else
+            actionlint="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+            actionlint_sha="$ACTIONLINT_SHA256_X64"
+            zizmor="zizmor-x86_64-unknown-linux-gnu.tar.gz"
+            zizmor_sha="$ZIZMOR_SHA256_X64"
+          fi
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$actionlint" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$actionlint"
+          echo "$actionlint_sha  $RUNNER_TEMP/$actionlint" | sha256sum --check --strict
+          tar --extract --gzip --file "$RUNNER_TEMP/$actionlint" --directory "$RUNNER_TEMP/ci-tools" actionlint
+
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$zizmor" \
+            "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/$zizmor"
+          echo "$zizmor_sha  $RUNNER_TEMP/$zizmor" | sha256sum --check --strict
+          tar --extract --gzip --file "$RUNNER_TEMP/$zizmor" --directory "$RUNNER_TEMP/ci-tools" zizmor
+
+      - name: Run actionlint
+        run: |
+          "$RUNNER_TEMP/ci-tools/actionlint"
+
+      - name: Run zizmor (--offline)
+        run: |
+          "$RUNNER_TEMP/ci-tools/zizmor" --offline .github/
+
   verify:
-    name: Check, Typecheck, Test, Build, OpenAPI & Docs
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    name: Check, Typecheck, Test, Tear, Build, OpenAPI & Docs
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,6 +85,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
+          no-cache: true
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -48,16 +99,17 @@ jobs:
       - name: Root invariants & workspace test suites
         run: bun run test
 
+      - name: Concurrent Effect model tests (Tear)
+        run: bun run test:tear
+
       - name: Build all workspace packages
         run: bun run build
 
-      - name: Verify zero OpenAPI drift
+      - name: Verify zero OpenAPI drift & OpenAPI 3.1.0 + Fern SDK contract
         run: |
           bun run openapi:export
           git diff --exit-code fern/openapi/openapi.json
-
-      - name: Validate Fern SDK definition
-        run: npx -y fern-api@5.250.0 check
+          bun test ./scripts/fern-sdk-contract.test.ts
 
       - name: Verify zero documentation drift
         run: bun run docs:check
@@ -66,3 +118,57 @@ jobs:
         run: |
           services="$(docker compose config --services | sort | tr '\n' ' ' | xargs)"
           test "$services" = "peal postgres"
+
+  postgres-persistence:
+    name: PostgreSQL 18 Persistence E2E
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: peal
+          POSTGRES_USER: peal
+          POSTGRES_PASSWORD: peal
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U peal -d peal"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run PostgreSQL 18 persistence E2E suite
+        env:
+          PEAL_TEST_POSTGRES_URL: postgres://peal:peal@127.0.0.1:5432/peal
+        run: bun test --preload ./scripts/test-preload.ts packages/e2e/test/postgres-persistence.test.ts
+
+  docker-build:
+    name: Docker Image Build & Runtime Smoke
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build production Dockerfile and verify non-root runtime
+        run: |
+          docker build -t peal-ci-smoke .
+          docker run --rm peal-ci-smoke bun -e '
+            if (process.getuid?.() === 0) throw new Error("Container must not run as root");
+            await import("./packages/server/src/adapters/Registry.ts");
+            console.log("Docker runtime smoke OK (uid=" + String(process.getuid?.()) + ")");
+          '

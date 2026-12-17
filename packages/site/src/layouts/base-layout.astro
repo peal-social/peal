@@ -5,15 +5,19 @@ import "../styles/site.css";
 
 interface Props {
   description?: string;
+  noindex?: boolean;
   title: string;
 }
 
 const {
   description = "Open-source social media scheduling across 8 networks and safety-first Meta & Google Ads control plane for teams and AI agents.",
+  noindex = false,
   title,
 } = Astro.props;
 
 const currentPath = Astro.url.pathname;
+const siteOrigin = Astro.site ?? new URL("https://peal.social");
+const canonicalUrl = new URL(currentPath, siteOrigin).href;
 
 const fullTitle =
   title === "Peal"
@@ -28,9 +32,24 @@ const fullTitle =
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
+    {
+      noindex ? (
+        <meta name="robots" content="noindex" />
+      ) : (
+        <>
+          <link rel="canonical" href={canonicalUrl} />
+          <meta property="og:url" content={canonicalUrl} />
+        </>
+      )
+    }
+    <meta property="og:site_name" content="Peal" />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_US" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="alternate" type="application/rss+xml" title="Peal Changelog" href="/rss.xml" />
   </head>

@@ -50,6 +50,7 @@ export class ReviewDecisionRecorded extends Domain.Event("ReviewDecisionRecorded
   completedBatch: Schema.Boolean,
   decidedAt: Schema.DateTimeUtc,
   decision: ReviewDecisionKind,
+  isFirstDecisionForPost: Schema.Boolean,
   postId: PostId,
   reviewBatchId: ReviewBatchId,
   reviewerName: Schema.NonEmptyString,
@@ -180,6 +181,7 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
         return yield* new PostNotInReviewBatch();
       }
 
+      const isFirstDecisionForPost = state.decisions[cmd.postId] === undefined;
       const decidedPostIds = new Set([...Object.keys(state.decisions), cmd.postId]);
       const completedBatch = state.postIds.every((id) => decidedPostIds.has(id));
 
@@ -189,6 +191,7 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
           completedBatch,
           decidedAt: now,
           decision: cmd.decision,
+          isFirstDecisionForPost,
           postId: cmd.postId,
           reviewBatchId: cmd.reviewBatchId,
           reviewerName: cmd.reviewerName,
@@ -313,7 +316,9 @@ export class WorkspaceReviews extends Domain.View("WorkspaceReviews", {
               ...view.batches,
               [event.reviewBatchId]: {
                 ...existing,
-                decidedCount: Math.min(existing.postCount, existing.decidedCount + 1),
+                decidedCount: event.isFirstDecisionForPost
+                  ? Math.min(existing.postCount, existing.decidedCount + 1)
+                  : existing.decidedCount,
                 status: event.completedBatch ? ("completed" as const) : ("open" as const),
               },
             },

@@ -13,8 +13,8 @@
 - **8 Social Networks:** LinkedIn (personal + page, first comment, PDF/carousel), X (threads + self-reply), Instagram (feed, carousels, Reels, Stories photo/video, zero re-compression), Facebook Pages, TikTok (Direct Post + Draft/Inbox mode + live visibility verification), YouTube (Shorts + video), Threads, and Bluesky (images + preserved link cards).
 - **Meta Ads & Google Ads (Safety-First):** Unified read-only performance sync with explicit attribution windows and conversion actions (strictly separated from organic metrics), 1-click Meta Post Boost under owner-set spend caps, and a human-approved **Change Sheet** (`current → proposed` diff, rationale, hard spend caps, live verification, and 1-click rollback).
 - **Zero-Login Agency Approvals & Client Connect:** Mobile-first weekly batch review links (`/review/:token`) with reviewer audit trail and zero-password client OAuth connect links (`/connect/:token`).
-- **Curated Developer & AI Surface:** OpenAPI 3.1 REST API, standalone Apache-2.0 TypeScript (`@peal-social/sdk`) & Python (`peal-social`) SDKs generated via Fern, CLI (`@peal-social/cli`), OAuth 2.1 Remote MCP server (20 focused tools), Standard Webhooks (HMAC-SHA256), and Agent Skill (`@peal-social/skills`).
-- **Transparent Flat USD Pricing:** Self-hosted AGPL-3.0 (`$0`, unlimited) · Cloud Free (`$0/mo`, 3 accounts) · Cloud Pro (`$29/mo`, 10 accounts + Ads) · Cloud Agency (`$49/mo`, 30 accounts + Ads + unlimited review/connect links) · Cloud Scale (`$99/mo`, 100 accounts + Ads).
+- **Curated Developer & AI Surface:** OpenAPI 3.1 REST API, standalone Apache-2.0 TypeScript (`@peal-social/sdk`) & Python (`peal-social`) SDKs generated via Fern, CLI (`@peal-social/cli`), OAuth 2.1 Remote MCP server (17 focused tools), Standard Webhooks (HMAC-SHA256), and Agent Skill (`@peal-social/skills`).
+- **Transparent Flat USD Pricing:** Self-hosted AGPL-3.0 (`$0`, unlimited) · Cloud Free (`$0/mo`, 3 connections) · Cloud Pro (`$29/mo`, 10 connections + Ads) · Cloud Agency (`$49/mo`, 30 connections + Ads + unlimited review/connect links) · Cloud Scale (`$99/mo`, 100 connections + Ads).
 
 ## Workspace Layout
 

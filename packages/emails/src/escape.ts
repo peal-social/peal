@@ -17,8 +17,8 @@ export const escapeHtml = (input: string): string =>
     isEscapableChar(char) ? htmlEscapeMap[char] : char
   );
 
-/** Ensures links embedded in emails use explicit https/http schemes only. */
-export const safeHttpUrl = (rawUrl: string): string => {
+/** Ensures links embedded in plain-text emails use explicit https/http schemes only. */
+export const safePlainHttpUrl = (rawUrl: string): string => {
   const parsed = URL.parse(rawUrl);
 
   if (
@@ -28,5 +28,13 @@ export const safeHttpUrl = (rawUrl: string): string => {
     return "https://app.peal.social";
   }
 
-  return escapeHtml(parsed.href);
+  return parsed.href;
 };
+
+/** Ensures links embedded in HTML emails use explicit https/http schemes and are HTML-escaped. */
+export const safeHttpUrl = (rawUrl: string): string =>
+  escapeHtml(safePlainHttpUrl(rawUrl));
+
+/** Strips CR/LF characters to prevent SMTP header injection in email subjects. */
+export const sanitizeEmailHeader = (value: string): string =>
+  value.replaceAll(/[\r\n]+/gu, " ").trim();

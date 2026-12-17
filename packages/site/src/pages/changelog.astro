@@ -28,7 +28,7 @@ import BaseLayout from "../layouts/base-layout.astro";
     <div class="mt-10 space-y-6">
       {
         changelogEntries.map((entry) => (
-          <article class="rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xs">
+          <article id={entry.slug} class="rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xs">
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <span class="rounded-full border border-[#c3cffc] bg-[#eef1fe] px-2.5 py-0.5 font-mono font-semibold text-[#2840bd]">
                 {entry.version}

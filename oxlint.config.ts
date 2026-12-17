@@ -474,7 +474,6 @@ export default defineConfig({
     },
     {
       // Node-compatible CLI source and pure domain models stay free of Bun globals.
-      excludeFiles: ["packages/cli/src/bin.ts"],
       files: ["packages/cli/src/**", "packages/domain/src/**"],
       rules: {
         "no-restricted-globals": [

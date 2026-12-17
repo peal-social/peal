@@ -99,3 +99,15 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
 /** Returns flat entitlements for `tier`; when billing is disabled (self-hosted), returns unlimited. */
 export const entitlementsFor = (tier: PlanTier, billingEnabled = true): PlanEntitlements =>
   billingEnabled ? planRateCard[tier] : planRateCard.selfHosted;
+
+/**
+ * On Peal Cloud (`billingEnabled` and `tier !== "selfHosted"`), X posts and self-replies containing
+ * outbound links ($0.20/link post) are hard-blocked unless the workspace uses its own X Developer
+ * App (`byoApp`) or self-hosts Peal (`selfHosted` / `billingEnabled: false`).
+ */
+export const isXLinkPostBlocked = (input: {
+  readonly billingEnabled: boolean;
+  readonly tier: PlanTier;
+  readonly xBillingMode: XBillingMode;
+}): boolean =>
+  input.billingEnabled && input.tier !== "selfHosted" && input.xBillingMode !== "byoApp";

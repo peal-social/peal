@@ -284,6 +284,27 @@ describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Se
             return yield* Effect.promise(() => response.text());
           });
 
+        // RFC 9728: Unauthenticated MCP calls MUST return HTTP 401 with WWW-Authenticate resource_metadata
+        const unauthMcpRes = yield* Effect.promise(() =>
+          handler(
+            new Request("https://api.peal.example/api/mcp", {
+              body: JSON.stringify({ id: 0, jsonrpc: "2.0", method: "tools/list", params: {} }),
+              headers: {
+                accept: "application/json, text/event-stream",
+                "content-type": "application/json",
+                "mcp-protocol-version": "2025-11-25",
+              },
+              method: "POST",
+            }),
+          ),
+        );
+        expect(unauthMcpRes.status).toBe(401);
+        expect(unauthMcpRes.headers.get("www-authenticate")).toContain(
+          'resource_metadata="https://api.peal.example/.well-known/oauth-protected-resource"',
+        );
+
+        const authHeader = { authorization: "Bearer agent_token" };
+
         yield* sendMcp(
           JSON.stringify({
             id: 1,
@@ -295,11 +316,16 @@ describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Se
               protocolVersion: "2025-11-25",
             },
           }),
+          authHeader,
         );
-        yield* sendMcp(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }));
+        yield* sendMcp(
+          JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+          authHeader,
+        );
 
         const listedRaw = yield* sendMcp(
           JSON.stringify({ id: 2, jsonrpc: "2.0", method: "tools/list", params: {} }),
+          authHeader,
         );
         const listed = Schema.decodeSync(McpListToolsResponseSchema)(listedRaw);
         const names = listed.result.tools.map((tool) => tool.name);
@@ -341,7 +367,7 @@ describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Se
               name: "Peal_CreatePost_send",
             },
           }),
-          { authorization: "Bearer agent_token" },
+          authHeader,
         );
         const created = Schema.decodeSync(McpCallToolResponseSchema)(createdRaw);
         expect(created.result.isError).toBe(false);
@@ -356,26 +382,36 @@ describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Se
               name: "Peal_WorkspacePosts_get",
             },
           }),
-          { authorization: "Bearer agent_token" },
+          authHeader,
         );
         const readBack = Schema.decodeSync(McpCallToolResponseSchema)(readBackRaw);
         expect(readBack.result.isError).toBe(false);
         expect(JSON.stringify(readBack.result.structuredContent)).toContain("post_mcp_1");
 
-        const anonRaw = yield* sendMcp(
-          JSON.stringify({
-            id: 5,
-            jsonrpc: "2.0",
-            method: "tools/call",
-            params: {
-              arguments: { key: wsId },
-              name: "Peal_WorkspacePosts_get",
-            },
-          }),
+        // Unauthenticated tool call must also be rejected at the HTTP transport layer with 401
+        const anonRes = yield* Effect.promise(() =>
+          handler(
+            new Request("https://api.peal.example/api/mcp", {
+              body: JSON.stringify({
+                id: 5,
+                jsonrpc: "2.0",
+                method: "tools/call",
+                params: {
+                  arguments: { key: wsId },
+                  name: "Peal_WorkspacePosts_get",
+                },
+              }),
+              headers: {
+                accept: "application/json, text/event-stream",
+                "content-type": "application/json",
+                "mcp-protocol-version": "2025-11-25",
+                ...(sessionId !== undefined ? { "mcp-session-id": sessionId } : {}),
+              },
+              method: "POST",
+            }),
+          ),
         );
-        const anon = Schema.decodeSync(McpCallToolResponseSchema)(anonRaw);
-        expect(anon.result.isError).toBe(true);
-        expect(JSON.stringify(anon.result.content)).toContain("NotSignedIn");
+        expect(anonRes.status).toBe(401);
       }).pipe(Effect.scoped),
   );
 });

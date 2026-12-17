@@ -76,20 +76,25 @@ export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
             },
           };
     },
-    SocialAccountConnected: (view, event) => ({
-      ...view,
-      connections: {
-        ...view.connections,
-        [event.socialAccountId]: {
-          displayName: event.displayName,
-          handle: event.handle,
-          platform: event.platform,
-          status: "active" as const,
-          tokenExpiresAt: event.tokenExpiresAt,
-          xAnalyticsOptIn: false,
+    SocialAccountConnected: (view, event) => {
+      const existing = view.connections[event.socialAccountId];
+
+      return {
+        ...view,
+        connections: {
+          ...view.connections,
+          [event.socialAccountId]: {
+            displayName: event.displayName,
+            handle: event.handle,
+            platform: event.platform,
+            status: "active" as const,
+            tokenExpiresAt: event.tokenExpiresAt,
+            xAnalyticsOptIn:
+              existing !== undefined && event.platform === "x" ? existing.xAnalyticsOptIn : false,
+          },
         },
-      },
-    }),
+      };
+    },
     SocialAccountDisconnected: (view, event) => ({
       ...view,
       connections: Record.remove(view.connections, event.socialAccountId),

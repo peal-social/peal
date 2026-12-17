@@ -12,8 +12,11 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import { ServerConfig } from "../config/ServerConfig.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { AdAdapterRegistry, AdCredentialStore } from "./ads/AdAdapter.ts";
 import { makeGoogleAdsAdapter } from "./ads/GoogleAdsAdapter.ts";
@@ -22,6 +25,7 @@ import { makeBlueskyAdapter } from "./social/BlueskyAdapter.ts";
 import { makeFacebookAdapter } from "./social/FacebookAdapter.ts";
 import { makeInstagramAdapter } from "./social/InstagramAdapter.ts";
 import { makeLinkedInAdapter } from "./social/LinkedInAdapter.ts";
+import { MAX_SOCIAL_MEDIA_BYTES } from "./social/MediaFetch.ts";
 import type { NativePostMetricRow, SocialCredentials } from "./social/SocialAdapter.ts";
 import { SocialAdapterRegistry } from "./social/SocialAdapter.ts";
 import { makeThreadsAdapter } from "./social/ThreadsAdapter.ts";
@@ -41,15 +45,20 @@ export const SocialAdapterRegistryLive: Layer.Layer<
   Effect.gen(function* () {
     const publicHttp = yield* PublicHttp;
     const httpClient = yield* HttpClient.HttpClient;
+    // Large-payload SSRF-guarded client for binary media downloads/uploads (videos, PDFs > 5 MiB)
+    const mediaHttpClient = publicHttp.clientWithPolicy({
+      maxBytes: MAX_SOCIAL_MEDIA_BYTES,
+      timeoutMs: 120_000,
+    });
 
-    const linkedin = makeLinkedInAdapter(httpClient);
-    const x = makeXAdapter(httpClient);
+    const linkedin = makeLinkedInAdapter(mediaHttpClient);
+    const x = makeXAdapter(mediaHttpClient);
     const instagram = makeInstagramAdapter(httpClient);
     const facebook = makeFacebookAdapter(httpClient);
-    const tiktok = makeTikTokAdapter(publicHttp, httpClient);
-    const youtube = makeYouTubeAdapter(httpClient);
+    const tiktok = makeTikTokAdapter(publicHttp, mediaHttpClient);
+    const youtube = makeYouTubeAdapter(mediaHttpClient);
     const threads = makeThreadsAdapter(httpClient);
-    const bluesky = makeBlueskyAdapter(httpClient);
+    const bluesky = makeBlueskyAdapter(mediaHttpClient);
 
     const get = (platform: SocialPlatform) =>
       Match.value(platform).pipe(
@@ -79,8 +88,16 @@ export const AdAdapterRegistryLive: Layer.Layer<AdAdapterRegistry, never, HttpCl
     AdAdapterRegistry,
     Effect.gen(function* () {
       const httpClient = yield* HttpClient.HttpClient;
+      const maybeConfig = yield* Effect.serviceOption(ServerConfig);
+      const developerToken = Option.isSome(maybeConfig)
+        ? Option.map(maybeConfig.value.googleAdsDeveloperToken, Redacted.value)
+        : Option.none<string>();
+
       const meta = makeMetaAdsAdapter(httpClient);
-      const google = makeGoogleAdsAdapter(httpClient);
+      const google = makeGoogleAdsAdapter(httpClient, {
+        ...(Option.isSome(developerToken) ? { developerToken: developerToken.value } : {}),
+        requireDeveloperToken: Option.isSome(maybeConfig),
+      });
 
       const get = (network: AdNetwork) =>
         Match.value(network).pipe(
@@ -104,12 +121,16 @@ export const AdExecutorLive = AdExecutor.toLayer(
     return {
       applyAndVerify: Effect.fn(
         function* (args) {
-          const credentials = yield* credentialsStore.resolve(args.adAccountId);
+          const credentials = yield* credentialsStore.resolve(args.adAccountId, {
+            network: args.network,
+            workspaceId: args.workspaceId,
+          });
           const adapter = registry.get(args.network);
           const result = yield* adapter.applyAndVerify({
             credentials,
             field: args.field,
             kind: args.kind,
+            proposedDailyBudgetCents: args.proposedDailyBudgetCents,
             proposedValue: args.proposedValue,
             targetRef: args.targetRef,
           });
@@ -120,7 +141,10 @@ export const AdExecutorLive = AdExecutor.toLayer(
       ),
       rollbackChange: Effect.fn(
         function* (args) {
-          const credentials = yield* credentialsStore.resolve(args.adAccountId);
+          const credentials = yield* credentialsStore.resolve(args.adAccountId, {
+            network: args.network,
+            workspaceId: args.workspaceId,
+          });
           const adapter = registry.get(args.network);
           const result = yield* adapter.rollbackChange({
             credentials,
@@ -136,6 +160,29 @@ export const AdExecutorLive = AdExecutor.toLayer(
     };
   }),
 );
+
+const decodeWebhookSecretBytes = (secret: string): Uint8Array<ArrayBuffer> => {
+  const encoder = new TextEncoder();
+
+  if (secret.startsWith("whsec_")) {
+    const rawPart = secret.slice("whsec_".length);
+    try {
+      const binary = globalThis.atob(rawPart);
+      const buffer = new ArrayBuffer(binary.length);
+      const bytes = new Uint8Array(buffer);
+
+      for (let idx = 0; idx < binary.length; idx += 1) {
+        bytes[idx] = binary.codePointAt(idx) ?? 0;
+      }
+
+      return bytes;
+    } catch {
+      // Fall back to UTF-8 bytes if secret suffix is not base64-encoded.
+    }
+  }
+
+  return encoder.encode(secret);
+};
 
 /**
  * Signs a Standard Webhooks payload (`v1,<base64(HMAC-SHA256(secret, "${id}.${timestamp}.${body}"))>`)
@@ -154,7 +201,7 @@ export const signStandardWebhook = (input: {
       const encoder = new TextEncoder();
       const key = await globalThis.crypto.subtle.importKey(
         "raw",
-        encoder.encode(input.secret),
+        decodeWebhookSecretBytes(input.secret),
         { hash: "SHA-256", name: "HMAC" },
         false,
         ["sign"],
@@ -229,6 +276,12 @@ export const deliverStandardWebhook = (input: {
       .execute(request)
       .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: String(err) })));
 
+    if (response.status < 200 || response.status >= 300) {
+      return yield* new PublishDispatchFailed({
+        reason: `Webhook endpoint returned HTTP ${String(response.status)}`,
+      });
+    }
+
     return response.status;
   });
 
@@ -272,6 +325,7 @@ export const makePublishDispatcherLive = (
       const publicHttp = yield* PublicHttp;
 
       return {
+        cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
         emitWebhook: Effect.fn(function* (args) {
           const targets = yield* resolveWebhooks(args.workspaceId);
           yield* Effect.forEach(
@@ -303,6 +357,7 @@ export const makePublishDispatcherLive = (
 
           return { queued: true };
         }),
+        enqueueScheduledPublish: () => Effect.succeed({ queued: true }),
       };
     }),
   );

@@ -1,5 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
-import { UserId, WorkspaceId } from "@peal/shared/Ids";
+import { SAFE_ID_PATTERN, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { WorkspaceRole } from "@peal/shared/Roles";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Schema from "effect/Schema";
@@ -10,9 +10,10 @@ export const WorkspaceName = Schema.NonEmptyString.check(Schema.isMaxLength(120)
 export const WorkspaceSlug = Schema.String.check(
   Schema.isPattern(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u),
 );
-export const InvitationId = Schema.NonEmptyString.check(Schema.isMaxLength(128)).pipe(
-  Schema.brand("InvitationId"),
-);
+export const InvitationId = Schema.NonEmptyString.check(
+  Schema.isMaxLength(128),
+  Schema.isPattern(SAFE_ID_PATTERN),
+).pipe(Schema.brand("InvitationId"));
 export type InvitationId = typeof InvitationId.Type;
 
 export const EmailAddress = Schema.NonEmptyString.check(Schema.isMaxLength(320));
@@ -114,6 +115,7 @@ export class InviteMember extends Domain.Command("InviteMember", {
 export class AcceptInvitation extends Domain.Command("AcceptInvitation", {
   events: [InvitationAccepted],
   input: {
+    email: EmailAddress,
     invitationId: InvitationId,
     userId: UserId,
     workspaceId: WorkspaceId,

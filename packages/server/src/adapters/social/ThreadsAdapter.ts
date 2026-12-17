@@ -5,8 +5,11 @@ import {
   getMedia,
   listProfilePosts,
 } from "@distilled.cloud/meta-threads/meta-threads";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { SocialPlatformAdapter } from "./SocialAdapter.ts";
 import { SocialAdapterError, classifyDistilledError } from "./SocialAdapter.ts";
 
@@ -142,6 +145,43 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       });
     }
 
+    if (input.media.some((item) => item.mimeType.startsWith("video/"))) {
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        const statusRes = yield* getMedia({
+          fields: ["id", "status"],
+          threads_media_id: containerId,
+        }).pipe(
+          Effect.provide(creds),
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+          Effect.orElseSucceed(() => undefined),
+        );
+
+        const status = Option.getOrUndefined(
+          Schema.decodeUnknownOption(Schema.Struct({ status: Schema.String }))(statusRes),
+        )?.status;
+        if (status === undefined || status === "FINISHED" || status === "PUBLISHED") {
+          break;
+        }
+        if (status === "ERROR" || status === "EXPIRED") {
+          return yield* new SocialAdapterError({
+            kind: "media_rejected",
+            platform: "threads",
+            reason: `Threads video container failed processing with status=${status}`,
+          });
+        }
+
+        if (attempt < 19) {
+          let backoffMs = 2000;
+          if (attempt < 2) {
+            backoffMs = 250;
+          } else if (attempt < 6) {
+            backoffMs = 1000;
+          }
+          yield* Effect.sleep(Duration.millis(backoffMs));
+        }
+      }
+    }
+
     const published = yield* createUserThreadsPublish({
       creation_id: containerId,
       threads_user_id: threadsUserId,
@@ -161,39 +201,65 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     }
 
     const threadIds: string[] = [rootId];
+    const warnings: string[] = [];
     let replyToId = rootId;
-    const replies = [
-      ...(input.threadParts ?? []),
-      ...(input.firstComment !== undefined && input.firstComment.trim().length > 0
-        ? [input.firstComment.trim()]
+    let firstCommentId: string | undefined;
+    const trimmedFirstComment = input.firstComment?.trim();
+    const replies: ReadonlyArray<{ readonly isFirstComment: boolean; readonly text: string }> = [
+      ...(input.threadParts ?? []).map((text) => ({ isFirstComment: false, text })),
+      ...(trimmedFirstComment !== undefined && trimmedFirstComment.length > 0
+        ? [{ isFirstComment: true, text: trimmedFirstComment }]
         : []),
     ];
 
-    for (const replyText of replies) {
-      const replyContainer = yield* createUserThreads({
+    for (const reply of replies) {
+      const replyContainerExit = yield* createUserThreads({
         media_type: "TEXT",
         reply_to_id: replyToId,
-        text: replyText,
+        text: reply.text,
         threads_user_id: threadsUserId,
       }).pipe(
         Effect.provide(creds),
         Effect.provideService(HttpClient.HttpClient, httpClient),
         Effect.mapError((err) => classifyDistilledError("threads", String(err))),
+        Effect.result,
       );
 
+      if (replyContainerExit._tag === "Failure") {
+        warnings.push(
+          `Root post published to Threads, but ${reply.isFirstComment ? "first comment" : "thread reply"} failed: ${replyContainerExit.failure.reason}`,
+        );
+        break;
+      }
+
+      const replyContainer = replyContainerExit.success;
+
       if (replyContainer.id !== undefined) {
-        const replyPub = yield* createUserThreadsPublish({
+        const replyPubExit = yield* createUserThreadsPublish({
           creation_id: replyContainer.id,
           threads_user_id: threadsUserId,
         }).pipe(
           Effect.provide(creds),
           Effect.provideService(HttpClient.HttpClient, httpClient),
           Effect.mapError((err) => classifyDistilledError("threads", String(err))),
+          Effect.result,
         );
+
+        if (replyPubExit._tag === "Failure") {
+          warnings.push(
+            `Root post published to Threads, but ${reply.isFirstComment ? "first comment" : "thread reply"} publish failed: ${replyPubExit.failure.reason}`,
+          );
+          break;
+        }
+
+        const replyPub = replyPubExit.success;
 
         if (replyPub.id !== undefined) {
           threadIds.push(replyPub.id);
           replyToId = replyPub.id;
+          if (reply.isFirstComment) {
+            firstCommentId = replyPub.id;
+          }
         }
       }
     }
@@ -202,13 +268,13 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
 
     return {
       externalPostId: rootId,
-      ...(threadIds.length > 1 ? { firstCommentId: threadIds[1] } : {}),
+      ...(firstCommentId !== undefined ? { firstCommentId } : {}),
       liveVerified: true,
       mode: "direct" as const,
       permalink: `https://www.threads.net/@${handleSlug}/post/${rootId}`,
       platform: "threads" as const,
       threadIds,
-      warnings: [],
+      warnings,
     };
   }),
 

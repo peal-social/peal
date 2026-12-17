@@ -9,8 +9,25 @@
       content="Peal — Open-source social media scheduling and Meta/Google Ads control plane for teams and AI agents."
     />
     <title>Peal — Social &amp; Ads Control Plane</title>
+    <script>
+      (() => {
+        try {
+          const pref = window.localStorage.getItem("peal:theme");
+          const dark =
+            pref === "dark" ||
+            (pref !== "light" &&
+              window.matchMedia &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
+          if (dark) {
+            document.documentElement.classList.add("dark");
+          }
+        } catch {
+          // Ignore blocked storage in private browsing contexts.
+        }
+      })();
+    </script>
   </head>
-  <body class="bg-[#fafafa] text-neutral-950 antialiased selection:bg-[#dbe2fd] selection:text-[#2840bd] dark:bg-[#09090b] dark:text-zinc-50 dark:selection:bg-[#415eee]/35 dark:selection:text-white">
+  <body class="antialiased">
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

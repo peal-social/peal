@@ -4,6 +4,7 @@ import { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { requireHumanOwner, requireWorkspaceAccess } from "../shared/Authorization.ts";
+import { Forbidden } from "../shared/Rejections.ts";
 import {
   AccountMarkedNeedsReconnect,
   ConnectionDisconnected,
@@ -65,8 +66,27 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
   ],
   decide: {
     ConnectSocialAccount: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "connections:manage");
+      const actor = yield* requireHumanOwner(cmd.workspaceId, "connect a social account");
+
+      if (state._tag === "Connected" && state.workspaceId !== cmd.workspaceId) {
+        return yield* new Forbidden({
+          reason: "Social connection belongs to a different workspace.",
+        });
+      }
+
       const reconnected = state._tag === "Connected";
+
+      if (
+        !reconnected &&
+        actor._tag === "Member" &&
+        actor.entitlements !== undefined &&
+        actor.entitlements.maxSocialAccounts !== null &&
+        actor.entitlements.activeSocialAccountCount >= actor.entitlements.maxSocialAccounts
+      ) {
+        return yield* new Forbidden({
+          reason: `Plan limit reached (${String(actor.entitlements.maxSocialAccounts)} connected social accounts). Upgrade your plan to connect more accounts.`,
+        });
+      }
 
       return [
         new SocialAccountConnected({

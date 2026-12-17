@@ -34,7 +34,56 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
           Effect.gen(function* () {
             yield* Ref.update(requestsRef, (items) => [...items, `${req.method} ${req.url}`]);
 
-            // 1. LinkedIn (@distilled.cloud/linkedin)
+            // 0. Synthetic zero-recompression media CDN downloads
+            if (req.url.startsWith("https://cdn.peal.example/") && req.method === "GET") {
+              return {
+                body: "%PDF-1.4 synthetic-original-binary-payload",
+                headers: { "content-type": "application/octet-stream" },
+                status: 200,
+              };
+            }
+
+            // 1. LinkedIn (@distilled.cloud/linkedin) — Document / Image / Video uploads + Posts
+            if (
+              req.url.includes("api.linkedin.com/rest/documents") &&
+              req.url.includes("initializeUpload")
+            ) {
+              return {
+                body: JSON.stringify({
+                  value: {
+                    document: "urn:li:document:doc_9001",
+                    uploadUrl: "https://upload.linkedin.example/doc-put",
+                    uploadUrlExpiresAt: 1_900_000_000_000,
+                  },
+                }),
+                status: 200,
+              };
+            }
+
+            if (
+              req.url.includes("api.linkedin.com/rest/images") &&
+              req.url.includes("initializeUpload")
+            ) {
+              return {
+                body: JSON.stringify({
+                  value: {
+                    image: "urn:li:image:img_9001",
+                    uploadUrl: "https://upload.linkedin.example/img-put",
+                    uploadUrlExpiresAt: 1_900_000_000_000,
+                  },
+                }),
+                status: 200,
+              };
+            }
+
+            if (req.url.startsWith("https://upload.linkedin.example/") && req.method === "PUT") {
+              return {
+                body: "",
+                headers: { etag: '"etag-part-1"' },
+                status: 201,
+              };
+            }
+
             if (req.url.includes("api.linkedin.com/rest/posts") && req.method === "POST") {
               return {
                 body: "{}",
@@ -74,6 +123,17 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             }
 
             // 2. X (@distilled.cloud/x)
+            if (req.url.includes("api.x.com/2/media/upload") && req.method === "POST") {
+              return {
+                body: JSON.stringify({ data: { id: "x_media_1", media_key: "3_x_media_1" } }),
+                status: 200,
+              };
+            }
+
+            if (req.url.includes("api.x.com/2/media/metadata") && req.method === "POST") {
+              return { body: JSON.stringify({ data: { id: "x_media_1" } }), status: 200 };
+            }
+
             if (req.url.includes("api.x.com/2/tweets") && req.method === "POST") {
               xPostCounter += 1;
 
@@ -123,6 +183,14 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
 
             if (
               req.url.includes("graph.facebook.com") &&
+              req.url.includes("/photos") &&
+              req.method === "POST"
+            ) {
+              return { body: JSON.stringify({ id: "page_100_photo_77" }), status: 200 };
+            }
+
+            if (
+              req.url.includes("graph.facebook.com") &&
               req.url.includes("/feed") &&
               req.method === "POST"
             ) {
@@ -167,7 +235,40 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
               };
             }
 
-            // 5. YouTube (@distilled.cloud/gcp/youtube_v3 — real 2-step resumable upload)
+            // 5. YouTube (@distilled.cloud/gcp/youtube_v3 — real 2-step resumable upload + channel uploads sync)
+            if (
+              req.url.includes("googleapis.com") &&
+              req.url.includes("/channels") &&
+              req.method === "GET"
+            ) {
+              return {
+                body: JSON.stringify({
+                  items: [
+                    {
+                      contentDetails: {
+                        relatedPlaylists: { uploads: "UU_northwind_uploads" },
+                      },
+                      id: "UC_northwind",
+                    },
+                  ],
+                }),
+                status: 200,
+              };
+            }
+
+            if (
+              req.url.includes("googleapis.com") &&
+              req.url.includes("/playlistItems") &&
+              req.method === "GET"
+            ) {
+              return {
+                body: JSON.stringify({
+                  items: [{ contentDetails: { videoId: "yt_short_42" } }],
+                }),
+                status: 200,
+              };
+            }
+
             if (
               req.url.includes("googleapis.com") &&
               req.url.includes("videos") &&
@@ -240,6 +341,20 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             }
 
             // 7. Bluesky (@distilled.cloud/bluesky)
+            if (req.url.includes("com.atproto.repo.uploadBlob")) {
+              return {
+                body: JSON.stringify({
+                  blob: {
+                    $type: "blob",
+                    mimeType: "image/png",
+                    ref: { $link: "bafkreiblobcid1" },
+                    size: 42,
+                  },
+                }),
+                status: 200,
+              };
+            }
+
             if (req.url.includes("com.atproto.repo.createRecord")) {
               return {
                 body: JSON.stringify({
@@ -283,7 +398,11 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
               };
             }
 
-            // Standard Webhook target
+            // Standard Webhook targets
+            if (req.url.includes("hooks.northwind.example/peal-fail")) {
+              return { body: '{"error":"upstream down"}', status: 503 };
+            }
+
             if (req.url.includes("hooks.northwind.example/peal")) {
               return { body: '{"ok":true}', status: 200 };
             }
@@ -319,9 +438,22 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
           const liLive = yield* li.verifyLive(liCreds, liRes.externalPostId);
           expect(liLive.publiclyVisible).toBe(true);
 
-          // 2. X guardrail blocks unapproved link post ($0.20 surcharge) & allows approved thread
+          // 2. X guardrail hard-blocks link posts on Peal Cloud (even if xLinkGuardrailApproved is true)
+          // and allows approved threads in self-hosted / BYO X App mode
           const x = registry.get("x");
           const xCreds = makeTestCreds("x_user_1", "@northwind");
+          const cloudBlockedLink = yield* Effect.exit(
+            x.publish({
+              blockXLinkPosts: true,
+              credentials: xCreds,
+              media: [],
+              targetOptions: { platform: "x" },
+              text: "Read our release notes at https://peal.social/changelog",
+              xLinkGuardrailApproved: true,
+            }),
+          );
+          expect(Exit.isFailure(cloudBlockedLink)).toBe(true);
+
           const blockedLink = yield* Effect.exit(
             x.publish({
               credentials: xCreds,
@@ -481,14 +613,30 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
           expect(nativeMetrics.length).toBe(3);
           expect(nativeMetrics.every((row) => row.source === "native")).toBe(true);
 
-          // Standard Webhooks HMAC-SHA256 delivery
+          // Standard Webhooks HMAC-SHA256 delivery (2xx succeeds, 5xx fails cleanly)
           const hookStatus = yield* deliverStandardWebhook({
             eventId: "evt_1",
             eventType: "post.published",
             payload: { postId: "post_1", workspaceId: "ws_1" },
-            target: { secret: "whsec_test_secret", url: "https://hooks.northwind.example/peal" },
+            target: {
+              secret: "whsec_cGVhbF90ZXN0X3NlY3JldA==",
+              url: "https://hooks.northwind.example/peal",
+            },
           });
           expect(hookStatus).toBe(200);
+
+          const hookFailure = yield* Effect.exit(
+            deliverStandardWebhook({
+              eventId: "evt_2",
+              eventType: "post.published",
+              payload: { postId: "post_1", workspaceId: "ws_1" },
+              target: {
+                secret: "whsec_cGVhbF90ZXN0X3NlY3JldA==",
+                url: "https://hooks.northwind.example/peal-fail",
+              },
+            }),
+          );
+          expect(Exit.isFailure(hookFailure)).toBe(true);
         }).pipe(Effect.provide(layer));
       }),
   );
@@ -500,7 +648,11 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
     () =>
       Effect.gen(function* () {
         let metaBudget = "5000";
+        let metaCreatedDeleted = false;
         let googleStatus = "ENABLED";
+        let googleBudgetMicros = "50000000";
+        let googleBudgetRollbackTarget = "";
+        let googleCriterionRemoved = "";
 
         const fakeAdsHttp = PublicHttpFake((req) => {
           // Meta Ads (@distilled.cloud/meta-business)
@@ -523,6 +675,68 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
             };
           }
 
+          if (
+            req.url.includes("graph.facebook.com") &&
+            req.url.includes("/act_555001/campaigns") &&
+            req.method === "POST"
+          ) {
+            return { body: JSON.stringify({ id: "meta_created_99" }), status: 200 };
+          }
+
+          if (
+            req.url.includes("graph.facebook.com") &&
+            req.url.includes("/act_555001/adsets") &&
+            req.method === "POST"
+          ) {
+            return { body: JSON.stringify({ id: "meta_adset_99" }), status: 200 };
+          }
+
+          if (
+            req.url.includes("graph.facebook.com") &&
+            req.url.includes("/act_555001/adcreatives") &&
+            req.method === "POST"
+          ) {
+            return { body: JSON.stringify({ id: "meta_creative_99" }), status: 200 };
+          }
+
+          if (
+            req.url.includes("graph.facebook.com") &&
+            req.url.includes("/act_555001/ads") &&
+            req.method === "POST"
+          ) {
+            return { body: JSON.stringify({ id: "meta_ad_99" }), status: 200 };
+          }
+
+          if (req.url.includes("graph.facebook.com") && req.url.includes("/meta_other_acct_camp")) {
+            return {
+              body: JSON.stringify({
+                account_id: "999999",
+                daily_budget: "5000",
+                id: "meta_other_acct_camp",
+                status: "ACTIVE",
+              }),
+              status: 200,
+            };
+          }
+
+          if (req.url.includes("graph.facebook.com") && req.url.includes("/meta_created_99")) {
+            if (req.method === "POST") {
+              metaCreatedDeleted = true;
+
+              return { body: JSON.stringify({ success: true }), status: 200 };
+            }
+
+            return {
+              body: JSON.stringify({
+                account_id: "555001",
+                id: "meta_created_99",
+                name: "Boosted Post",
+                status: "PAUSED",
+              }),
+              status: 200,
+            };
+          }
+
           if (req.url.includes("graph.facebook.com") && req.url.includes("/meta_camp_1")) {
             if (req.method === "POST") {
               metaBudget = req.url.includes("5000") ? "5000" : "7500";
@@ -532,6 +746,7 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
 
             return {
               body: JSON.stringify({
+                account_id: "555001",
                 daily_budget: metaBudget,
                 id: "meta_camp_1",
                 status: "ACTIVE",
@@ -555,6 +770,10 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
                       resourceName: "customers/1234567890/campaigns/998877",
                       status: googleStatus,
                     },
+                    campaignBudget: {
+                      amountMicros: googleBudgetMicros,
+                      resourceName: "customers/1234567890/campaignBudgets/445566",
+                    },
                     metrics: {
                       clicks: "205",
                       conversions: 14,
@@ -564,6 +783,39 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
                     },
                   },
                 ],
+              }),
+              status: 200,
+            };
+          }
+
+          if (
+            req.url.includes("googleads.googleapis.com") &&
+            req.url.includes("campaignBudgets:mutate")
+          ) {
+            googleBudgetRollbackTarget = "customers/1234567890/campaignBudgets/445566";
+            googleBudgetMicros = googleBudgetMicros === "50000000" ? "75000000" : "50000000";
+
+            return {
+              body: JSON.stringify({
+                results: [{ resourceName: "customers/1234567890/campaignBudgets/445566" }],
+              }),
+              status: 200,
+            };
+          }
+
+          if (
+            req.url.includes("googleads.googleapis.com") &&
+            req.url.includes("campaignCriteria:mutate")
+          ) {
+            if (googleCriterionRemoved.length === 0) {
+              googleCriterionRemoved = "created";
+            } else {
+              googleCriterionRemoved = "customers/1234567890/campaignCriteria/998877~777";
+            }
+
+            return {
+              body: JSON.stringify({
+                results: [{ resourceName: "customers/1234567890/campaignCriteria/998877~777" }],
               }),
               status: 200,
             };
@@ -609,9 +861,10 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
 
           const metaApplied = yield* meta.applyAndVerify({
             credentials: metaCreds,
-            field: "daily_budget",
+            field: "dailyBudgetUsd",
             kind: "updateBudget",
-            proposedValue: "7500",
+            proposedDailyBudgetCents: 7500,
+            proposedValue: "$75/day",
             targetRef: "meta_camp_1",
           });
           expect(metaApplied.previousValueSnapshot).toBe("5000");
@@ -619,19 +872,72 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
 
           const metaRolledBack = yield* meta.rollbackChange({
             credentials: metaCreds,
-            field: "daily_budget",
+            field: "dailyBudgetUsd",
             previousValueSnapshot: metaApplied.previousValueSnapshot,
             targetRef: "meta_camp_1",
           });
           expect(metaRolledBack.reverted).toBe(true);
 
-          // Google Ads v26 read sync + pause campaign + live verify + rollback
+          // Cross-account Meta Ads IDOR must fail closed before mutation
+          const metaIdorExit = yield* Effect.exit(
+            meta.applyAndVerify({
+              credentials: metaCreds,
+              field: "dailyBudgetUsd",
+              kind: "updateBudget",
+              proposedDailyBudgetCents: 7500,
+              proposedValue: "$75/day",
+              targetRef: "meta_other_acct_camp",
+            }),
+          );
+          expect(Exit.isFailure(metaIdorExit)).toBe(true);
+
+          // Meta boostOrganicPost creates full campaign -> adset -> creative -> ad
+          const metaBoosted = yield* meta.applyAndVerify({
+            credentials: metaCreds,
+            field: "boostDailyBudgetUsd",
+            kind: "boostOrganicPost",
+            proposedDailyBudgetCents: 5000,
+            proposedValue: "Boost Organic Launch",
+            targetRef: "12345_67890",
+          });
+          expect(metaBoosted.previousValueSnapshot).toBe("delete:meta_created_99");
+
+          // Meta created-campaign rollback deletes the created campaign (never touches targetRef)
+          const metaCreated = yield* meta.applyAndVerify({
+            credentials: metaCreds,
+            field: "campaign",
+            kind: "createPausedCampaign",
+            proposedValue: "Boosted Post",
+            targetRef: "post_99",
+          });
+          expect(metaCreated.previousValueSnapshot).toBe("delete:meta_created_99");
+          yield* meta.rollbackChange({
+            credentials: metaCreds,
+            field: "campaign",
+            previousValueSnapshot: metaCreated.previousValueSnapshot,
+            targetRef: "post_99",
+          });
+          expect(metaCreatedDeleted).toBe(true);
+
+          // Google Ads v26 rejects GAQL injection payloads
           const google = adsRegistry.get("google");
           const googleCreds = {
             accessToken: Redacted.make("tok_google_ads"),
             externalAccountId: "123-456-7890",
             loginCustomerId: "999-888-7777",
           };
+          const gaqlInjection = yield* Effect.exit(
+            google.applyAndVerify({
+              credentials: googleCreds,
+              field: "status",
+              kind: "pauseCampaign",
+              proposedValue: "PAUSED",
+              targetRef: "customers/123/campaigns/1' OR '1'='1",
+            }),
+          );
+          expect(Exit.isFailure(gaqlInjection)).toBe(true);
+
+          // Google Ads v26 read sync + pause campaign + budget + negative keyword rollback
           const googleRows = yield* google.fetchCampaignSnapshots({
             attributionWindow: "30d_click",
             conversionAction: "purchase",
@@ -658,6 +964,46 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
             targetRef: "customers/1234567890/campaigns/998877",
           });
           expect(googleRolledBack.reverted).toBe(true);
+
+          // Google budget mutation captures campaignBudget resource name and rolls back cleanly
+          const googleBudget = yield* google.applyAndVerify({
+            credentials: googleCreds,
+            field: "dailyBudgetUsd",
+            kind: "updateBudget",
+            proposedDailyBudgetCents: 7500,
+            proposedValue: "$75/day",
+            targetRef: "customers/1234567890/campaigns/998877",
+          });
+          expect(googleBudget.previousValueSnapshot).toBe(
+            "customers/1234567890/campaignBudgets/445566|50000000",
+          );
+          yield* google.rollbackChange({
+            credentials: googleCreds,
+            field: "dailyBudgetUsd",
+            previousValueSnapshot: googleBudget.previousValueSnapshot,
+            targetRef: "customers/1234567890/campaigns/998877",
+          });
+          expect(googleBudgetRollbackTarget).toBe("customers/1234567890/campaignBudgets/445566");
+
+          // Negative keyword rollback removes the criterion without pausing the campaign
+          const googleNeg = yield* google.applyAndVerify({
+            credentials: googleCreds,
+            field: "negativeKeyword",
+            kind: "addNegativeKeyword",
+            proposedValue: "free trial",
+            targetRef: "customers/1234567890/campaigns/998877",
+          });
+          expect(googleNeg.previousValueSnapshot).toBe(
+            "removeCriterion:customers/1234567890/campaignCriteria/998877~777",
+          );
+          yield* google.rollbackChange({
+            credentials: googleCreds,
+            field: "negativeKeyword",
+            previousValueSnapshot: googleNeg.previousValueSnapshot,
+            targetRef: "customers/1234567890/campaigns/998877",
+          });
+          expect(googleCriterionRemoved).toBe("customers/1234567890/campaignCriteria/998877~777");
+          expect(googleStatus).toBe("ENABLED");
         }).pipe(Effect.provide(layer));
       }),
   );

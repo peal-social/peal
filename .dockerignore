@@ -1,6 +1,5 @@
-# Build context for the images in packages/peal-docker, which build from the
-# repository root. Installs happen inside the image, so local dependencies,
-# caches and state stay out, and so do secrets.
+# Build context for the root Peal V2 container image. Installs happen inside the
+# image, so local dependencies, caches, state, and secrets stay out.
 
 # Version control and CI
 .git
@@ -10,22 +9,18 @@
 **/node_modules
 **/dist
 **/build
-**/.next
 **/.astro
-**/.blume
-**/.blume-verify
-**/.react-email
 **/out
 **/coverage
 **/*.tsbuildinfo
-.nx
 .cache
 **/.venv
-**/.ansible
 .e2e
 .local
 .claude
 .repos
+.trail
+fern
 
 # Secrets and local data
 **/.env*

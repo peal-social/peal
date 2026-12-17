@@ -1,0 +1,206 @@
+import * as Cloudflare from "@alchemy.run/cloudflare";
+import * as Config from "effect/Config";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+
+/**
+ * Canonical EU-first residency defaults for Peal Cloud managed stacks.
+ * Self-hosted deployments (`docker-compose.yaml`) are 100% independent of these cloud bindings.
+ */
+export const PEAL_EU_RESIDENCY = {
+  axiomEdgeDeployment: "eu-central-1" as const,
+  cloudflareJurisdiction: "eu" as const,
+  cloudflareLocationHint: "weur" as const,
+  posthogApiHost: "https://eu.posthog.com" as const,
+  posthogHost: "https://eu.i.posthog.com" as const,
+  resendRegion: "eu-west-1" as const,
+  scalewayServerModel: "Start-2-L" as const,
+  stripeHeadOfficeCountry: "FR" as const,
+} as const;
+
+/**
+ * Remote Cloudflare state backend shared across all 4 Alchemy stacks
+ * (eliminating local `.alchemy` state drift across engineers and CI runners).
+ */
+export const pealCloudState = () => Cloudflare.state();
+
+const makeProductionSecretSchema = (minLength: number) =>
+  Schema.String.pipe(
+    Schema.check(
+      Schema.makeFilter((value) => {
+        const trimmed = value.trim();
+
+        if (trimmed.length < minLength) {
+          return `Secret must be at least ${String(minLength)} non-whitespace characters`;
+        }
+
+        if (
+          trimmed === "peal" ||
+          trimmed.includes("dev-only") ||
+          trimmed.includes("replace-in-production") ||
+          trimmed.includes("replace-me")
+        ) {
+          return "Secret must not use a development placeholder value";
+        }
+
+        return undefined;
+      }),
+    ),
+  );
+
+const NonEmptyTrimmedStringSchema = Schema.String.pipe(
+  Schema.check(
+    Schema.makeFilter((value) =>
+      value.trim().length > 0 ? undefined : "Configuration value must not be empty",
+    ),
+  ),
+);
+
+const ALLOWED_DOCKER_SCHEMES = ["ssh://", "tcp://", "unix://"] as const;
+
+const DockerHostEndpointSchema = Schema.String.pipe(
+  Schema.check(
+    Schema.makeFilter((value) => {
+      const trimmed = value.trim();
+
+      if (trimmed.length === 0) {
+        return "Docker host endpoint must not be empty";
+      }
+
+      const rawEndpoint = trimmed.startsWith("host=") ? trimmed.slice("host=".length) : trimmed;
+      const endpointPart = rawEndpoint.split(",")[0]?.trim() ?? "";
+
+      if (!ALLOWED_DOCKER_SCHEMES.some((scheme) => endpointPart.startsWith(scheme))) {
+        return "Docker host endpoint must use an ssh://, tcp://, or unix:// scheme (e.g. ssh://deploy@host)";
+      }
+
+      if (endpointPart.startsWith("ssh://")) {
+        try {
+          const parsed = new URL(endpointPart);
+
+          if (parsed.hostname.length === 0) {
+            return "Docker SSH host endpoint must include a hostname";
+          }
+
+          if (parsed.password.length > 0) {
+            return "Docker SSH host endpoint must not embed a password (authenticate via SSH keys/agent)";
+          }
+        } catch {
+          return "Docker SSH host endpoint must be a valid ssh:// URL";
+        }
+      }
+
+      return undefined;
+    }),
+  ),
+);
+
+/**
+ * Reads a stage secret fail-closed in `prod` or remote deployments (rejecting unset, short,
+ * or placeholder values) while preserving an explicit local-only fallback when unset.
+ */
+export const resolveStageSecret = (input: {
+  readonly devDefault: string;
+  readonly isProd: boolean;
+  readonly minLength?: number;
+  readonly name: string;
+}): Config.Config<Redacted.Redacted<string>> =>
+  input.isProd
+    ? Config.schema(makeProductionSecretSchema(input.minLength ?? 32), input.name).pipe(
+        Config.map((value) => Redacted.make(value.trim())),
+      )
+    : optionalConfigRedacted(input.name).pipe(
+        Config.map(Option.getOrElse(() => Redacted.make(input.devDefault))),
+      );
+
+/**
+ * Reads an external provider credential that is required in `prod` and optional in non-`prod` stages.
+ */
+export const resolveStageProviderSecret = (input: {
+  readonly isProd: boolean;
+  readonly name: string;
+}): Config.Config<Option.Option<Redacted.Redacted<string>>> =>
+  input.isProd
+    ? Config.schema(NonEmptyTrimmedStringSchema, input.name).pipe(
+        Config.map((value) => Option.some(Redacted.make(value.trim()))),
+      )
+    : optionalConfigRedacted(input.name);
+
+export const optionalConfigString = (name: string): Config.Config<Option.Option<string>> =>
+  Config.option(Config.String(name)).pipe(
+    Config.map((value) =>
+      Option.flatMap(value, (raw) => {
+        const trimmed = raw.trim();
+
+        return trimmed.length > 0 ? Option.some(trimmed) : Option.none();
+      }),
+    ),
+  );
+
+export const optionalConfigRedacted = (
+  name: string,
+): Config.Config<Option.Option<Redacted.Redacted<string>>> =>
+  Config.option(Config.Redacted(name)).pipe(
+    Config.map((value) =>
+      Option.flatMap(value, (raw) => {
+        const trimmed = Redacted.value(raw).trim();
+
+        return trimmed.length > 0 ? Option.some(Redacted.make(trimmed)) : Option.none();
+      }),
+    ),
+  );
+
+/**
+ * Normalizes a Docker SSH host endpoint for `Docker.Context` (`host=ssh://user@host`).
+ */
+export const normalizeDockerSshEndpoint = (raw: string): string => {
+  const trimmed = raw.trim();
+
+  return trimmed.startsWith("host=") ? trimmed : `host=${trimmed}`;
+};
+
+/**
+ * Resolves and validates the remote Scaleway Start-2-L SSH Docker endpoint.
+ * Fail-closed in `prod` (`PEAL_DOCKER_SSH_HOST` required); optional in non-`prod` stages,
+ * and validates scheme + absence of inline SSH passwords whenever provided.
+ */
+export const resolveDockerSshEndpoint = (isProd: boolean): Config.Config<Option.Option<string>> =>
+  isProd
+    ? Config.schema(DockerHostEndpointSchema, "PEAL_DOCKER_SSH_HOST").pipe(
+        Config.map((value) => Option.some(normalizeDockerSshEndpoint(value))),
+      )
+    : Config.option(Config.String("PEAL_DOCKER_SSH_HOST")).pipe(
+        Config.flatMap((maybeRaw) => {
+          const trimmed = Option.map(maybeRaw, (raw) => raw.trim()).pipe(
+            Option.filter((value) => value.length > 0),
+          );
+
+          if (Option.isNone(trimmed)) {
+            return Config.succeed(Option.none<string>());
+          }
+
+          return Config.schema(DockerHostEndpointSchema, "PEAL_DOCKER_SSH_HOST").pipe(
+            Config.map((value) => Option.some(normalizeDockerSshEndpoint(value))),
+          );
+        }),
+      );
+
+/**
+ * Builds a PostgreSQL connection URL with strict RFC 3986 percent-encoding on credentials
+ * so special characters (`@`, `:`, `/`, `#`, `%`, `?`, `+`) never corrupt `DATABASE_URL`.
+ */
+export const buildPostgresUrl = (input: {
+  readonly database: string;
+  readonly host: string;
+  readonly password: Redacted.Redacted<string>;
+  readonly port?: number;
+  readonly user: string;
+}): Redacted.Redacted<string> => {
+  const user = encodeURIComponent(input.user);
+  const password = encodeURIComponent(Redacted.value(input.password));
+  const database = encodeURIComponent(input.database);
+  const port = input.port ?? 5432;
+
+  return Redacted.make(`postgres://${user}:${password}@${input.host}:${String(port)}/${database}`);
+};

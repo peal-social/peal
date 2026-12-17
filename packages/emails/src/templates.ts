@@ -2,7 +2,12 @@ import type { AdNetwork } from "@peal/shared/Ads";
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import type { WorkspaceRole } from "@peal/shared/Roles";
 
-import { escapeHtml, safeHttpUrl } from "./escape.ts";
+import {
+  escapeHtml,
+  safeHttpUrl,
+  safePlainHttpUrl,
+  sanitizeEmailHeader,
+} from "./escape.ts";
 
 export interface RenderedEmail {
   readonly html: string;
@@ -26,7 +31,7 @@ export type PealEmail =
   | {
       readonly connectionHandle: string;
       readonly kind: "accountReconnectRequired";
-      readonly platform: SocialPlatform;
+      readonly platform: SocialPlatform | AdNetwork;
       readonly reason: string;
       readonly reconnectUrl: string;
       readonly workspaceName: string;
@@ -81,6 +86,8 @@ interface FrameInput {
 
 const renderFrame = (input: FrameInput): RenderedEmail => {
   const safeHref = safeHttpUrl(input.ctaUrl);
+  const safePlainHref = safePlainHttpUrl(input.ctaUrl);
+  const safeSubject = sanitizeEmailHeader(input.subject);
   const safeHeading = escapeHtml(input.heading);
   const safeBadge = escapeHtml(input.badgeText);
   const safeCta = escapeHtml(input.ctaLabel);
@@ -111,12 +118,12 @@ const renderFrame = (input: FrameInput): RenderedEmail => {
     "",
     ...input.bodyParagraphs,
     "",
-    `${input.ctaLabel}: ${input.ctaUrl}`,
+    `${input.ctaLabel}: ${safePlainHref}`,
     "",
     "Peal — https://peal.social",
   ].join("\n");
 
-  return { html, subject: input.subject, text };
+  return { html, subject: safeSubject, text };
 };
 
 /** Renders any of the 6 core Peal V2 transactional emails into escaped HTML + plain text. */

@@ -7,6 +7,7 @@ import { requireHumanOwner } from "../shared/Authorization.ts";
 import {
   EmptyOAuthScopes,
   GrantOAuthConsent,
+  OAuthConsentAlreadyExists,
   OAuthConsentGranted,
   OAuthConsentId,
   OAuthConsentNotFound,
@@ -32,8 +33,12 @@ export type OAuthClientState = typeof OAuthClientState.Type;
 export class OAuthClient extends Domain.Aggregate("OAuthClient", {
   commands: [GrantOAuthConsent, RevokeOAuthConsent],
   decide: {
-    GrantOAuthConsent: Effect.fn(function* (_state, cmd) {
+    GrantOAuthConsent: Effect.fn(function* (state, cmd) {
       const actor = yield* requireHumanOwner(cmd.workspaceId, "grant MCP OAuth consent");
+
+      if (state._tag !== "Absent") {
+        return yield* new OAuthConsentAlreadyExists();
+      }
 
       if (cmd.scopes.length === 0) {
         return yield* new EmptyOAuthScopes();
@@ -56,16 +61,12 @@ export class OAuthClient extends Domain.Aggregate("OAuthClient", {
     RevokeOAuthConsent: Effect.fn(function* (state, cmd) {
       yield* requireHumanOwner(cmd.workspaceId, "revoke MCP OAuth consent");
 
-      if (state._tag === "Absent") {
+      if (state._tag === "Absent" || state.workspaceId !== cmd.workspaceId) {
         return yield* new OAuthConsentNotFound();
       }
 
       if (state._tag === "Revoked") {
         return [];
-      }
-
-      if (state.workspaceId !== cmd.workspaceId) {
-        return yield* new OAuthConsentNotFound();
       }
 
       return [new OAuthConsentRevoked({ consentId: cmd.consentId, workspaceId: cmd.workspaceId })];
@@ -92,4 +93,8 @@ export class OAuthClient extends Domain.Aggregate("OAuthClient", {
   },
   keyOf: (cmd) => cmd.consentId,
   state: OAuthClientState,
+  transitions: {
+    RevokedConsentStaysRevoked: ({ after, before }) =>
+      before._tag !== "Revoked" || after._tag === "Revoked",
+  },
 }) {}

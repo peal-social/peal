@@ -7,6 +7,7 @@ import { BillingAccount } from "../src/billing/BillingAccount.aggregate.ts";
 import {
   ActiveSubscriptionBlocksCardRemoval,
   BillingInitialized,
+  ByoXAppStatusUpdated,
   CancelSubscription,
   ChangePlanTier,
   ConfigureXGuardrail,
@@ -15,16 +16,17 @@ import {
   PlanTierChanged,
   RecordXPostUsage,
   RemovePaymentMethod,
+  SetByoXAppConfigured,
   SubscriptionCanceled,
   XGuardrailConfigured,
-  XMonthlyCapExceeded,
+  XLinkPostBlockedOnCloud,
   XPostUsageRecorded,
 } from "../src/billing/BillingAccount.command.ts";
 import { PaymentProvider } from "../src/billing/PaymentProvider.external.ts";
 import { WorkspaceEntitlements } from "../src/billing/WorkspaceEntitlements.view.ts";
 import { apiKeyMember, humanMember, system } from "../src/shared/Actor.ts";
 import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
-import { HumanSessionRequired } from "../src/shared/Rejections.ts";
+import { Forbidden, HumanSessionRequired } from "../src/shared/Rejections.ts";
 
 const story = Story.make(Billing, {
   layer: BillingHandlers,
@@ -57,6 +59,18 @@ describe("Billing model", () => {
             limits.monthlyPriceUsdCents === 0
           );
         }),
+        // Human owner cannot self-upgrade plan tier directly; only verified System billing webhook may
+        Story.when(
+          new ChangePlanTier({
+            hasPaymentMethod: true,
+            stripeCustomerId: "cus_synthetic_1",
+            stripeSubscriptionId: "sub_synthetic_1",
+            tier: "pro",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(new Forbidden({ reason: "Only system workers may change billing tier." })),
+        Story.provide(CurrentActor, system("stripe-webhook")),
         Story.when(
           new ChangePlanTier({
             hasPaymentMethod: true,
@@ -76,6 +90,7 @@ describe("Billing model", () => {
             workspaceId: wsId,
           }),
         ),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.view(WorkspaceEntitlements, billingRef, (view) => {
           const limits = entitlementsFor(view.tier, view.billingEnabled);
 
@@ -86,7 +101,8 @@ describe("Billing model", () => {
             limits.monthlyPriceUsdCents === 2900
           );
         }),
-        // X API margin guardrail: standard post is included ($0), link post ($0.20) blocked until cap is configured
+        // X API margin guardrail: standard post is included ($0); link posts ($0.20) are hard-blocked on Peal Cloud
+        // under both includedAllowance and atCostCapped, and only permitted with BYO X App or self-hosted.
         Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: wsId })),
         Story.then(
           billingRef,
@@ -99,7 +115,7 @@ describe("Billing model", () => {
           }),
         ),
         Story.when(new RecordXPostUsage({ hasLink: true, workspaceId: wsId })),
-        Story.rejected(new XMonthlyCapExceeded({ capCents: 0, projectedSpendCents: 20 })),
+        Story.rejected(new XLinkPostBlockedOnCloud()),
         Story.when(
           new ConfigureXGuardrail({
             mode: "atCostCapped",
@@ -115,19 +131,61 @@ describe("Billing model", () => {
             workspaceId: wsId,
           }),
         ),
+        // Even with atCostCapped configured, $0.20 link posts stay blocked on Peal Cloud
         Story.when(new RecordXPostUsage({ hasLink: true, workspaceId: wsId })),
+        Story.rejected(new XLinkPostBlockedOnCloud()),
+        // Switching to BYO X App on Cloud is blocked until real BYO credentials are configured
+        Story.when(
+          new ConfigureXGuardrail({
+            mode: "byoApp",
+            monthlyCapCents: 0,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(
+          new Forbidden({
+            reason:
+              "Configure and save BYO X Developer App credentials in Connections settings before switching to byoApp mode.",
+          }),
+        ),
+        // Server registers verified BYO X credentials, then owner switches to byoApp
+        Story.provide(CurrentActor, system("oauth-byo-x")),
+        Story.when(new SetByoXAppConfigured({ configured: true, workspaceId: wsId })),
+        Story.then(billingRef, new ByoXAppStatusUpdated({ configured: true, workspaceId: wsId })),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new ConfigureXGuardrail({
+            mode: "byoApp",
+            monthlyCapCents: 0,
+            workspaceId: wsId,
+          }),
+        ),
         Story.then(
           billingRef,
-          new XPostUsageRecorded({
-            billedCents: 20,
-            hasLink: true,
-            monthSpendAfterCents: 20,
-            standardPostsUsedAfter: 1,
+          new XGuardrailConfigured({
+            mode: "byoApp",
+            monthlyCapCents: 0,
             workspaceId: wsId,
           }),
         ),
         Story.when(new RecordXPostUsage({ hasLink: true, workspaceId: wsId })),
-        Story.rejected(new XMonthlyCapExceeded({ capCents: 30, projectedSpendCents: 40 })),
+        Story.then(
+          billingRef,
+          new XPostUsageRecorded({
+            billedCents: 0,
+            hasLink: true,
+            monthSpendAfterCents: 0,
+            standardPostsUsedAfter: 1,
+            workspaceId: wsId,
+          }),
+        ),
+        // Removing BYO credentials reverts Cloud mode to includedAllowance and re-blocks link posts
+        Story.provide(CurrentActor, system("oauth-byo-x")),
+        Story.when(new SetByoXAppConfigured({ configured: false, workspaceId: wsId })),
+        Story.then(billingRef, new ByoXAppStatusUpdated({ configured: false, workspaceId: wsId })),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(new RecordXPostUsage({ hasLink: true, workspaceId: wsId })),
+        Story.rejected(new XLinkPostBlockedOnCloud()),
         // Card removal refused while paid subscription is active; allowed after 1-click cancel
         Story.when(new RemovePaymentMethod({ workspaceId: wsId })),
         Story.rejected(new ActiveSubscriptionBlocksCardRemoval()),
@@ -168,6 +226,33 @@ describe("Billing model", () => {
         Story.view(WorkspaceEntitlements, billingRef, {
           cancelAtPeriodEnd: true,
           hasPaymentMethod: false,
+        }),
+        // Stripe subscription.updated webhook carrying cancelAtPeriodEnd: true must preserve cancellation state
+        Story.provide(CurrentActor, system("stripe-webhook")),
+        Story.when(
+          new ChangePlanTier({
+            cancelAtPeriodEnd: true,
+            hasPaymentMethod: false,
+            stripeCustomerId: "cus_synthetic_1",
+            stripeSubscriptionId: "sub_synthetic_1",
+            tier: "pro",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          billingRef,
+          new PlanTierChanged({
+            cancelAtPeriodEnd: true,
+            hasPaymentMethod: false,
+            stripeCustomerId: "cus_synthetic_1",
+            stripeSubscriptionId: "sub_synthetic_1",
+            tier: "pro",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.view(WorkspaceEntitlements, billingRef, {
+          cancelAtPeriodEnd: true,
         }),
       ),
   );

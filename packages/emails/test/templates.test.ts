@@ -19,9 +19,22 @@ describe("Peal transactional emails", () => {
 
     expect(rendered.html).not.toContain("<script>");
     expect(rendered.html).not.toContain(hostileScheme);
+    expect(rendered.text).not.toContain(hostileScheme);
     expect(rendered.html).toContain("&lt;script&gt;");
     expect(rendered.html).toContain("https://app.peal.social");
+    expect(rendered.text).toContain("https://app.peal.social");
     expect(rendered.text).toContain("$50/day -> $75/day");
+
+    const injectedHeader = renderEmail({
+      batchTitle: "Q1\r\nBcc: attacker@evil.example",
+      kind: "reviewBatchReady",
+      postCount: 2,
+      reviewUrl: "https://app.peal.social/review/tok_1",
+      workspaceName: "Northwind\nAgency",
+    });
+
+    expect(injectedHeader.subject).not.toContain("\r");
+    expect(injectedHeader.subject).not.toContain("\n");
   });
 
   it("renders review batch and reconnect alert templates with clear subject and CTA", () => {

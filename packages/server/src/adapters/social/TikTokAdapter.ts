@@ -111,22 +111,59 @@ export const makeTikTokAdapter = (
         `Bearer ${Redacted.value(input.credentials.accessToken)}`,
       ),
       HttpClientRequest.bodyJson(bodyPayload),
-      Effect.mapError((err) => classifyDistilledError("tiktok", String(err))),
+      Effect.mapError((err) =>
+        Schema.is(SocialAdapterError)(err) ? err : classifyDistilledError("tiktok", String(err)),
+      ),
     );
 
     const response = yield* publicHttp
       .execute(request)
       .pipe(Effect.mapError((err) => classifyDistilledError("tiktok", String(err))));
+
+    if (response.status >= 400) {
+      const errorText = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
+
+      return yield* classifyDistilledError(
+        "tiktok",
+        `HTTP ${String(response.status)}: ${errorText.slice(0, 300)}`,
+      );
+    }
+
     const json = yield* response.json.pipe(
       Effect.flatMap(Schema.decodeUnknownEffect(TikTokPublishInitResponse)),
-      Effect.mapError((err) => classifyDistilledError("tiktok", String(err))),
+      Effect.mapError((err) =>
+        Schema.is(SocialAdapterError)(err) ? err : classifyDistilledError("tiktok", String(err)),
+      ),
     );
 
     if (json.error?.code !== undefined && json.error.code !== "ok" && json.error.code.length > 0) {
+      const lowerCode = json.error.code.toLowerCase();
+      const message = `TikTok rejected publish (${json.error.code}): ${json.error.message ?? "unknown"}`;
+
+      if (
+        lowerCode.includes("token") ||
+        lowerCode.includes("unauthorized") ||
+        lowerCode.includes("auth")
+      ) {
+        return yield* new SocialAdapterError({
+          kind: "auth_expired",
+          platform: "tiktok",
+          reason: message,
+        });
+      }
+
+      if (lowerCode.includes("rate_limit") || lowerCode.includes("spam_risk")) {
+        return yield* new SocialAdapterError({
+          kind: "rate_limited",
+          platform: "tiktok",
+          reason: message,
+        });
+      }
+
       return yield* new SocialAdapterError({
         kind: "content_rejected",
         platform: "tiktok",
-        reason: `TikTok rejected publish (${json.error.code}): ${json.error.message ?? "unknown"}`,
+        reason: message,
       });
     }
 
@@ -192,6 +229,16 @@ export const makeTikTokAdapter = (
       );
 
       const response = yield* publicHttp.execute(request);
+
+      if (response.status >= 400) {
+        const errorText = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
+
+        return yield* classifyDistilledError(
+          "tiktok",
+          `HTTP ${String(response.status)}: ${errorText.slice(0, 300)}`,
+        );
+      }
+
       const decoded = yield* response.json.pipe(
         Effect.flatMap(Schema.decodeUnknownEffect(TikTokStatusFetchResponse)),
       );
@@ -219,6 +266,8 @@ export const makeTikTokAdapter = (
         verified: status === "PUBLISH_COMPLETE" || status === "SEND_TO_USER_INBOX",
       };
     },
-    Effect.mapError((err) => classifyDistilledError("tiktok", String(err))),
+    Effect.mapError((err) =>
+      Schema.is(SocialAdapterError)(err) ? err : classifyDistilledError("tiktok", String(err)),
+    ),
   ),
 });

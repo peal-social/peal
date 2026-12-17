@@ -1,0 +1,1364 @@
+import { resolveTxt } from "node:dns/promises";
+import {
+  oauthProvider,
+  oauthProviderAuthServerMetadata,
+  oauthProviderOpenIdConfigMetadata,
+} from "@better-auth/oauth-provider";
+import { oauthProviderResourceClient } from "@better-auth/oauth-provider/resource-client";
+import { scim } from "@better-auth/scim";
+import { sso } from "@better-auth/sso";
+import type { BetterAuthPlugin } from "better-auth";
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { getMigrations } from "better-auth/db/migration";
+import { jwt, twoFactor } from "better-auth/plugins";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import { SqlClient } from "effect/sql/SqlClient";
+import type { Connection } from "effect/sql/SqlConnection";
+import type { CompiledQuery, DatabaseConnection, Dialect, Driver, QueryResult } from "kysely";
+import { PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from "kysely";
+import type { ServerConfigValues } from "../config/ServerConfig.ts";
+import { ServerConfig } from "../config/ServerConfig.ts";
+import type { OperationalStoreShape } from "../db/OperationalStore.ts";
+import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
+import type { MailerShape } from "../mail/Mailer.ts";
+import { Mailer } from "../mail/Mailer.ts";
+
+export const PEAL_OAUTH_SCOPES = [
+  "openid",
+  "profile",
+  "email",
+  "offline_access",
+  "workspace:read",
+  "workspace:write",
+  "workspace:publish",
+  "ads:read",
+  "ads:propose",
+] as const;
+
+export class EnterpriseAuthError extends Schema.TaggedError<
+  EnterpriseAuthError,
+  { readonly brand: unique symbol }
+>()("EnterpriseAuthError", {
+  reason: Schema.String,
+}) {}
+
+const SamlProviderConfigJsonSchema = Schema.fromJsonString(
+  Schema.Struct({
+    callbackUrl: Schema.String,
+    cert: Schema.String,
+    entryPoint: Schema.String,
+    idpMetadata: Schema.Struct({
+      cert: Schema.String,
+      entityID: Schema.String,
+      singleSignOnService: Schema.Array(
+        Schema.Struct({
+          Binding: Schema.String,
+          Location: Schema.String,
+        }),
+      ),
+    }),
+    issuer: Schema.String,
+    spMetadata: Schema.Struct({
+      entityID: Schema.String,
+    }),
+    wantAssertionsSigned: Schema.Boolean,
+  }),
+);
+
+const AuthErrorBodySchema = Schema.Struct({
+  body: Schema.optional(
+    Schema.Struct({
+      error_description: Schema.optional(Schema.String),
+      message: Schema.optional(Schema.String),
+    }),
+  ),
+  message: Schema.optional(Schema.String),
+});
+
+const SessionUserSchema = Schema.Struct({
+  email: Schema.String,
+  emailVerified: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  id: Schema.String,
+  name: Schema.String,
+  twoFactorEnabled: Schema.optional(Schema.NullOr(Schema.Boolean)),
+});
+
+const JwtOAuthClaimsSchema = Schema.Struct({
+  azp: Schema.optional(Schema.String),
+  client_id: Schema.optional(Schema.String),
+  scope: Schema.optional(Schema.String),
+  sid: Schema.optional(Schema.String),
+  sub: Schema.optional(Schema.String),
+});
+
+const OAuthAccessTokenRowSchema = Schema.Struct({
+  clientId: Schema.optional(Schema.NullOr(Schema.String)),
+  expiresAt: Schema.optional(Schema.NullOr(Schema.Union([Schema.Date, Schema.String]))),
+  resources: Schema.optional(
+    Schema.NullOr(Schema.Union([Schema.Array(Schema.String), Schema.String])),
+  ),
+  revoked: Schema.optional(
+    Schema.NullOr(Schema.Union([Schema.Boolean, Schema.Date, Schema.String])),
+  ),
+  scopes: Schema.optional(
+    Schema.NullOr(Schema.Union([Schema.Array(Schema.String), Schema.String])),
+  ),
+  sessionId: Schema.optional(Schema.NullOr(Schema.String)),
+  userId: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+const OAuthClientRowSchema = Schema.Struct({
+  disabled: Schema.optional(Schema.NullOr(Schema.Boolean)),
+});
+
+const SessionRowSchema = Schema.Struct({
+  expiresAt: Schema.optional(Schema.NullOr(Schema.Union([Schema.Date, Schema.String]))),
+});
+
+const ScimUserRowSchema = Schema.Struct({
+  email: Schema.optional(Schema.String),
+  name: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+const DeleteUserBodySchema = Schema.Struct({
+  password: Schema.optional(Schema.String),
+  token: Schema.optional(Schema.String),
+});
+
+const SsoProviderOwnerRowSchema = Schema.Struct({
+  id: Schema.String,
+  organizationId: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+const bytesToBase64UrlUnpadded = (bytes: Uint8Array): string => {
+  let binary = "";
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+
+  return globalThis.btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
+};
+
+/**
+ * Matches `@better-auth/oauth-provider`'s default `storeTokens: "hashed"` digest:
+ * SHA-256 encoded as unpadded base64url.
+ */
+export const sha256Base64UrlUnpadded = (value: string): Effect.Effect<string> =>
+  Effect.promise(async () => {
+    const digest = await globalThis.crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(value),
+    );
+
+    return bytesToBase64UrlUnpadded(new Uint8Array(digest));
+  });
+
+const parseTimestampMs = (value: Date | string | null | undefined): number | null => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  if (value instanceof Date) {
+    return value.getTime();
+  }
+
+  const parsed = DateTime.make(value);
+
+  return Option.isSome(parsed) ? DateTime.toEpochMillis(parsed.value) : null;
+};
+
+const isJwtFormat = (token: string): boolean => token.split(".").length === 3;
+
+interface EffectKyselyConnection extends DatabaseConnection {
+  readonly closeScope: Scope.Closeable;
+  readonly rawConn: Connection;
+}
+
+const isEffectKyselyConnection = (conn: DatabaseConnection): conn is EffectKyselyConnection =>
+  "closeScope" in conn && "rawConn" in conn;
+
+/**
+ * Kysely PostgreSQL dialect backed directly by `@effect/sql-pg` `SqlClient`,
+ * so Better Auth shares the exact same Postgres 18 pool as Effect Cluster and `OperationalStorePostgres`.
+ */
+const makeEffectSqlPgDialect = (sql: SqlClient): Dialect => ({
+  createAdapter: () => new PostgresAdapter(),
+  createDriver: (): Driver => ({
+    acquireConnection: async (): Promise<DatabaseConnection> => {
+      const closeScope = Scope.makeUnsafe();
+      const rawConn = await Effect.runPromise(Scope.provide(sql.reserve, closeScope));
+
+      const connection: EffectKyselyConnection = {
+        closeScope,
+        executeQuery: async <R>(compiledQuery: CompiledQuery): Promise<QueryResult<R>> => {
+          const rows = await Effect.runPromise(
+            sql
+              .unsafe<R & object>(compiledQuery.sql, [...compiledQuery.parameters])
+              .pipe(Effect.provideService(sql.transactionService, [rawConn, 0])),
+          );
+
+          return { rows: [...rows] };
+        },
+        rawConn,
+        streamQuery: async function* <R>(): AsyncIterableIterator<QueryResult<R>> {
+          yield* [];
+          throw new Error("Better Auth does not use streaming Kysely queries");
+        },
+      };
+
+      return connection;
+    },
+    beginTransaction: async (connection) => {
+      if (isEffectKyselyConnection(connection)) {
+        await Effect.runPromise(connection.rawConn.executeUnprepared("BEGIN", [], undefined));
+      }
+    },
+    commitTransaction: async (connection) => {
+      if (isEffectKyselyConnection(connection)) {
+        await Effect.runPromise(connection.rawConn.executeUnprepared("COMMIT", [], undefined));
+      }
+    },
+    destroy: async () => {},
+    init: async () => {},
+    releaseConnection: async (connection) => {
+      if (isEffectKyselyConnection(connection)) {
+        await Effect.runPromise(Scope.close(connection.closeScope, Exit.void));
+      }
+    },
+    rollbackTransaction: async (connection) => {
+      if (isEffectKyselyConnection(connection)) {
+        await Effect.runPromise(connection.rawConn.executeUnprepared("ROLLBACK", [], undefined));
+      }
+    },
+  }),
+  createIntrospector: (db) => new PostgresIntrospector(db),
+  createQueryCompiler: () => new PostgresQueryCompiler(),
+});
+
+const deriveScimHashSecret = (authSecret: string): string =>
+  authSecret.length >= 32
+    ? authSecret
+    : `${authSecret}-peal-scim-managed-credential-hash-secret`.slice(0, 64);
+
+interface MemoryDbStore {
+  [table: string]: Array<object>;
+}
+
+const isCrossSiteHttps = (appUrl: string, apiUrl: string): boolean => {
+  try {
+    const app = new URL(appUrl);
+    const api = new URL(apiUrl);
+    if (app.protocol !== "https:" || api.protocol !== "https:") {
+      return false;
+    }
+
+    const appHost = app.hostname.toLowerCase();
+    const apiHost = api.hostname.toLowerCase();
+    if (appHost === apiHost) {
+      return false;
+    }
+
+    const appSite = appHost.split(".").slice(-2).join(".");
+    const apiSite = apiHost.split(".").slice(-2).join(".");
+    return appSite !== apiSite;
+  } catch {
+    return false;
+  }
+};
+
+const buildBetterAuthInstance = (input: {
+  readonly config: ServerConfigValues;
+  readonly database:
+    | { readonly dialect: Dialect; readonly transaction: boolean; readonly type: "postgres" }
+    | ReturnType<typeof memoryAdapter>;
+  readonly mailer: MailerShape | null;
+  readonly store: OperationalStoreShape;
+}) => {
+  const { config, database, mailer, store } = input;
+  const authSecret = Redacted.value(config.authSecret);
+  const apiBase = config.apiUrl.replace(/\/+$/u, "");
+  const appBase = config.appUrl.replace(/\/+$/u, "");
+  const mcpResourceUrl = `${apiBase}/api/mcp`;
+  const requireEmailVerification =
+    config.nodeEnv.toLowerCase() === "production" || Option.isSome(config.resendApiKey);
+
+  const google =
+    Option.isSome(config.googleClientId) && Option.isSome(config.googleClientSecret)
+      ? {
+          google: {
+            clientId: config.googleClientId.value,
+            clientSecret: Redacted.value(config.googleClientSecret.value),
+          },
+        }
+      : {};
+
+  const github =
+    Option.isSome(config.githubClientId) && Option.isSome(config.githubClientSecret)
+      ? {
+          github: {
+            clientId: config.githubClientId.value,
+            clientSecret: Redacted.value(config.githubClientSecret.value),
+          },
+        }
+      : {};
+
+  const rawScim = scim({
+    authentication: {
+      verifyBearerToken: async ({ token }) => {
+        const tokenHash = await Effect.runPromise(sha256Hex(token));
+        const record = await Effect.runPromise(
+          store.findScimByTokenHash(tokenHash).pipe(Effect.orElseSucceed(() => null)),
+        );
+
+        if (record === null) {
+          return null;
+        }
+
+        return {
+          connection: {
+            id: record.connectionId,
+            provisioningDomainId: record.workspaceId,
+          },
+          credentialId: `scim_cred_${record.workspaceId}`,
+          scopes: ["scim.users.read", "scim.users.write", "scim.groups.read", "scim.groups.write"],
+        };
+      },
+    },
+    connections: [],
+    managedConnections: {
+      credentialHashSecret: deriveScimHashSecret(authSecret),
+    },
+    projection: {
+      reconcileUser: async (projected, context) => {
+        const workspaceId = projected.provisioningDomainId;
+        const userId = projected.userId;
+
+        if (!projected.active) {
+          await Effect.runPromise(store.deleteMembership(workspaceId, userId).pipe(Effect.ignore));
+          await context.database.deleteMany({
+            model: "session",
+            where: [{ field: "userId", value: userId }],
+          });
+        } else {
+          const rawUser = await context.database.findOne<object>({
+            model: "user",
+            where: [{ field: "id", value: userId }],
+          });
+          const decodedUser =
+            rawUser !== null ? Schema.decodeOption(ScimUserRowSchema)(rawUser) : Option.none();
+          const email = Option.isSome(decodedUser) ? (decodedUser.value.email ?? "") : "";
+          const name = Option.isSome(decodedUser) ? (decodedUser.value.name ?? email) : userId;
+
+          const existingMembership = await Effect.runPromise(
+            store.getMembership(workspaceId, userId).pipe(Effect.orElseSucceed(() => null)),
+          );
+          const role = existingMembership?.role ?? "editor";
+
+          await Effect.runPromise(
+            store
+              .upsertMembership({
+                email: email.length > 0 ? email : `${userId}@scim.local`,
+                mfaEnabled: existingMembership?.mfaEnabled ?? false,
+                name: name.length > 0 ? name : userId,
+                role,
+                userId,
+                workspaceId,
+              })
+              .pipe(Effect.ignore),
+          );
+        }
+
+        // Update SCIM sync counter and timestamp
+        const [scimCfg, members, nowMs] = await Promise.all([
+          Effect.runPromise(
+            store.getScimConfig(workspaceId).pipe(Effect.orElseSucceed(() => null)),
+          ),
+          Effect.runPromise(
+            store.listWorkspaceMembers(workspaceId).pipe(Effect.orElseSucceed(() => [])),
+          ),
+          Effect.runPromise(Clock.currentTimeMillis),
+        ]);
+
+        if (scimCfg !== null) {
+          await Effect.runPromise(
+            store
+              .upsertScimConfig({
+                ...scimCfg,
+                lastSyncedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+                syncedMembersCount: members.length,
+              })
+              .pipe(Effect.ignore),
+          );
+        }
+      },
+    },
+  });
+
+  type PluginSchema = NonNullable<BetterAuthPlugin["schema"]>;
+  const scimSchema: PluginSchema = {};
+  for (const [tableName, tableDef] of Object.entries(rawScim.schema)) {
+    if (tableDef !== undefined) {
+      scimSchema[tableName] = tableDef;
+    }
+  }
+  const scimPlugin = { ...rawScim, schema: scimSchema };
+
+  let transferOwnedSsoProviders:
+    | ((
+        userId: string,
+        survivingOwnersByWorkspace: Readonly<Record<string, readonly string[]>>,
+      ) => Promise<void>)
+    | null = null;
+  let cleanupDeletedUserPluginData: ((userId: string) => Promise<void>) | null = null;
+
+  const auth = betterAuth({
+    advanced: {
+      disableCSRFCheck: false,
+      disableOriginCheck: false,
+      ...(isCrossSiteHttps(config.appUrl, config.apiUrl)
+        ? {
+            defaultCookieAttributes: {
+              sameSite: "none" as const,
+              secure: true,
+            },
+          }
+        : {}),
+    },
+    baseURL: config.apiUrl,
+    database,
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification,
+    },
+    emailVerification: {
+      autoSignInAfterVerification: true,
+      sendOnSignUp: true,
+      sendVerificationEmail: async ({ url, user }) => {
+        if (mailer === null) {
+          return;
+        }
+
+        await Effect.runPromise(
+          mailer
+            .send({
+              email: {
+                kind: "verifyEmail",
+                recipientName: user.name || user.email,
+                verifyUrl: url,
+              },
+              to: user.email,
+            })
+            .pipe(Effect.ignore),
+        );
+      },
+    },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/delete-user") {
+          return;
+        }
+
+        const decodedBody = Schema.decodeUnknownOption(DeleteUserBodySchema)(ctx.body);
+        const token = Option.isSome(decodedBody) ? decodedBody.value.token : undefined;
+        if (token !== undefined && token.length > 0) {
+          return;
+        }
+
+        const password = Option.isSome(decodedBody) ? decodedBody.value.password : undefined;
+        if (password !== undefined && password.length > 0) {
+          return;
+        }
+
+        const session = await getSessionFromCtx(ctx, {
+          disableCookieCache: true,
+          disableRefresh: true,
+        });
+        if (session === null) {
+          return;
+        }
+
+        const credentialAccount = await ctx.context.internalAdapter.findCredentialAccount(
+          session.user.id,
+        );
+        if (
+          credentialAccount !== null &&
+          credentialAccount.password !== null &&
+          credentialAccount.password !== undefined &&
+          credentialAccount.password.length > 0
+        ) {
+          throw new APIError("BAD_REQUEST", {
+            code: "INVALID_PASSWORD",
+            message: "Current password is required to delete this account.",
+          });
+        }
+      }),
+    },
+    plugins: [
+      jwt({
+        disableSettingJwtHeader: true,
+      }),
+      twoFactor({
+        issuer: "Peal",
+      }),
+      oauthProvider({
+        allowDynamicClientRegistration: true,
+        allowUnauthenticatedClientRegistration: true,
+        clientRegistrationDefaultResources: [mcpResourceUrl, apiBase],
+        consentPage: `${appBase}/oauth/consent`,
+        enforcePerClientResources: false,
+        loginPage: `${appBase}/login`,
+        resources: [mcpResourceUrl, apiBase],
+        scopes: [...PEAL_OAUTH_SCOPES],
+      }),
+      sso({
+        domainVerification: {
+          enabled: true,
+          tokenPrefix: "peal-sso-verify",
+        },
+        // Defense-in-depth alongside HTTP route blocking: reject any Better Auth SSO
+        // update/delete mutation outside Peal's workspace owner enterprise APIs.
+        guardProviderMutation: () => {
+          throw new Error(
+            "SSO providers must be managed via Peal workspace owner enterprise APIs.",
+          );
+        },
+        // Disables unprivileged public self-registration via POST /api/auth/sso/register;
+        // SAML providers are managed exclusively by workspace owners via /api/enterprise/:workspaceId/saml.
+        providersLimit: 0,
+      }),
+      scimPlugin,
+    ],
+    secret: authSecret,
+    socialProviders: {
+      ...google,
+      ...github,
+    },
+    trustedOrigins: [config.appUrl, config.apiUrl],
+    user: {
+      deleteUser: {
+        afterDelete: async (deletedUser) => {
+          await Effect.runPromise(
+            store
+              .deleteUserData(deletedUser.id)
+              .pipe(
+                Effect.catchCause((cause) =>
+                  Effect.logWarning(
+                    `Failed to run post-delete operational cleanup for deleted user ${deletedUser.id}`,
+                    cause,
+                  ),
+                ),
+              ),
+          );
+          if (cleanupDeletedUserPluginData !== null) {
+            await cleanupDeletedUserPluginData(deletedUser.id);
+          }
+        },
+        beforeDelete: async (targetUser) => {
+          const cleanup = await Effect.runPromise(
+            store.deleteUserDataIfNotSoleOwner(targetUser.id),
+          ).catch(() => {
+            throw new APIError("INTERNAL_SERVER_ERROR", {
+              code: "ACCOUNT_DELETE_PRECHECK_FAILED",
+              message: "Could not verify workspace ownership before deleting account.",
+            });
+          });
+
+          if (!cleanup.deleted) {
+            throw new APIError("CONFLICT", {
+              code: "SOLE_WORKSPACE_OWNER",
+              message:
+                "You are the sole owner of a shared workspace. Promote another owner or remove other members before deleting your account.",
+            });
+          }
+
+          if (transferOwnedSsoProviders !== null) {
+            await transferOwnedSsoProviders(targetUser.id, cleanup.survivingOwnersByWorkspace);
+          }
+        },
+        enabled: true,
+      },
+    },
+  });
+
+  transferOwnedSsoProviders = async (userId, survivingOwnersByWorkspace) => {
+    const ctx = await auth.$context;
+    let rawProviders: readonly object[];
+    try {
+      rawProviders = await ctx.adapter.findMany<object>({
+        model: "ssoProvider",
+        where: [{ field: "userId", value: userId }],
+      });
+    } catch (cause) {
+      await Effect.runPromise(
+        Effect.logWarning(
+          `Failed to inspect SAML providers owned by deleting user ${userId}`,
+          cause,
+        ),
+      );
+      return;
+    }
+
+    for (const rawProvider of rawProviders) {
+      const decoded = Schema.decodeUnknownOption(SsoProviderOwnerRowSchema)(rawProvider);
+      if (Option.isNone(decoded)) {
+        continue;
+      }
+
+      const workspaceId = decoded.value.organizationId;
+      if (workspaceId === null || workspaceId === undefined || workspaceId.length === 0) {
+        continue;
+      }
+
+      let candidateOwnerIds = survivingOwnersByWorkspace[workspaceId];
+      if (candidateOwnerIds === undefined) {
+        const workspaceMembers = await Effect.runPromise(
+          store.listWorkspaceMembers(workspaceId).pipe(Effect.orElseSucceed(() => [])),
+        );
+        candidateOwnerIds = workspaceMembers
+          .filter((member) => member.userId !== userId && member.role === "owner")
+          .map((member) => member.userId)
+          .toSorted();
+      }
+
+      for (const candidateOwnerId of candidateOwnerIds) {
+        try {
+          const existingOwner = await ctx.adapter.findOne<{ readonly id: string }>({
+            model: "user",
+            where: [{ field: "id", value: candidateOwnerId }],
+          });
+          if (existingOwner === null) {
+            continue;
+          }
+
+          await ctx.adapter.update({
+            model: "ssoProvider",
+            update: { userId: existingOwner.id },
+            where: [{ field: "id", value: decoded.value.id }],
+          });
+          break;
+        } catch {
+          // Candidate co-owner may have been deleted concurrently; try next surviving owner.
+        }
+      }
+    }
+  };
+
+  cleanupDeletedUserPluginData = async (userId: string) => {
+    const ctx = await auth.$context;
+    for (const model of [
+      "oauthAccessToken",
+      "oauthRefreshToken",
+      "oauthConsent",
+      "oauthClient",
+      "twoFactor",
+      "ssoProvider",
+      "scimProjectionGrant",
+      "scimUser",
+      "scimSubject",
+      "scimIdentityTombstone",
+    ]) {
+      try {
+        await ctx.adapter.deleteMany({
+          model,
+          where: [{ field: "userId", value: userId }],
+        });
+      } catch {
+        // Table may already be empty or cascaded by Postgres foreign-key constraints.
+      }
+    }
+  };
+
+  return auth;
+};
+
+export type PealBetterAuthInstance = ReturnType<typeof buildBetterAuthInstance>;
+
+export interface OAuthIntrospectionOutcome {
+  readonly active: boolean;
+  readonly clientId?: string;
+  readonly scopes: readonly string[];
+  readonly userId?: string;
+  readonly workspaceId?: string;
+}
+
+export interface PealBetterAuthShape {
+  readonly auth: PealBetterAuthInstance;
+  readonly authServerMetadata: (request: Request) => Promise<Response>;
+  readonly deleteWorkspaceAuthData: (workspaceId: string) => Effect.Effect<void>;
+  readonly disableSamlProvider: (providerId: string) => Effect.Effect<void>;
+  readonly getSession: (headers: globalThis.Headers) => Effect.Effect<{
+    readonly email: string;
+    readonly emailVerified: boolean;
+    readonly name: string;
+    readonly twoFactorEnabled: boolean;
+    readonly userId: string;
+  } | null>;
+  readonly handler: (request: Request) => Promise<Response>;
+  readonly openIdConfigMetadata: (request: Request) => Promise<Response>;
+  readonly registerOAuthApp: (input: {
+    readonly name: string;
+    readonly redirectUri: string;
+    readonly scopes: readonly string[];
+  }) => Effect.Effect<
+    { readonly clientId: string; readonly clientSecret: string | null },
+    EnterpriseAuthError
+  >;
+  readonly registerSamlProvider: (input: {
+    readonly acsUrl: string;
+    readonly certificate: string;
+    readonly domain: string;
+    readonly domainVerified: boolean;
+    readonly entityId: string;
+    readonly entryPoint: string;
+    readonly issuer: string;
+    readonly ownerUserId: string;
+    readonly providerId: string;
+    readonly workspaceId: string;
+  }) => Effect.Effect<void, EnterpriseAuthError>;
+  readonly revokeOAuthClient: (clientId: string) => Effect.Effect<void>;
+  readonly verifyOAuthBearer: (token: string) => Effect.Effect<OAuthIntrospectionOutcome>;
+  readonly verifySamlDomainDns: (input: {
+    readonly domain: string;
+    readonly expectedToken: string;
+    readonly providerId: string;
+  }) => Effect.Effect<{ readonly verified: boolean; readonly reason?: string }>;
+}
+
+/**
+ * Unified Better Auth Enterprise service hosting:
+ * - Email/password (with email verification) + Google/GitHub social sign-in
+ * - TOTP Multi-Factor Authentication (`twoFactor`)
+ * - OAuth 2.1 / OIDC Authorization Server + RFC 7591 Dynamic Client Registration (`@better-auth/oauth-provider` + `jwt`)
+ * - Enterprise SAML 2.0 / OIDC SSO (`@better-auth/sso` with domain verification & locked registration)
+ * - Enterprise SCIM 2.0 Directory Provisioning (`@better-auth/scim` with workspace projection)
+ */
+export class PealBetterAuth extends Context.Service<PealBetterAuth, PealBetterAuthShape>()(
+  "Peal/BetterAuth",
+) {}
+
+const isLoopbackHttpRedirect = (uri: string): boolean => {
+  try {
+    const parsed = new URL(uri);
+
+    return (
+      parsed.protocol === "http:" &&
+      (parsed.hostname === "localhost" ||
+        parsed.hostname === "127.0.0.1" ||
+        parsed.hostname === "[::1]")
+    );
+  } catch {
+    return false;
+  }
+};
+
+const formatBetterAuthFailure = (err: Error | string): string => {
+  const decoded = Schema.decodeUnknownOption(AuthErrorBodySchema)(err);
+
+  if (Option.isSome(decoded)) {
+    const desc =
+      decoded.value.body?.error_description ?? decoded.value.body?.message ?? decoded.value.message;
+    if (desc !== undefined && desc.length > 0) {
+      return desc;
+    }
+  }
+
+  return err instanceof Error ? err.message : err;
+};
+
+/**
+ * Live scoped `PealBetterAuth` layer.
+ * - Shares `@effect/sql-pg` `SqlClient` via a Kysely PostgreSQL dialect and auto-runs Better Auth core + plugin migrations when `SqlClient` is provided.
+ * - Uses deterministic `memoryAdapter` when `SqlClient` is absent (unit tests and zero-DB local dev).
+ */
+export const PealBetterAuthLive: Layer.Layer<
+  PealBetterAuth,
+  EnterpriseAuthError,
+  ServerConfig | OperationalStore
+> = Layer.effect(
+  PealBetterAuth,
+  Effect.gen(function* () {
+    const config = yield* ServerConfig;
+    const store = yield* OperationalStore;
+    const maybeSql = yield* Effect.serviceOption(SqlClient);
+    const maybeMailer = yield* Effect.serviceOption(Mailer);
+
+    let database:
+      | { readonly dialect: Dialect; readonly transaction: boolean; readonly type: "postgres" }
+      | ReturnType<typeof memoryAdapter>;
+    let memoryDb: MemoryDbStore | null = null;
+
+    if (Option.isSome(maybeSql)) {
+      database = {
+        dialect: makeEffectSqlPgDialect(maybeSql.value),
+        transaction: true,
+        type: "postgres",
+      };
+    } else {
+      memoryDb = {
+        account: [],
+        jwks: [],
+        oauthAccessToken: [],
+        oauthClient: [],
+        oauthConsent: [],
+        oauthRefreshToken: [],
+        oauthResource: [],
+        scimProvider: [],
+        session: [],
+        ssoProvider: [],
+        twoFactor: [],
+        user: [],
+        verification: [],
+      };
+      database = memoryAdapter(memoryDb);
+    }
+
+    const auth = buildBetterAuthInstance({
+      config,
+      database,
+      mailer: Option.isSome(maybeMailer) ? maybeMailer.value : null,
+      store,
+    });
+
+    if (Option.isSome(maybeSql)) {
+      yield* Effect.tryPromise({
+        catch: (err) =>
+          new EnterpriseAuthError({
+            reason: `Better Auth Postgres migration failed: ${String(err)}`,
+          }),
+        try: async () => {
+          const migrations = await getMigrations(auth.options);
+          await migrations.runMigrations();
+        },
+      });
+    } else if (memoryDb !== null) {
+      const targetMemoryDb = memoryDb;
+      yield* Effect.promise(async () => {
+        const ctx = await auth.$context;
+        for (const [key, table] of Object.entries(ctx.tables)) {
+          targetMemoryDb[key] = targetMemoryDb[key] ?? [];
+          if (table.modelName !== undefined) {
+            targetMemoryDb[table.modelName] = targetMemoryDb[table.modelName] ?? [];
+          }
+        }
+      });
+    }
+
+    const apiBase = config.apiUrl.replace(/\/+$/u, "");
+    const mcpResourceUrl = `${apiBase}/api/mcp`;
+    const authServerMetadata = oauthProviderAuthServerMetadata(auth);
+    const openIdConfigMetadata = oauthProviderOpenIdConfigMetadata(auth);
+    const resourceActions = oauthProviderResourceClient(auth).getActions();
+
+    const getSession: PealBetterAuthShape["getSession"] = (headers) =>
+      Effect.tryPromise({
+        catch: () => null,
+        try: () => auth.api.getSession({ headers }),
+      }).pipe(
+        Effect.map((result) => {
+          if (result === null || result === undefined) {
+            return null;
+          }
+
+          const decoded = Schema.decodeOption(SessionUserSchema)(result.user);
+          if (Option.isNone(decoded)) {
+            return null;
+          }
+
+          return {
+            email: decoded.value.email,
+            emailVerified: decoded.value.emailVerified === true,
+            name: decoded.value.name,
+            twoFactorEnabled: decoded.value.twoFactorEnabled === true,
+            userId: decoded.value.id,
+          };
+        }),
+        Effect.orElseSucceed(() => null),
+      );
+
+    const registerOAuthApp: PealBetterAuthShape["registerOAuthApp"] = ({
+      name,
+      redirectUri,
+      scopes,
+    }) =>
+      Effect.tryPromise({
+        catch: (err) =>
+          new EnterpriseAuthError({
+            reason: `OAuth 2.1 client registration failed: ${formatBetterAuthFailure(
+              err instanceof Error ? err : String(err),
+            )}`,
+          }),
+        try: async () => {
+          const normalizedScopes = Array.from(new Set(["openid", "profile", "email", ...scopes]));
+          const isNativeLoopback = isLoopbackHttpRedirect(redirectUri);
+          const registered = await auth.api.registerOAuthClient({
+            body: {
+              application_type: isNativeLoopback ? "native" : "web",
+              client_name: name,
+              grant_types: ["authorization_code", "refresh_token"],
+              redirect_uris: [redirectUri],
+              response_types: ["code"],
+              scope: normalizedScopes.join(" "),
+              token_endpoint_auth_method: isNativeLoopback ? "none" : "client_secret_basic",
+            },
+          });
+
+          return {
+            clientId: registered.client_id,
+            clientSecret: registered.client_secret ?? null,
+          };
+        },
+      });
+
+    const revokeOAuthClient: PealBetterAuthShape["revokeOAuthClient"] = (clientId) =>
+      Effect.tryPromise({
+        catch: () => undefined,
+        try: async () => {
+          const ctx = await auth.$context;
+          await ctx.adapter.updateMany({
+            model: "oauthClient",
+            update: { disabled: true },
+            where: [{ field: "clientId", value: clientId }],
+          });
+          await ctx.adapter.deleteMany({
+            model: "oauthAccessToken",
+            where: [{ field: "clientId", value: clientId }],
+          });
+          await ctx.adapter.deleteMany({
+            model: "oauthRefreshToken",
+            where: [{ field: "clientId", value: clientId }],
+          });
+        },
+      }).pipe(
+        Effect.asVoid,
+        Effect.orElseSucceed(() => undefined),
+      );
+
+    const registerSamlProvider: PealBetterAuthShape["registerSamlProvider"] = (input) =>
+      Effect.gen(function* () {
+        if (input.entryPoint.trim().length === 0) {
+          return yield* new EnterpriseAuthError({
+            reason: "SAML IdP SSO URL (entryPoint) is required.",
+          });
+        }
+
+        if (input.certificate.trim().length === 0 || input.certificate.trim() === "PENDING") {
+          return yield* new EnterpriseAuthError({
+            reason: "A valid IdP X.509 PEM certificate is required to enable SAML 2.0.",
+          });
+        }
+
+        const appBase = config.appUrl.replace(/\/+$/u, "");
+        const samlConfigJson = yield* Schema.encodeEffect(SamlProviderConfigJsonSchema)({
+          callbackUrl: `${appBase}/`,
+          cert: input.certificate,
+          entryPoint: input.entryPoint,
+          idpMetadata: {
+            cert: input.certificate,
+            entityID: input.issuer,
+            singleSignOnService: [
+              {
+                Binding: "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect",
+                Location: input.entryPoint,
+              },
+            ],
+          },
+          issuer: input.entityId,
+          spMetadata: {
+            entityID: input.entityId,
+          },
+          wantAssertionsSigned: true,
+        }).pipe(
+          Effect.mapError(
+            (err) =>
+              new EnterpriseAuthError({
+                reason: `Failed to serialize SAML 2.0 configuration: ${String(err)}`,
+              }),
+          ),
+        );
+
+        yield* Effect.tryPromise({
+          catch: (err) =>
+            new EnterpriseAuthError({
+              reason: `SAML 2.0 provider persistence failed: ${String(err)}`,
+            }),
+          try: async () => {
+            const ctx = await auth.$context;
+            const ownerUser = await ctx.adapter.findOne<{ readonly id: string }>({
+              model: "user",
+              where: [{ field: "id", value: input.ownerUserId }],
+            });
+            if (ownerUser === null) {
+              throw new Error(
+                `Acting owner user "${input.ownerUserId}" does not exist in Better Auth user table`,
+              );
+            }
+
+            const existing = await ctx.adapter.findOne<{ readonly id: string }>({
+              model: "ssoProvider",
+              where: [{ field: "providerId", value: input.providerId }],
+            });
+
+            if (existing !== null) {
+              await ctx.adapter.update({
+                model: "ssoProvider",
+                update: {
+                  domain: input.domain,
+                  domainVerified: input.domainVerified,
+                  issuer: input.issuer,
+                  organizationId: input.workspaceId,
+                  samlConfig: samlConfigJson,
+                },
+                where: [{ field: "id", value: existing.id }],
+              });
+
+              return;
+            }
+
+            await ctx.adapter.create({
+              data: {
+                domain: input.domain,
+                domainVerified: input.domainVerified,
+                issuer: input.issuer,
+                organizationId: input.workspaceId,
+                providerId: input.providerId,
+                samlConfig: samlConfigJson,
+                userId: ownerUser.id,
+              },
+              model: "ssoProvider",
+            });
+          },
+        });
+      });
+
+    const disableSamlProvider: PealBetterAuthShape["disableSamlProvider"] = (providerId) =>
+      Effect.tryPromise({
+        catch: () => undefined,
+        try: async () => {
+          const ctx = await auth.$context;
+          await ctx.adapter.deleteMany({
+            model: "ssoProvider",
+            where: [{ field: "providerId", value: providerId }],
+          });
+        },
+      }).pipe(
+        Effect.asVoid,
+        Effect.orElseSucceed(() => undefined),
+      );
+
+    const verifySamlDomainDns: PealBetterAuthShape["verifySamlDomainDns"] = ({
+      domain,
+      expectedToken,
+      providerId,
+    }) =>
+      Effect.gen(function* () {
+        const cleanDomain = domain.trim().toLowerCase().replace(/\.+$/u, "");
+        if (cleanDomain.length === 0 || expectedToken.trim().length === 0) {
+          return { reason: "Domain and verification token are required.", verified: false };
+        }
+
+        const lookups = [`_peal-sso-verify.${cleanDomain}`, cleanDomain];
+        let matched = false;
+
+        for (const host of lookups) {
+          const records = yield* Effect.tryPromise({
+            catch: () => new EnterpriseAuthError({ reason: `DNS TXT lookup failed for ${host}` }),
+            try: () => resolveTxt(host),
+          }).pipe(Effect.orElseSucceed(() => [] as readonly (readonly string[])[]));
+          if (records.some((chunks) => chunks.join("").includes(expectedToken))) {
+            matched = true;
+            break;
+          }
+        }
+
+        if (!matched) {
+          return {
+            reason: `DNS TXT record containing "${expectedToken}" not found on _peal-sso-verify.${cleanDomain} or ${cleanDomain}.`,
+            verified: false,
+          };
+        }
+
+        yield* Effect.tryPromise({
+          catch: () => undefined,
+          try: async () => {
+            const ctx = await auth.$context;
+            await ctx.adapter.updateMany({
+              model: "ssoProvider",
+              update: { domainVerified: true },
+              where: [{ field: "providerId", value: providerId }],
+            });
+          },
+        }).pipe(Effect.ignore);
+
+        return { verified: true };
+      });
+
+    const deleteWorkspaceAuthData: PealBetterAuthShape["deleteWorkspaceAuthData"] = (workspaceId) =>
+      Effect.gen(function* () {
+        const apps = yield* store.listOAuthApps(workspaceId).pipe(Effect.orElseSucceed(() => []));
+        for (const app of apps) {
+          yield* revokeOAuthClient(app.clientId);
+        }
+
+        yield* Effect.tryPromise({
+          catch: () => undefined,
+          try: async () => {
+            const ctx = await auth.$context;
+            await ctx.adapter.deleteMany({
+              model: "ssoProvider",
+              where: [{ field: "organizationId", value: workspaceId }],
+            });
+          },
+        }).pipe(Effect.ignore);
+      });
+
+    const checkClientActiveAndWorkspace = (clientId: string) =>
+      Effect.gen(function* () {
+        const appRow = yield* store
+          .findOAuthAppByClientId(clientId)
+          .pipe(Effect.orElseSucceed(() => null));
+
+        if (appRow !== null && appRow.status === "revoked") {
+          return { allowed: false as const };
+        }
+
+        const rawClient = yield* Effect.tryPromise({
+          catch: () => null,
+          try: async () => {
+            const ctx = await auth.$context;
+
+            return await ctx.adapter.findOne<object>({
+              model: "oauthClient",
+              where: [{ field: "clientId", value: clientId }],
+            });
+          },
+        }).pipe(Effect.orElseSucceed(() => null));
+
+        if (rawClient !== null) {
+          const decodedClient = Schema.decodeOption(OAuthClientRowSchema)(rawClient);
+          if (Option.isSome(decodedClient) && decodedClient.value.disabled === true) {
+            return { allowed: false as const };
+          }
+        }
+
+        return {
+          allowed: true as const,
+          ...(appRow !== null ? { workspaceId: appRow.workspaceId } : {}),
+        };
+      });
+
+    const verifySessionNotExpired = (sessionId: string | null | undefined, nowMs: number) =>
+      Effect.gen(function* () {
+        if (sessionId === null || sessionId === undefined || sessionId.length === 0) {
+          return true;
+        }
+
+        const rawSession = yield* Effect.tryPromise({
+          catch: () => null,
+          try: async () => {
+            const ctx = await auth.$context;
+
+            return await ctx.adapter.findOne<object>({
+              model: "session",
+              where: [{ field: "id", value: sessionId }],
+            });
+          },
+        }).pipe(Effect.orElseSucceed(() => null));
+
+        if (rawSession === null) {
+          return false;
+        }
+
+        const decodedSession = Schema.decodeOption(SessionRowSchema)(rawSession);
+        if (Option.isNone(decodedSession)) {
+          return false;
+        }
+
+        const expMs = parseTimestampMs(decodedSession.value.expiresAt);
+
+        return expMs === null || expMs > nowMs;
+      });
+
+    const verifyOAuthBearer: PealBetterAuthShape["verifyOAuthBearer"] = (token) =>
+      Effect.gen(function* () {
+        const nowMs = yield* Clock.currentTimeMillis;
+
+        // 1. Verify signed JWT access tokens issued for RFC 8707 `resource` audiences
+        if (isJwtFormat(token)) {
+          const jwtPayload = yield* Effect.tryPromise({
+            catch: () => null,
+            try: () =>
+              resourceActions.verifyBearerToken(token, {
+                verifyOptions: {
+                  audience: [mcpResourceUrl, apiBase],
+                },
+              }),
+          }).pipe(Effect.orElseSucceed(() => null));
+
+          if (jwtPayload === null) {
+            return { active: false, scopes: [] };
+          }
+
+          const decodedClaims = Schema.decodeOption(JwtOAuthClaimsSchema)(jwtPayload);
+          if (Option.isNone(decodedClaims)) {
+            return { active: false, scopes: [] };
+          }
+
+          const claims = decodedClaims.value;
+          const userId = claims.sub !== undefined && claims.sub.length > 0 ? claims.sub : undefined;
+          const rawClientId = claims.azp ?? claims.client_id;
+          const sid = claims.sid;
+
+          if (userId === undefined || rawClientId === undefined || rawClientId.length === 0) {
+            return { active: false, scopes: [] };
+          }
+
+          const sessionOk = yield* verifySessionNotExpired(sid, nowMs);
+          if (!sessionOk) {
+            return { active: false, scopes: [] };
+          }
+
+          const clientCheck = yield* checkClientActiveAndWorkspace(rawClientId);
+          if (!clientCheck.allowed) {
+            return { active: false, scopes: [] };
+          }
+
+          const scopes =
+            claims.scope !== undefined
+              ? claims.scope.split(/\s+/u).filter((entry) => entry.length > 0)
+              : [];
+
+          return {
+            active: true,
+            clientId: rawClientId,
+            scopes,
+            userId,
+            ...(clientCheck.workspaceId !== undefined
+              ? { workspaceId: clientCheck.workspaceId }
+              : {}),
+          };
+        }
+
+        // 2. Verify opaque OAuth access tokens (Better Auth stores SHA-256 base64url unpadded hashes)
+        const hashedToken = yield* sha256Base64UrlUnpadded(token);
+        const rawRow = yield* Effect.tryPromise({
+          catch: () => null,
+          try: async () => {
+            const ctx = await auth.$context;
+
+            return await ctx.adapter.findOne<object>({
+              model: "oauthAccessToken",
+              where: [{ field: "token", value: hashedToken }],
+            });
+          },
+        }).pipe(Effect.orElseSucceed(() => null));
+
+        if (rawRow === null) {
+          return { active: false, scopes: [] };
+        }
+
+        const decoded = Schema.decodeOption(OAuthAccessTokenRowSchema)(rawRow);
+        if (Option.isNone(decoded)) {
+          return { active: false, scopes: [] };
+        }
+
+        const row = decoded.value;
+        // Better Auth `@better-auth/oauth-provider` stores `revoked` as `Date | null` (or ISO string / boolean).
+        const isRevoked =
+          row.revoked !== undefined && row.revoked !== null && row.revoked !== false;
+        if (isRevoked) {
+          return { active: false, scopes: [] };
+        }
+
+        const expiresAtMs = parseTimestampMs(row.expiresAt);
+        if (expiresAtMs !== null && expiresAtMs <= nowMs) {
+          return { active: false, scopes: [] };
+        }
+
+        // Enforce RFC 8707 audience/resource binding on opaque tokens when resources are attached.
+        let tokenResources: readonly string[] = [];
+        if (Schema.is(Schema.String)(row.resources)) {
+          tokenResources = row.resources
+            .split(/[\s,]+/u)
+            .map((entry) => entry.replace(/\/+$/u, ""))
+            .filter((entry) => entry.length > 0);
+        } else if (row.resources !== undefined && row.resources !== null) {
+          tokenResources = row.resources
+            .map((entry) => entry.replace(/\/+$/u, ""))
+            .filter((entry) => entry.length > 0);
+        }
+
+        if (
+          tokenResources.length > 0 &&
+          !tokenResources.some((res) => res === mcpResourceUrl || res === apiBase)
+        ) {
+          return { active: false, scopes: [] };
+        }
+
+        const sessionOk = yield* verifySessionNotExpired(row.sessionId, nowMs);
+        if (!sessionOk) {
+          return { active: false, scopes: [] };
+        }
+
+        let scopes: readonly string[] = [];
+        if (Schema.is(Schema.String)(row.scopes)) {
+          scopes = row.scopes.split(/\s+/u).filter((entry) => entry.length > 0);
+        } else if (row.scopes !== undefined && row.scopes !== null) {
+          scopes = row.scopes;
+        }
+
+        const clientId =
+          row.clientId !== undefined && row.clientId !== null && row.clientId.length > 0
+            ? row.clientId
+            : undefined;
+        const userId =
+          row.userId !== undefined && row.userId !== null && row.userId.length > 0
+            ? row.userId
+            : undefined;
+
+        if (clientId === undefined || userId === undefined) {
+          return { active: false, scopes: [] };
+        }
+
+        const clientCheck = yield* checkClientActiveAndWorkspace(clientId);
+        if (!clientCheck.allowed) {
+          return { active: false, scopes: [] };
+        }
+
+        return {
+          active: true,
+          clientId,
+          scopes,
+          userId,
+          ...(clientCheck.workspaceId !== undefined
+            ? { workspaceId: clientCheck.workspaceId }
+            : {}),
+        };
+      });
+
+    return {
+      auth,
+      authServerMetadata,
+      deleteWorkspaceAuthData,
+      disableSamlProvider,
+      getSession,
+      handler: (request) => auth.handler(request),
+      openIdConfigMetadata,
+      registerOAuthApp,
+      registerSamlProvider,
+      revokeOAuthClient,
+      verifyOAuthBearer,
+      verifySamlDomainDns,
+    };
+  }),
+);

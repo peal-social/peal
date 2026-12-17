@@ -249,14 +249,13 @@ describe("workspace dependency graph boundaries", () => {
     );
   });
 
-  it("keeps @peal/app decoupled from @peal/server and lockstepped on posthog-js with @peal/ui", () => {
+  it("keeps @peal/app decoupled from @peal/server and keeps @peal/ui free of unused telemetry deps", () => {
     const app = readManifest("packages/app/package.json");
     const ui = readManifest("packages/ui/package.json");
 
     expect(allDepsOf(app)).not.toContain("@peal/server");
-    expect(ui.dependencies?.["posthog-js"]).toBe(
-      app.dependencies?.["posthog-js"]
-    );
+    expect(app.dependencies?.["posthog-js"]).toBeDefined();
+    expect(ui.dependencies?.["posthog-js"]).toBeUndefined();
   });
 
   it("keeps @peal/stacks decoupled from @peal/domain", () => {

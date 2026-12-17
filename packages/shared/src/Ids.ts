@@ -1,6 +1,19 @@
 import * as Schema from "effect/Schema";
 
-const IdText = Schema.NonEmptyString.check(Schema.isMaxLength(128));
+/**
+ * Safe opaque identifier pattern: starts with an alphanumeric character and contains only
+ * ASCII letters, digits, underscores, and hyphens (max 128 chars). Disallows `/`, `\`, `.`,
+ * `:`, whitespace, and control characters so branded IDs can never cause S3/path traversal
+ * or delimiter injection in composite keys and HMAC tokens.
+ */
+export const SAFE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+
+const IdText = Schema.NonEmptyString.check(
+  Schema.isMaxLength(128),
+  Schema.isPattern(SAFE_ID_PATTERN, {
+    description: "Opaque identifier using only ASCII letters, digits, underscores, and hyphens",
+  }),
+);
 
 /** A workspace's unique identifier. Branded so domain models treat it as opaque. */
 export const WorkspaceId = IdText.pipe(Schema.brand("WorkspaceId"));

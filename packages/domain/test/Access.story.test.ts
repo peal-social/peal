@@ -16,6 +16,7 @@ import { ErasureNotifier } from "../src/access/ErasureNotifier.external.ts";
 import { OAuthClient } from "../src/access/OAuthClient.aggregate.ts";
 import {
   GrantOAuthConsent,
+  OAuthConsentAlreadyExists,
   OAuthConsentGranted,
   OAuthConsentId,
   OAuthConsentRevoked,
@@ -95,9 +96,59 @@ describe("Access model", () => {
           role: "editor",
         }),
       ),
-      Story.provide(CurrentActor, person(editorId)),
+      // Unverified session cannot accept an invitation even if cmd.email matches
+      Story.provide(
+        CurrentActor,
+        person(editorId, false, { email: "editor@example.com", emailVerified: false }),
+      ),
       Story.when(
         new AcceptInvitation({
+          email: "editor@example.com",
+          invitationId: InvitationId.make("inv_1"),
+          userId: editorId,
+          workspaceId: wsId,
+        }),
+      ),
+      Story.rejected(
+        new Forbidden({
+          reason: "A verified session email is required to accept a workspace invitation.",
+        }),
+      ),
+      // Verified attacker session cannot hijack an invitation by spoofing cmd.email
+      Story.provide(
+        CurrentActor,
+        person(editorId, false, { email: "attacker@example.com", emailVerified: true }),
+      ),
+      Story.when(
+        new AcceptInvitation({
+          email: "editor@example.com",
+          invitationId: InvitationId.make("inv_1"),
+          userId: editorId,
+          workspaceId: wsId,
+        }),
+      ),
+      Story.rejected(
+        new Forbidden({ reason: "Invitation email does not match the accepting user." }),
+      ),
+      // Verified matching session email accepts the invitation cleanly
+      Story.provide(
+        CurrentActor,
+        person(editorId, false, { email: "editor@example.com", emailVerified: true }),
+      ),
+      Story.when(
+        new AcceptInvitation({
+          email: "wrong@example.com",
+          invitationId: InvitationId.make("inv_1"),
+          userId: editorId,
+          workspaceId: wsId,
+        }),
+      ),
+      Story.rejected(
+        new Forbidden({ reason: "Invitation email does not match the accepting user." }),
+      ),
+      Story.when(
+        new AcceptInvitation({
+          email: "editor@example.com",
           invitationId: InvitationId.make("inv_1"),
           userId: editorId,
           workspaceId: wsId,
@@ -219,6 +270,16 @@ describe("Access model", () => {
       Story.then(keyRef, new ApiKeyRevoked({ apiKeyId: keyId, workspaceId: wsId })),
       Story.when(new RevokeOAuthConsent({ consentId, workspaceId: wsId })),
       Story.then(consentRef, new OAuthConsentRevoked({ consentId, workspaceId: wsId })),
+      Story.when(
+        new GrantOAuthConsent({
+          clientId: "cursor-mcp",
+          clientName: "Cursor",
+          consentId,
+          scopes: ["workspace:read"],
+          workspaceId: wsId,
+        }),
+      ),
+      Story.rejected(new OAuthConsentAlreadyExists()),
       Story.view(WorkspaceKeys, wsId, { apiKeys: {}, oauthClients: {} }),
     );
   });

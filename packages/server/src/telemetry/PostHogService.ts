@@ -11,7 +11,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import { ServerConfig } from "../config/ServerConfig.ts";
+import { ServerConfig, resolvePostHogApiHost } from "../config/ServerConfig.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 
 /** Canonical 9 Peal V2 server funnel events. */
@@ -117,11 +117,12 @@ export const PostHogServiceLive: Layer.Layer<
     const config = yield* ServerConfig;
     const publicHttp = yield* PublicHttp;
     const httpClient = yield* HttpClient.HttpClient;
+    const MAX_RING_ENTRIES = 200;
     const eventsRef = yield* Ref.make<readonly FunnelEventInput[]>([]);
     const erasuresRef = yield* Ref.make<readonly string[]>([]);
 
     const capture: PostHogServiceShape["capture"] = Effect.fn(function* (input) {
-      yield* Ref.update(eventsRef, (items) => [...items, input]);
+      yield* Ref.update(eventsRef, (items) => [...items.slice(-(MAX_RING_ENTRIES - 1)), input]);
       if (Option.isNone(config.posthogPublicKey)) {
         return;
       }
@@ -151,13 +152,16 @@ export const PostHogServiceLive: Layer.Layer<
     });
 
     const erasePerson: PostHogServiceShape["erasePerson"] = Effect.fn(function* (distinctId) {
-      yield* Ref.update(erasuresRef, (items) => [...items, distinctId]);
+      yield* Ref.update(erasuresRef, (items) => [
+        ...items.slice(-(MAX_RING_ENTRIES - 1)),
+        distinctId,
+      ]);
       if (Option.isNone(config.posthogApiKey) || Option.isNone(config.posthogProjectId)) {
         return true;
       }
 
       const credsLayer = PosthogCredentials.credentials({
-        apiBaseUrl: config.posthogHost,
+        apiBaseUrl: resolvePostHogApiHost(config),
         apiKey: config.posthogApiKey.value,
       });
 

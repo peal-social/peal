@@ -1,5 +1,10 @@
 import * as MetaCredentials from "@distilled.cloud/meta-business/Credentials";
-import { createPageFeed, getPagePost } from "@distilled.cloud/meta-business/meta-business";
+import {
+  createPageFeed,
+  createPagePhotos,
+  createPageVideos,
+  getPagePost,
+} from "@distilled.cloud/meta-business/meta-business";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
@@ -9,7 +14,7 @@ import { SocialAdapterError, classifyDistilledError } from "./SocialAdapter.ts";
 
 /**
  * Facebook Pages adapter powered by `@distilled.cloud/meta-business` (Graph API v27.0):
- * - Publishes page feed posts (`createPageFeed`) with message and optional link/media URL
+ * - Publishes native photos (`createPagePhotos`), native videos (`createPageVideos`), and feed/link posts (`createPageFeed`)
  * - Verifies live post availability (`getPagePost`)
  */
 export const makeFacebookAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
@@ -23,28 +28,61 @@ export const makeFacebookAdapter = (httpClient: HttpClient.HttpClient): SocialPl
     const creds = MetaCredentials.fromAccessToken({
       accessToken: input.credentials.accessToken,
     });
-    const linkUrl = input.linkCard?.url ?? input.media[0]?.url;
+    const pageId = input.credentials.externalAccountId;
+    const firstMedia = input.media[0];
+    let postId = "";
 
-    const created = yield* createPageFeed({
-      ...(linkUrl !== undefined ? { link: linkUrl } : {}),
-      message: input.text,
-      page_id: input.credentials.externalAccountId,
-      published: true,
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("facebook", String(err))),
-    );
+    if (firstMedia !== undefined && firstMedia.mimeType.startsWith("video/")) {
+      const createdVideo = yield* createPageVideos({
+        description: input.text,
+        file_url: firstMedia.url,
+        page_id: pageId,
+        published: true,
+      }).pipe(
+        Effect.provide(creds),
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.mapError((err) => classifyDistilledError("facebook", String(err))),
+      );
 
-    const postId = Option.getOrElse(
-      Schema.decodeUnknownOption(Schema.NonEmptyString)(created["id"]),
-      () => "",
-    );
+      postId = createdVideo.id ?? "";
+    } else if (firstMedia !== undefined && firstMedia.mimeType.startsWith("image/")) {
+      const createdPhoto = yield* createPagePhotos({
+        ...(firstMedia.altText !== undefined ? { alt_text_custom: firstMedia.altText } : {}),
+        caption: input.text,
+        page_id: pageId,
+        published: true,
+        url: firstMedia.url,
+      }).pipe(
+        Effect.provide(creds),
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.mapError((err) => classifyDistilledError("facebook", String(err))),
+      );
+
+      postId = createdPhoto.id ?? "";
+    } else {
+      const linkUrl = input.linkCard?.url;
+      const created = yield* createPageFeed({
+        ...(linkUrl !== undefined ? { link: linkUrl } : {}),
+        message: input.text,
+        page_id: pageId,
+        published: true,
+      }).pipe(
+        Effect.provide(creds),
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.mapError((err) => classifyDistilledError("facebook", String(err))),
+      );
+
+      postId = Option.getOrElse(
+        Schema.decodeUnknownOption(Schema.NonEmptyString)(created["id"]),
+        () => "",
+      );
+    }
+
     if (postId.length === 0) {
       return yield* new SocialAdapterError({
         kind: "network_error",
         platform: "facebook",
-        reason: "Facebook Page feed publish returned no post id",
+        reason: "Facebook Page publish returned no post id",
       });
     }
 

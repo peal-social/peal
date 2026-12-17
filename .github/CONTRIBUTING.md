@@ -66,8 +66,9 @@ lists the rest:
   `@ts-expect-error`, `as any`) are rejected by `scripts/repo-invariants.test.ts`.
 - Any change to `@peal/domain` or `@peal/shared` contracts re-exports
   `fern/openapi/openapi.json` (`bun run openapi:export`), regenerates derived
-  docs (`bun run docs:generate`), and validates with `npx fern-api@5.250.0 check`
-  in the same pull request.
+  docs (`bun run docs:generate`), and validates the OpenAPI 3.1.0 + Fern SDK
+  contract (`bun test ./scripts/fern-sdk-contract.test.ts`) in the same pull
+  request.
 
 ## AI-assisted contributions
 

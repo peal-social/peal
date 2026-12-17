@@ -3,7 +3,11 @@ import { AdAccountStatus, AdNetwork, AdSpendCeiling, AttributionWindow } from "@
 import { AdAccountId, WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { requireHumanOwner, requireWorkspaceAccess } from "../shared/Authorization.ts";
+import {
+  requireHumanOwner,
+  requireSystem,
+  requireWorkspaceAccess,
+} from "../shared/Authorization.ts";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 
@@ -31,8 +35,17 @@ export class AdAccountWritesConfigured extends Domain.Event("AdAccountWritesConf
 }) {}
 
 export class AdAccountMonthSpendSynced extends Domain.Event("AdAccountMonthSpendSynced", {
+  activeDailyBudgetCents: Schema.optionalKey(AdCents),
   adAccountId: AdAccountId,
   currentMonthSpendCents: AdCents,
+  workspaceId: WorkspaceId,
+}) {}
+
+export class AdAccountCommittedSpendUpdated extends Domain.Event("AdAccountCommittedSpendUpdated", {
+  adAccountId: AdAccountId,
+  committedDailyBudgetCents: AdCents,
+  targetDailyBudgetCents: AdCents,
+  targetRef: Schema.NonEmptyString,
   workspaceId: WorkspaceId,
 }) {}
 
@@ -79,6 +92,7 @@ export class ConfigureAdAccountWrites extends Domain.Command("ConfigureAdAccount
 export class SyncAdAccountMonthSpend extends Domain.Command("SyncAdAccountMonthSpend", {
   events: [AdAccountMonthSpendSynced],
   input: {
+    activeDailyBudgetCents: Schema.optionalKey(AdCents),
     adAccountId: AdAccountId,
     currentMonthSpendCents: AdCents,
     workspaceId: WorkspaceId,
@@ -97,11 +111,63 @@ export class DisconnectAdAccount extends Domain.Command("DisconnectAdAccount", {
   rejects: [Forbidden, HumanSessionRequired, AdAccountNotFound],
 }) {}
 
+export const CommittedTargetBudget = Schema.Struct({
+  dailyBudgetCents: AdCents,
+  targetRef: Schema.NonEmptyString,
+});
+export type CommittedTargetBudget = typeof CommittedTargetBudget.Type;
+
+export const lookupCommittedTargetBudget = (
+  budgets: readonly CommittedTargetBudget[] | undefined,
+  targetRef: string,
+): number => {
+  if (budgets === undefined) return 0;
+  const found = budgets.find((entry) => entry.targetRef === targetRef);
+  return found !== undefined ? found.dailyBudgetCents : 0;
+};
+
+export const computeOtherTargetsCommittedDailyBudget = (
+  existingCommitted: number | undefined,
+  budgets: readonly CommittedTargetBudget[] | undefined,
+  targetRef: string,
+): number => {
+  const total = existingCommitted ?? 0;
+  const previousForTarget = lookupCommittedTargetBudget(budgets, targetRef);
+  return total > previousForTarget ? total - previousForTarget : 0;
+};
+
+export const computeNextTargetDailyBudget = (
+  kind: string,
+  budgets: readonly CommittedTargetBudget[] | undefined,
+  targetRef: string,
+  proposedDailyBudgetCents: number,
+): number => {
+  if (kind === "pauseCampaign") return 0;
+  if (kind === "addNegativeKeyword") return lookupCommittedTargetBudget(budgets, targetRef);
+  return proposedDailyBudgetCents;
+};
+
+export const computeNextTotalCommittedDailyBudget = (
+  kind: string,
+  existingCommitted: number | undefined,
+  budgets: readonly CommittedTargetBudget[] | undefined,
+  targetRef: string,
+  proposedDailyBudgetCents: number,
+): number => {
+  const total = existingCommitted ?? 0;
+  if (kind === "addNegativeKeyword") return total;
+  const otherTargets = computeOtherTargetsCommittedDailyBudget(total, budgets, targetRef);
+  if (kind === "pauseCampaign") return otherTargets;
+  return otherTargets + proposedDailyBudgetCents;
+};
+
 export const AdAccountState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Connected", {
     adAccountId: AdAccountId,
     ceiling: AdSpendCeiling,
+    committedDailyBudgetCents: Schema.optionalKey(AdCents),
+    committedTargetBudgets: Schema.optionalKey(Schema.Array(CommittedTargetBudget)),
     currentMonthSpendCents: AdCents,
     defaultAttributionWindow: AttributionWindow,
     displayName: Schema.NonEmptyString,
@@ -123,7 +189,21 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
   ],
   decide: {
     ConfigureAdAccountWrites: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "configure ad write approvals and spend caps");
+      const actor = yield* requireHumanOwner(
+        cmd.workspaceId,
+        "configure ad write approvals and spend caps",
+      );
+
+      if (
+        cmd.enableWrites &&
+        actor._tag === "Member" &&
+        actor.entitlements !== undefined &&
+        !actor.entitlements.adsWriteApprovalEnabled
+      ) {
+        return yield* new Forbidden({
+          reason: "Ad write approvals require the Pro plan or higher (or self-hosted mode).",
+        });
+      }
 
       if (state._tag !== "Connected" || state.workspaceId !== cmd.workspaceId) {
         return yield* new AdAccountNotFound();
@@ -152,8 +232,14 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         }),
       ];
     }),
-    ConnectAdAccount: Effect.fn(function* (_state, cmd) {
+    ConnectAdAccount: Effect.fn(function* (state, cmd) {
       yield* requireWorkspaceAccess(cmd.workspaceId, "connections:manage");
+
+      if (state._tag === "Connected" && state.workspaceId !== cmd.workspaceId) {
+        return yield* new Forbidden({
+          reason: "Ad account belongs to a different workspace.",
+        });
+      }
 
       return [
         new AdAccountConnected({
@@ -186,7 +272,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
       ];
     }),
     SyncAdAccountMonthSpend: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "ads:read", "ads:read");
+      yield* requireSystem("sync ad account spend");
 
       if (state._tag !== "Connected" || state.workspaceId !== cmd.workspaceId) {
         return yield* new AdAccountNotFound();
@@ -198,6 +284,9 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
 
       return [
         new AdAccountMonthSpendSynced({
+          ...(cmd.activeDailyBudgetCents !== undefined
+            ? { activeDailyBudgetCents: cmd.activeDailyBudgetCents }
+            : {}),
           adAccountId: cmd.adAccountId,
           currentMonthSpendCents: cmd.currentMonthSpendCents,
           workspaceId: cmd.workspaceId,
@@ -205,17 +294,47 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
       ];
     }),
   },
+  events: [AdAccountCommittedSpendUpdated],
   evolve: {
-    AdAccountConnected: (_, event) => ({
+    AdAccountCommittedSpendUpdated: (state, event) =>
+      state._tag === "Connected"
+        ? {
+            ...state,
+            committedDailyBudgetCents: event.committedDailyBudgetCents,
+            committedTargetBudgets: [
+              ...(state.committedTargetBudgets ?? []).filter(
+                (entry) => entry.targetRef !== event.targetRef,
+              ),
+              {
+                dailyBudgetCents: event.targetDailyBudgetCents,
+                targetRef: event.targetRef,
+              },
+            ],
+          }
+        : state,
+    AdAccountConnected: (state, event) => ({
       _tag: "Connected" as const,
       adAccountId: event.adAccountId,
       // Safety-first default: every newly connected ad account starts read-only with $0 spend cap!
+      // Preserve accumulated month-to-date spend & committed daily budgets across reconnects
+      // so disconnecting and reconnecting cannot reset monthly spend ceiling enforcement.
       ceiling: {
         currency: "USD" as const,
         dailyBudgetCapCents: 0,
         monthlySpendCeilingCents: 0,
       },
-      currentMonthSpendCents: 0,
+      committedDailyBudgetCents:
+        state._tag === "Connected" && state.workspaceId === event.workspaceId
+          ? (state.committedDailyBudgetCents ?? 0)
+          : 0,
+      committedTargetBudgets:
+        state._tag === "Connected" && state.workspaceId === event.workspaceId
+          ? (state.committedTargetBudgets ?? [])
+          : [],
+      currentMonthSpendCents:
+        state._tag === "Connected" && state.workspaceId === event.workspaceId
+          ? state.currentMonthSpendCents
+          : 0,
       defaultAttributionWindow: event.defaultAttributionWindow,
       displayName: event.displayName,
       externalAccountId: event.externalAccountId,
@@ -239,7 +358,13 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         : state,
     AdAccountMonthSpendSynced: (state, event) =>
       state._tag === "Connected"
-        ? { ...state, currentMonthSpendCents: event.currentMonthSpendCents }
+        ? {
+            ...state,
+            ...(event.activeDailyBudgetCents !== undefined
+              ? { committedDailyBudgetCents: event.activeDailyBudgetCents }
+              : {}),
+            currentMonthSpendCents: event.currentMonthSpendCents,
+          }
         : state,
     AdAccountWritesConfigured: (state, event) =>
       state._tag === "Connected"

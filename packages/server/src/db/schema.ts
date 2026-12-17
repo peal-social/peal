@@ -1,62 +1,44 @@
-import { boolean, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, integer, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 /**
- * Relational PostgreSQL schema for Better Auth, encrypted OAuth token vault,
- * Standard Webhook delivery tracking, and immutable audit logs.
+ * Operational PostgreSQL 18 Drizzle schema for Peal V2.
  *
- * Domain aggregates & views run on `@alchemy.run/domain` (Effect Cluster entities in
- * production, `Domain.InMemory` in local dev/tests); these relational tables store
- * credentials, auth sessions, and operational delivery logs cleanly.
+ * - Domain aggregates, views, policies, and sagas persist in `alchemy_domain_objects`
+ *   (and Effect Cluster mailbox tables) via `PostgresClusterRuntime`.
+ * - Better Auth core + Enterprise plugins (`jwt`, `twoFactor`, `oauthProvider`, `sso`, `scim`)
+ *   manage their auth tables via Better Auth's native Postgres migration runner (`getMigrations`).
+ * - These relational tables store workspace RBAC memberships, hashed API keys, AES-256-GCM
+ *   encrypted social/ads OAuth credentials, scheduled background jobs, 23h publish fingerprints,
+ *   enterprise SAML/SCIM/OAuth App metadata, developer API/webhook logs, and immutable audit trails.
  */
 
-export const pealUsers = pgTable("peal_users", {
+export const pealWorkspaceMemberships = pgTable(
+  "peal_workspace_memberships",
+  {
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    email: text("email").notNull(),
+    mfaEnabled: boolean("mfa_enabled").default(false).notNull(),
+    name: text("name").notNull(),
+    role: text("role").notNull(), // "owner" | "editor" | "approver"
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+    userId: text("user_id").notNull(),
+    workspaceId: text("workspace_id").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.userId] })],
+);
+
+export const pealApiKeys = pgTable("peal_api_keys", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  email: text("email").notNull().unique(),
-  emailVerified: boolean("email_verified").default(false).notNull(),
   id: text("id").primaryKey(),
-  image: text("image"),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
   name: text("name").notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-});
-
-export const pealSessions = pgTable("peal_sessions", {
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-  id: text("id").primaryKey(),
-  ipAddress: text("ip_address"),
-  token: text("token").notNull().unique(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-  userAgent: text("user_agent"),
-  userId: text("user_id")
-    .notNull()
-    .references(() => pealUsers.id, { onDelete: "cascade" }),
-});
-
-export const pealAuthAccounts = pgTable("peal_auth_accounts", {
-  accessToken: text("access_token"),
-  accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
-  accountId: text("account_id").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  id: text("id").primaryKey(),
-  idToken: text("id_token"),
-  password: text("password"),
-  providerId: text("provider_id").notNull(),
-  refreshToken: text("refresh_token"),
-  refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
-  scope: text("scope"),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-  userId: text("user_id")
-    .notNull()
-    .references(() => pealUsers.id, { onDelete: "cascade" }),
-});
-
-export const pealVerifications = pgTable("peal_verifications", {
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-  id: text("id").primaryKey(),
-  identifier: text("identifier").notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-  value: text("value").notNull(),
+  prefix: text("prefix").notNull(),
+  revoked: boolean("revoked").default(false).notNull(),
+  role: text("role").notNull(),
+  scopesJson: text("scopes_json").notNull(),
+  secretHash: text("secret_hash").notNull().unique(),
+  userId: text("user_id").notNull(),
+  workspaceId: text("workspace_id").notNull(),
 });
 
 /** AES-256-GCM envelope-encrypted social and ads OAuth credentials. */
@@ -66,10 +48,43 @@ export const pealOAuthTokens = pgTable("peal_oauth_tokens", {
   accountRefId: text("account_ref_id").primaryKey(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }),
+  externalAccountId: text("external_account_id").notNull(),
+  handle: text("handle").notNull(),
+  loginCustomerId: text("login_customer_id"),
   platform: text("platform").notNull(),
   refreshTokenCiphertext: text("refresh_token_ciphertext"),
   scopes: text("scopes").notNull(),
+  serviceUrl: text("service_url"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  workspaceId: text("workspace_id").notNull(),
+  xAnalyticsOptIn: boolean("x_analytics_opt_in").default(false).notNull(),
+});
+
+/** Durable background job queue (scheduled posts, 5-min TikTok/YouTube checks, webhook retries, GDPR erasure). */
+export const pealScheduledJobs = pgTable("peal_scheduled_jobs", {
+  attempts: integer("attempts").default(0).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  fingerprint: text("fingerprint"),
+  id: text("id").primaryKey(),
+  kind: text("kind").notNull(), // "publishPost" | "liveVerification" | "webhookDelivery" | "erasure"
+  lastError: text("last_error"),
+  leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+  maxAttempts: integer("max_attempts").default(3).notNull(),
+  payloadJson: text("payload_json").notNull(),
+  runAt: timestamp("run_at", { withTimezone: true }).notNull(),
+  status: text("status").default("pending").notNull(), // "pending" | "running" | "completed" | "failed"
+  targetRef: text("target_ref").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  workspaceId: text("workspace_id").notNull(),
+});
+
+/** 23-hour idempotency fingerprint table preventing accidental duplicate publishes across retries/restarts. */
+export const pealPublishFingerprints = pgTable("peal_publish_fingerprints", {
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  fingerprint: text("fingerprint").primaryKey(),
+  postId: text("post_id").notNull(),
+  targetId: text("target_id").notNull(),
   workspaceId: text("workspace_id").notNull(),
 });
 
@@ -83,28 +98,188 @@ export const pealWebhookDeliveries = pgTable("peal_webhook_deliveries", {
   eventType: text("event_type").notNull(),
   id: text("id").primaryKey(),
   lastError: text("last_error"),
+  latencyMs: integer("latency_ms").default(0).notNull(),
+  requestSummary: text("request_summary").default("{}").notNull(),
+  responseSummary: text("response_summary").default("{}").notNull(),
   statusCode: integer("status_code"),
   workspaceId: text("workspace_id").notNull(),
 });
 
-/** Immutable security, approval, and billing audit log. */
+/** Real API & Webhook developer activity logs backing `/:workspace/settings/logs`. */
+export const pealDeveloperLogs = pgTable("peal_developer_logs", {
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  endpoint: text("endpoint").notNull(),
+  id: text("id").primaryKey(),
+  kind: text("kind").notNull(), // "api" | "webhook"
+  latencyMs: integer("latency_ms").default(0).notNull(),
+  method: text("method").notNull(),
+  requestSummary: text("request_summary").notNull(),
+  responseSummary: text("response_summary").notNull(),
+  statusCode: integer("status_code").notNull(),
+  workspaceId: text("workspace_id").notNull(),
+});
+
+/** Immutable security, approval, auth, and billing audit trail backing `/:workspace/settings/security`. */
 export const pealAuditEvents = pgTable("peal_audit_events", {
   action: text("action").notNull(),
   actorId: text("actor_id").notNull(),
-  actorKind: text("actor_kind").notNull(),
+  actorKind: text("actor_kind").default("human").notNull(), // "human" | "agent" | "system"
+  actorLabel: text("actor_label").default("").notNull(),
+  category: text("category").default("workspace").notNull(), // "ads" | "auth" | "keys" | "connections" | "workspace"
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   id: text("id").primaryKey(),
+  ipAddress: text("ip_address").default("internal").notNull(),
   metadataJson: text("metadata_json").notNull(),
   targetId: text("target_id").notNull(),
   workspaceId: text("workspace_id").notNull(),
 });
 
+/** Enterprise SAML 2.0 SSO configuration per workspace (synced with Better Auth `@better-auth/sso`). */
+export const pealEnterpriseSaml = pgTable("peal_enterprise_saml", {
+  acsUrl: text("acs_url").notNull(),
+  certificate: text("certificate").default("").notNull(),
+  domain: text("domain").notNull(),
+  domainVerified: boolean("domain_verified").default(false).notNull(),
+  enabled: boolean("enabled").default(false).notNull(),
+  entityId: text("entity_id").notNull(),
+  entryPoint: text("entry_point").default("").notNull(),
+  issuer: text("issuer").default("").notNull(),
+  metadataUrl: text("metadata_url").default("").notNull(),
+  providerId: text("provider_id").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  verificationToken: text("verification_token").default("").notNull(),
+  workspaceId: text("workspace_id").primaryKey(),
+});
+
+/** Enterprise SCIM 2.0 directory sync configuration per workspace (synced with Better Auth `@better-auth/scim`). */
+export const pealEnterpriseScim = pgTable("peal_enterprise_scim", {
+  connectionId: text("connection_id").notNull(),
+  enabled: boolean("enabled").default(false).notNull(),
+  endpointUrl: text("endpoint_url").notNull(),
+  lastSyncedAt: text("last_synced_at").default("Never").notNull(),
+  syncedMembersCount: integer("synced_members_count").default(0).notNull(),
+  tokenHash: text("token_hash").notNull(),
+  tokenPrefix: text("token_prefix").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  workspaceId: text("workspace_id").primaryKey(),
+});
+
+/** Registered OAuth 2.1 PKCE applications per workspace (backed by Better Auth `@better-auth/oauth-provider`). */
+export const pealOAuthApps = pgTable("peal_oauth_apps", {
+  clientId: text("client_id").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  createdByUserId: text("created_by_user_id").notNull(),
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  redirectUri: text("redirect_uri").notNull(),
+  scopesJson: text("scopes_json").notNull(),
+  status: text("status").default("active").notNull(), // "active" | "revoked"
+  workspaceId: text("workspace_id").notNull(),
+});
+
+/** Active Standard Webhooks endpoints per workspace for real outbound delivery fan-out. */
+export const pealWebhookEndpoints = pgTable("peal_webhook_endpoints", {
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  eventsJson: text("events_json").notNull(),
+  id: text("id").primaryKey(),
+  revoked: boolean("revoked").default(false).notNull(),
+  secretCiphertext: text("secret_ciphertext").notNull(),
+  url: text("url").notNull(),
+  workspaceId: text("workspace_id").notNull(),
+});
+
+/** Durable capability tokens backing zero-login `/review/:token` and `/connect/:token` visitor flows. */
+export const pealVisitorTokens = pgTable("peal_visitor_tokens", {
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  kind: text("kind").notNull(), // "review" | "connect"
+  metadataJson: text("metadata_json").default("{}").notNull(),
+  resourceId: text("resource_id").notNull(),
+  revoked: boolean("revoked").default(false).notNull(),
+  tokenHash: text("token_hash").primaryKey(),
+  workspaceId: text("workspace_id").notNull(),
+});
+
+/** Deduplication log of processed Stripe webhook `event.id`s. */
+export const pealStripeEvents = pgTable("peal_stripe_events", {
+  eventId: text("event_id").primaryKey(),
+  processedAt: timestamp("processed_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/** Encrypted per-workspace Bring-Your-Own X Developer App credentials. */
+export const pealByoXApps = pgTable("peal_byo_x_apps", {
+  clientId: text("client_id").notNull(),
+  clientSecretCiphertext: text("client_secret_ciphertext").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  workspaceId: text("workspace_id").primaryKey(),
+});
+
+/** Short-lived OAuth 2.0 / PKCE authorization states for social & ad network connect callbacks. */
+export const pealOAuthStates = pgTable("peal_oauth_states", {
+  codeVerifier: text("code_verifier").notNull(),
+  connectTokenHash: text("connect_token_hash"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  kind: text("kind").notNull(), // "social" | "ad"
+  provider: text("provider").notNull(),
+  redirectAfter: text("redirect_after").notNull(),
+  state: text("state").primaryKey(),
+  workspaceId: text("workspace_id").notNull(),
+});
+
+/** Materialized workspace billing tier & BYO X status synced from `BillingAccount` for fast entitlement checks. */
+export const pealWorkspaceBilling = pgTable("peal_workspace_billing", {
+  billingEnabled: boolean("billing_enabled").default(false).notNull(),
+  byoXAppConfigured: boolean("byo_x_app_configured").default(false).notNull(),
+  stripeCustomerId: text("stripe_customer_id"),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  tier: text("tier").default("free").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  workspaceId: text("workspace_id").primaryKey(),
+});
+
+/** Deduplication log preventing repeated expiring-token alert emails during the 72h warning window. */
+export const pealTokenHealthAlerts = pgTable("peal_token_health_alerts", {
+  accountRefId: text("account_ref_id").notNull(),
+  alertKey: text("alert_key").primaryKey(),
+  alertedAt: timestamp("alerted_at", { withTimezone: true }).defaultNow().notNull(),
+  workspaceId: text("workspace_id").notNull(),
+});
+
+/** Uploaded media asset metadata mapping `(workspace_id, media_asset_id)` -> S3/local storage key & public URL. */
+export const pealMediaAssets = pgTable(
+  "peal_media_assets",
+  {
+    byteSize: integer("byte_size").notNull(),
+    contentType: text("content_type").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    fileName: text("file_name").notNull(),
+    mediaAssetId: text("media_asset_id").notNull(),
+    objectKey: text("object_key").notNull(),
+    publicUrl: text("public_url").notNull(),
+    workspaceId: text("workspace_id").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.mediaAssetId] })],
+);
+
 export const pealSchema = {
+  pealApiKeys,
   pealAuditEvents,
-  pealAuthAccounts,
+  pealByoXApps,
+  pealDeveloperLogs,
+  pealEnterpriseSaml,
+  pealEnterpriseScim,
+  pealMediaAssets,
+  pealOAuthApps,
+  pealOAuthStates,
   pealOAuthTokens,
-  pealSessions,
-  pealUsers,
-  pealVerifications,
+  pealPublishFingerprints,
+  pealScheduledJobs,
+  pealStripeEvents,
+  pealTokenHealthAlerts,
+  pealVisitorTokens,
   pealWebhookDeliveries,
+  pealWebhookEndpoints,
+  pealWorkspaceBilling,
+  pealWorkspaceMemberships,
 };

@@ -11,6 +11,7 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
+import { OperationalStore } from "../db/OperationalStore.ts";
 
 export class MailDeliveryError extends Schema.TaggedError<
   MailDeliveryError,
@@ -95,7 +96,7 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
             rendered,
             to,
           };
-          yield* Ref.update(sentRef, (items) => [...items, record]);
+          yield* Ref.update(sentRef, (items) => [...items.slice(-199), record]);
           return record;
         }
 
@@ -123,7 +124,7 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
           rendered,
           to,
         };
-        yield* Ref.update(sentRef, (items) => [...items, record]);
+        yield* Ref.update(sentRef, (items) => [...items.slice(-199), record]);
 
         return record;
       });
@@ -142,24 +143,39 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
   Effect.gen(function* () {
     const mailer = yield* Mailer;
     const config = yield* ServerConfig;
+    const maybeStore = yield* Effect.serviceOption(OperationalStore);
 
     return {
       notifyReconnectRequired: Effect.fn(function* (args) {
-        const reconnectUrl = `${config.appUrl.replace(/\/+$/, "")}/settings/connections?reconnect=${encodeURIComponent(args.socialAccountId)}`;
-        yield* mailer
-          .send({
-            email: {
-              connectionHandle: args.socialAccountId,
-              kind: "accountReconnectRequired",
-              platform: args.platform,
-              reason: args.reason,
-              reconnectUrl,
-              workspaceName: args.workspaceId,
-            },
-            idempotencyKey: `reconnect-${args.workspaceId}-${args.socialAccountId}`,
-            to: `alerts+${args.workspaceId}@peal.social`,
-          })
-          .pipe(Effect.mapError((err) => new ReconnectAlertFailed({ reason: err.reason })));
+        const reconnectUrl = `${config.appUrl.replace(/\/+$/, "")}/${encodeURIComponent(args.workspaceId)}/settings/connections?reconnect=${encodeURIComponent(args.socialAccountId)}`;
+        const ownerEmails = Option.isSome(maybeStore)
+          ? yield* maybeStore.value
+              .listOwnerEmails(args.workspaceId)
+              .pipe(Effect.orElseSucceed(() => [] as readonly string[]))
+          : [];
+        const fromDomain = config.emailFrom.split("@")[1]?.replace(/>.*$/u, "").trim();
+        const fallbackRecipients =
+          Option.isNone(maybeStore) && fromDomain !== undefined && fromDomain.length > 0
+            ? [`alerts+${args.workspaceId}@${fromDomain}`]
+            : [];
+        const recipients = ownerEmails.length > 0 ? ownerEmails : fallbackRecipients;
+
+        for (const recipient of recipients) {
+          yield* mailer
+            .send({
+              email: {
+                connectionHandle: args.socialAccountId,
+                kind: "accountReconnectRequired",
+                platform: args.platform,
+                reason: args.reason,
+                reconnectUrl,
+                workspaceName: args.workspaceId,
+              },
+              idempotencyKey: `reconnect-${args.workspaceId}-${args.socialAccountId}-${recipient}`,
+              to: recipient,
+            })
+            .pipe(Effect.mapError((err) => new ReconnectAlertFailed({ reason: err.reason })));
+        }
 
         return { delivered: true };
       }),

@@ -7,12 +7,13 @@
     "Geist Mono", "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
 
   /* Calm neutral surfaces */
+  --shell-frame: #e5e5e5;
   --background: #ffffff;
   --foreground: #09090b;
-  --sidebar: #fafafa;
+  --sidebar: #f5f5f5;
   --card: #ffffff;
   --muted: #f4f4f5;
-  --muted-foreground: #71717a;
+  --muted-foreground: #64646c;
   --accent: #f4f4f5;
   --accent-foreground: #18181b;
   --border: #e4e4e7;
@@ -53,17 +54,74 @@
 
 .dark {
   color-scheme: dark;
-  --background: #0f0f12;
+  --shell-frame: #09090b;
+  --background: #141418;
   --foreground: #fafafa;
-  --sidebar: #09090b;
-  --card: #121216;
-  --muted: #18181b;
+  --sidebar: #101013;
+  --card: #18181d;
+  --muted: #202026;
   --muted-foreground: #a1a1aa;
   --accent: #27272a;
   --accent-foreground: #fafafa;
-  --border: #27272a;
-  --input: #27272a;
+  --border: #27272e;
+  --input: #27272e;
   --ring: #d4d4d8;
   --primary: #fafafa;
   --primary-foreground: #09090b;
+}
+
+/* Reset browser UA [popover] box on top-layer toast stacks so utility positioning and shadows apply cleanly */
+@layer base {
+  [popover][data-slot="toaster"] {
+    inset: auto;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    overflow: visible;
+  }
+}
+
+/* Coarse-pointer (touch) ergonomics: 44px minimum touch hit targets without distorting compact desktop visuals */
+@media (pointer: coarse) {
+  [data-slot="switch"],
+  [data-slot="checkbox"],
+  [data-slot="filter-chip-remove"] {
+    position: relative;
+  }
+
+  [data-slot="switch"]::after,
+  [data-slot="checkbox"]::after,
+  [data-slot="filter-chip-remove"]::after {
+    content: "";
+    position: absolute;
+    inset: -0.75rem;
+  }
+
+  [data-slot="icon-button"],
+  [data-slot="button"][data-size^="icon"],
+  [data-slot="dialog-close"],
+  [data-slot="toast-close"] {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+
+  [data-slot="button"],
+  [data-slot="tab"],
+  [data-slot="sidebar-link"] {
+    min-height: 2.75rem;
+  }
+
+  [data-slot="tabs-list"] {
+    height: auto;
+    min-height: 2.75rem;
+  }
+
+  [data-slot="input"],
+  [data-slot="textarea"],
+  [data-slot="select"] {
+    font-size: 1rem;
+    min-height: 2.75rem;
+  }
 }

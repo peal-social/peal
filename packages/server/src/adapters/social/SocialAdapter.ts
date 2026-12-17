@@ -46,6 +46,8 @@ export interface SocialLinkCard {
 }
 
 export interface PublishPostInput {
+  /** Hard-blocks X posts/replies containing outbound links ($0.20/link post) on Peal Cloud. */
+  readonly blockXLinkPosts?: boolean;
   readonly credentials: SocialCredentials;
   readonly firstComment?: string;
   readonly linkCard?: SocialLinkCard;
@@ -54,7 +56,9 @@ export interface PublishPostInput {
   readonly text: string;
   /** Additional thread segments (X threads, Bluesky/Threads chains). */
   readonly threadParts?: readonly string[];
-  /** Explicit guardrail acknowledgment for X posts containing external links ($0.20 surcharge). */
+  /** Owning workspace ID used to enforce tenant isolation on local media paths. */
+  readonly workspaceId?: string;
+  /** Explicit guardrail acknowledgment for non-cloud / BYO X App posts containing external links. */
   readonly xLinkGuardrailApproved?: boolean;
 }
 
@@ -119,6 +123,10 @@ export class SocialAdapterRegistry extends Context.Service<
   SocialAdapterRegistryShape
 >()("Peal/SocialAdapterRegistry") {}
 
+const STATUS_401_RE = /\b401\b/u;
+const STATUS_429_RE = /\b429\b/u;
+const STATUS_400_OR_422_RE = /\b(?:400|422)\b/u;
+
 export const classifyDistilledError = (
   platform: SocialPlatform,
   message: string,
@@ -126,11 +134,27 @@ export const classifyDistilledError = (
   const lower = message.toLowerCase();
 
   let kind: SocialAdapterErrorKind = "network_error";
-  if (lower.includes("401") || lower.includes("unauthorized") || lower.includes("token")) {
+  if (
+    STATUS_401_RE.test(lower) ||
+    lower.includes("unauthorized") ||
+    lower.includes("access token") ||
+    lower.includes("refresh token") ||
+    lower.includes("token expired") ||
+    lower.includes("token_expired") ||
+    lower.includes("expired token") ||
+    lower.includes("invalid token") ||
+    lower.includes("invalid_token") ||
+    lower.includes("token revoked") ||
+    lower.includes("oauth")
+  ) {
     kind = "auth_expired";
-  } else if (lower.includes("429") || lower.includes("rate limit")) {
+  } else if (
+    STATUS_429_RE.test(lower) ||
+    lower.includes("rate limit") ||
+    lower.includes("too many requests")
+  ) {
     kind = "rate_limited";
-  } else if (lower.includes("400") || lower.includes("422") || lower.includes("invalid")) {
+  } else if (STATUS_400_OR_422_RE.test(lower) || lower.includes("invalid")) {
     kind = "content_rejected";
   }
 

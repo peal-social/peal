@@ -17,11 +17,11 @@ Parts under other licences
 These folders are not under the GNU Affero General Public License. Each
 carries its own licence, which applies to it instead:
 
-- packages/peal-contract, packages/peal-sdk, packages/peal-skills and
-  packages/peal-domain/shared: the Apache License, Version 2.0, in each
-  one's LICENSE, with its NOTICE. The copy of a skill that packages/peal-site
-  serves under public/.well-known/agent-skills/ is under it too.
-- packages/peal-n8n: the MIT License, in its LICENSE.md.
+- packages/shared and packages/skills (including packages/skills/skills/peal/):
+  the Apache License, Version 2.0, in each one's LICENSE, with its NOTICE.
+  The external SDK repositories generated from fern/ (peal-social/peal-typescript-sdk
+  and peal-social/peal-python-sdk) are licensed under the Apache License,
+  Version 2.0 as well.
 - .repos/vendor: the sources of other projects, kept to be read, each under
   its own licence.
 - .agents/skills/effect and .agents/skills/tear: third-party agent skills
