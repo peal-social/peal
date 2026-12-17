@@ -45,129 +45,171 @@ export const runLiveVerificationOnce = (
     const mailer = yield* Mailer;
     const config = yield* ServerConfig;
 
-    const jobs = yield* store
-      .claimDueJobs("liveVerification", limit)
-      .pipe(Effect.orElseSucceed(() => []));
-    const headers = yield* auth.internalSystemHeaders("live-verification-worker");
+    const [jobs, headers] = yield* Effect.all(
+      [
+        store.claimDueJobs("liveVerification", limit).pipe(Effect.orElseSucceed(() => [])),
+        auth.internalSystemHeaders("live-verification-worker"),
+      ],
+      { concurrency: 2 },
+    );
+    const appBase = config.appUrl.replace(/\/+$/u, "");
 
     let checked = 0;
     let verifiedPublicCount = 0;
     let restrictedCount = 0;
 
-    for (const job of jobs) {
-      const payload = yield* Schema.decodeEffect(LiveVerificationPayloadSchema)(
-        job.payloadJson,
-      ).pipe(Effect.orElseSucceed(() => null));
+    yield* Effect.forEach(
+      jobs,
+      (job) =>
+        Effect.gen(function* () {
+          const payload = yield* Schema.decodeEffect(LiveVerificationPayloadSchema)(
+            job.payloadJson,
+          ).pipe(Effect.orElseSucceed(() => null));
 
-      if (
-        payload === null ||
-        payload.platform === undefined ||
-        payload.externalPostId === undefined ||
-        payload.socialAccountId === undefined
-      ) {
-        yield* store.completeJob(job.id).pipe(Effect.ignore);
-        continue;
-      }
+          if (
+            payload === null ||
+            payload.platform === undefined ||
+            payload.externalPostId === undefined ||
+            payload.socialAccountId === undefined
+          ) {
+            yield* store.completeJob(job.id).pipe(Effect.ignore);
+            return;
+          }
 
-      const stored = yield* vault
-        .getSocialCredential(payload.socialAccountId, {
-          platform: payload.platform,
-          workspaceId: payload.workspaceId,
-        })
-        .pipe(Effect.orElseSucceed(() => null));
-
-      if (stored === null) {
-        yield* store.completeJob(job.id).pipe(Effect.ignore);
-        continue;
-      }
-
-      const adapter = registry.get(payload.platform);
-      const outcome = yield* adapter
-        .verifyLive(stored.credentials, payload.externalPostId)
-        .pipe(Effect.result);
-
-      checked += 1;
-
-      const workspaceId = WorkspaceId.make(payload.workspaceId);
-      const postId = PostId.make(payload.postId);
-      const targetId = PostTargetId.make(payload.targetId);
-
-      if (Result.isFailure(outcome)) {
-        const isTransient =
-          outcome.failure.kind === "rate_limited" || outcome.failure.kind === "network_error";
-        if (isTransient && job.attempts < job.maxAttempts) {
-          const nowMs = yield* Clock.currentTimeMillis;
-          yield* store
-            .failJob(job.id, outcome.failure.reason, nowMs + 60_000 * job.attempts)
-            .pipe(Effect.ignore);
-          continue;
-        }
-
-        yield* peal
-          .RecordTargetLiveVerification(
-            new RecordTargetLiveVerification({
-              liveVerification: "unknown",
-              postId,
-              targetId,
-              workspaceId,
-            }),
-            { headers },
-          )
-          .pipe(Effect.ignore);
-        yield* store.completeJob(job.id).pipe(Effect.ignore);
-        continue;
-      }
-
-      const isPublic = outcome.success.verified && outcome.success.publiclyVisible;
-      const liveVerification = isPublic ? "verifiedPublic" : "restrictedOrPrivate";
-
-      if (isPublic) {
-        verifiedPublicCount += 1;
-      } else {
-        restrictedCount += 1;
-      }
-
-      yield* peal
-        .RecordTargetLiveVerification(
-          new RecordTargetLiveVerification({
-            liveVerification,
-            postId,
-            targetId,
-            workspaceId,
-          }),
-          { headers },
-        )
-        .pipe(Effect.ignore);
-
-      if (!isPublic) {
-        const owners = yield* store
-          .listOwnerEmails(payload.workspaceId)
-          .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
-        const postUrl = `${config.appUrl.replace(/\/+$/u, "")}/${encodeURIComponent(payload.workspaceId)}/publish/${encodeURIComponent(payload.postId)}`;
-
-        for (const to of owners) {
-          yield* mailer
-            .send({
-              email: {
-                failureReason:
-                  outcome.success.reason ??
-                  "Post was accepted by the platform API but is currently private or restricted on the live profile.",
-                kind: "postPublishFailed",
-                platform: payload.platform,
-                postPreview: `Live verification flagged ${payload.externalPostId}`,
-                postUrl,
-                unconfirmed: true,
-                workspaceName: payload.workspaceId,
-              },
-              idempotencyKey: `live-verify-restricted-${payload.postId}-${payload.targetId}-${to}`,
-              to,
+          const platform = payload.platform;
+          const externalPostId = payload.externalPostId;
+          const stored = yield* vault
+            .getSocialCredential(payload.socialAccountId, {
+              platform,
+              workspaceId: payload.workspaceId,
             })
-            .pipe(Effect.ignore);
-        }
-      }
+            .pipe(Effect.orElseSucceed(() => null));
 
-      yield* store.completeJob(job.id).pipe(Effect.ignore);
-    }
+          if (stored === null) {
+            yield* store.completeJob(job.id).pipe(Effect.ignore);
+            return;
+          }
+
+          const adapter = registry.get(platform);
+          const outcome = yield* adapter
+            .verifyLive(stored.credentials, externalPostId)
+            .pipe(Effect.result);
+
+          checked += 1;
+
+          const workspaceId = WorkspaceId.make(payload.workspaceId);
+          const postId = PostId.make(payload.postId);
+          const targetId = PostTargetId.make(payload.targetId);
+
+          if (Result.isFailure(outcome)) {
+            const isTransient =
+              outcome.failure.kind === "rate_limited" || outcome.failure.kind === "network_error";
+            if (isTransient && job.attempts < job.maxAttempts) {
+              const nowMs = yield* Clock.currentTimeMillis;
+              yield* store
+                .failJob(job.id, outcome.failure.reason, nowMs + 60_000 * job.attempts)
+                .pipe(Effect.ignore);
+              return;
+            }
+
+            yield* Effect.all(
+              [
+                peal
+                  .RecordTargetLiveVerification(
+                    new RecordTargetLiveVerification({
+                      liveVerification: "unknown",
+                      postId,
+                      targetId,
+                      workspaceId,
+                    }),
+                    { headers },
+                  )
+                  .pipe(Effect.ignore),
+                store.completeJob(job.id).pipe(Effect.ignore),
+              ],
+              { concurrency: 2, discard: true },
+            );
+            return;
+          }
+
+          const isPublic = outcome.success.verified && outcome.success.publiclyVisible;
+          const liveVerification = isPublic ? "verifiedPublic" : "restrictedOrPrivate";
+
+          if (isPublic) {
+            verifiedPublicCount += 1;
+          } else {
+            restrictedCount += 1;
+          }
+
+          if (isPublic) {
+            yield* Effect.all(
+              [
+                peal
+                  .RecordTargetLiveVerification(
+                    new RecordTargetLiveVerification({
+                      liveVerification,
+                      postId,
+                      targetId,
+                      workspaceId,
+                    }),
+                    { headers },
+                  )
+                  .pipe(Effect.ignore),
+                store.completeJob(job.id).pipe(Effect.ignore),
+              ],
+              { concurrency: 2, discard: true },
+            );
+            return;
+          }
+
+          const postUrl = `${appBase}/${encodeURIComponent(payload.workspaceId)}/publish/${encodeURIComponent(payload.postId)}`;
+          const [owners] = yield* Effect.all(
+            [
+              store
+                .listOwnerEmails(payload.workspaceId)
+                .pipe(Effect.orElseSucceed(() => [] as readonly string[])),
+              peal
+                .RecordTargetLiveVerification(
+                  new RecordTargetLiveVerification({
+                    liveVerification,
+                    postId,
+                    targetId,
+                    workspaceId,
+                  }),
+                  { headers },
+                )
+                .pipe(Effect.ignore),
+            ],
+            { concurrency: 2 },
+          );
+
+          yield* Effect.forEach(
+            owners,
+            (to) =>
+              mailer
+                .send({
+                  email: {
+                    failureReason:
+                      outcome.success.reason ??
+                      "Post was accepted by the platform API but is currently private or restricted on the live profile.",
+                    kind: "postPublishFailed",
+                    platform,
+                    postPreview: `Live verification flagged ${externalPostId}`,
+                    postUrl,
+                    unconfirmed: true,
+                    workspaceName: payload.workspaceId,
+                  },
+                  idempotencyKey: `live-verify-restricted-${payload.postId}-${payload.targetId}-${to}`,
+                  to,
+                })
+                .pipe(Effect.ignore),
+            { concurrency: 4, discard: true },
+          );
+
+          yield* store.completeJob(job.id).pipe(Effect.ignore);
+        }),
+      { concurrency: 6, discard: true },
+    );
 
     return { checked, restrictedCount, verifiedPublicCount };
   });

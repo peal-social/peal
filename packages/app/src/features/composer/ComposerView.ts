@@ -1,12 +1,6 @@
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import { allSocialPlatforms } from "@peal/shared/Platforms";
-import {
-  hasXLink,
-  measureText,
-  platformRules,
-  validatePostPart,
-  xLinksIn,
-} from "@peal/shared/PostText";
+import { measureText, platformRules, validatePostPart, xLinksIn } from "@peal/shared/PostText";
 import { xApiCostCents } from "@peal/shared/Pricing";
 import {
   cx,
@@ -149,19 +143,54 @@ export const evaluateComposerDraft = (
   xLinkPostsBlockedOnCloud = true,
   connections?: readonly SampleConnection[],
 ) => {
-  const selectedMedia = mediaAssets.filter((asset) => draft.mediaIds.includes(asset.id));
+  const selectedMediaIds = new Set(draft.mediaIds);
+  const selectedMedia =
+    selectedMediaIds.size === 0
+      ? []
+      : mediaAssets.filter((asset) => selectedMediaIds.has(asset.id));
+  const selectedMediaInputs = selectedMedia.map((asset) => {
+    const parsedDims =
+      asset.width !== undefined && asset.height !== undefined
+        ? { height: asset.height, width: asset.width }
+        : parseDimensionsString(asset.dimensions);
+    const width = asset.width ?? parsedDims.width;
+    const height = asset.height ?? parsedDims.height;
+    const durationMs =
+      asset.durationMs ??
+      (asset.durationLabel !== null ? parseDurationLabelMs(asset.durationLabel) : undefined);
+
+    return {
+      altText: asset.altText,
+      byteSize: asset.byteSize,
+      contentType: asset.contentType,
+      ...(durationMs !== undefined ? { durationMs } : {}),
+      ...(height !== undefined ? { height } : {}),
+      ...(width !== undefined ? { width } : {}),
+    };
+  });
+  const hasSelectedVideo = selectedMedia.some(
+    (asset) => asset.contentType === "video/mp4" || asset.contentType === "video/quicktime",
+  );
   const xSelected = draft.platforms.includes("x");
   const xEffectiveText = textForPlatform(draft, "x");
   const xEffectiveFollowUp = followUpForPlatform(draft, "x");
-  const xMainHasLink = xSelected && hasXLink(xEffectiveText);
-  const xReplyHasLink = xSelected && hasXLink(xEffectiveFollowUp);
-  const xDetectedLinks = xSelected
-    ? [...xLinksIn(xEffectiveText), ...xLinksIn(xEffectiveFollowUp)]
-    : [];
+  const xMainLinks = xSelected ? xLinksIn(xEffectiveText) : [];
+  const xReplyLinks = xSelected ? xLinksIn(xEffectiveFollowUp) : [];
+  const xMainHasLink = xMainLinks.length > 0;
+  const xReplyHasLink = xReplyLinks.length > 0;
+  let xDetectedLinks: typeof xMainLinks;
+  if (xMainLinks.length === 0) {
+    xDetectedLinks = xReplyLinks;
+  } else if (xReplyLinks.length === 0) {
+    xDetectedLinks = xMainLinks;
+  } else {
+    xDetectedLinks = [...xMainLinks, ...xReplyLinks];
+  }
   const xHasLink = xMainHasLink || xReplyHasLink;
   const xLinkBlocked = xHasLink && (xLinkPostsBlockedOnCloud || !draft.xLinkCapConfirmed);
   const connectedPlatforms =
     connections !== undefined ? new Set(connections.map((item) => item.platform)) : null;
+  const trimmedFirstComment = draft.firstComment.trim();
 
   const platformValidations = draft.platforms.map((platform) => {
     const text = textForPlatform(draft, platform);
@@ -176,28 +205,7 @@ export const evaluateComposerDraft = (
             platform: "instagram",
           } as const)
         : undefined;
-    const baseIssues = validatePostPart(
-      platform,
-      text,
-      selectedMedia.map((asset) => {
-        const parsedDims = parseDimensionsString(asset.dimensions);
-        const width = asset.width ?? parsedDims.width;
-        const height = asset.height ?? parsedDims.height;
-        const durationMs =
-          asset.durationMs ??
-          (asset.durationLabel !== null ? parseDurationLabelMs(asset.durationLabel) : undefined);
-
-        return {
-          altText: asset.altText,
-          byteSize: asset.byteSize,
-          contentType: asset.contentType,
-          ...(durationMs !== undefined ? { durationMs } : {}),
-          ...(height !== undefined ? { height } : {}),
-          ...(width !== undefined ? { width } : {}),
-        };
-      }),
-      targetOptions,
-    );
+    const baseIssues = validatePostPart(platform, text, selectedMediaInputs, targetOptions);
 
     const extraIssues: { readonly code: string; readonly message: string }[] = [];
 
@@ -208,16 +216,11 @@ export const evaluateComposerDraft = (
       });
     }
 
-    if (platform === "instagram" && draft.instagramFormat === "reel") {
-      const hasVideo = selectedMedia.some(
-        (asset) => asset.contentType === "video/mp4" || asset.contentType === "video/quicktime",
-      );
-      if (!hasVideo) {
-        extraIssues.push({
-          code: "instagram_reel_video_required",
-          message: "Instagram Reels require at least one MP4 or MOV video attachment.",
-        });
-      }
+    if (platform === "instagram" && draft.instagramFormat === "reel" && !hasSelectedVideo) {
+      extraIssues.push({
+        code: "instagram_reel_video_required",
+        message: "Instagram Reels require at least one MP4 or MOV video attachment.",
+      });
     }
 
     if (platform === "x" || platform === "bluesky") {
@@ -238,11 +241,11 @@ export const evaluateComposerDraft = (
         platform === "instagram" ||
         platform === "facebook" ||
         platform === "youtube") &&
-      draft.firstComment.trim().length > 0 &&
+      trimmedFirstComment.length > 0 &&
       primaryLimit !== undefined
     ) {
       const commentLimit = Math.min(primaryLimit.maximum, 2200);
-      const commentLen = measureText(draft.firstComment.trim(), primaryLimit.unit);
+      const commentLen = measureText(trimmedFirstComment, primaryLimit.unit);
       if (commentLen > commentLimit) {
         extraIssues.push({
           code: "first_comment_too_long",
@@ -252,7 +255,7 @@ export const evaluateComposerDraft = (
     }
 
     return {
-      issues: [...baseIssues, ...extraIssues],
+      issues: extraIssues.length === 0 ? baseIssues : [...baseIssues, ...extraIssues],
       length,
       maximum,
       platform,
@@ -279,15 +282,23 @@ export const evaluateComposerDraft = (
   };
 };
 
+export type ComposerDraftEvaluation = ReturnType<typeof evaluateComposerDraft>;
+
 /** Sticky Composer footer bar keeping scheduling & submit actions always above the fold. */
-export const ComposerStickyFooter = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) => {
+export const ComposerStickyFooter = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  precomputed?: ComposerDraftEvaluation,
+) => {
   const { draft } = options;
-  const { hasBlockingIssues, issueCount, xLinkBlocked } = evaluateComposerDraft(
-    draft,
-    options.mediaAssets,
-    options.xLinkPostsBlockedOnCloud,
-    options.connections,
-  );
+  const { hasBlockingIssues, issueCount, xLinkBlocked } =
+    precomputed ??
+    evaluateComposerDraft(
+      draft,
+      options.mediaAssets,
+      options.xLinkPostsBlockedOnCloud,
+      options.connections,
+    );
   const checkCount = Math.max(1, issueCount + (xLinkBlocked ? 1 : 0));
 
   return h.footer
@@ -376,7 +387,11 @@ export const ComposerStickyFooter = <M>(h: Html.H<M>, options: ComposerViewOptio
  * live X API `$0.20` link-post guardrail, IG Story/Reel/Feed format, TikTok Direct/Draft mode,
  * first comments, threads, and zero-recompression media picker.
  */
-export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) => {
+export const ComposerView = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  precomputed?: ComposerDraftEvaluation,
+) => {
   const { draft } = options;
   const {
     hasBlockingIssues,
@@ -388,12 +403,14 @@ export const ComposerView = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =
     xLinkBlocked,
     xMainHasLink,
     xSelected,
-  } = evaluateComposerDraft(
-    draft,
-    options.mediaAssets,
-    options.xLinkPostsBlockedOnCloud,
-    options.connections,
-  );
+  } =
+    precomputed ??
+    evaluateComposerDraft(
+      draft,
+      options.mediaAssets,
+      options.xLinkPostsBlockedOnCloud,
+      options.connections,
+    );
   const checkCount = Math.max(1, issueCount + (xLinkBlocked ? 1 : 0));
   const connectedPlatforms = new Set(options.connections.map((item) => item.platform));
 

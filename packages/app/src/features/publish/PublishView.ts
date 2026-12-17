@@ -20,7 +20,11 @@ import * as Effect from "effect/Effect";
 import type { Html } from "effect/ui/html";
 import type { PostStatus, SamplePost } from "../../state/WorkspaceData.ts";
 import type { ComposerViewOptions } from "../composer/ComposerView.ts";
-import { ComposerStickyFooter, ComposerView } from "../composer/ComposerView.ts";
+import {
+  ComposerStickyFooter,
+  ComposerView,
+  evaluateComposerDraft,
+} from "../composer/ComposerView.ts";
 
 export type PublishViewMode = "list" | "calendar";
 export type PublishDensity = "cards" | "rows";
@@ -203,6 +207,8 @@ const statusDotClass: Readonly<Record<PostStatus, string>> = {
   scheduled: "bg-[#415eee]",
 };
 
+const MONTH_DAY_NUM_REGEX = /\b(\d{1,2})\b/u;
+
 const statusSortRank: Readonly<Record<PostStatus, number>> = {
   draft: 3,
   failed: 0,
@@ -337,10 +343,31 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
     !options.showPublished ||
     options.displayProps.length !== defaultPublishDisplayProps.length;
 
-  const statusCount = (status: PostStatus): number =>
-    options.posts.filter((post) => post.status === status).length;
-  const platformCount = (platform: SocialPlatform): number =>
-    options.posts.filter((post) => post.platforms.includes(platform)).length;
+  const statusCounts: Record<PostStatus, number> = {
+    draft: 0,
+    failed: 0,
+    inReview: 0,
+    published: 0,
+    scheduled: 0,
+  };
+  const platformCounts: Record<SocialPlatform, number> = {
+    bluesky: 0,
+    facebook: 0,
+    instagram: 0,
+    linkedin: 0,
+    threads: 0,
+    tiktok: 0,
+    x: 0,
+    youtube: 0,
+  };
+  for (const post of options.posts) {
+    statusCounts[post.status] += 1;
+    for (const platform of post.platforms) {
+      platformCounts[platform] += 1;
+    }
+  }
+  const statusCount = (status: PostStatus): number => statusCounts[status];
+  const platformCount = (platform: SocialPlatform): number => platformCounts[platform];
 
   const buildMenuItems = (post: SamplePost): readonly PealActionMenuItem<M>[] => {
     const canBoost =
@@ -799,6 +826,15 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
           options.calendarPeriodOffset ?? 0,
           options.useCurrentDate === true,
         );
+        const postsByDay = new Map<SamplePost["dayOfWeek"], SamplePost[]>();
+        for (const post of sorted) {
+          const list = postsByDay.get(post.dayOfWeek);
+          if (list !== undefined) {
+            list.push(post);
+          } else {
+            postsByDay.set(post.dayOfWeek, [post]);
+          }
+        }
 
         return h.div.class("space-y-2").children(
           h.div
@@ -844,7 +880,7 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
             )
             .children(
               weekModel.days.map(({ dateNumber, day, isToday }) => {
-                const dayPosts = sorted.filter((post) => post.dayOfWeek === day);
+                const dayPosts = postsByDay.get(day) ?? [];
 
                 return h.section
                   .key(day)
@@ -956,7 +992,27 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
           options.calendarPeriodOffset ?? 0,
           options.useCurrentDate === true,
         );
-        const dayNumRegex = /\b(\d{1,2})\b/u;
+        const postsByDateNumber = new Map<number, SamplePost[]>();
+        const fallbackPostsByDay = new Map<SamplePost["dayOfWeek"], SamplePost[]>();
+        for (const post of sorted) {
+          const numMatch = MONTH_DAY_NUM_REGEX.exec(post.scheduledAtLabel);
+          if (numMatch !== null) {
+            const dayNum = Number(numMatch[1]);
+            const bucket = postsByDateNumber.get(dayNum);
+            if (bucket !== undefined) {
+              bucket.push(post);
+            } else {
+              postsByDateNumber.set(dayNum, [post]);
+            }
+          } else {
+            const bucket = fallbackPostsByDay.get(post.dayOfWeek);
+            if (bucket !== undefined) {
+              bucket.push(post);
+            } else {
+              fallbackPostsByDay.set(post.dayOfWeek, [post]);
+            }
+          }
+        }
 
         return h.div.class("space-y-2").children(
           h.div
@@ -1015,14 +1071,15 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
                   return h.div.key(cell.key).class("min-h-24 bg-sidebar/40 p-2");
                 }
 
-                const matchingPosts = sorted.filter((post) => {
-                  const numMatch = dayNumRegex.exec(post.scheduledAtLabel);
-                  if (numMatch !== null) {
-                    return Number(numMatch[1]) === cellDateNumber;
-                  }
-
-                  return post.dayOfWeek === cell.dayOfWeek && cellDateNumber <= 7;
-                });
+                const datedPosts = postsByDateNumber.get(cellDateNumber);
+                const fallbackPosts =
+                  cellDateNumber <= 7 ? fallbackPostsByDay.get(cell.dayOfWeek) : undefined;
+                let matchingPosts: readonly SamplePost[];
+                if (datedPosts !== undefined && fallbackPosts !== undefined) {
+                  matchingPosts = [...datedPosts, ...fallbackPosts];
+                } else {
+                  matchingPosts = datedPosts ?? fallbackPosts ?? [];
+                }
 
                 return h.div
                   .key(cell.key)
@@ -1075,64 +1132,75 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
 
     // Slide-over Composer drawer
     options.composerOpen &&
-      h.div
-        .attrs({
-          "aria-label":
-            options.composer.draft.editingPostId === null
-              ? "New post composer"
-              : "Edit post composer",
-          "aria-modal": "true",
-          role: "dialog",
-        })
-        .class("fixed inset-0 z-40 flex justify-end")
-        .children(
-          h.button
-            .attrs({ "aria-label": "Close composer", type: "button" })
-            .class("fixed inset-0 bg-zinc-100/60 backdrop-blur-md dark:bg-black/65")
-            .on("click", options.onCloseComposer),
-          h.div
-            .class(
-              "relative z-50 flex h-full w-full max-w-5xl flex-col border-l border-border bg-background shadow-2xl",
-            )
-            .children(
-              h.header
-                .class(
-                  "flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-6",
-                )
-                .children(
-                  h.div
-                    .class("flex items-center gap-2.5 text-[14px]")
-                    .children(
-                      h.button
-                        .attrs({ type: "button" })
-                        .class(
-                          "font-medium text-muted-foreground transition-colors hover:text-foreground cursor-pointer",
-                        )
-                        .on("click", options.onCloseComposer)
-                        .children("Publish"),
-                      h.span
-                        .attr("aria-hidden", "true")
-                        .class("text-zinc-300 dark:text-zinc-700")
-                        .children("›"),
-                      h.span
-                        .class("font-semibold text-foreground")
-                        .children(
-                          options.composer.draft.editingPostId === null ? "New post" : "Edit post",
-                        ),
-                    ),
-                  h.button
-                    .attrs({ "aria-label": "Close composer drawer", type: "button" })
-                    .class(
-                      "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
-                    )
-                    .on("click", options.onCloseComposer)
-                    .children("×"),
-                ),
-              h.div
-                .class("flex-1 overflow-y-auto px-5 py-6 md:px-7")
-                .children(ComposerView(h, options.composer)),
-              ComposerStickyFooter(h, options.composer),
-            ),
-        ),
+      (() => {
+        const composerEvaluation = evaluateComposerDraft(
+          options.composer.draft,
+          options.composer.mediaAssets,
+          options.composer.xLinkPostsBlockedOnCloud,
+          options.composer.connections,
+        );
+
+        return h.div
+          .attrs({
+            "aria-label":
+              options.composer.draft.editingPostId === null
+                ? "New post composer"
+                : "Edit post composer",
+            "aria-modal": "true",
+            role: "dialog",
+          })
+          .class("fixed inset-0 z-40 flex justify-end")
+          .children(
+            h.button
+              .attrs({ "aria-label": "Close composer", type: "button" })
+              .class("fixed inset-0 bg-zinc-100/60 backdrop-blur-md dark:bg-black/65")
+              .on("click", options.onCloseComposer),
+            h.div
+              .class(
+                "relative z-50 flex h-full w-full max-w-5xl flex-col border-l border-border bg-background shadow-2xl",
+              )
+              .children(
+                h.header
+                  .class(
+                    "flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-6",
+                  )
+                  .children(
+                    h.div
+                      .class("flex items-center gap-2.5 text-[14px]")
+                      .children(
+                        h.button
+                          .attrs({ type: "button" })
+                          .class(
+                            "font-medium text-muted-foreground transition-colors hover:text-foreground cursor-pointer",
+                          )
+                          .on("click", options.onCloseComposer)
+                          .children("Publish"),
+                        h.span
+                          .attr("aria-hidden", "true")
+                          .class("text-zinc-300 dark:text-zinc-700")
+                          .children("›"),
+                        h.span
+                          .class("font-semibold text-foreground")
+                          .children(
+                            options.composer.draft.editingPostId === null
+                              ? "New post"
+                              : "Edit post",
+                          ),
+                      ),
+                    h.button
+                      .attrs({ "aria-label": "Close composer drawer", type: "button" })
+                      .class(
+                        "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
+                      )
+                      .on("click", options.onCloseComposer)
+                      .children("×"),
+                  ),
+                h.div
+                  .class("flex-1 overflow-y-auto px-5 py-6 md:px-7")
+                  .children(ComposerView(h, options.composer, composerEvaluation)),
+                ComposerStickyFooter(h, options.composer, composerEvaluation),
+              ),
+          );
+      })(),
   );
 };

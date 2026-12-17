@@ -66,141 +66,178 @@ export const syncWorkspaceMetricsOnce = (input: {
     let paidCampaignRowsSynced = 0;
     let adAccountsSpendSynced = 0;
 
-    // Read authoritative `xAnalyticsOptIn` flags from domain `WorkspaceConnections` view so
-    // toggling X analytics opt-in takes effect immediately without drift from the token row.
-    const connectionsView = yield* peal.WorkspaceConnections.get(workspaceId, { headers }).pipe(
-      Effect.orElseSucceed(() => null),
+    // Read authoritative `xAnalyticsOptIn` flags from domain `WorkspaceConnections` view and
+    // decrypt workspace social & ad credentials concurrently.
+    const [connectionsView, socialCreds, adCreds] = yield* Effect.all(
+      [
+        peal.WorkspaceConnections.get(workspaceId, { headers }).pipe(
+          Effect.orElseSucceed(() => null),
+        ),
+        vault
+          .listWorkspaceSocialCredentials(input.workspaceId)
+          .pipe(Effect.orElseSucceed(() => [])),
+        vault.listWorkspaceAdCredentials(input.workspaceId).pipe(Effect.orElseSucceed(() => [])),
+      ],
+      { concurrency: 3 },
     );
 
-    const socialCreds = yield* vault
-      .listWorkspaceSocialCredentials(input.workspaceId)
-      .pipe(Effect.orElseSucceed(() => []));
+    const syncSocial = Effect.forEach(
+      socialCreds,
+      (stored) =>
+        Effect.gen(function* () {
+          const domainConnection = connectionsView?.connections[stored.accountRefId];
+          const effectiveXOptIn =
+            domainConnection !== undefined
+              ? domainConnection.xAnalyticsOptIn
+              : stored.xAnalyticsOptIn;
 
-    for (const stored of socialCreds) {
-      const domainConnection = connectionsView?.connections[stored.accountRefId];
-      const effectiveXOptIn =
-        domainConnection !== undefined ? domainConnection.xAnalyticsOptIn : stored.xAnalyticsOptIn;
+          if (stored.platform === "x" && !effectiveXOptIn) {
+            xAccountsSkippedOptOut += 1;
+            return;
+          }
 
-      if (stored.platform === "x" && !effectiveXOptIn) {
-        xAccountsSkippedOptOut += 1;
-        continue;
-      }
+          if (
+            stored.platform === "x" &&
+            domainConnection !== undefined &&
+            domainConnection.xAnalyticsOptIn !== stored.xAnalyticsOptIn
+          ) {
+            yield* vault
+              .updateXAnalyticsOptIn(input.workspaceId, stored.accountRefId, effectiveXOptIn)
+              .pipe(Effect.ignore);
+          }
 
-      if (
-        stored.platform === "x" &&
-        domainConnection !== undefined &&
-        domainConnection.xAnalyticsOptIn !== stored.xAnalyticsOptIn
-      ) {
-        yield* vault
-          .updateXAnalyticsOptIn(input.workspaceId, stored.accountRefId, effectiveXOptIn)
-          .pipe(Effect.ignore);
-      }
+          const adapter = socialRegistry.get(stored.platform);
+          const posts = yield* adapter
+            .fetchNativePosts(stored.credentials, 25)
+            .pipe(Effect.orElseSucceed(() => []));
 
-      const adapter = socialRegistry.get(stored.platform);
-      const posts = yield* adapter
-        .fetchNativePosts(stored.credentials, 25)
-        .pipe(Effect.orElseSucceed(() => []));
+          yield* Effect.forEach(
+            posts,
+            (post) =>
+              Effect.gen(function* () {
+                const parsedPublished = DateTime.make(post.publishedAtIso);
+                const resolvedPublishedAt =
+                  parsedPublished._tag === "Some"
+                    ? DateTime.toUtc(parsedPublished.value)
+                    : syncedAt;
+                const impressions = Math.max(0, Math.trunc(post.impressions));
 
-      for (const post of posts) {
-        const parsedPublished = DateTime.make(post.publishedAtIso);
-        const resolvedPublishedAt =
-          parsedPublished._tag === "Some" ? DateTime.toUtc(parsedPublished.value) : syncedAt;
-        const impressions = Math.max(0, Math.trunc(post.impressions));
+                yield* peal
+                  .RecordOrganicPostMetrics(
+                    new RecordOrganicPostMetrics({
+                      clicks: Math.max(0, Math.trunc(post.clicks)),
+                      comments: Math.max(0, Math.trunc(post.comments)),
+                      externalPostId: post.externalPostId,
+                      impressions,
+                      likes: Math.max(0, Math.trunc(post.likes)),
+                      metricKey: PostMetricKey.make(
+                        `${stored.accountRefId}:${post.externalPostId}`,
+                      ),
+                      platform: post.platform,
+                      postId: null,
+                      publishedAt: resolvedPublishedAt,
+                      saves: 0,
+                      shares: Math.max(0, Math.trunc(post.shares)),
+                      socialAccountId: SocialAccountId.make(stored.accountRefId),
+                      source: post.source,
+                      syncedAt,
+                      views: impressions,
+                      workspaceId,
+                    }),
+                    { headers },
+                  )
+                  .pipe(Effect.ignore);
 
-        yield* peal
-          .RecordOrganicPostMetrics(
-            new RecordOrganicPostMetrics({
-              clicks: Math.max(0, Math.trunc(post.clicks)),
-              comments: Math.max(0, Math.trunc(post.comments)),
-              externalPostId: post.externalPostId,
-              impressions,
-              likes: Math.max(0, Math.trunc(post.likes)),
-              metricKey: PostMetricKey.make(`${stored.accountRefId}:${post.externalPostId}`),
-              platform: post.platform,
-              postId: null,
-              publishedAt: resolvedPublishedAt,
-              saves: 0,
-              shares: Math.max(0, Math.trunc(post.shares)),
-              socialAccountId: SocialAccountId.make(stored.accountRefId),
-              source: post.source,
-              syncedAt,
-              views: impressions,
-              workspaceId,
-            }),
-            { headers },
-          )
-          .pipe(Effect.ignore);
+                organicPostsSynced += 1;
+              }),
+            { concurrency: 8, discard: true },
+          );
+        }),
+      { concurrency: 4, discard: true },
+    );
 
-        organicPostsSynced += 1;
-      }
-    }
+    const syncAds = Effect.forEach(
+      adCreds,
+      (storedAd) =>
+        Effect.gen(function* () {
+          const adapter = adRegistry.get(storedAd.network);
+          const rowsResult = yield* adapter
+            .fetchCampaignSnapshots({
+              attributionWindow,
+              conversionAction,
+              credentials: storedAd.credentials,
+            })
+            .pipe(Effect.result);
 
-    const adCreds = yield* vault
-      .listWorkspaceAdCredentials(input.workspaceId)
-      .pipe(Effect.orElseSucceed(() => []));
+          // Never wipe authoritative monthly spend to $0 when the ad network API fails or rate-limits,
+          // otherwise monthly spend cap guardrails would be bypassed on subsequent change sheets.
+          if (Result.isFailure(rowsResult)) {
+            return;
+          }
 
-    for (const storedAd of adCreds) {
-      const adapter = adRegistry.get(storedAd.network);
-      const rowsResult = yield* adapter
-        .fetchCampaignSnapshots({
-          attributionWindow,
-          conversionAction,
-          credentials: storedAd.credentials,
-        })
-        .pipe(Effect.result);
+          const rows = rowsResult.success;
+          let monthSpendCents = 0;
+          const adAccountId = AdAccountId.make(storedAd.accountRefId);
 
-      // Never wipe authoritative monthly spend to $0 when the ad network API fails or rate-limits,
-      // otherwise monthly spend cap guardrails would be bypassed on subsequent change sheets.
-      if (Result.isFailure(rowsResult)) {
-        continue;
-      }
+          for (const row of rows) {
+            monthSpendCents += Math.max(0, Math.trunc(row.spendUsdCents));
+          }
 
-      const rows = rowsResult.success;
-      let monthSpendCents = 0;
-      const adAccountId = AdAccountId.make(storedAd.accountRefId);
+          yield* Effect.forEach(
+            rows,
+            (row) => {
+              const spendCents = Math.max(0, Math.trunc(row.spendUsdCents));
 
-      for (const row of rows) {
-        const spendCents = Math.max(0, Math.trunc(row.spendUsdCents));
-        monthSpendCents += spendCents;
-        yield* peal
-          .RecordPaidCampaignSnapshot(
-            new RecordPaidCampaignSnapshot({
-              row: {
+              return peal
+                .RecordPaidCampaignSnapshot(
+                  new RecordPaidCampaignSnapshot({
+                    row: {
+                      adAccountId,
+                      attributionWindow: row.attributionWindow,
+                      campaignId: AdCampaignId.make(row.externalCampaignId),
+                      clicks: Math.max(0, Math.trunc(row.clicks)),
+                      conversionAction: row.conversionAction,
+                      conversions: Math.max(0, row.conversions),
+                      currency: "USD",
+                      impressions: Math.max(0, Math.trunc(row.impressions)),
+                      linkedPostId: null,
+                      network: row.network,
+                      spendCents,
+                    },
+                    syncedAt,
+                    workspaceId,
+                  }),
+                  { headers },
+                )
+                .pipe(
+                  Effect.ignore,
+                  Effect.andThen(
+                    Effect.sync(() => {
+                      paidCampaignRowsSynced += 1;
+                    }),
+                  ),
+                );
+            },
+            { concurrency: 8, discard: true },
+          );
+
+          yield* peal
+            .SyncAdAccountMonthSpend(
+              new SyncAdAccountMonthSpend({
                 adAccountId,
-                attributionWindow: row.attributionWindow,
-                campaignId: AdCampaignId.make(row.externalCampaignId),
-                clicks: Math.max(0, Math.trunc(row.clicks)),
-                conversionAction: row.conversionAction,
-                conversions: Math.max(0, row.conversions),
-                currency: "USD",
-                impressions: Math.max(0, Math.trunc(row.impressions)),
-                linkedPostId: null,
-                network: row.network,
-                spendCents,
-              },
-              syncedAt,
-              workspaceId,
-            }),
-            { headers },
-          )
-          .pipe(Effect.ignore);
+                currentMonthSpendCents: monthSpendCents,
+                workspaceId,
+              }),
+              { headers },
+            )
+            .pipe(Effect.ignore);
 
-        paidCampaignRowsSynced += 1;
-      }
+          adAccountsSpendSynced += 1;
+        }),
+      { concurrency: 4, discard: true },
+    );
 
-      yield* peal
-        .SyncAdAccountMonthSpend(
-          new SyncAdAccountMonthSpend({
-            adAccountId,
-            currentMonthSpendCents: monthSpendCents,
-            workspaceId,
-          }),
-          { headers },
-        )
-        .pipe(Effect.ignore);
-
-      adAccountsSpendSynced += 1;
-    }
+    yield* Effect.all([syncSocial, syncAds], { concurrency: 2, discard: true });
 
     return {
       adAccountsSpendSynced,
@@ -229,13 +266,18 @@ export const runMetricsSyncAllWorkspacesOnce: Effect.Effect<
     Effect.orElseSucceed(() => [] as readonly string[]),
   );
 
+  const summaries = yield* Effect.forEach(
+    workspaceIds,
+    (workspaceId) => syncWorkspaceMetricsOnce({ workspaceId }),
+    { concurrency: 4 },
+  );
+
   let organicPostsSynced = 0;
   let xAccountsSkippedOptOut = 0;
   let paidCampaignRowsSynced = 0;
   let adAccountsSpendSynced = 0;
 
-  for (const workspaceId of workspaceIds) {
-    const summary = yield* syncWorkspaceMetricsOnce({ workspaceId });
+  for (const summary of summaries) {
     organicPostsSynced += summary.organicPostsSynced;
     xAccountsSkippedOptOut += summary.xAccountsSkippedOptOut;
     paidCampaignRowsSynced += summary.paidCampaignRowsSynced;

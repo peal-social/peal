@@ -1,4 +1,4 @@
-import type { Actor } from "@peal/domain";
+import type { Actor, NotSignedIn } from "@peal/domain";
 import { buildPealOpenApiDocument, PealApi, PealHttp, PealPublicHttpApi } from "@peal/domain";
 import * as ByteSize from "effect/ByteSize";
 import * as Clock from "effect/Clock";
@@ -18,13 +18,14 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
-import { AuthService } from "../auth/AuthService.ts";
+import { AuthService, RequestAuthMemo } from "../auth/AuthService.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { buildOAuthProtectedResourceMetadata, PealMcpHttpLayer } from "../mcp/PealMcpServer.ts";
 import { handleHealthCheck } from "../runtime/PealRuntime.ts";
 import { BillingRoutes } from "./BillingRoutes.ts";
 import {
+  SYNCED_DOMAIN_COMMANDS,
   extractSuccessfulRpcExitIds,
   isSuccessfulMcpResponse,
   parseMcpSyncedCommand,
@@ -90,37 +91,43 @@ const HealthRoute = HttpRouter.add("GET", "/healthz", (request) =>
   }),
 );
 
-const OpenApiRoute = HttpRouter.add("GET", "/openapi.json", () =>
-  Effect.succeed(
-    HttpServerResponse.jsonUnsafe(buildPealOpenApiDocument()).pipe(
+let cachedOpenApiResponse: HttpServerResponse.HttpServerResponse | undefined;
+
+const getCachedOpenApiResponse = (): HttpServerResponse.HttpServerResponse => {
+  if (cachedOpenApiResponse === undefined) {
+    cachedOpenApiResponse = HttpServerResponse.jsonUnsafe(buildPealOpenApiDocument()).pipe(
       HttpServerResponse.setHeader("cache-control", "public, max-age=300"),
-    ),
-  ),
+    );
+  }
+
+  return cachedOpenApiResponse;
+};
+
+const OpenApiRoute = HttpRouter.add("GET", "/openapi.json", () =>
+  Effect.succeed(getCachedOpenApiResponse()),
 );
 
 const LlmsTxtRoute = HttpRouter.use(
   Effect.fn(function* (router) {
     const config = yield* ServerConfig;
-    const body = buildLlmsTxt(config.apiUrl, config.appUrl);
+    const response = HttpServerResponse.text(buildLlmsTxt(config.apiUrl, config.appUrl), {
+      contentType: "text/plain; charset=utf-8",
+      status: 200,
+    }).pipe(HttpServerResponse.setHeader("cache-control", "public, max-age=3600"));
 
-    yield* router.add("GET", "/llms.txt", () =>
-      Effect.succeed(
-        HttpServerResponse.text(body, {
-          contentType: "text/plain; charset=utf-8",
-          status: 200,
-        }).pipe(HttpServerResponse.setHeader("cache-control", "public, max-age=3600")),
-      ),
-    );
+    yield* router.add("GET", "/llms.txt", () => Effect.succeed(response));
   }),
 );
 
 const OAuthDiscoveryRoute = HttpRouter.use(
   Effect.fn(function* (router) {
     const config = yield* ServerConfig;
-    const metadata = buildOAuthProtectedResourceMetadata(config.apiUrl);
+    const response = HttpServerResponse.jsonUnsafe(
+      buildOAuthProtectedResourceMetadata(config.apiUrl),
+    );
 
     yield* router.add("GET", "/.well-known/oauth-protected-resource", () =>
-      Effect.succeed(HttpServerResponse.jsonUnsafe(metadata)),
+      Effect.succeed(response),
     );
   }),
 );
@@ -180,311 +187,315 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
     });
 
     const securityMiddleware = HttpMiddleware.make((app) =>
-      Effect.gen(function* () {
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        const parsedUrl = new URL(request.url, config.apiUrl);
-        const pathname = parsedUrl.pathname;
-        const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/u, "") : pathname;
-        const method = request.method.toUpperCase();
+      Effect.suspend(() => {
+        const requestAuthMemo = new Map<string, Result.Result<Actor, NotSignedIn>>();
 
-        // 1. CSRF origin/Sec-Fetch-Site validation on cookie-authenticated mutations
-        if (MUTATION_METHODS.has(method) && !isCsrfExemptPath(pathname)) {
-          const hasCookie = request.headers["cookie"] !== undefined;
-          const hasNonCookieAuth =
-            hasBearerAuthorization(request.headers["authorization"]) ||
-            request.headers["x-peal-review-token"] !== undefined ||
-            request.headers["x-peal-connect-token"] !== undefined ||
-            request.headers["x-peal-internal-system-token"] !== undefined;
+        return Effect.gen(function* () {
+          const request = yield* HttpServerRequest.HttpServerRequest;
+          const parsedUrl = new URL(request.url, config.apiUrl);
+          const pathname = parsedUrl.pathname;
+          const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/u, "") : pathname;
+          const method = request.method.toUpperCase();
 
-          if (hasCookie && !hasNonCookieAuth) {
-            const originHeader = request.headers["origin"];
-            const secFetchSite = request.headers["sec-fetch-site"]?.toLowerCase();
-            const refererHeader = request.headers["referer"];
+          // 1. CSRF origin/Sec-Fetch-Site validation on cookie-authenticated mutations
+          if (MUTATION_METHODS.has(method) && !isCsrfExemptPath(pathname)) {
+            const hasCookie = request.headers["cookie"] !== undefined;
+            const hasNonCookieAuth =
+              hasBearerAuthorization(request.headers["authorization"]) ||
+              request.headers["x-peal-review-token"] !== undefined ||
+              request.headers["x-peal-connect-token"] !== undefined ||
+              request.headers["x-peal-internal-system-token"] !== undefined;
 
-            let trusted = false;
-            if (originHeader !== undefined) {
-              const parsedOrigin = safeOrigin(originHeader);
-              trusted = parsedOrigin !== null && allowedOrigins.has(parsedOrigin);
-            } else if (secFetchSite === "same-origin" || secFetchSite === "same-site") {
-              trusted = true;
-            } else if (refererHeader !== undefined) {
-              const parsedReferer = safeOrigin(refererHeader);
-              trusted = parsedReferer !== null && allowedOrigins.has(parsedReferer);
+            if (hasCookie && !hasNonCookieAuth) {
+              const originHeader = request.headers["origin"];
+              const secFetchSite = request.headers["sec-fetch-site"]?.toLowerCase();
+              const refererHeader = request.headers["referer"];
+
+              let trusted = false;
+              if (originHeader !== undefined) {
+                const parsedOrigin = safeOrigin(originHeader);
+                trusted = parsedOrigin !== null && allowedOrigins.has(parsedOrigin);
+              } else if (secFetchSite === "same-origin" || secFetchSite === "same-site") {
+                trusted = true;
+              } else if (refererHeader !== undefined) {
+                const parsedReferer = safeOrigin(refererHeader);
+                trusted = parsedReferer !== null && allowedOrigins.has(parsedReferer);
+              }
+
+              if (!trusted) {
+                return HttpServerResponse.jsonUnsafe(
+                  { error: "CSRF validation failed: untrusted request origin" },
+                  { status: 403 },
+                );
+              }
             }
+          }
 
-            if (!trusted) {
+          // 2. RFC 9728 OAuth 2.1 Protected Resource HTTP 401 gate on `/api/mcp`
+          let resolvedActor: Actor | null = null;
+          if (normalizedPath === "/api/mcp" && method !== "OPTIONS") {
+            const actorOutcome = yield* auth.resolveHeaders(request.headers).pipe(Effect.result);
+            if (Result.isFailure(actorOutcome)) {
               return HttpServerResponse.jsonUnsafe(
-                { error: "CSRF validation failed: untrusted request origin" },
-                { status: 403 },
-              );
-            }
-          }
-        }
-
-        // 2. RFC 9728 OAuth 2.1 Protected Resource HTTP 401 gate on `/api/mcp`
-        let resolvedActor: Actor | null = null;
-        if (normalizedPath === "/api/mcp" && method !== "OPTIONS") {
-          const actorOutcome = yield* auth.resolveHeaders(request.headers).pipe(Effect.result);
-          if (Result.isFailure(actorOutcome)) {
-            return HttpServerResponse.jsonUnsafe(
-              {
-                error: "Authentication required for Remote MCP",
-                resource_metadata: resourceMetadataUrl,
-              },
-              { status: 401 },
-            ).pipe(
-              HttpServerResponse.setHeader(
-                "www-authenticate",
-                `Bearer resource_metadata="${resourceMetadataUrl}", scope="workspace:read workspace:write workspace:publish ads:read ads:propose"`,
-              ),
-            );
-          }
-          resolvedActor = actorOutcome.success;
-        }
-
-        const isDomainV1Command = method === "POST" && pathname.startsWith("/v1/");
-        const isDomainRpcCall =
-          method === "POST" &&
-          normalizedPath === "/rpc" &&
-          request.headers["upgrade"]?.toLowerCase() !== "websocket";
-        const isDomainMcpCall = method === "POST" && normalizedPath === "/api/mcp";
-        const isApiLoggedPath = pathname.startsWith("/v1/") || normalizedPath === "/api/mcp";
-        const startedAtMs = isApiLoggedPath ? yield* Clock.currentTimeMillis : 0;
-
-        // Enforce a 2 MiB hard body limit before buffering `/v1/*`, `/rpc`, or `/api/mcp` payloads.
-        let rawBodyText = "";
-        if (isDomainV1Command || isDomainRpcCall || isDomainMcpCall) {
-          const declaredLen = Number(request.headers["content-length"]);
-          if (Number.isFinite(declaredLen) && declaredLen > MAX_DOMAIN_BODY_BYTES) {
-            return HttpServerResponse.jsonUnsafe(
-              { error: `Request payload exceeds ${String(MAX_DOMAIN_BODY_BYTES)} byte limit` },
-              { status: 413 },
-            );
-          }
-
-          const bodyResult = yield* request.text.pipe(
-            Effect.provideService(HttpServerRequest.MaxBodySize, MAX_DOMAIN_BODY_SIZE),
-            Effect.result,
-          );
-          if (Result.isFailure(bodyResult)) {
-            return HttpServerResponse.jsonUnsafe(
-              { error: `Request payload exceeds ${String(MAX_DOMAIN_BODY_BYTES)} byte limit` },
-              { status: 413 },
-            );
-          }
-          if (new TextEncoder().encode(bodyResult.success).byteLength > MAX_DOMAIN_BODY_BYTES) {
-            return HttpServerResponse.jsonUnsafe(
-              { error: `Request payload exceeds ${String(MAX_DOMAIN_BODY_BYTES)} byte limit` },
-              { status: 413 },
-            );
-          }
-          rawBodyText = bodyResult.success;
-        }
-
-        let response = yield* app;
-
-        const runSyncContext = <A>(
-          effect: Effect.Effect<
-            A,
-            never,
-            ServerConfig | AuthService | typeof PealApi.Client.Identifier
-          >,
-        ) =>
-          effect.pipe(
-            Effect.provideContext(services),
-            Effect.provideService(ServerConfig, config),
-            Effect.provideService(AuthService, auth),
-            Effect.provideService(PealApi.Client, peal),
-            Effect.ignore,
-          );
-
-        const resolveActorMeta = Effect.gen(function* () {
-          if (resolvedActor === null) {
-            resolvedActor = yield* auth
-              .resolveHeaders(request.headers)
-              .pipe(Effect.orElseSucceed(() => null));
-          }
-          const actorUserId =
-            resolvedActor !== null &&
-            (resolvedActor._tag === "Member" || resolvedActor._tag === "Person")
-              ? resolvedActor.userId
-              : undefined;
-          const actorEmail =
-            resolvedActor !== null &&
-            (resolvedActor._tag === "Member" || resolvedActor._tag === "Person")
-              ? resolvedActor.email
-              : undefined;
-
-          return { actorEmail, actorUserId };
-        });
-
-        // 3a. Synchronize successful `/v1/<CommandName>` mutations with OperationalStore/TokenVault/Mailer
-        if (isDomainV1Command && response.status >= 200 && response.status < 300) {
-          const commandName = pathname.slice("/v1/".length).split("/")[0] ?? "";
-          if (commandName.length > 0 && rawBodyText.length > 0) {
-            const { actorEmail, actorUserId } = yield* resolveActorMeta;
-            yield* runSyncContext(
-              syncDomainCommandSideEffects({
-                ...(actorEmail !== undefined ? { actorEmail } : {}),
-                ...(actorUserId !== undefined ? { actorUserId } : {}),
-                commandName,
-                rawBodyText,
-              }),
-            );
-          }
-        }
-
-        // 3b. Synchronize successful `/rpc` Effect RPC mutations (used by Effect UI app & CLI)
-        if (
-          isDomainRpcCall &&
-          rawBodyText.length > 0 &&
-          response.status >= 200 &&
-          response.status < 300
-        ) {
-          const pendingRpcCommands = parseRpcSyncedCommands(rawBodyText);
-          if (pendingRpcCommands.size > 0) {
-            const { actorEmail, actorUserId } = yield* resolveActorMeta;
-            let lineBuffer = "";
-
-            const processRpcText = (chunkText: string, flush: boolean) =>
-              Effect.gen(function* () {
-                lineBuffer += chunkText;
-                const newlineIndex = lineBuffer.lastIndexOf("\n");
-                let readyText = "";
-                if (flush) {
-                  readyText = lineBuffer;
-                  lineBuffer = "";
-                } else if (newlineIndex >= 0) {
-                  readyText = lineBuffer.slice(0, newlineIndex + 1);
-                  lineBuffer = lineBuffer.slice(newlineIndex + 1);
-                }
-
-                if (readyText.length === 0) {
-                  return;
-                }
-
-                for (const succeededId of extractSuccessfulRpcExitIds(readyText)) {
-                  const matched = pendingRpcCommands.get(succeededId);
-                  if (matched === undefined) continue;
-                  pendingRpcCommands.delete(succeededId);
-                  yield* runSyncContext(
-                    syncDomainCommandPayload({
-                      ...(actorEmail !== undefined ? { actorEmail } : {}),
-                      ...(actorUserId !== undefined ? { actorUserId } : {}),
-                      commandName: matched.commandName,
-                      payload: matched.payload,
-                    }),
-                  );
-                }
-              });
-
-            if (response.body._tag === "Uint8Array") {
-              yield* processRpcText(new TextDecoder().decode(response.body.body), true);
-            } else if (response.body._tag === "Stream") {
-              const decoder = new TextDecoder();
-              const tapped = response.body.stream.pipe(
-                Stream.tap((chunk) =>
-                  processRpcText(decoder.decode(chunk, { stream: true }), false),
+                {
+                  error: "Authentication required for Remote MCP",
+                  resource_metadata: resourceMetadataUrl,
+                },
+                { status: 401 },
+              ).pipe(
+                HttpServerResponse.setHeader(
+                  "www-authenticate",
+                  `Bearer resource_metadata="${resourceMetadataUrl}", scope="workspace:read workspace:write workspace:publish ads:read ads:propose"`,
                 ),
-                Stream.onEnd(Effect.suspend(() => processRpcText(decoder.decode(), true))),
-              );
-              response = HttpServerResponse.setBody(
-                response,
-                HttpBody.stream(tapped, response.body.contentType, response.body.contentLength),
               );
             }
+            resolvedActor = actorOutcome.success;
           }
-        }
 
-        // 3c. Synchronize successful `/api/mcp` mutations (e.g. `Peal_ProposeAdChange_send`)
-        if (
-          isDomainMcpCall &&
-          rawBodyText.length > 0 &&
-          response.status >= 200 &&
-          response.status < 300
-        ) {
-          const mcpCommand = parseMcpSyncedCommand(rawBodyText);
-          if (mcpCommand !== null) {
-            const { actorEmail, actorUserId } = yield* resolveActorMeta;
-            let synced = false;
-            const triggerOnce = () => {
-              if (synced) return Effect.void;
-              synced = true;
-              return runSyncContext(
-                syncDomainCommandPayload({
+          const isDomainV1Command = method === "POST" && pathname.startsWith("/v1/");
+          const isDomainRpcCall =
+            method === "POST" &&
+            normalizedPath === "/rpc" &&
+            request.headers["upgrade"]?.toLowerCase() !== "websocket";
+          const isDomainMcpCall = method === "POST" && normalizedPath === "/api/mcp";
+          const isApiLoggedPath = pathname.startsWith("/v1/") || normalizedPath === "/api/mcp";
+          const startedAtMs = isApiLoggedPath ? yield* Clock.currentTimeMillis : 0;
+
+          // Enforce a 2 MiB hard body limit before buffering `/v1/*`, `/rpc`, or `/api/mcp` payloads.
+          let rawBodyText = "";
+          if (isDomainV1Command || isDomainRpcCall || isDomainMcpCall) {
+            const declaredLen = Number(request.headers["content-length"]);
+            if (Number.isFinite(declaredLen) && declaredLen > MAX_DOMAIN_BODY_BYTES) {
+              return HttpServerResponse.jsonUnsafe(
+                { error: `Request payload exceeds ${String(MAX_DOMAIN_BODY_BYTES)} byte limit` },
+                { status: 413 },
+              );
+            }
+
+            const bodyResult = yield* request.text.pipe(
+              Effect.provideService(HttpServerRequest.MaxBodySize, MAX_DOMAIN_BODY_SIZE),
+              Effect.result,
+            );
+            if (Result.isFailure(bodyResult)) {
+              return HttpServerResponse.jsonUnsafe(
+                { error: `Request payload exceeds ${String(MAX_DOMAIN_BODY_BYTES)} byte limit` },
+                { status: 413 },
+              );
+            }
+            if (Buffer.byteLength(bodyResult.success, "utf8") > MAX_DOMAIN_BODY_BYTES) {
+              return HttpServerResponse.jsonUnsafe(
+                { error: `Request payload exceeds ${String(MAX_DOMAIN_BODY_BYTES)} byte limit` },
+                { status: 413 },
+              );
+            }
+            rawBodyText = bodyResult.success;
+          }
+
+          let response = yield* app;
+
+          const runSyncContext = <A>(
+            effect: Effect.Effect<
+              A,
+              never,
+              ServerConfig | AuthService | typeof PealApi.Client.Identifier
+            >,
+          ) =>
+            effect.pipe(
+              Effect.provideContext(services),
+              Effect.provideService(ServerConfig, config),
+              Effect.provideService(AuthService, auth),
+              Effect.provideService(PealApi.Client, peal),
+              Effect.ignore,
+            );
+
+          const resolveActorMeta = Effect.gen(function* () {
+            if (resolvedActor === null) {
+              resolvedActor = yield* auth
+                .resolveHeaders(request.headers)
+                .pipe(Effect.orElseSucceed(() => null));
+            }
+            const actorUserId =
+              resolvedActor !== null &&
+              (resolvedActor._tag === "Member" || resolvedActor._tag === "Person")
+                ? resolvedActor.userId
+                : undefined;
+            const actorEmail =
+              resolvedActor !== null &&
+              (resolvedActor._tag === "Member" || resolvedActor._tag === "Person")
+                ? resolvedActor.email
+                : undefined;
+
+            return { actorEmail, actorUserId };
+          });
+
+          // 3a. Synchronize successful `/v1/<CommandName>` mutations with OperationalStore/TokenVault/Mailer
+          if (isDomainV1Command && response.status >= 200 && response.status < 300) {
+            const commandName = pathname.slice("/v1/".length).split("/")[0] ?? "";
+            if (SYNCED_DOMAIN_COMMANDS.has(commandName) && rawBodyText.length > 0) {
+              const { actorEmail, actorUserId } = yield* resolveActorMeta;
+              yield* runSyncContext(
+                syncDomainCommandSideEffects({
                   ...(actorEmail !== undefined ? { actorEmail } : {}),
                   ...(actorUserId !== undefined ? { actorUserId } : {}),
-                  commandName: mcpCommand.commandName,
-                  payload: mcpCommand.payload,
+                  commandName,
+                  rawBodyText,
                 }),
-              );
-            };
-
-            if (response.body._tag === "Uint8Array") {
-              const bodyText = new TextDecoder().decode(response.body.body);
-              if (isSuccessfulMcpResponse(bodyText)) {
-                yield* triggerOnce();
-              }
-            } else if (response.body._tag === "Stream") {
-              const decoder = new TextDecoder();
-              let mcpBuffer = "";
-              const tapped = response.body.stream.pipe(
-                Stream.tap((chunk) => {
-                  if (synced || mcpBuffer.length >= 65_536) return Effect.void;
-                  mcpBuffer += decoder.decode(chunk, { stream: true });
-                  return isSuccessfulMcpResponse(mcpBuffer) ? triggerOnce() : Effect.void;
-                }),
-                Stream.onEnd(
-                  Effect.suspend(() => {
-                    if (synced) return Effect.void;
-                    mcpBuffer += decoder.decode();
-                    return isSuccessfulMcpResponse(mcpBuffer) ? triggerOnce() : Effect.void;
-                  }),
-                ),
-              );
-              response = HttpServerResponse.setBody(
-                response,
-                HttpBody.stream(tapped, response.body.contentType, response.body.contentLength),
               );
             }
           }
-        }
 
-        // 4. Persist `kind: "api"` developer logs ONLY for authenticated workspace members
-        // (never trust unauthenticated `x-peal-workspace-id` headers or path segments to avoid
-        // cross-tenant log flooding).
-        if (isApiLoggedPath && Option.isSome(maybeStore)) {
-          if (resolvedActor === null) {
-            resolvedActor = yield* auth
-              .resolveHeaders(request.headers)
-              .pipe(Effect.orElseSucceed(() => null));
+          // 3b. Synchronize successful `/rpc` Effect RPC mutations (used by Effect UI app & CLI)
+          if (
+            isDomainRpcCall &&
+            rawBodyText.length > 0 &&
+            response.status >= 200 &&
+            response.status < 300
+          ) {
+            const pendingRpcCommands = parseRpcSyncedCommands(rawBodyText);
+            if (pendingRpcCommands.size > 0) {
+              const { actorEmail, actorUserId } = yield* resolveActorMeta;
+              let lineBuffer = "";
+
+              const processRpcText = (chunkText: string, flush: boolean) =>
+                Effect.gen(function* () {
+                  lineBuffer += chunkText;
+                  const newlineIndex = lineBuffer.lastIndexOf("\n");
+                  let readyText = "";
+                  if (flush) {
+                    readyText = lineBuffer;
+                    lineBuffer = "";
+                  } else if (newlineIndex >= 0) {
+                    readyText = lineBuffer.slice(0, newlineIndex + 1);
+                    lineBuffer = lineBuffer.slice(newlineIndex + 1);
+                  }
+
+                  if (readyText.length === 0) {
+                    return;
+                  }
+
+                  for (const succeededId of extractSuccessfulRpcExitIds(readyText)) {
+                    const matched = pendingRpcCommands.get(succeededId);
+                    if (matched === undefined) continue;
+                    pendingRpcCommands.delete(succeededId);
+                    yield* runSyncContext(
+                      syncDomainCommandPayload({
+                        ...(actorEmail !== undefined ? { actorEmail } : {}),
+                        ...(actorUserId !== undefined ? { actorUserId } : {}),
+                        commandName: matched.commandName,
+                        payload: matched.payload,
+                      }),
+                    );
+                  }
+                });
+
+              if (response.body._tag === "Uint8Array") {
+                yield* processRpcText(new TextDecoder().decode(response.body.body), true);
+              } else if (response.body._tag === "Stream") {
+                const decoder = new TextDecoder();
+                const tapped = response.body.stream.pipe(
+                  Stream.tap((chunk) =>
+                    processRpcText(decoder.decode(chunk, { stream: true }), false),
+                  ),
+                  Stream.onEnd(Effect.suspend(() => processRpcText(decoder.decode(), true))),
+                );
+                response = HttpServerResponse.setBody(
+                  response,
+                  HttpBody.stream(tapped, response.body.contentType, response.body.contentLength),
+                );
+              }
+            }
           }
 
-          const workspaceId =
-            resolvedActor !== null && resolvedActor._tag === "Member"
-              ? resolvedActor.workspaceId
-              : undefined;
+          // 3c. Synchronize successful `/api/mcp` mutations (e.g. `Peal_ProposeAdChange_send`)
+          if (
+            isDomainMcpCall &&
+            rawBodyText.length > 0 &&
+            response.status >= 200 &&
+            response.status < 300
+          ) {
+            const mcpCommand = parseMcpSyncedCommand(rawBodyText);
+            if (mcpCommand !== null) {
+              const { actorEmail, actorUserId } = yield* resolveActorMeta;
+              let synced = false;
+              const triggerOnce = () => {
+                if (synced) return Effect.void;
+                synced = true;
+                return runSyncContext(
+                  syncDomainCommandPayload({
+                    ...(actorEmail !== undefined ? { actorEmail } : {}),
+                    ...(actorUserId !== undefined ? { actorUserId } : {}),
+                    commandName: mcpCommand.commandName,
+                    payload: mcpCommand.payload,
+                  }),
+                );
+              };
 
-          if (workspaceId !== undefined && workspaceId.length > 0) {
-            const finishedAtMs = yield* Clock.currentTimeMillis;
-            yield* maybeStore.value
-              .recordDeveloperLog({
-                createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(finishedAtMs)),
-                endpoint: pathname,
-                id: `log_api_${randomTokenHex(8)}`,
-                kind: "api",
-                latencyMs: Math.max(1, finishedAtMs - startedAtMs),
-                method,
-                requestSummary: `${method} ${pathname}`,
-                responseSummary: `HTTP ${String(response.status)}`,
-                statusCode: response.status,
-                workspaceId,
-              })
-              .pipe(Effect.ignore);
+              if (response.body._tag === "Uint8Array") {
+                const bodyText = new TextDecoder().decode(response.body.body);
+                if (isSuccessfulMcpResponse(bodyText)) {
+                  yield* triggerOnce();
+                }
+              } else if (response.body._tag === "Stream") {
+                const decoder = new TextDecoder();
+                let mcpBuffer = "";
+                const tapped = response.body.stream.pipe(
+                  Stream.tap((chunk) => {
+                    if (synced || mcpBuffer.length >= 65_536) return Effect.void;
+                    mcpBuffer += decoder.decode(chunk, { stream: true });
+                    return isSuccessfulMcpResponse(mcpBuffer) ? triggerOnce() : Effect.void;
+                  }),
+                  Stream.onEnd(
+                    Effect.suspend(() => {
+                      if (synced) return Effect.void;
+                      mcpBuffer += decoder.decode();
+                      return isSuccessfulMcpResponse(mcpBuffer) ? triggerOnce() : Effect.void;
+                    }),
+                  ),
+                );
+                response = HttpServerResponse.setBody(
+                  response,
+                  HttpBody.stream(tapped, response.body.contentType, response.body.contentLength),
+                );
+              }
+            }
           }
-        }
 
-        return response;
+          // 4. Persist `kind: "api"` developer logs ONLY for authenticated workspace members
+          // (never trust unauthenticated `x-peal-workspace-id` headers or path segments to avoid
+          // cross-tenant log flooding).
+          if (isApiLoggedPath && Option.isSome(maybeStore)) {
+            if (resolvedActor === null) {
+              resolvedActor = yield* auth
+                .resolveHeaders(request.headers)
+                .pipe(Effect.orElseSucceed(() => null));
+            }
+
+            const workspaceId =
+              resolvedActor !== null && resolvedActor._tag === "Member"
+                ? resolvedActor.workspaceId
+                : undefined;
+
+            if (workspaceId !== undefined && workspaceId.length > 0) {
+              const finishedAtMs = yield* Clock.currentTimeMillis;
+              yield* maybeStore.value
+                .recordDeveloperLog({
+                  createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(finishedAtMs)),
+                  endpoint: pathname,
+                  id: `log_api_${randomTokenHex(8)}`,
+                  kind: "api",
+                  latencyMs: Math.max(1, finishedAtMs - startedAtMs),
+                  method,
+                  requestSummary: `${method} ${pathname}`,
+                  responseSummary: `HTTP ${String(response.status)}`,
+                  statusCode: response.status,
+                  workspaceId,
+                })
+                .pipe(Effect.ignore);
+            }
+          }
+
+          return response;
+        }).pipe(Effect.provideService(RequestAuthMemo, requestAuthMemo));
       }),
     );
 

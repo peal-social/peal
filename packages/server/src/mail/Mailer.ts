@@ -83,11 +83,16 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
       const config = yield* ServerConfig;
       const httpClient = yield* HttpClient.HttpClient;
       const sentRef = yield* Ref.make<readonly SentEmailRecord[]>([]);
+      const resendCredsLayer = Option.isSome(config.resendApiKey)
+        ? ResendCredentials.fromApiKey({
+            apiKey: config.resendApiKey.value,
+          })
+        : null;
 
       const send: MailerShape["send"] = Effect.fn(function* ({ email, idempotencyKey, to }) {
         const rendered = renderEmail(email);
 
-        if (Option.isNone(config.resendApiKey)) {
+        if (resendCredsLayer === null) {
           const current = yield* Ref.get(sentRef);
           const record: SentEmailRecord = {
             email,
@@ -100,10 +105,6 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
           return record;
         }
 
-        const creds = ResendCredentials.fromApiKey({
-          apiKey: config.resendApiKey.value,
-        });
-
         const response = yield* createEmail({
           from: config.emailFrom,
           html: rendered.html,
@@ -112,7 +113,7 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
           text: rendered.text,
           to,
         }).pipe(
-          Effect.provide(creds),
+          Effect.provide(resendCredsLayer),
           Effect.provideService(HttpClient.HttpClient, httpClient),
           Effect.mapError((err) => new MailDeliveryError({ reason: String(err) })),
         );
@@ -160,22 +161,25 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
             : [];
         const recipients = ownerEmails.length > 0 ? ownerEmails : fallbackRecipients;
 
-        for (const recipient of recipients) {
-          yield* mailer
-            .send({
-              email: {
-                connectionHandle: args.socialAccountId,
-                kind: "accountReconnectRequired",
-                platform: args.platform,
-                reason: args.reason,
-                reconnectUrl,
-                workspaceName: args.workspaceId,
-              },
-              idempotencyKey: `reconnect-${args.workspaceId}-${args.socialAccountId}-${recipient}`,
-              to: recipient,
-            })
-            .pipe(Effect.mapError((err) => new ReconnectAlertFailed({ reason: err.reason })));
-        }
+        yield* Effect.forEach(
+          recipients,
+          (recipient) =>
+            mailer
+              .send({
+                email: {
+                  connectionHandle: args.socialAccountId,
+                  kind: "accountReconnectRequired",
+                  platform: args.platform,
+                  reason: args.reason,
+                  reconnectUrl,
+                  workspaceName: args.workspaceId,
+                },
+                idempotencyKey: `reconnect-${args.workspaceId}-${args.socialAccountId}-${recipient}`,
+                to: recipient,
+              })
+              .pipe(Effect.mapError((err) => new ReconnectAlertFailed({ reason: err.reason }))),
+          { concurrency: 4 },
+        );
 
         return { delivered: true };
       }),

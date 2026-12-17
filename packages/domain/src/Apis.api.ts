@@ -178,15 +178,12 @@ export const PealPublicHttpApi = HttpApi.make("PealApi")
     "Open-source social media scheduling (8 networks) and Meta/Google Ads control plane for teams and AI agents.",
   );
 
-const JsonObjectSchema = Schema.Record(Schema.String, Schema.Json);
-const JsonArraySchema = Schema.Array(Schema.Json);
-const JsonFromStringSchema = Schema.fromJsonString(Schema.Json);
+const decodeJsonString = Schema.decodeOption(Schema.fromJsonString(Schema.Json));
 
 const isJsonObject = (value: Schema.Json): value is { readonly [key: string]: Schema.Json } =>
-  Schema.is(JsonObjectSchema)(value);
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
-const isJsonArray = (value: Schema.Json): value is readonly Schema.Json[] =>
-  Schema.is(JsonArraySchema)(value);
+const isJsonArray = (value: Schema.Json): value is readonly Schema.Json[] => Array.isArray(value);
 
 const isNonFiniteNumericBranch = (value: Schema.Json): boolean => {
   if (!isJsonObject(value) || value["type"] !== "string") {
@@ -245,7 +242,7 @@ type OpenApiSchemaObject = OpenApi.OpenAPISpec["components"]["schemas"][string];
 const sanitizeOpenApiJsonSchema = (
   schema: OpenApiSchemaObject | OpenApi.OpenAPISpecParameter["schema"],
 ): OpenApiSchemaObject => {
-  const parsed = Schema.decodeOption(JsonFromStringSchema)(JSON.stringify(schema));
+  const parsed = decodeJsonString(JSON.stringify(schema));
   if (parsed._tag === "None") {
     return {};
   }
@@ -303,6 +300,8 @@ const sanitizeOpenApiOperation = (
   };
 };
 
+let cachedOpenApiDocument: OpenApi.OpenAPISpec | undefined;
+
 /**
  * Builds the canonical enriched OpenAPI 3.1.0 document straight from `PealPublicHttpApi`,
  * stripping Effect's non-finite numeric `"Infinity"`/`"NaN"` union branches and empty
@@ -310,6 +309,10 @@ const sanitizeOpenApiOperation = (
  * OpenAPI 3.1.0 `info.license` (`identifier` only — mutually exclusive with `url`).
  */
 export const buildPealOpenApiDocument = (): OpenApi.OpenAPISpec => {
+  if (cachedOpenApiDocument !== undefined) {
+    return cachedOpenApiDocument;
+  }
+
   const base = OpenApi.fromApi(PealPublicHttpApi);
   const cleanSchemas: Record<string, OpenApiSchemaObject> = {};
 
@@ -331,7 +334,7 @@ export const buildPealOpenApiDocument = (): OpenApi.OpenAPISpec => {
     };
   }
 
-  return {
+  cachedOpenApiDocument = {
     ...base,
     components: {
       ...base.components,
@@ -367,4 +370,6 @@ export const buildPealOpenApiDocument = (): OpenApi.OpenAPISpec => {
       },
     ],
   };
+
+  return cachedOpenApiDocument;
 };

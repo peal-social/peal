@@ -111,6 +111,8 @@ const mcpScopes: readonly {
 
 const buildLogVolumeBars = (
   logs: readonly SampleDeveloperLog[],
+  timestampById: ReadonlyMap<string, number>,
+  alreadyNewestFirst: boolean,
 ): readonly {
   readonly errors: number;
   readonly label: string;
@@ -120,9 +122,11 @@ const buildLogVolumeBars = (
     return [];
   }
 
-  const chronological = logs.toSorted(
-    (left, right) => parseLogTimestampMs(left.timestamp) - parseLogTimestampMs(right.timestamp),
-  );
+  const chronological = alreadyNewestFirst
+    ? logs.toReversed()
+    : logs.toSorted(
+        (left, right) => (timestampById.get(left.id) ?? 0) - (timestampById.get(right.id) ?? 0),
+      );
   const buckets = new Map<string, { errors: number; ok: number }>();
 
   for (const entry of chronological) {
@@ -710,18 +714,25 @@ export const DeveloperLogsSettingsView = <M>(
     return true;
   });
 
+  const timestampById = new Map<string, number>();
+  for (const entry of filtered) {
+    timestampById.set(entry.id, parseLogTimestampMs(entry.timestamp));
+  }
+
   const sorted = filtered.toSorted((left, right) => {
     if (options.sort === "latency") {
       return right.latencyMs - left.latencyMs;
     }
 
     return (
-      parseLogTimestampMs(right.timestamp) - parseLogTimestampMs(left.timestamp) ||
+      (timestampById.get(right.id) ?? 0) - (timestampById.get(left.id) ?? 0) ||
       right.id.localeCompare(left.id)
     );
   });
 
-  const volumeBars = buildLogVolumeBars(sorted);
+  const volumeBars = options.showVolumeChart
+    ? buildLogVolumeBars(sorted, timestampById, options.sort === "newest")
+    : [];
   const maxBar = Math.max(1, ...volumeBars.map((bar) => bar.ok + bar.errors));
   const showMethod = options.displayProps.includes("method");
   const showDuration = options.displayProps.includes("duration");

@@ -141,14 +141,7 @@ const SsoProviderOwnerRowSchema = Schema.Struct({
   organizationId: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
-const bytesToBase64UrlUnpadded = (bytes: Uint8Array): string => {
-  let binary = "";
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
-
-  return globalThis.btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
-};
+const utf8Encoder = new TextEncoder();
 
 /**
  * Matches `@better-auth/oauth-provider`'s default `storeTokens: "hashed"` digest:
@@ -156,12 +149,9 @@ const bytesToBase64UrlUnpadded = (bytes: Uint8Array): string => {
  */
 export const sha256Base64UrlUnpadded = (value: string): Effect.Effect<string> =>
   Effect.promise(async () => {
-    const digest = await globalThis.crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(value),
-    );
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", utf8Encoder.encode(value));
 
-    return bytesToBase64UrlUnpadded(new Uint8Array(digest));
+    return Buffer.from(digest).toString("base64url");
   });
 
 const parseTimestampMs = (value: Date | string | null | undefined): number | null => {
@@ -380,12 +370,12 @@ const buildBetterAuthInstance = (input: {
         }
 
         // Update SCIM sync counter and timestamp
-        const [scimCfg, members, nowMs] = await Promise.all([
+        const [scimCfg, syncedMembersCount, nowMs] = await Promise.all([
           Effect.runPromise(
             store.getScimConfig(workspaceId).pipe(Effect.orElseSucceed(() => null)),
           ),
           Effect.runPromise(
-            store.listWorkspaceMembers(workspaceId).pipe(Effect.orElseSucceed(() => [])),
+            store.countWorkspaceMembers(workspaceId).pipe(Effect.orElseSucceed(() => 0)),
           ),
           Effect.runPromise(Clock.currentTimeMillis),
         ]);
@@ -396,7 +386,7 @@ const buildBetterAuthInstance = (input: {
               .upsertScimConfig({
                 ...scimCfg,
                 lastSyncedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
-                syncedMembersCount: members.length,
+                syncedMembersCount,
               })
               .pipe(Effect.ignore),
           );
@@ -1223,13 +1213,11 @@ export const PealBetterAuthLive: Layer.Layer<
             return { active: false, scopes: [] };
           }
 
-          const sessionOk = yield* verifySessionNotExpired(sid, nowMs);
-          if (!sessionOk) {
-            return { active: false, scopes: [] };
-          }
-
-          const clientCheck = yield* checkClientActiveAndWorkspace(rawClientId);
-          if (!clientCheck.allowed) {
+          const [sessionOk, clientCheck] = yield* Effect.all(
+            [verifySessionNotExpired(sid, nowMs), checkClientActiveAndWorkspace(rawClientId)],
+            { concurrency: 2 },
+          );
+          if (!sessionOk || !clientCheck.allowed) {
             return { active: false, scopes: [] };
           }
 
@@ -1305,18 +1293,6 @@ export const PealBetterAuthLive: Layer.Layer<
           return { active: false, scopes: [] };
         }
 
-        const sessionOk = yield* verifySessionNotExpired(row.sessionId, nowMs);
-        if (!sessionOk) {
-          return { active: false, scopes: [] };
-        }
-
-        let scopes: readonly string[] = [];
-        if (Schema.is(Schema.String)(row.scopes)) {
-          scopes = row.scopes.split(/\s+/u).filter((entry) => entry.length > 0);
-        } else if (row.scopes !== undefined && row.scopes !== null) {
-          scopes = row.scopes;
-        }
-
         const clientId =
           row.clientId !== undefined && row.clientId !== null && row.clientId.length > 0
             ? row.clientId
@@ -1330,9 +1306,19 @@ export const PealBetterAuthLive: Layer.Layer<
           return { active: false, scopes: [] };
         }
 
-        const clientCheck = yield* checkClientActiveAndWorkspace(clientId);
-        if (!clientCheck.allowed) {
+        const [sessionOk, clientCheck] = yield* Effect.all(
+          [verifySessionNotExpired(row.sessionId, nowMs), checkClientActiveAndWorkspace(clientId)],
+          { concurrency: 2 },
+        );
+        if (!sessionOk || !clientCheck.allowed) {
           return { active: false, scopes: [] };
+        }
+
+        let scopes: readonly string[] = [];
+        if (Schema.is(Schema.String)(row.scopes)) {
+          scopes = row.scopes.split(/\s+/u).filter((entry) => entry.length > 0);
+        } else if (row.scopes !== undefined && row.scopes !== null) {
+          scopes = row.scopes;
         }
 
         return {

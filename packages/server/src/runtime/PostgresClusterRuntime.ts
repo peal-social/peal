@@ -4,9 +4,17 @@ import type { Platform } from "@alchemy.run/domain/Platform";
 import * as ObjectHost from "@alchemy.run/effect-cluster/ObjectHost";
 import { PgClient } from "@effect/sql-pg";
 import { RuntimeContext } from "alchemy/RuntimeContext";
+import type { InputGateShape } from "alchemy/Workers/InputGate";
 import { makeInputGate } from "alchemy/Workers/InputGate";
-import type { Namespace, ObjectImpl, ObjectStateShape, Stub } from "alchemy/Workers/ObjectHost";
-import { ObjectState } from "alchemy/Workers/ObjectHost";
+import type {
+  ListOptions,
+  Namespace,
+  ObjectImpl,
+  ObjectStateShape,
+  ObjectStorage,
+  Stub,
+} from "alchemy/Workers/ObjectHost";
+import { callOnce, ObjectState, parseObjectName } from "alchemy/Workers/ObjectHost";
 import { storageCallbacks } from "alchemy/Workers/StorageCallbacks";
 import * as Clock from "effect/Clock";
 import * as ClusterWorkflowEngine from "effect/cluster/ClusterWorkflowEngine";
@@ -16,6 +24,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import type * as Redacted from "effect/Redacted";
@@ -25,11 +34,28 @@ import { SqlClient } from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { WorkflowEngine } from "effect/workflow";
 
-const MAX_CACHED_INSTANCES = 1024;
-const AlarmRowSchema = Schema.Struct({ object: Schema.String });
+const MAX_CACHED_INSTANCES = 4096;
+const SQL_BATCH_CHUNK_SIZE = 1000;
+const ALARMS_INDEX_NAME = "alchemy_domain_objects_alarms";
 
-const escapeLikePattern = (value: string): string =>
-  value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
+const AlarmRowSchema = Schema.Struct({ object: Schema.String });
+const StorageRowSchema = Schema.Struct({ key: Schema.String, value: Schema.String });
+const IndexReadyRowSchema = Schema.Struct({ ready: Schema.Boolean });
+const JsonUnknownSchema = Schema.fromJsonString(Schema.Unknown);
+const encodeJsonUnknown = Schema.encodeEffect(JsonUnknownSchema);
+const decodeJsonUnknown = Schema.decodeEffect(JsonUnknownSchema);
+
+const compareKeysAsc = (left: string, right: string): number => {
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
+};
+
+const compareKeysDesc = (left: string, right: string): number => {
+  if (left > right) return -1;
+  if (left < right) return 1;
+  return 0;
+};
 
 const makeObjectRuntimeContext = (id: string) => ({
   Type: "Peal.PostgresClusterObject",
@@ -50,8 +76,24 @@ interface AlarmCallbackRef {
   fire: Effect.Effect<void>;
 }
 
+interface BackgroundTaskItem {
+  readonly effect: Effect.Effect<void>;
+  readonly onForked?: (fiber: Fiber.Fiber<void, never>) => Effect.Effect<void>;
+}
+
 interface RunningObjectInstance {
   readonly call: (method: string, args: readonly unknown[]) => Effect.Effect<unknown>;
+  readonly dispose: () => Effect.Effect<void>;
+  readonly matchesWorkspace: (workspaceId: string) => boolean;
+}
+
+interface TxOverlay {
+  readonly staged: Map<string, string | null>;
+}
+
+interface CachedStorageHandle {
+  readonly matchesWorkspace: (workspaceId: string) => boolean;
+  readonly storage: ObjectStorage;
 }
 
 const isCallableMethod = (
@@ -60,12 +102,31 @@ const isCallableMethod = (
 
 const isPropertyKeyString = Schema.is(Schema.String);
 
+const workspaceCacheInvalidators = new Set<(workspaceId: string) => Effect.Effect<void>>();
+
+/**
+ * Evicts any cached single-node Postgres domain object instances belonging to `workspaceId`
+ * after direct SQL GDPR erasure (`DELETE FROM alchemy_domain_objects`) so subsequent reads
+ * re-hydrate from Postgres (observing only the preserved `Erased` workspace tombstone).
+ */
+export const invalidatePostgresObjectCacheForWorkspace = (
+  workspaceId: string,
+): Effect.Effect<void> =>
+  Effect.forEach(
+    [...workspaceCacheInvalidators],
+    (invalidate) => invalidate(workspaceId).pipe(Effect.ignore),
+    { concurrency: "unbounded", discard: true },
+  );
+
 /**
  * Single-node PostgreSQL 18 Effect Cluster platform for `@alchemy.run/domain`:
  * - `PgClient.layer` shared across domain object storage, Effect Cluster sharding, and `OperationalStorePostgres`
- * - `ObjectHost.migrate` + `ObjectHost.objectStorage` persisting every aggregate, view, policy, projection, and stream durably in `alchemy_domain_objects` with `pg_advisory_xact_lock`
- * - `SingleRunner.layer({ runnerStorage: "sql" })` + `ClusterWorkflowEngine.layer` wrapped with `DomainCluster.sagaEngine` for durable sagas
- * - Zero external orchestrator required — ideal for 2-container `docker-compose.yaml` (`peal` + `postgres:18`) and Cloudflare EU Container deployments.
+ * - Write-through cached, transaction-batched single-node `ObjectStorage` over `alchemy_domain_objects`
+ *   (1-query cold hydration, 0-SQL hot reads/lists, single-statement batched upserts/deletes on commit)
+ * - `{ retention: false }` so Postgres row timestamps (`at`) replace per-write KV `aged:*` scans
+ * - Partial alarm index (`alchemy_domain_objects_alarms`) with single-query startup recovery and fiber cleanup
+ * - `SingleRunner.layer({ runnerStorage: "memory", shardingConfig: { shardsPerGroup: 1 } })` + `ClusterWorkflowEngine.layer`
+ *   retaining SQL-backed `MessageStorage` while avoiding 300-shard Postgres advisory lock polling.
  */
 export const PostgresDomainPlatformLayer: Layer.Layer<
   Platform | WorkflowEngine.WorkflowEngine | SecureRandom.SecureRandom,
@@ -78,6 +139,401 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
       const runtimeScope = yield* Scope.Scope;
       yield* ObjectHost.migrate(sql);
 
+      const checkAlarmsIndexQuery = SqlSchema.findOneOption({
+        Request: Schema.Void,
+        Result: IndexReadyRowSchema,
+        execute: () => sql`SELECT (to_regclass(${ALARMS_INDEX_NAME}) IS NOT NULL) AS ready`,
+      });
+
+      const indexCheck = yield* checkAlarmsIndexQuery(undefined).pipe(
+        Effect.orElseSucceed(() => ({ _tag: "None" as const })),
+      );
+      if (indexCheck._tag === "None" || !indexCheck.value.ready) {
+        yield* sql`
+          CREATE INDEX IF NOT EXISTS alchemy_domain_objects_alarms
+          ON alchemy_domain_objects (object)
+          WHERE key = '~alarm'
+        `.pipe(Effect.ignore);
+      }
+
+      const loadAllPendingAlarmsQuery = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: AlarmRowSchema,
+        execute: () => sql`SELECT DISTINCT object FROM alchemy_domain_objects WHERE key = '~alarm'`,
+      });
+
+      const loadObjectRowsQuery = SqlSchema.findAll({
+        Request: Schema.String,
+        Result: StorageRowSchema,
+        execute: (object) =>
+          sql`SELECT key, value FROM alchemy_domain_objects WHERE object = ${object} ORDER BY key`,
+      });
+
+      const upsertObjectRows = (
+        object: string,
+        entries: readonly (readonly [string, string])[],
+        at: number,
+      ) =>
+        Effect.gen(function* () {
+          for (let offset = 0; offset < entries.length; offset += SQL_BATCH_CHUNK_SIZE) {
+            const slice = entries.slice(offset, offset + SQL_BATCH_CHUNK_SIZE);
+            const first = slice[0];
+            if (first === undefined) continue;
+            const rows: [
+              {
+                readonly at: number;
+                readonly key: string;
+                readonly object: string;
+                readonly value: string;
+              },
+              ...{
+                readonly at: number;
+                readonly key: string;
+                readonly object: string;
+                readonly value: string;
+              }[],
+            ] = [
+              { at, key: first[0], object, value: first[1] },
+              ...slice.slice(1).map(([key, value]) => ({ at, key, object, value })),
+            ];
+            yield* sql`
+              INSERT INTO alchemy_domain_objects ${sql.insert(rows)}
+              ON CONFLICT (object, key) DO UPDATE SET value = excluded.value, at = excluded.at
+            `;
+          }
+        });
+
+      const deleteObjectKeys = (object: string, keys: readonly string[]) =>
+        Effect.gen(function* () {
+          for (let offset = 0; offset < keys.length; offset += SQL_BATCH_CHUNK_SIZE) {
+            const slice = keys.slice(offset, offset + SQL_BATCH_CHUNK_SIZE);
+            if (slice.length === 0) continue;
+            yield* sql`
+              DELETE FROM alchemy_domain_objects
+              WHERE object = ${object} AND ${sql.in("key", slice)}
+            `;
+          }
+        });
+
+      const flushStorageOverlay = (
+        object: string,
+        overlay: ReadonlyMap<string, string | null>,
+        currentCache: ReadonlyMap<string, string>,
+      ) =>
+        Effect.gen(function* () {
+          const puts: Array<readonly [string, string]> = [];
+          const deletes: string[] = [];
+
+          for (const [key, val] of overlay) {
+            if (val === null) {
+              if (currentCache.has(key)) {
+                deletes.push(key);
+              }
+            } else if (currentCache.get(key) !== val) {
+              puts.push([key, val]);
+            }
+          }
+
+          if (puts.length === 0 && deletes.length === 0) {
+            return;
+          }
+
+          const at = yield* Clock.currentTimeMillis;
+
+          if (puts.length > 0 && puts.length <= SQL_BATCH_CHUNK_SIZE && deletes.length === 0) {
+            yield* upsertObjectRows(object, puts, at);
+            return;
+          }
+
+          if (deletes.length > 0 && deletes.length <= SQL_BATCH_CHUNK_SIZE && puts.length === 0) {
+            yield* deleteObjectKeys(object, deletes);
+            return;
+          }
+
+          yield* sql.withTransaction(
+            Effect.gen(function* () {
+              if (puts.length > 0) {
+                yield* upsertObjectRows(object, puts, at);
+              }
+              if (deletes.length > 0) {
+                yield* deleteObjectKeys(object, deletes);
+              }
+            }),
+          );
+        });
+
+      const makeCachedObjectStorage = (
+        fullId: string,
+        gate: InputGateShape,
+      ): CachedStorageHandle => {
+        let loaded = false;
+        let activeTx: TxOverlay | undefined;
+        const cache = new Map<string, string>();
+
+        const run = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A> =>
+          gate.storage(Effect.orDie(effect));
+
+        const ensureLoaded: Effect.Effect<void> = Effect.suspend(() => {
+          if (loaded) {
+            return Effect.void;
+          }
+
+          return loadObjectRowsQuery(fullId).pipe(
+            Effect.orDie,
+            Effect.map((rows) => {
+              for (const row of rows) {
+                cache.set(row.key, row.value);
+              }
+              loaded = true;
+            }),
+          );
+        });
+
+        const readRaw = (key: string): string | undefined => {
+          if (activeTx !== undefined && activeTx.staged.has(key)) {
+            const staged = activeTx.staged.get(key);
+            return staged === null ? undefined : staged;
+          }
+
+          return cache.get(key);
+        };
+
+        const get = <T>(key: string): Effect.Effect<T | undefined> =>
+          run(
+            Effect.gen(function* () {
+              yield* ensureLoaded;
+              const raw = readRaw(key);
+              if (raw === undefined) {
+                return undefined;
+              }
+
+              return yield* callOnce<T>(decodeJsonUnknown(raw));
+            }),
+          );
+
+        function put<T>(key: string, value: T): Effect.Effect<void>;
+        function put<T>(entries: Record<string, T>): Effect.Effect<void>;
+        function put<T>(keyOrEntries: string | Record<string, T>, value?: T): Effect.Effect<void> {
+          return run(
+            Effect.gen(function* () {
+              yield* ensureLoaded;
+              const encodedEntries: Array<readonly [string, string]> = [];
+
+              if (isPropertyKeyString(keyOrEntries)) {
+                const encoded = yield* encodeJsonUnknown(value ?? null);
+                encodedEntries.push([keyOrEntries, encoded]);
+              } else {
+                for (const [entryKey, entryValue] of Object.entries(keyOrEntries)) {
+                  const encoded = yield* encodeJsonUnknown(entryValue ?? null);
+                  encodedEntries.push([entryKey, encoded]);
+                }
+              }
+
+              if (encodedEntries.length === 0) {
+                return;
+              }
+
+              if (activeTx !== undefined) {
+                for (const [entryKey, encoded] of encodedEntries) {
+                  activeTx.staged.set(entryKey, encoded);
+                }
+                return;
+              }
+
+              const batch = new Map<string, string | null>(encodedEntries);
+              yield* flushStorageOverlay(fullId, batch, cache);
+              for (const [entryKey, encoded] of encodedEntries) {
+                cache.set(entryKey, encoded);
+              }
+            }),
+          );
+        }
+
+        function del(key: string): Effect.Effect<boolean>;
+        function del(keys: ReadonlyArray<string>): Effect.Effect<number>;
+        function del(keyOrKeys: string | ReadonlyArray<string>): Effect.Effect<boolean | number> {
+          const isSingle = isPropertyKeyString(keyOrKeys);
+          const keys = isSingle ? [keyOrKeys] : keyOrKeys;
+
+          return run(
+            Effect.gen(function* () {
+              yield* ensureLoaded;
+              if (keys.length === 0) {
+                return isSingle ? false : 0;
+              }
+
+              if (activeTx !== undefined) {
+                let count = 0;
+                for (const key of keys) {
+                  if (readRaw(key) !== undefined) {
+                    count += 1;
+                  }
+                  activeTx.staged.set(key, null);
+                }
+                return isSingle ? count > 0 : count;
+              }
+
+              const existingKeys: string[] = [];
+              const seen = new Set<string>();
+              for (const key of keys) {
+                if (!seen.has(key) && cache.has(key)) {
+                  seen.add(key);
+                  existingKeys.push(key);
+                }
+              }
+
+              if (existingKeys.length === 0) {
+                return isSingle ? false : 0;
+              }
+
+              const batch = new Map<string, string | null>();
+              for (const key of existingKeys) {
+                batch.set(key, null);
+              }
+              yield* flushStorageOverlay(fullId, batch, cache);
+              for (const key of existingKeys) {
+                cache.delete(key);
+              }
+
+              return isSingle ? existingKeys.length > 0 : existingKeys.length;
+            }),
+          );
+        }
+
+        const list = <T>(options: ListOptions = {}): Effect.Effect<Map<string, T>> =>
+          run(
+            Effect.gen(function* () {
+              yield* ensureLoaded;
+              const { end, limit, prefix, reverse, start, startAfter } = options;
+              const matchedKeys: string[] = [];
+
+              const matchesKey = (key: string): boolean => {
+                if (prefix !== undefined && prefix.length > 0 && !key.startsWith(prefix)) {
+                  return false;
+                }
+                if (start !== undefined && key < start) {
+                  return false;
+                }
+                if (startAfter !== undefined && key <= startAfter) {
+                  return false;
+                }
+                if (end !== undefined && key >= end) {
+                  return false;
+                }
+                return true;
+              };
+
+              if (activeTx === undefined) {
+                for (const key of cache.keys()) {
+                  if (matchesKey(key)) {
+                    matchedKeys.push(key);
+                  }
+                }
+              } else {
+                const staged = activeTx.staged;
+                for (const key of cache.keys()) {
+                  if (!staged.has(key) && matchesKey(key)) {
+                    matchedKeys.push(key);
+                  }
+                }
+                for (const [key, val] of staged) {
+                  if (val !== null && matchesKey(key)) {
+                    matchedKeys.push(key);
+                  }
+                }
+              }
+
+              matchedKeys.sort(reverse ? compareKeysDesc : compareKeysAsc);
+              const count =
+                limit !== undefined
+                  ? Math.min(matchedKeys.length, Math.max(0, Math.trunc(limit)))
+                  : matchedKeys.length;
+
+              return yield* callOnce<Map<string, T>>(
+                Effect.gen(function* () {
+                  const result = new Map<string, unknown>();
+                  for (let idx = 0; idx < count; idx += 1) {
+                    const key = matchedKeys[idx];
+                    if (key === undefined) continue;
+                    const raw = readRaw(key);
+                    if (raw !== undefined) {
+                      const decoded = yield* decodeJsonUnknown(raw);
+                      result.set(key, decoded);
+                    }
+                  }
+
+                  return result;
+                }),
+              );
+            }),
+          );
+
+        const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+          gate.exclusive(
+            Effect.suspend(() => {
+              const parentTx = activeTx;
+              const overlay = new Map<string, string | null>(parentTx?.staged);
+              activeTx = { staged: overlay };
+
+              return Effect.gen(function* () {
+                yield* ensureLoaded;
+                const result = yield* effect;
+
+                if (parentTx !== undefined) {
+                  parentTx.staged.clear();
+                  for (const [key, val] of overlay) {
+                    parentTx.staged.set(key, val);
+                  }
+                  return result;
+                }
+
+                if (overlay.size > 0) {
+                  yield* flushStorageOverlay(fullId, overlay, cache).pipe(Effect.orDie);
+                  for (const [key, val] of overlay) {
+                    if (val === null) {
+                      cache.delete(key);
+                    } else {
+                      cache.set(key, val);
+                    }
+                  }
+                }
+
+                return result;
+              }).pipe(
+                Effect.ensuring(
+                  Effect.sync(() => {
+                    activeTx = parentTx;
+                  }),
+                ),
+              );
+            }),
+          );
+
+        const matchesWorkspace = (workspaceId: string): boolean => {
+          if (fullId.endsWith(`/${workspaceId}`) || fullId.includes(`/${workspaceId}:`)) {
+            return true;
+          }
+          const needle = `"workspaceId":"${workspaceId}"`;
+          for (const raw of cache.values()) {
+            if (raw.includes(needle)) {
+              return true;
+            }
+          }
+          return false;
+        };
+
+        return {
+          matchesWorkspace,
+          storage: {
+            delete: del,
+            get,
+            list,
+            put,
+            transaction,
+          },
+        };
+      };
+
       const classes = new Map<string, ObjectImpl>();
       const instances = new Map<string, RunningObjectInstance>();
       const inFlight = new Map<
@@ -85,18 +541,46 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         Deferred.Deferred<RunningObjectInstance, ClusterObjectNotFoundError>
       >();
 
-      const listPendingAlarmsForClass = SqlSchema.findAll({
-        Request: Schema.String,
-        Result: AlarmRowSchema,
-        execute: (prefix) => {
-          const escapedPrefix = `${escapeLikePattern(prefix)}/%`;
-          return sql`
-            SELECT DISTINCT object
-            FROM alchemy_domain_objects
-            WHERE key = '~alarm' AND object LIKE ${escapedPrefix} ESCAPE '\\'
-          `;
-        },
-      });
+      // Single startup alarm discovery query across all declared classes (replaces 38 per-class LIKE scans).
+      const pendingAlarmsByClass = new Map<string, string[]>();
+      const allPendingAlarms = yield* loadAllPendingAlarmsQuery(undefined).pipe(
+        Effect.orElseSucceed(() => []),
+      );
+      for (const row of allPendingAlarms) {
+        const parsed = parseObjectName(row.object);
+        if (parsed === undefined) continue;
+        const list = pendingAlarmsByClass.get(parsed.className);
+        if (list !== undefined) {
+          list.push(parsed.key);
+        } else {
+          pendingAlarmsByClass.set(parsed.className, [parsed.key]);
+        }
+      }
+
+      const invalidateWorkspace = (workspaceId: string): Effect.Effect<void> =>
+        Effect.gen(function* () {
+          const toDispose: RunningObjectInstance[] = [];
+          for (const [fullId, instance] of instances) {
+            if (instance.matchesWorkspace(workspaceId)) {
+              instances.delete(fullId);
+              toDispose.push(instance);
+            }
+          }
+          if (toDispose.length > 0) {
+            yield* Effect.forEach(toDispose, (instance) => instance.dispose(), {
+              concurrency: "unbounded",
+              discard: true,
+            });
+          }
+        });
+
+      workspaceCacheInvalidators.add(invalidateWorkspace);
+      yield* Scope.addFinalizer(
+        runtimeScope,
+        Effect.sync(() => {
+          workspaceCacheInvalidators.delete(invalidateWorkspace);
+        }),
+      );
 
       const cacheInstance = (fullId: string, instance: RunningObjectInstance): void => {
         if (instances.has(fullId)) {
@@ -113,17 +597,22 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
 
       // Background tasks (alarms and waitUntil) are dispatched by a top-level fiber
       // created outside any SQL transaction so they never inherit an ended SqlClient transaction.
-      const backgroundQueue = yield* Queue.unbounded<Effect.Effect<void>>();
+      const backgroundQueue = yield* Queue.unbounded<BackgroundTaskItem>();
       yield* Effect.forever(
-        Effect.flatMap(Queue.take(backgroundQueue), (task) =>
-          Effect.forkIn(
-            task.pipe(
-              Effect.catchCause((cause) =>
-                Effect.logWarning("Postgres cluster background task failed", cause),
+        Effect.flatMap(Queue.take(backgroundQueue), (item) =>
+          Effect.gen(function* () {
+            const fiber = yield* Effect.forkIn(
+              item.effect.pipe(
+                Effect.catchCause((cause) =>
+                  Effect.logWarning("Postgres cluster background task failed", cause),
+                ),
               ),
-            ),
-            runtimeScope,
-          ),
+              runtimeScope,
+            );
+            if (item.onForked !== undefined) {
+              yield* item.onForked(fiber);
+            }
+          }),
         ),
       ).pipe(Effect.forkIn(runtimeScope));
 
@@ -139,18 +628,27 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           }
 
           const gate = yield* makeInputGate;
-          const storage = ObjectHost.objectStorage(sql, fullId, gate);
+          const cachedStorage = makeCachedObjectStorage(fullId, gate);
+          const storage = cachedStorage.storage;
           let alarmSeq = 0;
+          let activeAlarmFiber: Fiber.Fiber<void, never> | undefined;
 
-          const scheduleAlarm = (at: number, fire: Effect.Effect<void>) =>
+          const scheduleAlarm = (at: number, fire: Effect.Effect<void>, persist = true) =>
             Effect.gen(function* () {
-              yield* storage.put("~alarm", at);
+              if (persist) {
+                yield* storage.put("~alarm", at);
+              }
               alarmSeq += 1;
               const currentSeq = alarmSeq;
 
-              yield* Queue.offer(
-                backgroundQueue,
-                Effect.gen(function* () {
+              if (activeAlarmFiber !== undefined) {
+                const previous = activeAlarmFiber;
+                activeAlarmFiber = undefined;
+                yield* Effect.forkIn(Fiber.interrupt(previous), runtimeScope);
+              }
+
+              yield* Queue.offer(backgroundQueue, {
+                effect: Effect.gen(function* () {
                   const now = yield* Clock.currentTimeMillis;
                   const delayMs = Math.max(0, at - now);
 
@@ -178,20 +676,28 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                     Effect.logWarning(`Postgres object alarm failed for ${fullId}`, cause),
                   ),
                 ),
-              );
+                onForked: (fiber) =>
+                  Effect.gen(function* () {
+                    if (currentSeq === alarmSeq) {
+                      activeAlarmFiber = fiber;
+                    } else {
+                      yield* Effect.forkIn(Fiber.interrupt(fiber), runtimeScope);
+                    }
+                  }),
+              });
             });
 
           const callbacksRef: AlarmCallbackRef = { fire: Effect.void };
           const callbacks = storageCallbacks(storage, {
             get: storage.get<number>("~alarm").pipe(Effect.map((at) => at ?? null)),
-            set: (at) => scheduleAlarm(at, callbacksRef.fire),
+            set: (at) => scheduleAlarm(at, callbacksRef.fire, true),
           });
           callbacksRef.fire = callbacks.fire;
 
           const state: ObjectStateShape = {
             exclusive: (effect) => gate.exclusive(effect),
             storage,
-            waitUntil: (effect) => Effect.asVoid(Queue.offer(backgroundQueue, effect)),
+            waitUntil: (effect) => Effect.asVoid(Queue.offer(backgroundQueue, { effect })),
           };
 
           const record = yield* impl.pipe(
@@ -203,7 +709,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
 
           const pendingAlarm = yield* storage.get<number>("~alarm");
           if (pendingAlarm !== undefined) {
-            yield* scheduleAlarm(pendingAlarm, callbacks.fire);
+            yield* scheduleAlarm(pendingAlarm, callbacks.fire, false);
           }
 
           const running: RunningObjectInstance = {
@@ -219,6 +725,16 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                   return fn(...args);
                 }),
               ),
+            dispose: () =>
+              Effect.gen(function* () {
+                alarmSeq += 1;
+                if (activeAlarmFiber !== undefined) {
+                  const previous = activeAlarmFiber;
+                  activeAlarmFiber = undefined;
+                  yield* Effect.forkIn(Fiber.interrupt(previous), runtimeScope);
+                }
+              }),
+            matchesWorkspace: cachedStorage.matchesWorkspace,
           };
 
           cacheInstance(fullId, running);
@@ -288,23 +804,18 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             const classKey = DomainDurableObjects.className(modelName, cls);
             classes.set(classKey, impl);
 
-            // Re-arm any durable alarms persisted before process restart for this class.
-            yield* Queue.offer(
-              backgroundQueue,
-              Effect.gen(function* () {
-                const rows = yield* listPendingAlarmsForClass(classKey).pipe(
-                  Effect.orElseSucceed(() => []),
-                );
-                const prefix = `${classKey}/`;
-
-                for (const row of rows) {
-                  if (row.object.startsWith(prefix)) {
-                    const objectKey = row.object.slice(prefix.length);
-                    yield* getOrCreateInstance(classKey, objectKey).pipe(Effect.ignore);
-                  }
-                }
-              }),
-            );
+            // Re-arm only the exact alarms discovered during startup for this class.
+            const pendingKeys = pendingAlarmsByClass.get(classKey);
+            if (pendingKeys !== undefined && pendingKeys.length > 0) {
+              pendingAlarmsByClass.delete(classKey);
+              yield* Queue.offer(backgroundQueue, {
+                effect: Effect.forEach(
+                  pendingKeys,
+                  (objectKey) => getOrCreateInstance(classKey, objectKey).pipe(Effect.ignore),
+                  { concurrency: 8, discard: true },
+                ),
+              });
+            }
 
             return makeNamespaceFor(classKey);
           }),
@@ -312,7 +823,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           makeNamespaceFor(DomainDurableObjects.className(modelName, cls)),
       };
 
-      return DomainDurableObjects.makePlatform(host).pipe(
+      return DomainDurableObjects.makePlatform(host, { retention: false }).pipe(
         Layer.provideMerge(SecureRandom.layerWebCrypto),
       );
     }),
@@ -323,10 +834,12 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
   ).pipe(
     Layer.provide(ClusterWorkflowEngine.layer),
     Layer.provide(
-      SingleRunner.layer({ runnerStorage: "sql" }).pipe(
-        Layer.provide(Digest.layerWebCrypto),
-        Layer.orDie,
-      ),
+      SingleRunner.layer({
+        runnerStorage: "memory",
+        shardingConfig: {
+          shardsPerGroup: 1,
+        },
+      }).pipe(Layer.provide(Digest.layerWebCrypto), Layer.orDie),
     ),
   ),
 );
@@ -335,7 +848,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
  * Opens a shared PostgreSQL 18 `SqlClient` pool for both `OperationalStorePostgres`
  * and `makePostgresDomainPlatformLayer`.
  */
-export const makePostgresSqlLayer = (databaseUrl: Redacted.Redacted<string>, maxConnections = 12) =>
+export const makePostgresSqlLayer = (databaseUrl: Redacted.Redacted<string>, maxConnections = 24) =>
   PgClient.layer({
     maxConnections,
     url: databaseUrl,

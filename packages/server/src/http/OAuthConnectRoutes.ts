@@ -294,15 +294,8 @@ const THREADS_REFRESH_URL = "https://graph.threads.net/refresh_access_token";
 const BLUESKY_DEFAULT_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 const LONG_LIVED_TOKEN_THRESHOLD_SEC = 24 * 60 * 60;
 
-const encodeBasicAuth = (clientId: string, clientSecret: string): string => {
-  const bytes = new TextEncoder().encode(`${clientId}:${clientSecret}`);
-  let binary = "";
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
-
-  return globalThis.btoa(binary);
-};
+const encodeBasicAuth = (clientId: string, clientSecret: string): string =>
+  Buffer.from(`${clientId}:${clientSecret}`, "utf8").toString("base64");
 
 const decodeJwtExpiryMs = (token: string): number | null => {
   const parts = token.trim().split(".");
@@ -1540,60 +1533,57 @@ export const OAuthConnectRoutes = HttpRouter.use(
       );
 
     // 1. Provider capability discovery (zero secrets)
-    yield* router.add("GET", "/api/oauth/providers", () =>
-      Effect.succeed(
-        HttpServerResponse.jsonUnsafe({
-          ads: {
-            google: {
-              configured:
-                resolveAdAppCredentials(config, "google") !== null &&
-                Option.isSome(config.googleAdsDeveloperToken),
-              developerTokenConfigured: Option.isSome(config.googleAdsDeveloperToken),
-            },
-            meta: {
-              configured: resolveAdAppCredentials(config, "meta") !== null,
-              developerTokenConfigured: true,
-            },
-          },
-          social: {
-            bluesky: {
-              configured: true,
-              mode: Option.isSome(config.blueskyOAuthClientId)
-                ? "app_password_or_oauth"
-                : "app_password",
-            },
-            facebook: {
-              configured: resolveSocialAppCredentials(config, "facebook", null) !== null,
-              mode: "oauth2",
-            },
-            instagram: {
-              configured: resolveSocialAppCredentials(config, "instagram", null) !== null,
-              mode: "oauth2",
-            },
-            linkedin: {
-              configured: resolveSocialAppCredentials(config, "linkedin", null) !== null,
-              mode: "oauth2",
-            },
-            threads: {
-              configured: resolveSocialAppCredentials(config, "threads", null) !== null,
-              mode: "oauth2",
-            },
-            tiktok: {
-              configured: resolveSocialAppCredentials(config, "tiktok", null) !== null,
-              mode: "oauth2",
-            },
-            x: {
-              configured: resolveSocialAppCredentials(config, "x", null) !== null,
-              mode: "oauth2",
-            },
-            youtube: {
-              configured: resolveSocialAppCredentials(config, "youtube", null) !== null,
-              mode: "oauth2",
-            },
-          },
-        }),
-      ),
-    );
+    const oauthProvidersResponse = HttpServerResponse.jsonUnsafe({
+      ads: {
+        google: {
+          configured:
+            resolveAdAppCredentials(config, "google") !== null &&
+            Option.isSome(config.googleAdsDeveloperToken),
+          developerTokenConfigured: Option.isSome(config.googleAdsDeveloperToken),
+        },
+        meta: {
+          configured: resolveAdAppCredentials(config, "meta") !== null,
+          developerTokenConfigured: true,
+        },
+      },
+      social: {
+        bluesky: {
+          configured: true,
+          mode: Option.isSome(config.blueskyOAuthClientId)
+            ? "app_password_or_oauth"
+            : "app_password",
+        },
+        facebook: {
+          configured: resolveSocialAppCredentials(config, "facebook", null) !== null,
+          mode: "oauth2",
+        },
+        instagram: {
+          configured: resolveSocialAppCredentials(config, "instagram", null) !== null,
+          mode: "oauth2",
+        },
+        linkedin: {
+          configured: resolveSocialAppCredentials(config, "linkedin", null) !== null,
+          mode: "oauth2",
+        },
+        threads: {
+          configured: resolveSocialAppCredentials(config, "threads", null) !== null,
+          mode: "oauth2",
+        },
+        tiktok: {
+          configured: resolveSocialAppCredentials(config, "tiktok", null) !== null,
+          mode: "oauth2",
+        },
+        x: {
+          configured: resolveSocialAppCredentials(config, "x", null) !== null,
+          mode: "oauth2",
+        },
+        youtube: {
+          configured: resolveSocialAppCredentials(config, "youtube", null) !== null,
+          mode: "oauth2",
+        },
+      },
+    });
+    yield* router.add("GET", "/api/oauth/providers", () => Effect.succeed(oauthProvidersResponse));
 
     // 2. Social OAuth start (all 8 platforms)
     yield* router.add("POST", "/api/oauth/:workspaceId/social/:platform/start", (request) =>

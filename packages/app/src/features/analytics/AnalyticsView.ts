@@ -174,7 +174,7 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
   const engagements = totals.likes + totals.comments + totals.shares;
   const engagementRate =
     totals.impressions > 0 ? `${((engagements / totals.impressions) * 100).toFixed(1)}%` : "0%";
-  const csvData = buildOrganicCsv(filtered);
+  const csvData = options.csvPreviewOpen ? buildOrganicCsv(filtered) : "";
   const activeMeta = chartMetaFor(options.activeMetric);
 
   const metricTabs: readonly PealChartMetricTab<M>[] = [

@@ -184,6 +184,22 @@ const CommandPaletteNavigator = Html.component({
  * Escape close, combobox/listbox ARIA semantics, and non-focusable backdrop dismissal.
  */
 export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteOptions<M>) => {
+  if (!options.open) {
+    return Dialog(h, {
+      key: "peal-command-palette",
+      onEmit: {
+        RequestedClose: () => options.onClose,
+        RequestedOpen: () => undefined,
+        Settled: () => undefined,
+      },
+      props: {
+        modal: true,
+        open: false,
+      },
+      view: () => h.text(""),
+    });
+  }
+
   const trimmed = options.query.trim().toLowerCase();
   const filtered =
     trimmed.length === 0
@@ -195,11 +211,16 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
           return haystack.includes(trimmed);
         });
 
-  const groupNames = [...new Set(filtered.map((item) => item.group))];
-  const grouped = groupNames.map((group) => ({
-    group,
-    members: filtered.filter((item) => item.group === group),
-  }));
+  const groupMap = new Map<string, PealCommandItem<M>[]>();
+  for (const item of filtered) {
+    const existing = groupMap.get(item.group);
+    if (existing !== undefined) {
+      existing.push(item);
+    } else {
+      groupMap.set(item.group, [item]);
+    }
+  }
+  const grouped = Array.from(groupMap.entries(), ([group, members]) => ({ group, members }));
   const ordered = grouped.flatMap((section) => section.members);
   const itemById = new Map(ordered.map((item) => [item.id, item] as const));
 

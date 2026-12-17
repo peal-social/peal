@@ -40,6 +40,12 @@ export const BillingRoutes = HttpRouter.use(
     const auth = yield* AuthService;
     const publicHttp = yield* PublicHttp;
 
+    const stripeCredsLayer = Option.isSome(config.stripeApiKey)
+      ? StripeCredentials.credentials({
+          apiKey: config.stripeApiKey.value,
+        })
+      : null;
+
     const withServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       effect.pipe(
         Effect.provideService(ServerConfig, config),
@@ -61,7 +67,7 @@ export const BillingRoutes = HttpRouter.use(
           );
         }
 
-        if (Option.isNone(config.stripeApiKey)) {
+        if (stripeCredsLayer === null) {
           return HttpServerResponse.jsonUnsafe(
             { error: "Stripe API key is not configured on this server" },
             { status: 503 },
@@ -105,10 +111,6 @@ export const BillingRoutes = HttpRouter.use(
           .getWorkspaceBilling(workspaceId)
           .pipe(Effect.orElseSucceed(() => null));
 
-        const stripeCreds = StripeCredentials.credentials({
-          apiKey: config.stripeApiKey.value,
-        });
-
         const session = yield* CreateCheckoutSession({
           cancel_url: cancelUrl,
           client_reference_id: workspaceId,
@@ -129,7 +131,7 @@ export const BillingRoutes = HttpRouter.use(
           },
           success_url: successUrl,
         }).pipe(
-          Effect.provide(stripeCreds),
+          Effect.provide(stripeCredsLayer),
           Effect.provideService(HttpClient.HttpClient, publicHttp.client),
           Effect.mapError((err) =>
             HttpServerResponse.jsonUnsafe(
@@ -172,7 +174,7 @@ export const BillingRoutes = HttpRouter.use(
           );
         }
 
-        if (Option.isNone(config.stripeApiKey)) {
+        if (stripeCredsLayer === null) {
           return HttpServerResponse.jsonUnsafe(
             { error: "Stripe API key is not configured on this server" },
             { status: 503 },
@@ -207,15 +209,11 @@ export const BillingRoutes = HttpRouter.use(
           );
         }
 
-        const stripeCreds = StripeCredentials.credentials({
-          apiKey: config.stripeApiKey.value,
-        });
-
         const portalSession = yield* CreateBillingPortalSession({
           customer: billing.stripeCustomerId,
           return_url: returnUrl,
         }).pipe(
-          Effect.provide(stripeCreds),
+          Effect.provide(stripeCredsLayer),
           Effect.provideService(HttpClient.HttpClient, publicHttp.client),
           Effect.mapError((err) =>
             HttpServerResponse.jsonUnsafe(

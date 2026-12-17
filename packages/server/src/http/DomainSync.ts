@@ -181,26 +181,31 @@ export const syncDomainCommandPayload = (input: {
             .pipe(Effect.ignore);
 
           if (Option.isSome(maybeStore)) {
-            yield* maybeStore.value
-              .upsertMembership({
-                email: input.actorEmail ?? `${data.ownerId}@peal.local`,
-                mfaEnabled: false,
-                name: data.name,
-                role: "owner",
-                userId: data.ownerId,
-                workspaceId: data.workspaceId,
-              })
-              .pipe(Effect.ignore);
-            yield* maybeStore.value
-              .upsertWorkspaceBilling({
-                billingEnabled: config.billingEnabled,
-                byoXAppConfigured: false,
-                stripeCustomerId: null,
-                stripeSubscriptionId: null,
-                tier: "free",
-                workspaceId: data.workspaceId,
-              })
-              .pipe(Effect.ignore);
+            yield* Effect.all(
+              [
+                maybeStore.value
+                  .upsertMembership({
+                    email: input.actorEmail ?? `${data.ownerId}@peal.local`,
+                    mfaEnabled: false,
+                    name: data.name,
+                    role: "owner",
+                    userId: data.ownerId,
+                    workspaceId: data.workspaceId,
+                  })
+                  .pipe(Effect.ignore),
+                maybeStore.value
+                  .upsertWorkspaceBilling({
+                    billingEnabled: config.billingEnabled,
+                    byoXAppConfigured: false,
+                    stripeCustomerId: null,
+                    stripeSubscriptionId: null,
+                    tier: "free",
+                    workspaceId: data.workspaceId,
+                  })
+                  .pipe(Effect.ignore),
+              ],
+              { concurrency: 2 },
+            );
           }
         }),
       ),
@@ -402,24 +407,27 @@ export const syncDomainCommandPayload = (input: {
             .listOwnerEmails(data.workspaceId)
             .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
           const reviewUrl = `${appBase}/${encodeURIComponent(data.workspaceId)}/ads?proposal=${encodeURIComponent(data.proposalId)}`;
-          for (const to of owners) {
-            yield* maybeMailer.value
-              .send({
-                email: {
-                  currentValue: data.currentValue,
-                  field: data.field,
-                  kind: "adChangePendingApproval",
-                  network: data.network,
-                  proposedValue: data.proposedValue,
-                  rationale: data.rationale,
-                  reviewUrl,
-                  workspaceName: data.workspaceId,
-                },
-                idempotencyKey: `ad-proposal-${data.proposalId}-${to}`,
-                to,
-              })
-              .pipe(Effect.ignore);
-          }
+          yield* Effect.forEach(
+            owners,
+            (to) =>
+              maybeMailer.value
+                .send({
+                  email: {
+                    currentValue: data.currentValue,
+                    field: data.field,
+                    kind: "adChangePendingApproval",
+                    network: data.network,
+                    proposedValue: data.proposedValue,
+                    rationale: data.rationale,
+                    reviewUrl,
+                    workspaceName: data.workspaceId,
+                  },
+                  idempotencyKey: `ad-proposal-${data.proposalId}-${to}`,
+                  to,
+                })
+                .pipe(Effect.ignore),
+            { concurrency: 4 },
+          );
         }),
       ),
       Match.orElse(() => Effect.void),
@@ -492,6 +500,11 @@ export interface SyncedDomainCommandCall {
   readonly payload: Schema.Json;
 }
 
+const SYNCED_COMMAND_PRECHECK_RE = new RegExp(
+  `"(?:${[...SYNCED_DOMAIN_COMMANDS].join("|")})"`,
+  "u",
+);
+
 /**
  * Extracts Effect RPC command requests from an NDJSON `POST /rpc` body keyed by request ID,
  * selecting ONLY commands in `SYNCED_DOMAIN_COMMANDS` (never `*.watch`, `*.events`, or views).
@@ -500,9 +513,13 @@ export const parseRpcSyncedCommands = (
   rawBodyText: string,
 ): Map<string, SyncedDomainCommandCall> => {
   const matched = new Map<string, SyncedDomainCommandCall>();
+  if (!SYNCED_COMMAND_PRECHECK_RE.test(rawBodyText)) {
+    return matched;
+  }
+
   for (const rawLine of rawBodyText.split("\n")) {
     const line = rawLine.trim();
-    if (line.length === 0) continue;
+    if (line.length === 0 || !SYNCED_COMMAND_PRECHECK_RE.test(line)) continue;
     const decoded = Schema.decodeOption(RpcRequestLineSchema)(line);
     if (Option.isNone(decoded)) continue;
     const req = decoded.value;
@@ -531,10 +548,19 @@ export const extractSuccessfulRpcExitIds = (ndjsonText: string): readonly string
 
 const MCP_SEND_TOOL_PATTERN = /^Peal_([A-Za-z0-9]+)_send$/u;
 
+const MCP_SYNCED_PRECHECK_RE = new RegExp(
+  `Peal_(?:${[...SYNCED_DOMAIN_COMMANDS].join("|")})_send`,
+  "u",
+);
+
 /**
  * Extracts a synced command call from a JSON-RPC `tools/call` body on `POST /api/mcp`.
  */
 export const parseMcpSyncedCommand = (rawBodyText: string): SyncedDomainCommandCall | null => {
+  if (!MCP_SYNCED_PRECHECK_RE.test(rawBodyText)) {
+    return null;
+  }
+
   const decoded = Schema.decodeOption(McpToolCallRequestSchema)(rawBodyText);
   if (Option.isNone(decoded)) return null;
   const match = MCP_SEND_TOOL_PATTERN.exec(decoded.value.params.name);

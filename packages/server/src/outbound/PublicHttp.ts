@@ -660,30 +660,55 @@ const mapSizeError = (
   return err;
 };
 
+const mapExecutionError = (
+  err: HttpClientError.HttpClientError,
+  url: string,
+  maxBytes: number,
+): HttpClientError.HttpClientError | OutboundResponseTooLargeError | SsrfBlockedError => {
+  if (err.reason._tag === "InvalidUrlError" && Schema.is(SsrfBlockedError)(err.reason.cause)) {
+    return err.reason.cause;
+  }
+
+  return mapSizeError(err, url, maxBytes);
+};
+
+const isPolicyEmpty = (policy: OutboundUrlPolicy): boolean =>
+  policy.allowInsecureLocalhost === undefined &&
+  policy.dnsResolver === undefined &&
+  policy.maxBytes === undefined &&
+  policy.resolveDns === undefined &&
+  policy.timeoutMs === undefined;
+
 const makePublicHttpService = (
   base: HttpClient.HttpClient,
   defaultPolicy: OutboundUrlPolicy = {},
 ): PublicHttpShape => {
   const guardedClient = buildGuardedClient(base, defaultPolicy);
+  const defaultMaxBytes = defaultPolicy.maxBytes ?? DEFAULT_MAX_BYTES;
 
   const clientWithPolicy: PublicHttpShape["clientWithPolicy"] = (overridePolicy) =>
-    buildGuardedClient(base, { ...defaultPolicy, ...overridePolicy });
+    isPolicyEmpty(overridePolicy)
+      ? guardedClient
+      : buildGuardedClient(base, { ...defaultPolicy, ...overridePolicy });
 
   const executeWithPolicy: PublicHttpShape["executeWithPolicy"] = Effect.fn(
     function* (request, overridePolicy) {
-      const merged: OutboundUrlPolicy = { ...defaultPolicy, ...overridePolicy };
-      const maxBytes = merged.maxBytes ?? DEFAULT_MAX_BYTES;
-      yield* resolveAndValidateOutboundUrl(request.url, merged);
-
-      const client = buildGuardedClient(base, merged);
+      const useDefault = isPolicyEmpty(overridePolicy);
+      const maxBytes = useDefault ? defaultMaxBytes : (overridePolicy.maxBytes ?? defaultMaxBytes);
+      const client = useDefault
+        ? guardedClient
+        : buildGuardedClient(base, { ...defaultPolicy, ...overridePolicy });
 
       return yield* client
         .execute(request)
-        .pipe(Effect.mapError((err) => mapSizeError(err, request.url, maxBytes)));
+        .pipe(Effect.mapError((err) => mapExecutionError(err, request.url, maxBytes)));
     },
   );
 
-  const execute: PublicHttpShape["execute"] = (request) => executeWithPolicy(request, {});
+  const execute: PublicHttpShape["execute"] = (request) =>
+    guardedClient
+      .execute(request)
+      .pipe(Effect.mapError((err) => mapExecutionError(err, request.url, defaultMaxBytes)));
 
   return {
     client: guardedClient,

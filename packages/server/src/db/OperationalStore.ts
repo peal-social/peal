@@ -236,15 +236,27 @@ const isWorkspaceRole = (value: string): value is WorkspaceRole =>
 const decodeApiScopes = (raw: string): readonly ApiScope[] =>
   decodeStringArrayOption(raw).filter(isApiScope);
 
+const utf8Encoder = new TextEncoder();
+
 export const sha256Hex = (value: string): Effect.Effect<string> =>
   Effect.promise(async () => {
-    const bytes = new TextEncoder().encode(value);
-    const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", utf8Encoder.encode(value));
 
-    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(
-      "",
-    );
+    return Buffer.from(digest).toString("hex");
   });
+
+export interface ApiKeyAuthContextRecord {
+  readonly activeSocialAccountCount: number;
+  readonly apiKey: PersistedApiKeyRecord;
+  readonly billing: WorkspaceBillingSnapshot | null;
+  readonly membershipRole: WorkspaceRole;
+}
+
+export interface MemberAuthContextRecord {
+  readonly activeSocialAccountCount: number;
+  readonly billing: WorkspaceBillingSnapshot | null;
+  readonly membership: WorkspaceMembershipRecord;
+}
 
 export type DeleteUserDataIfSafeResult =
   | {
@@ -260,6 +272,9 @@ export type DeleteUserDataIfSafeResult =
 
 export interface OperationalStoreShape {
   // Memberships & RBAC
+  readonly countWorkspaceMembers: (
+    workspaceId: string,
+  ) => Effect.Effect<number, OperationalStoreError>;
   readonly deleteMembership: (
     workspaceId: string,
     userId: string,
@@ -289,6 +304,13 @@ export interface OperationalStoreShape {
   readonly listWorkspaceMembers: (
     workspaceId: string,
   ) => Effect.Effect<readonly WorkspaceMembershipRecord[], OperationalStoreError>;
+  readonly resolveApiKeyAuthContext: (
+    secretHash: string,
+  ) => Effect.Effect<ApiKeyAuthContextRecord | null, OperationalStoreError>;
+  readonly resolveMemberAuthContext: (
+    userId: string,
+    requestedWorkspaceId?: string,
+  ) => Effect.Effect<MemberAuthContextRecord | null, OperationalStoreError>;
   readonly upsertMembership: (
     record: WorkspaceMembershipRecord,
   ) => Effect.Effect<void, OperationalStoreError>;
@@ -746,14 +768,34 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           });
         }),
 
+      countWorkspaceMembers: (workspaceId) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) => {
+            let count = 0;
+
+            for (const member of state.memberships.values()) {
+              if (member.workspaceId === workspaceId) {
+                count += 1;
+              }
+            }
+
+            return count;
+          }),
+        ),
+
       countWorkspaceTokens: (workspaceId, accountKind) =>
         Ref.get(stateRef).pipe(
-          Effect.map(
-            (state) =>
-              Array.from(state.tokens.values()).filter(
-                (token) => token.workspaceId === workspaceId && token.accountKind === accountKind,
-              ).length,
-          ),
+          Effect.map((state) => {
+            let count = 0;
+
+            for (const token of state.tokens.values()) {
+              if (token.workspaceId === workspaceId && token.accountKind === accountKind) {
+                count += 1;
+              }
+            }
+
+            return count;
+          }),
         ),
 
       createOAuthApp: (app) =>
@@ -1219,6 +1261,85 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, fingerprints: next };
         }),
 
+      resolveApiKeyAuthContext: (secretHash) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state): ApiKeyAuthContextRecord | null => {
+            let foundKey: PersistedApiKeyRecord | null = null;
+
+            for (const key of state.apiKeys.values()) {
+              if (key.secretHash === secretHash) {
+                foundKey = key;
+                break;
+              }
+            }
+
+            if (foundKey === null || foundKey.revoked) {
+              return null;
+            }
+
+            const membership = state.memberships.get(
+              membershipKey(foundKey.workspaceId, foundKey.userId),
+            );
+
+            if (membership === undefined) {
+              return null;
+            }
+
+            let activeSocialAccountCount = 0;
+
+            for (const token of state.tokens.values()) {
+              if (token.workspaceId === foundKey.workspaceId && token.accountKind === "social") {
+                activeSocialAccountCount += 1;
+              }
+            }
+
+            return {
+              activeSocialAccountCount,
+              apiKey: foundKey,
+              billing: state.workspaceBilling.get(foundKey.workspaceId) ?? null,
+              membershipRole: membership.role,
+            };
+          }),
+        ),
+
+      resolveMemberAuthContext: (userId, requestedWorkspaceId) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state): MemberAuthContextRecord | null => {
+            let membership: WorkspaceMembershipRecord | undefined;
+
+            if (requestedWorkspaceId !== undefined && requestedWorkspaceId.trim().length > 0) {
+              membership = state.memberships.get(
+                membershipKey(requestedWorkspaceId.trim(), userId),
+              );
+            } else {
+              for (const candidate of state.memberships.values()) {
+                if (candidate.userId === userId) {
+                  membership = candidate;
+                  break;
+                }
+              }
+            }
+
+            if (membership === undefined) {
+              return null;
+            }
+
+            let activeSocialAccountCount = 0;
+
+            for (const token of state.tokens.values()) {
+              if (token.workspaceId === membership.workspaceId && token.accountKind === "social") {
+                activeSocialAccountCount += 1;
+              }
+            }
+
+            return {
+              activeSocialAccountCount,
+              billing: state.workspaceBilling.get(membership.workspaceId) ?? null,
+              membership,
+            };
+          }),
+        ),
+
       revokeApiKey: (id) =>
         Ref.update(stateRef, (state) => {
           const existing = state.apiKeys.get(id);
@@ -1406,6 +1527,24 @@ export const ensureOperationalTables = (
   sql: SqlClient,
 ): Effect.Effect<void, OperationalStoreError> =>
   Effect.gen(function* () {
+    const checkSchemaReady = SqlSchema.findOneOption({
+      Request: Schema.Void,
+      Result: Schema.Struct({ ready: Schema.Boolean }),
+      execute: () => sql`
+        SELECT (
+          to_regclass('peal_media_assets') IS NOT NULL
+          AND to_regclass('idx_peal_scheduled_jobs_running_lease') IS NOT NULL
+          AND to_regclass('idx_peal_enterprise_scim_token') IS NOT NULL
+        ) AS ready
+      `,
+    });
+
+    const schemaReady = yield* checkSchemaReady(undefined);
+
+    if (Option.isSome(schemaReady) && schemaReady.value.ready) {
+      return;
+    }
+
     yield* sql`
       CREATE TABLE IF NOT EXISTS peal_workspace_memberships (
         workspace_id TEXT NOT NULL,
@@ -1700,6 +1839,14 @@ export const ensureOperationalTables = (
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_webhook_endpoints_ws ON peal_webhook_endpoints (workspace_id, revoked)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_visitor_tokens_ws_res ON peal_visitor_tokens (workspace_id, kind, resource_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_media_assets_ws ON peal_media_assets (workspace_id)`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_enterprise_scim_token ON peal_enterprise_scim (token_hash) WHERE enabled = true`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_scheduled_jobs_ws ON peal_scheduled_jobs (workspace_id)`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_publish_fingerprints_ws ON peal_publish_fingerprints (workspace_id)`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_webhook_deliveries_ws ON peal_webhook_deliveries (workspace_id)`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_oauth_states_ws ON peal_oauth_states (workspace_id)`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_token_health_alerts_ws ON peal_token_health_alerts (workspace_id)`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_scheduled_jobs_pending ON peal_scheduled_jobs (kind, run_at) WHERE status = 'pending'`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_scheduled_jobs_running_lease ON peal_scheduled_jobs (kind, lease_expires_at) WHERE status = 'running'`;
   }).pipe(Effect.mapError((err) => new OperationalStoreError({ reason: String(err) })));
 
 const PgTimestampSchema = Schema.Union([Schema.Date, Schema.String]);
@@ -1853,6 +2000,42 @@ const WorkspaceBillingRowSchema = Schema.Struct({
   stripe_customer_id: Schema.NullOr(Schema.String),
   stripe_subscription_id: Schema.NullOr(Schema.String),
   tier: Schema.String,
+  workspace_id: Schema.String,
+});
+
+const ApiKeyAuthContextRowSchema = Schema.Struct({
+  active_social_count: Schema.Union([Schema.Finite, Schema.String]),
+  billing_byo_x_app_configured: Schema.NullOr(Schema.Boolean),
+  billing_enabled: Schema.NullOr(Schema.Boolean),
+  billing_stripe_customer_id: Schema.NullOr(Schema.String),
+  billing_stripe_subscription_id: Schema.NullOr(Schema.String),
+  billing_tier: Schema.NullOr(Schema.String),
+  created_at: PgTimestampSchema,
+  id: Schema.String,
+  last_used_at: Schema.NullOr(PgTimestampSchema),
+  membership_role: Schema.String,
+  name: Schema.String,
+  prefix: Schema.String,
+  revoked: Schema.Boolean,
+  role: Schema.String,
+  scopes_json: Schema.String,
+  secret_hash: Schema.String,
+  user_id: Schema.String,
+  workspace_id: Schema.String,
+});
+
+const MemberAuthContextRowSchema = Schema.Struct({
+  active_social_count: Schema.Union([Schema.Finite, Schema.String]),
+  billing_byo_x_app_configured: Schema.NullOr(Schema.Boolean),
+  billing_enabled: Schema.NullOr(Schema.Boolean),
+  billing_stripe_customer_id: Schema.NullOr(Schema.String),
+  billing_stripe_subscription_id: Schema.NullOr(Schema.String),
+  billing_tier: Schema.NullOr(Schema.String),
+  email: Schema.String,
+  mfa_enabled: Schema.Boolean,
+  name: Schema.String,
+  role: Schema.String,
+  user_id: Schema.String,
   workspace_id: Schema.String,
 });
 
@@ -2021,7 +2204,7 @@ export const OperationalStorePostgres: Layer.Layer<
         sql`SELECT post_id FROM peal_publish_fingerprints WHERE fingerprint = ${fingerprint} LIMIT 1`,
     });
 
-    const insertFingerprint = SqlSchema.findAll({
+    const upsertFingerprintIfAbsentOrExpired = SqlSchema.findAll({
       Request: Schema.Struct({
         fingerprint: Schema.String,
         postId: Schema.String,
@@ -2034,8 +2217,92 @@ export const OperationalStorePostgres: Layer.Layer<
         sql`
           INSERT INTO peal_publish_fingerprints (fingerprint, workspace_id, post_id, target_id, expires_at)
           VALUES (${req.fingerprint}, ${req.workspaceId}, ${req.postId}, ${req.targetId}, now() + (${req.ttlMs} * interval '1 millisecond'))
-          ON CONFLICT (fingerprint) DO NOTHING
+          ON CONFLICT (fingerprint) DO UPDATE SET
+            workspace_id = excluded.workspace_id,
+            post_id = excluded.post_id,
+            target_id = excluded.target_id,
+            expires_at = excluded.expires_at
+          WHERE peal_publish_fingerprints.expires_at <= now()
           RETURNING fingerprint
+        `,
+    });
+
+    const countWorkspaceMembersQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: CountRowSchema,
+      execute: (workspaceId) =>
+        sql`SELECT COUNT(*)::int AS cnt FROM peal_workspace_memberships WHERE workspace_id = ${workspaceId}`,
+    });
+
+    const resolveApiKeyAuthContextQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: ApiKeyAuthContextRowSchema,
+      execute: (secretHash) =>
+        sql`
+          SELECT
+            k.id,
+            k.workspace_id,
+            k.user_id,
+            k.role,
+            k.name,
+            k.prefix,
+            k.secret_hash,
+            k.scopes_json,
+            k.revoked,
+            k.last_used_at,
+            k.created_at,
+            m.role AS membership_role,
+            b.tier AS billing_tier,
+            b.billing_enabled AS billing_enabled,
+            b.byo_x_app_configured AS billing_byo_x_app_configured,
+            b.stripe_customer_id AS billing_stripe_customer_id,
+            b.stripe_subscription_id AS billing_stripe_subscription_id,
+            (
+              SELECT COUNT(*)::int
+              FROM peal_oauth_tokens t
+              WHERE t.workspace_id = k.workspace_id AND t.account_kind = 'social'
+            ) AS active_social_count
+          FROM peal_api_keys k
+          INNER JOIN peal_workspace_memberships m
+            ON m.workspace_id = k.workspace_id AND m.user_id = k.user_id
+          LEFT JOIN peal_workspace_billing b
+            ON b.workspace_id = k.workspace_id
+          WHERE k.secret_hash = ${secretHash} AND k.revoked = false
+          LIMIT 1
+        `,
+    });
+
+    const resolveMemberAuthContextQuery = SqlSchema.findOneOption({
+      Request: Schema.Struct({
+        requestedWorkspaceId: Schema.optional(Schema.String),
+        userId: Schema.String,
+      }),
+      Result: MemberAuthContextRowSchema,
+      execute: (req) =>
+        sql`
+          SELECT
+            m.workspace_id,
+            m.user_id,
+            m.role,
+            m.email,
+            m.name,
+            m.mfa_enabled,
+            b.tier AS billing_tier,
+            b.billing_enabled AS billing_enabled,
+            b.byo_x_app_configured AS billing_byo_x_app_configured,
+            b.stripe_customer_id AS billing_stripe_customer_id,
+            b.stripe_subscription_id AS billing_stripe_subscription_id,
+            (
+              SELECT COUNT(*)::int
+              FROM peal_oauth_tokens t
+              WHERE t.workspace_id = m.workspace_id AND t.account_kind = 'social'
+            ) AS active_social_count
+          FROM peal_workspace_memberships m
+          LEFT JOIN peal_workspace_billing b
+            ON b.workspace_id = m.workspace_id
+          WHERE m.user_id = ${req.userId}
+          ${req.requestedWorkspaceId !== undefined ? sql`AND m.workspace_id = ${req.requestedWorkspaceId}` : sql``}
+          LIMIT 1
         `,
     });
 
@@ -2340,40 +2607,26 @@ export const OperationalStorePostgres: Layer.Layer<
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       checkAndRecordFingerprint: ({ fingerprint, postId, targetId, ttlMs, workspaceId }) =>
-        sql
-          .withTransaction(
-            Effect.gen(function* () {
-              yield* sql`
-                DELETE FROM peal_publish_fingerprints
-                WHERE fingerprint = ${fingerprint} AND expires_at <= now()
-              `;
-              const existing = yield* findExistingFingerprint(fingerprint);
+        Effect.gen(function* () {
+          const inserted = yield* upsertFingerprintIfAbsentOrExpired({
+            fingerprint,
+            postId,
+            targetId,
+            ttlMs,
+            workspaceId,
+          });
 
-              if (Option.isSome(existing)) {
-                return { duplicate: true, existingPostId: existing.value.post_id };
-              }
+          if (inserted.length > 0) {
+            return { duplicate: false, existingPostId: null };
+          }
 
-              const inserted = yield* insertFingerprint({
-                fingerprint,
-                postId,
-                targetId,
-                ttlMs,
-                workspaceId,
-              });
+          const existing = yield* findExistingFingerprint(fingerprint);
 
-              if (inserted.length > 0) {
-                return { duplicate: false, existingPostId: null };
-              }
-
-              const racedWinner = yield* findExistingFingerprint(fingerprint);
-
-              return {
-                duplicate: true,
-                existingPostId: Option.isSome(racedWinner) ? racedWinner.value.post_id : null,
-              };
-            }),
-          )
-          .pipe(Effect.mapError(mapSqlError)),
+          return {
+            duplicate: true,
+            existingPostId: Option.isSome(existing) ? existing.value.post_id : null,
+          };
+        }).pipe(Effect.mapError(mapSqlError)),
 
       claimDueJobs: (kind, limit = 20, leaseMs = DEFAULT_JOB_LEASE_MS) =>
         Effect.gen(function* () {
@@ -2432,6 +2685,22 @@ export const OperationalStorePostgres: Layer.Layer<
             workspaceId: row.workspace_id,
           } satisfies OAuthConnectStateRecord;
         }).pipe(Effect.mapError(mapSqlError)),
+
+      countWorkspaceMembers: (workspaceId) =>
+        countWorkspaceMembersQuery(workspaceId).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (maybe) => {
+              if (Option.isNone(maybe)) {
+                return 0;
+              }
+
+              const parsed = Number(maybe.value.cnt);
+
+              return Number.isFinite(parsed) ? parsed : 0;
+            },
+          }),
+        ),
 
       countWorkspaceTokens: (workspaceId, accountKind) =>
         countWorkspaceTokensQuery({ accountKind, workspaceId }).pipe(
@@ -2982,6 +3251,87 @@ export const OperationalStorePostgres: Layer.Layer<
           DELETE FROM peal_publish_fingerprints
           WHERE fingerprint = ${fingerprint} AND post_id = ${postId}
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
+      resolveApiKeyAuthContext: (secretHash) =>
+        resolveApiKeyAuthContextQuery(secretHash).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (maybe): ApiKeyAuthContextRecord | null => {
+              if (Option.isNone(maybe)) {
+                return null;
+              }
+
+              const row = maybe.value;
+              const parsedCount = Number(row.active_social_count);
+              const billing: WorkspaceBillingSnapshot | null =
+                row.billing_enabled !== null
+                  ? {
+                      billingEnabled: row.billing_enabled,
+                      byoXAppConfigured: row.billing_byo_x_app_configured === true,
+                      stripeCustomerId: row.billing_stripe_customer_id,
+                      stripeSubscriptionId: row.billing_stripe_subscription_id,
+                      tier:
+                        row.billing_tier !== null && isPlanTier(row.billing_tier)
+                          ? row.billing_tier
+                          : "free",
+                      workspaceId: row.workspace_id,
+                    }
+                  : null;
+
+              return {
+                activeSocialAccountCount: Number.isFinite(parsedCount) ? parsedCount : 0,
+                apiKey: mapApiKeyRow(row),
+                billing,
+                membershipRole: isWorkspaceRole(row.membership_role)
+                  ? row.membership_role
+                  : "editor",
+              };
+            },
+          }),
+        ),
+
+      resolveMemberAuthContext: (userId, requestedWorkspaceId) => {
+        const trimmedWs = requestedWorkspaceId?.trim();
+
+        return resolveMemberAuthContextQuery({
+          ...(trimmedWs !== undefined && trimmedWs.length > 0
+            ? { requestedWorkspaceId: trimmedWs }
+            : {}),
+          userId,
+        }).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (maybe): MemberAuthContextRecord | null => {
+              if (Option.isNone(maybe)) {
+                return null;
+              }
+
+              const row = maybe.value;
+              const parsedCount = Number(row.active_social_count);
+              const billing: WorkspaceBillingSnapshot | null =
+                row.billing_enabled !== null
+                  ? {
+                      billingEnabled: row.billing_enabled,
+                      byoXAppConfigured: row.billing_byo_x_app_configured === true,
+                      stripeCustomerId: row.billing_stripe_customer_id,
+                      stripeSubscriptionId: row.billing_stripe_subscription_id,
+                      tier:
+                        row.billing_tier !== null && isPlanTier(row.billing_tier)
+                          ? row.billing_tier
+                          : "free",
+                      workspaceId: row.workspace_id,
+                    }
+                  : null;
+
+              return {
+                activeSocialAccountCount: Number.isFinite(parsedCount) ? parsedCount : 0,
+                billing,
+                membership: mapMembershipRow(row),
+              };
+            },
+          }),
+        );
+      },
 
       revokeApiKey: (id) =>
         sql`UPDATE peal_api_keys SET revoked = true WHERE id = ${id}`.pipe(

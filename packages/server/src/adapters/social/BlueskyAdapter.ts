@@ -35,58 +35,100 @@ export interface BlueskyFacet {
   readonly index: { readonly byteEnd: number; readonly byteStart: number };
 }
 
-const utf8Encoder = new TextEncoder();
 const BSKY_URL_RE = /https?:\/\/[^\s<>()[\]{}"']+/gu;
 const BSKY_TAG_RE = /(?<![\p{L}\p{N}_&#])#([\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*)/gu;
-const TRAILING_URL_PUNCT_RE = /[.,!?;:]+$/u;
+
+const isTrailingUrlPunctCode = (code: number): boolean =>
+  code === 46 || // '.'
+  code === 44 || // ','
+  code === 33 || // '!'
+  code === 63 || // '?'
+  code === 59 || // ';'
+  code === 58; // ':'
+
+const trimTrailingUrlPunct = (raw: string): string => {
+  let end = raw.length;
+  while (end > 0 && isTrailingUrlPunctCode(raw.charCodeAt(end - 1))) {
+    end -= 1;
+  }
+  return end === raw.length ? raw : raw.slice(0, end);
+};
 
 /**
  * Extracts ATProto rich-text facets (`link` and `tag`) using exact UTF-8 byte offsets
  * so links and hashtags remain clickable even after multi-byte emoji or CJK characters.
  */
 export const extractBlueskyFacets = (text: string): readonly BlueskyFacet[] => {
+  const hasHttp = text.includes("http");
+  const hasHash = text.includes("#");
+  if (!hasHttp && !hasHash) {
+    return [];
+  }
+
   const facets: BlueskyFacet[] = [];
 
-  for (const match of text.matchAll(BSKY_URL_RE)) {
-    const raw = match[0];
-    const uri = raw.replace(TRAILING_URL_PUNCT_RE, "");
+  if (hasHttp) {
+    let lastCharIdx = 0;
+    let lastByteOffset = 0;
+    for (const match of text.matchAll(BSKY_URL_RE)) {
+      const raw = match[0];
+      const uri = trimTrailingUrlPunct(raw);
 
-    if (uri.length === 0) {
-      continue;
+      if (uri.length === 0) {
+        continue;
+      }
+
+      const idx = match.index;
+      if (idx > lastCharIdx) {
+        lastByteOffset += Buffer.byteLength(text.slice(lastCharIdx, idx), "utf8");
+        lastCharIdx = idx;
+      }
+
+      const byteStart = lastByteOffset;
+      const byteEnd = byteStart + Buffer.byteLength(uri, "utf8");
+      facets.push({
+        features: [{ $type: "app.bsky.richtext.facet#link", uri }],
+        index: { byteEnd, byteStart },
+      });
     }
-
-    const byteStart = utf8Encoder.encode(text.slice(0, match.index)).byteLength;
-    const byteEnd = byteStart + utf8Encoder.encode(uri).byteLength;
-    facets.push({
-      features: [{ $type: "app.bsky.richtext.facet#link", uri }],
-      index: { byteEnd, byteStart },
-    });
   }
 
-  for (const match of text.matchAll(BSKY_TAG_RE)) {
-    const tag = match[1];
-    if (tag === undefined || tag.length === 0 || tag.length > 64) {
-      continue;
+  if (hasHash) {
+    let lastCharIdx = 0;
+    let lastByteOffset = 0;
+    for (const match of text.matchAll(BSKY_TAG_RE)) {
+      const tag = match[1];
+      if (tag === undefined || tag.length === 0 || tag.length > 64) {
+        continue;
+      }
+
+      const idx = match.index;
+      if (idx > lastCharIdx) {
+        lastByteOffset += Buffer.byteLength(text.slice(lastCharIdx, idx), "utf8");
+        lastCharIdx = idx;
+      }
+
+      const byteStart = lastByteOffset;
+      const byteEnd = byteStart + Buffer.byteLength(match[0], "utf8");
+
+      if (
+        facets.some(
+          (existing) => byteStart < existing.index.byteEnd && byteEnd > existing.index.byteStart,
+        )
+      ) {
+        continue;
+      }
+
+      facets.push({
+        features: [{ $type: "app.bsky.richtext.facet#tag", tag }],
+        index: { byteEnd, byteStart },
+      });
     }
-
-    const byteStart = utf8Encoder.encode(text.slice(0, match.index)).byteLength;
-    const byteEnd = byteStart + utf8Encoder.encode(match[0]).byteLength;
-
-    if (
-      facets.some(
-        (existing) => byteStart < existing.index.byteEnd && byteEnd > existing.index.byteStart,
-      )
-    ) {
-      continue;
-    }
-
-    facets.push({
-      features: [{ $type: "app.bsky.richtext.facet#tag", tag }],
-      index: { byteEnd, byteStart },
-    });
   }
 
-  return facets.toSorted((a, b) => a.index.byteStart - b.index.byteStart);
+  return facets.length > 1
+    ? facets.toSorted((a, b) => a.index.byteStart - b.index.byteStart)
+    : facets;
 };
 
 const parseAtUri = (

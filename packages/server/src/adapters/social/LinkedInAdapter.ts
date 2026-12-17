@@ -79,18 +79,25 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
 
     const uploadImageAsset = (asset: SocialMediaAttachment) =>
       Effect.gen(function* () {
-        const bytes = yield* fetchMediaBytes(
-          httpClient,
-          "linkedin",
-          asset.url,
-          input.workspaceId !== undefined ? { expectedWorkspaceId: input.workspaceId } : undefined,
-        );
-        const init = yield* initializeUploadImage({
-          initializeUploadRequest: { owner: ownerUrn },
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+        const [bytes, init] = yield* Effect.all(
+          [
+            fetchMediaBytes(
+              httpClient,
+              "linkedin",
+              asset.url,
+              input.workspaceId !== undefined
+                ? { expectedWorkspaceId: input.workspaceId }
+                : undefined,
+            ),
+            initializeUploadImage({
+              initializeUploadRequest: { owner: ownerUrn },
+            }).pipe(
+              Effect.provide(creds),
+              Effect.provideService(HttpClient.HttpClient, httpClient),
+              Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+            ),
+          ],
+          { concurrency: 2 },
         );
 
         const uploadUrl = init.value?.uploadUrl;
@@ -115,18 +122,25 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
 
     const uploadDocumentAsset = (asset: SocialMediaAttachment) =>
       Effect.gen(function* () {
-        const bytes = yield* fetchMediaBytes(
-          httpClient,
-          "linkedin",
-          asset.url,
-          input.workspaceId !== undefined ? { expectedWorkspaceId: input.workspaceId } : undefined,
-        );
-        const init = yield* initializeUploadDocument({
-          initializeUploadRequest: { owner: ownerUrn },
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+        const [bytes, init] = yield* Effect.all(
+          [
+            fetchMediaBytes(
+              httpClient,
+              "linkedin",
+              asset.url,
+              input.workspaceId !== undefined
+                ? { expectedWorkspaceId: input.workspaceId }
+                : undefined,
+            ),
+            initializeUploadDocument({
+              initializeUploadRequest: { owner: ownerUrn },
+            }).pipe(
+              Effect.provide(creds),
+              Effect.provideService(HttpClient.HttpClient, httpClient),
+              Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+            ),
+          ],
+          { concurrency: 2 },
         );
 
         const uploadUrl = init.value?.uploadUrl;
@@ -183,29 +197,36 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
           });
         }
 
+        const partEtags = yield* Effect.forEach(
+          instructions,
+          (instruction) => {
+            const partUrl = instruction.uploadUrl;
+            if (partUrl === undefined) {
+              return Effect.succeed<string | undefined>(undefined);
+            }
+
+            const firstByte = instruction.firstByte ?? 0;
+            const lastByte = Math.min(
+              instruction.lastByte ?? bytes.byteLength - 1,
+              bytes.byteLength - 1,
+            );
+            const chunk = bytes.subarray(firstByte, lastByte + 1);
+
+            return uploadBinaryPut(
+              httpClient,
+              "linkedin",
+              partUrl,
+              chunk,
+              "application/octet-stream",
+            ).pipe(Effect.map((putRes) => putRes.etag));
+          },
+          { concurrency: 3 },
+        );
+
         const uploadedPartIds: string[] = [];
-
-        for (const instruction of instructions) {
-          const partUrl = instruction.uploadUrl;
-          if (partUrl === undefined) {
-            continue;
-          }
-
-          const firstByte = instruction.firstByte ?? 0;
-          const lastByte = Math.min(
-            instruction.lastByte ?? bytes.byteLength - 1,
-            bytes.byteLength - 1,
-          );
-          const chunk = bytes.subarray(firstByte, lastByte + 1);
-          const putRes = yield* uploadBinaryPut(
-            httpClient,
-            "linkedin",
-            partUrl,
-            chunk,
-            "application/octet-stream",
-          );
-          if (putRes.etag !== undefined) {
-            uploadedPartIds.push(putRes.etag);
+        for (const etag of partEtags) {
+          if (etag !== undefined) {
+            uploadedPartIds.push(etag);
           }
         }
 

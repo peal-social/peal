@@ -204,14 +204,5 @@ export const uploadBinaryPut = (
 /**
  * Encodes binary media bytes to standard base64 for JSON media upload endpoints (e.g., X v2 upload).
  */
-export const bytesToBase64 = (bytes: Uint8Array): string => {
-  let binary = "";
-  const chunkSize = 0x8000;
-
-  for (let offset = 0; offset < bytes.byteLength; offset += chunkSize) {
-    const slice = bytes.subarray(offset, offset + chunkSize);
-    binary += String.fromCharCode(...slice);
-  }
-
-  return globalThis.btoa(binary);
-};
+export const bytesToBase64 = (bytes: Uint8Array): string =>
+  Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");

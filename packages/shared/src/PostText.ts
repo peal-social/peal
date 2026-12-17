@@ -36,11 +36,67 @@ export type TextUnit = typeof TextUnitSchema.Type;
 
 const graphemes = new Intl.Segmenter("und", { granularity: "grapheme" });
 
-const segmentsOf = (text: string): readonly string[] =>
-  Array.from(graphemes.segment(text), ({ segment }) => segment);
+const isPureAscii = (text: string): boolean => {
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charCodeAt(i) >= 0x80) {
+      return false;
+    }
+  }
 
-const codePointsOf = (text: string): readonly number[] =>
-  Array.from(text, (character) => character.codePointAt(0) ?? 0);
+  return true;
+};
+
+const countGraphemes = (text: string): number => {
+  let crlfCount = 0;
+  let ascii = true;
+
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+
+    if (code >= 0x80) {
+      ascii = false;
+      break;
+    }
+
+    if (code === 0x0d && i + 1 < text.length && text.charCodeAt(i + 1) === 0x0a) {
+      crlfCount += 1;
+    }
+  }
+
+  if (ascii) {
+    return text.length - crlfCount;
+  }
+
+  let count = 0;
+
+  for (const _segment of graphemes.segment(text)) {
+    count += 1;
+  }
+
+  return count;
+};
+
+const countCodePoints = (text: string): number => {
+  let count = 0;
+
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+
+    if (
+      code >= 0xd800 &&
+      code <= 0xdbff &&
+      i + 1 < text.length &&
+      text.charCodeAt(i + 1) >= 0xdc00 &&
+      text.charCodeAt(i + 1) <= 0xdfff
+    ) {
+      i += 1;
+    }
+
+    count += 1;
+  }
+
+  return count;
+};
 
 const utf8Length = (codePoint: number): number => {
   if (codePoint < 0x80) {
@@ -54,15 +110,13 @@ const utf8Length = (codePoint: number): number => {
   return codePoint < 0x1_00_00 ? 3 : 4;
 };
 
-const singleWeightRanges: readonly (readonly [number, number])[] = [
-  [0, 4351],
-  [8192, 8205],
-  [8208, 8223],
-  [8242, 8247],
-];
-
 const codePointWeight = (codePoint: number): number =>
-  singleWeightRanges.some(([first, last]) => codePoint >= first && codePoint <= last) ? 1 : 2;
+  codePoint <= 4351 ||
+  (codePoint >= 8192 && codePoint <= 8205) ||
+  (codePoint >= 8208 && codePoint <= 8223) ||
+  (codePoint >= 8242 && codePoint <= 8247)
+    ? 1
+    : 2;
 
 /** Fixed weighted character cost X assigns to every link. */
 export const weightedLinkLength = 23;
@@ -71,22 +125,50 @@ const emojiWeight = 2;
 const singleEmoji = /^\p{RGI_Emoji}$/v;
 const allEmojis = /\p{RGI_Emoji}|[#*0-9]\u20E3/gv;
 
-const codePointsWeight = (text: string): number =>
-  codePointsOf(text).reduce((weight, codePoint) => weight + codePointWeight(codePoint), 0);
+const codePointsWeightRange = (text: string, start: number, end: number): number => {
+  let weight = 0;
+
+  for (let i = start; i < end;) {
+    const cp = text.codePointAt(i) ?? 0;
+
+    weight += codePointWeight(cp);
+    i += cp > 0xffff ? 2 : 1;
+  }
+
+  return weight;
+};
 
 const weightOf = (text: string): number => {
+  if (isPureAscii(text)) {
+    return text.length;
+  }
+
   let length = 0;
   let from = 0;
 
   for (const match of text.matchAll(allEmojis)) {
-    length += codePointsWeight(text.slice(from, match.index)) + emojiWeight;
+    length += codePointsWeightRange(text, from, match.index) + emojiWeight;
     from = match.index + match[0].length;
   }
 
-  return length + codePointsWeight(text.slice(from));
+  return length + codePointsWeightRange(text, from, text.length);
 };
 
 const weightedLength = (text: string): number => {
+  if (isPureAscii(text)) {
+    if (!text.includes(".")) {
+      return text.length;
+    }
+
+    let length = text.length;
+
+    for (const link of xLinksIn(text)) {
+      length += weightedLinkLength - (link.end - link.start);
+    }
+
+    return length;
+  }
+
   const normalized = text.normalize("NFC");
   let length = 0;
   let from = 0;
@@ -99,20 +181,43 @@ const weightedLength = (text: string): number => {
   return length + weightOf(normalized.slice(from));
 };
 
-const utf8BytesOf = (text: string): number =>
-  codePointsOf(text).reduce((bytes, codePoint) => bytes + utf8Length(codePoint), 0);
+const utf8BytesOf = (text: string): number => {
+  let bytes = 0;
 
-const emojiBytesLength = (text: string): number =>
-  segmentsOf(text).reduce(
-    (length, segment) =>
-      length + (singleEmoji.test(segment) ? utf8BytesOf(segment) : codePointsOf(segment).length),
-    0,
-  );
+  for (let i = 0; i < text.length;) {
+    const cp = text.codePointAt(i) ?? 0;
+
+    bytes += utf8Length(cp);
+    i += cp > 0xffff ? 2 : 1;
+  }
+
+  return bytes;
+};
+
+const emojiBytesLength = (text: string): number => {
+  if (isPureAscii(text)) {
+    return text.length;
+  }
+
+  let length = 0;
+
+  for (const { segment } of graphemes.segment(text)) {
+    if (segment.length === 1 && segment.charCodeAt(0) < 0x80) {
+      length += 1;
+    } else if (singleEmoji.test(segment)) {
+      length += utf8BytesOf(segment);
+    } else {
+      length += countCodePoints(segment);
+    }
+  }
+
+  return length;
+};
 
 const measures: Readonly<Record<TextUnit, (text: string) => number>> = {
-  codePoints: (text) => codePointsOf(text).length,
+  codePoints: countCodePoints,
   emojiBytes: emojiBytesLength,
-  graphemes: (text) => segmentsOf(text).length,
+  graphemes: countGraphemes,
   utf16Units: (text) => text.length,
   utf8Bytes: utf8BytesOf,
   weighted: weightedLength,
@@ -124,12 +229,49 @@ export const measureText = (text: string, unit: TextUnit): number => measures[un
 const hashtags = /(?<![\p{L}\p{N}_&#])#[\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*/gu;
 const mentions = /(?<![\p{L}\p{N}_@])@[\p{L}\p{N}_.]*[\p{L}\p{N}_]/gu;
 
-export const countHashtags = (text: string): number => [...text.matchAll(hashtags)].length;
+export const countHashtags = (text: string): number => {
+  if (!text.includes("#")) {
+    return 0;
+  }
 
-export const countMentions = (text: string): number => [...text.matchAll(mentions)].length;
+  let count = 0;
 
-export const countLinks = (text: string): number =>
-  new Set(xLinksIn(text).map(({ url }) => url)).size;
+  for (const _match of text.matchAll(hashtags)) {
+    count += 1;
+  }
+
+  return count;
+};
+
+export const countMentions = (text: string): number => {
+  if (!text.includes("@")) {
+    return 0;
+  }
+
+  let count = 0;
+
+  for (const _match of text.matchAll(mentions)) {
+    count += 1;
+  }
+
+  return count;
+};
+
+export const countLinks = (text: string): number => {
+  const links = xLinksIn(text);
+
+  if (links.length <= 1) {
+    return links.length;
+  }
+
+  const seen = new Set<string>();
+
+  for (const link of links) {
+    seen.add(link.url);
+  }
+
+  return seen.size;
+};
 
 /**
  * True when an X post or self-reply contains at least one link detected by X
@@ -518,13 +660,27 @@ export const postFormatOf = (
     ? options.format
     : undefined;
 
+const mergedFormatRulesCache = new Map<string, PlatformRules>();
+
 export const rulesFor = (
   platform: SocialPlatform,
   options: TargetOptions | undefined,
 ): PlatformRules => {
   const rules = platformRules[platform];
   const name = postFormatOf(platform, options);
-  const format = name === undefined ? undefined : rules.postFormats?.[name];
+
+  if (name === undefined) {
+    return rules;
+  }
+
+  const cacheKey = `${platform}:${name}`;
+  const cached = mergedFormatRulesCache.get(cacheKey);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const format = rules.postFormats?.[name];
 
   if (format === undefined) {
     return rules;
@@ -538,7 +694,10 @@ export const rulesFor = (
     ...base
   } = rules;
 
-  return { ...base, ...format };
+  const merged: PlatformRules = { ...base, ...format };
+  mergedFormatRulesCache.set(cacheKey, merged);
+
+  return merged;
 };
 
 export const partRulesFor = (platform: SocialPlatform, options?: TargetOptions): PlatformRules => {
@@ -729,16 +888,30 @@ export const validatePostPart = (
   }
 
   if (rules.media !== undefined && media.length > 0) {
-    const kinds = new Set(media.map((item) => mediaKindOf(item.contentType)));
+    let firstKind: ReturnType<typeof mediaKindOf> | undefined;
+    let hasMixedKinds = false;
+    let videoCount = 0;
 
-    if (!rules.media.mixesKinds && kinds.size > 1) {
+    for (const item of media) {
+      const kind = mediaKindOf(item.contentType);
+
+      if (firstKind === undefined) {
+        firstKind = kind;
+      } else if (kind !== firstKind) {
+        hasMixedKinds = true;
+      }
+
+      if (kind === "video") {
+        videoCount += 1;
+      }
+    }
+
+    if (!rules.media.mixesKinds && hasMixedKinds) {
       issues.push({
         code: "mixed_media_kinds",
         message: `${platform} does not allow mixing media kinds in one part.`,
       });
     }
-
-    const videoCount = media.filter((item) => mediaKindOf(item.contentType) === "video").length;
 
     if (rules.media.maxVideos !== undefined && videoCount > rules.media.maxVideos) {
       issues.push({

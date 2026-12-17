@@ -54,8 +54,11 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as RpcClient from "effect/rpc/RpcClient";
+import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Schema from "effect/Schema";
 import type {
   ConnectionHealth,
@@ -96,8 +99,40 @@ export const generateClientWebhookSecret = (): string => {
   return `whsec_${hex}`;
 };
 
-const makeRpcClientLayer = () =>
-  PealApi.layerClientHttp(apiUrl("/rpc")).pipe(Layer.provide(BrowserApiHttpLayer));
+const makeBatchedRpcClientLayer = (url: string) =>
+  PealApi.layerClient.pipe(
+    Layer.provide(
+      RpcClient.layerProtocolHttp({
+        batch: { maxSize: 16, window: "2 millis" },
+        url,
+      }),
+    ),
+    Layer.provide(RpcSerialization.layerNdjson),
+    Layer.provide(BrowserApiHttpLayer),
+  );
+
+type PealRpcClientService = Layer.Success<ReturnType<typeof makeBatchedRpcClientLayer>>;
+
+let cachedRpcRuntime: {
+  readonly runtime: ManagedRuntime.ManagedRuntime<PealRpcClientService, never>;
+  readonly url: string;
+} | null = null;
+
+const getSharedRpcRuntime = (): ManagedRuntime.ManagedRuntime<PealRpcClientService, never> => {
+  const url = apiUrl("/rpc");
+  if (cachedRpcRuntime !== null && cachedRpcRuntime.url === url) {
+    return cachedRpcRuntime.runtime;
+  }
+
+  if (cachedRpcRuntime !== null) {
+    void cachedRpcRuntime.runtime.dispose();
+  }
+
+  const runtime = ManagedRuntime.make(makeBatchedRpcClientLayer(url));
+  cachedRpcRuntime = { runtime, url };
+
+  return runtime;
+};
 
 const RpcRejectionSchema = Schema.Struct({
   _tag: Schema.optional(Schema.String),
@@ -123,8 +158,6 @@ const formatRpcError = (parsed: Option.Option<typeof RpcRejectionSchema.Type>): 
   return "Action was rejected by the server.";
 };
 
-type PealRpcClientService = Layer.Success<ReturnType<typeof makeRpcClientLayer>>;
-
 const runRpc = <A, E>(
   effect: Effect.Effect<A, E, PealRpcClientService>,
 ): Promise<RemoteResult<A>> => {
@@ -145,10 +178,9 @@ const runRpc = <A, E>(
         status: 400,
       }),
     ),
-    Effect.provide(makeRpcClientLayer()),
   );
 
-  return Effect.runPromise(program);
+  return getSharedRpcRuntime().runPromise(program);
 };
 
 const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
@@ -320,17 +352,19 @@ export const hydrateLiveWorkspace = async (
       membersView,
       postsView,
     };
-  }).pipe(Effect.provide(makeRpcClientLayer()));
+  });
 
   const [views, enterpriseState, byoXApp] = await Promise.all([
-    Effect.runPromise(viewsProgram).catch(() => ({
-      adsView: null,
-      analyticsView: null,
-      connectionsView: null,
-      entitlementsView: null,
-      membersView: null,
-      postsView: null,
-    })),
+    getSharedRpcRuntime()
+      .runPromise(viewsProgram)
+      .catch(() => ({
+        adsView: null,
+        analyticsView: null,
+        connectionsView: null,
+        entitlementsView: null,
+        membersView: null,
+        postsView: null,
+      })),
     fetchEnterpriseState(workspaceId),
     getByoXAppRemote(workspaceId),
   ]);
@@ -669,6 +703,55 @@ export const hydrateLiveWorkspace = async (
   }
 
   return next;
+};
+
+/**
+ * Lightweight secondary-workspace hydration for workspace switcher display (name/slug/timezone)
+ * without fetching full posts, analytics, ads, and enterprise logs until the user switches into it.
+ */
+export const hydrateLiveWorkspaceSummary = async (
+  workspaceId: string,
+  baseWorkspace: SampleWorkspace,
+): Promise<SampleWorkspace> => {
+  if (!isLiveBrowserSession() || workspaceId.length === 0) {
+    return baseWorkspace;
+  }
+
+  const headers = defaultApiHeaders(workspaceId);
+  const wsId = WorkspaceId.make(workspaceId);
+  const membersView = await getSharedRpcRuntime()
+    .runPromise(
+      Effect.gen(function* () {
+        const client = yield* PealApi.Client;
+
+        return yield* client.WorkspaceMembers.get(wsId, { headers }).pipe(
+          Effect.orElseSucceed(() => null),
+        );
+      }),
+    )
+    .catch(() => null);
+
+  if (membersView === null) {
+    return baseWorkspace;
+  }
+
+  const hydratedName = membersView.name ?? baseWorkspace.name;
+  const hydratedInitials =
+    hydratedName
+      .trim()
+      .split(/\s+/u)
+      .filter((part) => part.length > 0)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("") || baseWorkspace.logoInitials;
+
+  return {
+    ...baseWorkspace,
+    logoInitials: hydratedInitials,
+    name: hydratedName,
+    slug: membersView.slug ?? baseWorkspace.slug,
+    timezone: membersView.timeZone ?? baseWorkspace.timezone,
+  };
 };
 
 const buildPostPartsAndTargets = (input: {

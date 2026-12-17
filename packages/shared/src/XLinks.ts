@@ -163,8 +163,24 @@ const countryDomains = [
 const supplant = (source: string, parts: Readonly<Record<string, string>>): string =>
   source.replaceAll(/#\{(?<name>\w+)\}/gu, (_, name: string) => parts[name] ?? "");
 
-// A top-level domain ends where no letter, digit, `@`, `+` or `-` follows.
-const topLevel = (domains: string) => `(?:(?:${domains})(?=[^0-9a-zA-Z@+\\-]|$))`;
+const pureAsciiTld = /^[a-z]+$/u;
+const asciiTldSet = new Set<string>();
+const nonAsciiTlds: string[] = [];
+
+for (const list of [genericDomains, countryDomains]) {
+  for (const tld of list.split("|")) {
+    if (pureAsciiTld.test(tld)) {
+      asciiTldSet.add(tld);
+    } else if (tld.length > 0) {
+      nonAsciiTlds.push(tld);
+    }
+  }
+}
+
+const nonAsciiTldPattern = new RegExp(
+  `(?:${nonAsciiTlds.join("|")})(?=[^0-9a-zA-Z@+\\-]|$)`,
+  "yiu",
+);
 
 const invalidCharacters = String.raw`￾﻿￿`;
 
@@ -192,14 +208,7 @@ const domainCharacter = supplant(
   parts,
 );
 
-const punycode = "(?:xn--[\\-0-9a-z]+)";
-
-const anyTopLevel = `(?:${topLevel(genericDomains)}|${topLevel(countryDomains)}|${punycode})`;
-
-const domain = supplant(
-  "(?:(?:(?:#{c}(?:[_\\-]|#{c})*)?#{c}\\.)*(?:(?:#{c}(?:-|#{c})*)?#{c}\\.)#{tld})",
-  { c: domainCharacter, tld: anyTopLevel },
-);
+const labelPart = supplant("#{c}+(?:[_\\-]+#{c}+)*", { c: domainCharacter });
 
 const pathCharacter = supplant(
   "[a-z#{cyrillic}0-9!*';:=+,.$\\/%#\\[\\]\\-\\u2013_~@|&#{latinAccents}]",
@@ -232,24 +241,192 @@ const preceding = supplant(
   parts,
 );
 
-// What precedes the link, then the link: its scheme, domain, port, path
-// and query.
-const linkPattern = new RegExp(
-  supplant(
-    "(?<before>#{preceding})(?<url>(?<scheme>https?:\\/\\/)?(?<host>#{domain})(?::[0-9]+)?(?<path>\\/#{path}*)?(?:\\?#{query}*#{queryEnding})?)",
-    { domain, path, preceding, query: queryCharacter, queryEnding },
-  ),
+// Non-backtracking candidate matcher for a dotted host chain (without the 1,574-TLD
+// alternation). TLD validity is checked in O(1) against `asciiTldSet` / `nonAsciiTldPattern`.
+const hostCandidatePattern = new RegExp(
+  supplant("(?<before>#{preceding})(?<scheme>https?:\\/\\/)?(?<cand>(?:#{label}\\.)+#{label})", {
+    label: labelPart,
+    preceding,
+  }),
   "giu",
 );
 
-const asciiDomainSource = supplant("(?:(?:[\\-a-z0-9#{latinAccents}]+)\\.)+#{tld}", {
-  ...parts,
-  tld: anyTopLevel,
-});
+const urlTailPattern = new RegExp(
+  supplant("(?::[0-9]+)?(?<path>\\/#{path}*)?(?:\\?#{query}*#{queryEnding})?", {
+    path,
+    query: queryCharacter,
+    queryEnding,
+  }),
+  "yiu",
+);
 
-const asciiDomains = new RegExp(asciiDomainSource, "giu");
+const asciiLabelChars = supplant("[\\-a-z0-9#{latinAccents}]", parts);
+const asciiDomainCandidatePattern = new RegExp(`(?:${asciiLabelChars}+\\.)+${labelPart}`, "giu");
+const pureAsciiDomainChars = /^[a-z0-9.-]+$/iu;
 
-const asciiDomain = new RegExp(asciiDomainSource, "iu");
+const isTldBoundaryCode = (code: number): boolean =>
+  !(
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    code === 64 ||
+    code === 43 ||
+    code === 45
+  );
+
+// Returns the UTF-16 length of a valid TLD starting at `tldStart` in `input`, or 0.
+const matchTldLengthAt = (input: string, tldStart: number): number => {
+  if (tldStart >= input.length) {
+    return 0;
+  }
+
+  const first = input.charCodeAt(tldStart);
+
+  if ((first >= 65 && first <= 90) || (first >= 97 && first <= 122)) {
+    // Punycode TLD: `xn--[-0-9a-z]+` (case-insensitive)
+    if (
+      (first === 120 || first === 88) &&
+      tldStart + 4 < input.length &&
+      (input.charCodeAt(tldStart + 1) === 110 || input.charCodeAt(tldStart + 1) === 78) &&
+      input.charCodeAt(tldStart + 2) === 45 &&
+      input.charCodeAt(tldStart + 3) === 45
+    ) {
+      let end = tldStart + 4;
+
+      while (end < input.length) {
+        const c = input.charCodeAt(end);
+
+        if ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 45) {
+          end += 1;
+        } else {
+          break;
+        }
+      }
+
+      if (end > tldStart + 4) {
+        return end - tldStart;
+      }
+    }
+
+    let end = tldStart + 1;
+
+    while (end < input.length) {
+      const c = input.charCodeAt(end);
+
+      if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) {
+        end += 1;
+      } else {
+        break;
+      }
+    }
+
+    // Handle the two mixed ASCII+umlaut gTLDs (`vermögensberatung`, `vermögensberater`).
+    if (
+      end - tldStart === 4 &&
+      (first === 118 || first === 86) &&
+      end < input.length &&
+      (input.charCodeAt(end) === 0xf6 || input.charCodeAt(end) === 0xd6)
+    ) {
+      nonAsciiTldPattern.lastIndex = tldStart;
+      const mixedMatch = nonAsciiTldPattern.exec(input);
+
+      if (mixedMatch !== null) {
+        return mixedMatch[0].length;
+      }
+    }
+
+    const nextCode = end < input.length ? input.charCodeAt(end) : -1;
+
+    if (isTldBoundaryCode(nextCode)) {
+      const candidate = input.slice(tldStart, end).toLowerCase();
+
+      if (asciiTldSet.has(candidate)) {
+        return end - tldStart;
+      }
+    }
+
+    return 0;
+  }
+
+  if (first >= 0x80) {
+    nonAsciiTldPattern.lastIndex = tldStart;
+    const match = nonAsciiTldPattern.exec(input);
+
+    return match !== null ? match[0].length : 0;
+  }
+
+  return 0;
+};
+
+// Finds the longest valid domain end offset inside `input[candStart..candEnd]` where the
+// penultimate label contains no `_` and the final label starts with a valid TLD.
+const findLongestValidDomainEnd = (
+  input: string,
+  candStart: number,
+  candEnd: number,
+  allowUnderscoreInPenultimate: boolean,
+): number => {
+  const dotPositions: number[] = [];
+
+  for (let i = candStart; i < candEnd; i += 1) {
+    if (input.charCodeAt(i) === 46) {
+      dotPositions.push(i);
+    }
+  }
+
+  for (let idx = dotPositions.length - 1; idx >= 0; idx -= 1) {
+    const dotPos = dotPositions[idx];
+
+    if (dotPos === undefined) {
+      continue;
+    }
+
+    const prevDot = idx > 0 ? dotPositions[idx - 1] : undefined;
+    const penStart = prevDot !== undefined ? prevDot + 1 : candStart;
+
+    if (!allowUnderscoreInPenultimate) {
+      let hasUnderscore = false;
+
+      for (let k = penStart; k < dotPos; k += 1) {
+        if (input.charCodeAt(k) === 95) {
+          hasUnderscore = true;
+          break;
+        }
+      }
+
+      if (hasUnderscore) {
+        continue;
+      }
+    }
+
+    const tldLen = matchTldLengthAt(input, dotPos + 1);
+
+    if (tldLen > 0) {
+      return dotPos + 1 + tldLen;
+    }
+  }
+
+  return -1;
+};
+
+const hasValidAsciiDomain = (input: string): boolean => {
+  asciiDomainCandidatePattern.lastIndex = 0;
+
+  while (true) {
+    const match = asciiDomainCandidatePattern.exec(input);
+
+    if (match === null) {
+      return false;
+    }
+
+    const candStart = match.index;
+    const candEnd = candStart + match[0].length;
+
+    if (findLongestValidDomainEnd(input, candStart, candEnd, true) !== -1) {
+      return true;
+    }
+  }
+};
 
 const shortLink = new RegExp(
   supplant("^https?:\\/\\/t\\.co\\/(?<slug>[a-z0-9]+)(?:\\?#{query}*#{queryEnding})?", {
@@ -380,13 +557,28 @@ const asciiLabel = (label: string): string =>
 
 // Whether a domain can be written in ASCII, each label 1 to 63 long. The
 // patterns read `folded`; the labels are encoded as written.
-const isValidDomain = (folded: string, host: string): boolean =>
-  (!folded.startsWith("xn--") || asciiDomain.test(folded)) &&
-  host.split(".").every((label) => {
-    const { length } = asciiLabel(label);
+const isValidDomain = (folded: string, host: string): boolean => {
+  if (folded.startsWith("xn--") && !hasValidAsciiDomain(folded)) {
+    return false;
+  }
 
-    return length >= 1 && length <= maxLabelLength;
-  });
+  let labelStart = 0;
+
+  for (let i = 0; i <= host.length; i += 1) {
+    if (i === host.length || host.charCodeAt(i) === 46) {
+      const label = host.slice(labelStart, i);
+      const length = nonAscii.test(label) ? asciiLabel(label).length : label.length;
+
+      if (length < 1 || length > maxLabelLength) {
+        return false;
+      }
+
+      labelStart = i + 1;
+    }
+  }
+
+  return true;
+};
 
 // Unicode-aware patterns ignore case by Unicode's folding, which maps the
 // long s and the Kelvin sign onto ASCII letters; twitter-text's patterns
@@ -419,18 +611,42 @@ const bareLinks = (
   hasPath: boolean,
   { end, hostEnd, start }: Matched,
 ): readonly XLink[] => {
+  // Fast path: 99%+ of bare links have a pure ASCII `[a-z0-9.-]+` host, which is
+  // already a single valid ASCII domain match (already TLD-validated).
+  if (pureAsciiDomainChars.test(host)) {
+    const linkEnd = hasPath ? end : hostEnd;
+
+    return [
+      {
+        end: linkEnd,
+        start,
+        url: text.slice(start, linkEnd),
+      },
+    ];
+  }
+
   const found: XLink[] = [];
-  let from = 0;
+  asciiDomainCandidatePattern.lastIndex = 0;
 
-  for (const [ascii] of host.matchAll(asciiDomains)) {
-    const at = host.indexOf(ascii, from);
+  while (true) {
+    const match = asciiDomainCandidatePattern.exec(host);
 
-    from = at + ascii.length;
-    found.push({
-      end: start + from,
-      start: start + at,
-      url: text.slice(start + at, start + from),
-    });
+    if (match === null) {
+      break;
+    }
+
+    const candStart = match.index;
+    const candEnd = candStart + match[0].length;
+    const validEnd = findLongestValidDomainEnd(host, candStart, candEnd, true);
+
+    if (validEnd !== -1) {
+      found.push({
+        end: start + validEnd,
+        start: start + candStart,
+        url: text.slice(start + candStart, start + validEnd),
+      });
+      asciiDomainCandidatePattern.lastIndex = validEnd;
+    }
   }
 
   const last = found.at(-1);
@@ -439,19 +655,18 @@ const bareLinks = (
     return found;
   }
 
-  return [
-    ...found.slice(0, -1),
-    {
-      end,
-      start: last.start,
-      url: last.url + text.slice(hostEnd, end),
-    },
-  ];
+  found[found.length - 1] = {
+    end,
+    start: last.start,
+    url: last.url + text.slice(hostEnd, end),
+  };
+
+  return found;
 };
 
 // A link with a scheme, a `t.co` one cut after its slug, which may be no
 // longer than 40.
-const schemedLink = (text: string, url: string, start: number): XLink[] => {
+const schemedLink = (text: string, url: string, start: number): readonly XLink[] => {
   const short = shortLink.exec(url);
 
   if (short === null) {
@@ -470,39 +685,73 @@ const schemedLink = (text: string, url: string, start: number): XLink[] => {
   return slug.length <= maxShortLinkSlug ? [{ end, start, url: text.slice(start, end) }] : [];
 };
 
-// The links one match of the pattern makes in `text`, read in `folded`.
-const linksOf = (text: string, folded: string, match: RegExpExecArray): readonly XLink[] => {
-  const { before = "", host = "", path: linkPath = "", scheme = "", url = "" } = match.groups ?? {};
-
-  const start = match.index + before.length;
-  const hostStart = start + scheme.length;
-  const hostEnd = hostStart + host.length;
+const emitLinksOf = (
+  text: string,
+  folded: string,
+  before: string,
+  scheme: string,
+  start: number,
+  hostStart: number,
+  hostEnd: number,
+  end: number,
+  hasPath: boolean,
+  out: XLink[],
+): void => {
   const bare = scheme === "";
   // twitter-text reads UTF-16 units: after a character outside the Basic
   // Multilingual Plane, its domain without a scheme starts with that
   // character's second half.
   const halfBefore = bare && before.length === 2 ? 1 : 0;
   const checkedFrom = hostStart - halfBefore;
+  const urlLen = end - start;
 
   const valid =
     isValidDomain(folded.slice(checkedFrom, hostEnd), text.slice(checkedFrom, hostEnd)) &&
-    (bare ? defaultScheme : scheme).length + url.length + halfBefore <= maxLinkLength;
+    (bare ? defaultScheme : scheme).length + urlLen + halfBefore <= maxLinkLength;
 
   if (!valid) {
-    return [];
+    return;
   }
 
   if (!bare) {
-    return schemedLink(text, url, start);
+    for (const link of schemedLink(text, folded.slice(start, end), start)) {
+      out.push(link);
+    }
+
+    return;
   }
 
-  return invalidBeforeBareLink.test(before)
-    ? []
-    : bareLinks(text, host, linkPath !== "", {
-        end: start + url.length,
-        hostEnd,
-        start,
-      });
+  if (invalidBeforeBareLink.test(before)) {
+    return;
+  }
+
+  for (const link of bareLinks(text, folded.slice(hostStart, hostEnd), hasPath, {
+    end,
+    hostEnd,
+    start,
+  })) {
+    out.push(link);
+  }
+};
+
+// If an unmatched dotted chain ended right before `://` (e.g. `foo.bar.https://x.com`),
+// rewind `lastIndex` to the delimiter right before `http`/`https` so the schemed URL is matched.
+const rewindBeforeEmbeddedScheme = (folded: string, candStart: number, candEnd: number): number => {
+  if (!folded.startsWith("://", candEnd)) {
+    return candEnd;
+  }
+
+  const tail = folded.slice(Math.max(candStart, candEnd - 6), candEnd).toLowerCase();
+
+  if (tail.endsWith("https") && candEnd - 6 >= candStart) {
+    return candEnd - 6;
+  }
+
+  if (tail.endsWith("http") && candEnd - 5 >= candStart) {
+    return candEnd - 5;
+  }
+
+  return candEnd;
 };
 
 /**
@@ -517,7 +766,43 @@ export const xLinksIn = (text: string): readonly XLink[] => {
     return [];
   }
 
-  const folded = text.replaceAll(asciiFolding, unfolded);
+  const folded =
+    text.includes("ſ") || text.includes("K") ? text.replaceAll(asciiFolding, unfolded) : text;
+  const results: XLink[] = [];
 
-  return Array.from(folded.matchAll(linkPattern), (match) => linksOf(text, folded, match)).flat();
+  hostCandidatePattern.lastIndex = 0;
+
+  while (true) {
+    const match = hostCandidatePattern.exec(folded);
+
+    if (match === null) {
+      break;
+    }
+
+    const before = match.groups?.["before"] ?? "";
+    const scheme = match.groups?.["scheme"] ?? "";
+    const cand = match.groups?.["cand"] ?? "";
+    const start = match.index + before.length;
+    const hostStart = start + scheme.length;
+    const candEnd = hostStart + cand.length;
+
+    const hostEnd = findLongestValidDomainEnd(folded, hostStart, candEnd, false);
+
+    if (hostEnd === -1) {
+      hostCandidatePattern.lastIndex = rewindBeforeEmbeddedScheme(folded, hostStart, candEnd);
+      continue;
+    }
+
+    urlTailPattern.lastIndex = hostEnd;
+    const tailMatch = urlTailPattern.exec(folded);
+    const tailLen = tailMatch !== null ? tailMatch[0].length : 0;
+    const hasPath = tailMatch?.groups?.["path"] !== undefined;
+    const end = hostEnd + tailLen;
+
+    emitLinksOf(text, folded, before, scheme, start, hostStart, hostEnd, end, hasPath, results);
+
+    hostCandidatePattern.lastIndex = end;
+  }
+
+  return results;
 };

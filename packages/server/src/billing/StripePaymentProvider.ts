@@ -22,24 +22,25 @@ export const StripePaymentProviderLive = PaymentProvider.toLayer(
     const config = yield* ServerConfig;
     const httpClient = yield* HttpClient.HttpClient;
 
+    const cachedStripeLayer: Layer.Layer<StripeCredentials.Credentials> | null = Option.isSome(
+      config.stripeApiKey,
+    )
+      ? StripeCredentials.credentials({
+          apiKey: config.stripeApiKey.value,
+        })
+      : null;
+
     const requireStripeLayer = (): Effect.Effect<
       Layer.Layer<StripeCredentials.Credentials>,
       PaymentSyncFailed
-    > => {
-      if (Option.isNone(config.stripeApiKey)) {
-        return Effect.fail(
-          new PaymentSyncFailed({
-            reason: "STRIPE_API_KEY is not configured",
-          }),
-        );
-      }
-
-      return Effect.succeed(
-        StripeCredentials.credentials({
-          apiKey: config.stripeApiKey.value,
-        }),
-      );
-    };
+    > =>
+      cachedStripeLayer !== null
+        ? Effect.succeed(cachedStripeLayer)
+        : Effect.fail(
+            new PaymentSyncFailed({
+              reason: "STRIPE_API_KEY is not configured",
+            }),
+          );
 
     return {
       cancelSubscription: Effect.fn(function* (args) {

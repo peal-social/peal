@@ -44,6 +44,9 @@ export interface RecordedErasure {
 export interface PostHogServiceShape {
   readonly capture: (input: FunnelEventInput) => Effect.Effect<void>;
   readonly erasePerson: (distinctId: string) => Effect.Effect<boolean, ErasureDeliveryFailed>;
+  readonly erasePersons: (
+    distinctIds: readonly string[],
+  ) => Effect.Effect<boolean, ErasureDeliveryFailed>;
   readonly getCapturedEvents: Effect.Effect<readonly FunnelEventInput[]>;
   readonly getErasures: Effect.Effect<readonly string[]>;
 }
@@ -87,14 +90,20 @@ export const PostHogServiceMemory: Layer.Layer<PostHogService> = Layer.effect(
     const eventsRef = yield* Ref.make<readonly FunnelEventInput[]>([]);
     const erasuresRef = yield* Ref.make<readonly string[]>([]);
 
+    const erasePersons: PostHogServiceShape["erasePersons"] = (distinctIds) =>
+      Effect.gen(function* () {
+        if (distinctIds.length === 0) {
+          return true;
+        }
+        yield* Ref.update(erasuresRef, (items) => [...items, ...distinctIds]);
+
+        return true;
+      });
+
     return {
       capture: (input) => Ref.update(eventsRef, (items) => [...items, input]),
-      erasePerson: (distinctId) =>
-        Effect.gen(function* () {
-          yield* Ref.update(erasuresRef, (items) => [...items, distinctId]);
-
-          return true;
-        }),
+      erasePerson: (distinctId) => erasePersons([distinctId]),
+      erasePersons,
       getCapturedEvents: Ref.get(eventsRef),
       getErasures: Ref.get(erasuresRef),
     };
@@ -120,6 +129,14 @@ export const PostHogServiceLive: Layer.Layer<
     const MAX_RING_ENTRIES = 200;
     const eventsRef = yield* Ref.make<readonly FunnelEventInput[]>([]);
     const erasuresRef = yield* Ref.make<readonly string[]>([]);
+    const captureUrl = `${config.posthogHost.replace(/\/+$/, "")}/capture/`;
+    const posthogCredsLayer =
+      Option.isSome(config.posthogApiKey) && Option.isSome(config.posthogProjectId)
+        ? PosthogCredentials.credentials({
+            apiBaseUrl: resolvePostHogApiHost(config),
+            apiKey: config.posthogApiKey.value,
+          })
+        : null;
 
     const capture: PostHogServiceShape["capture"] = Effect.fn(function* (input) {
       yield* Ref.update(eventsRef, (items) => [...items.slice(-(MAX_RING_ENTRIES - 1)), input]);
@@ -127,7 +144,6 @@ export const PostHogServiceLive: Layer.Layer<
         return;
       }
 
-      const captureUrl = `${config.posthogHost.replace(/\/+$/, "")}/capture/`;
       const payload = {
         api_key: config.posthogPublicKey.value,
         distinct_id: input.distinctId,
@@ -151,27 +167,26 @@ export const PostHogServiceLive: Layer.Layer<
       yield* publicHttp.execute(request.value).pipe(Effect.ignore);
     });
 
-    const erasePerson: PostHogServiceShape["erasePerson"] = Effect.fn(function* (distinctId) {
-      yield* Ref.update(erasuresRef, (items) => [
-        ...items.slice(-(MAX_RING_ENTRIES - 1)),
-        distinctId,
-      ]);
-      if (Option.isNone(config.posthogApiKey) || Option.isNone(config.posthogProjectId)) {
+    const erasePersons: PostHogServiceShape["erasePersons"] = Effect.fn(function* (distinctIds) {
+      if (distinctIds.length === 0) {
         return true;
       }
 
-      const credsLayer = PosthogCredentials.credentials({
-        apiBaseUrl: resolvePostHogApiHost(config),
-        apiKey: config.posthogApiKey.value,
+      yield* Ref.update(erasuresRef, (items) => {
+        const merged = [...items, ...distinctIds];
+        return merged.length > MAX_RING_ENTRIES ? merged.slice(-MAX_RING_ENTRIES) : merged;
       });
+      if (posthogCredsLayer === null || Option.isNone(config.posthogProjectId)) {
+        return true;
+      }
 
       yield* personsBulkDeleteCreate({
         delete_events: true,
         delete_recordings: true,
-        distinct_ids: [distinctId],
+        distinct_ids: [...distinctIds],
         project_id: config.posthogProjectId.value,
       }).pipe(
-        Effect.provide(credsLayer),
+        Effect.provide(posthogCredsLayer),
         Effect.provideService(HttpClient.HttpClient, httpClient),
         Effect.mapError(
           (err) => new ErasureDeliveryFailed({ reason: `PostHog erasure failed: ${String(err)}` }),
@@ -183,7 +198,8 @@ export const PostHogServiceLive: Layer.Layer<
 
     return {
       capture,
-      erasePerson,
+      erasePerson: (distinctId) => erasePersons([distinctId]),
+      erasePersons,
       getCapturedEvents: Ref.get(eventsRef),
       getErasures: Ref.get(erasuresRef),
     };

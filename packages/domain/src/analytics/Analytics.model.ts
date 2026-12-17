@@ -110,6 +110,24 @@ export class PostMetricSnapshot extends Domain.Aggregate("PostMetricSnapshot", {
         });
       }
 
+      if (
+        state._tag === "Recorded" &&
+        state.clicks === cmd.clicks &&
+        state.comments === cmd.comments &&
+        state.externalPostId === cmd.externalPostId &&
+        state.impressions === cmd.impressions &&
+        state.likes === cmd.likes &&
+        state.platform === cmd.platform &&
+        state.postId === cmd.postId &&
+        state.saves === cmd.saves &&
+        state.shares === cmd.shares &&
+        state.socialAccountId === cmd.socialAccountId &&
+        state.source === cmd.source &&
+        state.views === cmd.views
+      ) {
+        return [];
+      }
+
       return [
         new OrganicPostMetricsRecorded({
           clicks: cmd.clicks,
@@ -195,6 +213,23 @@ export class AdCampaignSnapshot extends Domain.Aggregate("AdCampaignSnapshot", {
         return yield* new Forbidden({
           reason: "Campaign snapshot belongs to a different workspace.",
         });
+      }
+
+      if (
+        state._tag === "Recorded" &&
+        state.row.adAccountId === cmd.row.adAccountId &&
+        state.row.attributionWindow === cmd.row.attributionWindow &&
+        state.row.campaignId === cmd.row.campaignId &&
+        state.row.clicks === cmd.row.clicks &&
+        state.row.conversionAction === cmd.row.conversionAction &&
+        state.row.conversions === cmd.row.conversions &&
+        state.row.currency === cmd.row.currency &&
+        state.row.impressions === cmd.row.impressions &&
+        state.row.linkedPostId === cmd.row.linkedPostId &&
+        state.row.network === cmd.row.network &&
+        state.row.spendCents === cmd.row.spendCents
+      ) {
+        return [];
       }
 
       return [
