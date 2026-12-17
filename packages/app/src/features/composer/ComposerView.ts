@@ -281,6 +281,10 @@ export const ComposerStickyFooter = <M>(
       options.connections,
     );
   const checkCount = Math.max(1, issueCount + (xLinkBlocked ? 1 : 0));
+  const connectedPlatforms = new Set(options.connections.map((item) => item.platform));
+  const hasSelectedConnectedTarget =
+    draft.platforms.length > 0 &&
+    draft.platforms.some((platform) => connectedPlatforms.has(platform));
 
   return h.footer
     .class(
@@ -338,6 +342,8 @@ export const ComposerStickyFooter = <M>(
         h.div.class("flex flex-wrap items-center justify-end gap-2").children(
           PealButton(h, {
             children: ["Save draft"],
+            disabled: !hasSelectedConnectedTarget,
+            focusableWhenDisabled: true,
             onPress: options.onSaveDraft,
             size: "sm",
             variant: "secondary",

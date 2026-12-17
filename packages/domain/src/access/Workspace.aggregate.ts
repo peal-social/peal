@@ -235,12 +235,23 @@ export class Workspace extends Domain.Aggregate("Workspace", {
     RenameWorkspace: Effect.fn(function* (state, cmd) {
       yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:manage");
       const active = yield* activeState(state);
+      const nextSlug = cmd.slug ?? active.slug;
 
-      if (active.name === cmd.name && active.timeZone === cmd.timeZone) {
+      if (
+        active.name === cmd.name &&
+        active.slug === nextSlug &&
+        active.timeZone === cmd.timeZone
+      ) {
         return [];
       }
 
-      return [new WorkspaceRenamed({ name: cmd.name, timeZone: cmd.timeZone })];
+      return [
+        new WorkspaceRenamed({
+          name: cmd.name,
+          ...(cmd.slug !== undefined ? { slug: cmd.slug } : {}),
+          timeZone: cmd.timeZone,
+        }),
+      ];
     }),
     RevokeInvitation: Effect.fn(function* (state, cmd) {
       yield* requireHumanOwner(cmd.workspaceId, "revoke invitations");
@@ -295,7 +306,14 @@ export class Workspace extends Domain.Aggregate("Workspace", {
     }),
     WorkspaceErased: () => ({ _tag: "Erased" as const }),
     WorkspaceRenamed: (state, event) =>
-      state._tag === "Active" ? { ...state, name: event.name, timeZone: event.timeZone } : state,
+      state._tag === "Active"
+        ? {
+            ...state,
+            name: event.name,
+            slug: event.slug ?? state.slug,
+            timeZone: event.timeZone,
+          }
+        : state,
   },
   id: WorkspaceId,
   initial: { _tag: "Absent" },

@@ -13,7 +13,7 @@ export default defineConfig({
     DevToolsVite.plugin({
       dispatch: true,
       fields: ["commandId"],
-      overlay: { position: "BottomRight" },
+      overlay: { position: "BottomLeft" },
       port: 4774,
     }),
   ],

@@ -207,6 +207,7 @@ export const AuthScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
                 className: "w-full",
                 disabled:
                   options.authSubmitting ||
+                  (isSignup && options.authName.trim().length === 0) ||
                   options.authEmail.trim().length === 0 ||
                   options.authPassword.length === 0,
                 onPress: options.onSubmitEmailAuth,

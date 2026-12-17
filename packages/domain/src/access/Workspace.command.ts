@@ -41,6 +41,7 @@ export class WorkspaceCreated extends Domain.Event("WorkspaceCreated", {
 
 export class WorkspaceRenamed extends Domain.Event("WorkspaceRenamed", {
   name: WorkspaceName,
+  slug: Schema.optionalKey(WorkspaceSlug),
   timeZone: TimeZone,
 }) {}
 
@@ -98,6 +99,7 @@ export class RenameWorkspace extends Domain.Command("RenameWorkspace", {
   events: [WorkspaceRenamed],
   input: {
     name: WorkspaceName,
+    slug: Schema.optionalKey(WorkspaceSlug),
     timeZone: TimeZone,
     workspaceId: WorkspaceId,
   },

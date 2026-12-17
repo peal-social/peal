@@ -29,7 +29,11 @@ if (rootElement !== null) {
       : readPersistedSessionScope();
 
     const devToolsLayer = import.meta.env.DEV
-      ? DevTools.layer({ position: "BottomRight", server: "http://127.0.0.1:4774" })
+      ? DevTools.layer({
+          fields: ["commandId"],
+          position: "BottomLeft",
+          server: "http://127.0.0.1:4774",
+        })
       : Layer.empty;
 
     const appLayers = Layer.mergeAll(

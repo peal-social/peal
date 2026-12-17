@@ -26,8 +26,10 @@ import {
   MemberInvited,
   MemberRoleChanged,
   RemoveMember,
+  RenameWorkspace,
   WorkspaceCreated,
   WorkspaceErased,
+  WorkspaceRenamed,
 } from "../src/access/Workspace.command.ts";
 import { WorkspaceKeys } from "../src/access/WorkspaceKeys.view.ts";
 import { WorkspaceMembers } from "../src/access/WorkspaceMembers.view.ts";
@@ -238,4 +240,75 @@ describe("Access model", () => {
       Story.view(WorkspaceKeys, wsId, { apiKeys: {} }),
     );
   });
+
+  it.effect(
+    "persists workspace slug changes on RenameWorkspace and preserves slug when omitted",
+    () =>
+      story(
+        Story.provide(CurrentActor, person(ownerId)),
+        Story.when(
+          new CreateWorkspace({
+            name: "Peal Studio",
+            ownerId,
+            slug: "peal-studio",
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          wsRef,
+          new WorkspaceCreated({
+            name: "Peal Studio",
+            ownerId,
+            ownerSecondFactor: false,
+            slug: "peal-studio",
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ workspaceId: wsId }),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new RenameWorkspace({
+            name: "Peal HQ",
+            slug: "peal-hq",
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          wsRef,
+          new WorkspaceRenamed({
+            name: "Peal HQ",
+            slug: "peal-hq",
+            timeZone: TimeZone.make("UTC"),
+          }),
+        ),
+        Story.view(WorkspaceMembers, wsRef, {
+          name: "Peal HQ",
+          slug: "peal-hq",
+          timeZone: TimeZone.make("UTC"),
+        }),
+        // Omitting slug (e.g. timezone-only update) keeps the renamed slug intact
+        Story.when(
+          new RenameWorkspace({
+            name: "Peal HQ",
+            timeZone: TimeZone.make("America/New_York"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          wsRef,
+          new WorkspaceRenamed({
+            name: "Peal HQ",
+            timeZone: TimeZone.make("America/New_York"),
+          }),
+        ),
+        Story.view(WorkspaceMembers, wsRef, {
+          name: "Peal HQ",
+          slug: "peal-hq",
+          timeZone: TimeZone.make("America/New_York"),
+        }),
+      ),
+  );
 });

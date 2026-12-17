@@ -162,7 +162,7 @@ const mapBetterAuthSessions = (
     id: item.token,
     ip: item.ipAddress?.trim() || "Current network",
     lastActive: item.updatedAt ?? item.createdAt ?? "Active",
-    location: item.ipAddress?.trim() || "Current network",
+    location: "",
   }));
 };
 

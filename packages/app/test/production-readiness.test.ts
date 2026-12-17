@@ -19,6 +19,7 @@ import { AdsView } from "../src/features/ads/AdsView.ts";
 import { buildOrganicCsv } from "../src/features/analytics/AnalyticsView.ts";
 import { AuthScreenView } from "../src/features/auth/AuthViews.ts";
 import {
+  ComposerStickyFooter,
   evaluateComposerDraft,
   makeDefaultComposerDraft,
 } from "../src/features/composer/ComposerView.ts";
@@ -1093,6 +1094,145 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
               toast.description?.includes("Forbidden: insufficient role"),
           ),
         ).toBe(true);
+      }),
+  );
+
+  it.effect(
+    "clears authPassword on mode switch, guards workspace slug collisions, and enforces signup name, session deduplication, and composer draft targets",
+    () =>
+      Effect.gen(function* () {
+        const appNav = Router.navigable(AppRoute);
+        const authStory = yield* Story.make(App, {
+          route: AppRoute.Login({ search: {} }),
+        }).pipe(Effect.provide(makeTestAppLayer("/login")));
+
+        authStory.send(AppMessage.ChangedAuthEmail({ value: "sam@acme.example" }));
+        authStory.send(AppMessage.ChangedAuthPassword({ value: "SecretPass123!" }));
+        expect(authStory.model.authPassword).toBe("SecretPass123!");
+
+        authStory.send(AppMessage.NavigatedAuthMode({ mode: "signup" }));
+        authStory.resolve(appNav.Signup.push({ search: {} }), "navigated");
+        expect(authStory.model.authPassword).toBe("");
+
+        const wsStory = yield* Story.make(App, {
+          route: AppRoute.SettingsGeneral({ params: { workspace: "northstar" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/northstar/settings")));
+
+        wsStory.send(AppMessage.ChangedWorkspaceSlugDraft({ slug: "demo" }));
+        wsStory.send(AppMessage.SavedWorkspaceIdentity());
+        expect(wsStory.model.snapshot.workspaces[0]?.slug).toBe("northstar");
+        expect(wsStory.model.toasts.some((toast) => toast.tone === "danger")).toBe(true);
+
+        wsStory.send(AppMessage.ChangedWorkspaceSlugDraft({ slug: "northstar-hq" }));
+        wsStory.send(AppMessage.SavedWorkspaceIdentity());
+        wsStory.resolve(
+          appNav.SettingsGeneral.replace({ params: { workspace: "northstar-hq" } }),
+          "navigated",
+        );
+        expect(wsStory.model.snapshot.workspaces[0]?.slug).toBe("northstar-hq");
+        expect(wsStory.model.snapshot.account.defaultWorkspaceSlug).toBe("northstar-hq");
+
+        const UxProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "UxProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            h.div.children(
+              AuthScreenView(h, {
+                authEmail: "sam@acme.example",
+                authError: null,
+                authName: "   ",
+                authPassword: "SecretPass123!",
+                authSamlDomain: "",
+                authSubmitting: false,
+                githubEnabled: false,
+                googleEnabled: false,
+                mode: "signup",
+                onCancelTwoFactor: ProbeMessage.Noop(),
+                onChangeEmail: () => ProbeMessage.Noop(),
+                onChangeName: () => ProbeMessage.Noop(),
+                onChangePassword: () => ProbeMessage.Noop(),
+                onChangeSamlDomain: () => ProbeMessage.Noop(),
+                onChangeTwoFactorCode: () => ProbeMessage.Noop(),
+                onContinueDemo: ProbeMessage.Noop(),
+                onNavigateMode: () => ProbeMessage.Noop(),
+                onStartSocialAuth: () => ProbeMessage.Noop(),
+                onSubmitEmailAuth: ProbeMessage.Noop(),
+                onSubmitSamlSso: ProbeMessage.Noop(),
+                onSubmitTwoFactor: ProbeMessage.Noop(),
+                onToggleTwoFactorBackup: ProbeMessage.Noop(),
+                twoFactorCode: "",
+                twoFactorRequired: false,
+                twoFactorUseBackup: false,
+              }),
+              AccountSecuritySettingsView(h, {
+                account: {
+                  ...makeEmptyWorkspaceSnapshot({
+                    email: "sam@acme.example",
+                    id: "usr_sam",
+                    name: "Sam Taylor",
+                  }).account,
+                  sessions: [
+                    {
+                      current: true,
+                      device: "Mozilla/5.0",
+                      id: "sess_1",
+                      ip: "Current network",
+                      lastActive: "2026-12-17",
+                      location: "Current network",
+                    },
+                  ],
+                },
+                githubEnabled: false,
+                googleEnabled: false,
+                isLiveMode: true,
+                onRegenerateRecoveryCodes: ProbeMessage.Noop(),
+                onRevokeAllOtherSessions: ProbeMessage.Noop(),
+                onRevokeSession: () => ProbeMessage.Noop(),
+                onToggleMfa: () => ProbeMessage.Noop(),
+                onToggleOAuthProvider: () => ProbeMessage.Noop(),
+              }),
+              ComposerStickyFooter(h, {
+                connections: [],
+                draft: { ...makeDefaultComposerDraft([]), platforms: ["linkedin"] },
+                mediaAssets: [],
+                onChangeDay: () => ProbeMessage.Noop(),
+                onChangeFirstComment: () => ProbeMessage.Noop(),
+                onChangeInstagramFormat: () => ProbeMessage.Noop(),
+                onChangeScheduledAt: () => ProbeMessage.Noop(),
+                onChangeText: () => ProbeMessage.Noop(),
+                onChangeThreadFollowUp: () => ProbeMessage.Noop(),
+                onChangeTiktokMode: () => ProbeMessage.Noop(),
+                onChangeTitle: () => ProbeMessage.Noop(),
+                onChangeXOverride: () => ProbeMessage.Noop(),
+                onMoveXLinkToReply: ProbeMessage.Noop(),
+                onRemoveXLinksForCloud: ProbeMessage.Noop(),
+                onSaveDraft: ProbeMessage.Noop(),
+                onSchedulePost: ProbeMessage.Noop(),
+                onSelectPreviewPlatform: () => ProbeMessage.Noop(),
+                onSubmitForReview: ProbeMessage.Noop(),
+                onToggleMedia: () => ProbeMessage.Noop(),
+                onTogglePlatform: () => ProbeMessage.Noop(),
+                onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
+                previewPlatform: "linkedin",
+                savedNotice: null,
+                xLinkPostsBlockedOnCloud: true,
+              }),
+            ),
+        });
+
+        const scene = yield* HtmlScene.make(UxProbe, {});
+        scene
+          .expect(HtmlLocator.role("button", { name: "Create account" }))
+          .toHaveAttribute("disabled", "");
+        scene
+          .expect(HtmlLocator.role("button", { name: "Save draft" }))
+          .toHaveAttribute("aria-disabled", "true");
+        scene.expect(Locator.text("Current network · 2026-12-17")).toExist();
+        scene.expect(Locator.text("Current network · Current network")).toBeAbsent();
       }),
   );
 });

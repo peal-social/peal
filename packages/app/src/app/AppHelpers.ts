@@ -162,7 +162,9 @@ export const sanitizeSlug = (raw: string): string =>
   raw
     .toLowerCase()
     .replaceAll(/[^a-z0-9-]+/gu, "-")
-    .replaceAll(/^-+|-+$/gu, "");
+    .replaceAll(/^-+|-+$/gu, "")
+    .slice(0, 63)
+    .replaceAll(/-+$/gu, "");
 
 export const reviewTokenOf = (shareLink: string): string => {
   const segment = shareLink

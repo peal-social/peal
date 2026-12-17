@@ -64,6 +64,7 @@ export class WorkspaceMembers extends Domain.View("WorkspaceMembers", {
     WorkspaceRenamed: (view, event) => ({
       ...view,
       name: event.name,
+      slug: event.slug ?? view.slug,
       timeZone: event.timeZone,
     }),
   },

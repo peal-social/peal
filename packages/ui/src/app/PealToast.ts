@@ -141,7 +141,7 @@ export const PealToastStack = <M>(h: Html.H<M>, options: PealToastStackOptions<M
     view: ({ viewport }) =>
       viewport(
         h.div.class(
-          "pointer-events-none fixed right-5 bottom-5 z-[60] flex w-[calc(100vw-2.5rem)] max-w-sm flex-col items-end gap-2 max-sm:left-1/2 max-sm:right-auto max-sm:-translate-x-1/2 max-sm:items-center",
+          "pointer-events-none fixed top-4 left-1/2 z-[60] flex w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 flex-col items-center gap-2",
         ),
       ).children(
         options.toasts.map((toast) =>

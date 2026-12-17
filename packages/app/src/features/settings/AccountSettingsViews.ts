@@ -367,7 +367,14 @@ export const AccountSecuritySettingsView = <M>(
                           ),
                         h.p
                           .class("text-muted-foreground")
-                          .children(`${session.location} · ${session.ip} · ${session.lastActive}`),
+                          .children(
+                            [session.location.trim(), session.ip.trim(), session.lastActive.trim()]
+                              .filter(
+                                (part, index, list) =>
+                                  part.length > 0 && list.indexOf(part) === index,
+                              )
+                              .join(" · "),
+                          ),
                       ),
                     !session.current &&
                       PealButton(h, {

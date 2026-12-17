@@ -3766,6 +3766,7 @@ export const App = Html.component({
       return $.evolve({
         authError: null,
         authNotice: null,
+        authPassword: "",
         authTwoFactorCode: "",
         authTwoFactorRequired: false,
       }).run(
@@ -5606,6 +5607,25 @@ export const App = Html.component({
       }
 
       const seq = $.model.nextSeq;
+
+      if (
+        slugChanged &&
+        (nextSlug === "demo" ||
+          $.model.snapshot.workspaces.some((ws) => ws.id !== current.id && ws.slug === nextSlug))
+      ) {
+        return $.evolve({
+          nextSeq: seq + 1,
+          toasts: appendToast(
+            $.model.toasts,
+            seq,
+            nextSlug === "demo"
+              ? 'The "demo" workspace URL slug is reserved'
+              : `Workspace URL /${nextSlug} is already in use`,
+            "danger",
+          ),
+        });
+      }
+
       let toastMessage = "Workspace settings updated";
 
       if (nameChanged && !slugChanged && !logoChanged) {
@@ -5616,18 +5636,36 @@ export const App = Html.component({
         toastMessage = "Workspace logo updated";
       }
 
-      const nextSnapshot = updateActiveWorkspace($.model.snapshot, (ws) => ({
+      const updateDefaultSlug =
+        slugChanged && $.model.snapshot.account.defaultWorkspaceSlug === current.slug;
+      const updatedSnapshot = updateActiveWorkspace($.model.snapshot, (ws) => ({
         ...ws,
         logoColor: nextLogoColor,
         logoInitials: nameChanged ? initialsOf(nextName) : ws.logoInitials,
         name: nextName,
         slug: nextSlug,
       }));
+      const nextSnapshot = updateDefaultSlug
+        ? {
+            ...updatedSnapshot,
+            account: {
+              ...updatedSnapshot.account,
+              defaultWorkspaceSlug: nextSlug,
+            },
+          }
+        : updatedSnapshot;
+
       if (isLiveMutating($.model)) {
         persistWorkspaceLocalMeta(nextSnapshot.account.id ?? "", activeWorkspaceOf(nextSnapshot));
+        if (updateDefaultSlug) {
+          saveDefaultWorkspaceSlug(nextSlug);
+        }
       }
 
       const nextState = $.evolve({
+        ...(updateDefaultSlug && $.model.acctDefaultWorkspaceDraft === current.slug
+          ? { acctDefaultWorkspaceDraft: nextSlug }
+          : {}),
         identityMediaMenuOpen: false,
         nextSeq: seq + 1,
         snapshot: nextSnapshot,
@@ -5645,11 +5683,12 @@ export const App = Html.component({
         );
       }
 
-      if (isLiveMutating($.model) && nameChanged) {
+      if (isLiveMutating($.model) && (nameChanged || slugChanged)) {
         commands.push(
           pealDomainUi.RenameWorkspace.make({
             input: {
               name: nextName,
+              slug: nextSlug,
               timeZone: TimeZone.make(current.timezone),
               workspaceId: WorkspaceId.make(current.id),
             },
