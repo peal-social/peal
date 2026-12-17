@@ -1,0 +1,65 @@
+---
+import DocsLayout from "../../layouts/docs-layout.astro";
+---
+
+<DocsLayout
+  title="Documentation"
+  description="Quickstart guide for Peal V2 social scheduling, Meta & Google Ads Change Sheets, Remote MCP, Fern SDKs, and 2-container self-hosting."
+>
+  <h1>Peal V2 Documentation</h1>
+  <p>
+    Peal is an open-source social media scheduling and Meta/Google Ads control
+    plane built on Effect 4, Alchemy Domain, and distilled SDKs. Every surface—
+    HTTP API, Remote MCP server, terminal CLI, and TypeScript/Python SDKs—is
+    generated from one unified domain model.
+  </p>
+
+  <h2>Quickstart Paths</h2>
+  <ul>
+    <li>
+      <strong>Teams &amp; Agencies (Cloud):</strong> Start on the Free ($0/mo)
+      tier with 3 social connections, Remote MCP, and read-only Ads
+      analytics, or upgrade to Agency ($49/mo) for 30 accounts plus unlimited
+      zero-login <code>/review/:token</code> and <code>/connect/:token</code>
+      client links.
+    </li>
+    <li>
+      <strong>AI Agents (Claude Desktop &amp; Cursor):</strong> Connect to{" "}
+      <code>https://api.peal.social/api/mcp</code> via Streamable HTTP and RFC
+      9728 OAuth 2.1. See the <a href="/docs/mcp">Remote MCP guide</a>.
+    </li>
+    <li>
+      <strong>Developers (SDKs &amp; CLI):</strong> Install{" "}
+      <code>@peal-social/sdk</code> (TypeScript) or <code>peal-social</code>{" "}
+      (Python) and set <code>PEAL_API_KEY</code>. See{" "}
+      <a href="/docs/sdk-and-api">HTTP API, CLI &amp; Fern SDKs</a>.
+    </li>
+    <li>
+      <strong>Self-Hosting (AGPL-3.0-only):</strong> Boot Peal + PostgreSQL 18
+      with two containers and zero Redis/Temporal/Elasticsearch dependencies.
+      See the <a href="/docs/self-hosting">2-Container Self-Hosting guide</a>{" "}
+      and <a href="/docs/environment-variables">Environment Variables reference</a>.
+    </li>
+  </ul>
+
+  <h2>Architecture Guarantees</h2>
+  <ul>
+    <li>
+      <strong>Single Source of Truth:</strong> Commands, views, and SSE watches
+      live in <code>@peal/domain</code> (<code>Peal</code> &amp;{" "}
+      <code>PealApi</code>), deriving HTTP (<code>/v1/...</code>), MCP (
+      <code>/api/mcp</code>), CLI, and OpenAPI 3.1 automatically.
+    </li>
+    <li>
+      <strong>Ads Safety Invariant:</strong> Ad accounts connect read-only by
+      default. AI agents are structurally restricted to{" "}
+      <code>ProposeAdChange</code>; only authenticated human workspace owners
+      can approve or roll back Change Sheets within hard USD spend ceilings.
+    </li>
+    <li>
+      <strong>Zero-Lock-In Billing &amp; Privacy:</strong> Cancel your plan,
+      remove your payment card, or permanently erase your workspace and
+      analytics profile in 1 click inside Settings.
+    </li>
+  </ul>
+</DocsLayout>

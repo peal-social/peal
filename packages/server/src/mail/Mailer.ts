@@ -1,0 +1,184 @@
+import * as ResendCredentials from "@distilled.cloud/resend/Credentials";
+import { createEmail } from "@distilled.cloud/resend/resend";
+import { ReconnectAlertFailed, ReconnectAlerts } from "@peal/domain";
+import type { PealEmail, RenderedEmail } from "@peal/emails";
+import { renderEmail } from "@peal/emails";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
+import { ServerConfig } from "../config/ServerConfig.ts";
+import { OperationalStore } from "../db/OperationalStore.ts";
+
+export class MailDeliveryError extends Schema.TaggedError<
+  MailDeliveryError,
+  { readonly brand: unique symbol }
+>()("MailDeliveryError", {
+  reason: Schema.String,
+}) {}
+
+export interface SentEmailRecord {
+  readonly email: PealEmail;
+  readonly from: string;
+  readonly id: string;
+  readonly rendered: RenderedEmail;
+  readonly to: string;
+}
+
+export interface MailerShape {
+  readonly getSentEmails: Effect.Effect<readonly SentEmailRecord[]>;
+  readonly send: (input: {
+    readonly email: PealEmail;
+    readonly idempotencyKey?: string;
+    readonly to: string;
+  }) => Effect.Effect<SentEmailRecord, MailDeliveryError>;
+}
+
+/**
+ * Transactional mailer rendering `@peal/emails` templates and delivering via `@distilled.cloud/resend`.
+ */
+export class Mailer extends Context.Service<Mailer, MailerShape>()("Peal/Mailer") {}
+
+/**
+ * In-memory `Mailer` recording every rendered email for tests and local self-hosting without Resend.
+ */
+export const MailerMemory: Layer.Layer<Mailer> = Layer.effect(
+  Mailer,
+  Effect.gen(function* () {
+    const sentRef = yield* Ref.make<readonly SentEmailRecord[]>([]);
+
+    const send: MailerShape["send"] = Effect.fn(function* ({ email, to }) {
+      const rendered = renderEmail(email);
+      const current = yield* Ref.get(sentRef);
+      const record: SentEmailRecord = {
+        email,
+        from: "Peal <no-reply@peal.local>",
+        id: `mail_mem_${String(current.length + 1)}`,
+        rendered,
+        to,
+      };
+      yield* Ref.update(sentRef, (items) => [...items, record]);
+
+      return record;
+    });
+
+    return {
+      getSentEmails: Ref.get(sentRef),
+      send,
+    };
+  }),
+);
+
+/**
+ * Live `Mailer` delivering `@peal/emails` HTML + plain text via `@distilled.cloud/resend`.
+ * Falls back to local in-memory capture when `RESEND_API_KEY` is not set (self-hosted default).
+ */
+export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.HttpClient> =
+  Layer.effect(
+    Mailer,
+    Effect.gen(function* () {
+      const config = yield* ServerConfig;
+      const httpClient = yield* HttpClient.HttpClient;
+      const sentRef = yield* Ref.make<readonly SentEmailRecord[]>([]);
+
+      const send: MailerShape["send"] = Effect.fn(function* ({ email, idempotencyKey, to }) {
+        const rendered = renderEmail(email);
+
+        if (Option.isNone(config.resendApiKey)) {
+          const current = yield* Ref.get(sentRef);
+          const record: SentEmailRecord = {
+            email,
+            from: config.emailFrom,
+            id: `mail_local_${String(current.length + 1)}`,
+            rendered,
+            to,
+          };
+          yield* Ref.update(sentRef, (items) => [...items.slice(-199), record]);
+          return record;
+        }
+
+        const creds = ResendCredentials.fromApiKey({
+          apiKey: config.resendApiKey.value,
+        });
+
+        const response = yield* createEmail({
+          from: config.emailFrom,
+          html: rendered.html,
+          ...(idempotencyKey !== undefined ? { idempotencyKey } : {}),
+          subject: rendered.subject,
+          text: rendered.text,
+          to,
+        }).pipe(
+          Effect.provide(creds),
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+          Effect.mapError((err) => new MailDeliveryError({ reason: String(err) })),
+        );
+
+        const record: SentEmailRecord = {
+          email,
+          from: config.emailFrom,
+          id: response.id,
+          rendered,
+          to,
+        };
+        yield* Ref.update(sentRef, (items) => [...items.slice(-199), record]);
+
+        return record;
+      });
+
+      return {
+        getSentEmails: Ref.get(sentRef),
+        send,
+      };
+    }),
+  );
+
+/**
+ * Domain `ReconnectAlerts` ExternalSystem implementation sending immediate reconnect emails via `Mailer`.
+ */
+export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
+  Effect.gen(function* () {
+    const mailer = yield* Mailer;
+    const config = yield* ServerConfig;
+    const maybeStore = yield* Effect.serviceOption(OperationalStore);
+
+    return {
+      notifyReconnectRequired: Effect.fn(function* (args) {
+        const reconnectUrl = `${config.appUrl.replace(/\/+$/, "")}/${encodeURIComponent(args.workspaceId)}/settings/connections?reconnect=${encodeURIComponent(args.socialAccountId)}`;
+        const ownerEmails = Option.isSome(maybeStore)
+          ? yield* maybeStore.value
+              .listOwnerEmails(args.workspaceId)
+              .pipe(Effect.orElseSucceed(() => [] as readonly string[]))
+          : [];
+        const fromDomain = config.emailFrom.split("@")[1]?.replace(/>.*$/u, "").trim();
+        const fallbackRecipients =
+          Option.isNone(maybeStore) && fromDomain !== undefined && fromDomain.length > 0
+            ? [`alerts+${args.workspaceId}@${fromDomain}`]
+            : [];
+        const recipients = ownerEmails.length > 0 ? ownerEmails : fallbackRecipients;
+
+        for (const recipient of recipients) {
+          yield* mailer
+            .send({
+              email: {
+                connectionHandle: args.socialAccountId,
+                kind: "accountReconnectRequired",
+                platform: args.platform,
+                reason: args.reason,
+                reconnectUrl,
+                workspaceName: args.workspaceId,
+              },
+              idempotencyKey: `reconnect-${args.workspaceId}-${args.socialAccountId}-${recipient}`,
+              to: recipient,
+            })
+            .pipe(Effect.mapError((err) => new ReconnectAlertFailed({ reason: err.reason })));
+        }
+
+        return { delivered: true };
+      }),
+    };
+  }),
+);

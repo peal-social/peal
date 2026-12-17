@@ -5,15 +5,15 @@ body:
   - type: markdown
     attributes:
       value: |
-        Check the [Self-hosting](https://docs.peal.social/peal-api/self-hosting) and
-        [Environment variables](https://docs.peal.social/peal-api/self-hosting/environment-variables) pages first.
+        Check [SELF_HOST.md](https://github.com/peal-social/peal/blob/main/SELF_HOST.md) and
+        [Environment variables](https://peal.social/docs/environment-variables) first.
         Give setting **names**, never their values.
   - type: dropdown
     id: setup
     attributes:
       label: How you run it
       options:
-        - Docker Compose (packages/peal-stacks/tooling/compose/docker-compose.yml)
+        - Docker Compose (root docker-compose.yaml — peal + postgres)
         - The prebuilt GHCR images on another platform (Coolify, Dokploy, Portainer, Kubernetes, …)
         - Built from source without Docker
     validations:
@@ -29,7 +29,7 @@ body:
     attributes:
       label: Services
       description: Postgres version, the S3 store, the mail provider, the proxy, and the optional features turned on.
-      placeholder: "Postgres 18, an S3-compatible store, SMTP, Caddy; billing off, AI on with an OpenAI-compatible server"
+      placeholder: "Postgres 18, Cloudflare R2 (S3-compatible), Resend, Caddy; PEAL_BILLING_ENABLED=false"
   - type: textarea
     id: problem
     attributes:
@@ -41,5 +41,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: The server's and the web app's output (`docker compose logs api runner web`), with secrets removed.
+      description: The server's output (`docker compose logs peal postgres`), with secrets removed.
       render: shell

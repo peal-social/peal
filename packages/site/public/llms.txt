@@ -1,0 +1,24 @@
+# Peal
+
+> Open-source social media scheduling across 8 social networks (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) and safety-first Meta Ads & Google Ads v26 control plane for teams and AI agents. English-only, USD-only, AGPL-3.0-only core with Apache-2.0 Fern SDKs and agent skill.
+
+## Documentation
+
+- [Overview & Quickstart](https://peal.social/docs): Architecture guarantees, quickstart paths for teams, AI agents, developers, and self-hosters.
+- [8 Social & 2 Ads Networks](https://peal.social/docs/platforms): Character limits, media upload ceilings (50 MB images, 1 GB video, 100 MB PDFs), Instagram Stories, TikTok 5-minute visibility verification, Peal Cloud X $0.20 link-post protection, and read-only-first Meta & Google Ads Change Sheets.
+- [Remote MCP Server](https://peal.social/docs/mcp): Streamable HTTP Remote MCP (`https://api.peal.social/api/mcp`) with RFC 9728 OAuth 2.1 discovery, 17 curated domain tools, and structural omission of human-only ad/billing/erasure mutations.
+- [HTTP API, CLI & Fern SDKs](https://peal.social/docs/sdk-and-api): OpenAPI 3.1 HTTP API (`/v1/...`), terminal CLI, Standard Webhooks verification, and Apache-2.0 TypeScript (`@peal-social/sdk`) & Python (`peal-social`) SDKs.
+- [2-Container Self-Hosting](https://peal.social/docs/self-hosting): Self-host Peal + PostgreSQL 18 on Docker Compose with zero Redis, Temporal, or Elasticsearch dependencies.
+- [Environment Variables](https://peal.social/docs/environment-variables): Complete reference of server and self-hosting configuration variables.
+
+## Product & Releases
+
+- [Homepage & Pricing](https://peal.social/): Flat USD pricing ($0 Free, $29 Pro, $49 Agency, $99 Scale, $0 forever Self-Hosted) with zero per-seat fees.
+- [Changelog](https://peal.social/changelog): Peal V2 release history.
+- [Changelog RSS Feed](https://peal.social/rss.xml): RSS 2.0 feed of product updates.
+
+## Repositories
+
+- [peal-social/peal](https://github.com/peal-social/peal): Core monorepo (AGPL-3.0-only; shared schemas and agent skill Apache-2.0).
+- [peal-social/peal-typescript-sdk](https://github.com/peal-social/peal-typescript-sdk): Generated TypeScript SDK (Apache-2.0).
+- [peal-social/peal-python-sdk](https://github.com/peal-social/peal-python-sdk): Generated Python SDK (Apache-2.0).

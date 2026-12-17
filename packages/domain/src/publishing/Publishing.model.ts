@@ -1,0 +1,310 @@
+import * as Domain from "@alchemy.run/domain";
+import { WorkspaceId } from "@peal/shared/Ids";
+import { TimeZone } from "@peal/shared/TimeZone";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
+import * as Schema from "effect/Schema";
+import { requireWorkspaceAccess } from "../shared/Authorization.ts";
+import { Forbidden } from "../shared/Rejections.ts";
+import { Session } from "../shared/Session.middleware.ts";
+import { MediaAsset } from "./MediaAsset.aggregate.ts";
+import { Post } from "./Post.aggregate.ts";
+import {
+  PostCancelled,
+  PostPart,
+  PostPublishingStarted,
+  PostScheduled,
+  PostStatus,
+  PostTargetSpec,
+  PostUpdated,
+  TargetOutcomeRecorded,
+} from "./Post.command.ts";
+import { PublishDispatcher } from "./PublishDispatcher.external.ts";
+import { Queue, WebhookEndpoint } from "./QueueAndWebhooks.aggregate.ts";
+
+export { PublishDispatcher, PublishDispatchFailed } from "./PublishDispatcher.external.ts";
+
+export class PublishNotifications extends Domain.Policy("PublishNotifications", {
+  from: Post,
+  on: [PostScheduled, PostUpdated, PostCancelled, PostPublishingStarted, TargetOutcomeRecorded],
+}) {}
+
+export const PublishNotificationsLive = PublishNotifications.toLayer(
+  Effect.gen(function* () {
+    const dispatcher = yield* PublishDispatcher;
+
+    return Effect.fn(function* ({ event }) {
+      yield* Match.value(event).pipe(
+        Match.tagsExhaustive({
+          PostCancelled: (cancelled) =>
+            dispatcher
+              .cancelScheduledPublish({
+                postId: cancelled.postId,
+                workspaceId: cancelled.workspaceId,
+              })
+              .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void)),
+          PostPublishingStarted: () => Effect.void,
+          PostScheduled: Effect.fn(function* (scheduled) {
+            yield* dispatcher
+              .enqueueScheduledPublish({
+                postId: scheduled.postId,
+                scheduledAt: scheduled.scheduledAt,
+                workspaceId: scheduled.workspaceId,
+              })
+              .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void));
+            yield* dispatcher
+              .emitWebhook({
+                eventType: "post.scheduled",
+                postId: scheduled.postId,
+                workspaceId: scheduled.workspaceId,
+              })
+              .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void));
+          }),
+          PostUpdated: (updated) =>
+            dispatcher
+              .cancelScheduledPublish({
+                postId: updated.postId,
+                workspaceId: updated.workspaceId,
+              })
+              .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void)),
+          TargetOutcomeRecorded: Effect.fn(function* (outcome) {
+            // Post-level lifecycle webhooks fire once the post settles out of "publishing".
+            if (outcome.nextPostStatus === "published") {
+              yield* dispatcher
+                .emitWebhook({
+                  eventType: "post.published",
+                  postId: outcome.postId,
+                  workspaceId: outcome.workspaceId,
+                })
+                .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void));
+            } else if (
+              outcome.nextPostStatus === "failed" ||
+              outcome.nextPostStatus === "partialFailure"
+            ) {
+              yield* dispatcher
+                .emitWebhook({
+                  eventType: "post.failed",
+                  postId: outcome.postId,
+                  workspaceId: outcome.workspaceId,
+                })
+                .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void));
+            } else if (outcome.nextPostStatus === "unconfirmed") {
+              yield* dispatcher
+                .emitWebhook({
+                  eventType: "post.unconfirmed",
+                  postId: outcome.postId,
+                  workspaceId: outcome.workspaceId,
+                })
+                .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void));
+            }
+
+            // Live visibility verification is scheduled per published target (TikTok/YouTube).
+            if (outcome.status === "published" && outcome.liveVerification === "pending") {
+              yield* dispatcher
+                .enqueueLiveVerification({
+                  ...(outcome.platformPostId !== null
+                    ? { externalPostId: outcome.platformPostId }
+                    : {}),
+                  ...(outcome.platform !== undefined ? { platform: outcome.platform } : {}),
+                  postId: outcome.postId,
+                  ...(outcome.socialAccountId !== undefined
+                    ? { socialAccountId: outcome.socialAccountId }
+                    : {}),
+                  targetId: outcome.targetId,
+                  workspaceId: outcome.workspaceId,
+                })
+                .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void));
+            }
+          }),
+        }),
+      );
+    });
+  }),
+);
+
+const PostSummary = Schema.Struct({
+  partCount: Schema.Int,
+  parts: Schema.optionalKey(Schema.Array(PostPart)),
+  previewText: Schema.String,
+  scheduledAt: Schema.NullOr(Schema.DateTimeUtc),
+  status: PostStatus,
+  targetCount: Schema.Int,
+  targets: Schema.optionalKey(Schema.Array(PostTargetSpec)),
+  timeZone: Schema.optionalKey(Schema.NullOr(TimeZone)),
+});
+
+export class WorkspacePosts extends Domain.View("WorkspacePosts", {
+  evolve: {
+    PostCancelled: (view, event) => {
+      const existing = view.posts[event.postId];
+
+      return existing === undefined
+        ? view
+        : {
+            ...view,
+            posts: { ...view.posts, [event.postId]: { ...existing, status: "cancelled" as const } },
+          };
+    },
+    PostCreated: (view, event) => ({
+      ...view,
+      posts: {
+        ...view.posts,
+        [event.postId]: {
+          partCount: event.parts.length,
+          parts: [...event.parts],
+          previewText: (event.parts[0]?.text ?? "").slice(0, 140),
+          scheduledAt: null,
+          status: "draft" as const,
+          targetCount: event.targets.length,
+          targets: [...event.targets],
+          timeZone: null,
+        },
+      },
+    }),
+    PostPublishingStarted: (view, event) => {
+      const existing = view.posts[event.postId];
+
+      return existing === undefined
+        ? view
+        : {
+            ...view,
+            posts: {
+              ...view.posts,
+              [event.postId]: { ...existing, status: "publishing" as const },
+            },
+          };
+    },
+    PostReviewed: (view, event) => {
+      const existing = view.posts[event.postId];
+
+      return existing === undefined
+        ? view
+        : {
+            ...view,
+            posts: {
+              ...view.posts,
+              [event.postId]: {
+                ...existing,
+                status: event.decision === "approved" ? ("approved" as const) : ("draft" as const),
+              },
+            },
+          };
+    },
+    PostScheduled: (view, event) => {
+      const existing = view.posts[event.postId];
+
+      return existing === undefined
+        ? view
+        : {
+            ...view,
+            posts: {
+              ...view.posts,
+              [event.postId]: {
+                ...existing,
+                scheduledAt: event.scheduledAt,
+                status: "scheduled" as const,
+                timeZone: event.timeZone,
+              },
+            },
+          };
+    },
+    PostSubmittedForReview: (view, event) => {
+      const existing = view.posts[event.postId];
+
+      return existing === undefined
+        ? view
+        : {
+            ...view,
+            posts: { ...view.posts, [event.postId]: { ...existing, status: "inReview" as const } },
+          };
+    },
+    PostUpdated: (view, event) => {
+      const existing = view.posts[event.postId];
+
+      return existing === undefined
+        ? view
+        : {
+            ...view,
+            posts: {
+              ...view.posts,
+              [event.postId]: {
+                ...existing,
+                partCount: event.parts.length,
+                parts: [...event.parts],
+                previewText: (event.parts[0]?.text ?? "").slice(0, 140),
+                scheduledAt:
+                  existing.status === "scheduled" ||
+                  existing.status === "approved" ||
+                  existing.status === "failed" ||
+                  existing.status === "partialFailure"
+                    ? null
+                    : existing.scheduledAt,
+                status:
+                  existing.status === "failed" ||
+                  existing.status === "partialFailure" ||
+                  existing.status === "approved" ||
+                  existing.status === "scheduled"
+                    ? ("draft" as const)
+                    : existing.status,
+                targetCount: event.targets.length,
+                targets: [...event.targets],
+                timeZone:
+                  existing.status === "scheduled" ||
+                  existing.status === "approved" ||
+                  existing.status === "failed" ||
+                  existing.status === "partialFailure"
+                    ? null
+                    : (existing.timeZone ?? null),
+              },
+            },
+          };
+    },
+    TargetOutcomeRecorded: (view, event) => {
+      const existing = view.posts[event.postId];
+
+      return existing === undefined
+        ? view
+        : {
+            ...view,
+            posts: {
+              ...view.posts,
+              [event.postId]: { ...existing, status: event.nextPostStatus },
+            },
+          };
+    },
+  },
+  from: [Post],
+  initial: { posts: {} },
+  key: WorkspaceId,
+  keyOf: {
+    PostCancelled: ({ event }) => event.workspaceId,
+    PostCreated: ({ event }) => event.workspaceId,
+    PostPublishingStarted: ({ event }) => event.workspaceId,
+    PostReviewed: ({ event }) => event.workspaceId,
+    PostScheduled: ({ event }) => event.workspaceId,
+    PostSubmittedForReview: ({ event }) => event.workspaceId,
+    PostUpdated: ({ event }) => event.workspaceId,
+    TargetOutcomeRecorded: ({ event }) => event.workspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden],
+  state: Schema.Struct({ posts: Schema.Record(Schema.String, PostSummary) }),
+}) {}
+
+export const WorkspacePostsLive = WorkspacePosts.toLayer(
+  Effect.succeed(
+    Effect.fn(function* (request) {
+      yield* requireWorkspaceAccess(request.key, "workspace:read", "workspace:read");
+    }),
+  ),
+);
+
+/** Media uploads, multi-part posts, weekly queue slots, live visibility checks, and Standard Webhooks. */
+export class Publishing extends Domain.Model("Publishing", {
+  aggregates: [MediaAsset, Post, Queue, WebhookEndpoint],
+  policies: [PublishNotifications],
+  views: [WorkspacePosts],
+}) {}
+
+export const PublishingHandlers = Layer.mergeAll(WorkspacePostsLive, PublishNotificationsLive);

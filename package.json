@@ -9,41 +9,42 @@
     "url": "git+https://github.com/peal-social/peal.git"
   },
   "workspaces": [
-    "packages/*",
-    "packages/peal-domain/*",
-    "packages/peal-stacks/*/*"
+    "packages/*"
   ],
   "type": "module",
   "scripts": {
     "prepare": "bun scripts/patch-typescript.ts",
+    "docs:generate": "bun scripts/generate-docs.ts",
+    "docs:check": "bun scripts/generate-docs.ts --check",
+    "openapi:export": "bun scripts/export-openapi.ts",
+    "pr:artifacts": "bun scripts/generate-pr-artifacts.ts",
     "references": "bun scripts/references.ts",
     "subtrees": "bun scripts/subtrees.ts",
     "fmt": "bun fmt --no-script --config=oxfmt.config.ts",
     "fmt:check": "bun fmt --no-script --config=oxfmt.config.ts --check",
-    "check": "nx run-many -t typegen check --exclude=tag:parked && bun run fmt:check && effect-tsgo --tsrs-lint oxlint --deny-warnings",
+    "lint": "effect-tsgo --tsrs-lint oxlint --deny-warnings",
+    "check": "bun scripts/patch-typescript.ts --strict && bun run fmt:check && bun run lint",
     "fix": "bun run fmt && effect-tsgo --tsrs-lint oxlint --fix",
-    "typecheck": "bun scripts/patch-typescript.ts --strict && tsrs --noEmit --fast -p . && nx run-many -t typecheck --exclude=tag:parked",
-    "test": "nx run-many -t test --exclude=tag:parked",
+    "typecheck": "bun scripts/patch-typescript.ts --strict && tsrs --noEmit --fast -p . && vp run --cache -F './packages/*' typecheck",
+    "test": "bun test ./scripts/ && vp run --cache -F './packages/*' test",
     "test:tear": "cd packages && ../node_modules/.bin/tear test --runs 200 --fixed --schedule random",
-    "build": "nx run-many -t build --exclude=tag:parked",
-    "nx": "nx"
+    "build": "vp run --cache -F './packages/*' build"
   },
   "devDependencies": {
     "@anomaly/tear": "0.3.1",
-    "@distilled.cloud/clawhub": "https://pkg.distilled.cloud/@distilled.cloud/clawhub/pr:2337:baf07d1",
-    "@distilled.cloud/mcp-registry": "https://pkg.distilled.cloud/@distilled.cloud/mcp-registry/pr:2524:69dd5dd",
+    "@cloudflare/oxlint-config": "0.3.0",
     "@effect/platform-bun": "4.2.0",
-    "@effect/tsgo": "0.77.1",
-    "@peal-social/sdk": "workspace:*",
+    "@effect/tsgo": "0.78.0",
+    "@effect/vitest": "4.2.0",
     "@types/bun": "1.4.5",
     "@types/node": "26.6.6",
     "effect": "4.2.0",
-    "nx": "24.0.6",
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",
     "tsrs": "7.1.0-rc.3",
     "typescript": "7.0.2",
-    "ultracite": "8.3.1"
+    "ultracite": "8.3.1",
+    "vite-plus": "1.9.0"
   },
   "overrides": {
     "@posthog/browser-common": "0.12.0",

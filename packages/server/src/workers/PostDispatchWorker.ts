@@ -1,0 +1,960 @@
+import {
+  MarkNeedsReconnect,
+  PealApi,
+  PublishDispatcher,
+  PublishDispatchFailed,
+  RecordTargetOutcome,
+  RecordXPostUsage,
+  StartPostPublishing,
+} from "@peal/domain";
+import { PostId, PostTargetId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
+import { SocialPlatform } from "@peal/shared/Platforms";
+import { entitlementsFor, isXLinkPostBlocked, xApiCostCents } from "@peal/shared/Pricing";
+import type { TargetOptions } from "@peal/shared/TargetOptions";
+import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
+import { xLinksIn } from "@peal/shared/XLinks";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import type { SocialAdapterErrorKind } from "../adapters/social/SocialAdapter.ts";
+import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
+import { AuthService } from "../auth/AuthService.ts";
+import { TokenVault } from "../auth/TokenVault.ts";
+import { ServerConfig } from "../config/ServerConfig.ts";
+import type { MediaAssetRecord } from "../db/OperationalStore.ts";
+import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
+import { Mailer } from "../mail/Mailer.ts";
+import { MediaStorage, isSafeMediaObjectKey } from "../media/MediaStorage.ts";
+
+/** 23-hour anti-duplicate fingerprint window preventing accidental double-posting across retries. */
+export const PUBLISH_DEDUPE_WINDOW_MS = 23 * 60 * 60 * 1000;
+const LIVE_VERIFICATION_DELAY_MS = 5 * 60 * 1000;
+const PRIVATE_MEDIA_PRESIGN_TTL_SECONDS = 900;
+const LOCAL_MEDIA_URL_PREFIX = "/api/media/local/";
+
+const PublishMediaPayloadSchema = Schema.Struct({
+  altText: Schema.optionalKey(Schema.String),
+  byteSize: Schema.optionalKey(Schema.Finite),
+  mimeType: Schema.String,
+  url: Schema.String,
+});
+
+const PublishTargetPayloadSchema = Schema.Struct({
+  firstComment: Schema.optionalKey(Schema.String),
+  media: Schema.Array(PublishMediaPayloadSchema),
+  platform: SocialPlatform,
+  socialAccountId: Schema.String,
+  targetId: Schema.String,
+  targetOptions: Schema.optionalKey(TargetOptionsSchema),
+  text: Schema.String,
+  threadParts: Schema.optionalKey(Schema.Array(Schema.String)),
+  xLinkGuardrailApproved: Schema.optionalKey(Schema.Boolean),
+});
+
+interface ResolvedPublishMedia {
+  readonly altText?: string;
+  readonly byteSize?: number;
+  readonly fingerprintUrl: string;
+  readonly mimeType: string;
+  readonly url: string;
+}
+
+interface ResolvedPublishTarget {
+  readonly firstComment?: string;
+  readonly media: readonly ResolvedPublishMedia[];
+  readonly platform: SocialPlatform;
+  readonly socialAccountId: string;
+  readonly targetId: string;
+  readonly targetOptions?: TargetOptions;
+  readonly text: string;
+  readonly threadParts?: readonly string[];
+  readonly xLinkGuardrailApproved?: boolean;
+}
+
+const isLocalMediaUrl = (url: string): boolean => {
+  const trimmed = url.trim();
+  if (trimmed.startsWith(LOCAL_MEDIA_URL_PREFIX)) {
+    return true;
+  }
+
+  try {
+    return new URL(trimmed).pathname.startsWith(LOCAL_MEDIA_URL_PREFIX);
+  } catch {
+    return false;
+  }
+};
+
+const resolveAssetDispatchUrl = (input: {
+  readonly asset: MediaAssetRecord;
+  readonly maybeConfig: Option.Option<ServerConfig["Service"]>;
+  readonly maybeMediaStorage: Option.Option<MediaStorage["Service"]>;
+  readonly workspaceId: string;
+}): Effect.Effect<string> =>
+  Effect.gen(function* () {
+    const { asset, maybeConfig, maybeMediaStorage, workspaceId } = input;
+    if (
+      Option.isNone(maybeConfig) ||
+      Option.isNone(maybeMediaStorage) ||
+      isLocalMediaUrl(asset.publicUrl)
+    ) {
+      return asset.publicUrl;
+    }
+
+    const config = maybeConfig.value;
+    const hasPublicBaseUrl =
+      Option.isSome(config.s3PublicBaseUrl) && config.s3PublicBaseUrl.value.trim().length > 0;
+    const hasPrivateS3 =
+      Option.isSome(config.s3AccessKeyId) &&
+      Option.isSome(config.s3SecretAccessKey) &&
+      !hasPublicBaseUrl;
+    if (!hasPrivateS3 || !isSafeMediaObjectKey(asset.objectKey, workspaceId)) {
+      return asset.publicUrl;
+    }
+
+    return yield* maybeMediaStorage.value
+      .presignDownload(asset.objectKey, PRIVATE_MEDIA_PRESIGN_TTL_SECONDS)
+      .pipe(Effect.orElseSucceed(() => asset.publicUrl));
+  });
+
+export const PublishJobPayloadSchema = Schema.fromJsonString(
+  Schema.Struct({
+    postId: Schema.String,
+    targets: Schema.optionalKey(Schema.Array(PublishTargetPayloadSchema)),
+    workspaceId: Schema.String,
+  }),
+);
+export type PublishJobPayload = typeof PublishJobPayloadSchema.Type;
+
+export const LiveVerificationPayloadSchema = Schema.fromJsonString(
+  Schema.Struct({
+    externalPostId: Schema.optionalKey(Schema.String),
+    platform: Schema.optionalKey(SocialPlatform),
+    postId: Schema.String,
+    socialAccountId: Schema.optionalKey(Schema.String),
+    targetId: Schema.String,
+    workspaceId: Schema.String,
+  }),
+);
+
+export const WebhookDeliveryPayloadSchema = Schema.fromJsonString(
+  Schema.Struct({
+    endpointId: Schema.optionalKey(Schema.String),
+    endpointUrl: Schema.String,
+    eventType: Schema.String,
+    payloadJson: Schema.String,
+    secret: Schema.String,
+    workspaceId: Schema.String,
+  }),
+);
+
+const WebhookEnvelopePayloadSchema = Schema.fromJsonString(
+  Schema.Struct({
+    data: Schema.Struct({
+      postId: Schema.String,
+      workspaceId: Schema.String,
+    }),
+    event_id: Schema.String,
+    timestamp: Schema.Int,
+    type: Schema.String,
+  }),
+);
+
+const isPermanentAdapterError = (kind: SocialAdapterErrorKind): boolean =>
+  kind === "auth_expired" || kind === "content_rejected" || kind === "media_rejected";
+
+const textContainsExternalUrl = (text: string): boolean => xLinksIn(text).length > 0;
+
+/**
+ * Computes a deterministic SHA-256 fingerprint for `(workspace, account, platform, text, media)`
+ * enforced across a 23-hour sliding window to eliminate duplicate posts.
+ */
+export const computePublishFingerprint = (input: {
+  readonly mediaUrls: readonly string[];
+  readonly platform: string;
+  readonly socialAccountId: string;
+  readonly text: string;
+  readonly workspaceId: string;
+}): Effect.Effect<string> =>
+  sha256Hex(
+    JSON.stringify({
+      m: [...input.mediaUrls],
+      p: input.platform,
+      s: input.socialAccountId,
+      t: input.text.trim(),
+      w: input.workspaceId,
+    }),
+  );
+
+const PublishWebhookAuditMetadataSchema = Schema.fromJsonString(
+  Schema.Struct({
+    eventType: Schema.String,
+    postId: Schema.String,
+  }),
+);
+
+const DEFAULT_TARGET_OPTIONS: Readonly<Record<SocialPlatform, TargetOptions>> = {
+  bluesky: { platform: "bluesky" },
+  facebook: { platform: "facebook" },
+  instagram: { platform: "instagram" },
+  linkedin: { platform: "linkedin" },
+  threads: { platform: "threads" },
+  tiktok: { platform: "tiktok" },
+  x: { platform: "x" },
+  youtube: { platform: "youtube" },
+};
+
+const defaultTargetOptions = (platform: SocialPlatform): TargetOptions =>
+  DEFAULT_TARGET_OPTIONS[platform];
+
+const notifyPublishFailure = (input: {
+  readonly failureReason: string;
+  readonly platform: SocialPlatform;
+  readonly postId: string;
+  readonly postPreview: string;
+  readonly targetId: string;
+  readonly unconfirmed: boolean;
+  readonly workspaceId: string;
+}): Effect.Effect<void, never, OperationalStore> =>
+  Effect.gen(function* () {
+    const maybeMailer = yield* Effect.serviceOption(Mailer);
+    if (Option.isNone(maybeMailer)) {
+      return;
+    }
+
+    const store = yield* OperationalStore;
+    const maybeConfig = yield* Effect.serviceOption(ServerConfig);
+    const appBase = Option.isSome(maybeConfig)
+      ? maybeConfig.value.appUrl.replace(/\/+$/u, "")
+      : "http://127.0.0.1:4173";
+    const postUrl = `${appBase}/${encodeURIComponent(input.workspaceId)}/publish/${encodeURIComponent(input.postId)}`;
+    const owners = yield* store
+      .listOwnerEmails(input.workspaceId)
+      .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
+
+    for (const to of owners) {
+      yield* maybeMailer.value
+        .send({
+          email: {
+            failureReason: input.failureReason,
+            kind: "postPublishFailed",
+            platform: input.platform,
+            postPreview: input.postPreview.slice(0, 140),
+            postUrl,
+            unconfirmed: input.unconfirmed,
+            workspaceName: input.workspaceId,
+          },
+          idempotencyKey: `post-failed-${input.postId}-${input.targetId}-${input.unconfirmed ? "u" : "f"}-${to}`,
+          to,
+        })
+        .pipe(Effect.ignore);
+    }
+  });
+
+export interface PostDispatchRunSummary {
+  readonly completedJobs: number;
+  readonly deduplicatedTargets: number;
+  readonly failedTargets: number;
+  readonly publishedTargets: number;
+  readonly retriedJobs: number;
+}
+
+/**
+ * Claims due `publishPost` jobs from `OperationalStore`, verifies authoritative post status,
+ * enforces 23-hour duplicate fingerprinting, dispatches targets concurrently via `@distilled.cloud/*`
+ * adapters with preserved per-target options, records X post usage, and alerts owners on failures.
+ */
+export const runPostDispatchOnce = (
+  limit = 10,
+): Effect.Effect<
+  PostDispatchRunSummary,
+  never,
+  | OperationalStore
+  | TokenVault
+  | SocialAdapterRegistry
+  | AuthService
+  | typeof PealApi.Client.Identifier
+> =>
+  Effect.gen(function* () {
+    const store = yield* OperationalStore;
+    const vault = yield* TokenVault;
+    const registry = yield* SocialAdapterRegistry;
+    const auth = yield* AuthService;
+    const peal = yield* PealApi.Client;
+    const maybeConfig = yield* Effect.serviceOption(ServerConfig);
+    const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
+
+    const jobs = yield* store
+      .claimDueJobs("publishPost", limit)
+      .pipe(Effect.orElseSucceed(() => []));
+    const headers = yield* auth.internalSystemHeaders("post-dispatch-worker");
+
+    let completedJobs = 0;
+    let retriedJobs = 0;
+    let publishedTargets = 0;
+    let failedTargets = 0;
+    let deduplicatedTargets = 0;
+
+    for (const job of jobs) {
+      const parsed = yield* Schema.decodeEffect(PublishJobPayloadSchema)(job.payloadJson).pipe(
+        Effect.orElseSucceed(() => null),
+      );
+
+      if (parsed === null) {
+        yield* store.failJob(job.id, "Malformed publishPost payload", null).pipe(Effect.ignore);
+        continue;
+      }
+
+      const workspaceId = WorkspaceId.make(parsed.workspaceId);
+      const postId = PostId.make(parsed.postId);
+
+      const postsView = yield* peal.WorkspacePosts.get(workspaceId, { headers }).pipe(
+        Effect.orElseSucceed(() => null),
+      );
+      const postSummary = postsView?.posts[parsed.postId];
+
+      // Never publish cancelled, draft, or in-review posts (e.g., cancelled or edited after scheduling).
+      if (
+        postSummary !== undefined &&
+        (postSummary.status === "cancelled" ||
+          postSummary.status === "draft" ||
+          postSummary.status === "inReview")
+      ) {
+        yield* store.completeJob(job.id).pipe(Effect.ignore);
+        completedJobs += 1;
+        continue;
+      }
+
+      // For domain-scheduled jobs without explicit targets, skip if post is already published.
+      if (
+        parsed.targets === undefined &&
+        postSummary !== undefined &&
+        postSummary.status === "published"
+      ) {
+        yield* store.completeJob(job.id).pipe(Effect.ignore);
+        completedJobs += 1;
+        continue;
+      }
+
+      const resolvedTargets: readonly ResolvedPublishTarget[] =
+        parsed.targets !== undefined
+          ? parsed.targets.map((target) => ({
+              ...target,
+              media: target.media.map((item) => ({
+                ...item,
+                fingerprintUrl: item.url,
+              })),
+            }))
+          : yield* Effect.forEach(
+              postSummary?.targets ?? [],
+              (spec) =>
+                Effect.gen(function* () {
+                  const effectiveParts =
+                    spec.overrideParts !== undefined && spec.overrideParts.length > 0
+                      ? spec.overrideParts
+                      : (postSummary?.parts ?? []);
+                  const primaryText = effectiveParts[0]?.text ?? postSummary?.previewText ?? "";
+                  const extraParts =
+                    effectiveParts.length > 1
+                      ? effectiveParts.slice(1).map((part) => part.text)
+                      : undefined;
+
+                  const resolvedMedia: ResolvedPublishMedia[] = [];
+                  for (const part of effectiveParts) {
+                    for (const mediaId of part.mediaIds) {
+                      const asset = yield* store
+                        .getMediaAsset(parsed.workspaceId, mediaId)
+                        .pipe(Effect.orElseSucceed(() => null));
+                      if (asset !== null) {
+                        const dispatchUrl = yield* resolveAssetDispatchUrl({
+                          asset,
+                          maybeConfig,
+                          maybeMediaStorage,
+                          workspaceId: parsed.workspaceId,
+                        });
+                        resolvedMedia.push({
+                          byteSize: asset.byteSize,
+                          fingerprintUrl: asset.publicUrl,
+                          mimeType: asset.contentType,
+                          url: dispatchUrl,
+                        });
+                      }
+                    }
+                  }
+
+                  return {
+                    media: resolvedMedia,
+                    platform: spec.platform,
+                    socialAccountId: spec.socialAccountId,
+                    targetId: spec.targetId,
+                    ...(spec.options !== undefined ? { targetOptions: spec.options } : {}),
+                    text: primaryText,
+                    ...(extraParts !== undefined ? { threadParts: extraParts } : {}),
+                  };
+                }),
+              { concurrency: 1 },
+            );
+
+      if (resolvedTargets.length === 0) {
+        yield* store
+          .failJob(job.id, "No publish targets available for post", null)
+          .pipe(Effect.ignore);
+        continue;
+      }
+
+      const entitlements = yield* peal.WorkspaceEntitlements.get(workspaceId, { headers }).pipe(
+        Effect.orElseSucceed(() => null),
+      );
+      const byoXApp = yield* vault
+        .getByoXAppCredentials(parsed.workspaceId)
+        .pipe(Effect.orElseSucceed(() => null));
+      let effectiveXBillingMode: "atCostCapped" | "byoApp" | "includedAllowance" =
+        "includedAllowance";
+      if (entitlements !== null) {
+        if (
+          entitlements.xBillingMode === "byoApp" &&
+          byoXApp === null &&
+          entitlements.billingEnabled
+        ) {
+          effectiveXBillingMode = "includedAllowance";
+        } else {
+          effectiveXBillingMode = entitlements.xBillingMode;
+        }
+      }
+      const blockXLinkPosts =
+        entitlements !== null
+          ? isXLinkPostBlocked({
+              billingEnabled: entitlements.billingEnabled,
+              tier: entitlements.tier,
+              xBillingMode: effectiveXBillingMode,
+            })
+          : Option.isSome(maybeConfig) && maybeConfig.value.billingEnabled;
+
+      const startResult = yield* peal
+        .StartPostPublishing(new StartPostPublishing({ postId, workspaceId }), { headers })
+        .pipe(Effect.result);
+
+      if (Result.isFailure(startResult)) {
+        // Respect domain rejections such as YouTube human-approval requirement or post cancellation.
+        const errTag = startResult.failure._tag;
+        if (errTag === "HumanSessionRequired") {
+          yield* store.completeJob(job.id).pipe(Effect.ignore);
+          completedJobs += 1;
+          continue;
+        }
+        if (
+          postSummary !== undefined &&
+          postSummary.status !== "published" &&
+          postSummary.status !== "publishing"
+        ) {
+          yield* store.completeJob(job.id).pipe(Effect.ignore);
+          completedJobs += 1;
+          continue;
+        }
+      }
+
+      let hadTransientError = false;
+      let lastTransientReason = "";
+
+      yield* Effect.forEach(
+        resolvedTargets,
+        (target) =>
+          Effect.gen(function* () {
+            const targetId = PostTargetId.make(target.targetId);
+            const socialAccountId = SocialAccountId.make(target.socialAccountId);
+
+            const fingerprint = yield* computePublishFingerprint({
+              mediaUrls: target.media.map((m) => m.fingerprintUrl),
+              platform: target.platform,
+              socialAccountId: target.socialAccountId,
+              text: target.text,
+              workspaceId: parsed.workspaceId,
+            });
+
+            const dedupe = yield* store
+              .checkAndRecordFingerprint({
+                fingerprint,
+                postId: parsed.postId,
+                targetId: target.targetId,
+                ttlMs: PUBLISH_DEDUPE_WINDOW_MS,
+                workspaceId: parsed.workspaceId,
+              })
+              .pipe(Effect.orElseSucceed(() => ({ duplicate: false, existingPostId: null })));
+
+            if (dedupe.duplicate) {
+              deduplicatedTargets += 1;
+              if (dedupe.existingPostId !== parsed.postId) {
+                const reason =
+                  "Skipped duplicate publish: identical content already published to this connection within the last 23 hours";
+                yield* peal
+                  .RecordTargetOutcome(
+                    new RecordTargetOutcome({
+                      failureReason: reason,
+                      liveVerification: "unknown",
+                      permalink: null,
+                      platformPostId: null,
+                      postId,
+                      status: "failed",
+                      targetId,
+                      workspaceId,
+                    }),
+                    { headers },
+                  )
+                  .pipe(Effect.ignore);
+                yield* notifyPublishFailure({
+                  failureReason: reason,
+                  platform: target.platform,
+                  postId: parsed.postId,
+                  postPreview: target.text,
+                  targetId: target.targetId,
+                  unconfirmed: false,
+                  workspaceId: parsed.workspaceId,
+                });
+              } else if (job.attempts > 1) {
+                // Retry of the same post after an ambiguous network_error where fingerprint lock was retained:
+                // settle as "unconfirmed" rather than leaving the post permanently stuck in "publishing".
+                const reason =
+                  "Previous publish attempt encountered an ambiguous network error; verify on platform before republishing";
+                failedTargets += 1;
+                yield* peal
+                  .RecordTargetOutcome(
+                    new RecordTargetOutcome({
+                      failureReason: reason,
+                      liveVerification: "unknown",
+                      permalink: null,
+                      platformPostId: null,
+                      postId,
+                      status: "unconfirmed",
+                      targetId,
+                      workspaceId,
+                    }),
+                    { headers },
+                  )
+                  .pipe(Effect.ignore);
+                yield* notifyPublishFailure({
+                  failureReason: reason,
+                  platform: target.platform,
+                  postId: parsed.postId,
+                  postPreview: target.text,
+                  targetId: target.targetId,
+                  unconfirmed: true,
+                  workspaceId: parsed.workspaceId,
+                });
+              }
+              return;
+            }
+
+            const storedCred = yield* vault
+              .getSocialCredential(target.socialAccountId, {
+                platform: target.platform,
+                workspaceId: parsed.workspaceId,
+              })
+              .pipe(Effect.orElseSucceed(() => null));
+
+            if (storedCred === null) {
+              yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(Effect.ignore);
+              failedTargets += 1;
+              const reason = "Connection credentials missing — reconnect required";
+              yield* peal
+                .MarkNeedsReconnect(
+                  new MarkNeedsReconnect({
+                    reason: "OAuth credentials missing from encrypted vault",
+                    socialAccountId,
+                    workspaceId,
+                  }),
+                  { headers },
+                )
+                .pipe(Effect.ignore);
+
+              yield* peal
+                .RecordTargetOutcome(
+                  new RecordTargetOutcome({
+                    failureReason: reason,
+                    liveVerification: "unknown",
+                    permalink: null,
+                    platformPostId: null,
+                    postId,
+                    status: "failed",
+                    targetId,
+                    workspaceId,
+                  }),
+                  { headers },
+                )
+                .pipe(Effect.ignore);
+              yield* notifyPublishFailure({
+                failureReason: reason,
+                platform: target.platform,
+                postId: parsed.postId,
+                postPreview: target.text,
+                targetId: target.targetId,
+                unconfirmed: false,
+                workspaceId: parsed.workspaceId,
+              });
+              return;
+            }
+
+            // Pre-check X monthly standard-post allowance & spend cap on Peal Cloud BEFORE calling X API
+            // so exhausted workspaces never incur unbilled X API usage.
+            if (
+              target.platform === "x" &&
+              entitlements !== null &&
+              entitlements.billingEnabled &&
+              entitlements.tier !== "selfHosted" &&
+              effectiveXBillingMode !== "byoApp"
+            ) {
+              const isLinkPost =
+                textContainsExternalUrl(target.text) ||
+                (target.threadParts ?? []).some((part) => textContainsExternalUrl(part));
+              const allowance = entitlementsFor(
+                entitlements.tier,
+                entitlements.billingEnabled,
+              ).includedMonthlyStandardXPosts;
+              let projectedCharge = 0;
+              if (isLinkPost) {
+                projectedCharge = xApiCostCents.linkPost;
+              } else if (allowance !== null && entitlements.xStandardPostsUsed >= allowance) {
+                projectedCharge = Math.ceil(xApiCostCents.standardPost);
+              }
+              const effectiveCap =
+                effectiveXBillingMode === "atCostCapped" ? entitlements.xMonthlyCapCents : 0;
+
+              if (
+                !isLinkPost &&
+                projectedCharge > 0 &&
+                entitlements.xMonthSpendCents + projectedCharge > effectiveCap
+              ) {
+                yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(Effect.ignore);
+                failedTargets += 1;
+                const reason =
+                  "X monthly standard-post allowance / spend cap exceeded. Upgrade plan, raise cap, or connect a BYO X Developer App.";
+                yield* peal
+                  .RecordTargetOutcome(
+                    new RecordTargetOutcome({
+                      failureReason: reason,
+                      liveVerification: "unknown",
+                      permalink: null,
+                      platformPostId: null,
+                      postId,
+                      status: "failed",
+                      targetId,
+                      workspaceId,
+                    }),
+                    { headers },
+                  )
+                  .pipe(Effect.ignore);
+                yield* notifyPublishFailure({
+                  failureReason: reason,
+                  platform: target.platform,
+                  postId: parsed.postId,
+                  postPreview: target.text,
+                  targetId: target.targetId,
+                  unconfirmed: false,
+                  workspaceId: parsed.workspaceId,
+                });
+                return;
+              }
+            }
+
+            const adapter = registry.get(target.platform);
+            const targetOptions =
+              target.targetOptions !== undefined &&
+              target.targetOptions.platform === target.platform
+                ? target.targetOptions
+                : defaultTargetOptions(target.platform);
+            const publishResult = yield* adapter
+              .publish({
+                ...(target.platform === "x" ? { blockXLinkPosts } : {}),
+                credentials: storedCred.credentials,
+                ...(target.firstComment !== undefined ? { firstComment: target.firstComment } : {}),
+                media: target.media.map((m) => ({
+                  ...(m.altText !== undefined ? { altText: m.altText } : {}),
+                  byteSize: m.byteSize ?? 1,
+                  mimeType: m.mimeType,
+                  url: m.url,
+                })),
+                targetOptions,
+                text: target.text,
+                ...(target.threadParts !== undefined ? { threadParts: target.threadParts } : {}),
+                workspaceId: parsed.workspaceId,
+                ...(target.xLinkGuardrailApproved !== undefined
+                  ? { xLinkGuardrailApproved: target.xLinkGuardrailApproved }
+                  : {}),
+              })
+              .pipe(Effect.result);
+
+            if (Result.isSuccess(publishResult)) {
+              const outcome = publishResult.success;
+              publishedTargets += 1;
+              const needsDelayedVerify =
+                target.platform === "tiktok" || target.platform === "youtube";
+
+              yield* peal
+                .RecordTargetOutcome(
+                  new RecordTargetOutcome({
+                    failureReason: null,
+                    liveVerification: needsDelayedVerify ? "pending" : "verifiedPublic",
+                    permalink: outcome.permalink,
+                    platformPostId: outcome.externalPostId,
+                    postId,
+                    status: "published",
+                    targetId,
+                    workspaceId,
+                  }),
+                  { headers },
+                )
+                .pipe(Effect.ignore);
+
+              if (target.platform === "x") {
+                const isLinkPost =
+                  textContainsExternalUrl(target.text) ||
+                  (target.threadParts ?? []).some((part) => textContainsExternalUrl(part));
+                yield* peal
+                  .RecordXPostUsage(
+                    new RecordXPostUsage({
+                      hasLink: isLinkPost,
+                      workspaceId,
+                    }),
+                    { headers },
+                  )
+                  .pipe(Effect.ignore);
+              }
+
+              if (needsDelayedVerify) {
+                const nowMs = yield* Clock.currentTimeMillis;
+                const verifyPayload = yield* Schema.encodeEffect(LiveVerificationPayloadSchema)({
+                  externalPostId: outcome.externalPostId,
+                  platform: target.platform,
+                  postId: parsed.postId,
+                  socialAccountId: target.socialAccountId,
+                  targetId: target.targetId,
+                  workspaceId: parsed.workspaceId,
+                }).pipe(Effect.orElseSucceed(() => "{}"));
+                yield* store
+                  .enqueueJob({
+                    fingerprint: null,
+                    id: `verify_${parsed.postId}_${target.targetId}`,
+                    kind: "liveVerification",
+                    maxAttempts: 2,
+                    payloadJson: verifyPayload,
+                    runAtMs: nowMs + LIVE_VERIFICATION_DELAY_MS,
+                    targetRef: target.targetId,
+                    workspaceId: parsed.workspaceId,
+                  })
+                  .pipe(Effect.ignore);
+              }
+              return;
+            }
+
+            const err = publishResult.failure;
+
+            // Release the 23h dedupe lock whenever the platform definitively rejected or rate-limited
+            // the request (nothing was published), so retries succeed and users can fix & re-publish.
+            // Keep the lock only on ambiguous `network_error` where the remote platform may have accepted it.
+            if (err.kind !== "network_error") {
+              yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(Effect.ignore);
+            }
+
+            if (err.kind === "auth_expired") {
+              yield* peal
+                .MarkNeedsReconnect(
+                  new MarkNeedsReconnect({
+                    reason: err.reason,
+                    socialAccountId,
+                    workspaceId,
+                  }),
+                  { headers },
+                )
+                .pipe(Effect.ignore);
+            }
+
+            if (!isPermanentAdapterError(err.kind) && job.attempts < job.maxAttempts) {
+              hadTransientError = true;
+              lastTransientReason = err.reason;
+              return;
+            }
+
+            failedTargets += 1;
+            const unconfirmed = err.kind === "network_error";
+            yield* peal
+              .RecordTargetOutcome(
+                new RecordTargetOutcome({
+                  failureReason: err.reason,
+                  liveVerification: "unknown",
+                  permalink: null,
+                  platformPostId: null,
+                  postId,
+                  status: unconfirmed ? "unconfirmed" : "failed",
+                  targetId,
+                  workspaceId,
+                }),
+                { headers },
+              )
+              .pipe(Effect.ignore);
+            yield* notifyPublishFailure({
+              failureReason: err.reason,
+              platform: target.platform,
+              postId: parsed.postId,
+              postPreview: target.text,
+              targetId: target.targetId,
+              unconfirmed,
+              workspaceId: parsed.workspaceId,
+            });
+          }),
+        { concurrency: 4 },
+      );
+
+      if (hadTransientError) {
+        const nowMs = yield* Clock.currentTimeMillis;
+        const backoffMs = 30_000 * 2 ** Math.max(0, job.attempts - 1);
+        yield* store.failJob(job.id, lastTransientReason, nowMs + backoffMs).pipe(Effect.ignore);
+        retriedJobs += 1;
+      } else {
+        yield* store.completeJob(job.id).pipe(Effect.ignore);
+        completedJobs += 1;
+      }
+    }
+
+    return {
+      completedJobs,
+      deduplicatedTargets,
+      failedTargets,
+      publishedTargets,
+      retriedJobs,
+    };
+  });
+
+/**
+ * Live `PublishDispatcher` ExternalSystem layer persisting scheduled publish jobs,
+ * live-verification checks, and outbound webhook delivery jobs in `OperationalStore`.
+ */
+export const PublishDispatcherLive = PublishDispatcher.toLayer(
+  Effect.gen(function* () {
+    const store = yield* OperationalStore;
+
+    return {
+      cancelScheduledPublish: Effect.fn(function* (args) {
+        yield* store
+          .cancelJob(`pub_${args.workspaceId}_${args.postId}`)
+          .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
+
+        return { cancelled: true };
+      }),
+      emitWebhook: Effect.fn(function* (args) {
+        const nowMs = yield* Clock.currentTimeMillis;
+        const timestampSeconds = Math.floor(nowMs / 1000);
+        const metadataJson = yield* Schema.encodeEffect(PublishWebhookAuditMetadataSchema)({
+          eventType: args.eventType,
+          postId: args.postId,
+        }).pipe(Effect.orElseSucceed(() => "{}"));
+
+        yield* store
+          .recordAuditEvent({
+            action: `webhook.queued.${args.eventType}`,
+            actorId: "system:publisher",
+            actorKind: "system",
+            actorLabel: "Publish Dispatcher",
+            category: "workspace",
+            createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+            id: `aud_wh_${args.postId}_${String(nowMs)}`,
+            ipAddress: "internal-worker",
+            metadataJson,
+            targetId: args.postId,
+            workspaceId: args.workspaceId,
+          })
+          .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
+
+        const endpoints = yield* store
+          .listActiveWebhookEndpoints(args.workspaceId, args.eventType)
+          .pipe(Effect.orElseSucceed(() => []));
+
+        for (const endpoint of endpoints) {
+          const eventId = `evt_${endpoint.id}_${args.postId}_${args.eventType}_${String(nowMs)}`;
+          const envelopeJson = yield* Schema.encodeEffect(WebhookEnvelopePayloadSchema)({
+            data: {
+              postId: args.postId,
+              workspaceId: args.workspaceId,
+            },
+            event_id: eventId,
+            timestamp: timestampSeconds,
+            type: args.eventType,
+          }).pipe(Effect.orElseSucceed(() => "{}"));
+
+          const deliveryPayloadJson = yield* Schema.encodeEffect(WebhookDeliveryPayloadSchema)({
+            endpointId: endpoint.id,
+            endpointUrl: endpoint.url,
+            eventType: args.eventType,
+            payloadJson: envelopeJson,
+            secret: "",
+            workspaceId: args.workspaceId,
+          }).pipe(Effect.orElseSucceed(() => "{}"));
+
+          yield* store
+            .enqueueJob({
+              fingerprint: null,
+              id: `wh_${endpoint.id}_${args.postId}_${args.eventType}_${String(nowMs)}`,
+              kind: "webhookDelivery",
+              maxAttempts: 3,
+              payloadJson: deliveryPayloadJson,
+              runAtMs: nowMs,
+              targetRef: endpoint.id,
+              workspaceId: args.workspaceId,
+            })
+            .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
+        }
+
+        return { queued: true };
+      }),
+      enqueueLiveVerification: Effect.fn(function* (args) {
+        const nowMs = yield* Clock.currentTimeMillis;
+        const payloadJson = yield* Schema.encodeEffect(LiveVerificationPayloadSchema)({
+          ...(args.externalPostId !== undefined && args.externalPostId !== null
+            ? { externalPostId: args.externalPostId }
+            : {}),
+          ...(args.platform !== undefined ? { platform: args.platform } : {}),
+          postId: args.postId,
+          ...(args.socialAccountId !== undefined ? { socialAccountId: args.socialAccountId } : {}),
+          targetId: args.targetId,
+          workspaceId: args.workspaceId,
+        }).pipe(Effect.orElseSucceed(() => "{}"));
+        yield* store
+          .enqueueJob({
+            fingerprint: null,
+            id: `verify_${args.postId}_${args.targetId}`,
+            kind: "liveVerification",
+            maxAttempts: 2,
+            payloadJson,
+            runAtMs: nowMs + LIVE_VERIFICATION_DELAY_MS,
+            targetRef: args.targetId,
+            workspaceId: args.workspaceId,
+          })
+          .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
+
+        return { queued: true };
+      }),
+      enqueueScheduledPublish: Effect.fn(function* (args) {
+        const runAtMs = DateTime.toEpochMillis(args.scheduledAt);
+        const payloadJson = yield* Schema.encodeEffect(PublishJobPayloadSchema)({
+          postId: args.postId,
+          workspaceId: args.workspaceId,
+        }).pipe(Effect.orElseSucceed(() => "{}"));
+
+        yield* store
+          .enqueueJob({
+            fingerprint: null,
+            id: `pub_${args.workspaceId}_${args.postId}`,
+            kind: "publishPost",
+            maxAttempts: 3,
+            payloadJson,
+            runAtMs,
+            targetRef: args.postId,
+            workspaceId: args.workspaceId,
+          })
+          .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
+
+        return { queued: true };
+      }),
+    };
+  }),
+);

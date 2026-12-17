@@ -7,16 +7,17 @@
 # Everything, unless a later rule names other owners.
 *                                   @maximebrmd
 
-# The public API: a change here changes every client and the SDKs.
-/packages/peal-contract/            @maximebrmd
+# The public API, domain contract, and Fern SDK specs.
+/packages/shared/                   @maximebrmd
+/packages/domain/                   @maximebrmd
+/fern/                              @maximebrmd
 
-# Infrastructure, images, releases and CI.
-/packages/peal-stacks/              @maximebrmd
+# Infrastructure, images, releases, and CI.
+/packages/stacks/                   @maximebrmd
 /.github/                           @maximebrmd
 
 # Licensing and legal texts.
 /LICENSE                            @maximebrmd
 /**/LICENSE                         @maximebrmd
 /**/NOTICE                          @maximebrmd
-/packages/peal-site/src/content/legal/ @maximebrmd
 /SECURITY.md                        @maximebrmd

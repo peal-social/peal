@@ -1,0 +1,83 @@
+name: Generate Fern SDKs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/domain/**"
+      - "packages/shared/**"
+      - "fern/**"
+      - "scripts/export-openapi.ts"
+  workflow_dispatch:
+    inputs:
+      sdk_version:
+        description: "Optional SDK version override (defaults to fern/sdk-config.yml sdkVersion)"
+        required: false
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: fern-sdks-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate-sdks:
+    if: github.repository == 'peal-social/peal'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+          package-manager-cache: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+
+      - run: bun install --frozen-lockfile
+
+      - name: Export canonical OpenAPI 3.1.0 from @peal/domain and verify zero drift
+        run: |
+          bun run openapi:export
+          git diff --exit-code fern/openapi/openapi.json
+
+      - name: Validate OpenAPI 3.1.0 & Fern SDK contract
+        run: bun test ./scripts/fern-sdk-contract.test.ts
+
+      - name: Resolve SDK release version
+        id: version
+        env:
+          INPUT_SDK_VERSION: ${{ inputs.sdk_version }}
+        run: |
+          if [ -n "$INPUT_SDK_VERSION" ]; then
+            sdk_version="$INPUT_SDK_VERSION"
+          else
+            sdk_version="$(bun -e 'const cfg = Bun.YAML.parse(await Bun.file("fern/sdk-config.yml").text()); console.log(cfg.sdkVersion);')"
+          fi
+          echo "sdk_version=$sdk_version" >> "$GITHUB_OUTPUT"
+
+      - name: Generate TypeScript & Python SDKs via Fern
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          FERN_TOKEN: ${{ secrets.FERN_TOKEN }}
+          SDK_VERSION: ${{ steps.version.outputs.sdk_version }}
+        run: |
+          if [ -z "${FERN_TOKEN:-}" ]; then
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              echo "FERN_TOKEN secret is required to generate external SDKs." >&2
+              exit 1
+            fi
+            echo "FERN_TOKEN secret is not configured; skipping external SDK generation."
+            exit 0
+          fi
+          npx -y fern-api@5.250.0 generate --target typescript --force --version "$SDK_VERSION"
+          npx -y fern-api@5.250.0 generate --target python --force --version "$SDK_VERSION"

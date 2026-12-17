@@ -1,0 +1,38 @@
+---
+import { pealMark } from "@peal/ui/marketing";
+
+interface Props {
+  idPrefix?: string;
+  size?: number;
+}
+
+const { idPrefix = "site", size = 28 } = Astro.props;
+---
+
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox={pealMark.viewBox}
+  width={size}
+  height={size}
+  role="img"
+  aria-label="Peal logo"
+  class="shrink-0"
+>
+  <defs>
+    {
+      pealMark.ribbons.map((ribbon) => (
+        <clipPath id={`${idPrefix}-peal-mark-${ribbon.id}`}>
+          <path d={ribbon.clipPath} />
+        </clipPath>
+      ))
+    }
+  </defs>
+  {
+    pealMark.ribbons.map((ribbon) => (
+      <g clip-path={`url(#${idPrefix}-peal-mark-${ribbon.id})`}>
+        <path d={ribbon.clipPath} fill={ribbon.baseFill} />
+        <path d={ribbon.highlightPath} fill={ribbon.highlightFill} />
+      </g>
+    ))
+  }
+</svg>

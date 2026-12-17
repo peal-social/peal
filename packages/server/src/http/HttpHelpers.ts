@@ -1,0 +1,347 @@
+import type { Actor } from "@peal/domain";
+import { SAFE_ID_PATTERN } from "@peal/shared/Ids";
+import type { ApiScope } from "@peal/shared/Roles";
+import { roleHasCapability } from "@peal/shared/Roles";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Headers from "effect/http/Headers";
+import type * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import { AuthService } from "../auth/AuthService.ts";
+import type { OperationalStore } from "../db/OperationalStore.ts";
+
+export const randomTokenHex = (byteLength: number): string => {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(byteLength));
+
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+
+export const randomBase64Url = (byteLength: number): string => {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(byteLength));
+  let binary = "";
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+
+  return globalThis.btoa(binary).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
+};
+
+export const sha256Base64Url = (value: string): Effect.Effect<string> =>
+  Effect.promise(async () => {
+    const digest = await globalThis.crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(value),
+    );
+    const bytes = new Uint8Array(digest);
+    let binary = "";
+    for (const byte of bytes) {
+      binary += String.fromCharCode(byte);
+    }
+
+    return globalThis.btoa(binary).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
+  });
+
+export const isSafeIdentifier = (value: string): boolean => SAFE_ID_PATTERN.test(value);
+
+/**
+ * Streams an incoming HTTP request body with a strict hard byte cap, rejecting
+ * oversized requests with HTTP `413 Payload Too Large` BEFORE unbounded RAM buffering.
+ */
+export const readBoundedRequestBytes = (
+  request: HttpServerRequest.HttpServerRequest,
+  maxBytes: number,
+): Effect.Effect<Uint8Array<ArrayBuffer>, HttpServerResponse.HttpServerResponse> =>
+  Effect.gen(function* () {
+    const contentLengthHeader = request.headers["content-length"];
+    if (contentLengthHeader !== undefined) {
+      const declared = Number(contentLengthHeader);
+      if (Number.isFinite(declared) && declared > maxBytes) {
+        return yield* Effect.fail(
+          HttpServerResponse.jsonUnsafe(
+            { error: `Request payload exceeds ${String(maxBytes)} byte limit` },
+            { status: 413 },
+          ),
+        );
+      }
+    }
+
+    const state = yield* Stream.runFoldEffect(
+      request.stream,
+      () => ({ chunks: [] as Uint8Array[], total: 0 }),
+      (acc, chunk) => {
+        const nextTotal = acc.total + chunk.byteLength;
+        if (nextTotal > maxBytes) {
+          return Effect.fail(
+            HttpServerResponse.jsonUnsafe(
+              { error: `Request payload exceeds ${String(maxBytes)} byte limit` },
+              { status: 413 },
+            ),
+          );
+        }
+
+        acc.chunks.push(chunk);
+        return Effect.succeed({ chunks: acc.chunks, total: nextTotal });
+      },
+    ).pipe(
+      Effect.catchIf(
+        (err): err is Exclude<typeof err, HttpServerResponse.HttpServerResponse> =>
+          !HttpServerResponse.isHttpServerResponse(err),
+        () =>
+          Effect.fail(
+            HttpServerResponse.jsonUnsafe(
+              { error: "Failed to read request body" },
+              { status: 400 },
+            ),
+          ),
+      ),
+    );
+
+    const buffer = new ArrayBuffer(state.total);
+    const merged = new Uint8Array(buffer);
+    let offset = 0;
+    for (const chunk of state.chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+
+    return merged;
+  });
+
+export const readBoundedRequestText = (
+  request: HttpServerRequest.HttpServerRequest,
+  maxBytes: number,
+): Effect.Effect<string, HttpServerResponse.HttpServerResponse> =>
+  readBoundedRequestBytes(request, maxBytes).pipe(
+    Effect.map((bytes) => new TextDecoder().decode(bytes)),
+  );
+
+export const readBoundedJsonBody = <S extends Schema.Decoder<unknown, never>>(
+  request: HttpServerRequest.HttpServerRequest,
+  schema: S,
+  maxBytes = 256 * 1024,
+): Effect.Effect<S["Type"], HttpServerResponse.HttpServerResponse> =>
+  Effect.gen(function* () {
+    const rawText = yield* readBoundedRequestText(request, maxBytes);
+
+    return yield* Schema.decodeEffect(Schema.fromJsonString(schema))(rawText).pipe(
+      Effect.mapError((err) =>
+        HttpServerResponse.jsonUnsafe(
+          { error: `Invalid JSON payload: ${String(err)}` },
+          { status: 400 },
+        ),
+      ),
+    );
+  });
+
+export interface WorkspaceActorOptions {
+  readonly requiredApiScope?: ApiScope;
+  readonly requiredCapability?: string;
+}
+
+export const requireWorkspaceMemberActor = (
+  headers: Headers.Headers,
+  workspaceId: string,
+  options?: WorkspaceActorOptions,
+): Effect.Effect<
+  { readonly actor: Actor; readonly isOwner: boolean; readonly userId: string },
+  HttpServerResponse.HttpServerResponse,
+  AuthService
+> =>
+  Effect.gen(function* () {
+    if (!isSafeIdentifier(workspaceId)) {
+      return yield* Effect.fail(
+        HttpServerResponse.jsonUnsafe({ error: "Invalid workspace identifier" }, { status: 400 }),
+      );
+    }
+
+    const auth = yield* AuthService;
+    const mergedHeaders = Headers.set(headers, "x-peal-workspace-id", workspaceId);
+    const actor = yield* auth
+      .resolveHeaders(mergedHeaders)
+      .pipe(
+        Effect.mapError(() =>
+          HttpServerResponse.jsonUnsafe({ error: "Authentication required" }, { status: 401 }),
+        ),
+      );
+
+    if (actor._tag !== "Member" || actor.workspaceId !== workspaceId) {
+      return yield* Effect.fail(
+        HttpServerResponse.jsonUnsafe({ error: "Workspace membership required" }, { status: 403 }),
+      );
+    }
+
+    if (
+      options?.requiredCapability !== undefined &&
+      !roleHasCapability(actor.role, options.requiredCapability)
+    ) {
+      return yield* Effect.fail(
+        HttpServerResponse.jsonUnsafe(
+          { error: `Missing required workspace capability "${options.requiredCapability}"` },
+          { status: 403 },
+        ),
+      );
+    }
+
+    if (
+      options?.requiredApiScope !== undefined &&
+      (actor.via._tag === "ApiKey" || actor.via._tag === "OAuthMcp") &&
+      !actor.via.scopes.includes(options.requiredApiScope)
+    ) {
+      return yield* Effect.fail(
+        HttpServerResponse.jsonUnsafe(
+          { error: `Missing required API scope "${options.requiredApiScope}"` },
+          { status: 403 },
+        ),
+      );
+    }
+
+    return {
+      actor,
+      isOwner: actor.via._tag === "Session" && actor.role === "owner",
+      userId: actor.userId,
+    };
+  });
+
+export const requireHumanOwnerActor = (
+  headers: Headers.Headers,
+  workspaceId: string,
+): Effect.Effect<
+  { readonly actor: Actor; readonly userId: string },
+  HttpServerResponse.HttpServerResponse,
+  AuthService
+> =>
+  Effect.gen(function* () {
+    const resolved = yield* requireWorkspaceMemberActor(headers, workspaceId);
+
+    if (!resolved.isOwner) {
+      return yield* Effect.fail(
+        HttpServerResponse.jsonUnsafe(
+          { error: "Workspace owner privileges required" },
+          { status: 403 },
+        ),
+      );
+    }
+
+    return { actor: resolved.actor, userId: resolved.userId };
+  });
+
+export const requireSignedInHumanActor = (
+  headers: Headers.Headers,
+): Effect.Effect<
+  { readonly actor: Actor; readonly email?: string; readonly userId: string },
+  HttpServerResponse.HttpServerResponse,
+  AuthService
+> =>
+  Effect.gen(function* () {
+    const auth = yield* AuthService;
+    const actor = yield* auth
+      .resolveHeaders(headers)
+      .pipe(
+        Effect.mapError(() =>
+          HttpServerResponse.jsonUnsafe({ error: "Authentication required" }, { status: 401 }),
+        ),
+      );
+
+    if (actor._tag === "Person") {
+      return {
+        actor,
+        ...(actor.email !== undefined ? { email: actor.email } : {}),
+        userId: actor.userId,
+      };
+    }
+
+    if (actor._tag === "Member" && actor.via._tag === "Session") {
+      return {
+        actor,
+        ...(actor.email !== undefined ? { email: actor.email } : {}),
+        userId: actor.userId,
+      };
+    }
+
+    return yield* Effect.fail(
+      HttpServerResponse.jsonUnsafe(
+        { error: "Interactive human session required" },
+        { status: 403 },
+      ),
+    );
+  });
+
+/**
+ * Ensures client-supplied redirect URLs stay strictly on `allowedOriginUrl`'s origin (blocks open redirects).
+ */
+export const resolveSafeAppRedirectUrl = (
+  candidate: string | undefined,
+  fallbackPath: string,
+  appUrl: string,
+): string | null => {
+  const base = appUrl.replace(/\/+$/u, "");
+  let allowedOrigin: string;
+  try {
+    allowedOrigin = new URL(base).origin;
+  } catch {
+    return null;
+  }
+
+  if (candidate === undefined || candidate.trim().length === 0) {
+    return `${base}${fallbackPath.startsWith("/") ? fallbackPath : `/${fallbackPath}`}`;
+  }
+
+  try {
+    const resolved = new URL(candidate.trim(), base);
+    if (resolved.origin !== allowedOrigin) {
+      return null;
+    }
+
+    return resolved.toString();
+  } catch {
+    return null;
+  }
+};
+
+const AuditMetadataValueSchema = Schema.Union([
+  Schema.String,
+  Schema.Boolean,
+  Schema.Finite,
+  Schema.Array(Schema.String),
+]);
+
+const AuditMetadataJsonSchema = Schema.fromJsonString(
+  Schema.Record(Schema.String, AuditMetadataValueSchema),
+);
+
+export type AuditMetadataValue = typeof AuditMetadataValueSchema.Type;
+
+export const recordOwnerAudit = (input: {
+  readonly action: string;
+  readonly category: "auth" | "keys" | "workspace";
+  readonly metadata: Readonly<Record<string, AuditMetadataValue>>;
+  readonly store: OperationalStore["Service"];
+  readonly targetId: string;
+  readonly userId: string;
+  readonly workspaceId: string;
+}): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const nowMs = yield* Clock.currentTimeMillis;
+    const metadataJson = yield* Schema.encodeEffect(AuditMetadataJsonSchema)(input.metadata).pipe(
+      Effect.orElseSucceed(() => "{}"),
+    );
+
+    yield* input.store
+      .recordAuditEvent({
+        action: input.action,
+        actorId: input.userId,
+        actorKind: "human",
+        actorLabel: input.userId,
+        category: input.category,
+        createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+        id: `aud_${randomTokenHex(8)}`,
+        ipAddress: "workspace-session",
+        metadataJson,
+        targetId: input.targetId,
+        workspaceId: input.workspaceId,
+      })
+      .pipe(Effect.ignore);
+  });

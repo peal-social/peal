@@ -1,0 +1,1931 @@
+import type { SocialPlatform } from "@peal/shared/Platforms";
+import { allSocialPlatforms } from "@peal/shared/Platforms";
+import type { PlanTier, XBillingMode } from "@peal/shared/Pricing";
+import { planRateCard, xApiCostCents } from "@peal/shared/Pricing";
+import type { PealFilterBarMenu } from "@peal/ui/app";
+import {
+  cx,
+  formatUsdCents,
+  formatViewingCount,
+  initialsOf,
+  PealActionMenu,
+  PealBadge,
+  PealButton,
+  PealCallout,
+  PealCopyButton,
+  PealEmptyState,
+  PealFilterSortBar,
+  PealIcon,
+  pealIcons,
+  PealIdentitySettingsCard,
+  PealInput,
+  PealSettingsFormCard,
+  PealSettingsListCard,
+  PealSwitch,
+  PealTabs,
+  PealTextarea,
+  socialPlatformMeta,
+} from "@peal/ui/app";
+import type { Html } from "effect/ui/html";
+import { parseLogTimestampMs } from "../../app/AppHelpers.ts";
+import type {
+  ConnectionHealth,
+  SampleAuditLog,
+  SampleConnection,
+  SampleTeamMember,
+  SampleWorkspace,
+} from "../../state/WorkspaceData.ts";
+
+export type ConnectionsHealthFilter = "all" | ConnectionHealth;
+export type ConnectionsPlatformFilter = "all" | SocialPlatform;
+export type ConnectionsSort = "name" | "expiry" | "platform";
+export type MembersTab = "members" | "invitations";
+export type MembersRoleFilter = "all" | SampleTeamMember["role"];
+export type MembersSort = "name" | "role";
+export type AuditCategoryFilter = "all" | SampleAuditLog["category"];
+export type AuditSort = "newest" | "actor";
+
+export const defaultConnectionsDisplayProps: readonly string[] = ["handle", "renewal"];
+export const defaultMembersDisplayProps: readonly string[] = ["email", "mfa"];
+export const defaultAuditDisplayProps: readonly string[] = ["ip", "target"];
+
+const memberRoleLabels: Readonly<Record<SampleTeamMember["role"], string>> = {
+  approver: "Approver",
+  editor: "Editor",
+  owner: "Owner",
+};
+
+const auditCategoryLabels: Readonly<Record<SampleAuditLog["category"], string>> = {
+  ads: "Ads",
+  auth: "Auth",
+  connections: "Connections",
+  keys: "API Keys",
+  workspace: "Workspace",
+};
+
+const healthDotClass: Readonly<Record<ConnectionHealth, string>> = {
+  connected: "bg-emerald-500",
+  expiringSoon: "bg-amber-500",
+  reconnectRequired: "bg-red-500",
+};
+
+const connectionsPropertyLabels: readonly { readonly id: string; readonly label: string }[] = [
+  { id: "handle", label: "Handle" },
+  { id: "renewal", label: "Renewal info" },
+];
+
+const membersPropertyLabels: readonly { readonly id: string; readonly label: string }[] = [
+  { id: "email", label: "Email" },
+  { id: "mfa", label: "Enabled MFA" },
+];
+
+const auditPropertyLabels: readonly { readonly id: string; readonly label: string }[] = [
+  { id: "ip", label: "IP address" },
+  { id: "target", label: "Target" },
+];
+
+const cloudTiers: readonly PlanTier[] = ["free", "pro", "agency", "scale"];
+
+const planDisplayName: Readonly<Record<PlanTier, string>> = {
+  agency: "Agency",
+  free: "Free",
+  pro: "Pro",
+  scale: "Scale",
+  selfHosted: "Self-hosted",
+};
+
+const workspaceLogoPresets: readonly { readonly color: string; readonly label: string }[] = [
+  { color: "bg-[#415eee]", label: "Peal Blue" },
+  { color: "bg-[#9278f5]", label: "Lavender" },
+  { color: "bg-zinc-900", label: "Obsidian" },
+  { color: "bg-emerald-600", label: "Emerald" },
+  { color: "bg-amber-700", label: "Amber" },
+];
+
+const commonTimezones: readonly string[] = [
+  "America/New_York",
+  "America/Los_Angeles",
+  "America/Chicago",
+  "Europe/London",
+  "Europe/Paris",
+  "Asia/Tokyo",
+  "UTC",
+];
+
+const healthLabel: Readonly<Record<ConnectionHealth, string>> = {
+  connected: "Connected",
+  expiringSoon: "Expiring soon",
+  reconnectRequired: "Reconnect required",
+};
+
+const healthTone: Readonly<Record<ConnectionHealth, "success" | "yellow" | "danger">> = {
+  connected: "success",
+  expiringSoon: "yellow",
+  reconnectRequired: "danger",
+};
+
+const isConnectionHealthFilter = (value: string): value is ConnectionsHealthFilter =>
+  value === "all" ||
+  value === "connected" ||
+  value === "expiringSoon" ||
+  value === "reconnectRequired";
+
+const isPlatformFilter = (value: string): value is ConnectionsPlatformFilter =>
+  value === "all" || allSocialPlatforms.some((platform) => platform === value);
+
+const isConnectionsSort = (value: string): value is ConnectionsSort =>
+  value === "name" || value === "expiry" || value === "platform";
+
+const isMemberRole = (value: string): value is SampleTeamMember["role"] =>
+  value === "owner" || value === "editor" || value === "approver";
+
+const isMemberRoleFilter = (value: string): value is MembersRoleFilter =>
+  value === "all" || isMemberRole(value);
+
+const isMembersSort = (value: string): value is MembersSort => value === "name" || value === "role";
+
+const isAuditCategoryFilter = (value: string): value is AuditCategoryFilter =>
+  value === "all" ||
+  value === "ads" ||
+  value === "auth" ||
+  value === "keys" ||
+  value === "connections" ||
+  value === "workspace";
+
+const isAuditSort = (value: string): value is AuditSort => value === "newest" || value === "actor";
+
+const expiryScore = (connection: SampleConnection): number => {
+  if (connection.health === "reconnectRequired") {
+    return -1;
+  }
+
+  return connection.expiresInDays ?? 9999;
+};
+
+const connectionBadgeLabel = (connection: SampleConnection): string => {
+  if (connection.health === "connected") {
+    return "Connected";
+  }
+
+  if (connection.expiresInDays !== null) {
+    return `Expires in ${String(connection.expiresInDays)}d`;
+  }
+
+  return "Reconnect required";
+};
+
+const auditBadgeTone = (entry: SampleAuditLog): "lavender" | "blue" | "neutral" => {
+  if (entry.actorKind === "agent") {
+    return "lavender";
+  }
+
+  if (entry.category === "ads") {
+    return "blue";
+  }
+
+  return "neutral";
+};
+
+const renderSelectChevron = <M>(h: Html.H<M>) =>
+  PealIcon(
+    h,
+    pealIcons.chevronDown,
+    "pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground",
+  );
+
+const renderPlanCheck = <M>(h: Html.H<M>) =>
+  PealIcon(h, pealIcons.check, "h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400", 2.1);
+
+const renderMfaIndicator = <M>(h: Html.H<M>, enabled: boolean) =>
+  h.span
+    .attrs({
+      "aria-label": enabled ? "MFA enabled" : "MFA disabled",
+      role: "img",
+      title: enabled ? "MFA enabled" : "MFA disabled",
+    })
+    .class(
+      cx(
+        "inline-flex h-5 w-5 items-center justify-center rounded-full border",
+        enabled
+          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+          : "border-border bg-sidebar text-muted-foreground",
+      ),
+    )
+    .children(PealIcon(h, enabled ? pealIcons.check : pealIcons.x, "h-3 w-3", 2.2));
+
+const renderReadonlyCopyField = <M>(
+  h: Html.H<M>,
+  options: {
+    readonly copied: boolean;
+    readonly disabled?: boolean;
+    readonly id: string;
+    readonly label: string;
+    readonly onCopy: M;
+    readonly value: string;
+  },
+) =>
+  h.div.class("space-y-1.5").children(
+    h.label
+      .attr("for", options.id)
+      .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+      .children(options.label),
+    h.div
+      .class("flex items-center gap-1.5 rounded-md border border-border bg-card py-1 pr-1 pl-3")
+      .children(
+        h.input
+          .attrs({ id: options.id, name: options.id, readonly: "", type: "text" })
+          .class(
+            "min-w-0 flex-1 bg-transparent font-mono text-xs text-muted-foreground focus:outline-none",
+          )
+          .value(options.value),
+        options.disabled !== true &&
+          PealCopyButton(h, {
+            ariaLabel: `Copy ${options.label}`,
+            copied: options.copied,
+            onCopy: options.onCopy,
+          }),
+      ),
+  );
+
+const xModeLabel = (mode: XBillingMode): string => {
+  if (mode === "includedAllowance") {
+    return "Included allowance";
+  }
+
+  if (mode === "atCostCapped") {
+    return "At-cost (capped)";
+  }
+
+  return "BYO X App";
+};
+
+export interface WorkspaceGeneralViewOptions<M> {
+  readonly copiedFieldId: string | null;
+  readonly erasureCompleted: boolean;
+  readonly hostPrefix?: string;
+  readonly logoColorDraft: string;
+  readonly logoMenuOpen: boolean;
+  readonly nameDraft: string;
+  readonly onChangeLogoColorDraft: (color: string) => M;
+  readonly onChangeNameDraft: (name: string) => M;
+  readonly onChangeSlugDraft: (slug: string) => M;
+  readonly onChangeTimezoneDraft: (timezone: string) => M;
+  readonly onCloseLogoMenu: M;
+  readonly onCopyWorkspaceId: M;
+  readonly onOpenDeleteWorkspaceModal: M;
+  readonly onSaveWorkspaceIdentity: M;
+  readonly onSaveWorkspaceTimezone: M;
+  readonly onSelectLogoFile: (filename: string) => M;
+  readonly onToggleLogoMenu: M;
+  readonly slugDraft: string;
+  readonly timezoneDraft: string;
+  readonly workspace: SampleWorkspace;
+}
+
+/** `/:workspace/settings` — Unified Workspace identity card (Name, Slug, ID, Logo) + Regional & Danger cards. */
+export const WorkspaceGeneralSettingsView = <M>(
+  h: Html.H<M>,
+  options: WorkspaceGeneralViewOptions<M>,
+) => {
+  const { workspace } = options;
+  const nameDirty =
+    options.nameDraft.trim().length > 0 && options.nameDraft.trim() !== workspace.name;
+  const slugClean = options.slugDraft.trim().toLowerCase();
+  const slugDirty = slugClean.length > 0 && slugClean !== workspace.slug;
+  const logoDirty = options.logoColorDraft !== workspace.logoColor;
+  const identityDirty = nameDirty || slugDirty || logoDirty;
+  const timezoneDirty = options.timezoneDraft !== workspace.timezone;
+
+  return h.div.class("space-y-6").children(
+    PealIdentitySettingsCard(h, {
+      description: "Manage your workspace name, URL slug, identifier, and brand logo.",
+      dirty: identityDirty,
+      footerHint:
+        "Name & slug max 48 characters. Slug uses lowercase letters, numbers, and dashes.",
+      idCopied: options.copiedFieldId === "ws-id",
+      idCopyAriaLabel: "Copy Workspace ID",
+      idFieldId: "ws-general-id",
+      idHint: "Used across the TypeScript/Python SDKs, CLI, and MCP server.",
+      idLabel: "Workspace ID",
+      idValue: workspace.id,
+      key: "ws-identity-card",
+      mediaControls: workspaceLogoPresets.map((preset) => {
+        const selected = options.logoColorDraft === preset.color;
+
+        return h.button
+          .key(preset.label)
+          .attrs({
+            "aria-label": `Select ${preset.label} logo background`,
+            "aria-pressed": selected ? "true" : "false",
+            type: "button",
+          })
+          .class(
+            cx(
+              "h-7 w-7 rounded-full border border-black/10 transition-transform dark:border-white/15 cursor-pointer",
+              preset.color,
+              selected
+                ? "ring-2 ring-foreground ring-offset-2 ring-offset-card"
+                : "opacity-80 hover:opacity-100",
+            ),
+          )
+          .on("click", options.onChangeLogoColorDraft(preset.color));
+      }),
+      mediaDescription: "Displayed in the workspace switcher and client-facing links.",
+      mediaEditAriaLabel: `${workspace.logoInitials} — Change workspace logo`,
+      mediaLabel: "Workspace logo",
+      mediaMenuOpen: options.logoMenuOpen,
+      mediaPreview: [
+        h.span
+          .class(
+            cx(
+              "flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-base font-semibold text-white ring-1 ring-black/10 dark:ring-white/15",
+              options.logoColorDraft,
+            ),
+          )
+          .children(workspace.logoInitials),
+      ],
+      nameField: {
+        id: "ws-general-name",
+        label: "Workspace name",
+        onInput: options.onChangeNameDraft,
+        placeholder: "Acme Studio",
+        value: options.nameDraft,
+      },
+      onCloseMediaMenu: options.onCloseLogoMenu,
+      onCopyId: options.onCopyWorkspaceId,
+      onSave: options.onSaveWorkspaceIdentity,
+      onSelectMediaFile: options.onSelectLogoFile,
+      onToggleMediaMenu: options.onToggleLogoMenu,
+      secondaryField: {
+        id: "ws-general-slug",
+        label: "Workspace slug",
+        onInput: options.onChangeSlugDraft,
+        placeholder: "acme-studio",
+        prefix: options.hostPrefix ?? "app.peal.social/",
+        value: options.slugDraft,
+      },
+      title: "Workspace",
+    }),
+    PealSettingsFormCard(h, {
+      children: [
+        h.div.class("space-y-3").children(
+          h.div.class("relative").children(
+            h.label.attr("for", "ws-general-tz").class("sr-only").children("Default timezone"),
+            h.select
+              .attr("id", "ws-general-tz")
+              .class(
+                "h-9.5 w-full appearance-none rounded-md border border-zinc-300 bg-background pr-8 pl-3 text-[13.5px] text-foreground focus:border-zinc-500 focus:outline-none dark:border-zinc-700 cursor-pointer",
+              )
+              .value(options.timezoneDraft)
+              .on("change", ({ value }) => options.onChangeTimezoneDraft(value))
+              .children(
+                commonTimezones.map((tz) =>
+                  h.option.key(tz).attr("value", tz).class("bg-card text-foreground").children(tz),
+                ),
+              ),
+            renderSelectChevron(h),
+          ),
+          h.div
+            .class("flex flex-wrap items-center gap-2")
+            .children(
+              PealBadge(h, { label: "Language: English", tone: "neutral" }),
+              PealBadge(h, { label: "Currency: USD ($)", tone: "neutral" }),
+            ),
+        ),
+      ],
+      description:
+        "Controls calendar scheduling slots, analytics day cutoffs, and billing currency.",
+      footerAction: [
+        PealButton(h, {
+          children: ["Save Changes"],
+          disabled: !timezoneDirty,
+          onPress: options.onSaveWorkspaceTimezone,
+          size: "sm",
+          variant: "primary",
+        }),
+      ],
+      footerHint: "All schedules are stored in UTC and displayed in this timezone.",
+      key: "ws-regional-card",
+      title: "Timezone & Regional Defaults",
+    }),
+    PealSettingsFormCard(h, {
+      children: options.erasureCompleted
+        ? [
+            PealCallout(h, {
+              body: "Local cache evicted and cryptographic workspace erasure queued.",
+              title: "Workspace erasure initiated",
+              tone: "success",
+            }),
+          ]
+        : [],
+      danger: true,
+      description:
+        "Permanently delete your workspace, connected OAuth tokens, scheduled posts, and analytics. This action cannot be undone.",
+      footerAction: [
+        PealButton(h, {
+          children: ["Delete Workspace"],
+          onPress: options.onOpenDeleteWorkspaceModal,
+          size: "sm",
+          variant: "dangerSolid",
+        }),
+      ],
+      key: "ws-delete-card",
+      title: "Delete Workspace",
+    }),
+  );
+};
+
+export interface WorkspaceConnectionsViewOptions<M> {
+  readonly activeFilterCategory: string | null;
+  readonly displayProps: readonly string[];
+  readonly filterQuery: string;
+  readonly healthFilter: ConnectionsHealthFilter;
+  readonly onBackFilterCategory: M;
+  readonly onChangeFilterQuery: (query: string) => M;
+  readonly onChangeHealthFilter: (filter: ConnectionsHealthFilter) => M;
+  readonly onChangePlatformFilter: (filter: ConnectionsPlatformFilter) => M;
+  readonly onChangeSearch: (query: string) => M;
+  readonly onChangeSort: (sort: ConnectionsSort) => M;
+  readonly onClearFilters: M;
+  readonly onCloseMenus: M;
+  readonly onCopyHandle: (handle: string) => M;
+  readonly onDisconnectConnection: (connectionId: string) => M;
+  readonly onOpenAddConnectionModal: M;
+  readonly onOpenFilterCategory: (categoryId: string) => M;
+  readonly onReconnectConnection: (connectionId: string) => M;
+  readonly onResetDisplay: M;
+  readonly onToggleDisplayProp: (propId: string) => M;
+  readonly onToggleFilterBarMenu: (menu: PealFilterBarMenu) => M;
+  readonly onToggleOnlyExpiring: (onlyExpiring: boolean) => M;
+  readonly onToggleRowMenu: (rowId: string) => M;
+  readonly onToggleXAnalyticsOptIn: (connectionId: string, enabled: boolean) => M;
+  readonly onlyExpiring: boolean;
+  readonly openFilterBarMenu: PealFilterBarMenu | null;
+  readonly openRowMenuId: string | null;
+  readonly platformFilter: ConnectionsPlatformFilter;
+  readonly searchQuery: string;
+  readonly sort: ConnectionsSort;
+  readonly workspace: SampleWorkspace;
+}
+
+/** `/:workspace/settings/connections` — Filterable/sortable social account connections table. */
+export const WorkspaceConnectionsSettingsView = <M>(
+  h: Html.H<M>,
+  options: WorkspaceConnectionsViewOptions<M>,
+) => {
+  const { workspace } = options;
+  const query = options.searchQuery.trim().toLowerCase();
+
+  const filtered = workspace.connections.filter((connection) => {
+    if (options.onlyExpiring && connection.health === "connected") {
+      return false;
+    }
+
+    if (options.platformFilter !== "all" && connection.platform !== options.platformFilter) {
+      return false;
+    }
+
+    if (options.healthFilter !== "all" && connection.health !== options.healthFilter) {
+      return false;
+    }
+
+    if (query.length > 0) {
+      const haystack = `${connection.name} ${connection.handle} ${socialPlatformMeta[connection.platform].label}`;
+
+      if (!haystack.toLowerCase().includes(query)) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+
+  const sorted = filtered.toSorted((left, right) => {
+    if (options.sort === "expiry") {
+      return expiryScore(left) - expiryScore(right);
+    }
+
+    if (options.sort === "platform") {
+      return left.platform.localeCompare(right.platform) || left.name.localeCompare(right.name);
+    }
+
+    return left.name.localeCompare(right.name);
+  });
+
+  const showHandle = options.displayProps.includes("handle");
+  const showRenewal = options.displayProps.includes("renewal");
+  const displayDirty =
+    options.sort !== "name" ||
+    options.onlyExpiring ||
+    options.displayProps.length !== defaultConnectionsDisplayProps.length;
+
+  const platformCount = (platform: SocialPlatform): number =>
+    workspace.connections.filter((c) => c.platform === platform).length;
+  const healthCount = (health: ConnectionHealth): number =>
+    workspace.connections.filter((c) => c.health === health).length;
+
+  return h.div.class("space-y-4").children(
+    PealFilterSortBar(h, {
+      activeFilterCategory: options.activeFilterCategory,
+      display: {
+        isDirty: displayDirty,
+        onReset: options.onResetDisplay,
+        ordering: {
+          id: "conn-sort",
+          label: "Ordering",
+          onChange: (value) => options.onChangeSort(isConnectionsSort(value) ? value : "name"),
+          options: [
+            { label: "Name A–Z", value: "name" },
+            { label: "Token expiry", value: "expiry" },
+            { label: "Platform", value: "platform" },
+          ],
+          value: options.sort,
+        },
+        properties: connectionsPropertyLabels.map((prop) => ({
+          active: options.displayProps.includes(prop.id),
+          id: prop.id,
+          label: prop.label,
+          onToggle: options.onToggleDisplayProp(prop.id),
+        })),
+        toggles: [
+          {
+            checked: options.onlyExpiring,
+            id: "only-expiring",
+            label: "Show only expiring tokens",
+            onToggle: options.onToggleOnlyExpiring,
+          },
+        ],
+      },
+      filterQuery: options.filterQuery,
+      filters: [
+        {
+          ...(options.platformFilter !== "all"
+            ? { activeLabel: socialPlatformMeta[options.platformFilter].label }
+            : {}),
+          icon: pealIcons.globe,
+          id: "conn-platform-filter",
+          label: "Platform",
+          onChange: (value) =>
+            options.onChangePlatformFilter(isPlatformFilter(value) ? value : "all"),
+          onClear: options.onChangePlatformFilter("all"),
+          options: [
+            { count: workspace.connections.length, label: "All platforms", value: "all" },
+            ...allSocialPlatforms.map((platform) => ({
+              count: platformCount(platform),
+              label: socialPlatformMeta[platform].label,
+              value: platform,
+            })),
+          ],
+          value: options.platformFilter,
+        },
+        {
+          ...(options.healthFilter !== "all"
+            ? { activeLabel: healthLabel[options.healthFilter] }
+            : {}),
+          icon: pealIcons.clock,
+          id: "conn-health-filter",
+          label: "Health",
+          onChange: (value) =>
+            options.onChangeHealthFilter(isConnectionHealthFilter(value) ? value : "all"),
+          onClear: options.onChangeHealthFilter("all"),
+          options: [
+            { count: workspace.connections.length, label: "All statuses", value: "all" },
+            {
+              count: healthCount("connected"),
+              dotClass: healthDotClass.connected,
+              label: "Connected",
+              value: "connected",
+            },
+            {
+              count: healthCount("expiringSoon"),
+              dotClass: healthDotClass.expiringSoon,
+              label: "Expiring soon",
+              value: "expiringSoon",
+            },
+            {
+              count: healthCount("reconnectRequired"),
+              dotClass: healthDotClass.reconnectRequired,
+              label: "Reconnect required",
+              value: "reconnectRequired",
+            },
+          ],
+          value: options.healthFilter,
+        },
+      ],
+      onBackFilterCategory: options.onBackFilterCategory,
+      onChangeFilterQuery: options.onChangeFilterQuery,
+      onChangeSearch: options.onChangeSearch,
+      onClearAll: options.onClearFilters,
+      onCloseMenu: options.onCloseMenus,
+      onOpenFilterCategory: options.onOpenFilterCategory,
+      onToggleMenu: options.onToggleFilterBarMenu,
+      openMenu: options.openFilterBarMenu,
+      searchAriaLabel: "Search connections",
+      searchPlaceholder: "Search handle or account…",
+      searchValue: options.searchQuery,
+    }),
+    sorted.length === 0 &&
+      PealEmptyState(h, {
+        action: [
+          PealButton(h, {
+            children: ["Add connection"],
+            onPress: options.onOpenAddConnectionModal,
+            size: "sm",
+            variant: "primary",
+          }),
+        ],
+        description: "Try clearing filters or connect a new social account.",
+        title: "No matching connections",
+      }),
+    sorted.length > 0 &&
+      PealSettingsListCard(h, {
+        children: sorted.map((connection) =>
+          h.div
+            .key(connection.id)
+            .class(
+              "flex flex-col gap-3 px-5 py-3.5 transition-colors hover:bg-sidebar/50 md:grid md:grid-cols-12 md:items-center md:gap-4",
+            )
+            .children(
+              h.div
+                .class("flex min-w-0 items-center gap-3 md:col-span-4")
+                .children(
+                  h.span
+                    .class(
+                      `inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold ${socialPlatformMeta[connection.platform].badgeClass}`,
+                    )
+                    .children(socialPlatformMeta[connection.platform].shortLabel),
+                  h.div
+                    .class("min-w-0")
+                    .children(
+                      h.p
+                        .class("truncate text-[13.5px] font-medium text-foreground")
+                        .children(connection.name),
+                      showHandle &&
+                        h.p
+                          .class("truncate text-xs text-muted-foreground")
+                          .children(connection.handle),
+                    ),
+                ),
+              h.div
+                .class("flex items-center gap-2 md:col-span-2")
+                .children(
+                  h.span
+                    .class("text-[13px] text-foreground")
+                    .children(socialPlatformMeta[connection.platform].label),
+                ),
+              h.div.class("flex flex-wrap items-center gap-2 md:col-span-3").children(
+                PealBadge(h, {
+                  label: connectionBadgeLabel(connection),
+                  tone: healthTone[connection.health],
+                }),
+                showRenewal &&
+                  connection.expiresInDays !== null &&
+                  connection.health === "connected" &&
+                  h.span
+                    .class("text-xs tabular-nums text-muted-foreground")
+                    .children(`Renews in ${String(connection.expiresInDays)}d`),
+              ),
+              h.div.class("flex flex-wrap items-center justify-end gap-2 md:col-span-3").children(
+                connection.platform === "x" &&
+                  PealSwitch(h, {
+                    checked: connection.xAnalyticsOptIn,
+                    label: "X stats",
+                    name: `x-analytics-${connection.id}`,
+                    onToggle: (enabled) => options.onToggleXAnalyticsOptIn(connection.id, enabled),
+                  }),
+                connection.health !== "connected" &&
+                  PealButton(h, {
+                    children: ["Reconnect"],
+                    onPress: options.onReconnectConnection(connection.id),
+                    size: "sm",
+                    variant: "yellow",
+                  }),
+                PealActionMenu(h, {
+                  ariaLabel: `Actions for ${connection.name}`,
+                  items: [
+                    {
+                      id: "copy-handle",
+                      label: "Copy handle",
+                      onSelect: options.onCopyHandle(connection.handle),
+                    },
+                    {
+                      id: "reconnect",
+                      label: "Reconnect OAuth",
+                      onSelect: options.onReconnectConnection(connection.id),
+                    },
+                    {
+                      danger: true,
+                      id: "disconnect",
+                      label: "Disconnect",
+                      onSelect: options.onDisconnectConnection(connection.id),
+                    },
+                  ],
+                  onClose: options.onCloseMenus,
+                  onToggle: options.onToggleRowMenu(`conn-${connection.id}`),
+                  open: options.openRowMenuId === `conn-${connection.id}`,
+                }),
+              ),
+            ),
+        ),
+        columns: [
+          { className: "md:col-span-4", label: "Account" },
+          { className: "md:col-span-2", label: "Platform" },
+          { className: "md:col-span-3", label: "Health" },
+          { align: "right", className: "md:col-span-3", label: "" },
+        ],
+        footerText: formatViewingCount(sorted.length, workspace.connections.length, "connection"),
+        headerClassName: "md:grid-cols-12",
+      }),
+  );
+};
+
+export interface WorkspaceMembersViewOptions<M> {
+  readonly activeFilterCategory: string | null;
+  readonly activeTab: MembersTab;
+  readonly displayProps: readonly string[];
+  readonly filterQuery: string;
+  readonly onBackFilterCategory: M;
+  readonly onChangeFilterQuery: (query: string) => M;
+  readonly onChangeRoleFilter: (role: MembersRoleFilter) => M;
+  readonly onChangeSearch: (query: string) => M;
+  readonly onChangeSort: (sort: MembersSort) => M;
+  readonly onClearFilters: M;
+  readonly onCloseMenus: M;
+  readonly onCopyInviteLink: (invitationId: string, email: string) => M;
+  readonly onOpenFilterCategory: (categoryId: string) => M;
+  readonly onOpenInviteModal: M;
+  readonly onRemoveMember: (memberId: string) => M;
+  readonly onResetDisplay: M;
+  readonly onRevokeInvitation: (invitationId: string) => M;
+  readonly onSelectTab: (tab: MembersTab) => M;
+  readonly onToggleDisplayProp: (propId: string) => M;
+  readonly onToggleFilterBarMenu: (menu: PealFilterBarMenu) => M;
+  readonly onToggleRowMenu: (rowId: string) => M;
+  readonly onUpdateMemberRole: (memberId: string, role: SampleTeamMember["role"]) => M;
+  readonly openFilterBarMenu: PealFilterBarMenu | null;
+  readonly openRowMenuId: string | null;
+  readonly roleFilter: MembersRoleFilter;
+  readonly searchQuery: string;
+  readonly sort: MembersSort;
+  readonly workspace: SampleWorkspace;
+}
+
+/** `/:workspace/settings/members` — Members & Invitations with clean title-case table columns. */
+export const WorkspaceMembersSettingsView = <M>(
+  h: Html.H<M>,
+  options: WorkspaceMembersViewOptions<M>,
+) => {
+  const { workspace } = options;
+  const query = options.searchQuery.trim().toLowerCase();
+  const ownerCount = workspace.members.filter((m) => m.role === "owner").length;
+  const showEmail = options.displayProps.includes("email");
+  const showMfa = options.displayProps.includes("mfa");
+  const displayDirty =
+    options.sort !== "name" || options.displayProps.length !== defaultMembersDisplayProps.length;
+
+  const roleCount = (role: SampleTeamMember["role"]): number =>
+    workspace.members.filter((m) => m.role === role).length;
+
+  const filteredMembers = workspace.members.filter((member) => {
+    if (options.roleFilter !== "all" && member.role !== options.roleFilter) {
+      return false;
+    }
+
+    if (query.length > 0 && !`${member.name} ${member.email}`.toLowerCase().includes(query)) {
+      return false;
+    }
+
+    return true;
+  });
+
+  const sortedMembers = filteredMembers.toSorted((left, right) => {
+    if (options.sort === "role") {
+      return left.role.localeCompare(right.role) || left.name.localeCompare(right.name);
+    }
+
+    return left.name.localeCompare(right.name);
+  });
+
+  return h.div.class("space-y-4").children(
+    h.div.class("flex flex-wrap items-center justify-between gap-3").children(
+      PealTabs(h, {
+        active: options.activeTab,
+        ariaLabel: "Team tabs",
+        items: [
+          { badge: String(workspace.members.length), id: "members", label: "Members" },
+          { badge: String(workspace.invitations.length), id: "invitations", label: "Invitations" },
+        ],
+        onSelect: options.onSelectTab,
+      }),
+      h.span.class("text-xs text-muted-foreground").children("Unlimited seats included"),
+    ),
+    options.activeTab === "members" &&
+      PealFilterSortBar(h, {
+        activeFilterCategory: options.activeFilterCategory,
+        display: {
+          isDirty: displayDirty,
+          onReset: options.onResetDisplay,
+          ordering: {
+            id: "members-sort",
+            label: "Ordering",
+            onChange: (value) => options.onChangeSort(isMembersSort(value) ? value : "name"),
+            options: [
+              { label: "Name A–Z", value: "name" },
+              { label: "Role", value: "role" },
+            ],
+            value: options.sort,
+          },
+          properties: membersPropertyLabels.map((prop) => ({
+            active: options.displayProps.includes(prop.id),
+            id: prop.id,
+            label: prop.label,
+            onToggle: options.onToggleDisplayProp(prop.id),
+          })),
+        },
+        filterQuery: options.filterQuery,
+        filters: [
+          {
+            ...(options.roleFilter !== "all"
+              ? { activeLabel: memberRoleLabels[options.roleFilter] }
+              : {}),
+            icon: pealIcons.users,
+            id: "members-role-filter",
+            label: "Role",
+            onChange: (value) =>
+              options.onChangeRoleFilter(isMemberRoleFilter(value) ? value : "all"),
+            onClear: options.onChangeRoleFilter("all"),
+            options: [
+              { count: workspace.members.length, label: "All roles", value: "all" },
+              { count: roleCount("owner"), label: "Owner", value: "owner" },
+              { count: roleCount("editor"), label: "Editor", value: "editor" },
+              { count: roleCount("approver"), label: "Approver", value: "approver" },
+            ],
+            value: options.roleFilter,
+          },
+        ],
+        onBackFilterCategory: options.onBackFilterCategory,
+        onChangeFilterQuery: options.onChangeFilterQuery,
+        onChangeSearch: options.onChangeSearch,
+        onClearAll: options.onClearFilters,
+        onCloseMenu: options.onCloseMenus,
+        onOpenFilterCategory: options.onOpenFilterCategory,
+        onToggleMenu: options.onToggleFilterBarMenu,
+        openMenu: options.openFilterBarMenu,
+        searchAriaLabel: "Search members",
+        searchPlaceholder: "Search by name or email…",
+        searchValue: options.searchQuery,
+      }),
+    options.activeTab === "members" &&
+      PealSettingsListCard(h, {
+        children: sortedMembers.map((member) => {
+          const isSoleOwner = member.role === "owner" && ownerCount <= 1;
+          const mfaOn = member.mfaEnabled === true;
+
+          return h.div
+            .key(member.id)
+            .class(
+              "flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-sidebar/50 md:grid md:grid-cols-12 md:items-center md:gap-4",
+            )
+            .children(
+              h.div
+                .class(
+                  cx(
+                    "flex min-w-0 items-center gap-3",
+                    showMfa ? "md:col-span-6" : "md:col-span-8",
+                  ),
+                )
+                .children(
+                  h.span
+                    .attr("aria-hidden", "true")
+                    .class(
+                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground",
+                    )
+                    .children(initialsOf(member.name)),
+                  h.div
+                    .class("min-w-0")
+                    .children(
+                      h.p
+                        .class("truncate text-[13.5px] font-medium text-foreground")
+                        .children(member.name),
+                      showEmail &&
+                        h.p.class("truncate text-xs text-muted-foreground").children(member.email),
+                    ),
+                ),
+              h.div.class("md:col-span-3").children(
+                h.div.class("relative inline-flex items-center").children(
+                  h.label
+                    .attr("for", `member-role-${member.id}`)
+                    .class("sr-only")
+                    .children(`Role for ${member.name}`),
+                  h.select
+                    .attrs({
+                      ...(isSoleOwner
+                        ? { disabled: "", title: "At least one owner is required" }
+                        : {}),
+                      id: `member-role-${member.id}`,
+                    })
+                    .class(
+                      cx(
+                        "h-8 appearance-none rounded-md border border-border bg-background pr-7 pl-2.5 text-xs font-medium capitalize text-foreground transition-colors focus:outline-none",
+                        isSoleOwner
+                          ? "cursor-not-allowed opacity-60"
+                          : "cursor-pointer hover:border-zinc-300 dark:hover:border-zinc-700",
+                      ),
+                    )
+                    .value(member.role)
+                    .on("change", ({ value }) =>
+                      options.onUpdateMemberRole(
+                        member.id,
+                        isMemberRole(value) ? value : member.role,
+                      ),
+                    )
+                    .children(
+                      h.option.attr("value", "owner").children("Owner"),
+                      h.option.attr("value", "editor").children("Editor"),
+                      h.option.attr("value", "approver").children("Approver"),
+                    ),
+                  renderSelectChevron(h),
+                ),
+              ),
+              showMfa && h.div.class("md:col-span-2").children(renderMfaIndicator(h, mfaOn)),
+              h.div.class("flex justify-end md:col-span-1").children(
+                PealActionMenu(h, {
+                  ariaLabel: `Actions for ${member.name}`,
+                  items: [
+                    {
+                      danger: true,
+                      disabled: isSoleOwner,
+                      id: "remove",
+                      label: isSoleOwner ? "Sole owner (protected)" : "Remove member",
+                      onSelect: options.onRemoveMember(member.id),
+                    },
+                  ],
+                  onClose: options.onCloseMenus,
+                  onToggle: options.onToggleRowMenu(`member-${member.id}`),
+                  open: options.openRowMenuId === `member-${member.id}`,
+                }),
+              ),
+            );
+        }),
+        columns: [
+          { className: showMfa ? "md:col-span-6" : "md:col-span-8", label: "Name" },
+          { className: "md:col-span-3", label: "Role" },
+          ...(showMfa ? [{ className: "md:col-span-2", label: "Enabled MFA" }] : []),
+          { align: "right" as const, className: "md:col-span-1", label: "" },
+        ],
+        footerText: formatViewingCount(sortedMembers.length, workspace.members.length, "member"),
+        headerClassName: "md:grid-cols-12",
+      }),
+    options.activeTab === "invitations" &&
+      workspace.invitations.length === 0 &&
+      PealEmptyState(h, {
+        action: [
+          PealButton(h, {
+            children: ["Invite member"],
+            onPress: options.onOpenInviteModal,
+            size: "sm",
+            variant: "primary",
+          }),
+        ],
+        description: "Invite teammates with zero per-seat charges.",
+        title: "No pending invitations",
+      }),
+    options.activeTab === "invitations" &&
+      workspace.invitations.length > 0 &&
+      PealSettingsListCard(h, {
+        children: workspace.invitations.map((invite) =>
+          h.div
+            .key(invite.id)
+            .class(
+              "flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-sidebar/50",
+            )
+            .children(
+              h.div
+                .class("min-w-0")
+                .children(
+                  h.p
+                    .class("truncate text-[13.5px] font-medium text-foreground")
+                    .children(invite.email),
+                  h.p
+                    .class("text-xs text-muted-foreground")
+                    .children(`Invited ${invite.sentAt} · Expires in 14 days`),
+                ),
+              h.div.class("flex items-center gap-2").children(
+                PealBadge(h, { label: invite.role, tone: "neutral" }),
+                PealActionMenu(h, {
+                  ariaLabel: `Actions for ${invite.email}`,
+                  items: [
+                    {
+                      id: "copy-invite",
+                      label: "Copy invite link",
+                      onSelect: options.onCopyInviteLink(invite.id, invite.email),
+                    },
+                    {
+                      danger: true,
+                      id: "revoke-invite",
+                      label: "Revoke invitation",
+                      onSelect: options.onRevokeInvitation(invite.id),
+                    },
+                  ],
+                  onClose: options.onCloseMenus,
+                  onToggle: options.onToggleRowMenu(`invite-${invite.id}`),
+                  open: options.openRowMenuId === `invite-${invite.id}`,
+                }),
+              ),
+            ),
+        ),
+        footerText: formatViewingCount(
+          workspace.invitations.length,
+          workspace.invitations.length,
+          "invitation",
+        ),
+        listHeader: "Pending invitations",
+      }),
+  );
+};
+
+export interface WorkspaceBillingViewOptions<M> {
+  readonly byoXClientIdDraft?: string;
+  readonly byoXClientSecretDraft?: string;
+  readonly onChangeByoXClientId?: (value: string) => M;
+  readonly onChangeByoXClientSecret?: (value: string) => M;
+  readonly onChangePlanTier: (tier: PlanTier) => M;
+  readonly onChangeXBillingMode: (mode: XBillingMode) => M;
+  readonly onChangeXMonthlyCapDollars: (dollars: string) => M;
+  readonly onCommitXMonthlyCap?: M;
+  readonly onOpenBillingPortal?: M;
+  readonly onOpenCancelPlanModal: M;
+  readonly onRemoveByoXApp?: M;
+  readonly onRemovePaymentMethod: M;
+  readonly onSaveByoXApp?: M;
+  readonly serverBillingEnabled?: boolean | null;
+  readonly workspace: SampleWorkspace;
+  readonly xMonthlyCapDraft?: string;
+}
+
+/** `/:workspace/settings/billing` — Clean 2-column usage cards, flat USD plans (or self-hosted $0 view), and upfront X caps. */
+export const WorkspaceBillingSettingsView = <M>(
+  h: Html.H<M>,
+  options: WorkspaceBillingViewOptions<M>,
+) => {
+  const { workspace } = options;
+  const isSelfHosted =
+    options.serverBillingEnabled === false || workspace.planTier === "selfHosted";
+  const effectiveTier: PlanTier = isSelfHosted ? "selfHosted" : workspace.planTier;
+  const current = planRateCard[effectiveTier];
+  const accountLimit = current.maxSocialAccounts ?? 100;
+  const xLimit = current.includedMonthlyStandardXPosts ?? 1000;
+  const accountsPct =
+    current.maxSocialAccounts === null
+      ? 0
+      : Math.min(100, Math.round((workspace.connections.length / accountLimit) * 100));
+  const xPct =
+    current.includedMonthlyStandardXPosts === null
+      ? 0
+      : Math.min(100, Math.round((workspace.xPostsUsedThisMonth / xLimit) * 100));
+  const accountsRemaining = Math.max(0, accountLimit - workspace.connections.length);
+  const xRemaining = Math.max(0, xLimit - workspace.xPostsUsedThisMonth);
+  const xCapValue =
+    options.xMonthlyCapDraft ?? String(Math.round(workspace.xMonthlyCapCents / 100));
+  const canSaveByoX =
+    (options.byoXClientIdDraft ?? "").trim().length >= 4 &&
+    (options.byoXClientSecretDraft ?? "").trim().length >= 8;
+
+  return h.div.class("space-y-6").children(
+    // 1. Current Plan & 2-Column Usage Summary Cards
+    PealSettingsFormCard(h, {
+      children: [
+        h.div
+          .class("space-y-4")
+          .children(
+            h.div
+              .class("grid grid-cols-1 gap-3 sm:grid-cols-2")
+              .children(
+                h.div
+                  .class("rounded-xl border border-border bg-background p-4")
+                  .children(
+                    h.p
+                      .class("text-xs font-medium text-muted-foreground")
+                      .children("Connected accounts"),
+                    h.p
+                      .class(
+                        "mt-1.5 text-[24px] leading-none font-semibold tracking-[-0.02em] tabular-nums text-foreground",
+                      )
+                      .children(String(workspace.connections.length)),
+                    h.div
+                      .class("mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted")
+                      .children(
+                        h.div
+                          .attr("style", `width:${String(accountsPct)}%`)
+                          .class("h-full rounded-full bg-[#415eee]"),
+                      ),
+                    h.p
+                      .class("mt-2 text-xs tabular-nums text-muted-foreground")
+                      .children(
+                        current.maxSocialAccounts === null
+                          ? "Unlimited connected accounts"
+                          : `${String(accountsRemaining)} remaining of ${String(current.maxSocialAccounts)}`,
+                      ),
+                  ),
+                h.div
+                  .class("rounded-xl border border-border bg-background p-4")
+                  .children(
+                    h.p
+                      .class("text-xs font-medium text-muted-foreground")
+                      .children("Monthly standard X posts"),
+                    h.p
+                      .class(
+                        "mt-1.5 text-[24px] leading-none font-semibold tracking-[-0.02em] tabular-nums text-foreground",
+                      )
+                      .children(String(workspace.xPostsUsedThisMonth)),
+                    h.div
+                      .class("mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted")
+                      .children(
+                        h.div
+                          .attr("style", `width:${String(xPct)}%`)
+                          .class("h-full rounded-full bg-[#9278f5]"),
+                      ),
+                    h.p
+                      .class("mt-2 text-xs tabular-nums text-muted-foreground")
+                      .children(
+                        current.includedMonthlyStandardXPosts === null
+                          ? "Unlimited under your own X Developer App"
+                          : `${String(xRemaining)} remaining of ${String(current.includedMonthlyStandardXPosts)}`,
+                      ),
+                  ),
+              ),
+            h.div
+              .class(
+                "flex flex-wrap items-center gap-2 rounded-lg border border-border bg-sidebar px-3.5 py-2.5 text-xs text-muted-foreground",
+              )
+              .children(
+                PealBadge(h, { label: "Unlimited seats", tone: "success" }),
+                PealBadge(h, { label: "Self-hosted: $0 (AGPL-3.0)", tone: "neutral" }),
+                h.span.children(
+                  isSelfHosted
+                    ? "Billing is disabled on this self-hosted Peal instance. All features, client links, ads approvals, and X link posts run under your own provider credentials."
+                    : `X link posts (${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })}/link) are blocked on Peal Cloud (use Bring Your Own X App or self-host) · X analytics opt-in: $0.005/read.`,
+                ),
+              ),
+          ),
+      ],
+      description: isSelfHosted
+        ? "Running self-hosted AGPL-3.0 mode with $0 Peal subscription charges and unlimited seats."
+        : "Flat monthly USD allowances with unlimited team seats and zero hidden add-ons.",
+      fullWidth: true,
+      headerAction: [
+        PealBadge(h, {
+          label: (() => {
+            if (isSelfHosted) {
+              return "Self-hosted · $0";
+            }
+
+            return workspace.billingCancelled
+              ? "Cancelled (period end)"
+              : `${planDisplayName[effectiveTier]} · ${formatUsdCents(current.monthlyPriceUsdCents)}/mo`;
+          })(),
+          tone: workspace.billingCancelled ? "yellow" : "blue",
+        }),
+      ],
+      key: "billing-usage-card",
+      title: `${planDisplayName[effectiveTier]} Plan`,
+    }),
+
+    // 2. Plan Comparison / Switcher derived strictly from planRateCard (hidden on self-hosted)
+    !isSelfHosted &&
+      PealSettingsFormCard(h, {
+        children: [
+          h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4").children(
+            cloudTiers.map((tier) => {
+              const ent = planRateCard[tier];
+              const isCurrent = workspace.planTier === tier;
+              const features: readonly string[] = [
+                `${String(ent.maxSocialAccounts ?? "Unlimited")} social accounts`,
+                `${String(ent.includedMonthlyStandardXPosts ?? "Unlimited")} X posts / mo`,
+                "Unlimited team seats",
+                ent.clientConnectLinksIncluded
+                  ? "Client Connect & Review links"
+                  : "MCP, CLI & SDK included",
+                ent.adsWriteApprovalEnabled ? "Ads Change Sheets" : "Ads read-only",
+              ];
+
+              return h.div
+                .key(`plan-${tier}`)
+                .class(
+                  cx(
+                    "flex flex-col justify-between rounded-xl border p-4 transition-colors",
+                    isCurrent ? "border-foreground bg-sidebar" : "border-border bg-background",
+                  ),
+                )
+                .children(
+                  h.div
+                    .class("space-y-3")
+                    .children(
+                      h.div
+                        .class("flex items-center justify-between")
+                        .children(
+                          h.span
+                            .class("text-[13.5px] font-semibold text-foreground")
+                            .children(planDisplayName[tier]),
+                          h.span
+                            .class(
+                              "font-mono text-[13px] font-semibold tabular-nums text-foreground",
+                            )
+                            .children(`${formatUsdCents(ent.monthlyPriceUsdCents)}/mo`),
+                        ),
+                      h.ul
+                        .class("space-y-1.5 text-xs text-muted-foreground")
+                        .children(
+                          features.map((item) =>
+                            h.li
+                              .key(`${tier}-${item}`)
+                              .class("flex items-center gap-1.5")
+                              .children(renderPlanCheck(h), h.span.children(item)),
+                          ),
+                        ),
+                    ),
+                  h.div.class("mt-4").children(
+                    PealButton(h, {
+                      children: [isCurrent ? "Current plan" : `Switch to ${planDisplayName[tier]}`],
+                      className: "w-full",
+                      disabled: isCurrent,
+                      onPress: options.onChangePlanTier(tier),
+                      size: "sm",
+                      variant: isCurrent ? "secondary" : "primary",
+                    }),
+                  ),
+                );
+            }),
+          ),
+        ],
+        description: "Derived directly from Peal's published flat monthly USD rate card.",
+        fullWidth: true,
+        key: "billing-tiers-card",
+        title: "Plans",
+      }),
+
+    // 3. X API Usage & Billing Mode
+    PealSettingsFormCard(h, {
+      children: [
+        h.div.class("space-y-4").children(
+          h.div.class("flex flex-wrap gap-2").children(
+            (["includedAllowance", "atCostCapped", "byoApp"] as const).map((mode) =>
+              PealButton(h, {
+                children: [xModeLabel(mode)],
+                key: `x-mode-${mode}`,
+                onPress: options.onChangeXBillingMode(mode),
+                size: "sm",
+                variant: workspace.xBillingMode === mode ? "primary" : "secondary",
+              }),
+            ),
+          ),
+          workspace.xBillingMode === "atCostCapped" &&
+            h.div.class("flex flex-wrap items-end gap-2").children(
+              h.div.class("min-w-0 flex-1").children(
+                PealInput(h, {
+                  hint: `Hard monthly ceiling (${formatUsdCents(workspace.xMonthlyCapCents)}/mo) for over-allowance standard X posts ($0.015/post). Outbound link posts ($0.20) remain blocked on Peal Cloud.`,
+                  id: "x-monthly-cap",
+                  label: "Monthly X pass-through cap (USD)",
+                  onInput: options.onChangeXMonthlyCapDollars,
+                  type: "number",
+                  value: xCapValue,
+                }),
+              ),
+              options.onCommitXMonthlyCap !== undefined &&
+                PealButton(h, {
+                  children: ["Save cap"],
+                  onPress: options.onCommitXMonthlyCap,
+                  size: "sm",
+                  variant: "secondary",
+                }),
+            ),
+          workspace.xBillingMode === "byoApp" &&
+            h.div.class("space-y-3").children(
+              h.div.class("flex flex-wrap items-center gap-2").children(
+                PealBadge(h, {
+                  label:
+                    workspace.byoXAppConfigured === true
+                      ? `BYO X App verified${workspace.byoXAppClientId ? ` (${workspace.byoXAppClientId})` : ""}`
+                      : "BYO X App credentials not configured",
+                  tone: workspace.byoXAppConfigured === true ? "success" : "yellow",
+                }),
+              ),
+              h.p
+                .class("text-xs text-muted-foreground")
+                .children(
+                  "Uses your workspace's own X developer credentials with $0 Peal pass-through billing (enables X link posts directly under your own X API account).",
+                ),
+              options.onChangeByoXClientId !== undefined &&
+                options.onChangeByoXClientSecret !== undefined &&
+                options.onSaveByoXApp !== undefined &&
+                h.div
+                  .class("space-y-3 rounded-lg border border-border bg-sidebar/60 p-3.5")
+                  .children(
+                    h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
+                      PealInput(h, {
+                        id: "byo-x-client-id",
+                        label: "X OAuth 2.0 Client ID",
+                        onInput: options.onChangeByoXClientId,
+                        placeholder: "X Developer App Client ID",
+                        value: options.byoXClientIdDraft ?? workspace.byoXAppClientId ?? "",
+                      }),
+                      h.div.class("space-y-1.5").children(
+                        h.label
+                          .attr("for", "byo-x-client-secret")
+                          .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+                          .children("X OAuth 2.0 Client Secret"),
+                        h.input
+                          .attrs({
+                            autocomplete: "off",
+                            id: "byo-x-client-secret",
+                            placeholder: "••••••••••••••••",
+                            type: "password",
+                          })
+                          .class(
+                            "h-8.5 w-full rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none",
+                          )
+                          .value(options.byoXClientSecretDraft ?? "")
+                          .on("input", ({ value }) => options.onChangeByoXClientSecret?.(value)),
+                      ),
+                    ),
+                    h.div.class("flex flex-wrap items-center justify-end gap-2").children(
+                      workspace.byoXAppConfigured === true &&
+                        options.onRemoveByoXApp !== undefined &&
+                        PealButton(h, {
+                          children: ["Remove BYO X App"],
+                          onPress: options.onRemoveByoXApp,
+                          size: "sm",
+                          variant: "ghost",
+                        }),
+                      PealButton(h, {
+                        children: ["Save BYO X App"],
+                        disabled: !canSaveByoX,
+                        onPress: options.onSaveByoXApp,
+                        size: "sm",
+                        variant: "primary",
+                      }),
+                    ),
+                  ),
+            ),
+          workspace.xBillingMode === "includedAllowance" &&
+            h.p
+              .class("text-xs text-muted-foreground")
+              .children(
+                `Uses up to ${String(current.includedMonthlyStandardXPosts ?? "Unlimited")} standard X posts/mo included in ${planDisplayName[effectiveTier]}. Outbound link posts (${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })}) are blocked on Peal Cloud.`,
+              ),
+        ),
+      ],
+      description:
+        "Control how X API publishing costs behave once your included allowance is reached.",
+      footerHint: `Standard X post cost: $${(xApiCostCents.standardPost / 100).toFixed(3)} · Link post (${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })}): blocked on Peal Cloud (BYO X App or self-host required).`,
+      key: "billing-x-mode-card",
+      title: "X API Usage & Billing Mode",
+    }),
+
+    // 4. Payment Method, Invoices & Self-Serve Cancellation (hidden on self-hosted)
+    !isSelfHosted &&
+      PealSettingsFormCard(h, {
+        children: [
+          h.div.class("space-y-4").children(
+            h.div
+              .class(
+                "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-sidebar px-4 py-3",
+              )
+              .children(
+                h.div
+                  .class("space-y-0.5")
+                  .children(
+                    h.p
+                      .class("text-[13.5px] font-medium text-foreground")
+                      .children(workspace.cardOnFile ?? "No payment method on file"),
+                    h.p
+                      .class("text-xs text-muted-foreground")
+                      .children(
+                        workspace.billingCancelled
+                          ? "Plan cancels at the end of the current billing period."
+                          : "Remove your card or cancel anytime with zero retention steps.",
+                      ),
+                  ),
+                h.div.class("flex flex-wrap items-center gap-2").children(
+                  options.onOpenBillingPortal !== undefined &&
+                    workspace.cardOnFile !== null &&
+                    PealButton(h, {
+                      children: ["Manage in Stripe"],
+                      onPress: options.onOpenBillingPortal,
+                      size: "sm",
+                      variant: "secondary",
+                    }),
+                  workspace.cardOnFile !== null &&
+                    PealButton(h, {
+                      children: ["Remove card"],
+                      onPress: options.onRemovePaymentMethod,
+                      size: "sm",
+                      variant: "secondary",
+                    }),
+                  !workspace.billingCancelled &&
+                    workspace.planTier !== "free" &&
+                    PealButton(h, {
+                      children: ["Cancel plan"],
+                      onPress: options.onOpenCancelPlanModal,
+                      size: "sm",
+                      variant: "danger",
+                    }),
+                ),
+              ),
+            workspace.invoices.length > 0 &&
+              PealSettingsListCard(h, {
+                children: workspace.invoices.map((invoice) =>
+                  h.div
+                    .key(invoice.id)
+                    .class("flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-xs")
+                    .children(
+                      h.div.children(
+                        h.p.class("font-medium text-foreground").children(invoice.period),
+                        h.p.class("text-muted-foreground").children(invoice.date),
+                      ),
+                      h.div.class("flex items-center gap-2.5").children(
+                        h.span
+                          .class("font-mono font-medium tabular-nums text-foreground")
+                          .children(formatUsdCents(invoice.amountCents)),
+                        PealBadge(h, {
+                          label: invoice.status === "paid" ? "Paid" : "Upcoming",
+                          tone: invoice.status === "paid" ? "success" : "neutral",
+                        }),
+                      ),
+                    ),
+                ),
+                listHeader: "Invoices",
+                listHeaderMeta: `${String(workspace.invoices.length)} records`,
+              }),
+          ),
+        ],
+        description: "Card on file, invoice history, and 1-click self-serve cancellation.",
+        fullWidth: true,
+        key: "billing-payment-card",
+        title: "Payment Method & Invoices",
+      }),
+  );
+};
+
+export interface WorkspaceSecurityViewOptions<M> {
+  readonly activeFilterCategory: string | null;
+  readonly auditCategory: AuditCategoryFilter;
+  readonly auditSearch: string;
+  readonly auditSort: AuditSort;
+  readonly copiedFieldId: string | null;
+  readonly displayProps: readonly string[];
+  readonly filterQuery: string;
+  readonly onBackFilterCategory: M;
+  readonly onChangeAuditCategory: (category: AuditCategoryFilter) => M;
+  readonly onChangeAuditSearch: (query: string) => M;
+  readonly onChangeAuditSort: (sort: AuditSort) => M;
+  readonly onChangeFilterQuery: (query: string) => M;
+  readonly onChangeSamlCertificateDraft?: (cert: string) => M;
+  readonly onChangeSamlDomainDraft?: (domain: string) => M;
+  readonly onChangeSamlEntryPointDraft?: (url: string) => M;
+  readonly onChangeSamlIssuerDraft?: (issuer: string) => M;
+  readonly onChangeSamlMetadataUrlDraft: (url: string) => M;
+  readonly onClearAuditFilters: M;
+  readonly onCloseMenus: M;
+  readonly onCopySecurityValue: (fieldId: string, label: string, value: string) => M;
+  readonly onOpenFilterCategory: (categoryId: string) => M;
+  readonly onResetDisplay: M;
+  readonly onRotateScimToken: M;
+  readonly onSaveSamlConfig: M;
+  readonly onToggleDisplayProp: (propId: string) => M;
+  readonly onToggleFilterBarMenu: (menu: PealFilterBarMenu) => M;
+  readonly onToggleSamlEnabled: (enabled: boolean) => M;
+  readonly onToggleScimEnabled: (enabled: boolean) => M;
+  readonly onVerifySamlDomain?: M;
+  readonly openFilterBarMenu: PealFilterBarMenu | null;
+  readonly samlCertificateDraft?: string;
+  readonly samlDomainDraft?: string;
+  readonly samlEntryPointDraft?: string;
+  readonly samlIssuerDraft?: string;
+  readonly samlMetadataUrlDraft: string;
+  readonly samlVerifyingDomain?: boolean;
+  readonly workspace: SampleWorkspace;
+}
+
+/** `/:workspace/settings/security` — Inner-bordered SAML SSO, SCIM Directory Sync, and Audit Logs. */
+export const WorkspaceSecuritySettingsView = <M>(
+  h: Html.H<M>,
+  options: WorkspaceSecurityViewOptions<M>,
+) => {
+  const { workspace } = options;
+  const query = options.auditSearch.trim().toLowerCase();
+  const domainDraft = options.samlDomainDraft ?? workspace.samlSso.domain;
+  const entryPointDraft = options.samlEntryPointDraft ?? workspace.samlSso.entryPoint ?? "";
+  const issuerDraft = options.samlIssuerDraft ?? workspace.samlSso.issuer ?? "";
+  const certDraft = options.samlCertificateDraft ?? workspace.samlSso.certificate ?? "";
+  const samlDirty =
+    options.samlMetadataUrlDraft.trim() !== workspace.samlSso.metadataUrl ||
+    domainDraft.trim().toLowerCase() !== workspace.samlSso.domain ||
+    entryPointDraft.trim() !== (workspace.samlSso.entryPoint ?? "") ||
+    issuerDraft.trim() !== (workspace.samlSso.issuer ?? "") ||
+    certDraft.trim() !== (workspace.samlSso.certificate ?? "");
+  const showIp = options.displayProps.includes("ip");
+  const showTarget = options.displayProps.includes("target");
+  const displayDirty =
+    options.auditSort !== "newest" ||
+    options.displayProps.length !== defaultAuditDisplayProps.length;
+
+  const categoryCount = (category: SampleAuditLog["category"]): number =>
+    workspace.auditLogs.filter((entry) => entry.category === category).length;
+
+  const filteredLogs = workspace.auditLogs.filter((entry) => {
+    if (options.auditCategory !== "all" && entry.category !== options.auditCategory) {
+      return false;
+    }
+
+    if (query.length > 0) {
+      const text = `${entry.actor} ${entry.action} ${entry.target} ${entry.ip}`.toLowerCase();
+
+      if (!text.includes(query)) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+
+  const sortedLogs = filteredLogs.toSorted((left, right) => {
+    if (options.auditSort === "actor") {
+      return left.actor.localeCompare(right.actor);
+    }
+
+    return (
+      parseLogTimestampMs(right.timestamp) - parseLogTimestampMs(left.timestamp) ||
+      right.id.localeCompare(left.id)
+    );
+  });
+
+  const scimHasToken = workspace.scim.tokenPrefix.trim().length > 0;
+  let scimTokenDisplay = "No token generated yet — click Rotate token";
+  if (scimHasToken) {
+    scimTokenDisplay = workspace.scim.tokenPrefix.includes("•")
+      ? workspace.scim.tokenPrefix
+      : `${workspace.scim.tokenPrefix}••••••••`;
+  }
+  const hasDomain = workspace.samlSso.domain.trim().length > 0;
+  const domainVerified = workspace.samlSso.domainVerified === true;
+  const verificationToken = workspace.samlSso.verificationToken ?? "";
+  const txtHost = hasDomain ? `_peal-sso-verify.${workspace.samlSso.domain}` : "";
+
+  return h.div.class("space-y-6").children(
+    PealSettingsFormCard(h, {
+      children: [
+        h.div.class("overflow-hidden rounded-lg border border-border bg-background").children(
+          h.div.class("space-y-4 p-4").children(
+            h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
+              options.onChangeSamlDomainDraft !== undefined
+                ? PealInput(h, {
+                    id: "saml-domain",
+                    label: "Company SSO domain",
+                    onInput: options.onChangeSamlDomainDraft,
+                    placeholder: "company.example",
+                    value: domainDraft,
+                  })
+                : renderReadonlyCopyField(h, {
+                    copied: options.copiedFieldId === "saml-domain",
+                    disabled: !hasDomain,
+                    id: "saml-domain",
+                    label: "Company SSO domain",
+                    onCopy: options.onCopySecurityValue(
+                      "saml-domain",
+                      "SSO domain",
+                      workspace.samlSso.domain,
+                    ),
+                    value: workspace.samlSso.domain || "Not configured",
+                  }),
+              PealInput(h, {
+                id: "saml-metadata-url",
+                label: "IdP Metadata URL",
+                onInput: options.onChangeSamlMetadataUrlDraft,
+                placeholder: "https://idp.company.example/metadata.xml",
+                type: "url",
+                value: options.samlMetadataUrlDraft,
+              }),
+            ),
+            options.onChangeSamlEntryPointDraft !== undefined &&
+              h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
+                PealInput(h, {
+                  id: "saml-entry-point",
+                  label: "IdP SSO Entry Point URL",
+                  onInput: options.onChangeSamlEntryPointDraft,
+                  placeholder: "https://idp.company.example/sso/saml",
+                  type: "url",
+                  value: entryPointDraft,
+                }),
+                options.onChangeSamlIssuerDraft !== undefined &&
+                  PealInput(h, {
+                    id: "saml-issuer",
+                    label: "IdP Issuer (optional)",
+                    onInput: options.onChangeSamlIssuerDraft,
+                    placeholder: "https://idp.company.example",
+                    value: issuerDraft,
+                  }),
+              ),
+            options.onChangeSamlCertificateDraft !== undefined &&
+              PealTextarea(h, {
+                id: "saml-certificate",
+                label: "IdP X.509 Signing Certificate (PEM)",
+                onInput: options.onChangeSamlCertificateDraft,
+                placeholder: "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----",
+                rows: 3,
+                value: certDraft,
+              }),
+            hasDomain &&
+              !domainVerified &&
+              verificationToken.length > 0 &&
+              h.div
+                .class(
+                  "space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs dark:border-amber-500/30 dark:bg-amber-500/10",
+                )
+                .children(
+                  h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+                    h.p
+                      .class("font-medium text-amber-900 dark:text-amber-200")
+                      .children("Verify domain ownership via DNS TXT record"),
+                    options.onVerifySamlDomain !== undefined &&
+                      PealButton(h, {
+                        children: [
+                          options.samlVerifyingDomain === true
+                            ? "Checking DNS…"
+                            : "Verify DNS domain",
+                        ],
+                        disabled: options.samlVerifyingDomain === true,
+                        onPress: options.onVerifySamlDomain,
+                        size: "sm",
+                        variant: "secondary",
+                      }),
+                  ),
+                  h.div.class("grid grid-cols-1 gap-2 sm:grid-cols-2").children(
+                    renderReadonlyCopyField(h, {
+                      copied: options.copiedFieldId === "saml-txt-host",
+                      id: "saml-txt-host",
+                      label: "TXT Host",
+                      onCopy: options.onCopySecurityValue("saml-txt-host", "DNS TXT Host", txtHost),
+                      value: txtHost,
+                    }),
+                    renderReadonlyCopyField(h, {
+                      copied: options.copiedFieldId === "saml-txt-val",
+                      id: "saml-txt-val",
+                      label: "TXT Value",
+                      onCopy: options.onCopySecurityValue(
+                        "saml-txt-val",
+                        "DNS TXT Value",
+                        verificationToken,
+                      ),
+                      value: verificationToken,
+                    }),
+                  ),
+                ),
+            h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
+              renderReadonlyCopyField(h, {
+                copied: options.copiedFieldId === "saml-acs",
+                id: "saml-acs-url",
+                label: "ACS URL",
+                onCopy: options.onCopySecurityValue(
+                  "saml-acs",
+                  "ACS URL",
+                  workspace.samlSso.acsUrl,
+                ),
+                value: workspace.samlSso.acsUrl,
+              }),
+              renderReadonlyCopyField(h, {
+                copied: options.copiedFieldId === "saml-entity",
+                id: "saml-entity-id",
+                label: "Entity ID",
+                onCopy: options.onCopySecurityValue(
+                  "saml-entity",
+                  "Entity ID",
+                  workspace.samlSso.entityId,
+                ),
+                value: workspace.samlSso.entityId,
+              }),
+            ),
+          ),
+          h.div.class("border-t border-border bg-sidebar/60 px-4 py-3").children(
+            PealSwitch(h, {
+              align: "right",
+              checked: workspace.samlSso.enabled,
+              label: "Require workspace members to log in with SAML to access this workspace",
+              name: "saml-enabled",
+              onToggle: options.onToggleSamlEnabled,
+            }),
+          ),
+        ),
+      ],
+      description:
+        "Set up SAML Single Sign-On (SSO) to allow your team to sign in with your identity provider.",
+      footerAction: [
+        PealButton(h, {
+          children: ["Save Changes"],
+          disabled: !samlDirty,
+          onPress: options.onSaveSamlConfig,
+          size: "sm",
+          variant: "primary",
+        }),
+      ],
+      footerHint: (() => {
+        if (!hasDomain) {
+          return "Configure and verify a domain to enforce SAML login.";
+        }
+
+        return domainVerified
+          ? `Verified domain: ${workspace.samlSso.domain}`
+          : `Domain pending DNS verification: ${workspace.samlSso.domain}`;
+      })(),
+      fullWidth: true,
+      headerAction: [
+        hasDomain &&
+          PealBadge(h, {
+            label: domainVerified ? "DNS verified" : "DNS unverified",
+            tone: domainVerified ? "success" : "yellow",
+          }),
+        PealBadge(h, {
+          label: workspace.samlSso.enabled ? "Configured" : "Not enabled",
+          tone: workspace.samlSso.enabled ? "success" : "neutral",
+        }),
+      ],
+      key: "security-saml-card",
+      title: "SAML Single Sign-On",
+    }),
+    PealSettingsFormCard(h, {
+      children: [
+        h.div.class("overflow-hidden rounded-lg border border-border bg-background").children(
+          h.div.class("grid grid-cols-1 gap-3 p-4 sm:grid-cols-2").children(
+            renderReadonlyCopyField(h, {
+              copied: options.copiedFieldId === "scim-endpoint",
+              id: "scim-endpoint",
+              label: "SCIM Endpoint",
+              onCopy: options.onCopySecurityValue(
+                "scim-endpoint",
+                "SCIM Endpoint",
+                workspace.scim.endpointUrl,
+              ),
+              value: workspace.scim.endpointUrl,
+            }),
+            renderReadonlyCopyField(h, {
+              copied: options.copiedFieldId === "scim-token",
+              disabled: !scimHasToken,
+              id: "scim-token",
+              label: "Bearer token prefix",
+              onCopy: options.onCopySecurityValue(
+                "scim-token",
+                "SCIM token prefix",
+                workspace.scim.tokenPrefix,
+              ),
+              value: scimTokenDisplay,
+            }),
+          ),
+          h.div.class("border-t border-border bg-sidebar/60 px-4 py-3").children(
+            PealSwitch(h, {
+              align: "right",
+              checked: workspace.scim.enabled,
+              label: "Enable SCIM 2.0 directory sync",
+              name: "scim-enabled",
+              onToggle: options.onToggleScimEnabled,
+            }),
+          ),
+        ),
+      ],
+      description: "Automatically provision and deprovision users from your identity provider.",
+      footerAction: [
+        PealButton(h, {
+          children: ["Rotate token"],
+          onPress: options.onRotateScimToken,
+          size: "sm",
+          variant: "secondary",
+        }),
+      ],
+      footerHint: `${String(workspace.scim.syncedGroups)} synced members · Last sync: ${workspace.scim.lastSyncAt}`,
+      fullWidth: true,
+      headerAction: [
+        PealBadge(h, {
+          label: workspace.scim.enabled ? "Active" : "Inactive",
+          tone: workspace.scim.enabled ? "success" : "neutral",
+        }),
+      ],
+      key: "security-scim-card",
+      title: "Directory Sync",
+    }),
+    h.section.class("space-y-3").children(
+      h.div
+        .class("space-y-0.5")
+        .children(
+          h.h2
+            .class("text-[16px] font-semibold tracking-[-0.015em] text-foreground")
+            .children("Audit Logs"),
+          h.p
+            .class("text-[13px] text-muted-foreground")
+            .children(
+              "Immutable workspace trail of ad approvals, key rotations, and token updates.",
+            ),
+        ),
+      PealFilterSortBar(h, {
+        activeFilterCategory: options.activeFilterCategory,
+        display: {
+          isDirty: displayDirty,
+          onReset: options.onResetDisplay,
+          ordering: {
+            id: "audit-sort",
+            label: "Ordering",
+            onChange: (value) => options.onChangeAuditSort(isAuditSort(value) ? value : "newest"),
+            options: [
+              { label: "Most recent", value: "newest" },
+              { label: "Actor A–Z", value: "actor" },
+            ],
+            value: options.auditSort,
+          },
+          properties: auditPropertyLabels.map((prop) => ({
+            active: options.displayProps.includes(prop.id),
+            id: prop.id,
+            label: prop.label,
+            onToggle: options.onToggleDisplayProp(prop.id),
+          })),
+        },
+        filterQuery: options.filterQuery,
+        filters: [
+          {
+            ...(options.auditCategory !== "all"
+              ? { activeLabel: auditCategoryLabels[options.auditCategory] }
+              : {}),
+            icon: pealIcons.shield,
+            id: "audit-cat-filter",
+            label: "Category",
+            onChange: (value) =>
+              options.onChangeAuditCategory(isAuditCategoryFilter(value) ? value : "all"),
+            onClear: options.onChangeAuditCategory("all"),
+            options: [
+              { count: workspace.auditLogs.length, label: "All categories", value: "all" },
+              { count: categoryCount("ads"), label: "Ads", value: "ads" },
+              { count: categoryCount("connections"), label: "Connections", value: "connections" },
+              { count: categoryCount("keys"), label: "API Keys", value: "keys" },
+              { count: categoryCount("auth"), label: "Auth", value: "auth" },
+              { count: categoryCount("workspace"), label: "Workspace", value: "workspace" },
+            ],
+            value: options.auditCategory,
+          },
+        ],
+        onBackFilterCategory: options.onBackFilterCategory,
+        onChangeFilterQuery: options.onChangeFilterQuery,
+        onChangeSearch: options.onChangeAuditSearch,
+        onClearAll: options.onClearAuditFilters,
+        onCloseMenu: options.onCloseMenus,
+        onOpenFilterCategory: options.onOpenFilterCategory,
+        onToggleMenu: options.onToggleFilterBarMenu,
+        openMenu: options.openFilterBarMenu,
+        searchAriaLabel: "Search audit logs",
+        searchPlaceholder: "Search actor or action…",
+        searchValue: options.auditSearch,
+      }),
+      PealSettingsListCard(h, {
+        children: [
+          sortedLogs.length === 0 &&
+            h.div
+              .class("px-5 py-8 text-center text-xs text-muted-foreground")
+              .children("No matching audit events."),
+          ...sortedLogs.map((entry) =>
+            h.div
+              .key(entry.id)
+              .class(
+                "flex flex-col gap-1.5 px-5 py-3.5 text-xs transition-colors hover:bg-sidebar/50 md:grid md:grid-cols-12 md:items-center md:gap-4",
+              )
+              .children(
+                h.div
+                  .class(showTarget ? "md:col-span-3" : "md:col-span-5")
+                  .children(
+                    h.p.class("font-medium text-foreground").children(entry.actor),
+                    showIp &&
+                      h.span
+                        .class("font-mono text-[11px] text-muted-foreground")
+                        .children(entry.ip),
+                  ),
+                h.div.class(showTarget ? "md:col-span-3" : "md:col-span-5").children(
+                  PealBadge(h, {
+                    label: entry.action,
+                    tone: auditBadgeTone(entry),
+                  }),
+                ),
+                showTarget &&
+                  h.p.class("truncate text-muted-foreground md:col-span-4").children(entry.target),
+                h.p
+                  .class("tabular-nums text-muted-foreground md:col-span-2 md:text-right")
+                  .children(entry.timestamp),
+              ),
+          ),
+        ],
+        columns: [
+          { className: showTarget ? "md:col-span-3" : "md:col-span-5", label: "Actor" },
+          { className: showTarget ? "md:col-span-3" : "md:col-span-5", label: "Action" },
+          ...(showTarget ? [{ className: "md:col-span-4", label: "Target" }] : []),
+          { align: "right" as const, className: "md:col-span-2", label: "Timestamp" },
+        ],
+        footerText: formatViewingCount(sortedLogs.length, workspace.auditLogs.length, "event"),
+        headerClassName: "md:grid-cols-12",
+      }),
+    ),
+  );
+};

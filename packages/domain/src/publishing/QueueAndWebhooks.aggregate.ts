@@ -1,0 +1,199 @@
+import * as Domain from "@alchemy.run/domain";
+import { WebhookEndpointId, WorkspaceId } from "@peal/shared/Ids";
+import { TimeZone } from "@peal/shared/TimeZone";
+import { LocalTime } from "@peal/shared/WallClock";
+import { SubscribableEventType } from "@peal/shared/WebhookEvents";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { requireHumanOwner, requireWorkspaceAccess } from "../shared/Authorization.ts";
+import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
+import { Session } from "../shared/Session.middleware.ts";
+
+// --- Weekly Queue Slots ---
+
+export const QueueSlot = Schema.Struct({
+  dayOfWeek: Schema.Int.check(Schema.isBetween({ maximum: 6, minimum: 0 })),
+  time: LocalTime,
+});
+export type QueueSlot = typeof QueueSlot.Type;
+
+export class QueueSlotsConfigured extends Domain.Event("QueueSlotsConfigured", {
+  slots: Schema.Array(QueueSlot),
+  timeZone: TimeZone,
+  workspaceId: WorkspaceId,
+}) {}
+
+export class ConfigureQueueSlots extends Domain.Command("ConfigureQueueSlots", {
+  events: [QueueSlotsConfigured],
+  input: {
+    slots: Schema.Array(QueueSlot),
+    timeZone: TimeZone,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden],
+}) {}
+
+export const QueueState = Schema.Struct({
+  slots: Schema.Array(QueueSlot),
+  timeZone: Schema.NullOr(TimeZone),
+});
+
+export class Queue extends Domain.Aggregate("Queue", {
+  commands: [ConfigureQueueSlots],
+  decide: {
+    ConfigureQueueSlots: Effect.fn(function* (_state, cmd) {
+      yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:write", "workspace:write");
+
+      return [
+        new QueueSlotsConfigured({
+          slots: cmd.slots,
+          timeZone: cmd.timeZone,
+          workspaceId: cmd.workspaceId,
+        }),
+      ];
+    }),
+  },
+  evolve: {
+    QueueSlotsConfigured: (_, event) => ({
+      slots: event.slots,
+      timeZone: event.timeZone,
+    }),
+  },
+  id: WorkspaceId,
+  initial: { slots: [], timeZone: null },
+  keyOf: (cmd) => cmd.workspaceId,
+  state: QueueState,
+}) {}
+
+// --- Standard Webhooks Endpoint ---
+
+export const WebhookSecret = Schema.Redacted(Schema.NonEmptyString.check(Schema.isMaxLength(256)));
+export const WebhookUrl = Schema.String.check(Schema.isPattern(/^https:\/\/.+/u));
+
+export class WebhookAlreadyExists extends Domain.Rejection("WebhookAlreadyExists") {}
+export class WebhookNotFound extends Domain.Rejection("WebhookNotFound") {}
+export class EmptyWebhookEvents extends Domain.Rejection("EmptyWebhookEvents") {}
+
+export class WebhookEndpointRegistered extends Domain.Event("WebhookEndpointRegistered", {
+  endpointId: WebhookEndpointId,
+  events: Schema.Array(SubscribableEventType),
+  secret: WebhookSecret,
+  url: WebhookUrl,
+  workspaceId: WorkspaceId,
+}) {}
+
+export class WebhookEndpointRevoked extends Domain.Event("WebhookEndpointRevoked", {
+  endpointId: WebhookEndpointId,
+  workspaceId: WorkspaceId,
+}) {}
+
+export class RegisterWebhookEndpoint extends Domain.Command("RegisterWebhookEndpoint", {
+  events: [WebhookEndpointRegistered],
+  input: {
+    endpointId: WebhookEndpointId,
+    events: Schema.Array(SubscribableEventType),
+    secret: WebhookSecret,
+    url: WebhookUrl,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden, HumanSessionRequired, WebhookAlreadyExists, EmptyWebhookEvents],
+  reply: { endpointId: WebhookEndpointId },
+}) {}
+
+export class RevokeWebhookEndpoint extends Domain.Command("RevokeWebhookEndpoint", {
+  events: [WebhookEndpointRevoked],
+  input: {
+    endpointId: WebhookEndpointId,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden, HumanSessionRequired, WebhookNotFound],
+}) {}
+
+export const WebhookEndpointState = Schema.Union([
+  Schema.TaggedStruct("Absent", {}),
+  Schema.TaggedStruct("Active", {
+    endpointId: WebhookEndpointId,
+    events: Schema.Array(SubscribableEventType),
+    secret: WebhookSecret,
+    url: WebhookUrl,
+    workspaceId: WorkspaceId,
+  }),
+  Schema.TaggedStruct("Revoked", {
+    workspaceId: WorkspaceId,
+  }),
+]);
+
+export class WebhookEndpoint extends Domain.Aggregate("WebhookEndpoint", {
+  commands: [RegisterWebhookEndpoint, RevokeWebhookEndpoint],
+  decide: {
+    RegisterWebhookEndpoint: Effect.fn(function* (state, cmd) {
+      yield* requireHumanOwner(cmd.workspaceId, "register a webhook endpoint");
+
+      if (state._tag !== "Absent") {
+        return yield* new WebhookAlreadyExists();
+      }
+
+      if (cmd.events.length === 0) {
+        return yield* new EmptyWebhookEvents();
+      }
+
+      return [
+        new WebhookEndpointRegistered({
+          endpointId: cmd.endpointId,
+          events: [...new Set(cmd.events)],
+          secret: cmd.secret,
+          url: cmd.url,
+          workspaceId: cmd.workspaceId,
+        }),
+      ];
+    }),
+    RevokeWebhookEndpoint: Effect.fn(function* (state, cmd) {
+      yield* requireHumanOwner(cmd.workspaceId, "revoke a webhook endpoint");
+
+      if (state._tag === "Absent" || state.workspaceId !== cmd.workspaceId) {
+        return yield* new WebhookNotFound();
+      }
+
+      if (state._tag === "Revoked") {
+        return [];
+      }
+
+      return [
+        new WebhookEndpointRevoked({
+          endpointId: cmd.endpointId,
+          workspaceId: cmd.workspaceId,
+        }),
+      ];
+    }),
+  },
+  evolve: {
+    WebhookEndpointRegistered: (_, event) => ({
+      _tag: "Active" as const,
+      endpointId: event.endpointId,
+      events: event.events,
+      secret: event.secret,
+      url: event.url,
+      workspaceId: event.workspaceId,
+    }),
+    WebhookEndpointRevoked: (_, event) => ({
+      _tag: "Revoked" as const,
+      workspaceId: event.workspaceId,
+    }),
+  },
+  id: WebhookEndpointId,
+  initial: { _tag: "Absent" },
+  keyOf: (cmd) => cmd.endpointId,
+  reply: {
+    RegisterWebhookEndpoint: (state) => ({
+      endpointId: state._tag === "Active" ? state.endpointId : WebhookEndpointId.make("absent"),
+    }),
+  },
+  state: WebhookEndpointState,
+  transitions: {
+    RevokedWebhookStaysRevoked: ({ after, before }) =>
+      before._tag !== "Revoked" || after._tag === "Revoked",
+  },
+}) {}

@@ -4,61 +4,18 @@
 # A dependency that matches several groups goes to the first one listed, so
 # the narrow groups come before the broad ones. Groups apply to version
 # updates only: a security update always gets a pull request of its own.
-#
-# Left to hand updates:
-# - the distilled packages that follow an open pull request's build (a URL,
-#   which Dependabot does not read): moved to distilled's release once the
-#   pull request merges (AGENTS.md);
-# - not asked of Dependabot: the dependencies ignored below;
-# - not read by Dependabot: CI's service images (.github/workflows/ci.yml); each
-#   Dockerfile's `# syntax=` image and the server's `COPY --from` ffmpeg
-#   image (it reads FROM lines only); pgBackRest's apt pin
-#   (postgres.Dockerfile); the packages the server's runtime
-#   image installs (sharp and its `@img/*` binaries, in
-#   packages/peal-stacks/stages/app/docker/runtime.Dockerfile), which the
-#   `sharp` group's pull request must move to the version it brings
-#   (test/Runtime.test.ts fails until it does); the development stack's images
-#   (packages/peal-stacks/tooling/dev/src/Settings.ts), which the App stack's
-#   developer stage runs too; the SSH connector's cloudflared image
-#   (packages/peal-stacks/stages/environment/src/SshConnector.ts), which the
-#   cloudflared pull request must move to the Dockerfile's FROM
-#   (test/SshConnector.test.ts fails until it does);
-# - majors of Postgres and Node: a Postgres major needs its data upgraded
-#   (pg_upgrade, by a runbook), and Node stays on its LTS line.
 version: 2
-
-registries:
-  # Keep registry.npmjs.org as the base registry so Dependabot's Bun
-  # RegistryFinder does not probe pkg.distilled.cloud for every package in
-  # bun.lock before falling back to npm.
-  npmjs:
-    type: npm-registry
-    url: https://registry.npmjs.org
-    replaces-base: true
-  # Preview tarball host for open/unreleased alchemy-run/distilled PRs.
-  # Dependabot's proxy enforces an egress allowlist; declaring this registry
-  # anonymously puts pkg.distilled.cloud on the per-job allowlist so
-  # `bun install` can download preview tarballs without sending credentials.
-  pkg-distilled-cloud:
-    type: npm-registry
-    url: https://pkg.distilled.cloud
 
 updates:
   # The Bun workspace: the root package.json and every workspace it lists,
-  # with bun.lock. Bun takes no
-  # versioning-strategy; an exact version stays exact when it moves.
+  # with bun.lock. Exact version pins stay exact when updated.
   - package-ecosystem: bun
     directory: /
-    registries:
-      - npmjs
-      - pkg-distilled-cloud
     exclude-paths:
       - ".repos/**"
     schedule:
       interval: weekly
       day: monday
-    # Dependabot's default, stated: a release waits three days, in case it
-    # is pulled.
     cooldown:
       default-days: 3
     open-pull-requests-limit: 10
@@ -66,51 +23,19 @@ updates:
       prefix: chore
       include: scope
     ignore:
-      # Drizzle's 1.0 is a prerelease, and Drizzle publishes branch builds
-      # (1.0.0-rc.N-<hash>) that sort above the last rc: take its releases
-      # by hand until 1.0 is npm's latest.
+      # Drizzle's 1.0 is a prerelease; take its releases by hand until 1.0 is npm's latest.
       - dependency-name: drizzle-orm
       - dependency-name: drizzle-kit
-      # better-auth pins better-call to a minor (~1.4.x): a second major
-      # beside it breaks every endpoint's types. Move it when better-auth
-      # does.
+      # better-auth pins better-call to a minor range: move majors with better-auth.
       - dependency-name: better-call
         update-types:
           - version-update:semver-major
-      # A TypeScript major moves by hand: the language service (@effect/tsgo)
-      # must ship a build for it, and peal-sdk's generator (@hey-api/openapi-ts)
-      # stays on TypeScript 6, whose compiler API it calls and the native 7
-      # does not have. Without this, the group below would move peal-sdk's
-      # 6.x to 7 beside the workspace's.
+      # TypeScript major moves by hand alongside @effect/tsgo and tsrs.
       - dependency-name: typescript
         update-types:
           - version-update:semver-major
-      # peal-n8n follows n8n's own `latest` release (2.x), whose packages
-      # are tagged `release-v2` on npm: their `latest` tag is n8n's next
-      # major. Move to it by hand, with the image the n8n run pins
-      # (packages/peal-n8n/AGENTS.md).
-      - dependency-name: n8n-workflow
-        update-types:
-          - version-update:semver-major
-      - dependency-name: "@n8n/node-cli"
-        update-types:
-          - version-update:semver-major
-      # `n8n-node lint` runs peal-n8n's own ESLint, pinned to the version
-      # @n8n/node-cli is built against: it moves with node-cli, by hand.
-      - dependency-name: eslint
-        update-types:
-          - version-update:semver-major
     groups:
-      # peal-n8n's toolchain and the library its nodes are built against,
-      # released together with each n8n release.
-      n8n:
-        patterns:
-          - n8n-workflow
-          - "@n8n/*"
-          - eslint
-      # The language service patches TypeScript, tsrs, Oxlint and tsgolint, and
-      # ships a build for each version it supports: they move together, or
-      # `bun install` and `bun run check` fail.
+      # Language service, TypeScript 7, tsrs, Vite+, and Oxlint move together.
       typescript:
         patterns:
           - typescript
@@ -118,13 +43,11 @@ updates:
           - "@effect/tsgo"
           - oxlint
           - oxlint-tsgolint
-      # Alchemy, distilled and Effect in one pull request: Alchemy's release
-      # names the Effect it works with (its `effect` peer range), distilled's
-      # SDKs run on the same Effect, and CI says whether the set holds. Each
-      # upstream's packages are released at one version. @effect/tsgo is in
-      # the typescript group above, which comes first.
-      # `.github/workflows/subtrees.yml` runs `bun run subtrees` on Dependabot
-      # branches to pull the matching tags into `.repos/vendor/`.
+          - vite-plus
+          - ultracite
+          - "@cloudflare/oxlint-config"
+      # Alchemy, distilled, and Effect in one pull request.
+      # `.github/workflows/subtrees.yml` syncs matching tags into `.repos/vendor/`.
       alchemy-effect:
         patterns:
           - alchemy
@@ -132,22 +55,6 @@ updates:
           - "@distilled.cloud/*"
           - effect
           - "@effect/*"
-      # peal-sdk's generator. Run `bun nx run peal-sdk:generate` in its pull
-      # request: the generated client may change with it.
-      hey-api:
-        patterns:
-          - "@hey-api/*"
-      # The server's image reader. Its pull request also moves the version
-      # the runtime image installs (see the top of this file).
-      sharp:
-        patterns:
-          - sharp
-          - "@img/*"
-      # The server's feed reader (RSS and Atom), with its types.
-      sax:
-        patterns:
-          - sax
-          - "@types/sax"
       better-auth:
         patterns:
           - better-auth
@@ -155,106 +62,31 @@ updates:
           - better-call
           - "@better-fetch/*"
           - jose
-      tiptap:
-        patterns:
-          - "@tiptap/*"
-      # peal-ui's behaviour (ui-sdk): its packages are released together.
-      # It is in beta, and its releases go to the `beta` dist-tag while
-      # `latest` lags behind. Dependabot reads `latest` and may not offer
-      # what is above it: check `npm view @ui-sdk/react dist-tags` and move
-      # it by hand when `beta` is ahead.
-      ui-sdk:
-        patterns:
-          - "@ui-sdk/*"
-      # dnd-kit's React bindings and the DOM layer under them are released
-      # together, at the same version.
-      dnd-kit:
-        patterns:
-          - "@dnd-kit/*"
-      # The AI SDK and its providers are released together: the docs'
-      # assistant (and main's server) run on them.
-      ai-sdk:
-        patterns:
-          - ai
-          - "@ai-sdk/*"
-      # The web app's measurement: the SDK and the packages it is built on,
-      # released together.
       posthog:
         patterns:
           - posthog-js
           - "@posthog/*"
-      # The site's consent notice and measurement (peal-ui): the library
-      # that writes its cookies, with its types, and web vitals.
-      site-measurement:
-        patterns:
-          - js-cookie
-          - "@types/js-cookie"
-          - web-vitals
-      react:
-        patterns:
-          - react
-          - react-dom
-          - react-is
-          - scheduler
-          - "@types/react"
-          - "@types/react-dom"
-      # The emails' components and their preview server are released
-      # together: the preview refuses another version of itself.
-      react-email:
-        patterns:
-          - react-email
-          - "@react-email/*"
       astro:
         patterns:
           - astro
           - "@astrojs/*"
-      # The blog's CMS: its packages are released together. A new release
-      # may bring migrations, which run when the blog starts: read EmDash's
-      # changelog, and run nx run peal-blog:smoke.
-      emdash:
-        patterns:
-          - emdash
-          - "@emdash-cms/*"
-      # The site highlights its code with Shiki at build time; its packages
-      # are released together.
-      shiki:
-        patterns:
-          - shiki
-          - "@shikijs/*"
       tailwind:
         patterns:
           - tailwindcss
           - "@tailwindcss/*"
-      aws-sdk:
-        patterns:
-          - "@aws-sdk/*"
-      e2e:
-        patterns:
-          - e2e
-          - "@e2e-dev/*"
-      # Varlock and its plugins (Proton Pass, Effect) are released together.
-      varlock:
-        patterns:
-          - varlock
-          - "@varlock/*"
-      lint-tooling:
-        patterns:
-          - ultracite
-          - "@shadcn/lint"
       dev-tooling:
         patterns:
           - "@anomaly/tear"
-          - nx
-          - vitest
           - "@types/*"
 
-  # The workflows' actions, pinned by commit with the release in a comment;
-  # Dependabot moves both.
+  # Workflow actions, pinned by commit SHA with the release tag in a comment.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 5
     commit-message:
       prefix: ci
@@ -263,16 +95,14 @@ updates:
         patterns:
           - "*"
 
-  # The images the Dockerfiles build on, pinned by tag and digest. Bun's and
-  # Node's follow .bun-version and CI's Node: stages/app's
-  # test/dockerfiles.test.ts fails until those move with them.
+  # Root Dockerfile base images (`oven/bun`).
   - package-ecosystem: docker
-    directories:
-      - /packages/peal-stacks/stages/app/docker
-      - /packages/peal-stacks/global/uptime/docker
+    directory: /
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 5
     commit-message:
       prefix: chore
@@ -282,7 +112,6 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: node
         update-types: ["version-update:semver-major"]
-    # Minor and patch releases go together; a major comes alone, to be read.
     groups:
       runtimes:
         patterns:
@@ -295,17 +124,10 @@ updates:
         update-types: [minor, patch]
 
   # Vendored upstream reference repositories under `.repos/vendor/` (git
-  # subtrees synced by `.github/workflows/subtrees.yml`). The `vendor/` path
-  # segment causes GitHub's dependency graph to skip these manifests so no
-  # Dependabot security alerts are generated for them. As defense in depth,
-  # also disable both version updates (`open-pull-requests-limit: 0`) and
-  # security update pull requests (`ignore` with `dependency-name: "*"`) for
-  # every ecosystem whose manifests appear inside `.repos/`.
-  #
-  # Use `/.repos/**/*` (not `/.repos/**`): Dependabot matches `directories`
-  # globs with `File::FNM_PATHNAME`, where a trailing `/**` only matches one
-  # level deep (`/.repos/<dir>`) and misses nested manifests like
-  # `/.repos/vendor/distilled/benches/schema-lab`.
+  # subtrees synced by `.github/workflows/subtrees.yml`). Defense in depth:
+  # disable both version updates (`open-pull-requests-limit: 0`) and security
+  # update pull requests (`ignore` with `dependency-name: "*"`) for every
+  # ecosystem whose manifests appear inside `.repos/`.
   - package-ecosystem: npm
     directories:
       - "/.repos/**/*"

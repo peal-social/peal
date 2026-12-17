@@ -1,0 +1,9 @@
+# Peal
+
+> Open-source social media scheduling and Meta/Google Ads control plane for teams and AI agents.
+
+## Documentation
+
+- [Peal Docs](https://peal.social/docs): Self-hosting, SDKs, MCP server, and platform rules.
+- [API & SDK Reference](https://peal.social/docs/sdk-and-api): OpenAPI HTTP API, TypeScript SDK, and Python SDK.
+- [MCP Integration](https://peal.social/docs/mcp): Streamable HTTP MCP server with OAuth 2.1 and human-in-the-loop Ads safety.

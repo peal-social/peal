@@ -1,0 +1,1013 @@
+import type { PealCodeLang, PealFilterBarMenu } from "@peal/ui/app";
+import {
+  formatViewingCount,
+  PealActionMenu,
+  PealBadge,
+  PealButton,
+  PealCodeBlock,
+  PealCopyButton,
+  PealEmptyState,
+  PealFilterSortBar,
+  pealIcons,
+  PealSettingsFormCard,
+  PealSettingsListCard,
+  PealTabs,
+} from "@peal/ui/app";
+import type { Html } from "effect/ui/html";
+import { formatUtcDateBucket, parseLogTimestampMs } from "../../app/AppHelpers.ts";
+import type { SampleDeveloperLog, SampleWorkspace } from "../../state/WorkspaceData.ts";
+
+export type McpClientTab = "claude" | "cursor" | "codex" | "generic";
+export type DevLogKindFilter = "all" | SampleDeveloperLog["kind"];
+export type DevLogStatusFilter = "all" | "2xx" | "errors";
+export type DevLogSort = "newest" | "latency";
+
+export const defaultDevLogsDisplayProps: readonly string[] = ["method", "duration"];
+
+const devLogsPropertyLabels: readonly { readonly id: string; readonly label: string }[] = [
+  { id: "method", label: "Method" },
+  { id: "duration", label: "Duration" },
+];
+
+const devLogKindLabels: Readonly<Record<SampleDeveloperLog["kind"], string>> = {
+  api: "API",
+  webhook: "Webhooks",
+};
+
+const devLogStatusLabels: Readonly<Record<"2xx" | "errors", string>> = {
+  "2xx": "2xx Success",
+  errors: "4xx / 5xx Errors",
+};
+
+export const mcpEndpointUrl = "https://api.peal.social/api/mcp";
+
+export const buildMcpSnippets = (endpointUrl: string): Readonly<Record<McpClientTab, string>> => ({
+  claude: `{
+  "mcpServers": {
+    "peal": {
+      "type": "http",
+      "url": "${endpointUrl}"
+    }
+  }
+}`,
+  codex: `[mcp_servers.peal]
+url = "${endpointUrl}"
+bearer_token_env_var = "PEAL_API_KEY"`,
+  cursor: `{
+  "mcpServers": {
+    "peal": {
+      "url": "${endpointUrl}",
+      "transport": "streamable-http"
+    }
+  }
+}`,
+  generic: `curl -X POST ${endpointUrl} \\
+  -H "Authorization: Bearer $PEAL_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -H "Accept: application/json, text/event-stream" \\
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`,
+});
+
+export const mcpSnippets: Readonly<Record<McpClientTab, string>> = buildMcpSnippets(mcpEndpointUrl);
+
+const mcpSnippetLangs: Readonly<Record<McpClientTab, PealCodeLang>> = {
+  claude: "json",
+  codex: "toml",
+  cursor: "json",
+  generic: "bash",
+};
+
+const mcpScopes: readonly {
+  readonly access: string;
+  readonly description: string;
+  readonly scope: string;
+}[] = [
+  {
+    access: "Read",
+    description: "Read workspace connections, posts, queues, analytics, and media.",
+    scope: "workspace:read",
+  },
+  {
+    access: "Write",
+    description: "Create/edit drafts, reserve media uploads, and submit review batches.",
+    scope: "workspace:write",
+  },
+  {
+    access: "Publish",
+    description: "Schedule and publish posts across connected social accounts.",
+    scope: "workspace:publish",
+  },
+  {
+    access: "Read",
+    description: "Inspect Meta and Google Ads accounts, campaigns, and Change Sheets.",
+    scope: "ads:read",
+  },
+  {
+    access: "Propose-only",
+    description: "Create Meta/Google Ads Change Sheet proposals (never approves).",
+    scope: "ads:propose",
+  },
+];
+
+const buildLogVolumeBars = (
+  logs: readonly SampleDeveloperLog[],
+): readonly {
+  readonly errors: number;
+  readonly label: string;
+  readonly ok: number;
+}[] => {
+  if (logs.length === 0) {
+    return [];
+  }
+
+  const chronological = logs.toSorted(
+    (left, right) => parseLogTimestampMs(left.timestamp) - parseLogTimestampMs(right.timestamp),
+  );
+  const buckets = new Map<string, { errors: number; ok: number }>();
+
+  for (const entry of chronological) {
+    const label = formatUtcDateBucket(entry.timestamp);
+    const current = buckets.get(label) ?? { errors: 0, ok: 0 };
+
+    if (entry.statusCode >= 400) {
+      current.errors += 1;
+    } else {
+      current.ok += 1;
+    }
+
+    buckets.set(label, current);
+  }
+
+  return Array.from(buckets.entries(), ([label, counts]) => ({
+    errors: counts.errors,
+    label,
+    ok: counts.ok,
+  })).slice(-14);
+};
+
+const isLogKindFilter = (value: string): value is DevLogKindFilter =>
+  value === "all" || value === "api" || value === "webhook";
+
+const isLogStatusFilter = (value: string): value is DevLogStatusFilter =>
+  value === "all" || value === "2xx" || value === "errors";
+
+const isLogSort = (value: string): value is DevLogSort => value === "newest" || value === "latency";
+
+const methodBadgeTone = (method: string): "blue" | "yellow" | "danger" | "neutral" => {
+  if (method === "POST") {
+    return "blue";
+  }
+
+  if (method === "PATCH" || method === "PUT") {
+    return "yellow";
+  }
+
+  if (method === "DELETE") {
+    return "danger";
+  }
+
+  return "neutral";
+};
+
+export interface DeveloperApiKeysViewOptions<M> {
+  readonly copiedFieldId: string | null;
+  readonly onCloseMenus: M;
+  readonly onCopyKeyPrefix: (keyId: string, prefix: string) => M;
+  readonly onOpenCreateApiKeyModal: M;
+  readonly onRevokeApiKey: (keyId: string) => M;
+  readonly onToggleRowMenu: (rowId: string) => M;
+  readonly openRowMenuId: string | null;
+  readonly workspace: SampleWorkspace;
+}
+
+/** `/:workspace/settings/api-keys` — Clean column-header table for scoped `PEAL_API_KEY` tokens. */
+export const DeveloperApiKeysSettingsView = <M>(
+  h: Html.H<M>,
+  options: DeveloperApiKeysViewOptions<M>,
+) =>
+  h.div.class("space-y-4").children(
+    options.workspace.apiKeys.length === 0 &&
+      PealEmptyState(h, {
+        action: [
+          PealButton(h, {
+            children: ["Create API key"],
+            onPress: options.onOpenCreateApiKeyModal,
+            size: "sm",
+            variant: "primary",
+          }),
+        ],
+        description: "No API keys have been created for this workspace yet.",
+        icon: pealIcons.keyRound,
+        title: "No tokens found",
+      }),
+    options.workspace.apiKeys.length > 0 &&
+      PealSettingsListCard(h, {
+        children: options.workspace.apiKeys.map((apiKey) =>
+          h.div
+            .key(apiKey.id)
+            .class(
+              "flex flex-col gap-3 px-5 py-3.5 text-[13px] transition-colors hover:bg-sidebar/50 md:grid md:grid-cols-12 md:items-center md:gap-4",
+            )
+            .children(
+              h.div
+                .class("min-w-0 md:col-span-2")
+                .children(h.p.class("truncate font-medium text-foreground").children(apiKey.name)),
+              h.div.class("flex flex-wrap items-center gap-1 md:col-span-3").children(
+                apiKey.scopes.slice(0, 2).map((scope) =>
+                  PealBadge(h, {
+                    key: `${apiKey.id}-${scope}`,
+                    label: scope,
+                    tone: "neutral",
+                  }),
+                ),
+                apiKey.scopes.length > 2 &&
+                  PealBadge(h, {
+                    label: `+${String(apiKey.scopes.length - 2)}`,
+                    tone: "neutral",
+                  }),
+              ),
+              h.span
+                .class("text-xs tabular-nums text-muted-foreground md:col-span-2")
+                .children(apiKey.createdAt),
+              h.div.class("flex min-w-0 items-center gap-2 md:col-span-3").children(
+                h.span
+                  .class("truncate font-mono text-xs text-muted-foreground")
+                  .children(apiKey.prefix.includes("•") ? apiKey.prefix : `${apiKey.prefix}••••`),
+                PealCopyButton(h, {
+                  ariaLabel: `Copy prefix for ${apiKey.name}`,
+                  copied: options.copiedFieldId === `apikey-${apiKey.id}`,
+                  onCopy: options.onCopyKeyPrefix(apiKey.id, apiKey.prefix),
+                }),
+              ),
+              h.div.class("flex items-center justify-between gap-2 md:col-span-2").children(
+                h.span
+                  .class("text-xs tabular-nums text-muted-foreground")
+                  .children(apiKey.lastUsedAt),
+                PealActionMenu(h, {
+                  ariaLabel: `Actions for ${apiKey.name}`,
+                  items: [
+                    {
+                      id: "copy-prefix",
+                      label: "Copy key prefix",
+                      onSelect: options.onCopyKeyPrefix(apiKey.id, apiKey.prefix),
+                    },
+                    {
+                      danger: true,
+                      id: "revoke",
+                      label: "Revoke key",
+                      onSelect: options.onRevokeApiKey(apiKey.id),
+                    },
+                  ],
+                  onClose: options.onCloseMenus,
+                  onToggle: options.onToggleRowMenu(`key-${apiKey.id}`),
+                  open: options.openRowMenuId === `key-${apiKey.id}`,
+                }),
+              ),
+            ),
+        ),
+        columns: [
+          { className: "md:col-span-2", label: "Name" },
+          { className: "md:col-span-3", label: "Permissions" },
+          { className: "md:col-span-2", label: "Created" },
+          { className: "md:col-span-3", label: "Key" },
+          { className: "md:col-span-2", label: "Last used" },
+        ],
+        footerText: formatViewingCount(
+          options.workspace.apiKeys.length,
+          options.workspace.apiKeys.length,
+          "token",
+        ),
+        headerClassName: "md:grid-cols-12",
+      }),
+  );
+
+export interface DeveloperOAuthAppsViewOptions<M> {
+  readonly copiedFieldId: string | null;
+  readonly onCloseMenus: M;
+  readonly onCopyClientId: (appId: string, clientId: string) => M;
+  readonly onDeleteOAuthApp: (appId: string) => M;
+  readonly onOpenRegisterOAuthModal: M;
+  readonly onRevokeOAuthApp: (appId: string) => M;
+  readonly onToggleRowMenu: (rowId: string) => M;
+  readonly openRowMenuId: string | null;
+  readonly workspace: SampleWorkspace;
+}
+
+/** `/:workspace/settings/oauth-apps` — Registered OAuth 2.1 PKCE applications table. */
+export const DeveloperOAuthAppsSettingsView = <M>(
+  h: Html.H<M>,
+  options: DeveloperOAuthAppsViewOptions<M>,
+) =>
+  h.div.class("space-y-4").children(
+    options.workspace.oauthApps.length === 0 &&
+      PealEmptyState(h, {
+        action: [
+          PealButton(h, {
+            children: ["Register app"],
+            onPress: options.onOpenRegisterOAuthModal,
+            size: "sm",
+            variant: "primary",
+          }),
+        ],
+        description: "Register an OAuth 2.1 app or connect an MCP client to see it listed here.",
+        icon: pealIcons.appWindow,
+        title: "No OAuth applications found",
+      }),
+    options.workspace.oauthApps.length > 0 &&
+      PealSettingsListCard(h, {
+        children: options.workspace.oauthApps.map((app) =>
+          h.div
+            .key(app.id)
+            .class(
+              "flex flex-col gap-3 px-5 py-3.5 text-[13px] transition-colors hover:bg-sidebar/50 md:grid md:grid-cols-12 md:items-center md:gap-4",
+            )
+            .children(
+              h.div
+                .class("min-w-0 md:col-span-4")
+                .children(
+                  h.p.class("truncate font-medium text-foreground").children(app.name),
+                  h.p
+                    .class("truncate font-mono text-xs text-muted-foreground")
+                    .children(app.redirectUri),
+                ),
+              h.div.class("flex items-center gap-1.5 md:col-span-3").children(
+                h.span
+                  .class("truncate font-mono text-xs text-muted-foreground")
+                  .children(app.clientId),
+                PealCopyButton(h, {
+                  ariaLabel: `Copy client ID for ${app.name}`,
+                  copied: options.copiedFieldId === `oauth-${app.id}`,
+                  onCopy: options.onCopyClientId(app.id, app.clientId),
+                }),
+              ),
+              h.div.class("md:col-span-2").children(
+                PealBadge(h, {
+                  label: app.status === "active" ? "Active" : "Revoked",
+                  tone: app.status === "active" ? "success" : "neutral",
+                }),
+              ),
+              h.div.class("flex items-center justify-between gap-2 md:col-span-3").children(
+                h.div.class("flex flex-wrap items-center gap-1").children(
+                  app.scopes.slice(0, 2).map((scope) =>
+                    PealBadge(h, {
+                      key: `${app.id}-${scope}`,
+                      label: scope,
+                      tone: "neutral",
+                    }),
+                  ),
+                  app.scopes.length > 2 &&
+                    PealBadge(h, {
+                      label: `+${String(app.scopes.length - 2)}`,
+                      tone: "neutral",
+                    }),
+                ),
+                PealActionMenu(h, {
+                  ariaLabel: `Actions for ${app.name}`,
+                  items: [
+                    {
+                      id: "copy-id",
+                      label: "Copy client ID",
+                      onSelect: options.onCopyClientId(app.id, app.clientId),
+                    },
+                    ...(app.status === "active"
+                      ? [
+                          {
+                            id: "revoke",
+                            label: "Revoke access",
+                            onSelect: options.onRevokeOAuthApp(app.id),
+                          },
+                        ]
+                      : []),
+                    {
+                      danger: true,
+                      id: "delete",
+                      label: "Delete app",
+                      onSelect: options.onDeleteOAuthApp(app.id),
+                    },
+                  ],
+                  onClose: options.onCloseMenus,
+                  onToggle: options.onToggleRowMenu(`oauth-${app.id}`),
+                  open: options.openRowMenuId === `oauth-${app.id}`,
+                }),
+              ),
+            ),
+        ),
+        columns: [
+          { className: "md:col-span-4", label: "Application" },
+          { className: "md:col-span-3", label: "Client ID" },
+          { className: "md:col-span-2", label: "Status" },
+          { className: "md:col-span-3", label: "Scopes" },
+        ],
+        footerText: formatViewingCount(
+          options.workspace.oauthApps.length,
+          options.workspace.oauthApps.length,
+          "application",
+        ),
+        headerClassName: "md:grid-cols-12",
+      }),
+  );
+
+export interface DeveloperMcpViewOptions<M> {
+  readonly activeClient: McpClientTab;
+  readonly copiedFieldId: string | null;
+  readonly mcpUrl?: string;
+  readonly onCopyEndpoint: M;
+  readonly onCopySnippet: M;
+  readonly onSelectClient: (client: McpClientTab) => M;
+}
+
+/** `/:workspace/settings/mcp` — Dedicated Streamable HTTP MCP configuration & scope guide. */
+export const DeveloperMcpSettingsView = <M>(h: Html.H<M>, options: DeveloperMcpViewOptions<M>) => {
+  const endpointUrl = options.mcpUrl ?? mcpEndpointUrl;
+  const snippets = buildMcpSnippets(endpointUrl);
+
+  return h.div.class("space-y-6").children(
+    PealSettingsFormCard(h, {
+      children: [
+        h.div.class("space-y-3").children(
+          h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+            PealTabs(h, {
+              active: options.activeClient,
+              ariaLabel: "MCP client config",
+              items: [
+                { id: "claude", label: "Claude Desktop" },
+                { id: "cursor", label: "Cursor" },
+                { id: "codex", label: "Codex" },
+                { id: "generic", label: "cURL" },
+              ],
+              onSelect: options.onSelectClient,
+            }),
+            PealCopyButton(h, {
+              ariaLabel: "Copy config (MCP JSON)",
+              copied: options.copiedFieldId === "mcp-snippet",
+              label: "Copy config",
+              onCopy: options.onCopySnippet,
+            }),
+          ),
+          PealCodeBlock(h, {
+            code: snippets[options.activeClient],
+            lang: mcpSnippetLangs[options.activeClient],
+          }),
+        ),
+      ],
+      description:
+        "Connect Claude Desktop, Cursor, Codex, or any Streamable HTTP MCP client over OAuth 2.1 or PEAL_API_KEY.",
+      footerAction: [
+        PealCopyButton(h, {
+          ariaLabel: "Copy endpoint (MCP URL)",
+          copied: options.copiedFieldId === "mcp-endpoint",
+          label: "Copy endpoint",
+          onCopy: options.onCopyEndpoint,
+        }),
+      ],
+      footerHint: `Endpoint: ${endpointUrl} · 17 curated domain tools`,
+      fullWidth: true,
+      headerAction: [
+        PealBadge(h, { label: "Streamable HTTP", tone: "blue" }),
+        PealBadge(h, { label: "OAuth 2.1", tone: "neutral" }),
+      ],
+      key: "mcp-config-card",
+      title: "Peal Remote MCP Server",
+    }),
+    PealSettingsListCard(h, {
+      children: mcpScopes.map((item) =>
+        h.div
+          .key(item.scope)
+          .class("flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-xs")
+          .children(
+            h.div
+              .class("flex flex-wrap items-center gap-2.5")
+              .children(
+                h.code
+                  .class(
+                    "rounded bg-muted px-2 py-0.5 font-mono text-[11px] font-medium text-foreground",
+                  )
+                  .children(item.scope),
+                h.span.class("text-muted-foreground").children(item.description),
+              ),
+            PealBadge(h, {
+              label: item.access,
+              tone: item.scope === "ads:propose" ? "lavender" : "neutral",
+            }),
+          ),
+      ),
+      listHeader: "MCP OAuth 2.1 Scopes",
+      listHeaderMeta: "Least-privilege defaults",
+    }),
+  );
+};
+
+export interface DeveloperWebhooksViewOptions<M> {
+  readonly copiedFieldId: string | null;
+  readonly isLiveMode?: boolean;
+  readonly onCloseMenus: M;
+  readonly onCopySigningSecret: (webhookId: string) => M;
+  readonly onDeleteWebhook: (webhookId: string) => M;
+  readonly onOpenCreateWebhookModal: M;
+  readonly onRotateSigningSecret: (webhookId: string) => M;
+  readonly onSendTestWebhook: (webhookId: string) => M;
+  readonly onToggleRowMenu: (rowId: string) => M;
+  readonly onToggleWebhookActive: (webhookId: string) => M;
+  readonly openRowMenuId: string | null;
+  readonly workspace: SampleWorkspace;
+}
+
+/** `/:workspace/settings/webhooks` — Standard Webhooks (`HMAC-SHA256`) endpoints table. */
+export const DeveloperWebhooksSettingsView = <M>(
+  h: Html.H<M>,
+  options: DeveloperWebhooksViewOptions<M>,
+) =>
+  h.div.class("space-y-4").children(
+    options.workspace.webhooks.length === 0 &&
+      PealEmptyState(h, {
+        action: [
+          PealButton(h, {
+            children: ["Create webhook"],
+            onPress: options.onOpenCreateWebhookModal,
+            size: "sm",
+            variant: "primary",
+          }),
+        ],
+        description:
+          "Webhooks deliver HMAC-SHA256 signed HTTP events whenever posts publish, fail, or require reconnection.",
+        icon: pealIcons.webhook,
+        title: "Webhooks",
+      }),
+    options.workspace.webhooks.length > 0 &&
+      PealSettingsListCard(h, {
+        children: options.workspace.webhooks.map((hook) =>
+          h.div
+            .key(hook.id)
+            .class(
+              "flex flex-col gap-3 px-5 py-3.5 text-[13px] transition-colors hover:bg-sidebar/50 md:grid md:grid-cols-12 md:items-center md:gap-4",
+            )
+            .children(
+              h.div.class("min-w-0 md:col-span-5").children(
+                h.p
+                  .class("truncate font-mono text-xs font-medium text-foreground")
+                  .children(hook.url),
+                h.p
+                  .class(
+                    (() => {
+                      const lower = hook.lastDeliveryStatus.toLowerCase();
+                      if (
+                        /\b[45]\d\d\b/u.test(lower) ||
+                        lower.includes("fail") ||
+                        lower.includes("error") ||
+                        lower.includes("timeout")
+                      ) {
+                        return "mt-0.5 text-xs text-red-600 dark:text-red-400";
+                      }
+
+                      if (lower.includes("pending") || lower.includes("never")) {
+                        return "mt-0.5 text-xs text-muted-foreground";
+                      }
+
+                      return "mt-0.5 text-xs text-emerald-700 dark:text-emerald-400";
+                    })(),
+                  )
+                  .children(hook.lastDeliveryStatus),
+              ),
+              h.div.class("md:col-span-2").children(
+                PealBadge(h, {
+                  label: hook.active ? "Active" : "Paused",
+                  tone: hook.active ? "success" : "neutral",
+                }),
+              ),
+              h.div.class("flex flex-wrap gap-1 md:col-span-3").children(
+                hook.events.slice(0, 2).map((eventName) =>
+                  PealBadge(h, {
+                    key: `${hook.id}-${eventName}`,
+                    label: eventName,
+                    tone: "neutral",
+                  }),
+                ),
+                hook.events.length > 2 &&
+                  PealBadge(h, {
+                    label: `+${String(hook.events.length - 2)}`,
+                    tone: "neutral",
+                  }),
+              ),
+              h.div.class("flex items-center justify-end gap-1.5 md:col-span-2").children(
+                PealCopyButton(h, {
+                  ariaLabel: `Copy signing secret for ${hook.url}`,
+                  copied: options.copiedFieldId === `wh-${hook.id}`,
+                  onCopy: options.onCopySigningSecret(hook.id),
+                }),
+                PealActionMenu(h, {
+                  ariaLabel: `Actions for ${hook.url}`,
+                  items: [
+                    ...(options.isLiveMode === true
+                      ? []
+                      : [
+                          {
+                            id: "test",
+                            label: "Send test event",
+                            onSelect: options.onSendTestWebhook(hook.id),
+                          },
+                        ]),
+                    {
+                      id: "rotate",
+                      label: "Rotate secret",
+                      onSelect: options.onRotateSigningSecret(hook.id),
+                    },
+                    ...(options.isLiveMode === true
+                      ? []
+                      : [
+                          {
+                            id: "toggle",
+                            label: hook.active ? "Pause endpoint" : "Resume endpoint",
+                            onSelect: options.onToggleWebhookActive(hook.id),
+                          },
+                        ]),
+                    {
+                      danger: true,
+                      id: "delete",
+                      label: "Delete endpoint",
+                      onSelect: options.onDeleteWebhook(hook.id),
+                    },
+                  ],
+                  onClose: options.onCloseMenus,
+                  onToggle: options.onToggleRowMenu(`wh-${hook.id}`),
+                  open: options.openRowMenuId === `wh-${hook.id}`,
+                }),
+              ),
+            ),
+        ),
+        columns: [
+          { className: "md:col-span-5", label: "Endpoint" },
+          { className: "md:col-span-2", label: "Status" },
+          { className: "md:col-span-3", label: "Events" },
+          { align: "right", className: "md:col-span-2", label: "Secret" },
+        ],
+        footerText: formatViewingCount(
+          options.workspace.webhooks.length,
+          options.workspace.webhooks.length,
+          "endpoint",
+        ),
+        headerClassName: "md:grid-cols-12",
+      }),
+  );
+
+export interface DeveloperLogsViewOptions<M> {
+  readonly activeFilterCategory: string | null;
+  readonly copiedFieldId: string | null;
+  readonly displayProps: readonly string[];
+  readonly expandedLogId: string | null;
+  readonly filterQuery: string;
+  readonly kindFilter: DevLogKindFilter;
+  readonly onBackFilterCategory: M;
+  readonly onChangeFilterQuery: (query: string) => M;
+  readonly onChangeKindFilter: (kind: DevLogKindFilter) => M;
+  readonly onChangeSearch: (query: string) => M;
+  readonly onChangeSort: (sort: DevLogSort) => M;
+  readonly onChangeStatusFilter: (status: DevLogStatusFilter) => M;
+  readonly onClearFilters: M;
+  readonly onCloseMenus: M;
+  readonly onCopyLogPayload: (fieldId: string, label: string, payload: string) => M;
+  readonly onOpenFilterCategory: (categoryId: string) => M;
+  readonly onResetDisplay: M;
+  readonly onToggleDisplayProp: (propId: string) => M;
+  readonly onToggleExpandLog: (logId: string) => M;
+  readonly onToggleFilterBarMenu: (menu: PealFilterBarMenu) => M;
+  readonly onToggleVolumeChart: (show: boolean) => M;
+  readonly openFilterBarMenu: PealFilterBarMenu | null;
+  readonly searchQuery: string;
+  readonly showVolumeChart: boolean;
+  readonly sort: DevLogSort;
+  readonly statusFilter: DevLogStatusFilter;
+  readonly workspace: SampleWorkspace;
+}
+
+/** `/:workspace/settings/logs` — Mini request volume strip + plain column-header API & Webhook logs. */
+export const DeveloperLogsSettingsView = <M>(
+  h: Html.H<M>,
+  options: DeveloperLogsViewOptions<M>,
+) => {
+  const query = options.searchQuery.trim().toLowerCase();
+
+  const filtered = options.workspace.developerLogs.filter((entry) => {
+    if (options.kindFilter !== "all" && entry.kind !== options.kindFilter) {
+      return false;
+    }
+
+    if (options.statusFilter === "2xx" && (entry.statusCode < 200 || entry.statusCode >= 300)) {
+      return false;
+    }
+
+    if (options.statusFilter === "errors" && entry.statusCode < 400) {
+      return false;
+    }
+
+    if (query.length > 0) {
+      const text = `${entry.method} ${entry.endpoint} ${entry.requestSummary} ${entry.responseSummary}`;
+
+      if (!text.toLowerCase().includes(query)) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+
+  const sorted = filtered.toSorted((left, right) => {
+    if (options.sort === "latency") {
+      return right.latencyMs - left.latencyMs;
+    }
+
+    return (
+      parseLogTimestampMs(right.timestamp) - parseLogTimestampMs(left.timestamp) ||
+      right.id.localeCompare(left.id)
+    );
+  });
+
+  const volumeBars = buildLogVolumeBars(sorted);
+  const maxBar = Math.max(1, ...volumeBars.map((bar) => bar.ok + bar.errors));
+  const showMethod = options.displayProps.includes("method");
+  const showDuration = options.displayProps.includes("duration");
+  const displayDirty =
+    options.sort !== "newest" ||
+    !options.showVolumeChart ||
+    options.displayProps.length !== defaultDevLogsDisplayProps.length;
+
+  const endpointColClass = (): string => {
+    if (showMethod && showDuration) {
+      return "md:col-span-5";
+    }
+
+    if (showMethod) {
+      return "md:col-span-6";
+    }
+
+    if (showDuration) {
+      return "md:col-span-7";
+    }
+
+    return "md:col-span-8";
+  };
+
+  const endpointSpan = endpointColClass();
+  const kindCount = (kind: SampleDeveloperLog["kind"]): number =>
+    options.workspace.developerLogs.filter((entry) => entry.kind === kind).length;
+  const okCount = options.workspace.developerLogs.filter(
+    (entry) => entry.statusCode >= 200 && entry.statusCode < 300,
+  ).length;
+  const errCount = options.workspace.developerLogs.filter(
+    (entry) => entry.statusCode >= 400,
+  ).length;
+
+  return h.div.class("space-y-4").children(
+    PealFilterSortBar(h, {
+      activeFilterCategory: options.activeFilterCategory,
+      display: {
+        isDirty: displayDirty,
+        onReset: options.onResetDisplay,
+        ordering: {
+          id: "dev-logs-sort",
+          label: "Ordering",
+          onChange: (value) => options.onChangeSort(isLogSort(value) ? value : "newest"),
+          options: [
+            { label: "Most recent", value: "newest" },
+            { label: "Slowest first", value: "latency" },
+          ],
+          value: options.sort,
+        },
+        properties: devLogsPropertyLabels.map((prop) => ({
+          active: options.displayProps.includes(prop.id),
+          id: prop.id,
+          label: prop.label,
+          onToggle: options.onToggleDisplayProp(prop.id),
+        })),
+        toggles: [
+          {
+            checked: options.showVolumeChart,
+            id: "volume-chart",
+            label: "Show volume chart",
+            onToggle: options.onToggleVolumeChart,
+          },
+        ],
+      },
+      filterQuery: options.filterQuery,
+      filters: [
+        {
+          ...(options.kindFilter !== "all"
+            ? { activeLabel: devLogKindLabels[options.kindFilter] }
+            : {}),
+          icon: pealIcons.terminal,
+          id: "dev-logs-kind",
+          label: "Source",
+          onChange: (value) => options.onChangeKindFilter(isLogKindFilter(value) ? value : "all"),
+          onClear: options.onChangeKindFilter("all"),
+          options: [
+            { count: options.workspace.developerLogs.length, label: "All sources", value: "all" },
+            { count: kindCount("api"), label: "API requests", value: "api" },
+            { count: kindCount("webhook"), label: "Webhooks", value: "webhook" },
+          ],
+          value: options.kindFilter,
+        },
+        {
+          ...(options.statusFilter !== "all"
+            ? { activeLabel: devLogStatusLabels[options.statusFilter] }
+            : {}),
+          icon: pealIcons.circleCheck,
+          id: "dev-logs-status",
+          label: "Status",
+          onChange: (value) =>
+            options.onChangeStatusFilter(isLogStatusFilter(value) ? value : "all"),
+          onClear: options.onChangeStatusFilter("all"),
+          options: [
+            { count: options.workspace.developerLogs.length, label: "All statuses", value: "all" },
+            { count: okCount, dotClass: "bg-emerald-500", label: "2xx Success", value: "2xx" },
+            {
+              count: errCount,
+              dotClass: "bg-red-500",
+              label: "4xx / 5xx Errors",
+              value: "errors",
+            },
+          ],
+          value: options.statusFilter,
+        },
+      ],
+      onBackFilterCategory: options.onBackFilterCategory,
+      onChangeFilterQuery: options.onChangeFilterQuery,
+      onChangeSearch: options.onChangeSearch,
+      onClearAll: options.onClearFilters,
+      onCloseMenu: options.onCloseMenus,
+      onOpenFilterCategory: options.onOpenFilterCategory,
+      onToggleMenu: options.onToggleFilterBarMenu,
+      openMenu: options.openFilterBarMenu,
+      searchAriaLabel: "Search developer logs",
+      searchPlaceholder: "Search by endpoint or payload…",
+      searchValue: options.searchQuery,
+    }),
+    // Calm compact stacked delivery volume chart
+    options.showVolumeChart &&
+      volumeBars.length > 0 &&
+      h.div
+        .attr("aria-hidden", "true")
+        .class("rounded-xl border border-border bg-card px-5 py-4")
+        .children(
+          h.div
+            .class("flex h-20 items-end gap-2 border-b border-dashed border-border pb-1")
+            .children(
+              volumeBars.map((bar) => {
+                const rawTotal = bar.ok + bar.errors;
+                const totalHeight =
+                  rawTotal > 0 ? Math.max(6, Math.round((rawTotal / maxBar) * 64)) : 0;
+                const errHeight =
+                  bar.errors > 0
+                    ? Math.min(
+                        totalHeight,
+                        Math.max(4, Math.round((bar.errors / rawTotal) * totalHeight)),
+                      )
+                    : 0;
+                const okHeight = bar.ok > 0 ? Math.max(0, totalHeight - errHeight) : 0;
+
+                return h.div
+                  .key(bar.label)
+                  .class("flex flex-1 flex-col items-center justify-end gap-0.5")
+                  .children(
+                    errHeight > 0 &&
+                      h.div
+                        .attr("style", `height:${String(errHeight)}px`)
+                        .class("w-full max-w-5 rounded-t-xs bg-amber-500/85"),
+                    okHeight > 0 &&
+                      h.div
+                        .attr("style", `height:${String(okHeight)}px`)
+                        .class(
+                          errHeight > 0
+                            ? "w-full max-w-5 bg-emerald-600/85 dark:bg-emerald-500/80"
+                            : "w-full max-w-5 rounded-t-xs bg-emerald-600/85 dark:bg-emerald-500/80",
+                        ),
+                  );
+              }),
+            ),
+          h.div
+            .class(
+              "mt-2 flex items-center justify-between text-[11px] tabular-nums text-muted-foreground",
+            )
+            .children(
+              h.span.children(volumeBars[0]?.label ?? ""),
+              h.span.children(volumeBars[volumeBars.length - 1]?.label ?? ""),
+            ),
+        ),
+    PealSettingsListCard(h, {
+      children: [
+        sorted.length === 0 &&
+          h.div
+            .class("px-5 py-8 text-center text-xs text-muted-foreground")
+            .children("No logs match the active filters."),
+        ...sorted.map((entry) => {
+          const expanded = options.expandedLogId === entry.id;
+          const isError = entry.statusCode >= 400;
+
+          return h.div.key(entry.id).children(
+            h.button
+              .attrs({
+                "aria-expanded": expanded ? "true" : "false",
+                type: "button",
+              })
+              .class(
+                "flex w-full flex-col gap-2 px-5 py-3 text-left text-xs transition-colors hover:bg-sidebar/60 md:grid md:grid-cols-12 md:items-center md:gap-4 cursor-pointer",
+              )
+              .on("click", options.onToggleExpandLog(entry.id))
+              .children(
+                h.span
+                  .class(`truncate font-mono text-foreground ${endpointSpan}`)
+                  .children(entry.endpoint),
+                showMethod &&
+                  h.div.class("md:col-span-2").children(
+                    PealBadge(h, {
+                      label: entry.method,
+                      tone: methodBadgeTone(entry.method),
+                    }),
+                  ),
+                h.div.class("md:col-span-1").children(
+                  PealBadge(h, {
+                    label: String(entry.statusCode),
+                    tone: isError ? "danger" : "success",
+                  }),
+                ),
+                showDuration &&
+                  h.span
+                    .class("font-mono tabular-nums text-muted-foreground md:col-span-1")
+                    .children(`${String(entry.latencyMs)}ms`),
+                h.div
+                  .class(
+                    "flex items-center justify-between gap-2 tabular-nums text-muted-foreground md:col-span-3 md:justify-end",
+                  )
+                  .children(
+                    h.span.children(entry.timestamp),
+                    h.span.attr("aria-hidden", "true").children(expanded ? "▴" : "▾"),
+                  ),
+              ),
+            expanded &&
+              h.div
+                .class(
+                  "grid grid-cols-1 gap-3 border-t border-border bg-sidebar px-5 py-3.5 md:grid-cols-2",
+                )
+                .children(
+                  h.div.class("space-y-1.5").children(
+                    h.div.class("flex items-center justify-between gap-2").children(
+                      h.p
+                        .class(
+                          "text-[10px] font-medium uppercase tracking-wider text-muted-foreground",
+                        )
+                        .children("Request payload"),
+                      PealCopyButton(h, {
+                        ariaLabel: `Copy request payload for ${entry.id}`,
+                        copied: options.copiedFieldId === `req-${entry.id}`,
+                        onCopy: options.onCopyLogPayload(
+                          `req-${entry.id}`,
+                          "Request payload",
+                          entry.requestSummary,
+                        ),
+                      }),
+                    ),
+                    PealCodeBlock(h, {
+                      className: "rounded-md",
+                      code: entry.requestSummary,
+                      lang: "json",
+                      surface: "adaptive",
+                    }),
+                  ),
+                  h.div.class("space-y-1.5").children(
+                    h.div.class("flex items-center justify-between gap-2").children(
+                      h.p
+                        .class(
+                          "text-[10px] font-medium uppercase tracking-wider text-muted-foreground",
+                        )
+                        .children("Response body"),
+                      PealCopyButton(h, {
+                        ariaLabel: `Copy response body for ${entry.id}`,
+                        copied: options.copiedFieldId === `res-${entry.id}`,
+                        onCopy: options.onCopyLogPayload(
+                          `res-${entry.id}`,
+                          "Response body",
+                          entry.responseSummary,
+                        ),
+                      }),
+                    ),
+                    PealCodeBlock(h, {
+                      className: "rounded-md",
+                      code: entry.responseSummary,
+                      lang: "json",
+                      surface: "adaptive",
+                    }),
+                  ),
+                ),
+          );
+        }),
+      ],
+      columns: [
+        { className: endpointSpan, label: "Endpoint" },
+        ...(showMethod ? [{ className: "md:col-span-2", label: "Method" }] : []),
+        { className: "md:col-span-1", label: "Status" },
+        ...(showDuration ? [{ className: "md:col-span-1", label: "Duration" }] : []),
+        { align: "right" as const, className: "md:col-span-3", label: "Time" },
+      ],
+      footerText: formatViewingCount(sorted.length, options.workspace.developerLogs.length, "log"),
+      headerClassName: "md:grid-cols-12",
+    }),
+  );
+};

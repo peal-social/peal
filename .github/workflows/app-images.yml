@@ -1,34 +1,25 @@
-name: App Images
+name: App Image
 
-# Publishes prebuilt multi-arch container images (linux/amd64 and linux/arm64)
-# for Docker Compose self-hosting:
-#   - ghcr.io/peal-social/peal-api
-#   - ghcr.io/peal-social/peal-runner
-#   - ghcr.io/peal-social/peal-web
-#
-# Built and pushed through the Alchemy App images stack
-# (packages/peal-stacks/tooling/app-images), reusing Alchemy's exact PealApi and
-# Effect Cluster runner bundles alongside packages/peal-stacks/stages/app/docker/web.Dockerfile.
+# Publishes the unified 2-container self-host image (`ghcr.io/peal-social/peal`)
+# from the root `Dockerfile` natively for linux/amd64 and linux/arm64, then merges
+# them into one multi-arch OCI manifest index with zero QEMU emulation.
 on:
   push:
     branches: [main]
     tags: ["v*"]
     paths:
+      - Dockerfile
+      - .dockerignore
       - package.json
       - bun.lock
-      - patches/**
-      - packages/peal-ai/**
-      - packages/peal-contract/**
-      - packages/peal-stacks/stages/app/docker/runtime.Dockerfile
-      - packages/peal-stacks/stages/app/docker/web.Dockerfile
-      - packages/peal-domain/**
-      - packages/peal-emails/**
-      - packages/peal-mcp/**
-      - packages/peal-sdk/**
-      - packages/peal-server/**
-      - packages/peal-stacks/tooling/app-images/**
-      - packages/peal-ui/**
-      - packages/peal-web/**
+      - tsconfig.base.json
+      - scripts/**
+      - packages/shared/**
+      - packages/domain/**
+      - packages/emails/**
+      - packages/server/**
+      - packages/ui/**
+      - packages/app/**
       - .github/workflows/app-images.yml
   workflow_dispatch:
     inputs:
@@ -37,19 +28,15 @@ on:
         required: false
         default: ""
       tag_latest:
-        description: "Also update the latest tag"
+        description: "Also update the :latest tag (only recommended for stable releases)"
         type: boolean
-        default: true
+        default: false
 
 permissions: {}
 
 concurrency:
-  group: app-images-${{ github.ref }}
+  group: app-image-${{ github.ref }}
   cancel-in-progress: false
-
-env:
-  DO_NOT_TRACK: "1"
-  NX_NO_CLOUD: "true"
 
 jobs:
   meta:
@@ -64,35 +51,47 @@ jobs:
     steps:
       - id: meta
         env:
-          INPUT_TAG: ${{ inputs.tag }}
-          INPUT_TAG_LATEST: ${{ inputs.tag_latest }}
           EVENT_NAME: ${{ github.event_name }}
           GIT_REF: ${{ github.ref }}
+          GIT_REF_NAME: ${{ github.ref_name }}
+          GIT_SHA: ${{ github.sha }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_TAG_LATEST: ${{ inputs.tag_latest }}
         run: |
           if [ -n "$INPUT_TAG" ]; then
+            if ! printf '%s' "$INPUT_TAG" | grep -Eq '^[0-9A-Za-z._-]+$'; then
+              echo "Invalid Docker tag input: $INPUT_TAG" >&2
+              exit 1
+            fi
             version="$INPUT_TAG"
           else
             case "$GIT_REF" in
               refs/tags/v*)
-                version="${GITHUB_REF_NAME#v}"
+                version="${GIT_REF_NAME#v}"
                 ;;
               *)
-                version="sha-$(printf '%s' "$GITHUB_SHA" | cut -c1-12)"
+                version="sha-$(printf '%s' "$GIT_SHA" | cut -c1-12)"
                 ;;
             esac
           fi
-          tag_latest="true"
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_TAG_LATEST" = "false" ]; then
-            tag_latest="false"
+
+          # Only tag :latest on stable semver vX.Y.Z tags (never main commits or prereleases)
+          # unless explicitly requested on workflow_dispatch.
+          tag_latest="false"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$INPUT_TAG_LATEST" = "true" ]; then
+              tag_latest="true"
+            fi
+          elif printf '%s' "$GIT_REF" | grep -Eq '^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            tag_latest="true"
           fi
+
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag_latest=$tag_latest" >> "$GITHUB_OUTPUT"
 
-  # Native per-architecture builds in parallel (zero QEMU emulation): each
-  # runner builds and pushes `<version>-<arch>` for its host architecture.
   build:
     needs: [meta]
-    name: build (${{ matrix.arch }})
+    name: Build (${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
@@ -112,105 +111,58 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.14.0
-          package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
-          no-cache: true
-      - run: bun install --frozen-lockfile
-      - working-directory: packages/peal-stacks/tooling/app-images
-        env:
-          PEAL_APP_IMAGES_VERSION: ${{ needs.meta.outputs.version }}-${{ matrix.arch }}
-          PEAL_APP_IMAGES_REVISION: ${{ github.sha }}
-          PEAL_APP_IMAGES_CONTEXT: ${{ runner.temp }}/app-images
-          PEAL_APP_IMAGES_PLATFORMS: ${{ matrix.platform }}
-          PEAL_APP_IMAGES_TAG_LATEST: "false"
-          GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: bunx alchemy deploy --stage release --yes
 
-  # Combines the native amd64 and arm64 manifests into one multi-arch OCI
-  # image index under `<version>` (and `latest` when requested).
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and push native ${{ matrix.arch }} image
+        env:
+          ARCH: ${{ matrix.arch }}
+          GIT_SHA: ${{ github.sha }}
+          PLATFORM: ${{ matrix.platform }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          docker buildx create --use
+          docker buildx build \
+            --platform "$PLATFORM" \
+            --push \
+            --label "org.opencontainers.image.title=Peal" \
+            --label "org.opencontainers.image.description=Open-source social media scheduling and Meta/Google Ads control plane" \
+            --label "org.opencontainers.image.source=https://github.com/peal-social/peal" \
+            --label "org.opencontainers.image.licenses=AGPL-3.0-only" \
+            --label "org.opencontainers.image.revision=${GIT_SHA}" \
+            --label "org.opencontainers.image.version=${VERSION}" \
+            -t "ghcr.io/peal-social/peal:${VERSION}-${ARCH}" \
+            .
+
   merge:
     needs: [meta, build]
+    name: Merge Multi-Arch Manifest
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     permissions:
       contents: read
       packages: write
-    outputs:
-      api-digest: ${{ steps.digests.outputs.api }}
-      runner-digest: ${{ steps.digests.outputs.runner }}
-      web-digest: ${{ steps.digests.outputs.web }}
     steps:
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - id: digests
-        env:
-          VERSION: ${{ needs.meta.outputs.version }}
-          TAG_LATEST: ${{ needs.meta.outputs.tag_latest }}
-        run: |
-          for name in api runner web; do
-            repo="ghcr.io/peal-social/peal-${name}"
-            tags=(-t "${repo}:${VERSION}")
-            if [ "$TAG_LATEST" = "true" ]; then
-              tags+=(-t "${repo}:latest")
-            fi
-            docker buildx imagetools create "${tags[@]}" \
-              "${repo}:${VERSION}-amd64" \
-              "${repo}:${VERSION}-arm64"
-            digest=$(docker buildx imagetools inspect "${repo}:${VERSION}" --format '{{json .Manifest.Digest}}' | tr -d '"')
-            printf '%s\n' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'
-            echo "${name}=${digest}" >> "$GITHUB_OUTPUT"
-          done
 
-  # Provenance attestations for each pushed image: the only job holding an
-  # OIDC identity, running no code from the repository.
-  attest:
-    needs: [merge]
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      packages: write
-      id-token: write
-      attestations: write
-      artifact-metadata: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: peal-api
-            digest: ${{ needs.merge.outputs.api-digest }}
-          - name: peal-runner
-            digest: ${{ needs.merge.outputs.runner-digest }}
-          - name: peal-web
-            digest: ${{ needs.merge.outputs.web-digest }}
-    steps:
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-      # Sigstore's public transparency log sometimes answers 500: try once more after a pause.
-      - id: attest
-        continue-on-error: true
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-name: ghcr.io/peal-social/${{ matrix.name }}
-          subject-digest: ${{ matrix.digest }}
-          push-to-registry: true
-      - if: steps.attest.outcome == 'failure'
-        run: sleep 30
-      - if: steps.attest.outcome == 'failure'
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-name: ghcr.io/peal-social/${{ matrix.name }}
-          subject-digest: ${{ matrix.digest }}
-          push-to-registry: true
+      - name: Create multi-arch OCI manifest index
+        env:
+          TAG_LATEST: ${{ needs.meta.outputs.tag_latest }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          repo="ghcr.io/peal-social/peal"
+          tags=(-t "${repo}:${VERSION}")
+          if [ "$TAG_LATEST" = "true" ]; then
+            tags+=(-t "${repo}:latest")
+          fi
+          docker buildx imagetools create "${tags[@]}" \
+            "${repo}:${VERSION}-amd64" \
+            "${repo}:${VERSION}-arm64"

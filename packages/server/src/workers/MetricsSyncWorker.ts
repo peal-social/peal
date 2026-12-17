@@ -1,0 +1,252 @@
+import {
+  PealApi,
+  PostMetricKey,
+  RecordOrganicPostMetrics,
+  RecordPaidCampaignSnapshot,
+  SyncAdAccountMonthSpend,
+} from "@peal/domain";
+import type { AttributionWindow } from "@peal/shared/Ads";
+import { AdAccountId, AdCampaignId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import { AdAdapterRegistry } from "../adapters/ads/AdAdapter.ts";
+import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
+import { AuthService } from "../auth/AuthService.ts";
+import { TokenVault } from "../auth/TokenVault.ts";
+import { OperationalStore } from "../db/OperationalStore.ts";
+
+export interface MetricsSyncSummary {
+  readonly adAccountsSpendSynced: number;
+  readonly organicPostsSynced: number;
+  readonly paidCampaignRowsSynced: number;
+  readonly xAccountsSkippedOptOut: number;
+}
+
+export interface AllWorkspacesMetricsSyncSummary extends MetricsSyncSummary {
+  readonly workspacesScanned: number;
+}
+
+/**
+ * Day-1 organic & paid ads analytics polling worker:
+ * - Syncs native organic posts into `OrganicPostMetric` (respecting authoritative X `xAnalyticsOptIn` from domain `WorkspaceConnections`)
+ * - Syncs Meta & Google Ads campaign snapshots with explicit attribution windows into workspace-scoped `AdCampaignSnapshot`
+ * - Sums month-to-date spend per ad account and updates authoritative `AdAccount.currentMonthSpendCents`
+ */
+export const syncWorkspaceMetricsOnce = (input: {
+  readonly attributionWindow?: AttributionWindow;
+  readonly conversionAction?: string;
+  readonly workspaceId: string;
+}): Effect.Effect<
+  MetricsSyncSummary,
+  never,
+  | TokenVault
+  | SocialAdapterRegistry
+  | AdAdapterRegistry
+  | AuthService
+  | typeof PealApi.Client.Identifier
+> =>
+  Effect.gen(function* () {
+    const vault = yield* TokenVault;
+    const socialRegistry = yield* SocialAdapterRegistry;
+    const adRegistry = yield* AdAdapterRegistry;
+    const auth = yield* AuthService;
+    const peal = yield* PealApi.Client;
+
+    const workspaceId = WorkspaceId.make(input.workspaceId);
+    const headers = yield* auth.internalSystemHeaders("metrics-sync-worker");
+    const nowMs = yield* Clock.currentTimeMillis;
+    const syncedAt = DateTime.makeUnsafe(nowMs);
+    const attributionWindow: AttributionWindow = input.attributionWindow ?? "1d_view_7d_click";
+    const conversionAction = input.conversionAction ?? "purchase";
+
+    let organicPostsSynced = 0;
+    let xAccountsSkippedOptOut = 0;
+    let paidCampaignRowsSynced = 0;
+    let adAccountsSpendSynced = 0;
+
+    // Read authoritative `xAnalyticsOptIn` flags from domain `WorkspaceConnections` view so
+    // toggling X analytics opt-in takes effect immediately without drift from the token row.
+    const connectionsView = yield* peal.WorkspaceConnections.get(workspaceId, { headers }).pipe(
+      Effect.orElseSucceed(() => null),
+    );
+
+    const socialCreds = yield* vault
+      .listWorkspaceSocialCredentials(input.workspaceId)
+      .pipe(Effect.orElseSucceed(() => []));
+
+    for (const stored of socialCreds) {
+      const domainConnection = connectionsView?.connections[stored.accountRefId];
+      const effectiveXOptIn =
+        domainConnection !== undefined ? domainConnection.xAnalyticsOptIn : stored.xAnalyticsOptIn;
+
+      if (stored.platform === "x" && !effectiveXOptIn) {
+        xAccountsSkippedOptOut += 1;
+        continue;
+      }
+
+      if (
+        stored.platform === "x" &&
+        domainConnection !== undefined &&
+        domainConnection.xAnalyticsOptIn !== stored.xAnalyticsOptIn
+      ) {
+        yield* vault
+          .updateXAnalyticsOptIn(input.workspaceId, stored.accountRefId, effectiveXOptIn)
+          .pipe(Effect.ignore);
+      }
+
+      const adapter = socialRegistry.get(stored.platform);
+      const posts = yield* adapter
+        .fetchNativePosts(stored.credentials, 25)
+        .pipe(Effect.orElseSucceed(() => []));
+
+      for (const post of posts) {
+        const parsedPublished = DateTime.make(post.publishedAtIso);
+        const resolvedPublishedAt =
+          parsedPublished._tag === "Some" ? DateTime.toUtc(parsedPublished.value) : syncedAt;
+        const impressions = Math.max(0, Math.trunc(post.impressions));
+
+        yield* peal
+          .RecordOrganicPostMetrics(
+            new RecordOrganicPostMetrics({
+              clicks: Math.max(0, Math.trunc(post.clicks)),
+              comments: Math.max(0, Math.trunc(post.comments)),
+              externalPostId: post.externalPostId,
+              impressions,
+              likes: Math.max(0, Math.trunc(post.likes)),
+              metricKey: PostMetricKey.make(`${stored.accountRefId}:${post.externalPostId}`),
+              platform: post.platform,
+              postId: null,
+              publishedAt: resolvedPublishedAt,
+              saves: 0,
+              shares: Math.max(0, Math.trunc(post.shares)),
+              socialAccountId: SocialAccountId.make(stored.accountRefId),
+              source: post.source,
+              syncedAt,
+              views: impressions,
+              workspaceId,
+            }),
+            { headers },
+          )
+          .pipe(Effect.ignore);
+
+        organicPostsSynced += 1;
+      }
+    }
+
+    const adCreds = yield* vault
+      .listWorkspaceAdCredentials(input.workspaceId)
+      .pipe(Effect.orElseSucceed(() => []));
+
+    for (const storedAd of adCreds) {
+      const adapter = adRegistry.get(storedAd.network);
+      const rowsResult = yield* adapter
+        .fetchCampaignSnapshots({
+          attributionWindow,
+          conversionAction,
+          credentials: storedAd.credentials,
+        })
+        .pipe(Effect.result);
+
+      // Never wipe authoritative monthly spend to $0 when the ad network API fails or rate-limits,
+      // otherwise monthly spend cap guardrails would be bypassed on subsequent change sheets.
+      if (Result.isFailure(rowsResult)) {
+        continue;
+      }
+
+      const rows = rowsResult.success;
+      let monthSpendCents = 0;
+      const adAccountId = AdAccountId.make(storedAd.accountRefId);
+
+      for (const row of rows) {
+        const spendCents = Math.max(0, Math.trunc(row.spendUsdCents));
+        monthSpendCents += spendCents;
+        yield* peal
+          .RecordPaidCampaignSnapshot(
+            new RecordPaidCampaignSnapshot({
+              row: {
+                adAccountId,
+                attributionWindow: row.attributionWindow,
+                campaignId: AdCampaignId.make(row.externalCampaignId),
+                clicks: Math.max(0, Math.trunc(row.clicks)),
+                conversionAction: row.conversionAction,
+                conversions: Math.max(0, row.conversions),
+                currency: "USD",
+                impressions: Math.max(0, Math.trunc(row.impressions)),
+                linkedPostId: null,
+                network: row.network,
+                spendCents,
+              },
+              syncedAt,
+              workspaceId,
+            }),
+            { headers },
+          )
+          .pipe(Effect.ignore);
+
+        paidCampaignRowsSynced += 1;
+      }
+
+      yield* peal
+        .SyncAdAccountMonthSpend(
+          new SyncAdAccountMonthSpend({
+            adAccountId,
+            currentMonthSpendCents: monthSpendCents,
+            workspaceId,
+          }),
+          { headers },
+        )
+        .pipe(Effect.ignore);
+
+      adAccountsSpendSynced += 1;
+    }
+
+    return {
+      adAccountsSpendSynced,
+      organicPostsSynced,
+      paidCampaignRowsSynced,
+      xAccountsSkippedOptOut,
+    };
+  });
+
+/**
+ * Polls organic post analytics and paid ads MTD spend across EVERY workspace
+ * with stored encrypted social/ad OAuth tokens. Scheduled by `WorkerSupervisor`.
+ */
+export const runMetricsSyncAllWorkspacesOnce: Effect.Effect<
+  AllWorkspacesMetricsSyncSummary,
+  never,
+  | OperationalStore
+  | TokenVault
+  | SocialAdapterRegistry
+  | AdAdapterRegistry
+  | AuthService
+  | typeof PealApi.Client.Identifier
+> = Effect.gen(function* () {
+  const store = yield* OperationalStore;
+  const workspaceIds = yield* store.listDistinctTokenWorkspaces.pipe(
+    Effect.orElseSucceed(() => [] as readonly string[]),
+  );
+
+  let organicPostsSynced = 0;
+  let xAccountsSkippedOptOut = 0;
+  let paidCampaignRowsSynced = 0;
+  let adAccountsSpendSynced = 0;
+
+  for (const workspaceId of workspaceIds) {
+    const summary = yield* syncWorkspaceMetricsOnce({ workspaceId });
+    organicPostsSynced += summary.organicPostsSynced;
+    xAccountsSkippedOptOut += summary.xAccountsSkippedOptOut;
+    paidCampaignRowsSynced += summary.paidCampaignRowsSynced;
+    adAccountsSpendSynced += summary.adAccountsSpendSynced;
+  }
+
+  return {
+    adAccountsSpendSynced,
+    organicPostsSynced,
+    paidCampaignRowsSynced,
+    workspacesScanned: workspaceIds.length,
+    xAccountsSkippedOptOut,
+  };
+});

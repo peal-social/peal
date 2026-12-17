@@ -8,7 +8,7 @@
       "name": "peal",
       "source": {
         "source": "local",
-        "path": "./packages/peal-skills"
+        "path": "./packages/skills"
       },
       "policy": {
         "installation": "AVAILABLE",

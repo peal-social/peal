@@ -1,0 +1,73 @@
+---
+import PealMark from "./peal-mark.astro";
+---
+
+<footer class="border-t border-neutral-200 bg-white">
+  <div class="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <div class="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="space-y-3">
+        <a href="/" class="flex items-center gap-2">
+          <PealMark idPrefix="footer" size={24} />
+          <span class="text-sm font-bold text-neutral-950">Peal</span>
+        </a>
+        <p class="text-xs leading-relaxed text-neutral-600">
+          Open-source social media scheduling across 8 networks and safety-first
+          Meta &amp; Google Ads control plane for teams and AI agents.
+        </p>
+        <p class="text-[11px] text-neutral-500">
+          AGPL-3.0-only core · Apache-2.0 SDKs &amp; agent skill · English · USD
+        </p>
+      </div>
+
+      <div class="space-y-2.5">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-neutral-900">
+          Product
+        </h2>
+        <ul class="space-y-2 text-xs text-neutral-600">
+          <li><a href="/#features" class="hover:text-[#2840bd]">8 Social Networks</a></li>
+          <li><a href="/#ads" class="hover:text-[#2840bd]">Ads Change Sheets</a></li>
+          <li><a href="/#pricing" class="hover:text-[#2840bd]">Flat USD Pricing</a></li>
+          <li><a href="/changelog" class="hover:text-[#2840bd]">Changelog</a></li>
+        </ul>
+      </div>
+
+      <div class="space-y-2.5">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-neutral-900">
+          Documentation
+        </h2>
+        <ul class="space-y-2 text-xs text-neutral-600">
+          <li><a href="/docs" class="hover:text-[#2840bd]">Quickstart</a></li>
+          <li><a href="/docs/platforms" class="hover:text-[#2840bd]">Platform Specs</a></li>
+          <li><a href="/docs/mcp" class="hover:text-[#2840bd]">Remote MCP Server</a></li>
+          <li><a href="/docs/sdk-and-api" class="hover:text-[#2840bd]">HTTP API &amp; Fern SDKs</a></li>
+          <li><a href="/docs/self-hosting" class="hover:text-[#2840bd]">2-Container Self-Hosting</a></li>
+          <li><a href="/docs/environment-variables" class="hover:text-[#2840bd]">Environment Variables</a></li>
+        </ul>
+      </div>
+
+      <div class="space-y-2.5">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-neutral-900">
+          Open Source
+        </h2>
+        <ul class="space-y-2 text-xs text-neutral-600">
+          <li>
+            <a href="https://github.com/peal-social/peal" class="hover:text-[#2840bd]">
+              peal-social/peal
+            </a>
+          </li>
+          <li>
+            <a href="https://github.com/peal-social/peal-typescript-sdk" class="hover:text-[#2840bd]">
+              TypeScript SDK (Apache-2.0)
+            </a>
+          </li>
+          <li>
+            <a href="https://github.com/peal-social/peal-python-sdk" class="hover:text-[#2840bd]">
+              Python SDK (Apache-2.0)
+            </a>
+          </li>
+          <li><a href="/rss.xml" class="hover:text-[#2840bd]">Changelog RSS Feed</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</footer>

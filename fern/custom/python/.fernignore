@@ -1,0 +1,8 @@
+# Files owned by Peal and preserved across `fern generate --target python` runs
+
+src/peal_social/client.py
+src/peal_social/webhooks_custom.py
+tests/custom/
+README.md
+LICENSE
+NOTICE

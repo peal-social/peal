@@ -1,0 +1,608 @@
+---
+import { Code } from "astro:components";
+import {
+  marketingAdNetworks,
+  marketingPlatformSpecs,
+  marketingPricingCards,
+} from "@peal/ui/marketing";
+import BaseLayout from "../layouts/base-layout.astro";
+
+const mcpConfigSnippet = `{
+  "mcpServers": {
+    "peal": {
+      "type": "http",
+      "url": "https://api.peal.social/api/mcp"
+    }
+  }
+}`;
+
+const tsSdkSnippet = `import { PealClient } from "@peal-social/sdk";
+
+// Automatically reads PEAL_API_KEY from the environment
+const peal = new PealClient({ maxRetries: 3, timeoutInSeconds: 30 });
+const controller = new AbortController();
+
+const { data, rawResponse } = await peal.posts
+  .create(
+    {
+      commandId: "cmd_launch_2026",
+      consistency: "strong",
+      input: {
+        workspaceId: "ws_northstar",
+        postId: "post_launch_2026",
+        idempotencyKey: "release_2026_12_15",
+        parts: [{ text: "Shipping Peal V2 across 8 networks today.", mediaIds: [] }],
+        targets: [
+          { targetId: "tgt_li", platform: "linkedin", socialAccountId: "conn_li_northstar" },
+          { targetId: "tgt_ig", platform: "instagram", socialAccountId: "conn_ig_northstar" },
+        ],
+      },
+    },
+    { abortSignal: controller.signal },
+  )
+  .withRawResponse();`;
+
+const pySdkSnippet = `from peal_social import AsyncPeal, Peal
+
+# Sync or async clients — reads PEAL_API_KEY automatically
+client = Peal(timeout=30.0)
+proposal = client.ads.propose_change(
+    input={
+        "workspace_id": "ws_northstar",
+        "proposal_id": "prop_meta_01",
+        "ad_account_id": "ad_meta_northstar",
+        "campaign_id": "cmp_meta_retarg",
+        "linked_post_id": None,
+        "network": "meta",
+        "kind": "updateBudget",
+        "field": "dailyBudgetUsd",
+        "current_value": "$120/day",
+        "proposed_value": "$150/day",
+        "proposed_daily_budget_cents": 15000,
+        "estimated_daily_spend_delta_cents": 3000,
+        "target_ref": "adset_q4_retarg",
+        "rationale": "ROAS held above 3.4x over 7 days (1d_view_7d_click).",
+    }
+)
+
+async_client = AsyncPeal()`;
+---
+
+<BaseLayout
+  title="Peal"
+  description="Open-source social media scheduling across 8 networks and safety-first Meta & Google Ads control plane for teams and AI agents."
+>
+  <!-- Hero -->
+  <section class="border-b border-neutral-200 bg-white">
+    <div class="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
+      <div class="mx-auto max-w-3xl text-center">
+        <div
+          class="inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-[#c3cffc] bg-[#eef1fe] px-3.5 py-1 text-xs font-semibold text-[#2840bd]"
+        >
+          <span>Open-source AGPL-3.0</span>
+          <span aria-hidden="true">·</span>
+          <span>8 Social Networks + Meta &amp; Google Ads</span>
+          <span aria-hidden="true">·</span>
+          <span>Remote MCP Included Free</span>
+        </div>
+
+        <h1
+          class="mt-6 text-4xl font-extrabold tracking-tight text-neutral-950 sm:text-5xl lg:text-6xl"
+        >
+          Social scheduling &amp; Ads control plane — for teams and AI agents.
+        </h1>
+
+        <p class="mt-5 text-base leading-relaxed text-neutral-600 sm:text-lg">
+          Schedule natively to LinkedIn, X, Instagram (Reels &amp; Stories),
+          Facebook, TikTok, YouTube, Threads, and Bluesky. Run read-only-first
+          Meta &amp; Google Ads with human-approved Change Sheets, hard USD caps,
+          and 1-click rollback. Flat pricing from $0/mo or self-host in 2
+          containers.
+        </p>
+
+        <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <a
+            href="https://app.peal.social/onboarding/welcome"
+            class="inline-flex h-11 items-center rounded-xl border border-[#2840bd] bg-[#415eee] px-5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#2840bd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2"
+          >
+            Start free — $0/mo
+          </a>
+          <a
+            href="/docs/self-hosting"
+            class="inline-flex h-11 items-center rounded-xl border border-neutral-300 bg-white px-5 text-sm font-semibold text-neutral-900 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2"
+          >
+            Self-host with Docker (2 containers)
+          </a>
+          <a
+            href="/docs/mcp"
+            class="inline-flex h-11 items-center rounded-xl border border-[#dcd2ff] bg-[#f5f2ff] px-5 text-sm font-semibold text-[#5b21b6] transition-colors hover:bg-[#ebe4ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2"
+          >
+            Connect Claude / Cursor MCP
+          </a>
+        </div>
+
+        <p class="mt-4 text-xs text-neutral-500">
+          Zero per-connection cliffs · Zero per-seat fees · 1-click cancel, card
+          removal &amp; GDPR erasure
+        </p>
+      </div>
+
+      <!-- Interactive 3-Pillar Preview -->
+      <div class="mt-14 rounded-2xl border border-neutral-200 bg-[#fafafa] p-4 sm:p-6">
+        <div
+          role="tablist"
+          aria-label="Product workflow previews"
+          class="flex flex-wrap gap-2 border-b border-neutral-200 pb-4"
+        >
+          <button
+            type="button"
+            role="tab"
+            id="tab-composer"
+            aria-controls="panel-composer"
+            aria-selected="true"
+            tabindex="0"
+            data-preview-tab="composer"
+            class="preview-tab cursor-pointer rounded-lg border border-[#2840bd] bg-[#415eee] px-3.5 py-2 text-xs font-semibold text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2"
+          >
+            1. 8-Network Composer + X Link Protection
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-ads"
+            aria-controls="panel-ads"
+            aria-selected="false"
+            tabindex="-1"
+            data-preview-tab="ads"
+            class="preview-tab cursor-pointer rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2"
+          >
+            2. Ads Change Sheet + 1-Click Rollback
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-mcp"
+            aria-controls="panel-mcp"
+            aria-selected="false"
+            tabindex="-1"
+            data-preview-tab="mcp"
+            class="preview-tab cursor-pointer rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2"
+          >
+            3. Remote MCP (Safe by Construction)
+          </button>
+        </div>
+
+        <div class="mt-5">
+          <div
+            id="panel-composer"
+            role="tabpanel"
+            aria-labelledby="tab-composer"
+            data-preview-panel="composer"
+            class="grid grid-cols-1 gap-4 lg:grid-cols-2"
+          >
+            <div class="rounded-xl border border-neutral-200 bg-white p-5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                  Pre-flight Validation
+                </span>
+                <span
+                  class="rounded-full border border-[#ffe899] bg-[#fffbeb] px-2.5 py-0.5 text-xs font-semibold text-[#92400e]"
+                >
+                  X Link Block ($0.20)
+                </span>
+              </div>
+              <p class="mt-3 text-sm font-semibold text-neutral-950">
+                Block $0.20 X API link posts on Peal Cloud
+              </p>
+              <p class="mt-2 text-xs leading-relaxed text-neutral-600">
+                X charges $0.20 for API posts or replies containing outbound
+                links versus $0.015 for standard posts. Peal Cloud blocks
+                outbound links on X automatically with 1-click link stripping
+                for X overrides (leaving links intact on LinkedIn, Bluesky, and
+                more)—or switch to Bring Your Own X App / self-hosting whenever
+                you need X link posts—while validating Instagram Stories, TikTok
+                5-minute visibility checks, and Bluesky 2 MB image limits
+                simultaneously.
+              </p>
+            </div>
+            <div class="rounded-xl border border-neutral-200 bg-white p-5">
+              <p class="text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                Zero-Recompression Media Vault
+              </p>
+              <p class="mt-3 text-sm font-semibold text-neutral-950">
+                Preserved drafts on failure · Original bytes via SigV4
+              </p>
+              <p class="mt-2 text-xs leading-relaxed text-neutral-600">
+                Media uploads stream directly to your S3/R2 bucket with zero
+                silent downscaling. If an upstream network hiccups, Peal never
+                drops your copy or assets—one click retries safely with full
+                idempotency.
+              </p>
+            </div>
+          </div>
+
+          <div
+            id="panel-ads"
+            role="tabpanel"
+            aria-labelledby="tab-ads"
+            data-preview-panel="ads"
+            hidden
+            class="hidden grid-cols-1 gap-4 lg:grid-cols-2"
+          >
+            <div class="rounded-xl border border-neutral-200 bg-white p-5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-[#5b21b6]">
+                  Change Sheet Proposal #104
+                </span>
+                <span
+                  class="rounded-full border border-[#dcd2ff] bg-[#f5f2ff] px-2.5 py-0.5 text-xs font-semibold text-[#5b21b6]"
+                >
+                  Proposed by Claude MCP
+                </span>
+              </div>
+              <p class="mt-3 font-mono text-xs text-neutral-900">
+                dailyBudgetUsd: $120/day → $150/day · Meta Ads
+              </p>
+              <p class="mt-2 text-xs leading-relaxed text-neutral-600">
+                AI agents only hold <code class="rounded bg-neutral-100 px-1">ads:propose</code>.
+                Human workspace owners review the exact diff, attribution window
+                (<code class="rounded bg-neutral-100 px-1">1d_view_7d_click</code>),
+                and hard monthly spend ceiling before clicking Approve.
+              </p>
+            </div>
+            <div class="rounded-xl border border-neutral-200 bg-white p-5">
+              <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+                Live Verification &amp; 1-Click Rollback
+              </p>
+              <p class="mt-3 text-sm font-semibold text-neutral-950">
+                Every write is read back from Meta / Google Ads v26
+              </p>
+              <p class="mt-2 text-xs leading-relaxed text-neutral-600">
+                Peal captures the pre-change snapshot before executing, reads
+                back the live campaign state to mark it verified, and gives
+                owners a 1-click rollback button if performance shifts. Paid
+                metrics are never summed into organic reach.
+              </p>
+            </div>
+          </div>
+
+          <div
+            id="panel-mcp"
+            role="tabpanel"
+            aria-labelledby="tab-mcp"
+            data-preview-panel="mcp"
+            hidden
+            class="hidden grid-cols-1 gap-4 lg:grid-cols-2"
+          >
+            <div class="rounded-xl border border-neutral-200 bg-white p-5">
+              <p class="text-xs font-semibold uppercase tracking-wider text-[#2840bd]">
+                Claude Desktop &amp; Cursor Config
+              </p>
+              <Code
+                code={mcpConfigSnippet}
+                lang="json"
+                theme="github-dark-high-contrast"
+                class="mt-3 overflow-x-auto rounded-lg p-3.5 font-mono text-xs"
+              />
+            </div>
+            <div class="rounded-xl border border-neutral-200 bg-white p-5">
+              <p class="text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                Structural Safety Invariant
+              </p>
+              <p class="mt-3 text-sm font-semibold text-neutral-950">
+                17 curated domain tools · Human-only mutations omitted
+              </p>
+              <p class="mt-2 text-xs leading-relaxed text-neutral-600">
+                Generated directly from <code class="rounded bg-neutral-100 px-1">@peal/domain</code>
+                over Streamable HTTP with RFC 9728 OAuth 2.1 discovery. Ad
+                approvals, rollbacks, billing cancellations, and workspace
+                erasure do not exist in the MCP tool catalog.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8 Social Networks -->
+  <section id="features" class="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+    <div class="max-w-2xl">
+      <p class="text-xs font-semibold uppercase tracking-wider text-[#2840bd]">
+        Native Multi-Platform Publishing
+      </p>
+      <h2 class="mt-2 text-2xl font-bold tracking-tight text-neutral-950 sm:text-3xl">
+        All 8 major social networks. Real limits validated before you post.
+      </h2>
+      <p class="mt-3 text-sm leading-relaxed text-neutral-600">
+        Every character counter, aspect ratio, file-size check, first-comment
+        rule, and Story/Reel constraint comes from a single shared validator
+        used across the web app, CLI, HTTP API, and Remote MCP server.
+      </p>
+    </div>
+
+    <div class="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {
+        marketingPlatformSpecs.map((platform) => (
+          <div class="rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xs">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-neutral-950">{platform.label}</h3>
+              <span class="rounded-full bg-[#eef1fe] px-2 py-0.5 font-mono text-[11px] font-medium text-[#2840bd]">
+                {platform.textLimit}
+              </span>
+            </div>
+            <p class="mt-2.5 text-xs leading-relaxed text-neutral-600">
+              {platform.notes}
+            </p>
+            <div class="mt-3 flex flex-wrap gap-1.5 text-[11px] text-neutral-700">
+              <span class="rounded bg-neutral-100 px-2 py-0.5">
+                {platform.followUps}
+              </span>
+              <span class="rounded bg-neutral-100 px-2 py-0.5">
+                Max media: {platform.maxMedia}
+              </span>
+            </div>
+          </div>
+        ))
+      }
+    </div>
+  </section>
+
+  <!-- Ads Control Plane + Agency Zero-Login Links -->
+  <section id="ads" class="border-y border-neutral-200 bg-white">
+    <div class="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+      <div class="grid grid-cols-1 gap-8 lg:grid-cols-2">
+        <div class="space-y-4">
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#5b21b6]">
+            Safety-First Paid Ads Control Plane
+          </p>
+          <h2 class="text-2xl font-bold tracking-tight text-neutral-950 sm:text-3xl">
+            Meta Ads &amp; Google Ads v26 — side by side, never blended with organic.
+          </h2>
+          <p class="text-sm leading-relaxed text-neutral-600">
+            Connect ad accounts in strict read-only mode by default. Boost
+            high-performing organic posts on Meta in one click, let AI agents
+            draft Change Sheet proposals with explicit rationale, and require
+            human owner sign-off within hard daily and monthly USD ceilings.
+          </p>
+          <div class="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-2">
+            {
+              marketingAdNetworks.map((network) => (
+                <div class="rounded-xl border border-neutral-200 bg-[#fafafa] p-4">
+                  <h3 class="text-sm font-bold text-neutral-950">{network.label}</h3>
+                  <p class="mt-1.5 text-xs leading-relaxed text-neutral-600">
+                    {network.description}
+                  </p>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+
+        <div class="rounded-2xl border border-[#dcd2ff] bg-[#f5f2ff]/60 p-6 sm:p-8">
+          <p class="text-xs font-semibold uppercase tracking-wider text-[#5b21b6]">
+            Built for Agencies &amp; Multi-Brand Teams
+          </p>
+          <h3 class="mt-2 text-xl font-bold text-neutral-950">
+            Zero-login client approvals &amp; zero-password OAuth handoff
+          </h3>
+          <ul class="mt-4 space-y-3 text-sm text-neutral-700">
+            <li class="flex gap-2.5">
+              <span class="font-bold text-[#415eee]" aria-hidden="true">✓</span>
+              <span>
+                <strong>Mobile <code class="rounded bg-white/80 px-1 font-mono text-xs">/review/:token</code> weekly batches:</strong> Clients
+                tap Approve or Request Changes on their phone with zero Peal
+                signup and an immutable audit log.
+              </span>
+            </li>
+            <li class="flex gap-2.5">
+              <span class="font-bold text-[#415eee]" aria-hidden="true">✓</span>
+              <span>
+                <strong>Scoped <code class="rounded bg-white/80 px-1 font-mono text-xs">/connect/:token</code> OAuth links:</strong> Clients
+                connect LinkedIn, Instagram, TikTok, or Meta Ads themselves—no
+                password sharing or 2FA screenshots.
+              </span>
+            </li>
+            <li class="flex gap-2.5">
+              <span class="font-bold text-[#415eee]" aria-hidden="true">✓</span>
+              <span>
+                <strong>Day-1 organic analytics:</strong> Syncs both
+                Peal-published and natively posted items with 1-click RFC 4180
+                CSV export.
+              </span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Fern SDKs & Developer Experience -->
+  <section class="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+    <div class="max-w-2xl">
+      <p class="text-xs font-semibold uppercase tracking-wider text-[#2840bd]">
+        Developer &amp; Agent Ergonomics
+      </p>
+      <h2 class="mt-2 text-2xl font-bold tracking-tight text-neutral-950 sm:text-3xl">
+        Apache-2.0 TypeScript &amp; Python SDKs, CLI, and OpenAPI 3.1
+      </h2>
+      <p class="mt-3 text-sm leading-relaxed text-neutral-600">
+        Generated with Fern straight from Peal&apos;s unified OpenAPI contract
+        with clean resource namespaces, <code class="rounded bg-neutral-200/70 px-1 text-xs">PEAL_API_KEY</code>
+        env fallback, automatic retries, <code class="rounded bg-neutral-200/70 px-1 text-xs">.withRawResponse()</code>,
+        and sync + async Python clients.
+      </p>
+    </div>
+
+    <div class="mt-8 grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div class="rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xs">
+        <div class="mb-3 flex items-center justify-between">
+          <span class="text-xs font-bold text-neutral-900">
+            TypeScript · @peal-social/sdk
+          </span>
+          <span class="rounded-full bg-neutral-100 px-2.5 py-0.5 text-[11px] font-medium text-neutral-700">
+            Apache-2.0
+          </span>
+        </div>
+        <Code
+          code={tsSdkSnippet}
+          lang="ts"
+          theme="github-dark-high-contrast"
+          class="overflow-x-auto rounded-xl p-4 font-mono text-xs leading-relaxed"
+        />
+      </div>
+
+      <div class="rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xs">
+        <div class="mb-3 flex items-center justify-between">
+          <span class="text-xs font-bold text-neutral-900">
+            Python · peal-social (Sync + Async)
+          </span>
+          <span class="rounded-full bg-neutral-100 px-2.5 py-0.5 text-[11px] font-medium text-neutral-700">
+            Apache-2.0
+          </span>
+        </div>
+        <Code
+          code={pySdkSnippet}
+          lang="python"
+          theme="github-dark-high-contrast"
+          class="overflow-x-auto rounded-xl p-4 font-mono text-xs leading-relaxed"
+        />
+      </div>
+    </div>
+  </section>
+
+  <!-- Flat USD Pricing -->
+  <section id="pricing" class="border-t border-neutral-200 bg-white">
+    <div class="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+      <div class="mx-auto max-w-2xl text-center">
+        <p class="text-xs font-semibold uppercase tracking-wider text-[#2840bd]">
+          Flat, Honest USD Pricing
+        </p>
+        <h2 class="mt-2 text-2xl font-bold tracking-tight text-neutral-950 sm:text-3xl">
+          Zero per-connection traps. Zero per-seat add-ons.
+        </h2>
+        <p class="mt-3 text-sm leading-relaxed text-neutral-600">
+          API, Remote MCP, CLI, webhooks, and unlimited seats are included on
+          every plan—including Free ($0/mo) and AGPL-3.0 self-hosting ($0
+          forever). Cancel or remove your card in 1 click anytime.
+        </p>
+      </div>
+
+      <div class="mt-10 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-5">
+        {
+          marketingPricingCards.map((plan) => (
+            <div
+              class:list={[
+                "flex flex-col justify-between rounded-2xl border p-5",
+                plan.featured
+                  ? "border-[#415eee] bg-[#eef1fe]/40 shadow-sm"
+                  : "border-neutral-200 bg-white",
+              ]}
+            >
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="text-base font-bold text-neutral-950">{plan.name}</h3>
+                </div>
+                <p class="mt-1 text-[11px] font-semibold text-[#2840bd]">
+                  {plan.badge}
+                </p>
+                <p class="mt-3 font-mono text-2xl font-extrabold text-neutral-950">
+                  {plan.priceLabel}
+                </p>
+                <p class="mt-2 text-xs leading-relaxed text-neutral-600">
+                  {plan.description}
+                </p>
+                <ul class="mt-4 space-y-2 border-t border-neutral-200/80 pt-4 text-xs text-neutral-700">
+                  {plan.highlights.map((item) => (
+                    <li class="flex gap-1.5">
+                      <span class="font-bold text-[#415eee]" aria-hidden="true">
+                        •
+                      </span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <a
+                href={plan.ctaHref}
+                class:list={[
+                  "mt-6 inline-flex h-9 items-center justify-center rounded-lg px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2",
+                  plan.featured
+                    ? "bg-[#415eee] text-white hover:bg-[#2840bd]"
+                    : "border border-neutral-300 bg-white text-neutral-900 hover:bg-neutral-50",
+                ]}
+              >
+                {plan.ctaLabel}
+              </a>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <script>
+    const tabs = [...document.querySelectorAll<HTMLButtonElement>("[data-preview-tab]")];
+    const panels = [...document.querySelectorAll<HTMLElement>("[data-preview-panel]")];
+
+    const activeTabClass =
+      "preview-tab cursor-pointer rounded-lg border border-[#2840bd] bg-[#415eee] px-3.5 py-2 text-xs font-semibold text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2";
+
+    const inactiveTabClass =
+      "preview-tab cursor-pointer rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2";
+
+    const activateTab = (target: string | undefined, shouldFocus = false) => {
+      if (target === undefined) {
+        return;
+      }
+
+      for (const button of tabs) {
+        const active = button.dataset.previewTab === target;
+        button.setAttribute("aria-selected", active ? "true" : "false");
+        button.tabIndex = active ? 0 : -1;
+        button.className = active ? activeTabClass : inactiveTabClass;
+
+        if (active && shouldFocus) {
+          button.focus();
+        }
+      }
+
+      for (const panel of panels) {
+        const active = panel.dataset.previewPanel === target;
+        panel.hidden = !active;
+        panel.classList.toggle("hidden", !active);
+        panel.classList.toggle("grid", active);
+      }
+    };
+
+    for (const [index, tab] of tabs.entries()) {
+      tab.addEventListener("click", () => {
+        activateTab(tab.dataset.previewTab);
+      });
+
+      tab.addEventListener("keydown", (event) => {
+        if (tabs.length === 0) {
+          return;
+        }
+
+        let nextIndex: number | null = null;
+
+        if (event.key === "ArrowRight") {
+          nextIndex = (index + 1) % tabs.length;
+        } else if (event.key === "ArrowLeft") {
+          nextIndex = (index - 1 + tabs.length) % tabs.length;
+        } else if (event.key === "Home") {
+          nextIndex = 0;
+        } else if (event.key === "End") {
+          nextIndex = tabs.length - 1;
+        }
+
+        if (nextIndex !== null) {
+          event.preventDefault();
+          activateTab(tabs[nextIndex]?.dataset.previewTab, true);
+        }
+      });
+    }
+  </script>
+</BaseLayout>

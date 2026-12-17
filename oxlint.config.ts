@@ -1,47 +1,85 @@
 import { fileURLToPath } from "node:url";
 
+import cloudflare from "@cloudflare/oxlint-config";
 import { strict } from "@effect/tsgo/oxlint-presets";
+import type { DummyRuleMap } from "oxlint";
 import { defineConfig } from "oxlint";
 import antiSlop from "ultracite/oxlint/anti-slop";
 import core from "ultracite/oxlint/core";
-import react from "ultracite/oxlint/react";
-import vitest from "ultracite/oxlint/vitest";
 
-import { effectPackages, generated, parked } from "./oxfmt.config.ts";
+import { effectPackages, generated } from "./oxfmt.config.ts";
 
-// Unified Oxlint config for the entire repository, run in one process via
+// Unified strictest Oxlint config for Peal V2, run in one process via
 // `effect-tsgo --tsrs-lint oxlint --deny-warnings`:
-// - Effect + Effect UI packages (`effectPackages`): Effect's `strict` preset,
-//   opt-in `effecttsgo/*` rules, `devinjameson/effect-traits` (`effect/*` +
-//   `effect-ui/*`), `anti-slop/*`, and Effect/Alchemy/distilled import guards.
-// - Non-Effect packages & root scripts: Ultracite `core` + `anti-slop` (with
-//   React/Vitest/n8n overrides scoped directly to their package folders).
+// - `@effect/tsgo` `strict` preset + all 38 opt-in `effecttsgo/*` rules
+// - `@cloudflare/oxlint-config` strict TS, safety, and `no-only-tests` rules
+// - `anomalyco/opencode` `Reflect` ban, `anti-slop` suite, and single-executor HTTP guard
+// - `devinjameson/effect-traits` (`effect/*` + `effect-ui/*`)
+// - Effect / Alchemy / distilled import boundaries (zero legacy override sprawl)
 
 const nonEffectPackages = [
+  "*.config.ts",
   "scripts/**",
-  "packages/peal-blog/**",
-  "packages/peal-docs/**",
-  "packages/peal-e2e/**",
-  "packages/peal-emails/**",
-  "packages/peal-n8n/**",
-  "packages/peal-sdk/**",
-  "packages/peal-site/**",
-  "packages/peal-skills/**",
+  "packages/skills/**",
+  "packages/emails/**",
+  "packages/site/**",
+  "packages/e2e/**",
 ];
 
-const effectUiPackages = ["packages/peal-ui/**", "packages/peal-web/**"];
-const stacks = ["packages/peal-stacks/**"];
+const effectUiPackages = ["packages/ui/**", "packages/app/**"];
+const stacks = ["packages/stacks/**"];
 
 const effectTests = [
   "**/test/**",
   "**/*.test.ts",
   "**/*.prove.test.ts",
   "**/*.tear.ts",
-  "**/*.tear.tsx",
-  "**/*.system.ts",
 ];
 
-// Libraries with an Effect-native replacement in the workspace.
+// Extract Cloudflare's `no-only-tests` plugin directly from `@cloudflare/oxlint-config`.
+const noOnlyTestsPlugins = (cloudflare.jsPlugins ?? []).filter((plugin) =>
+  JSON.stringify(plugin).includes("no-only-tests")
+);
+
+// Core Cloudflare safety & strict TypeScript rules (matching `@cloudflare/oxlint-config`).
+const cloudflareStrictRules: DummyRuleMap = {
+  "@typescript-eslint/no-misused-promises": "error",
+  eqeqeq: "error",
+  "import/consistent-type-specifier-style": ["error", "prefer-top-level"],
+  "import/no-self-import": "error",
+  "no-eval": "error",
+  "no-only-tests/no-only-tests": "error",
+  "no-promise-executor-return": "error",
+  "typescript/consistent-type-imports": "error",
+  "typescript/no-confusing-non-null-assertion": "error",
+  "typescript/no-floating-promises": "error",
+  "typescript/no-non-null-assertion": "error",
+  "typescript/no-unnecessary-type-assertion": "error",
+  "typescript/no-unsafe-argument": "error",
+  "typescript/no-unsafe-assignment": "error",
+  "typescript/no-unsafe-call": "error",
+  "typescript/no-unsafe-member-access": "error",
+  "typescript/no-unsafe-return": "error",
+  "typescript/no-unsafe-type-assertion": "error",
+  "typescript/only-throw-error": "error",
+  "typescript/switch-exhaustiveness-check": [
+    "error",
+    {
+      allowDefaultCaseForExhaustiveSwitch: true,
+      considerDefaultExhaustiveForUnions: true,
+    },
+  ],
+  "typescript/unbound-method": "error",
+  "typescript/use-unknown-in-catch-callback-variable": "error",
+  "unicorn/prefer-set-has": "error",
+};
+
+const reflectBan = {
+  message: "Avoid Reflect; use explicit property access or typed helpers.",
+  name: "Reflect",
+} as const;
+
+// Libraries with an Effect-native, Alchemy, or distilled replacement in the workspace.
 const replaced: readonly (readonly [
   modules: readonly string[],
   message: string,
@@ -70,7 +108,7 @@ const replaced: readonly (readonly [
   ],
   [
     ["dockerode", "docker-modem", "ssh2", "node-ssh"],
-    "Use @alchemy.run/docker for Docker, and the servers stack's Host for SSH.",
+    "Use @alchemy.run/docker for Docker, and Alchemy stacks for server management.",
   ],
   [
     ["axios", "node-fetch", "got", "ky", "undici", "superagent", "cross-fetch"],
@@ -78,7 +116,7 @@ const replaced: readonly (readonly [
   ],
   [
     ["pg", "postgres", "mysql2", "better-sqlite3"],
-    "Use Effect's SQL clients (@effect/sql-pg), or Drizzle over them.",
+    "Use Effect's SQL clients (@effect/sql-pg), or @alchemy.run/drizzle over them.",
   ],
   [["zod", "yup", "joi", "valibot", "ajv"], "Use Schema from effect."],
   [
@@ -103,7 +141,7 @@ const replaced: readonly (readonly [
       "shadcn",
       "tw-animate-css",
     ],
-    "Use Effect-native primitives from peal-ui/effect/* and effect/ui/kit.",
+    "Use Effect-native primitives from @peal/ui/app and effect/ui/kit.",
   ],
 ];
 
@@ -118,7 +156,7 @@ const replacedScopes = [
   {
     group: ["@ui-sdk/*"],
     message:
-      "Use Effect-native primitives from peal-ui/effect/* and effect/ui/kit.",
+      "Use Effect-native primitives from @peal/ui/app and effect/ui/kit.",
   },
   {
     group: ["@aws-sdk/*"],
@@ -152,29 +190,13 @@ const alchemyProviders: readonly (readonly [
   alchemy: string,
 ])[] = [
   ["acme", "acme"],
-  ["archil", "archil"],
   ["aws", "aws"],
   ["axiom", "axiom"],
-  ["boat-dev", "boat"],
   ["cloudflare", "cloudflare"],
-  ["convex", "convex"],
-  ["daytona", "daytona"],
-  ["digitalocean", "digitalocean"],
-  ["doppler", "doppler"],
-  ["e2b", "e2b"],
-  ["fly-io", "fly"],
   ["gcp", "gcp"],
   ["github", "github"],
   ["hetzner", "hetzner"],
-  ["infisical", "infisical"],
-  ["modal", "modal"],
-  ["neon", "neon"],
-  ["planetscale", "planetscale"],
-  ["prisma", "prisma"],
-  ["railway", "railway"],
-  ["rivet", "rivet"],
   ["stripe", "stripe"],
-  ["turso", "turso"],
 ];
 
 const infrastructureFirst = alchemyProviders.map(([distilled, alchemy]) => ({
@@ -182,15 +204,7 @@ const infrastructureFirst = alchemyProviders.map(([distilled, alchemy]) => ({
   message: `Alchemy declares these resources: use @alchemy.run/${alchemy}. Call distilled only for what no @alchemy.run package exposes.`,
 }));
 
-// Scope vitest overrides from Ultracite to a specific package prefix.
-const scopedVitestOverrides = (prefix: string) =>
-  (vitest.overrides ?? []).map((override) => ({
-    ...override,
-    files: override.files.map((glob) => `${prefix}/${glob}`),
-  }));
-
-// Top-level plugins must declare `effecttsgo` so later overrides (tests, k6,
-// etc.) can cleanly turn individual `effecttsgo/*` rules off.
+// Top-level plugins must declare `effecttsgo` so scoped overrides can toggle individual rules.
 const allEffectStrictOff = Object.fromEntries(
   Object.keys(strict.rules ?? {}).map((rule) => [rule, "off" as const])
 );
@@ -201,11 +215,11 @@ export default defineConfig({
   ignorePatterns: [
     ...(core.ignorePatterns ?? []),
     ...generated,
-    ...parked,
     "**/drizzle/**",
   ],
   jsPlugins: [
     ...(antiSlop.jsPlugins ?? []),
+    ...noOnlyTestsPlugins,
     fileURLToPath(new URL("oxlint/effect.ts", import.meta.url)),
     fileURLToPath(new URL("oxlint/effect-ui.ts", import.meta.url)),
   ],
@@ -216,7 +230,7 @@ export default defineConfig({
   },
   overrides: [
     // =========================================================================
-    // 1. Non-Effect packages & root scripts (Ultracite core + anti-slop)
+    // 1. Non-Effect packages & root scripts
     // =========================================================================
     {
       excludeFiles: effectPackages,
@@ -224,9 +238,10 @@ export default defineConfig({
       rules: {
         ...core.rules,
         ...antiSlop.rules,
+        ...cloudflareStrictRules,
+        "no-restricted-globals": ["error", reflectBan],
         "no-restricted-imports": ["error", { patterns: [reposBan] }],
-        // Oxlint reports any call to a function named `…Error`, flagging Effect's
-        // `Schema.TaggedError<Self>()(…)` factory.
+        // Effect's `Schema.TaggedError<Self>()(...)` factory is not a `new Error`.
         "unicorn/throw-new-error": "off",
       },
     },
@@ -235,52 +250,28 @@ export default defineConfig({
       excludeFiles: effectPackages,
     })),
     {
-      files: ["packages/peal-emails/**"],
-      plugins: react.plugins,
-      rules: react.rules,
-    },
-    ...scopedVitestOverrides("packages/peal-emails"),
-    ...scopedVitestOverrides("packages/peal-n8n"),
-    {
-      // n8n loads each node and credential by its file name, and its own lint
-      // requires the class to be named after it (`Peal.node.ts` holds `Peal`).
-      files: [
-        "packages/peal-n8n/**/*.node.ts",
-        "packages/peal-n8n/**/*.credentials.ts",
-      ],
-      rules: { "unicorn/filename-case": "off" },
-    },
-    {
-      // n8n calls a node's hooks, load-option and webhook methods with its
-      // execution context as `this`.
-      files: ["packages/peal-n8n/nodes/**"],
-      rules: { "oxc/no-this-in-exported-function": "off" },
-    },
-    {
-      // n8n types every request hook as returning a promise and awaits it.
-      files: ["packages/peal-n8n/nodes/Peal/hooks.ts"],
-      rules: { "eslint/require-await": "off" },
-    },
-    {
-      // n8n Cloud refuses runtime dependencies, so there is no schema library:
-      // these readers check each shape and return typed values.
-      files: ["packages/peal-n8n/nodes/shared/parse.ts"],
-      rules: {
-        "anti-slop/no-runtime-typeof": "off",
-        "anti-slop/no-unknown-parameters": "off",
-        "anti-slop/no-unknown-returns": "off",
-        "anti-slop/no-unsafe-dictionary-type": "off",
-      },
-    },
-    {
-      // `scripts/test-preload.ts` implements Chai's untyped `assert` runtime
-      // bridge for `@effect/vitest` under `bun test`.
+      // `scripts/test-preload.ts` implements Chai's untyped `assert` bridge for bun test.
       files: ["scripts/test-preload.ts"],
       rules: {
         "anti-slop/no-runtime-typeof": "off",
         "anti-slop/no-unknown-parameters": "off",
         "anti-slop/no-unsafe-dictionary-type": "off",
+        "typescript/no-unsafe-argument": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-return": "off",
+        "typescript/no-unsafe-type-assertion": "off",
         "typescript/strict-boolean-expressions": "off",
+      },
+    },
+    {
+      // Root config files import untyped third-party presets (ultracite / oxlint).
+      files: ["oxlint.config.ts", "oxfmt.config.ts", "vite.config.ts"],
+      rules: {
+        "typescript/no-unsafe-argument": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-member-access": "off",
       },
     },
 
@@ -291,6 +282,7 @@ export default defineConfig({
       files: effectPackages,
       rules: {
         ...strict.rules,
+        ...cloudflareStrictRules,
 
         // `devinjameson/effect-traits` rules
         "effect/dispatch-unions-exhaustively": "error",
@@ -298,7 +290,7 @@ export default defineConfig({
         "effect/separate-yields-from-the-return": "error",
         "effect/use-named-combinators": "error",
 
-        // Effect opt-in rules (defaultSeverity "off" in @effect/tsgo)
+        // Effect opt-in rules (explicitly enabled, including all 6 `-in-effect` rules)
         "effecttsgo/any-unknown-in-error-context": "error",
         "effecttsgo/crypto-random-uuid": "error",
         "effecttsgo/crypto-random-uuid-in-effect": "error",
@@ -372,8 +364,9 @@ export default defineConfig({
         "anti-slop/no-unsafe-dictionary-type": "error",
         "anti-slop/no-widen-then-assert": "error",
 
-        // Core correctness & type-aware safety rules
+        // Core correctness & type-aware safety
         "no-irregular-whitespace": "off",
+        "no-restricted-globals": ["error", reflectBan],
         "no-restricted-imports": [
           "error",
           { paths: effectFirstPaths, patterns: replacedScopes },
@@ -395,7 +388,6 @@ export default defineConfig({
         "typescript/no-duplicate-enum-values": "error",
         "typescript/no-duplicate-type-constituents": "error",
         "typescript/no-extra-non-null-assertion": "error",
-        "typescript/no-floating-promises": "error",
         "typescript/no-for-in-array": "error",
         "typescript/no-implied-eval": "error",
         "typescript/no-meaningless-void-operator": "error",
@@ -415,7 +407,6 @@ export default defineConfig({
         "typescript/require-array-sort-compare": "error",
         "typescript/restrict-template-expressions": "error",
         "typescript/triple-slash-reference": "error",
-        "typescript/unbound-method": "error",
         "unicorn/no-new-array": "error",
         "unicorn/no-useless-fallback-in-spread": "error",
         "unicorn/no-useless-length-check": "error",
@@ -425,7 +416,7 @@ export default defineConfig({
     },
 
     // =========================================================================
-    // 3. Effect UI rules (`peal-ui`, `peal-web`)
+    // 3. Effect UI rules (`packages/ui`, `packages/app`) — strictly enforced
     // =========================================================================
     {
       files: effectUiPackages,
@@ -438,11 +429,10 @@ export default defineConfig({
     },
 
     // =========================================================================
-    // 4. Scoped Effect overrides
+    // 4. Scoped architectural boundaries (zero legacy file lists)
     // =========================================================================
     {
-      // Alchemy's convention: `XProvider()`, `providers()` and Layer factories
-      // stay functions returning a fresh Layer per call.
+      // Alchemy stacks use `@alchemy.run/*` over raw distilled SDKs and factory Layers.
       files: stacks,
       rules: {
         "effecttsgo/lazy-effect": "off",
@@ -456,33 +446,49 @@ export default defineConfig({
       },
     },
     {
-      // In-memory store doubles for stories and tests are factories returning a
-      // fresh store per call.
-      files: [
-        "packages/peal-domain/analytics/src/Snapshots.ts",
-        "packages/peal-domain/audit-logs/src/EntryIndex.ts",
-        "packages/peal-domain/audit-logs/src/Staff/StaffIndex.ts",
-        "packages/peal-domain/blogs/src/Article/ArticleIndex.ts",
-        "packages/peal-domain/inbox/src/Thread/ThreadIndex.ts",
-        "packages/peal-domain/legal/src/Hold/HoldIndex.ts",
-        "packages/peal-domain/legal/src/Request/RequestIndex.ts",
-        "packages/peal-domain/media/src/Asset/AssetIndex.ts",
-        "packages/peal-domain/notifications/src/Inbox/NoticeIndex.ts",
-        "packages/peal-domain/publishing/src/Post/PostIndex.ts",
-        "packages/peal-domain/short-links/src/Clicks/LinkIndex.ts",
-        "packages/peal-domain/social-accounts/src/Account/AccountIndex.ts",
-        "packages/peal-domain/webhooks/src/Delivery/DeliveryIndex.ts",
-      ],
-      rules: { "effecttsgo/lazy-effect": "off" },
-    },
-    {
-      // Domain ExternalSystems carry Alchemy Domain's runtime context by design.
-      files: ["packages/peal-domain/*/src/**/*.external.ts"],
+      // Domain ExternalSystems carry Alchemy Domain runtime context by design.
+      files: ["packages/domain/src/**/*.external.ts"],
       rules: { "effecttsgo/leaking-requirements": "off" },
     },
     {
-      // Tests build fixtures with the clock, random ids, JSON and environment
-      // of the test run, and drive Node/Bun APIs directly.
+      // Single-executor outbound HTTP boundary: only `packages/server/src/outbound/**`
+      // may touch `FetchHttpClient` directly.
+      excludeFiles: ["packages/server/src/outbound/**"],
+      files: ["packages/server/src/**"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              ...effectFirstPaths,
+              {
+                message:
+                  "Use PublicHttp (SSRF-guarded outbound client in packages/server/src/outbound/PublicHttp.ts) instead of FetchHttpClient.",
+                name: "effect/http/FetchHttpClient",
+              },
+            ],
+            patterns: replacedScopes,
+          },
+        ],
+      },
+    },
+    {
+      // Node-compatible CLI source and pure domain models stay free of Bun globals.
+      files: ["packages/cli/src/**", "packages/domain/src/**"],
+      rules: {
+        "no-restricted-globals": [
+          "error",
+          reflectBan,
+          {
+            message:
+              "Do not use Bun globals in Node-compatible CLI or domain source.",
+            name: "Bun",
+          },
+        ],
+      },
+    },
+    {
+      // Effect test harnesses may read clocks, random values, env, and sync schemas.
       excludeFiles: nonEffectPackages,
       files: effectTests,
       rules: {
@@ -506,319 +512,6 @@ export default defineConfig({
         "effecttsgo/schema-sync-in-effect": "off",
         "eslint/no-restricted-properties": "off",
         "no-restricted-imports": "off",
-      },
-    },
-    {
-      // Command-line scripts inside Effect packages: plain Error is the exit answer.
-      excludeFiles: nonEffectPackages,
-      files: ["**/scripts/**"],
-      rules: {
-        "effecttsgo/any-unknown-in-error-context": "off",
-        "effecttsgo/global-error-in-effect-failure": "off",
-      },
-    },
-    {
-      // Host composition boundaries whose services/failures span every model.
-      files: [
-        "packages/peal-server/src/PealLive.ts",
-        "packages/peal-server/src/Http.ts",
-        "packages/peal-server/src/Dev.ts",
-        "packages/peal-server/src/Docker/Peal.ts",
-        "packages/peal-server/src/Docker/PealApi.ts",
-        "packages/peal-server/src/Ads/AdsHost.ts",
-        "packages/peal-mcp/src/PealMcp.ts",
-        "packages/peal-ai/src/Hosts.ts",
-        "packages/peal-server/src/Assistant/Rounds.ts",
-      ],
-      rules: { "effecttsgo/any-unknown-in-error-context": "off" },
-    },
-    {
-      // Public API errors: field names are part of the wire contract (`NameInUse.name`).
-      files: ["packages/peal-contract/src/Errors.ts"],
-      rules: { "effecttsgo/error-payload-shadows-name": "off" },
-    },
-    {
-      // Operator secret-handling scripts wired directly to child process stdio.
-      files: [
-        "packages/peal-stacks/stages/app/scripts/keep-secrets.ts",
-        "packages/peal-stacks/stages/app/scripts/restore-drill.ts",
-      ],
-      rules: {
-        "effecttsgo/global-console": "off",
-        "effecttsgo/node-builtin-import": "off",
-        "effecttsgo/process-env": "off",
-        "effecttsgo/schema-sync": "off",
-        "no-restricted-imports": "off",
-      },
-    },
-    {
-      // Standalone Node/Bun web proxy and asset scripts.
-      files: [
-        "packages/peal-ui/scripts/email-art.ts",
-        "packages/peal-ui/scripts/email-art/files.ts",
-        "packages/peal-web/src/server.ts",
-        "packages/peal-web/src/server/handlers.ts",
-        "packages/peal-web/scripts/smoke.ts",
-      ],
-      rules: {
-        "effecttsgo/global-console": "off",
-        "effecttsgo/global-date": "off",
-        "effecttsgo/global-date-in-effect": "off",
-        "effecttsgo/global-fetch": "off",
-        "effecttsgo/node-builtin-import": "off",
-        "effecttsgo/process-env": "off",
-        "no-restricted-imports": "off",
-      },
-    },
-    {
-      // Node builtins where Effect has no synchronous / streaming counterpart
-      // (TLS IP pinning, Node createServer, streaming AES-CBC, sync crypto hashes/ECDH).
-      files: [
-        "packages/peal-server/src/Dev.ts",
-        "packages/peal-server/src/Docker/Settings.ts",
-        "packages/peal-server/src/Docker/StageSecrets.ts",
-        "packages/peal-server/src/Outbound/Transport.ts",
-        "packages/peal-server/src/Platforms/Bluesky/Dpop.ts",
-        "packages/peal-server/src/Platforms/Snapchat/SnapchatAdapter.ts",
-        "packages/peal-ui/src/lib/site/seo-hygiene.ts",
-      ],
-      rules: { "effecttsgo/node-builtin-import": "off" },
-    },
-    {
-      // Size-budgeted browser scripts carrying no Effect runtime.
-      files: [
-        "packages/peal-ui/src/effect/astro-boot.ts",
-        "packages/peal-ui/src/lib/site/consent/**",
-      ],
-      rules: {
-        "effecttsgo/global-date": "off",
-        "effecttsgo/global-timers": "off",
-      },
-    },
-    {
-      // Zero-dependency Cloudflare Worker canary.
-      files: ["packages/peal-stacks/global/uptime/src/CanaryWorker.ts"],
-      rules: {
-        "effecttsgo/global-timers": "off",
-        "effecttsgo/new-promise": "off",
-      },
-    },
-    {
-      // k6 load scripts run in k6's JS runtime, not Node or Effect.
-      files: ["packages/peal-server/**/*.k6.js"],
-      rules: {
-        "effecttsgo/global-date": "off",
-        "effecttsgo/global-random": "off",
-      },
-    },
-    {
-      // Pure synchronous browser helpers ported from the previous web app.
-      files: [
-        "packages/peal-web/src/articles/article-draft.ts",
-        "packages/peal-web/src/inbox/inbox-query.ts",
-        "packages/peal-web/src/media/library-search.ts",
-        "packages/peal-web/src/media/upload-api.ts",
-        "packages/peal-web/src/publishing/listing.ts",
-        "packages/peal-web/src/webhooks/atoms.ts",
-        "packages/peal-web/test/media/upload-file.test.ts",
-      ],
-      rules: {
-        "effecttsgo/any-unknown-in-error-context": "off",
-        "effecttsgo/crypto-random-uuid-in-effect": "off",
-        "effecttsgo/run-effect-inside-effect": "off",
-        "effecttsgo/schema-sync": "off",
-      },
-    },
-    {
-      // Better Auth reads its database through a pg Pool of its own.
-      files: ["packages/peal-server/src/Auth/AuthDatabase.ts"],
-      rules: { "no-restricted-imports": "off" },
-    },
-    {
-      // Outbound platform/blog/webhook traffic must go through PublicHttp (SSRF guard).
-      files: [
-        "packages/peal-server/src/Platforms/**",
-        "packages/peal-server/src/Webhooks/**",
-        "packages/peal-server/src/Publishing/**",
-        "packages/peal-server/src/Blogs/**",
-      ],
-      rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            paths: [
-              ...effectFirstPaths,
-              {
-                message:
-                  "Use PublicHttp (SSRF-guarded outbound client) instead of FetchHttpClient.",
-                name: "effect/http/FetchHttpClient",
-              },
-            ],
-            patterns: replacedScopes,
-          },
-        ],
-      },
-    },
-    {
-      // Node-compatible CLI source and domain models must stay free of Bun globals.
-      excludeFiles: ["packages/peal-cli/src/bin.ts"],
-      files: ["packages/peal-cli/src/**", "packages/peal-domain/*/src/**"],
-      rules: {
-        "no-restricted-globals": [
-          "error",
-          {
-            message:
-              "Do not use Bun globals in Node-compatible CLI or domain source.",
-            name: "Bun",
-          },
-        ],
-      },
-    },
-    {
-      // AccessVault is restricted to Access, Notifications, and PealLive.
-      excludeFiles: [
-        "packages/peal-server/src/Access/**",
-        "packages/peal-server/src/Notifications/**",
-        "packages/peal-server/src/PealLive.ts",
-        "packages/peal-server/src/Auth/AuthDatabase.ts",
-        "packages/peal-server/src/Platforms/**",
-        "packages/peal-server/src/Webhooks/**",
-        "packages/peal-server/src/Publishing/**",
-        "packages/peal-server/src/Blogs/**",
-      ],
-      files: ["packages/peal-server/src/**"],
-      rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            paths: effectFirstPaths,
-            patterns: [
-              ...replacedScopes,
-              {
-                group: ["**/AccessVault*", "**/Access/AccessVault*"],
-                message:
-                  "AccessVault is restricted to Access, Notifications, and PealLive wiring.",
-              },
-            ],
-          },
-        ],
-      },
-    },
-    {
-      // WebhookVault and Webhooks/Issue are restricted to Webhooks, Public/WebhooksGroupLive, Jobs, and PealLive.
-      excludeFiles: [
-        "packages/peal-server/src/Webhooks/**",
-        "packages/peal-server/src/Public/WebhooksGroupLive.ts",
-        "packages/peal-server/src/Jobs.ts",
-        "packages/peal-server/src/PealLive.ts",
-        "packages/peal-server/src/Auth/AuthDatabase.ts",
-        "packages/peal-server/src/Platforms/**",
-        "packages/peal-server/src/Publishing/**",
-        "packages/peal-server/src/Blogs/**",
-      ],
-      files: ["packages/peal-server/src/**"],
-      rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            paths: effectFirstPaths,
-            patterns: [
-              ...replacedScopes,
-              {
-                group: [
-                  "**/WebhookVault*",
-                  "**/Webhooks/WebhookVault*",
-                  "**/Webhooks/Issue*",
-                ],
-                message:
-                  "WebhookVault and Webhooks/Issue are restricted to Webhooks, Public/WebhooksGroupLive, Jobs, and PealLive.",
-              },
-            ],
-          },
-        ],
-      },
-    },
-    {
-      // Stack providers wrap distilled SDKs rather than raw HttpClient.
-      files: ["packages/peal-stacks/lib/providers/src/**"],
-      rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            paths: [
-              ...effectFirstPaths,
-              {
-                message:
-                  "Use distilled SDK clients instead of raw HttpClient in stack providers.",
-                name: "effect/http/HttpClient",
-              },
-            ],
-            patterns: replacedScopes,
-          },
-        ],
-      },
-    },
-    {
-      // Google Workspace Admin Directory / Gmail come from `@distilled.cloud/gcp`.
-      files: ["packages/peal-stacks/lib/providers/src/GoogleWorkspace/**"],
-      rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            paths: [
-              ...effectFirstPaths,
-              {
-                message:
-                  "Use distilled SDK clients instead of raw HttpClient in stack providers.",
-                name: "effect/http/HttpClient",
-              },
-            ],
-            patterns: [
-              ...replacedScopes,
-              ...infrastructureFirst.filter(
-                (entry) => !entry.group.includes("@distilled.cloud/gcp")
-              ),
-            ],
-          },
-        ],
-      },
-    },
-    {
-      // Three single-line upstream / generic-erasure boundaries where TypeScript
-      // has no safe overlap without an intermediate `unknown`:
-      // - `Telemetry.ts`: `@distilled.cloud/axiom` types webhook fields as `string` while runtime unwraps `Redacted`.
-      // - `ToolCatalog.ts`: `@alchemy.run/domain/Ai`'s `ApiToolkit` leaks `any` via `Tool.Any`.
-      // - `PealLive.ts`: `hostPeal` erases `RP | RS` across 17 models to prevent exponential `Layer` typecheck blowup.
-      files: [
-        "packages/peal-mcp/src/ToolCatalog.ts",
-        "packages/peal-server/src/PealLive.ts",
-        "packages/peal-stacks/stages/telemetry/src/Telemetry.ts",
-      ],
-      rules: { "anti-slop/no-chained-type-assertions": "off" },
-    },
-    {
-      // Temporary during `feat/web-rewrite`: `packages/peal-ui` and
-      // `packages/peal-web` are being rewritten on `feat/web-rewrite`. Remove
-      // this single block after rebasing `feat/web-rewrite` so every rule
-      // applies to the rewritten frontend immediately.
-      files: effectUiPackages,
-      rules: {
-        "anti-slop/no-array-filter-map": "off",
-        "anti-slop/no-chained-type-assertions": "off",
-        "anti-slop/no-known-value-widening": "off",
-        "anti-slop/no-runtime-typeof": "off",
-        "anti-slop/no-unknown-parameters": "off",
-        "anti-slop/no-unsafe-dictionary-type": "off",
-        "effect-ui/name-test-harnesses-by-kind": "off",
-        "effect-ui/render-optional-children-with-and": "off",
-        "effect-ui/separate-update-handlers": "off",
-        "effect-ui/use-null-for-a-model-without-state": "off",
-        "effect/dispatch-unions-exhaustively": "off",
-        "effect/separate-yields-from-the-return": "off",
-        "effect/use-named-combinators": "off",
-        "effecttsgo/yield-in-call-argument": "off",
-        "eslint/no-nested-ternary": "off",
-        "eslint/no-restricted-properties": "off",
       },
     },
   ],

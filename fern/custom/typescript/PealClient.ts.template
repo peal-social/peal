@@ -1,0 +1,108 @@
+// Template copied into `peal-social/peal-typescript-sdk/src/wrapper/PealClient.ts`
+// and preserved via `.fernignore` across Fern SDK regenerations.
+
+import { PealClient as FernPealClient } from "../Client";
+import { WebhooksClient as GeneratedWebhooksClient } from "../api/resources/webhooks/client/Client";
+import {
+  constructStandardWebhookEvent,
+  verifyStandardWebhookSignature,
+  type StandardWebhookHeaders,
+  type VerifiedPealWebhookEvent,
+  type VerifyWebhookOptions,
+} from "./webhooks";
+
+const readOptionalEnv = (name: "PEAL_API_KEY" | "PEAL_BASE_URL"): string | undefined => {
+  if (typeof process === "undefined") {
+    return undefined;
+  }
+
+  const raw = process.env?.[name]?.trim();
+
+  return raw && raw.length > 0 ? raw : undefined;
+};
+
+export class PealWebhooksClient extends GeneratedWebhooksClient {
+  public async verifySignature(
+    rawBody: string,
+    headers: StandardWebhookHeaders | Headers,
+    secret: string,
+    options?: VerifyWebhookOptions
+  ): Promise<boolean> {
+    return verifyStandardWebhookSignature(rawBody, headers, secret, options);
+  }
+
+  public async constructEvent(
+    rawBody: string,
+    headers: StandardWebhookHeaders | Headers,
+    secret: string,
+    options?: VerifyWebhookOptions
+  ): Promise<VerifiedPealWebhookEvent> {
+    return constructStandardWebhookEvent(rawBody, headers, secret, options);
+  }
+}
+
+export declare namespace PealClient {
+  interface Options extends FernPealClient.Options {
+    /**
+     * Workspace API key or OAuth 2.1 token. Defaults to `process.env.PEAL_API_KEY`.
+     */
+    token?: FernPealClient.Options["token"];
+    /**
+     * Self-hosted base URL override. Defaults to `process.env.PEAL_BASE_URL` or `PealEnvironment.Production`.
+     */
+    baseUrl?: FernPealClient.Options["baseUrl"];
+  }
+}
+
+export class PealClient extends FernPealClient {
+  private _customWebhooks: PealWebhooksClient | undefined;
+
+  constructor(options: PealClient.Options = {}) {
+    const { baseUrl, token, ...rest } = options;
+
+    const explicitBaseUrl =
+      typeof baseUrl === "string" ? baseUrl.trim() : baseUrl;
+
+    if (typeof baseUrl === "string" && explicitBaseUrl === "") {
+      throw new Error("baseUrl must not be empty");
+    }
+
+    if (explicitBaseUrl !== undefined && rest.environment !== undefined) {
+      throw new Error("Cannot specify both baseUrl and environment");
+    }
+
+    const explicitToken = typeof token === "string" ? token.trim() : token;
+    const envBaseUrl = readOptionalEnv("PEAL_BASE_URL");
+    const envToken = readOptionalEnv("PEAL_API_KEY");
+    const resolvedBaseUrl =
+      explicitBaseUrl !== undefined
+        ? explicitBaseUrl
+        : rest.environment === undefined
+          ? envBaseUrl
+          : undefined;
+    const resolvedToken =
+      explicitToken !== undefined && explicitToken !== ""
+        ? explicitToken
+        : envToken;
+
+    const mergedOptions: FernPealClient.Options = { ...rest };
+
+    if (resolvedBaseUrl !== undefined) {
+      mergedOptions.baseUrl = resolvedBaseUrl;
+    }
+
+    if (resolvedToken !== undefined) {
+      mergedOptions.token = resolvedToken;
+    }
+
+    super(mergedOptions);
+  }
+
+  public override get webhooks(): PealWebhooksClient {
+    if (!this._customWebhooks) {
+      this._customWebhooks = new PealWebhooksClient(this._options);
+    }
+
+    return this._customWebhooks;
+  }
+}

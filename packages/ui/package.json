@@ -1,0 +1,44 @@
+{
+  "name": "@peal/ui",
+  "private": true,
+  "description": "Peal V2 shared brand tokens/colors, marketing Astro components, and Effect UI app primitives/shell.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/ui"
+  },
+  "type": "module",
+  "sideEffects": ["**/*.css"],
+  "exports": {
+    "./tokens": "./src/tokens/index.ts",
+    "./tokens/*": "./src/tokens/*",
+    "./marketing": "./src/marketing/index.ts",
+    "./app": "./src/app/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
+    "build": "tsrs --noEmit --fast -p tsconfig.json",
+    "test": "bun test --preload ../../scripts/test-preload.ts"
+  },
+  "dependencies": {
+    "@peal/shared": "workspace:*",
+    "@shikijs/core": "4.6.1",
+    "@shikijs/engine-javascript": "4.6.1",
+    "@shikijs/langs": "4.6.1",
+    "@shikijs/themes": "4.6.1",
+    "effect": "4.2.0",
+    "lucide": "1.93.0"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.0",
+    "@types/bun": "1.4.5",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2"
+  },
+  "peerDependencies": {
+    "tailwindcss": "4.3.5"
+  }
+}

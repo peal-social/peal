@@ -1,0 +1,165 @@
+---
+import { siteNavLinks } from "@peal/ui/marketing";
+import PealMark from "./peal-mark.astro";
+
+interface Props {
+  currentPath?: string;
+}
+
+const { currentPath = "/" } = Astro.props;
+const normalizedPath = currentPath.replace(/\/+$/u, "") || "/";
+
+// Longest exact-segment prefix match prevents double-highlighting `/docs` and `/docs/mcp`.
+let activeHref: string | null = null;
+let activeLength = -1;
+
+for (const link of siteNavLinks) {
+  if (link.href === "/" || link.href.startsWith("/#")) {
+    continue;
+  }
+
+  const target = link.href.replace(/\/+$/u, "");
+
+  const matches =
+    normalizedPath === target || normalizedPath.startsWith(`${target}/`);
+
+  if (matches && target.length > activeLength) {
+    activeHref = link.href;
+    activeLength = target.length;
+  }
+}
+---
+
+<header
+  class="sticky top-0 z-30 border-b border-neutral-200/90 bg-white/95 backdrop-blur-xs"
+>
+  <div
+    class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6"
+  >
+    <a
+      href="/"
+      class="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee]"
+    >
+      <PealMark idPrefix="header" size={30} />
+      <span class="text-base font-bold tracking-tight text-neutral-950">
+        Peal
+      </span>
+      <span
+        class="hidden rounded-full border border-[#c3cffc] bg-[#eef1fe] px-2 py-0.5 text-[11px] font-medium text-[#2840bd] sm:inline-flex"
+      >
+        Open Source
+      </span>
+    </a>
+
+    <nav aria-label="Primary navigation" class="hidden items-center gap-6 md:flex">
+      {
+        siteNavLinks.map((link) => {
+          const active = activeHref === link.href;
+
+          return (
+            <a
+              href={link.href}
+              aria-current={active ? "page" : undefined}
+              class:list={[
+                "rounded-md text-sm font-medium transition-colors hover:text-[#2840bd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2",
+                active ? "text-[#2840bd]" : "text-neutral-700",
+              ]}
+            >
+              {link.label}
+            </a>
+          );
+        })
+      }
+    </nav>
+
+    <div class="hidden items-center gap-2.5 md:flex">
+      <a
+        href="https://github.com/peal-social/peal"
+        class="inline-flex h-9 items-center rounded-lg border border-neutral-300 bg-white px-3.5 text-xs font-semibold text-neutral-800 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2"
+      >
+        GitHub
+      </a>
+      <a
+        href="https://app.peal.social/onboarding/welcome"
+        class="inline-flex h-9 items-center rounded-lg border border-[#2840bd] bg-[#415eee] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#2840bd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2"
+      >
+        Start free
+      </a>
+    </div>
+
+    <details data-mobile-menu class="relative md:hidden">
+      <summary
+        class="flex h-9 cursor-pointer list-none items-center rounded-lg border border-neutral-300 bg-white px-3 text-xs font-semibold text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 [&::-webkit-details-marker]:hidden"
+      >
+        Menu
+      </summary>
+      <div
+        class="absolute right-0 mt-2 w-60 rounded-xl border border-neutral-200 bg-white p-3 shadow-lg"
+      >
+        <nav aria-label="Mobile navigation" class="flex flex-col gap-1">
+          {
+            siteNavLinks.map((link) => {
+              const active = activeHref === link.href;
+
+              return (
+                <a
+                  href={link.href}
+                  aria-current={active ? "page" : undefined}
+                  class:list={[
+                    "rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee]",
+                    active
+                      ? "bg-[#eef1fe] text-[#2840bd]"
+                      : "text-neutral-800 hover:bg-neutral-100",
+                  ]}
+                >
+                  {link.label}
+                </a>
+              );
+            })
+          }
+        </nav>
+        <div class="mt-3 flex flex-col gap-2 border-t border-neutral-100 pt-3">
+          <a
+            href="https://github.com/peal-social/peal"
+            class="inline-flex h-9 items-center justify-center rounded-lg border border-neutral-300 bg-white text-xs font-semibold text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee]"
+          >
+            GitHub (AGPL-3.0)
+          </a>
+          <a
+            href="https://app.peal.social/onboarding/welcome"
+            class="inline-flex h-9 items-center justify-center rounded-lg bg-[#415eee] text-xs font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee]"
+          >
+            Start free ($0/mo)
+          </a>
+        </div>
+      </div>
+    </details>
+  </div>
+</header>
+
+<script>
+  const menu = document.querySelector<HTMLDetailsElement>("[data-mobile-menu]");
+
+  if (menu !== null) {
+    const summary = menu.querySelector<HTMLElement>("summary");
+
+    for (const link of menu.querySelectorAll<HTMLAnchorElement>("a")) {
+      link.addEventListener("click", () => {
+        menu.open = false;
+      });
+    }
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && menu.open) {
+        menu.open = false;
+        summary?.focus();
+      }
+    });
+
+    document.addEventListener("click", (event) => {
+      if (menu.open && event.target instanceof Node && !menu.contains(event.target)) {
+        menu.open = false;
+      }
+    });
+  }
+</script>

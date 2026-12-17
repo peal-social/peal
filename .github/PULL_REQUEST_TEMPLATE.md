@@ -21,7 +21,7 @@ Closes #
 - [ ] Bug fix (a change that fixes an issue without breaking anything)
 - [ ] New feature (a change that adds functionality without breaking anything)
 - [ ] Breaking change (the API, an SDK, a setting or stored data no longer behaves as before)
-- [ ] Platform integration (a social platform's publishing, connection, analytics or inbox)
+- [ ] Platform integration (a social platform's publishing, connection, analytics, or Meta/Google Ads)
 - [ ] Documentation
 - [ ] Refactor, tests, tooling or dependencies
 
@@ -34,7 +34,7 @@ Closes #
 
 ## Screenshots
 
-<!-- For a change on screen: before and after, in English and in French when text changed. Delete if not applicable. -->
+<!-- For a change on screen: before and after screenshots (desktop and 390px mobile). Delete if not applicable. -->
 
 | Before | After |
 | ------ | ----- |
@@ -43,13 +43,11 @@ Closes #
 ## Checklist
 
 - [ ] I read the [contributing guide](https://github.com/peal-social/peal/blob/main/.github/CONTRIBUTING.md) and the `AGENTS.md` of the code I changed
-- [ ] `bun run check`, `bun run typecheck`, `bun run test` and `bun run build` pass locally
+- [ ] `bun run check`, `bun run typecheck`, `bun run test`, `bun run build`, and `bun run docs:check` pass locally
 - [ ] I added or updated tests that prove the fix works or the feature does what it says
-- [ ] I ran `nx run peal-e2e:e2e`, or this change does not touch the pages it visits
-- [ ] I updated the docs, in English and in French, including new environment variables
-- [ ] If people who use Peal will notice this change, I added a changelog entry in English and French under `packages/peal-site/src/content/changelog/`, or labelled this pull request `no-changelog`
-- [ ] If the database changed, I added a migration (`nx run peal-server:db:generate`)
-- [ ] No secrets, real accounts, personal data or other products' names in the code, tests or screenshots
+- [ ] For contract changes, I ran `bun run openapi:export` and `bun test ./scripts/fern-sdk-contract.test.ts`
+- [ ] For web/site changes, I verified live with both `@effect/ui-devtools` MCP and `chrome-devtools-cli` (desktop + 390px mobile)
+- [ ] No secrets, real accounts, personal data, or other products' names in the code, tests, or screenshots
 
 <!--
 

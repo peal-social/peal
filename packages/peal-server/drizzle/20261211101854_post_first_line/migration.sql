@@ -1,1 +1,0 @@
-ALTER TABLE "publishing"."posts" ADD COLUMN "first_line" text;

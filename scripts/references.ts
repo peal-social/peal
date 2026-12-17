@@ -47,37 +47,10 @@ const references: readonly Reference[] = [
     tag: (version) => `posthog-js@${version}`,
   },
   {
-    name: "tiptap",
-    packageName: "@tiptap/core",
-    repository: "ueberdosis/tiptap",
-    tag: (version) => `v${version}`,
-  },
-  {
-    // One monorepo for the emails' components, their renderer and their
-    // preview server, tagged per package.
-    name: "react-email",
-    packageName: "react-email",
-    repository: "resend/react-email",
-    tag: (version) => `react-email@${version}`,
-  },
-  {
-    name: "blume",
-    packageName: "blume",
-    repository: "haydenbleasel/blume",
-    tag: (version) => `blume@${version}`,
-  },
-  {
     name: "astro",
     packageName: "astro",
     repository: "withastro/astro",
     tag: (version) => `astro@${version}`,
-  },
-  {
-    // The end-to-end runner, its web engine included.
-    name: "e2e",
-    packageName: "e2e",
-    repository: "tester-army/e2e",
-    tag: (version) => `e2e@${version}`,
   },
   {
     // The lint presets: which oxlint rules each one turns on.

@@ -1,1 +1,0 @@
-ALTER TABLE "automations"."enrollments" ADD COLUMN "cycle" integer DEFAULT 1 NOT NULL;
