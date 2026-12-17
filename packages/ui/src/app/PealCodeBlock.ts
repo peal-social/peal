@@ -68,6 +68,8 @@ const tokenize = (
   const cached = tokenCache.get(cacheKey);
 
   if (cached !== undefined) {
+    tokenCache.delete(cacheKey);
+    tokenCache.set(cacheKey, cached);
     return cached;
   }
 
@@ -106,7 +108,10 @@ const tokenize = (
   }
 
   if (tokenCache.size >= 128) {
-    tokenCache.clear();
+    const oldestKey = tokenCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      tokenCache.delete(oldestKey);
+    }
   }
 
   tokenCache.set(cacheKey, lines);

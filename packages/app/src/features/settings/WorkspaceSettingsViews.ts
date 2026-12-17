@@ -1549,13 +1549,18 @@ export const WorkspaceSecuritySettingsView = <M>(
     return true;
   });
 
+  const timestampById =
+    options.auditSort === "newest"
+      ? new Map(filteredLogs.map((entry) => [entry.id, parseLogTimestampMs(entry.timestamp)]))
+      : null;
+
   const sortedLogs = filteredLogs.toSorted((left, right) => {
     if (options.auditSort === "actor") {
       return left.actor.localeCompare(right.actor);
     }
 
     return (
-      parseLogTimestampMs(right.timestamp) - parseLogTimestampMs(left.timestamp) ||
+      (timestampById?.get(right.id) ?? 0) - (timestampById?.get(left.id) ?? 0) ||
       right.id.localeCompare(left.id)
     );
   });

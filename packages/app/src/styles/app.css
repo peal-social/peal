@@ -33,8 +33,7 @@
     background-color: var(--background);
   }
 
-  html.dark,
-  html:has(.dark) {
+  html.dark {
     color-scheme: dark;
     background-color: #09090b;
     color: #fafafa;
@@ -47,8 +46,7 @@
     color: var(--foreground);
   }
 
-  html.dark body,
-  html:has(.dark) body {
+  html.dark body {
     background-color: #09090b;
     color: #fafafa;
   }

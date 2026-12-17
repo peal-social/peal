@@ -20,6 +20,7 @@ import {
   disconnectSocialAccountRpc,
   eraseWorkspaceRpc,
   hydrateLiveWorkspace,
+  hydrateLiveWorkspaceSummary,
   inviteMemberRpc,
   proposeAdChangeRpc,
   recordUploadedMediaRpc,
@@ -164,7 +165,7 @@ const hydrateAuthenticatedBundle = async () => {
 
   const [hydratedWorkspaces, rawSessions] = await Promise.all([
     Promise.all(
-      session.workspaces.map((membership) => {
+      session.workspaces.map((membership, idx) => {
         const empty = makeEmptyWorkspaceRecord({
           billingEnabled: runtimeConfig?.billingEnabled ?? true,
           id: membership.id,
@@ -172,7 +173,9 @@ const hydrateAuthenticatedBundle = async () => {
           slug: membership.id,
         });
 
-        return hydrateLiveWorkspace(membership.id, empty, session.user);
+        return idx === 0
+          ? hydrateLiveWorkspace(membership.id, empty, session.user)
+          : hydrateLiveWorkspaceSummary(membership.id, empty);
       }),
     ),
     listAccountSessionsRemote(),
@@ -670,6 +673,35 @@ export const SubmitEmailAuthCommand = Command.make(
           requiresEmailVerification: false,
           twoFactorRequired: false,
         };
+      }
+
+      if (oauthQuery.length > 0) {
+        const session = await fetchBrowserSessionRemote();
+        if (session?.authenticated === true) {
+          const cont = await continueOAuthAuthorizeRemote(oauthQuery);
+          const contUrl = cont.ok ? (cont.data.url ?? cont.data.redirectURI) : undefined;
+          if (contUrl !== undefined && redirectBrowser(contUrl)) {
+            return {
+              bundle: null,
+              error: null as string | null,
+              ok: true as const,
+              redirected: true,
+              requiresEmailVerification: false,
+              twoFactorRequired: false,
+            };
+          }
+
+          if (redirectBrowser(apiUrl(`/api/auth/oauth2/authorize?${oauthQuery}`))) {
+            return {
+              bundle: null,
+              error: null as string | null,
+              ok: true as const,
+              redirected: true,
+              requiresEmailVerification: false,
+              twoFactorRequired: false,
+            };
+          }
+        }
       }
 
       const bundle = await hydrateAuthenticatedBundle();

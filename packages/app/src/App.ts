@@ -1603,8 +1603,9 @@ export const App = Html.component({
 
     const startupCommands = [];
 
-    // Always hydrate runtime config + session on EVERY live non-demo entry route so self-hosted config works immediately.
-    if (liveBrowser && !demoMode) {
+    // Hydrate runtime config + session on live non-demo entry routes (skip on zero-login public visitor routes).
+    const isPublicVisitorRoute = initialRoute._tag === "Review" || initialRoute._tag === "Connect";
+    if (liveBrowser && !demoMode && !isPublicVisitorRoute) {
       startupCommands.push(makeSessionHydrateCommand());
     }
 
@@ -8026,7 +8027,6 @@ export const App = Html.component({
     const isDark = model.theme === "dark" || (model.theme === "system" && model.systemDark);
     const runtimeMcpUrl = mcpEndpointForRuntime();
     const runtimeHostPrefix = `${hostDisplayForRuntime()}/`;
-    const mcpSnippetMap = buildMcpSnippets(runtimeMcpUrl);
 
     const toastStack = PealToastStack(h, {
       onDismiss: (id) => AppMessage.DismissedToast({ id }),
@@ -8374,173 +8374,170 @@ export const App = Html.component({
     const composerOpen = model.route._tag === "PublishNew" || model.route._tag === "PublishPost";
 
     const otherWorkspaces = model.snapshot.workspaces.filter((ws) => ws.id !== workspace.id);
-    const commandItems: readonly PealCommandItem<AppMessage>[] = [
-      {
-        group: "Navigation",
-        id: "nav-publish",
-        keywords: "posts calendar schedule queue compose",
-        label: "Publish",
-        onSelect: AppMessage.NavigatedToSection({ section: "publish" }),
-        shortcut: "G P",
-      },
-      {
-        group: "Navigation",
-        id: "nav-new-post",
-        keywords: "compose write draft schedule",
-        label: "New post",
-        onSelect: AppMessage.OpenedNewPost(),
-        shortcut: "C",
-      },
-      {
-        group: "Navigation",
-        id: "nav-media",
-        keywords: "images video assets library",
-        label: "Media",
-        onSelect: AppMessage.NavigatedToSection({ section: "media" }),
-        shortcut: "G M",
-      },
-      {
-        group: "Navigation",
-        id: "nav-analytics",
-        keywords: "impressions csv metrics organic insights",
-        label: "Analytics",
-        onSelect: AppMessage.NavigatedToSection({ section: "analytics" }),
-        shortcut: "G A",
-      },
-      {
-        group: "Navigation",
-        id: "nav-ads",
-        keywords: "meta google change sheets boost campaigns",
-        label: "Ads",
-        onSelect: AppMessage.NavigatedToSection({ section: "ads" }),
-        shortcut: "G D",
-      },
-      {
-        group: "Navigation",
-        id: "nav-settings",
-        keywords: "workspace members billing webhooks api mcp security",
-        label: "Settings",
-        onSelect: AppMessage.NavigatedToSection({ section: "settings" }),
-        shortcut: "G S",
-      },
-      {
-        group: "Settings",
-        id: "set-connections",
-        keywords: "oauth accounts token reconnect",
-        label: "Manage Connections",
-        meta:
-          expiringConnections > 0
-            ? `${String(expiringConnections)} expiring`
-            : `${String(workspace.connections.length)} connected`,
-        onSelect: AppMessage.NavigatedToSettings({ page: "connections" }),
-      },
-      {
-        group: "Settings",
-        id: "set-members",
-        keywords: "team users roles invites owner editor approver",
-        label: "Members & Roles",
-        onSelect: AppMessage.NavigatedToSettings({ page: "members" }),
-      },
-      {
-        group: "Settings",
-        id: "set-billing",
-        keywords: "billing plans pricing stripe subscription x guardrail cap",
-        label: "Billing & Plans",
-        onSelect: AppMessage.NavigatedToSettings({ page: "billing" }),
-      },
-      {
-        group: "Settings",
-        id: "set-security",
-        keywords: "security saml sso scim audit log enterprise",
-        label: "Security (SAML, SCIM & Audit)",
-        onSelect: AppMessage.NavigatedToSettings({ page: "security" }),
-      },
-      {
-        group: "Settings",
-        id: "set-api-keys",
-        keywords: "api keys tokens bearer cli sdk",
-        label: "API Keys",
-        onSelect: AppMessage.NavigatedToSettings({ page: "apiKeys" }),
-      },
-      {
-        group: "Settings",
-        id: "set-oauth-apps",
-        keywords: "oauth 2.1 apps clients dcr",
-        label: "OAuth 2.1 Apps",
-        onSelect: AppMessage.NavigatedToSettings({ page: "oauthApps" }),
-      },
-      {
-        group: "Settings",
-        id: "set-mcp",
-        keywords: "claude cursor codex remote mcp server",
-        label: "Configure MCP Server",
-        onSelect: AppMessage.NavigatedToSettings({ page: "mcp" }),
-      },
-      {
-        group: "Settings",
-        id: "set-webhooks",
-        keywords: "webhooks standard hmac signing endpoints",
-        label: "Webhooks",
-        onSelect: AppMessage.NavigatedToSettings({ page: "webhooks" }),
-      },
-      {
-        group: "Settings",
-        id: "set-logs",
-        keywords: "developer logs api webhook delivery history",
-        label: "Developer Logs",
-        onSelect: AppMessage.NavigatedToSettings({ page: "logs" }),
-      },
-      {
-        group: "Settings",
-        id: "set-appearance",
-        keywords: "dark light system theme appearance",
-        label: "Appearance & Theme",
-        onSelect: AppMessage.NavigatedToSettings({ page: "accountAppearance" }),
-      },
-      {
-        group: "Actions",
-        id: "act-review",
-        keywords: "client approval share link",
-        label: "Share review link",
-        onSelect: AppMessage.OpenedReviewBatchPreview(),
-      },
-      {
-        group: "Actions",
-        id: "act-connect-link",
-        keywords: "client oauth onboarding link",
-        label: "Client connect link",
-        onSelect: AppMessage.OpenedModal({ modal: "clientConnectLink" }),
-      },
-      {
-        group: "Actions",
-        id: "act-theme-toggle",
-        keywords: "dark light mode appearance theme",
-        label: isDark ? "Switch to light mode" : "Switch to dark mode",
-        ...(model.theme === "system" ? { meta: "System" } : {}),
-        onSelect: AppMessage.ToggledTheme(),
-      },
-      ...otherWorkspaces.map((ws): PealCommandItem<AppMessage> => ({
-        group: "Workspaces",
-        id: `ws-${ws.id}`,
-        keywords: "switch workspace",
-        label: `Switch to ${ws.name}`,
-        meta: planBadgeLabel(ws),
-        onSelect: AppMessage.SelectedWorkspace({ workspaceId: ws.id }),
-      })),
-      ...workspace.posts.map((post): PealCommandItem<AppMessage> => ({
-        group: "Posts",
-        id: `post-${post.id}`,
-        keywords: `${post.status} ${post.platforms.join(" ")}`,
-        label: post.title,
-        meta: post.scheduledAtLabel,
-        onSelect: AppMessage.OpenedPostInComposer({ postId: post.id }),
-      })),
-    ];
-
-    const filteredOrganicMetrics =
-      model.analyticsOriginFilter === "all"
-        ? workspace.organicMetrics
-        : workspace.organicMetrics.filter((row) => row.origin === model.analyticsOriginFilter);
+    const commandItems: readonly PealCommandItem<AppMessage>[] = model.commandPaletteOpen
+      ? [
+          {
+            group: "Navigation",
+            id: "nav-publish",
+            keywords: "posts calendar schedule queue compose",
+            label: "Publish",
+            onSelect: AppMessage.NavigatedToSection({ section: "publish" }),
+            shortcut: "G P",
+          },
+          {
+            group: "Navigation",
+            id: "nav-new-post",
+            keywords: "compose write draft schedule",
+            label: "New post",
+            onSelect: AppMessage.OpenedNewPost(),
+            shortcut: "C",
+          },
+          {
+            group: "Navigation",
+            id: "nav-media",
+            keywords: "images video assets library",
+            label: "Media",
+            onSelect: AppMessage.NavigatedToSection({ section: "media" }),
+            shortcut: "G M",
+          },
+          {
+            group: "Navigation",
+            id: "nav-analytics",
+            keywords: "impressions csv metrics organic insights",
+            label: "Analytics",
+            onSelect: AppMessage.NavigatedToSection({ section: "analytics" }),
+            shortcut: "G A",
+          },
+          {
+            group: "Navigation",
+            id: "nav-ads",
+            keywords: "meta google change sheets boost campaigns",
+            label: "Ads",
+            onSelect: AppMessage.NavigatedToSection({ section: "ads" }),
+            shortcut: "G D",
+          },
+          {
+            group: "Navigation",
+            id: "nav-settings",
+            keywords: "workspace members billing webhooks api mcp security",
+            label: "Settings",
+            onSelect: AppMessage.NavigatedToSection({ section: "settings" }),
+            shortcut: "G S",
+          },
+          {
+            group: "Settings",
+            id: "set-connections",
+            keywords: "oauth accounts token reconnect",
+            label: "Manage Connections",
+            meta:
+              expiringConnections > 0
+                ? `${String(expiringConnections)} expiring`
+                : `${String(workspace.connections.length)} connected`,
+            onSelect: AppMessage.NavigatedToSettings({ page: "connections" }),
+          },
+          {
+            group: "Settings",
+            id: "set-members",
+            keywords: "team users roles invites owner editor approver",
+            label: "Members & Roles",
+            onSelect: AppMessage.NavigatedToSettings({ page: "members" }),
+          },
+          {
+            group: "Settings",
+            id: "set-billing",
+            keywords: "billing plans pricing stripe subscription x guardrail cap",
+            label: "Billing & Plans",
+            onSelect: AppMessage.NavigatedToSettings({ page: "billing" }),
+          },
+          {
+            group: "Settings",
+            id: "set-security",
+            keywords: "security saml sso scim audit log enterprise",
+            label: "Security (SAML, SCIM & Audit)",
+            onSelect: AppMessage.NavigatedToSettings({ page: "security" }),
+          },
+          {
+            group: "Settings",
+            id: "set-api-keys",
+            keywords: "api keys tokens bearer cli sdk",
+            label: "API Keys",
+            onSelect: AppMessage.NavigatedToSettings({ page: "apiKeys" }),
+          },
+          {
+            group: "Settings",
+            id: "set-oauth-apps",
+            keywords: "oauth 2.1 apps clients dcr",
+            label: "OAuth 2.1 Apps",
+            onSelect: AppMessage.NavigatedToSettings({ page: "oauthApps" }),
+          },
+          {
+            group: "Settings",
+            id: "set-mcp",
+            keywords: "claude cursor codex remote mcp server",
+            label: "Configure MCP Server",
+            onSelect: AppMessage.NavigatedToSettings({ page: "mcp" }),
+          },
+          {
+            group: "Settings",
+            id: "set-webhooks",
+            keywords: "webhooks standard hmac signing endpoints",
+            label: "Webhooks",
+            onSelect: AppMessage.NavigatedToSettings({ page: "webhooks" }),
+          },
+          {
+            group: "Settings",
+            id: "set-logs",
+            keywords: "developer logs api webhook delivery history",
+            label: "Developer Logs",
+            onSelect: AppMessage.NavigatedToSettings({ page: "logs" }),
+          },
+          {
+            group: "Settings",
+            id: "set-appearance",
+            keywords: "dark light system theme appearance",
+            label: "Appearance & Theme",
+            onSelect: AppMessage.NavigatedToSettings({ page: "accountAppearance" }),
+          },
+          {
+            group: "Actions",
+            id: "act-review",
+            keywords: "client approval share link",
+            label: "Share review link",
+            onSelect: AppMessage.OpenedReviewBatchPreview(),
+          },
+          {
+            group: "Actions",
+            id: "act-connect-link",
+            keywords: "client oauth onboarding link",
+            label: "Client connect link",
+            onSelect: AppMessage.OpenedModal({ modal: "clientConnectLink" }),
+          },
+          {
+            group: "Actions",
+            id: "act-theme-toggle",
+            keywords: "dark light mode appearance theme",
+            label: isDark ? "Switch to light mode" : "Switch to dark mode",
+            ...(model.theme === "system" ? { meta: "System" } : {}),
+            onSelect: AppMessage.ToggledTheme(),
+          },
+          ...otherWorkspaces.map((ws): PealCommandItem<AppMessage> => ({
+            group: "Workspaces",
+            id: `ws-${ws.id}`,
+            keywords: "switch workspace",
+            label: `Switch to ${ws.name}`,
+            meta: planBadgeLabel(ws),
+            onSelect: AppMessage.SelectedWorkspace({ workspaceId: ws.id }),
+          })),
+          ...workspace.posts.map((post): PealCommandItem<AppMessage> => ({
+            group: "Posts",
+            id: `post-${post.id}`,
+            keywords: `${post.status} ${post.platforms.join(" ")}`,
+            label: post.title,
+            meta: post.scheduledAtLabel,
+            onSelect: AppMessage.OpenedPostInComposer({ postId: post.id }),
+          })),
+        ]
+      : [];
 
     const renderPublishContent = () =>
       PublishView(h, {
@@ -8853,8 +8850,15 @@ export const App = Html.component({
                     AppMessage.ToggledAdAccountWrites({ accountId, enableWrites }),
                   proposals: workspace.changeProposals,
                 }),
-              Analytics: () =>
-                AnalyticsView(h, {
+              Analytics: () => {
+                const filteredOrganicMetrics =
+                  model.analyticsOriginFilter === "all"
+                    ? workspace.organicMetrics
+                    : workspace.organicMetrics.filter(
+                        (row) => row.origin === model.analyticsOriginFilter,
+                      );
+
+                return AnalyticsView(h, {
                   activeMetric: model.analyticsMetric,
                   chartRange: model.chartRange,
                   csvCopied: model.copiedFieldId === "analytics-csv",
@@ -8864,7 +8868,7 @@ export const App = Html.component({
                   onCopyCsv: AppMessage.CopiedValue({
                     fieldId: "analytics-csv",
                     label: "Organic CSV",
-                    value: buildOrganicCsv(filteredOrganicMetrics),
+                    value: model.analyticsCsvOpen ? buildOrganicCsv(filteredOrganicMetrics) : "",
                   }),
                   onDownloadCsv: AppMessage.DownloadedAnalyticsCsv(),
                   onHoverChartPoint: (index) => AppMessage.HoveredChartPoint({ index }),
@@ -8874,7 +8878,8 @@ export const App = Html.component({
                     AppMessage.ChangedAnalyticsOriginFilter({ filter }),
                   onToggleCsvPreview: AppMessage.ToggledAnalyticsCsvPreview(),
                   originFilter: model.analyticsOriginFilter,
-                }),
+                });
+              },
               Connect: () => null,
               Demo: () => renderPublishContent(),
               Index: () => renderPublishContent(),
@@ -9079,8 +9084,10 @@ export const App = Html.component({
                   statusFilter: model.devLogStatusFilter,
                   workspace,
                 }),
-              SettingsMcp: () =>
-                DeveloperMcpSettingsView(h, {
+              SettingsMcp: () => {
+                const mcpSnippetMap = buildMcpSnippets(runtimeMcpUrl);
+
+                return DeveloperMcpSettingsView(h, {
                   activeClient: model.mcpClientTab,
                   copiedFieldId: model.copiedFieldId,
                   mcpUrl: runtimeMcpUrl,
@@ -9095,7 +9102,8 @@ export const App = Html.component({
                     value: mcpSnippetMap[model.mcpClientTab],
                   }),
                   onSelectClient: (client) => AppMessage.ChangedMcpClientTab({ client }),
-                }),
+                });
+              },
               SettingsMembers: () =>
                 WorkspaceMembersSettingsView(h, {
                   activeFilterCategory: model.activeFilterCategory,
