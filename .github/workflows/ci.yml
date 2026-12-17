@@ -172,3 +172,21 @@ jobs:
             await import("./packages/server/src/adapters/Registry.ts");
             console.log("Docker runtime smoke OK (uid=" + String(process.getuid?.()) + ")");
           '
+
+  # The one check the main branch's ruleset requires: it passes when every
+  # job above succeeded, so jobs can be split or added without changing the ruleset.
+  ci:
+    if: ${{ always() }}
+    needs: [workflows, verify, postgres-persistence, docker-build]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 2
+    steps:
+      - name: Verify all CI jobs passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq --exit-status --raw-output '
+            [to_entries[] | select(.value.result != "success")]
+            | if length == 0 then "Every CI job passed."
+              else (map("\(.key): \(.value.result)") | join("\n") | halt_error(1)) end
+          ' <<< "$NEEDS"
