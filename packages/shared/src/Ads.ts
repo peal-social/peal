@@ -161,9 +161,14 @@ export const remainingDaysInUtcMonth = (now: DateTime.Utc): number => {
   const parts = DateTime.toPartsUtc(now);
   const year = parts.year;
   const month = parts.month;
-  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-  const monthLengths = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
-  const totalDays = monthLengths[month - 1] ?? 31;
+  let totalDays = 31;
+
+  if (month === 2) {
+    const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    totalDays = isLeap ? 29 : 28;
+  } else if (month === 4 || month === 6 || month === 9 || month === 11) {
+    totalDays = 30;
+  }
 
   return Math.max(1, totalDays - parts.day + 1);
 };

@@ -111,21 +111,40 @@ const derivePostStatus = (
   targetId: string,
   nextTargetStatus: TargetOutcomeStatus,
 ): PostStatus => {
-  const statuses = Object.entries(targets).map(([id, entry]) =>
-    id === targetId ? nextTargetStatus : entry.status,
-  );
+  let total = 0;
+  let publishedCount = 0;
+  let allCancelled = true;
+  let hasUnconfirmed = false;
 
-  if (statuses.some((status) => status === "pending")) {
-    return "publishing";
+  for (const id of Object.keys(targets)) {
+    const entry = targets[id];
+    if (entry === undefined) {
+      continue;
+    }
+
+    const status = id === targetId ? nextTargetStatus : entry.status;
+    total += 1;
+
+    if (status === "pending") {
+      return "publishing";
+    }
+
+    if (status === "unconfirmed") {
+      hasUnconfirmed = true;
+    } else if (status === "published") {
+      publishedCount += 1;
+    }
+
+    if (status !== "cancelled") {
+      allCancelled = false;
+    }
   }
 
-  if (statuses.some((status) => status === "unconfirmed")) {
+  if (hasUnconfirmed) {
     return "unconfirmed";
   }
 
-  const publishedCount = statuses.filter((status) => status === "published").length;
-
-  if (publishedCount === statuses.length) {
+  if (publishedCount === total) {
     return "published";
   }
 
@@ -133,11 +152,27 @@ const derivePostStatus = (
     return "partialFailure";
   }
 
-  if (statuses.every((status) => status === "cancelled")) {
-    return "cancelled";
+  return allCancelled ? "cancelled" : "failed";
+};
+
+const hasYouTubeTarget = (targets: Readonly<Record<string, TargetDeliveryState>>): boolean => {
+  for (const id of Object.keys(targets)) {
+    if (targets[id]?.spec.platform === "youtube") {
+      return true;
+    }
   }
 
-  return "failed";
+  return false;
+};
+
+const hasFailedTarget = (targets: Readonly<Record<string, TargetDeliveryState>>): boolean => {
+  for (const id of Object.keys(targets)) {
+    if (targets[id]?.status === "failed") {
+      return true;
+    }
+  }
+
+  return false;
 };
 
 export class Post extends Domain.Aggregate("Post", {
@@ -272,9 +307,7 @@ export class Post extends Domain.Aggregate("Post", {
         return yield* new PostCannotSchedule();
       }
 
-      const targetsYouTube = Object.values(post.targets).some(
-        (target) => target.spec.platform === "youtube",
-      );
+      const targetsYouTube = hasYouTubeTarget(post.targets);
 
       // Google YouTube OAuth compliance: application-initiated (API key / MCP) YouTube writes require explicit human approval.
       if (
@@ -318,9 +351,7 @@ export class Post extends Domain.Aggregate("Post", {
         return yield* new PostCannotSchedule();
       }
 
-      const targetsYouTube = Object.values(post.targets).some(
-        (target) => target.spec.platform === "youtube",
-      );
+      const targetsYouTube = hasYouTubeTarget(post.targets);
 
       // Google YouTube OAuth compliance: any non-human-session dispatch (including System
       // scheduled workers and API/MCP agents) MUST have prior explicit human approval.
@@ -404,11 +435,13 @@ export class Post extends Domain.Aggregate("Post", {
             status: "publishing" as const,
             // Reset failed targets back to pending so retry rounds do not prematurely settle
             // derivePostStatus before remaining failed targets finish executing.
-            targets: Record.map(state.targets, (target) =>
-              target.status === "failed"
-                ? { ...target, failureReason: null, status: "pending" as const }
-                : target,
-            ),
+            targets: hasFailedTarget(state.targets)
+              ? Record.map(state.targets, (target) =>
+                  target.status === "failed"
+                    ? { ...target, failureReason: null, status: "pending" as const }
+                    : target,
+                )
+              : state.targets,
           }
         : state,
     PostReviewed: (state, event) =>

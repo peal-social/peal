@@ -7,14 +7,44 @@ import * as Schema from "effect/Schema";
 // "+01:00", which are not named zones.
 const ianaName = /^[A-Z][\w+-]*(?:\/[A-Z][\w+-]*)*$/u;
 
+const validTimeZoneCache = new Set<string>();
+const invalidTimeZoneCache = new Set<string>();
+const MAX_NEGATIVE_TZ_CACHE = 512;
+const namedZoneCache = new Map<string, DateTime.TimeZone.Named>();
+
 // Reject case-only misspellings while keeping canonical aliases as written so
 // runtime differences do not alter persisted zone spellings.
 const isWrittenAsResolved = (id: string, zone: DateTime.TimeZone.Named): boolean =>
   zone.id === id || zone.id.toLowerCase() !== id.toLowerCase();
 
-const isIanaTimeZone = (id: string): boolean =>
-  ianaName.test(id) &&
-  Option.exists(DateTime.zoneMakeNamed(id), (zone) => isWrittenAsResolved(id, zone));
+const isIanaTimeZone = (id: string): boolean => {
+  if (validTimeZoneCache.has(id)) {
+    return true;
+  }
+
+  if (invalidTimeZoneCache.has(id)) {
+    return false;
+  }
+
+  if (!ianaName.test(id)) {
+    return false;
+  }
+
+  const maybeZone = DateTime.zoneMakeNamed(id);
+  const valid = Option.isSome(maybeZone) && isWrittenAsResolved(id, maybeZone.value);
+
+  if (valid) {
+    validTimeZoneCache.add(id);
+    namedZoneCache.set(id, maybeZone.value);
+  } else {
+    if (invalidTimeZoneCache.size >= MAX_NEGATIVE_TZ_CACHE) {
+      invalidTimeZoneCache.clear();
+    }
+    invalidTimeZoneCache.add(id);
+  }
+
+  return valid;
+};
 
 /** An IANA time zone identifier, such as `America/New_York`, kept as written. */
 export const TimeZone = Schema.String.check(
@@ -23,5 +53,15 @@ export const TimeZone = Schema.String.check(
 export type TimeZone = typeof TimeZone.Type;
 
 /** Resolves a validated `TimeZone` into an Effect `DateTime.TimeZone.Named`. */
-export const zoneOf = (timeZone: TimeZone): DateTime.TimeZone.Named =>
-  DateTime.zoneMakeNamedUnsafe(timeZone);
+export const zoneOf = (timeZone: TimeZone): DateTime.TimeZone.Named => {
+  const cached = namedZoneCache.get(timeZone);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const zone = DateTime.zoneMakeNamedUnsafe(timeZone);
+  namedZoneCache.set(timeZone, zone);
+
+  return zone;
+};

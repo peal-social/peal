@@ -60,8 +60,17 @@ export type WorkspaceState = typeof WorkspaceState.Type;
 
 type ActiveWorkspace = Extract<WorkspaceState, { readonly _tag: "Active" }>;
 
-const ownerCount = (members: Readonly<Record<string, WorkspaceRole>>): number =>
-  Object.values(members).filter((role) => role === "owner").length;
+const ownerCount = (members: Readonly<Record<string, WorkspaceRole>>): number => {
+  let count = 0;
+
+  for (const id of Object.keys(members)) {
+    if (members[id] === "owner") {
+      count += 1;
+    }
+  }
+
+  return count;
+};
 
 const activeState = (state: WorkspaceState): Effect.Effect<ActiveWorkspace, WorkspaceNotActive> =>
   state._tag === "Active" ? Effect.succeed(state) : Effect.fail(new WorkspaceNotActive());
@@ -105,15 +114,11 @@ export class Workspace extends Domain.Aggregate("Workspace", {
       }
 
       const expectedEmail = pending.email.trim().toLowerCase();
+      const commandEmail = cmd.email.trim().toLowerCase();
       const authenticatedEmail =
-        actor._tag === "System"
-          ? cmd.email.trim().toLowerCase()
-          : (actor.email ?? "").trim().toLowerCase();
+        actor._tag === "System" ? commandEmail : (actor.email ?? "").trim().toLowerCase();
 
-      if (
-        expectedEmail !== authenticatedEmail ||
-        expectedEmail !== cmd.email.trim().toLowerCase()
-      ) {
+      if (expectedEmail !== authenticatedEmail || expectedEmail !== commandEmail) {
         return yield* new Forbidden({
           reason: "Invitation email does not match the accepting user.",
         });

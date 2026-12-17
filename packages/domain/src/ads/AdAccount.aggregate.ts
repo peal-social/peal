@@ -255,6 +255,14 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         return yield* new AdAccountDisconnectedError();
       }
 
+      if (
+        state.currentMonthSpendCents === cmd.currentMonthSpendCents &&
+        (cmd.activeDailyBudgetCents === undefined ||
+          state.committedDailyBudgetCents === cmd.activeDailyBudgetCents)
+      ) {
+        return [];
+      }
+
       return [
         new AdAccountMonthSpendSynced({
           ...(cmd.activeDailyBudgetCents !== undefined

@@ -182,8 +182,8 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
       }
 
       const isFirstDecisionForPost = state.decisions[cmd.postId] === undefined;
-      const decidedPostIds = new Set([...Object.keys(state.decisions), cmd.postId]);
-      const completedBatch = state.postIds.every((id) => decidedPostIds.has(id));
+      const decidedCount = Object.keys(state.decisions).length + (isFirstDecisionForPost ? 1 : 0);
+      const completedBatch = decidedCount >= state.postIds.length;
 
       return [
         new ReviewDecisionRecorded({

@@ -23,24 +23,34 @@ export const BillingSyncLive = BillingSync.toLayer(
       yield* Match.value(event).pipe(
         Match.tagsExhaustive({
           BillingAccountClosed: Effect.fn(function* (closed) {
-            if (closed.stripeSubscriptionId !== null) {
-              yield* payments
-                .cancelSubscription({
-                  cancelImmediately: true,
-                  stripeSubscriptionId: closed.stripeSubscriptionId,
-                  workspaceId: closed.workspaceId,
-                })
-                .pipe(Effect.catchTag("PaymentSyncFailed", () => Effect.void));
-            }
+            const cancelEffect =
+              closed.stripeSubscriptionId !== null
+                ? payments
+                    .cancelSubscription({
+                      cancelImmediately: true,
+                      stripeSubscriptionId: closed.stripeSubscriptionId,
+                      workspaceId: closed.workspaceId,
+                    })
+                    .pipe(
+                      Effect.asVoid,
+                      Effect.catchTag("PaymentSyncFailed", () => Effect.void),
+                    )
+                : Effect.void;
 
-            if (closed.stripeCustomerId !== null) {
-              yield* payments
-                .detachPaymentMethods({
-                  stripeCustomerId: closed.stripeCustomerId,
-                  workspaceId: closed.workspaceId,
-                })
-                .pipe(Effect.catchTag("PaymentSyncFailed", () => Effect.void));
-            }
+            const detachEffect =
+              closed.stripeCustomerId !== null
+                ? payments
+                    .detachPaymentMethods({
+                      stripeCustomerId: closed.stripeCustomerId,
+                      workspaceId: closed.workspaceId,
+                    })
+                    .pipe(
+                      Effect.asVoid,
+                      Effect.catchTag("PaymentSyncFailed", () => Effect.void),
+                    )
+                : Effect.void;
+
+            yield* Effect.all([cancelEffect, detachEffect], { concurrency: 2, discard: true });
           }),
           PaymentMethodRemoved: (removed) =>
             removed.stripeCustomerId === null
