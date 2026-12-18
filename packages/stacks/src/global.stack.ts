@@ -5,9 +5,8 @@ import { adopt } from "alchemy/AdoptPolicy";
 import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import { optionalConfigRedacted, pealCloudState } from "./eu-config.ts";
+import { pealCloudState } from "./eu-config.ts";
 
 const githubOwner = "peal-social";
 const mainRepository = "peal";
@@ -18,13 +17,10 @@ const mainRepository = "peal";
  *   and `peal-social/peal-python-sdk`) outside the AGPL-3.0-only monorepo
  * - Main repository (`peal-social/peal`) branch protection ruleset (`refs/heads/main`),
  *   deployment environments (`site-preview`, `stacks-plan`, `staging`, `production`,
- *   `npm-release`), and least-privilege Cloudflare preview token wiring for ephemeral
- *   PR site previews (`pr-<N>.peal.social`).
+ *   `npm-release`), and least-privilege account-owned Cloudflare API tokens wired
+ *   into `site-preview`, `stacks-plan`, `staging`, and `production`.
  */
 export const globalStackProgram = Effect.gen(function* () {
-  const sitePreviewCloudflareApiToken = yield* optionalConfigRedacted("CLOUDFLARE_API_TOKEN");
-  const sitePreviewCloudflareAccountId = yield* optionalConfigRedacted("CLOUDFLARE_ACCOUNT_ID");
-
   const typescriptSdkRepo = yield* GitHub.Repository("PealTypeScriptSdkRepo", {
     autoInit: true,
     description:
@@ -152,89 +148,153 @@ export const globalStackProgram = Effect.gen(function* () {
     repository: mainRepository,
   });
 
-  // Provision a least-privilege account-owned Cloudflare token for ephemeral PR previews
-  // (`pr-<N>.peal.social`) whenever explicit env overrides are not supplied.
-  const pealZone =
-    Option.isNone(sitePreviewCloudflareApiToken) || Option.isNone(sitePreviewCloudflareAccountId)
-      ? Cloudflare.Zone.Zone.lookup({ name: "peal.social" })
-      : undefined;
+  // Always provision dedicated account-owned least-privilege Cloudflare API tokens
+  // rather than mirroring caller env vars, so running `alchemy plan` / `alchemy drift`
+  // on `PealGlobal` inside CI (where `CLOUDFLARE_API_TOKEN` is set for provider auth)
+  // reconciles cleanly with zero false drift.
+  const pealZone = Cloudflare.Zone.Zone.lookup({ name: "peal.social" });
+  const pealAccountIdSecret = pealZone.accountId.pipe(Output.map(Redacted.make));
 
-  const managedSitePreviewToken =
-    Option.isNone(sitePreviewCloudflareApiToken) && pealZone !== undefined
-      ? yield* Cloudflare.ApiToken.AccountApiToken("PealSitePreviewCloudflareToken", {
-          name: "peal-site-preview-ci",
-          policies: [
-            pealZone.accountId.pipe(
-              Output.map((accountId) => ({
-                effect: "allow" as const,
-                permissionGroups: [
-                  "Account Settings Read",
-                  "Secrets Store Write",
-                  "Workers Scripts Write",
-                ],
-                resources: {
-                  [`com.cloudflare.api.account.${accountId}`]: "*",
-                },
-              })),
-            ),
-            pealZone.zoneId.pipe(
-              Output.map((zoneId) => ({
-                effect: "allow" as const,
-                permissionGroups: ["DNS Write", "Workers Routes Write", "Zone Read"],
-                resources: {
-                  [`com.cloudflare.api.account.zone.${zoneId}`]: "*",
-                },
-              })),
-            ),
-          ],
-        })
-      : undefined;
+  const provisionCloudflareEnvironmentToken = (config: {
+    readonly accountIdSecretLogicalId: string;
+    readonly accountPermissionGroups: Cloudflare.ApiToken.PermissionGroupRef[];
+    readonly apiTokenSecretLogicalId: string;
+    readonly environment: GitHub.Environment;
+    readonly tokenLogicalId: string;
+    readonly tokenName: string;
+    readonly zonePermissionGroups: Cloudflare.ApiToken.PermissionGroupRef[];
+  }) =>
+    Effect.gen(function* () {
+      const token = yield* Cloudflare.ApiToken.AccountApiToken(config.tokenLogicalId, {
+        name: config.tokenName,
+        policies: [
+          pealZone.accountId.pipe(
+            Output.map((accountId) => ({
+              effect: "allow" as const,
+              permissionGroups: config.accountPermissionGroups,
+              resources: {
+                [`com.cloudflare.api.account.${accountId}`]: "*",
+              },
+            })),
+          ),
+          pealZone.zoneId.pipe(
+            Output.map((zoneId) => ({
+              effect: "allow" as const,
+              permissionGroups: config.zonePermissionGroups,
+              resources: {
+                [`com.cloudflare.api.account.zone.${zoneId}`]: "*",
+              },
+            })),
+          ),
+        ],
+      });
 
-  const resolvedSitePreviewApiToken = Option.isSome(sitePreviewCloudflareApiToken)
-    ? sitePreviewCloudflareApiToken.value
-    : managedSitePreviewToken?.value;
+      yield* GitHub.Secret(config.apiTokenSecretLogicalId, {
+        environment: config.environment,
+        name: "CLOUDFLARE_API_TOKEN",
+        owner: githubOwner,
+        repository: mainRepository,
+        value: token.value,
+      });
 
-  const resolvedSitePreviewAccountId = Option.isSome(sitePreviewCloudflareAccountId)
-    ? sitePreviewCloudflareAccountId.value
-    : pealZone?.accountId.pipe(Output.map(Redacted.make));
+      yield* GitHub.Secret(config.accountIdSecretLogicalId, {
+        environment: config.environment,
+        name: "CLOUDFLARE_ACCOUNT_ID",
+        owner: githubOwner,
+        repository: mainRepository,
+        value: pealAccountIdSecret,
+      });
 
-  const sitePreviewCloudflareApiTokenSecret =
-    resolvedSitePreviewApiToken !== undefined
-      ? yield* GitHub.Secret("PealSitePreviewCloudflareApiToken", {
-          environment: sitePreviewEnv,
-          name: "CLOUDFLARE_API_TOKEN",
-          owner: githubOwner,
-          repository: mainRepository,
-          value: resolvedSitePreviewApiToken,
-        })
-      : undefined;
+      return token;
+    });
 
-  const sitePreviewCloudflareAccountIdSecret =
-    resolvedSitePreviewAccountId !== undefined
-      ? yield* GitHub.Secret("PealSitePreviewCloudflareAccountId", {
-          environment: sitePreviewEnv,
-          name: "CLOUDFLARE_ACCOUNT_ID",
-          owner: githubOwner,
-          repository: mainRepository,
-          value: resolvedSitePreviewAccountId,
-        })
-      : undefined;
+  // Ephemeral PR site previews (`pr-<N>.peal.social`).
+  yield* provisionCloudflareEnvironmentToken({
+    accountIdSecretLogicalId: "PealSitePreviewCloudflareAccountId",
+    accountPermissionGroups: [
+      "Account Settings Read",
+      "Secrets Store Write",
+      "Workers Scripts Write",
+    ],
+    apiTokenSecretLogicalId: "PealSitePreviewCloudflareApiToken",
+    environment: sitePreviewEnv,
+    tokenLogicalId: "PealSitePreviewCloudflareToken",
+    tokenName: "peal-site-preview-ci",
+    zonePermissionGroups: ["DNS Write", "Workers Routes Write", "Zone Read"],
+  });
+
+  // Read-only PR `alchemy plan` and daily `alchemy drift` checks across `site`,
+  // `telemetry`, and `app` Cloudflare resources. `Secrets Store Write` +
+  // `Workers Scripts Write` are required by Alchemy's remote Cloudflare state
+  // bootstrap/auth probe (`loginWithCloudflare`) on fresh CI runners.
+  yield* provisionCloudflareEnvironmentToken({
+    accountIdSecretLogicalId: "PealStacksPlanCloudflareAccountId",
+    accountPermissionGroups: [
+      "Account Settings Read",
+      "Cloudflare Tunnel Read",
+      "Secrets Store Write",
+      "Workers R2 Storage Read",
+      "Workers Scripts Write",
+    ],
+    apiTokenSecretLogicalId: "PealStacksPlanCloudflareApiToken",
+    environment: stacksPlanEnv,
+    tokenLogicalId: "PealStacksPlanCloudflareToken",
+    tokenName: "peal-stacks-plan-ci",
+    zonePermissionGroups: ["DNS Read", "Workers Routes Read", "Zone Read"],
+  });
+
+  // Scoped deploy token for staging promotions (`site`, `app`, `telemetry`).
+  yield* provisionCloudflareEnvironmentToken({
+    accountIdSecretLogicalId: "PealStagingCloudflareAccountId",
+    accountPermissionGroups: [
+      "Account Settings Read",
+      "Cloudflare Tunnel Write",
+      "Secrets Store Write",
+      "Workers R2 Storage Write",
+      "Workers Scripts Write",
+    ],
+    apiTokenSecretLogicalId: "PealStagingCloudflareApiToken",
+    environment: stagingEnv,
+    tokenLogicalId: "PealStagingCloudflareToken",
+    tokenName: "peal-staging-ci",
+    zonePermissionGroups: ["DNS Write", "Workers Routes Write", "Zone Read"],
+  });
+
+  // Scoped deploy token for approval-gated production promotions (`site`, `app`, `telemetry`).
+  yield* provisionCloudflareEnvironmentToken({
+    accountIdSecretLogicalId: "PealProductionCloudflareAccountId",
+    accountPermissionGroups: [
+      "Account Settings Read",
+      "Cloudflare Tunnel Write",
+      "Secrets Store Write",
+      "Workers R2 Storage Write",
+      "Workers Scripts Write",
+    ],
+    apiTokenSecretLogicalId: "PealProductionCloudflareApiToken",
+    environment: productionEnv,
+    tokenLogicalId: "PealProductionCloudflareToken",
+    tokenName: "peal-production-ci",
+    zonePermissionGroups: ["DNS Write", "Workers Routes Write", "Zone Read"],
+  });
 
   return {
     mainRulesetId: mainRuleset.rulesetId,
     mainRulesetName: mainRuleset.name,
     npmReleaseEnvironmentName: npmReleaseEnv.name,
     npmReleaseEnvironmentUrl: npmReleaseEnv.htmlUrl,
+    productionCloudflareTokenManaged: true,
     productionEnvironmentName: productionEnv.name,
     productionEnvironmentUrl: productionEnv.htmlUrl,
     pythonSdkUrl: pythonSdkRepo.htmlUrl,
-    sitePreviewCloudflareAccountIdConfigured: sitePreviewCloudflareAccountIdSecret !== undefined,
-    sitePreviewCloudflareApiTokenConfigured: sitePreviewCloudflareApiTokenSecret !== undefined,
-    sitePreviewCloudflareTokenManaged: managedSitePreviewToken !== undefined,
+    sitePreviewCloudflareAccountIdConfigured: true,
+    sitePreviewCloudflareApiTokenConfigured: true,
+    sitePreviewCloudflareTokenManaged: true,
     sitePreviewEnvironmentName: sitePreviewEnv.name,
     sitePreviewEnvironmentUrl: sitePreviewEnv.htmlUrl,
+    stacksPlanCloudflareTokenManaged: true,
     stacksPlanEnvironmentName: stacksPlanEnv.name,
     stacksPlanEnvironmentUrl: stacksPlanEnv.htmlUrl,
+    stagingCloudflareTokenManaged: true,
     stagingEnvironmentName: stagingEnv.name,
     stagingEnvironmentUrl: stagingEnv.htmlUrl,
     typescriptSdkUrl: typescriptSdkRepo.htmlUrl,

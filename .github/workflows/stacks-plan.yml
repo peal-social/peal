@@ -263,6 +263,7 @@ jobs:
 
             raw_log="$RUNNER_TEMP/plan-${stack}.raw.log"
             clean_log="$RUNNER_TEMP/plan-${stack}.log"
+            parsed_log="$RUNNER_TEMP/plan-${stack}.parsed.log"
 
             set +e
             bun run --silent --cwd packages/stacks "plan:${stack}" -- --stage "$stage" --detailed --no-input > "$raw_log" 2>&1
@@ -270,9 +271,10 @@ jobs:
             set -e
 
             sed -E $'s/\x1b\\[[0-9;?]*[ -/]*[@-~]//g' "$raw_log" > "$clean_log"
+            sed -E 's/^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}\][[:space:]]+[A-Z]+:[[:space:]]*//' "$clean_log" > "$parsed_log"
             cat "$clean_log"
 
-            plan_line="$(grep -E '^Plan:' "$clean_log" | tail -n 1 || true)"
+            plan_line="$(grep -E '^Plan:' "$parsed_log" | tail -n 1 || true)"
             open_attr=""
 
             if [ "$rc" -ne 0 ]; then
@@ -282,12 +284,12 @@ jobs:
               open_attr=" open"
             else
               planned_count=$((planned_count + 1))
-              if grep -Eq '(^Plan:.*\b[1-9][0-9]* to (delete|replace)\b|^\[[^]]+\][[:space:]]+(delete|replace)([[:space:]]|$))' "$clean_log"; then
+              if grep -Eq '(^Plan:.*\b[1-9][0-9]* to (delete|replace)\b|^\[[^]]+\][[:space:]]+(delete|replace)([[:space:]]|$))' "$parsed_log"; then
                 destructive_stacks+=("$stack")
                 status_label="Destructive (delete/replace)"
                 notes="${plan_line:-Delete or replace planned}"
                 open_attr=" open"
-              elif grep -Eq '^Plan:[[:space:]]+no (changes|resources)$' "$clean_log"; then
+              elif grep -Eq '^Plan:[[:space:]]+no (changes|resources)$' "$parsed_log"; then
                 status_label="Planned (no changes)"
                 notes="${plan_line:-No changes}"
               else
