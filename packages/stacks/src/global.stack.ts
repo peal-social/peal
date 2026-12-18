@@ -8,14 +8,20 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import { optionalConfigRedacted, pealCloudState } from "./eu-config.ts";
+import { optionalConfigRedacted, optionalConfigString, pealCloudState } from "./eu-config.ts";
 
 const githubOwner = "peal-social";
 const mainRepository = "peal";
+const defaultDriftAgyModel = "gemini-4-neon-high";
 
 const driftGateModeConfig = Config.Literals(["advisory", "enforce"], "PEAL_DRIFT_GATE_MODE").pipe(
   Config.withDefault("advisory"),
 );
+
+const driftAgyRunnerEnabledConfig = Config.Literals(
+  ["false", "true"],
+  "PEAL_DRIFT_AGY_RUNNER_ENABLED",
+).pipe(Config.withDefault("false"));
 
 /**
  * Global GitHub governance stack persisted in remote Cloudflare state:
@@ -23,11 +29,15 @@ const driftGateModeConfig = Config.Literals(["advisory", "enforce"], "PEAL_DRIFT
  *   and `peal-social/peal-python-sdk`) outside the AGPL-3.0-only monorepo
  * - Main repository (`peal-social/peal`) branch protection ruleset (`refs/heads/main`),
  *   `ci-drift` and `site-preview` deployment environments, `DRIFT_GATE_MODE` variable,
- *   and optional environment-scoped secrets provisioned when configured.
+ *   zero-PAYG `agy` headless runner configuration (`DRIFT_AGY_RUNNER_ENABLED` + `DRIFT_AGY_MODEL`),
+ *   and least-privilege Cloudflare preview token wiring for `site-preview`.
  */
 export const globalStackProgram = Effect.gen(function* () {
   const driftGateMode = yield* driftGateModeConfig;
-  const driftAgentToken = yield* optionalConfigRedacted("CLAUDE_CODE_OAUTH_TOKEN");
+  const driftAgyRunnerEnabled = yield* driftAgyRunnerEnabledConfig;
+  const driftAgyModel = yield* optionalConfigString("PEAL_DRIFT_AGY_MODEL").pipe(
+    Config.map(Option.getOrElse(() => defaultDriftAgyModel)),
+  );
   const sitePreviewCloudflareApiToken = yield* optionalConfigRedacted("CLOUDFLARE_API_TOKEN");
   const sitePreviewCloudflareAccountId = yield* optionalConfigRedacted("CLOUDFLARE_ACCOUNT_ID");
 
@@ -123,15 +133,20 @@ export const globalStackProgram = Effect.gen(function* () {
     value: driftGateMode,
   });
 
-  const driftAgentTokenSecret = Option.isSome(driftAgentToken)
-    ? yield* GitHub.Secret("PealDriftAgentToken", {
-        environment: ciDriftEnv,
-        name: "CLAUDE_CODE_OAUTH_TOKEN",
-        owner: githubOwner,
-        repository: mainRepository,
-        value: driftAgentToken.value,
-      })
-    : undefined;
+  yield* GitHub.Variable("PealDriftAgyRunnerEnabled", {
+    name: "DRIFT_AGY_RUNNER_ENABLED",
+    owner: githubOwner,
+    repository: mainRepository,
+    value: driftAgyRunnerEnabled,
+  });
+
+  yield* GitHub.Variable("PealDriftAgyModel", {
+    environment: ciDriftEnv,
+    name: "DRIFT_AGY_MODEL",
+    owner: githubOwner,
+    repository: mainRepository,
+    value: driftAgyModel,
+  });
 
   const sitePreviewEnv = yield* GitHub.Environment("PealSitePreviewEnv", {
     name: "site-preview",
@@ -210,7 +225,8 @@ export const globalStackProgram = Effect.gen(function* () {
   return {
     ciDriftEnvironmentName: ciDriftEnv.name,
     ciDriftEnvironmentUrl: ciDriftEnv.htmlUrl,
-    driftAgentTokenConfigured: driftAgentTokenSecret !== undefined,
+    driftAgyModel,
+    driftAgyRunnerEnabled: driftAgyRunnerEnabled === "true",
     driftGateMode,
     driftGateModeUpdatedAt: driftGateModeVar.updatedAt,
     mainRulesetId: mainRuleset.rulesetId,
