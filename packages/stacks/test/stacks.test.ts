@@ -489,7 +489,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isTrue(unsetIds.includes("PealDriftAgyModel"));
         assert.equal(
           readProp(unsetCompiled.resources, "PealDriftAgyRunnerEnabled", "value"),
-          "false",
+          "true",
         );
         assert.equal(
           readProp(unsetCompiled.resources, "PealDriftAgyModel", "value"),
@@ -570,20 +570,20 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isTrue(Output.isOutput(unsetCompiled.output.ciDriftEnvironmentName));
         assert.isTrue(Output.isOutput(unsetCompiled.output.sitePreviewEnvironmentName));
         assert.equal(unsetCompiled.output.driftGateMode, "advisory");
-        assert.equal(unsetCompiled.output.driftAgyRunnerEnabled, false);
+        assert.equal(unsetCompiled.output.driftAgyRunnerEnabled, true);
         assert.equal(unsetCompiled.output.driftAgyModel, "gemini-4-neon-high");
         assert.equal(unsetCompiled.output.sitePreviewCloudflareApiTokenConfigured, true);
         assert.equal(unsetCompiled.output.sitePreviewCloudflareAccountIdConfigured, true);
         assert.equal(unsetCompiled.output.sitePreviewCloudflareTokenManaged, true);
 
-        // Set optional config: enforce drift gate mode + enable self-hosted agy runner + explicit Cloudflare overrides
+        // Set optional config: enforce drift gate mode + disable self-hosted agy runner + explicit Cloudflare overrides
         const setCompiled = yield* testGlobalStack.pipe(
           Effect.provide(
             makeTestHarness("prod", {
               CLOUDFLARE_ACCOUNT_ID: "synthetic-cf-account-id-01",
               CLOUDFLARE_API_TOKEN: "synthetic-cf-preview-token-01",
               PEAL_DRIFT_AGY_MODEL: "gemini-4-neon-medium",
-              PEAL_DRIFT_AGY_RUNNER_ENABLED: "true",
+              PEAL_DRIFT_AGY_RUNNER_ENABLED: "false",
               PEAL_DRIFT_GATE_MODE: "enforce",
             }),
           ),
@@ -599,7 +599,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
 
         assert.equal(readProp(setCompiled.resources, "PealDriftGateMode", "value"), "enforce");
         assert.equal(setCompiled.output.driftGateMode, "enforce");
-        assert.equal(setCompiled.output.driftAgyRunnerEnabled, true);
+        assert.equal(setCompiled.output.driftAgyRunnerEnabled, false);
         assert.equal(setCompiled.output.driftAgyModel, "gemini-4-neon-medium");
         assert.equal(setCompiled.output.sitePreviewCloudflareApiTokenConfigured, true);
         assert.equal(setCompiled.output.sitePreviewCloudflareAccountIdConfigured, true);
@@ -617,7 +617,10 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           readProp(setCompiled.resources, "PealDriftAgyRunnerEnabled", "name"),
           "DRIFT_AGY_RUNNER_ENABLED",
         );
-        assert.equal(readProp(setCompiled.resources, "PealDriftAgyRunnerEnabled", "value"), "true");
+        assert.equal(
+          readProp(setCompiled.resources, "PealDriftAgyRunnerEnabled", "value"),
+          "false",
+        );
 
         assert.equal(readProp(setCompiled.resources, "PealDriftAgyModel", "owner"), "peal-social");
         assert.equal(readProp(setCompiled.resources, "PealDriftAgyModel", "repository"), "peal");
@@ -686,7 +689,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         );
         const blankIds = Object.keys(blankSecretsCompiled.resources);
         assert.equal(blankSecretsCompiled.output.driftAgyModel, "gemini-4-neon-high");
-        assert.equal(blankSecretsCompiled.output.driftAgyRunnerEnabled, false);
+        assert.equal(blankSecretsCompiled.output.driftAgyRunnerEnabled, true);
         assert.isTrue(blankIds.includes("PealSitePreviewCloudflareToken"));
         assert.isTrue(blankIds.includes("PealSitePreviewCloudflareApiToken"));
         assert.isTrue(blankIds.includes("PealSitePreviewCloudflareAccountId"));

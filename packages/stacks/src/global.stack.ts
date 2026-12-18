@@ -21,7 +21,7 @@ const driftGateModeConfig = Config.Literals(["advisory", "enforce"], "PEAL_DRIFT
 const driftAgyRunnerEnabledConfig = Config.Literals(
   ["false", "true"],
   "PEAL_DRIFT_AGY_RUNNER_ENABLED",
-).pipe(Config.withDefault("false"));
+).pipe(Config.withDefault("true"));
 
 /**
  * Global GitHub governance stack persisted in remote Cloudflare state:

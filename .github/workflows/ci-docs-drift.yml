@@ -1,9 +1,10 @@
 name: Docs & Skills Drift Check
 
 # Scopes pull requests via deterministic change-mapping (`scripts/drift-scope.ts`)
-# and runs a strictly read-only headless `agy --mode plan` audit on a self-hosted
-# runner signed into the maintainer's subscription (zero pay-as-you-go API spend)
-# whenever DRIFT_AGY_RUNNER_ENABLED == 'true'.
+# on GitHub-hosted `ubuntu-24.04-arm`, then runs a strictly read-only headless
+# `agy --mode plan` audit on the isolated self-hosted `peal-agy` runner signed
+# into the maintainer's subscription (zero pay-as-you-go API spend) for trusted
+# same-repo PRs whenever DRIFT_AGY_RUNNER_ENABLED == 'true'.
 on:
   pull_request:
     branches: [main]
@@ -59,6 +60,7 @@ jobs:
       vars.DRIFT_AGY_RUNNER_ENABLED == 'true' &&
       needs.scope.outputs.should_run == 'true' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.pull_request.author_association == 'OWNER' || github.event.pull_request.author_association == 'MEMBER') &&
       github.event.pull_request.user.type != 'Bot'
     environment: ci-drift
     runs-on: [self-hosted, peal-agy]
@@ -83,6 +85,10 @@ jobs:
           bun-version-file: .bun-version
           no-cache: true
 
+      - name: Install workspace dependencies without lifecycle scripts
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+
       - name: Run read-only agy headless docs & skills drift audit
         id: report
         env:
@@ -92,6 +98,7 @@ jobs:
           bun run drift:audit -- \
             --base-ref "origin/${BASE_REF}" \
             --model "$DRIFT_AGY_MODEL" \
+            --no-cache \
             --comment-out "$RUNNER_TEMP/drift-comment.md" \
             --github-output "$GITHUB_OUTPUT"
 
