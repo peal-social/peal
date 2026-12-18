@@ -705,10 +705,31 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isTrue(unsetIds.includes("PealSitePreviewCloudflareToken"));
         assert.isTrue(unsetIds.includes("PealSitePreviewCloudflareApiToken"));
         assert.isTrue(unsetIds.includes("PealSitePreviewCloudflareAccountId"));
+        assert.isTrue(unsetIds.includes("PealStacksPlanCloudflareToken"));
+        assert.isTrue(unsetIds.includes("PealStacksPlanCloudflareApiToken"));
+        assert.isTrue(unsetIds.includes("PealStacksPlanCloudflareAccountId"));
+        assert.isTrue(unsetIds.includes("PealStagingCloudflareToken"));
+        assert.isTrue(unsetIds.includes("PealStagingCloudflareApiToken"));
+        assert.isTrue(unsetIds.includes("PealStagingCloudflareAccountId"));
+        assert.isTrue(unsetIds.includes("PealProductionCloudflareToken"));
+        assert.isTrue(unsetIds.includes("PealProductionCloudflareApiToken"));
+        assert.isTrue(unsetIds.includes("PealProductionCloudflareAccountId"));
         assert.isFalse(unsetIds.includes("PealCiDriftEnv"));
         assert.equal(
           readProp(unsetCompiled.resources, "PealSitePreviewCloudflareToken", "name"),
           "peal-site-preview-ci",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, "PealStacksPlanCloudflareToken", "name"),
+          "peal-stacks-plan-ci",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, "PealStagingCloudflareToken", "name"),
+          "peal-staging-ci",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, "PealProductionCloudflareToken", "name"),
+          "peal-production-ci",
         );
 
         // PealMainRuleset adopts and reconciles GitHub's live "main: CI must pass" squash merge-queue ruleset
@@ -825,79 +846,62 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.equal(unsetCompiled.output.sitePreviewCloudflareApiTokenConfigured, true);
         assert.equal(unsetCompiled.output.sitePreviewCloudflareAccountIdConfigured, true);
         assert.equal(unsetCompiled.output.sitePreviewCloudflareTokenManaged, true);
+        assert.equal(unsetCompiled.output.stacksPlanCloudflareTokenManaged, true);
+        assert.equal(unsetCompiled.output.stagingCloudflareTokenManaged, true);
+        assert.equal(unsetCompiled.output.productionCloudflareTokenManaged, true);
 
-        // Explicit Cloudflare overrides bypass managed AccountApiToken provisioning
-        const setCompiled = yield* testGlobalStack.pipe(
-          Effect.provide(
-            makeTestHarness("prod", {
-              CLOUDFLARE_ACCOUNT_ID: "synthetic-cf-account-id-01",
-              CLOUDFLARE_API_TOKEN: "synthetic-cf-preview-token-01",
-            }),
-          ),
-          Effect.scoped,
-        );
-
-        const setIds = Object.keys(setCompiled.resources);
-        assert.isFalse(setIds.includes("PealSitePreviewCloudflareToken"));
-        assert.isTrue(setIds.includes("PealSitePreviewCloudflareApiToken"));
-        assert.isTrue(setIds.includes("PealSitePreviewCloudflareAccountId"));
-
-        assert.equal(setCompiled.output.sitePreviewCloudflareApiTokenConfigured, true);
-        assert.equal(setCompiled.output.sitePreviewCloudflareAccountIdConfigured, true);
-        assert.equal(setCompiled.output.sitePreviewCloudflareTokenManaged, false);
-
-        const assertEnvSecret = (
+        const assertEnvSecretWiring = (
+          resources: Record<string, Alchemy.ResourceLike>,
           logicalId: string,
           expectedName: string,
           expectedEnvId: string,
-          expectedValue: string,
         ) => {
-          assert.equal(readProp(setCompiled.resources, logicalId, "owner"), "peal-social");
-          assert.equal(readProp(setCompiled.resources, logicalId, "repository"), "peal");
-          assert.equal(readProp(setCompiled.resources, logicalId, "name"), expectedName);
+          assert.equal(readProp(resources, logicalId, "owner"), "peal-social");
+          assert.equal(readProp(resources, logicalId, "repository"), "peal");
+          assert.equal(readProp(resources, logicalId, "name"), expectedName);
 
-          const envRef = readProp(setCompiled.resources, logicalId, "environment");
+          const envRef = readProp(resources, logicalId, "environment");
           assert.isTrue(Predicate.isObject(envRef));
 
           if (Predicate.isObject(envRef)) {
             assert.equal(envRef["LogicalId"], expectedEnvId);
           }
 
-          const rawSecret = readProp(setCompiled.resources, logicalId, "value");
-          assert.isTrue(Redacted.isRedacted(rawSecret));
-
-          if (Redacted.isRedacted(rawSecret)) {
-            assert.equal(Redacted.value(rawSecret), expectedValue);
-          }
+          assert.isTrue(Output.isOutput(readProp(resources, logicalId, "value")));
         };
 
-        assertEnvSecret(
-          "PealSitePreviewCloudflareApiToken",
-          "CLOUDFLARE_API_TOKEN",
-          "PealSitePreviewEnv",
-          "synthetic-cf-preview-token-01",
-        );
-        assertEnvSecret(
-          "PealSitePreviewCloudflareAccountId",
-          "CLOUDFLARE_ACCOUNT_ID",
-          "PealSitePreviewEnv",
-          "synthetic-cf-account-id-01",
-        );
+        for (const [prefix, envId] of [
+          ["PealSitePreview", "PealSitePreviewEnv"],
+          ["PealStacksPlan", "PealStacksPlanEnv"],
+          ["PealStaging", "PealStagingEnv"],
+          ["PealProduction", "PealProductionEnv"],
+        ] as const) {
+          assertEnvSecretWiring(
+            unsetCompiled.resources,
+            `${prefix}CloudflareApiToken`,
+            "CLOUDFLARE_API_TOKEN",
+            envId,
+          );
+          assertEnvSecretWiring(
+            unsetCompiled.resources,
+            `${prefix}CloudflareAccountId`,
+            "CLOUDFLARE_ACCOUNT_ID",
+            envId,
+          );
+        }
 
-        // Whitespace-only Cloudflare overrides fall back cleanly to managed token provisioning
-        const blankSecretsCompiled = yield* testGlobalStack.pipe(
+        // Caller Cloudflare provider env vars (as set in CI plan/drift runs) must NOT
+        // drop or replace managed environment tokens with caller credentials.
+        const ciEnvCompiled = yield* testGlobalStack.pipe(
           Effect.provide(
             makeTestHarness("prod", {
-              CLOUDFLARE_ACCOUNT_ID: "",
-              CLOUDFLARE_API_TOKEN: "  ",
+              CLOUDFLARE_ACCOUNT_ID: "synthetic-cf-account-id-01",
+              CLOUDFLARE_API_TOKEN: "synthetic-cf-caller-token-01",
             }),
           ),
           Effect.scoped,
         );
-        const blankIds = Object.keys(blankSecretsCompiled.resources);
-        assert.isTrue(blankIds.includes("PealSitePreviewCloudflareToken"));
-        assert.isTrue(blankIds.includes("PealSitePreviewCloudflareApiToken"));
-        assert.isTrue(blankIds.includes("PealSitePreviewCloudflareAccountId"));
+        assert.deepEqual(Object.keys(ciEnvCompiled.resources).sort(), unsetIds.toSorted());
       }).pipe(Effect.asVoid),
   );
 });
