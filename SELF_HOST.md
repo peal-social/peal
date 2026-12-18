@@ -23,7 +23,7 @@ export PEAL_API_URL="https://peal.yourdomain.com"
 docker compose up -d
 ```
 
-Open `http://localhost:3001` (or your HTTPS reverse proxy such as Caddy or Cloudflare Tunnel). Override `PEAL_PORT` to bind a different host port, `PEAL_IMAGE` to pin a specific release tag, or `DATABASE_URL` to point at an external PostgreSQL 18 database.
+Open `http://localhost:3001` (or your HTTPS reverse proxy such as Caddy or Cloudflare Tunnel). The `peal` container probes `GET /readyz` (PostgreSQL connectivity + schema readiness; returns `503` until ready) while `GET /healthz` provides lightweight liveness. Override `PEAL_PORT` to bind a different host port, `PEAL_IMAGE` to pin a specific release tag or `@sha256:` digest, or `DATABASE_URL` to point at an external PostgreSQL 18 database.
 
 ## Baseline vs. Production Checklist
 
