@@ -112,19 +112,19 @@ const seedKey = hashSeed(
     data-sync-key={syncKey}
     data-code-surface={isDark ? "dark" : undefined}
     class={cn(
-      "peal-code-tabs my-5 block overflow-hidden rounded-xl border",
+      "peal-code-tabs my-6 block overflow-hidden border",
       isDark
-        ? "border-zinc-800 bg-[#0d1117] text-zinc-100"
-        : "border-border bg-card text-foreground",
+        ? "border-[#1c1c1c] bg-[#070709] text-zinc-100"
+        : "border-border bg-background text-foreground",
       className
     )}
   >
     <div
       class={cn(
-        "flex items-center justify-between gap-2 border-b px-2 py-1.5",
+        "flex items-center justify-between gap-2 border-b px-3 py-2",
         isDark
-          ? "border-zinc-800 bg-zinc-900/90 text-zinc-300"
-          : "border-border bg-muted/40 text-muted-foreground"
+          ? "border-[#1c1c1c] bg-[#0d0d0d] text-[#a1a1aa]"
+          : "border-border bg-surface-subtle text-muted-foreground"
       )}
     >
       <div
@@ -149,24 +149,22 @@ const seedKey = hashSeed(
               data-slot="tab"
               data-tab-id={tab.id}
               class={cn(
-                "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium whitespace-nowrap transition-colors select-none",
+                "inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-transparent px-3 text-xs font-medium whitespace-nowrap transition-colors duration-150 select-none",
                 "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
                 isDark
-                  ? "border-transparent text-zinc-400 hover:text-zinc-100 aria-selected:border-zinc-700 aria-selected:bg-zinc-800 aria-selected:text-zinc-50"
-                  : "text-muted-foreground hover:text-foreground aria-selected:border-border aria-selected:bg-background aria-selected:text-foreground border-transparent aria-selected:shadow-2xs"
+                  ? "text-[#8a8a8a] hover:text-white aria-selected:bg-[#1f1f1f] aria-selected:text-white"
+                  : "text-muted-foreground hover:text-foreground aria-selected:bg-surface-pill aria-selected:text-foreground"
               )}
             >
               {tab.icon !== undefined && (
-                <Icon name={tab.icon} size={13} class="shrink-0 opacity-80" />
+                <Icon name={tab.icon} size={14} class="shrink-0 opacity-80" />
               )}
               <span>{tab.label}</span>
               {tab.badge !== undefined && (
                 <span
                   class={cn(
-                    "rounded-full border px-1.5 py-0.5 font-mono text-[10px] leading-none",
-                    isDark
-                      ? "border-zinc-700 bg-zinc-800/80 text-zinc-300"
-                      : "border-border bg-muted text-muted-foreground"
+                    "font-mono text-[11px] leading-none",
+                    isDark ? "text-[#8a8a8a]" : "text-muted-foreground"
                   )}
                 >
                   {tab.badge}
@@ -177,7 +175,7 @@ const seedKey = hashSeed(
         })}
       </div>
 
-      <div class="flex shrink-0 items-center gap-1.5">
+      <div class="flex shrink-0 items-center gap-2">
         {tabs.map((tab, index) => (
           <div
             data-tab-copy={tab.id}
@@ -187,8 +185,8 @@ const seedKey = hashSeed(
             {tab.filename !== undefined && (
               <span
                 class={cn(
-                  "hidden max-w-44 truncate font-mono text-[11px] sm:inline",
-                  isDark ? "text-zinc-400" : "text-muted-foreground"
+                  "hidden max-w-44 truncate font-mono text-xs sm:inline",
+                  isDark ? "text-[#8a8a8a]" : "text-muted-foreground"
                 )}
               >
                 {tab.filename}
@@ -201,7 +199,7 @@ const seedKey = hashSeed(
               ariaLabel={`Copy ${tab.label} snippet`}
               class={cn(
                 isDark &&
-                  "border-zinc-700 bg-zinc-800/80 text-zinc-300 hover:border-zinc-600 hover:bg-zinc-800 hover:text-white"
+                  "border-[#1c1c1c] bg-[#141416] text-[#a1a1aa] hover:border-[#2e2e2e] hover:bg-[#1f1f1f] hover:text-white"
               )}
             />
           </div>

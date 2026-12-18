@@ -84,7 +84,7 @@ const fullUrl = new URL(permalink, Astro.site ?? "https://peal.social").href;
   <CornerNodes />
 
   <!-- Left 360px Sticky Architectural Rail (1:1 Monitor Updates page) -->
-  <aside class="border-border relative overflow-hidden border-b p-7 sm:p-8 lg:border-r lg:border-b-0">
+  <aside class="border-border relative overflow-hidden border-b p-8 lg:border-r lg:border-b-0">
     <div
       aria-hidden="true"
       class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-75"
@@ -93,12 +93,12 @@ const fullUrl = new URL(permalink, Astro.site ?? "https://peal.social").href;
     <div class="relative z-[1] space-y-3 lg:sticky lg:top-24">
       <div class="flex items-start justify-between gap-3">
         <div>
-          <p class="text-foreground text-[16px] leading-[1.35] font-medium tracking-[-0.02em]">
+          <p class="text-foreground text-base leading-snug font-medium">
             {version} — {title}
           </p>
           <time
             datetime={isoDate}
-            class="text-muted-foreground mt-1 block text-[13.5px]"
+            class="text-muted-foreground mt-1 block text-sm tabular-nums"
           >
             {formattedDate}
           </time>
@@ -112,9 +112,9 @@ const fullUrl = new URL(permalink, Astro.site ?? "https://peal.social").href;
         />
       </div>
 
-      <div class="flex flex-wrap gap-1.5 pt-1">
+      <div class="flex flex-wrap gap-2 pt-1">
         {surfaces.map((surface) => (
-          <span class="border-border bg-surface-subtle text-muted-foreground rounded-full border px-2.5 py-0.5 font-mono text-[11px]">
+          <span class="border-border bg-surface-subtle text-muted-foreground rounded-[4px] border px-2 py-0.5 font-mono text-xs">
             {surface}
           </span>
         ))}
@@ -127,15 +127,11 @@ const fullUrl = new URL(permalink, Astro.site ?? "https://peal.social").href;
     <!-- Top Framed Visual Cell (Monitor Updates visual header) -->
     <div
       data-iso-hover-target
-      class="border-border bg-sidebar/60 relative flex h-[240px] items-center justify-center overflow-hidden border-b px-6 sm:h-[300px]"
+      class="border-border bg-surface-subtle relative flex h-[240px] items-center justify-center overflow-hidden border-b px-6 sm:h-[304px]"
     >
       <div
         aria-hidden="true"
-        class="monitor-dither-prism-1 pointer-events-none absolute inset-0 opacity-35"
-      ></div>
-      <div
-        aria-hidden="true"
-        class="monitor-dither-mask pointer-events-none absolute inset-0 opacity-45"
+        class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-60"
       ></div>
 
       <div class="relative z-[1] w-full max-w-[460px]">
@@ -149,19 +145,19 @@ const fullUrl = new URL(permalink, Astro.site ?? "https://peal.social").href;
     </div>
 
     <!-- Structured Release Body -->
-    <div class="p-7 sm:p-10">
+    <div class="p-8 sm:p-10">
       <div class="max-w-[62ch]">
         {showPermalink ? (
           <h2 class="text-foreground text-[22px] leading-[1.25] font-medium tracking-[-0.02em] sm:text-[24px]">
             <a
               href={permalink}
-              class="hover:text-peal-blue-accent transition-colors"
+              class="hover:text-peal-blue-accent transition-colors duration-150"
             >
               What&apos;s new in {version}
             </a>
           </h2>
         ) : (
-          <h1 class="text-foreground text-[28px] leading-[1.18] font-medium tracking-[-0.02em] sm:text-[34px]">
+          <h1 class="text-foreground text-[28px] leading-[1.16] font-medium tracking-[-0.02em] sm:text-[36px]">
             {version} — {title}
           </h1>
         )}
@@ -175,10 +171,10 @@ const fullUrl = new URL(permalink, Astro.site ?? "https://peal.social").href;
         </div>
 
         {minorGroups.length > 0 && (
-          <div class="mt-8 space-y-2.5">
+          <div class="mt-8 space-y-3">
             {minorGroups.map((group) => (
               <Accordion summary={group.label} count={group.items.length}>
-                <ul class="text-muted-foreground list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed">
+                <ul class="text-muted-foreground list-disc space-y-2 pl-5 text-sm leading-relaxed">
                   {group.items.map((item) => (
                     <li>{item}</li>
                   ))}
@@ -189,11 +185,11 @@ const fullUrl = new URL(permalink, Astro.site ?? "https://peal.social").href;
         )}
 
         {(tryItHref !== undefined || docsHref !== undefined) && (
-          <div class="border-border mt-8 flex flex-wrap items-center gap-5 border-t pt-6 text-[14px] font-medium">
+          <div class="border-border mt-8 flex flex-wrap items-center gap-6 border-t pt-6 text-sm font-medium">
             {tryItHref !== undefined && (
               <a
                 href={tryItHref}
-                class="text-foreground hover:text-peal-blue-accent inline-flex items-center gap-1.5 transition-colors"
+                class="text-foreground hover:text-peal-blue-accent inline-flex items-center gap-1.5 transition-colors duration-150"
               >
                 <span>Open Peal</span>
                 <Icon name="chevronRight" size={14} />
@@ -202,7 +198,7 @@ const fullUrl = new URL(permalink, Astro.site ?? "https://peal.social").href;
             {docsHref !== undefined && (
               <a
                 href={docsHref}
-                class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 transition-colors"
+                class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 transition-colors duration-150"
               >
                 <span>Read documentation</span>
                 <Icon name="chevronRight" size={14} />

@@ -1,4 +1,5 @@
 ---
+import CornerNodes from "../components/blocks/corner-nodes.astro";
 import SectionFrame from "../components/blocks/section-frame.astro";
 import ButtonLink from "../components/primitives/button-link.astro";
 import IsoPublishingStack from "../components/visuals/iso-publishing-stack.astro";
@@ -12,11 +13,11 @@ import BaseLayout from "../layouts/base-layout.astro";
 >
   <SectionFrame grid="radial" innerClass="px-6 py-24 text-center sm:px-8 sm:py-32">
     <div class="mx-auto flex max-w-[540px] flex-col items-center">
-      <span class="border-border bg-surface-subtle text-muted-foreground rounded-full border px-3 py-1 font-mono text-[12px]">
+      <span class="border-border bg-surface-subtle text-muted-foreground rounded-full border px-3 py-1 font-mono text-xs tabular-nums">
         404 · Not found
       </span>
 
-      <h1 class="text-foreground mt-6 text-[36px] leading-[1.1] font-medium tracking-[-0.02em] sm:text-[48px]">
+      <h1 class="text-foreground mt-6 text-[36px] leading-[1.08] font-medium tracking-[-0.025em] sm:text-[48px]">
         Page not found
       </h1>
 
@@ -26,25 +27,26 @@ import BaseLayout from "../layouts/base-layout.astro";
       </p>
 
       <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
-        <ButtonLink href="/" variant="primary" size="md">
-          Home
+        <ButtonLink href="/" variant="primary" size="lg">
+          Back to home
         </ButtonLink>
-        <ButtonLink href="/docs" variant="secondary" size="md">
-          Documentation
-        </ButtonLink>
-        <ButtonLink href="/docs/self-hosting" variant="outline" size="md">
-          Self-Hosting
-        </ButtonLink>
-        <ButtonLink href="/changelog" variant="outline" size="md">
-          Changelog
+        <ButtonLink href="/docs" variant="secondary" size="lg">
+          Read documentation
         </ButtonLink>
       </div>
 
       <div
         data-iso-hover-target
-        class="border-border bg-sidebar/60 mt-12 w-full max-w-[380px] border p-5"
+        class="border-border bg-surface-subtle relative mt-12 w-full max-w-[384px] border p-6"
       >
-        <IsoPublishingStack compact />
+        <CornerNodes />
+        <div
+          aria-hidden="true"
+          class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-60"
+        ></div>
+        <div class="relative z-[1]">
+          <IsoPublishingStack compact />
+        </div>
       </div>
     </div>
   </SectionFrame>

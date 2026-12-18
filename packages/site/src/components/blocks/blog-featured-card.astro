@@ -2,13 +2,13 @@
 import { initialsOf } from "@peal/ui/tokens";
 
 import type { BlogPostSummary } from "../../layouts/blog-post-layout.astro";
+import { formatBlogCategory } from "../../lib/site-content.ts";
 import IsoAdsChangeSheet from "../visuals/iso-ads-change-sheet.astro";
 import IsoAgencyReview from "../visuals/iso-agency-review.astro";
 import IsoMcpBridge from "../visuals/iso-mcp-bridge.astro";
 import IsoMediaVault from "../visuals/iso-media-vault.astro";
 import IsoPublishingStack from "../visuals/iso-publishing-stack.astro";
 import IsoSelfHostContainers from "../visuals/iso-self-host-containers.astro";
-import CornerNodes from "./corner-nodes.astro";
 import SectionFrame from "./section-frame.astro";
 
 export interface Props {
@@ -34,23 +34,20 @@ const MONTHS = [
 
 const formattedDate = `${MONTHS[post.publishedAt.getUTCMonth()] ?? "Dec"} ${String(post.publishedAt.getUTCDate())}, ${String(post.publishedAt.getUTCFullYear())}`;
 const visual = post.visual ?? "publishing";
+const categoryLabel = formatBlogCategory(post.category);
 ---
 
-<SectionFrame corners>
+<SectionFrame borderTop corners>
   <a
     href={`/blog/${post.slug}`}
     data-iso-hover-target
     class="group grid grid-cols-1 lg:grid-cols-2"
   >
     <!-- Left Visual Cell (1:1 Monitor Blog Featured Card) -->
-    <div class="border-border bg-sidebar/70 relative flex min-h-[280px] items-center justify-center overflow-hidden border-b p-8 sm:min-h-[360px] lg:border-r lg:border-b-0">
+    <div class="border-border bg-surface-subtle relative flex min-h-[280px] items-center justify-center overflow-hidden border-b p-8 sm:min-h-[360px] lg:border-r lg:border-b-0">
       <div
         aria-hidden="true"
-        class="monitor-dither-prism-2 pointer-events-none absolute inset-0 opacity-35 transition-opacity duration-300 group-hover:opacity-50"
-      ></div>
-      <div
-        aria-hidden="true"
-        class="monitor-dither-mask pointer-events-none absolute inset-0 opacity-45"
+        class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-60 transition-opacity duration-150 group-hover:opacity-85"
       ></div>
 
       <div class="relative z-[1] w-full max-w-[400px]">
@@ -65,7 +62,7 @@ const visual = post.visual ?? "publishing";
 
     <!-- Right Editorial Details -->
     <div class="flex flex-col justify-center gap-4 p-8 sm:p-12">
-      <div class="flex items-center gap-2 text-[13.5px]">
+      <div class="flex items-center gap-2 text-sm tabular-nums">
         <time
           datetime={post.publishedAt.toISOString().slice(0, 10)}
           class="text-muted-foreground"
@@ -73,29 +70,29 @@ const visual = post.visual ?? "publishing";
           {formattedDate}
         </time>
         <span class="text-muted-foreground/50">/</span>
-        <span class="text-foreground font-medium capitalize">
-          {post.category.replaceAll("-", " ")}
+        <span class="text-foreground font-medium">
+          {categoryLabel}
         </span>
       </div>
 
-      <h2 class="text-foreground group-hover:text-peal-blue-accent text-[28px] leading-[1.18] font-medium tracking-[-0.02em] transition-colors sm:text-[35px]">
+      <h2 class="text-foreground group-hover:text-peal-blue-accent text-[28px] leading-[1.16] font-medium tracking-[-0.02em] transition-colors duration-150 sm:text-[36px]">
         {post.title}
       </h2>
 
-      <p class="text-muted-foreground text-[15px] leading-[1.6] tracking-[-0.01em]">
+      <p class="text-muted-foreground text-[15px] leading-[1.6]">
         {post.description}
       </p>
 
       <div class="flex flex-wrap items-center gap-4 pt-2">
         {post.authors.map((author) => (
-          <span class="inline-flex items-center gap-2 text-[13.5px]">
-            <span class="border-border bg-surface-pill text-foreground inline-flex size-6 items-center justify-center rounded-full border font-mono text-[10px] font-medium">
+          <span class="inline-flex items-center gap-2 text-sm">
+            <span class="border-border bg-surface-pill text-foreground inline-flex size-6 items-center justify-center rounded-full border font-mono text-[11px] font-medium">
               {initialsOf(author.name)}
             </span>
             <span class="text-foreground font-medium">{author.name}</span>
           </span>
         ))}
-        <span class="text-muted-foreground text-[13px]">
+        <span class="text-muted-foreground text-xs tabular-nums">
           {post.readingMinutes} min read
         </span>
       </div>

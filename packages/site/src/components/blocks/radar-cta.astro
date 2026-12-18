@@ -47,10 +47,10 @@ const { pillars, primaryCta, secondaryCta, subtitle, title } = Astro.props;
     </div>
 
     <div class="relative z-[1] mx-auto max-w-[500px] space-y-5">
-      <h2 class="text-foreground text-[30px] leading-[1.18] font-medium tracking-[-0.02em] text-balance sm:text-[36px]">
+      <h2 class="text-foreground text-[32px] leading-[1.16] font-medium tracking-[-0.02em] text-balance sm:text-[36px]">
         {title}
       </h2>
-      <p class="text-muted-foreground mx-auto max-w-[390px] text-[15px] leading-[1.6] tracking-[-0.01em]">
+      <p class="text-muted-foreground mx-auto max-w-[400px] text-[15px] leading-[1.6]">
         {subtitle}
       </p>
       <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -85,9 +85,9 @@ const { pillars, primaryCta, secondaryCta, subtitle, title } = Astro.props;
           <Icon
             name={pillar.icon}
             size={18}
-            class="text-foreground-soft shrink-0"
+            class="text-muted-foreground shrink-0"
           />
-          <p class="text-muted-foreground max-w-[230px] text-[14px] leading-[1.45] tracking-[-0.01em]">
+          <p class="text-muted-foreground max-w-[240px] text-sm leading-relaxed">
             {pillar.label}
           </p>
         </div>

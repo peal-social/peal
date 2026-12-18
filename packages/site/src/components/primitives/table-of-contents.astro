@@ -59,23 +59,23 @@ const hasFooter = Astro.slots.has("footer");
     {tocItems.length > 0 && (
       <details
         data-toc-mobile
-        class="group border-border bg-card mb-6 overflow-hidden rounded-xl border lg:hidden"
+        class="group border-border bg-surface-subtle mb-6 overflow-hidden border lg:hidden"
       >
         <summary
           data-slot="button"
           class={cn(
-            "text-foreground hover:bg-muted/40 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 text-xs font-medium transition-colors",
+            "text-foreground hover:bg-surface-pill/60 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium transition-colors duration-150",
             "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none focus-visible:ring-inset dark:focus-visible:ring-[#6c83f3]",
             "[&::-webkit-details-marker]:hidden"
           )}
         >
-          <span class="text-muted-foreground inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
-            <Icon name="layoutList" size={14} class="shrink-0" />
+          <span class="text-foreground inline-flex items-center gap-2 text-xs font-medium">
+            <Icon name="layoutList" size={14} class="text-muted-foreground shrink-0" />
             <span>{title}</span>
           </span>
           <Icon
             name="chevronDown"
-            size={15}
+            size={16}
             class="text-muted-foreground shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
           />
         </summary>
@@ -83,7 +83,7 @@ const hasFooter = Astro.slots.has("footer");
           aria-label={title}
           class="peal-toc-nav border-border border-t px-3 py-2"
         >
-          <ol class="space-y-0.5">
+          <ol class="space-y-1">
             {tocItems.map((item) => (
               <li>
                 <a
@@ -91,14 +91,14 @@ const hasFooter = Astro.slots.has("footer");
                   data-slot="sidebar-link"
                   data-toc-link={item.slug}
                   class={cn(
-                    "peal-toc-link text-muted-foreground hover:bg-muted/60 hover:text-foreground flex items-baseline gap-2 rounded-lg px-2.5 py-1.5 text-[13px] leading-snug transition-colors",
-                    "data-[active=true]:bg-[#eef1fe]/70 data-[active=true]:font-medium data-[active=true]:text-[#2840bd] dark:data-[active=true]:bg-[#415eee]/15 dark:data-[active=true]:text-[#c3cffc]",
+                    "peal-toc-link text-muted-foreground hover:bg-surface-pill/60 hover:text-foreground flex items-baseline gap-2 px-3 py-1.5 text-sm leading-snug transition-colors duration-150",
+                    "data-[active=true]:bg-surface-pill data-[active=true]:font-medium data-[active=true]:text-foreground",
                     "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
                     item.depth >= 3 && "pl-6 text-xs"
                   )}
                 >
                   {numbered && (
-                    <span class="text-muted-foreground/75 shrink-0 font-mono text-[11px] tabular-nums">
+                    <span class="text-muted-foreground/75 shrink-0 font-mono text-xs tabular-nums">
                       {item.numberLabel}
                     </span>
                   )}
@@ -114,11 +114,11 @@ const hasFooter = Astro.slots.has("footer");
     <div class="hidden lg:sticky lg:top-24 lg:block">
       {tocItems.length > 0 && (
         <>
-          <p class="peal-toc-heading text-muted-foreground mb-3 font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+          <p class="peal-toc-heading text-foreground mb-3 text-sm font-medium">
             {title}
           </p>
           <nav aria-label={title} class="peal-toc-nav">
-            <ol class="border-border space-y-0.5 border-l">
+            <ol class="border-border space-y-1 border-l">
               {tocItems.map((item) => (
                 <li>
                   <a
@@ -126,14 +126,14 @@ const hasFooter = Astro.slots.has("footer");
                     data-slot="sidebar-link"
                     data-toc-link={item.slug}
                     class={cn(
-                      "peal-toc-link text-muted-foreground hover:text-foreground -ml-px flex items-baseline gap-2 border-l-2 border-transparent py-1.5 pr-2 text-[13px] leading-snug transition-colors hover:border-zinc-300 dark:hover:border-zinc-700",
-                      "data-[active=true]:text-foreground data-[active=true]:border-[#415eee] data-[active=true]:font-medium dark:data-[active=true]:border-[#6c83f3]",
+                      "peal-toc-link text-muted-foreground hover:text-foreground hover:border-border-node -ml-px flex items-baseline gap-2 border-l-2 border-transparent py-1.5 pr-2 text-sm leading-snug transition-colors duration-150",
+                      "data-[active=true]:border-foreground data-[active=true]:text-foreground data-[active=true]:font-medium",
                       "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
-                      item.depth >= 3 ? "pl-6 text-xs" : "pl-3.5"
+                      item.depth >= 3 ? "pl-6 text-xs" : "pl-4"
                     )}
                   >
                     {numbered && (
-                      <span class="text-muted-foreground/75 shrink-0 font-mono text-[11px] tabular-nums">
+                      <span class="text-muted-foreground/75 shrink-0 font-mono text-xs tabular-nums">
                         {item.numberLabel}
                       </span>
                     )}

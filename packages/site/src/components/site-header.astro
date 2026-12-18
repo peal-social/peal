@@ -12,7 +12,6 @@ interface Props {
 }
 
 interface NavCoreProduct {
-  accent: "blue" | "lavender" | "yellow";
   description: string;
   href: string;
   icon: PealIconName;
@@ -35,24 +34,21 @@ const normalizedPath = currentPath.replace(/\/+$/u, "") || "/";
 
 const productCore: readonly NavCoreProduct[] = [
   {
-    accent: "blue",
-    description: "Schedule & pre-flight validate posts across 8 social networks.",
+    description: "Schedule and pre-flight validate posts across 8 social networks",
     href: "/#publish",
     icon: "calendar",
     id: "publish",
     label: "Peal Publish",
   },
   {
-    accent: "lavender",
-    description: "Organic metrics & human-approved Meta/Google Ads control.",
+    description: "Organic metrics and human-approved Meta and Google Ads control",
     href: "/#analytics",
     icon: "barChart3",
     id: "analytics",
     label: "Peal Analytics",
   },
   {
-    accent: "yellow",
-    description: "OpenAPI HTTP control plane, CLI & Apache-2.0 SDKs.",
+    description: "OpenAPI HTTP control plane, CLI, and Apache-2.0 SDKs",
     href: "/docs/sdk-and-api",
     icon: "code",
     id: "api",
@@ -62,14 +58,14 @@ const productCore: readonly NavCoreProduct[] = [
 
 const productSmall: readonly NavCompactItem[] = [
   {
-    description: "8 social networks, Meta & Google Ads v26, and S3/R2 storage.",
+    description: "8 social networks, Meta and Google Ads v26, and S3/R2 storage",
     href: "/docs/platforms",
     icon: "layers",
     label: "Peal Integrations",
   },
   {
     badge: "MCP",
-    description: "Remote MCP server & Agent Skills for AI workflows.",
+    description: "Remote MCP server and Agent Skills for AI workflows",
     href: "/docs/mcp",
     icon: "bot",
     label: "Peal Agents (MCP)",
@@ -78,19 +74,19 @@ const productSmall: readonly NavCompactItem[] = [
 
 const solutionsStage: readonly NavCompactItem[] = [
   {
-    description: "8-network scheduling & pre-flight checks starting at $0/mo.",
+    description: "8-network scheduling and pre-flight checks starting at $0/mo",
     href: "/pricing",
-    icon: "sparkles",
+    icon: "user",
     label: "Creator",
   },
   {
-    description: "Zero-login /review & /connect links for client approvals.",
+    description: "Zero-login /review and /connect links for client approvals",
     href: "/#features",
     icon: "users",
     label: "Agency",
   },
   {
-    description: "2-container Docker self-host (AGPL-3.0) or flat Scale USD.",
+    description: "2-container Docker self-host (AGPL-3.0) or flat Scale USD",
     href: "/docs/self-hosting",
     icon: "building2",
     label: "Enterprise",
@@ -116,26 +112,26 @@ const solutionsSdk: readonly NavCompactItem[] = [
 
 const resourcesLinks: readonly NavCompactItem[] = [
   {
-    description: "Quickstarts, API reference, and self-hosting guides.",
+    description: "Quickstarts, API reference, and self-hosting guides",
     href: "/docs",
     icon: "bookOpen",
     label: "Docs",
   },
   {
-    description: "Engineering deep dives, product stories, and guides.",
+    description: "Engineering deep dives, product stories, and guides",
     href: "/blog",
     icon: "fileText",
     label: "Blog",
   },
   {
-    description: "Product announcements and version releases.",
+    description: "Product announcements and version releases",
     href: "/changelog",
     icon: "megaphone",
     label: "Changelog",
   },
   {
     badge: "Crisp",
-    description: "Live technical help & community support.",
+    description: "Live technical help and community support",
     external: true,
     href: "https://github.com/peal-social/peal/discussions",
     icon: "shieldCheck",
@@ -191,23 +187,17 @@ const isResourcesActive =
   activeHref === "/changelog";
 
 const isPricingActive = activeHref === "/pricing";
-
-const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
-  blue: "border-[#415eee]/30 bg-[#415eee]/15 text-[#6c83f3]",
-  lavender: "border-[#9278f5]/30 bg-[#9278f5]/15 text-[#b9a6ff]",
-  yellow: "border-[#ffca00]/30 bg-[#ffca00]/12 text-[#ffca00]",
-};
 ---
 
-<header class="border-border bg-background/80 sticky top-0 z-40 h-[70px] border-b backdrop-blur-md">
-  <div class="border-border relative mx-auto flex h-full max-w-[1180px] items-center justify-between gap-4 border-x px-4 sm:px-7">
+<header class="border-border bg-background/85 sticky top-0 z-40 h-[72px] border-b backdrop-blur-md">
+  <div class="border-border relative mx-auto flex h-full max-w-[1180px] items-center justify-between gap-4 border-x px-4 sm:px-8">
     <!-- Brand lockup -->
     <a
       href="/"
-      class="focus-visible:ring-offset-background flex shrink-0 items-center gap-2.5 rounded-full focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+      class="focus-visible:ring-offset-background flex shrink-0 items-center gap-2 rounded-full focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
     >
       <PealMark idPrefix="header" size={24} />
-      <span class="text-foreground text-[17px] font-medium tracking-[-0.03em]">
+      <span class="text-foreground text-base leading-none font-medium">
         PEAL
       </span>
     </a>
@@ -227,7 +217,7 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
           aria-expanded="false"
           aria-controls="nav-panel-product"
           class={cn(
-            "inline-flex h-9 cursor-pointer items-center gap-1 rounded-full px-3.5 text-[15px] font-medium tracking-[-0.02em] transition-colors",
+            "inline-flex h-9 cursor-pointer items-center gap-1 rounded-full px-3 text-[15px] font-medium transition-colors duration-150",
             "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
             isProductActive
               ? "text-foreground"
@@ -246,7 +236,7 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
           id="nav-panel-product"
           data-nav-panel="product"
           hidden
-          class="border-border bg-background/98 absolute top-[calc(100%+17px)] left-1/2 z-50 w-[780px] -translate-x-1/2 border shadow-[0_24px_64px_rgba(0,0,0,0.65)] backdrop-blur-xl"
+          class="border-border bg-background/98 absolute top-[calc(100%+18px)] left-1/2 z-50 w-[780px] -translate-x-1/2 border shadow-[0_24px_64px_rgba(0,0,0,0.65)] backdrop-blur-xl"
         >
           <CornerNodes />
           <!-- Top 3 Core Cards (Dub 3-col visual cards in Monitor hairline grid) -->
@@ -258,39 +248,34 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
                 <a
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  class="group hover:bg-surface-subtle relative flex flex-col justify-between gap-4 p-5 transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none focus-visible:ring-inset dark:focus-visible:ring-[#6c83f3]"
+                  class="group hover:bg-surface-subtle relative flex flex-col justify-between gap-4 p-5 transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none focus-visible:ring-inset dark:focus-visible:ring-[#6c83f3]"
                 >
-                  <div class="space-y-2.5">
-                    <span
-                      class={cn(
-                        "inline-flex size-7 items-center justify-center rounded-md border",
-                        accentIconClasses[item.accent]
-                      )}
-                    >
-                      <Icon name={item.icon} size={14} />
+                  <div class="space-y-3">
+                    <span class="border-border bg-surface-subtle text-muted-foreground group-hover:text-foreground inline-flex size-8 items-center justify-center rounded-md border transition-colors duration-150">
+                      <Icon name={item.icon} size={16} />
                     </span>
                     <div>
                       <span
                         class={cn(
-                          "block text-[15px] font-medium tracking-[-0.02em]",
+                          "block text-[15px] font-medium",
                           active ? "text-peal-blue-accent" : "text-foreground"
                         )}
                       >
                         {item.label}
                       </span>
-                      <span class="text-muted-foreground mt-1 block text-[13px] leading-[1.45]">
+                      <span class="text-muted-foreground mt-1 block text-xs leading-relaxed">
                         {item.description}
                       </span>
                     </div>
                   </div>
 
                   {/* Compact miniature dark UI telemetry preview per core product */}
-                  <div class="border-border bg-sidebar/90 relative h-20 overflow-hidden border p-2.5">
+                  <div class="border-border bg-sidebar/90 relative h-20 overflow-hidden border p-3">
                     {item.id === "publish" && (
-                      <div class="space-y-1.5 font-mono text-[10px]">
+                      <div class="space-y-1 font-mono text-[11px] tabular-nums">
                         <div class="border-border flex items-center justify-between border-b pb-1">
                           <span class="text-foreground-soft">8/8 networks</span>
-                          <span class="text-[#00f597]">READY</span>
+                          <span class="text-[#4cc38a]">Ready</span>
                         </div>
                         <div class="text-muted-foreground flex items-center justify-between">
                           <span>LinkedIn · PDF</span>
@@ -305,10 +290,10 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
                     {item.id === "analytics" && (
                       <div class="flex h-full flex-col justify-between">
                         <div class="flex items-baseline justify-between">
-                          <span class="text-foreground font-mono text-[13px] font-medium tabular-nums">
+                          <span class="text-foreground font-mono text-xs font-medium tabular-nums">
                             99.4%
                           </span>
-                          <span class="font-mono text-[10px] text-[#b9a6ff]">
+                          <span class="text-muted-foreground font-mono text-[11px]">
                             1d_view_7d_click
                           </span>
                         </div>
@@ -331,15 +316,15 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
                       </div>
                     )}
                     {item.id === "api" && (
-                      <div class="space-y-1 font-mono text-[10px] leading-relaxed">
+                      <div class="space-y-1 font-mono text-[11px] leading-snug">
                         <div class="text-muted-foreground">
                           <span class="text-[#6c83f3]">POST</span> /v1/CreatePost
                         </div>
                         <div class="text-muted-foreground">
-                          <span class="text-[#b9a6ff]">import</span>{" "}
+                          <span class="text-foreground-soft">import</span>{" "}
                           &#123; PealClient &#125;
                         </div>
-                        <div class="text-foreground/80">
+                        <div class="text-muted-foreground">
                           workspace_id: &quot;ws_northstar&quot;
                         </div>
                       </div>
@@ -359,29 +344,29 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
                 <a
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  class="group hover:bg-surface-subtle flex items-center justify-between gap-4 px-5 py-4 transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none focus-visible:ring-inset dark:focus-visible:ring-[#6c83f3]"
+                  class="group hover:bg-surface-subtle flex items-center justify-between gap-4 px-5 py-4 transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none focus-visible:ring-inset dark:focus-visible:ring-[#6c83f3]"
                 >
                   <div class="min-w-0">
                     <span class="flex items-center gap-2">
                       <span
                         class={cn(
-                          "text-[14px] font-medium tracking-[-0.02em]",
+                          "text-sm font-medium",
                           active ? "text-peal-blue-accent" : "text-foreground"
                         )}
                       >
                         {item.label}
                       </span>
                       {item.badge !== undefined && (
-                        <span class="border-border bg-surface-pill text-muted-foreground rounded-full border px-2 py-0.5 font-mono text-[10px]">
+                        <span class="text-muted-foreground font-mono text-xs">
                           {item.badge}
                         </span>
                       )}
                     </span>
-                    <span class="text-muted-foreground mt-0.5 block text-[12.5px] leading-snug">
+                    <span class="text-muted-foreground mt-1 block text-xs leading-snug">
                       {item.description}
                     </span>
                   </div>
-                  <span class="border-border bg-sidebar text-muted-foreground group-hover:text-foreground inline-flex size-9 shrink-0 items-center justify-center border transition-colors">
+                  <span class="border-border bg-surface-subtle text-muted-foreground group-hover:text-foreground inline-flex size-9 shrink-0 items-center justify-center rounded-md border transition-colors duration-150">
                     <Icon name={item.icon} size={16} />
                   </span>
                 </a>
@@ -400,7 +385,7 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
           aria-expanded="false"
           aria-controls="nav-panel-solutions"
           class={cn(
-            "inline-flex h-9 cursor-pointer items-center gap-1 rounded-full px-3.5 text-[15px] font-medium tracking-[-0.02em] transition-colors",
+            "inline-flex h-9 cursor-pointer items-center gap-1 rounded-full px-3 text-[15px] font-medium transition-colors duration-150",
             "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
             isSolutionsActive
               ? "text-foreground"
@@ -419,12 +404,12 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
           id="nav-panel-solutions"
           data-nav-panel="solutions"
           hidden
-          class="border-border bg-background/98 absolute top-[calc(100%+17px)] left-1/2 z-50 w-[560px] -translate-x-1/2 border shadow-[0_24px_64px_rgba(0,0,0,0.65)] backdrop-blur-xl"
+          class="border-border bg-background/98 absolute top-[calc(100%+18px)] left-1/2 z-50 w-[560px] -translate-x-1/2 border shadow-[0_24px_64px_rgba(0,0,0,0.65)] backdrop-blur-xl"
         >
           <CornerNodes />
           <div class="divide-border grid grid-cols-[1.35fr_1fr] divide-x">
             <div class="p-4">
-              <p class="text-muted-foreground px-2.5 pb-2.5 font-mono text-[11px] tracking-[0.08em] uppercase">
+              <p class="text-muted-foreground px-2 pb-2 text-xs font-medium">
                 Stage
               </p>
               <div class="space-y-1">
@@ -435,21 +420,21 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
                     <a
                       href={item.href}
                       aria-current={active ? "page" : undefined}
-                      class="group hover:bg-surface-subtle flex items-start gap-3 p-2.5 transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+                      class="group hover:bg-surface-subtle flex items-start gap-3 p-2 transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
                     >
-                      <span class="border-border bg-sidebar text-muted-foreground group-hover:text-foreground mt-0.5 inline-flex size-8 shrink-0 items-center justify-center border transition-colors">
-                        <Icon name={item.icon} size={15} />
+                      <span class="border-border bg-surface-subtle text-muted-foreground group-hover:text-foreground mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md border transition-colors duration-150">
+                        <Icon name={item.icon} size={16} />
                       </span>
                       <span>
                         <span
                           class={cn(
-                            "block text-[14px] font-medium tracking-[-0.02em]",
+                            "block text-sm font-medium",
                             active ? "text-peal-blue-accent" : "text-foreground"
                           )}
                         >
                           {item.label}
                         </span>
-                        <span class="text-muted-foreground mt-0.5 block text-[12.5px] leading-snug">
+                        <span class="text-muted-foreground mt-0.5 block text-xs leading-snug">
                           {item.description}
                         </span>
                       </span>
@@ -460,23 +445,23 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
             </div>
 
             <div class="p-4">
-              <p class="text-muted-foreground px-2.5 pb-2.5 font-mono text-[11px] tracking-[0.08em] uppercase">
+              <p class="text-muted-foreground px-2 pb-2 text-xs font-medium">
                 SDK
               </p>
               <div class="space-y-1">
                 {solutionsSdk.map((item) => (
                   <a
                     href={item.href}
-                    class="group hover:bg-surface-subtle flex items-start gap-3 p-2.5 transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+                    class="group hover:bg-surface-subtle flex items-start gap-3 p-2 transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
                   >
-                    <span class="border-border bg-sidebar text-muted-foreground group-hover:text-foreground mt-0.5 inline-flex size-8 shrink-0 items-center justify-center border transition-colors">
-                      <Icon name={item.icon} size={15} />
+                    <span class="border-border bg-surface-subtle text-muted-foreground group-hover:text-foreground mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md border transition-colors duration-150">
+                      <Icon name={item.icon} size={16} />
                     </span>
                     <span>
-                      <span class="text-foreground flex items-center gap-1.5 text-[14px] font-medium tracking-[-0.02em]">
+                      <span class="text-foreground flex items-center gap-2 text-sm font-medium">
                         <span>{item.label}</span>
                       </span>
-                      <span class="text-muted-foreground mt-0.5 block font-mono text-[11.5px]">
+                      <span class="text-muted-foreground mt-0.5 block font-mono text-xs">
                         {item.description}
                       </span>
                     </span>
@@ -497,7 +482,7 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
           aria-expanded="false"
           aria-controls="nav-panel-resources"
           class={cn(
-            "inline-flex h-9 cursor-pointer items-center gap-1 rounded-full px-3.5 text-[15px] font-medium tracking-[-0.02em] transition-colors",
+            "inline-flex h-9 cursor-pointer items-center gap-1 rounded-full px-3 text-[15px] font-medium transition-colors duration-150",
             "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
             isResourcesActive
               ? "text-foreground"
@@ -516,7 +501,7 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
           id="nav-panel-resources"
           data-nav-panel="resources"
           hidden
-          class="border-border bg-background/98 absolute top-[calc(100%+17px)] left-1/2 z-50 w-[480px] -translate-x-1/2 border shadow-[0_24px_64px_rgba(0,0,0,0.65)] backdrop-blur-xl"
+          class="border-border bg-background/98 absolute top-[calc(100%+18px)] left-1/2 z-50 w-[480px] -translate-x-1/2 border shadow-[0_24px_64px_rgba(0,0,0,0.65)] backdrop-blur-xl"
         >
           <CornerNodes />
           <div class="divide-border grid grid-cols-2 divide-x divide-y">
@@ -530,28 +515,28 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
                   rel={item.external ? "noopener noreferrer" : undefined}
                   data-crisp-support={item.support ? "true" : undefined}
                   aria-current={active ? "page" : undefined}
-                  class="group hover:bg-surface-subtle flex items-start gap-3 p-4 transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none focus-visible:ring-inset dark:focus-visible:ring-[#6c83f3]"
+                  class="group hover:bg-surface-subtle flex items-start gap-3 p-4 transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none focus-visible:ring-inset dark:focus-visible:ring-[#6c83f3]"
                 >
-                  <span class="border-border bg-sidebar text-muted-foreground group-hover:text-foreground mt-0.5 inline-flex size-8 shrink-0 items-center justify-center border transition-colors">
-                    <Icon name={item.icon} size={15} />
+                  <span class="border-border bg-surface-subtle text-muted-foreground group-hover:text-foreground mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md border transition-colors duration-150">
+                    <Icon name={item.icon} size={16} />
                   </span>
                   <span class="min-w-0">
-                    <span class="flex items-center gap-1.5">
+                    <span class="flex items-center gap-2">
                       <span
                         class={cn(
-                          "text-[14px] font-medium tracking-[-0.02em]",
+                          "text-sm font-medium",
                           active ? "text-peal-blue-accent" : "text-foreground"
                         )}
                       >
                         {item.label}
                       </span>
                       {item.badge !== undefined && (
-                        <span class="border-border bg-surface-pill text-muted-foreground rounded-full border px-1.5 py-0.5 font-mono text-[10px]">
+                        <span class="text-muted-foreground font-mono text-xs">
                           {item.badge}
                         </span>
                       )}
                     </span>
-                    <span class="text-muted-foreground mt-0.5 block text-[12.5px] leading-snug">
+                    <span class="text-muted-foreground mt-0.5 block text-xs leading-snug">
                       {item.description}
                     </span>
                   </span>
@@ -567,7 +552,7 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
         href="/pricing"
         aria-current={isPricingActive ? "page" : undefined}
         class={cn(
-          "inline-flex h-9 items-center rounded-full px-3.5 text-[15px] font-medium tracking-[-0.02em] transition-colors",
+          "inline-flex h-9 items-center rounded-full px-3 text-[15px] font-medium transition-colors duration-150",
           "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
           isPricingActive
             ? "text-foreground"
@@ -579,24 +564,28 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
     </nav>
 
     <!-- Desktop Right Actions -->
-    <div class="hidden items-center gap-2.5 lg:flex">
+    <div class="hidden items-center gap-3 lg:flex">
       <button
         type="button"
         data-search-trigger
         data-slot="icon-button"
-        aria-label="Search documentation and site (⌘K)"
+        aria-keyshortcuts="Meta+K Control+K"
         title="Search (⌘K)"
-        class="border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-offset-background inline-flex h-[34px] cursor-pointer items-center gap-2 rounded-full border px-3 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+        class="border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-offset-background inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border px-3 text-xs font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
       >
-        <Icon name="search" size={13} />
-        <kbd class="text-muted-foreground font-mono text-[11px] leading-none">
+        <Icon name="search" size={14} />
+        <span class="sr-only">Search documentation and site</span>
+        <kbd
+          aria-hidden="true"
+          class="text-muted-foreground font-mono text-xs leading-none"
+        >
           ⌘K
         </kbd>
       </button>
 
       <a
         href="https://app.peal.social/login"
-        class="text-muted-foreground hover:text-foreground rounded-full px-3 py-1.5 text-[14px] font-medium tracking-[-0.02em] transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+        class="text-muted-foreground hover:text-foreground rounded-full px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
       >
         Log in
       </a>
@@ -617,29 +606,29 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
         data-search-trigger
         data-slot="icon-button"
         aria-label="Search documentation and site"
-        class="border-border bg-surface-subtle text-muted-foreground hover:text-foreground inline-flex size-9 cursor-pointer items-center justify-center rounded-full border transition-colors"
+        class="border-border bg-surface-subtle text-muted-foreground hover:text-foreground inline-flex size-9 cursor-pointer items-center justify-center rounded-full border transition-colors duration-150"
       >
-        <Icon name="search" size={15} />
+        <Icon name="search" size={16} />
       </button>
 
       <details data-mobile-menu class="static">
         <summary
           data-slot="button"
-          class="border-border bg-surface-subtle text-foreground inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium transition-colors [&::-webkit-details-marker]:hidden"
+          class="border-border bg-surface-subtle text-foreground inline-flex h-9 cursor-pointer list-none items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors duration-150 [&::-webkit-details-marker]:hidden"
         >
-          <Icon name="menu" size={14} />
+          <Icon name="menu" size={16} />
           <span>Menu</span>
         </summary>
 
-        <div class="border-border bg-background/98 absolute inset-x-0 top-full z-50 max-h-[calc(100vh-70px)] overflow-y-auto border-b px-4 py-5 shadow-2xl backdrop-blur-xl">
+        <div class="border-border bg-background/98 absolute inset-x-0 top-full z-50 max-h-[calc(100vh-72px)] overflow-y-auto border-b px-4 py-5 shadow-2xl backdrop-blur-xl">
           <nav aria-label="Mobile navigation" class="divide-border divide-y">
             <details open class="group py-2">
               <summary class="text-foreground flex min-h-11 cursor-pointer list-none items-center justify-between text-[15px] font-medium [&::-webkit-details-marker]:hidden">
                 <span>Product</span>
                 <Icon
                   name="chevronDown"
-                  size={15}
-                  class="text-muted-foreground transition-transform group-open:rotate-180"
+                  size={16}
+                  class="text-muted-foreground transition-transform duration-150 group-open:rotate-180"
                 />
               </summary>
               <div class="space-y-1 pb-3">
@@ -648,18 +637,18 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
                     href={item.href}
                     data-slot="sidebar-link"
                     aria-current={activeHref === item.href ? "page" : undefined}
-                    class="hover:bg-surface-subtle flex items-center gap-3 px-2 py-2 transition-colors"
+                    class="hover:bg-surface-subtle flex items-center gap-3 px-2 py-2 transition-colors duration-150"
                   >
                     <Icon
                       name={item.icon}
-                      size={15}
+                      size={16}
                       class="text-muted-foreground shrink-0"
                     />
                     <span>
-                      <span class="text-foreground block text-[14px] font-medium">
+                      <span class="text-foreground block text-sm font-medium">
                         {item.label}
                       </span>
-                      <span class="text-muted-foreground block text-[12px]">
+                      <span class="text-muted-foreground block text-xs">
                         {item.description}
                       </span>
                     </span>
@@ -673,12 +662,12 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
                 <span>Solutions</span>
                 <Icon
                   name="chevronDown"
-                  size={15}
-                  class="text-muted-foreground transition-transform group-open:rotate-180"
+                  size={16}
+                  class="text-muted-foreground transition-transform duration-150 group-open:rotate-180"
                 />
               </summary>
               <div class="space-y-2 pb-3">
-                <p class="text-muted-foreground px-2 pt-1 font-mono text-[10px] tracking-[0.08em] uppercase">
+                <p class="text-muted-foreground px-2 pt-2 text-xs font-medium">
                   Stage
                 </p>
                 {solutionsStage.map((item) => (
@@ -689,15 +678,15 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
                   >
                     <Icon
                       name={item.icon}
-                      size={15}
+                      size={16}
                       class="text-muted-foreground shrink-0"
                     />
-                    <span class="text-foreground text-[14px] font-medium">
+                    <span class="text-foreground text-sm font-medium">
                       {item.label}
                     </span>
                   </a>
                 ))}
-                <p class="text-muted-foreground px-2 pt-2 font-mono text-[10px] tracking-[0.08em] uppercase">
+                <p class="text-muted-foreground px-2 pt-3 text-xs font-medium">
                   SDK
                 </p>
                 {solutionsSdk.map((item) => (
@@ -708,10 +697,10 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
                   >
                     <Icon
                       name={item.icon}
-                      size={15}
+                      size={16}
                       class="text-muted-foreground shrink-0"
                     />
-                    <span class="text-foreground text-[14px] font-medium">
+                    <span class="text-foreground text-sm font-medium">
                       {item.label}
                     </span>
                   </a>
@@ -724,8 +713,8 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
                 <span>Resources</span>
                 <Icon
                   name="chevronDown"
-                  size={15}
-                  class="text-muted-foreground transition-transform group-open:rotate-180"
+                  size={16}
+                  class="text-muted-foreground transition-transform duration-150 group-open:rotate-180"
                 />
               </summary>
               <div class="space-y-1 pb-3">
@@ -740,10 +729,10 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
                   >
                     <Icon
                       name={item.icon}
-                      size={15}
+                      size={16}
                       class="text-muted-foreground shrink-0"
                     />
-                    <span class="text-foreground text-[14px] font-medium">
+                    <span class="text-foreground text-sm font-medium">
                       {item.label}
                     </span>
                   </a>
@@ -761,7 +750,7 @@ const accentIconClasses: Readonly<Record<NavCoreProduct["accent"], string>> = {
             </a>
           </nav>
 
-          <div class="border-border mt-4 grid grid-cols-1 gap-2.5 border-t pt-4 sm:grid-cols-2">
+          <div class="border-border mt-4 grid grid-cols-1 gap-3 border-t pt-4 sm:grid-cols-2">
             <ButtonLink
               href="https://app.peal.social/login"
               variant="secondary"

@@ -27,7 +27,7 @@ const toneClasses: Readonly<Record<BadgeTone, string>> = {
   lavender:
     "border-[#9278f5]/25 bg-[#f5f2ff] text-[#5b21b6] dark:border-[#b9a6ff]/30 dark:bg-[#9278f5]/20 dark:text-[#dcd2ff]",
   neutral:
-    "border-border bg-muted/80 text-zinc-700 dark:text-zinc-300",
+    "border-border bg-surface-subtle text-muted-foreground",
   red: "border-red-500/20 bg-red-500/10 text-red-700 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300",
   yellow:
     "border-amber-500/25 bg-[#fffbeb] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300",
@@ -43,8 +43,8 @@ const dotClasses: Readonly<Record<BadgeTone, string>> = {
 };
 
 const sizeClasses: Readonly<Record<BadgeSize, string>> = {
-  md: "h-6 gap-1.5 px-2.5 text-xs",
-  sm: "h-5 gap-1.5 px-2 text-[11px]",
+  md: "h-6 gap-2 px-3 text-xs",
+  sm: "h-6 gap-1.5 px-2 text-xs",
 };
 
 const {
@@ -62,7 +62,7 @@ const {
     "inline-flex items-center rounded-full border leading-none font-medium whitespace-nowrap tabular-nums",
     toneClasses[tone],
     sizeClasses[size],
-    mono && "font-mono tracking-[0.02em]",
+    mono && "font-mono",
     className
   )}
   {...rest}

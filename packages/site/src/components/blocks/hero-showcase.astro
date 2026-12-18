@@ -43,15 +43,15 @@ const {
 
 <section class="border-border bg-background relative w-full overflow-x-clip border-b">
   <div class="border-border relative mx-auto max-w-[1180px] border-x">
-    <!-- Upper Hero Stage with architectural grid & smooth Peal prismatic optical sweep -->
-    <div class="relative flex min-h-[640px] flex-col items-center justify-center overflow-hidden px-6 py-24 text-center sm:min-h-[760px] sm:px-8 sm:py-32">
+    <!-- Upper Hero Stage with architectural grid & restrained Peal optical horizon -->
+    <div class="relative flex min-h-[560px] flex-col items-center justify-center overflow-hidden px-6 py-20 text-center sm:min-h-[660px] sm:px-8 sm:py-24">
       <!-- 70x70px architectural hairline grid -->
       <div
         aria-hidden="true"
         class="monitor-grid-bg pointer-events-none absolute inset-0"
       ></div>
 
-      <!-- Smooth optical refraction ribbon tuned to Peal Blue / Lavender / Yellow -->
+      <!-- Restrained optical refraction horizon tuned to Peal Blue / Lavender / Yellow -->
       <div
         aria-hidden="true"
         class="monitor-hero-prism pointer-events-none absolute inset-0"
@@ -60,7 +60,7 @@ const {
       <!-- Deep obsidian focal pocket behind typography for crystal-clear readability -->
       <div
         aria-hidden="true"
-        class="pointer-events-none absolute inset-0 bg-[radial-gradient(56%_46%_at_54%_42%,var(--background)_28%,transparent_95%)]"
+        class="pointer-events-none absolute inset-0 bg-[radial-gradient(64%_54%_at_50%_40%,var(--background)_42%,transparent_100%)]"
       ></div>
 
       <div class="relative z-10 mx-auto flex max-w-[660px] flex-col items-center">
@@ -68,29 +68,29 @@ const {
           <a
             href={announcement.href}
             data-slot="button"
-            class="border-border bg-background/85 text-foreground-soft hover:border-border-node mb-8 inline-flex max-w-full items-center gap-2 rounded-full border py-1 pr-3 pl-1.5 text-[13px] font-medium tracking-[-0.015em] backdrop-blur-md transition-colors"
+            class="border-border bg-background/85 text-foreground-soft hover:border-border-node mb-8 inline-flex max-w-full items-center gap-2 rounded-full border py-1 pr-3 pl-1.5 text-xs font-medium backdrop-blur-md transition-colors duration-150"
           >
-            <span class="bg-surface-pill text-foreground shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] font-medium">
+            <span class="bg-surface-pill text-foreground shrink-0 rounded-full px-2 py-0.5 font-mono text-xs font-medium">
               {announcement.badge}
             </span>
             <span class="truncate">{announcement.label}</span>
             <Icon
               name="chevronRight"
-              size={13}
+              size={14}
               class="text-muted-foreground shrink-0"
             />
           </a>
         )}
 
-        <h1 class="text-foreground text-[36px] leading-[1.1] font-medium tracking-[-0.02em] text-balance sm:text-[48px]">
+        <h1 class="text-foreground text-[36px] leading-[1.08] font-medium tracking-[-0.025em] text-balance sm:text-[48px]">
           {title}
         </h1>
 
-        <p class="text-muted-foreground mt-5 max-w-[540px] text-[16px] leading-[1.55] tracking-[-0.01em] sm:text-[17px]">
+        <p class="text-muted-foreground mt-5 max-w-[540px] text-base leading-[1.55] sm:text-[18px]">
           {subtitle}
         </p>
 
-        <div class="mt-9 flex flex-wrap items-center justify-center gap-3">
+        <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
           <ButtonLink
             href={primaryCta.href}
             external={primaryCta.external}
@@ -114,11 +114,11 @@ const {
       </div>
     </div>
 
-    <!-- Flush Bottom 90px Hairline Proof Strip (1:1 Monitor geometry) -->
+    <!-- Flush Bottom 88px Hairline Proof Strip (1:1 Monitor geometry) -->
     <div class="border-border bg-background relative grid grid-cols-1 border-t lg:grid-cols-[360px_1fr]">
       <CornerNodes topLeft topRight bottomLeft={false} bottomRight={false} />
-      <div class="border-border flex items-center justify-center border-b px-7 py-5 lg:justify-start lg:border-r lg:border-b-0 lg:py-0">
-        <p class="text-muted-foreground text-[14px] font-medium tracking-[-0.015em]">
+      <div class="border-border flex items-center justify-center border-b px-8 py-5 lg:justify-start lg:border-r lg:border-b-0 lg:py-0">
+        <p class="text-muted-foreground text-sm font-medium">
           {proofLabel}
         </p>
       </div>
@@ -127,10 +127,10 @@ const {
         {proofItems.map((item) => (
           <div
             title={item.label}
-            class="border-border flex h-[84px] flex-col items-center justify-center gap-1.5 border-b px-3 transition-colors sm:h-[90px] sm:border-b-0 [&:nth-last-child(-n+3)]:border-b-0"
+            class="border-border flex h-20 flex-col items-center justify-center gap-2 border-b px-3 transition-colors sm:h-[88px] sm:border-b-0 [&:nth-last-child(-n+3)]:border-b-0"
           >
             <Icon name={item.icon} size={20} class="text-foreground/90" />
-            <span class="text-muted-foreground font-mono text-[10.5px] tracking-[-0.01em]">
+            <span class="text-muted-foreground font-mono text-xs">
               {item.label}
             </span>
           </div>

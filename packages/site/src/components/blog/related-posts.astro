@@ -70,23 +70,23 @@ const gridCols = posts.length === 2 ? 2 : 3;
   (variant === "rail" ? (
     <aside
       aria-label={railHeading}
-      class={cn("border-border bg-card rounded-xl border p-4", className)}
+      class={cn("border-border bg-surface-subtle border p-4", className)}
     >
-      <p class="text-muted-foreground mb-2 font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+      <p class="text-foreground mb-2 text-xs font-medium">
         {railHeading}
       </p>
-      <ul class="divide-border/60 divide-y">
+      <ul class="divide-border divide-y">
         {posts.map((post) => (
           <li>
             <a
               href={`/blog/${post.slug}`}
               data-slot="sidebar-link"
-              class="peal-related-rail-link group block py-2.5 first:pt-1 last:pb-0 focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+              class="peal-related-rail-link group block py-3 first:pt-1 last:pb-0 focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
             >
-              <span class="text-foreground group-hover:text-peal-blue-accent block text-[13px] leading-snug font-medium transition-colors">
+              <span class="text-foreground group-hover:text-peal-blue-accent block text-sm leading-snug font-medium transition-colors duration-150">
                 {post.title}
               </span>
-              <span class="text-muted-foreground mt-1 flex items-center gap-1.5 font-mono text-[11px] tabular-nums">
+              <span class="text-muted-foreground mt-1 flex items-center gap-2 font-mono text-xs tabular-nums">
                 <span>{formatCategory(post.category)}</span>
                 <span aria-hidden="true">·</span>
                 <span>{String(post.readingMinutes)} min read</span>
@@ -103,22 +103,22 @@ const gridCols = posts.length === 2 ? 2 : 3;
     >
       <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p class="text-muted-foreground font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+          <p class="text-muted-foreground text-xs font-medium">
             Keep reading
           </p>
           <h2
             id="peal-related-posts-heading"
-            class="text-foreground mt-1 text-xl font-bold tracking-[-0.02em] sm:text-2xl"
+            class="text-foreground mt-1 text-[24px] font-medium tracking-[-0.02em]"
           >
             {gridHeading}
           </h2>
         </div>
         <a
           href="/blog"
-          class="peal-link-blue inline-flex items-center gap-1 text-xs font-medium hover:underline focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+          class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
         >
           <span>All articles</span>
-          <Icon name="arrowRight" size={13} />
+          <Icon name="chevronRight" size={14} />
         </a>
       </div>
 

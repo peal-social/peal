@@ -34,19 +34,19 @@ const {
 } = Astro.props;
 
 const summaryClasses = cn(
-  "text-foreground hover:bg-muted/40 flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium transition-colors",
+  "text-foreground hover:bg-surface-subtle/60 flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium transition-colors duration-150",
   "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none focus-visible:ring-inset dark:focus-visible:ring-[#6c83f3]",
   "[&::-webkit-details-marker]:hidden"
 );
 
 const bodyClasses =
-  "peal-accordion-body border-t border-border/70 px-4 py-3.5 text-sm leading-relaxed text-muted-foreground [&>p:last-child]:mb-0";
+  "peal-accordion-body border-t border-border px-4 py-4 text-sm leading-relaxed text-muted-foreground [&>p:last-child]:mb-0";
 ---
 
 {items !== undefined && items.length > 0 ? (
   <div
     class={cn(
-      "divide-border border-border bg-card divide-y overflow-hidden rounded-xl border",
+      "divide-border border-border bg-background divide-y overflow-hidden border",
       className
     )}
   >
@@ -86,7 +86,7 @@ const bodyClasses =
     name={name}
     open={defaultOpen ? true : undefined}
     class={cn(
-      "group border-border bg-card overflow-hidden rounded-xl border",
+      "group border-border bg-background overflow-hidden border",
       className
     )}
   >

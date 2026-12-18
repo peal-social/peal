@@ -23,7 +23,7 @@ const {
   columns,
   diffToggleId = "peal-compare-diff-only",
   id,
-  mutedTitle = "to find the perfect fit for you.",
+  mutedTitle = "to find the right fit",
   rows,
   title = "Compare our plans",
 } = Astro.props;
@@ -37,13 +37,13 @@ const {
       <label
         for={diffToggleId}
         data-slot="button"
-        class="border-border bg-surface-subtle text-muted-foreground hover:text-foreground inline-flex h-9 cursor-pointer items-center gap-2 self-start rounded-full border px-3.5 text-[13px] font-medium select-none sm:self-auto"
+        class="border-border bg-surface-subtle text-muted-foreground hover:text-foreground inline-flex h-9 cursor-pointer items-center gap-2 self-start rounded-full border px-4 text-xs font-medium transition-colors duration-150 select-none sm:self-auto"
       >
         <input
           id={diffToggleId}
           type="checkbox"
           data-diff-toggle
-          class="accent-[#415eee] size-3.5 rounded"
+          class="size-3.5 rounded accent-[#415eee]"
         />
         <span>Show differences only</span>
       </label>
@@ -57,12 +57,12 @@ const {
         role="region"
         aria-label="Plan feature comparison"
       >
-        <table class="w-full min-w-[680px] border-collapse text-left text-[14px]">
+        <table class="w-full min-w-[680px] border-collapse text-left text-sm">
           <thead>
             <tr class="border-border border-b">
               <th
                 scope="col"
-                class="border-border text-foreground w-[26%] border-r px-6 py-5 font-medium tracking-[-0.015em] sm:px-8"
+                class="border-border text-foreground w-[26%] border-r px-6 py-4 font-medium sm:px-8"
               >
                 Feature
               </th>
@@ -70,7 +70,7 @@ const {
                 <th
                   scope="col"
                   class:list={[
-                    "border-border bg-surface-subtle/75 text-foreground px-4 py-5 text-center font-medium tracking-[-0.015em]",
+                    "border-border bg-surface-subtle text-foreground px-4 py-4 text-center font-medium",
                     colIdx < columns.length - 1 && "border-r",
                   ]}
                 >
@@ -85,17 +85,20 @@ const {
               const isSame = row.values.every((val) => val === first);
 
               return (
-                <tr data-same-row={isSame ? "true" : undefined}>
+                <tr
+                  data-same-row={isSame ? "true" : undefined}
+                  class="hover:bg-surface-subtle/60 transition-colors duration-150"
+                >
                   <th
                     scope="row"
-                    class="border-border text-foreground-soft border-r px-6 py-4.5 font-normal tracking-[-0.01em] sm:px-8"
+                    class="border-border text-foreground-soft border-r px-6 py-4 font-normal sm:px-8"
                   >
                     {row.feature}
                   </th>
                   {row.values.map((val, colIdx) => (
                     <td
                       class:list={[
-                        "border-border text-muted-foreground px-4 py-4.5 text-center text-[13.5px] tabular-nums",
+                        "border-border text-muted-foreground px-4 py-4 text-center text-sm tabular-nums",
                         colIdx < row.values.length - 1 && "border-r",
                       ]}
                     >
@@ -104,7 +107,7 @@ const {
                           class="text-foreground inline-flex items-center justify-center"
                           aria-label="Included"
                         >
-                          <Icon name="check" size={15} />
+                          <Icon name="check" size={16} />
                         </span>
                       ) : val === false ? (
                         <span

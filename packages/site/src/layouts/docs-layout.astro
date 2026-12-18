@@ -1,6 +1,7 @@
 ---
 import { getCollection } from "astro:content";
 
+import CornerNodes from "../components/blocks/corner-nodes.astro";
 import DocsSidebar from "../components/docs/docs-sidebar.astro";
 import Breadcrumbs from "../components/primitives/breadcrumbs.astro";
 import Icon from "../components/primitives/icon.astro";
@@ -14,7 +15,6 @@ import {
   buildDocsPagination,
   buildDocsSidebarGroups,
   buildDocsTopTabs,
-  getDocsSectionLabel,
   SITE_ORIGIN,
 } from "../lib/site-content.ts";
 import BaseLayout from "./base-layout.astro";
@@ -49,7 +49,6 @@ const resolvedMarkdownUrl =
   markdownUrl ?? (slug === undefined ? "/llms.txt" : `/docs/${slug}.md`);
 
 const canonicalUrl = new URL(currentPath, SITE_ORIGIN).href;
-const sectionLabel = getDocsSectionLabel(section);
 
 const breadcrumbItems =
   slug === undefined
@@ -73,15 +72,16 @@ const breadcrumbItems =
 
   <!-- Docs top section tabs & mobile sidebar trigger (aligned to Monitor 1180px rail) -->
   <div class="border-border bg-surface-subtle/60 border-b">
-    <div class="border-border mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-3 border-x px-4 py-2.5 sm:px-6">
-      <div class="flex min-w-0 items-center gap-2.5">
+    <div class="border-border relative mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-3 border-x px-4 py-3 sm:px-8">
+      <CornerNodes topLeft={false} topRight={false} bottomLeft bottomRight />
+      <div class="flex min-w-0 items-center gap-3">
         <button
           type="button"
           data-slot="button"
           data-docs-drawer-open
           aria-haspopup="dialog"
           aria-controls="peal-docs-drawer"
-          class="border-border bg-surface-subtle text-foreground hover:bg-surface-pill inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors lg:hidden"
+          class="border-border bg-surface-subtle text-foreground hover:bg-surface-pill inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3 text-xs font-medium transition-colors duration-150 lg:hidden"
         >
           <Icon name="menu" size={14} />
           <span>Docs</span>
@@ -89,23 +89,19 @@ const breadcrumbItems =
 
         <PillNav items={topTabs} ariaLabel="Documentation sections" />
       </div>
-
-      <span class="text-muted-foreground hidden font-mono text-[11px] sm:inline">
-        {sectionLabel}
-      </span>
     </div>
   </div>
 
   <!-- 3-column architectural reading frame inside continuous 1180px vertical rail -->
-  <div class="border-border mx-auto grid max-w-[1180px] grid-cols-1 border-x lg:grid-cols-[264px_minmax(0,1fr)] xl:grid-cols-[264px_minmax(0,1fr)_204px]">
+  <div class="border-border mx-auto grid max-w-[1180px] grid-cols-1 border-x lg:grid-cols-[264px_minmax(0,1fr)] xl:grid-cols-[264px_minmax(0,1fr)_208px]">
     <aside
       aria-label="Documentation navigation"
-      class="border-border hidden border-r px-4 py-6 lg:sticky lg:top-[70px] lg:block lg:max-h-[calc(100vh-70px)] lg:self-start lg:overflow-y-auto"
+      class="border-border hidden border-r px-4 py-6 lg:sticky lg:top-[72px] lg:block lg:max-h-[calc(100vh-72px)] lg:self-start lg:overflow-y-auto"
     >
       <DocsSidebar groups={sidebarGroups} currentPath={currentPath} />
     </aside>
 
-    <div class="min-w-0 px-5 py-8 sm:px-8 sm:py-10">
+    <div class="min-w-0 px-6 py-8 sm:px-8 sm:py-10">
       <div class="mx-auto max-w-[70ch]">
         <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
           <Breadcrumbs items={breadcrumbItems} jsonLd={true} />
@@ -138,12 +134,12 @@ const breadcrumbItems =
     <aside class="border-border hidden border-l p-6 xl:block">
       {headings.length > 0 && (
         <TableOfContents headings={headings} title="On this page">
-          <div slot="footer" class="space-y-1.5 text-[11px]">
+          <div slot="footer" class="space-y-2 text-xs">
             <a
               href={resolvedMarkdownUrl}
-              class="text-muted-foreground hover:text-peal-blue-accent inline-flex items-center gap-1.5 transition-colors"
+              class="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 transition-colors duration-150"
             >
-              <Icon name="fileText" size={12} />
+              <Icon name="fileText" size={14} />
               <span>View raw Markdown</span>
             </a>
           </div>
@@ -160,7 +156,7 @@ const breadcrumbItems =
     class="border-border bg-background text-foreground m-0 h-dvh max-h-none w-[min(20rem,88vw)] max-w-none border-r p-0 shadow-xl backdrop:bg-black/45 backdrop:backdrop-blur-[2px] lg:hidden"
   >
     <div class="border-border flex h-14 items-center justify-between border-b px-4">
-      <span class="text-foreground font-mono text-xs font-semibold tracking-[0.06em] uppercase">
+      <span class="text-foreground text-sm font-medium">
         Documentation
       </span>
       <button
@@ -168,9 +164,9 @@ const breadcrumbItems =
         data-slot="icon-button"
         data-docs-drawer-close
         aria-label="Close documentation menu"
-        class="border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border transition-colors"
+        class="border-border bg-surface-subtle text-muted-foreground hover:bg-surface-pill hover:text-foreground inline-flex size-8 cursor-pointer items-center justify-center rounded-full border transition-colors duration-150"
       >
-        <Icon name="x" size={15} />
+        <Icon name="x" size={16} />
       </button>
     </div>
 
