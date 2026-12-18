@@ -1,0 +1,373 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import Badge from "./badge.astro";
+import ButtonLink from "./button-link.astro";
+import CopyButton from "./copy-button.astro";
+import Icon from "./icon.astro";
+
+export interface CtaAction {
+  external?: boolean;
+  href: string;
+  label: string;
+}
+
+export interface CtaAgentPrompt {
+  badge?: string;
+  copyText: string;
+  label: string;
+}
+
+export type CtaBandVariant = "band" | "inline";
+
+export type CtaBandTone = "default" | "contrast" | "blue" | "lavender";
+
+export interface Props {
+  agentPrompt?: CtaAgentPrompt;
+  class?: string;
+  eyebrow?: string;
+  footnotes?: readonly string[];
+  primaryCta: CtaAction;
+  secondaryCta?: CtaAction;
+  subtitle?: string;
+  title: string;
+  tone?: CtaBandTone;
+  variant?: CtaBandVariant;
+}
+
+const bandToneClasses: Readonly<Record<CtaBandTone, string>> = {
+  blue: "border-t border-[#415eee]/20 bg-[#eef1fe]/55 text-foreground dark:border-[#6c83f3]/25 dark:bg-[#415eee]/10",
+  contrast:
+    "border-t border-zinc-800 bg-zinc-950 text-zinc-50 dark:border-border dark:bg-card dark:text-foreground",
+  default: "border-t border-border bg-background text-foreground",
+  lavender:
+    "border-t border-[#9278f5]/25 bg-[#f5f2ff]/65 text-foreground dark:border-[#b9a6ff]/25 dark:bg-[#9278f5]/10",
+};
+
+const inlineToneClasses: Readonly<Record<CtaBandTone, string>> = {
+  blue: "border-[#415eee]/20 bg-[#eef1fe]/55 text-foreground dark:border-[#6c83f3]/25 dark:bg-[#415eee]/10",
+  contrast:
+    "border-zinc-800 bg-zinc-950 text-zinc-50 dark:border-border dark:bg-card dark:text-foreground",
+  default: "border-border bg-card text-foreground",
+  lavender:
+    "border-[#9278f5]/25 bg-[#f5f2ff]/65 text-foreground dark:border-[#b9a6ff]/25 dark:bg-[#9278f5]/10",
+};
+
+const eyebrowToneClasses: Readonly<Record<CtaBandTone, string>> = {
+  blue: "text-[#2840bd] dark:text-[#c3cffc]",
+  contrast: "text-zinc-400 dark:text-muted-foreground",
+  default: "text-muted-foreground",
+  lavender: "text-[#5b21b6] dark:text-[#dcd2ff]",
+};
+
+const subtitleToneClasses: Readonly<Record<CtaBandTone, string>> = {
+  blue: "text-muted-foreground",
+  contrast: "text-zinc-300 dark:text-muted-foreground",
+  default: "text-muted-foreground",
+  lavender: "text-muted-foreground",
+};
+
+const {
+  agentPrompt,
+  class: className,
+  eyebrow,
+  footnotes,
+  primaryCta,
+  secondaryCta,
+  subtitle,
+  title,
+  tone = "default",
+  variant = "band",
+} = Astro.props;
+
+const isContrast = tone === "contrast";
+const isBand = variant === "band";
+---
+
+{isBand ? (
+  <section class={cn("py-16 sm:py-24", bandToneClasses[tone], className)}>
+    <div class="mx-auto max-w-6xl px-4 sm:px-6">
+      <div class="mx-auto flex max-w-2xl flex-col items-center text-center">
+        {eyebrow !== undefined && (
+          <p
+            class={cn(
+              "peal-cta-eyebrow mb-3 font-mono text-[11px] font-medium tracking-[0.08em] uppercase",
+              eyebrowToneClasses[tone]
+            )}
+          >
+            {eyebrow}
+          </p>
+        )}
+        <h2 class="peal-cta-title text-2xl font-bold tracking-[-0.025em] sm:text-3xl">
+          {title}
+        </h2>
+        {subtitle !== undefined && (
+          <p
+            class={cn(
+              "peal-cta-subtitle mt-3 max-w-xl text-sm leading-relaxed sm:text-base",
+              subtitleToneClasses[tone]
+            )}
+          >
+            {subtitle}
+          </p>
+        )}
+
+        <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
+          <ButtonLink
+            href={primaryCta.href}
+            external={primaryCta.external ?? false}
+            variant="primary"
+            size="lg"
+            class="peal-cta-btn"
+          >
+            {primaryCta.label}
+            <Icon
+              name={primaryCta.external ? "arrowUpRight" : "arrowRight"}
+              size={15}
+            />
+          </ButtonLink>
+          {secondaryCta !== undefined && (
+            <ButtonLink
+              href={secondaryCta.href}
+              external={secondaryCta.external ?? false}
+              variant="outline"
+              size="lg"
+              class={cn(
+                "peal-cta-btn",
+                isContrast &&
+                  "dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-muted border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-zinc-600 hover:bg-zinc-800 hover:text-white"
+              )}
+            >
+              {secondaryCta.label}
+              {secondaryCta.external && <Icon name="arrowUpRight" size={14} />}
+            </ButtonLink>
+          )}
+        </div>
+
+        {agentPrompt !== undefined && (
+          <div
+            class={cn(
+              "mt-5 inline-flex max-w-full items-center gap-2 rounded-xl border py-1.5 pr-1.5 pl-3",
+              isContrast
+                ? "dark:border-border dark:bg-background dark:text-foreground border-zinc-800 bg-zinc-900/90 text-zinc-200"
+                : "border-border bg-card text-foreground"
+            )}
+          >
+            {agentPrompt.badge !== undefined ? (
+              <Badge tone="lavender" mono size="sm" class="shrink-0">
+                {agentPrompt.badge}
+              </Badge>
+            ) : (
+              <Icon
+                name="bot"
+                size={14}
+                class={cn(
+                  "shrink-0",
+                  isContrast
+                    ? "text-[#b9a6ff]"
+                    : "text-[#5b21b6] dark:text-[#b9a6ff]"
+                )}
+              />
+            )}
+            <span class="truncate font-mono text-xs">{agentPrompt.label}</span>
+            <CopyButton
+              text={agentPrompt.copyText}
+              label="Copy"
+              copiedLabel="Copied"
+              variant="pill"
+              size="sm"
+              class={cn(
+                isContrast &&
+                  "dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-muted border-zinc-700 bg-zinc-800 text-zinc-100 hover:border-zinc-600 hover:bg-zinc-700 hover:text-white"
+              )}
+            />
+          </div>
+        )}
+
+        {footnotes !== undefined && footnotes.length > 0 && (
+          <ul
+            class={cn(
+              "peal-cta-footnotes mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 font-mono text-[11px] tabular-nums",
+              isContrast
+                ? "dark:text-muted-foreground text-zinc-400"
+                : "text-muted-foreground"
+            )}
+          >
+            {footnotes.map((note) => (
+              <li class="inline-flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  class="size-1 rounded-full bg-current opacity-50"
+                />
+                <span>{note}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  </section>
+) : (
+  <aside
+    class={cn(
+      "my-8 rounded-2xl border p-6 sm:p-7",
+      inlineToneClasses[tone],
+      className
+    )}
+  >
+    <div class="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+      <div class="max-w-xl min-w-0">
+        {eyebrow !== undefined && (
+          <p
+            class={cn(
+              "peal-cta-eyebrow mb-2 font-mono text-[11px] font-medium tracking-[0.08em] uppercase",
+              eyebrowToneClasses[tone]
+            )}
+          >
+            {eyebrow}
+          </p>
+        )}
+        <h2 class="peal-cta-title text-lg font-bold tracking-[-0.02em] sm:text-xl">
+          {title}
+        </h2>
+        {subtitle !== undefined && (
+          <p
+            class={cn(
+              "peal-cta-subtitle mt-2 text-sm leading-relaxed",
+              subtitleToneClasses[tone]
+            )}
+          >
+            {subtitle}
+          </p>
+        )}
+      </div>
+
+      <div class="flex shrink-0 flex-wrap items-center gap-2.5">
+        <ButtonLink
+          href={primaryCta.href}
+          external={primaryCta.external ?? false}
+          variant="primary"
+          size="md"
+          class="peal-cta-btn"
+        >
+          {primaryCta.label}
+          <Icon
+            name={primaryCta.external ? "arrowUpRight" : "arrowRight"}
+            size={14}
+          />
+        </ButtonLink>
+        {secondaryCta !== undefined && (
+          <ButtonLink
+            href={secondaryCta.href}
+            external={secondaryCta.external ?? false}
+            variant="outline"
+            size="md"
+            class={cn(
+              "peal-cta-btn",
+              isContrast &&
+                "dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-muted border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-zinc-600 hover:bg-zinc-800 hover:text-white"
+            )}
+          >
+            {secondaryCta.label}
+            {secondaryCta.external && <Icon name="arrowUpRight" size={13} />}
+          </ButtonLink>
+        )}
+      </div>
+    </div>
+
+    {agentPrompt !== undefined && (
+      <div
+        class={cn(
+          "mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border py-1.5 pr-1.5 pl-3",
+          isContrast
+            ? "dark:border-border dark:bg-background dark:text-foreground border-zinc-800 bg-zinc-900/90 text-zinc-200"
+            : "border-border bg-background text-foreground"
+        )}
+      >
+        <span class="flex min-w-0 items-center gap-2">
+          {agentPrompt.badge !== undefined ? (
+            <Badge tone="lavender" mono size="sm" class="shrink-0">
+              {agentPrompt.badge}
+            </Badge>
+          ) : (
+            <Icon
+              name="bot"
+              size={14}
+              class={cn(
+                "shrink-0",
+                isContrast
+                  ? "text-[#b9a6ff]"
+                  : "text-[#5b21b6] dark:text-[#b9a6ff]"
+              )}
+            />
+          )}
+          <span class="truncate font-mono text-xs">{agentPrompt.label}</span>
+        </span>
+        <CopyButton
+          text={agentPrompt.copyText}
+          label="Copy"
+          copiedLabel="Copied"
+          variant="pill"
+          size="sm"
+          class={cn(
+            isContrast &&
+              "dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-muted border-zinc-700 bg-zinc-800 text-zinc-100 hover:border-zinc-600 hover:bg-zinc-700 hover:text-white"
+          )}
+        />
+      </div>
+    )}
+
+    {footnotes !== undefined && footnotes.length > 0 && (
+      <ul
+        class={cn(
+          "peal-cta-footnotes mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t pt-3.5 font-mono text-[11px] tabular-nums",
+          isContrast
+            ? "dark:border-border dark:text-muted-foreground border-zinc-800 text-zinc-400"
+            : "border-border text-muted-foreground"
+        )}
+      >
+        {footnotes.map((note) => (
+          <li class="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              class="size-1 rounded-full bg-current opacity-50"
+            />
+            <span>{note}</span>
+          </li>
+        ))}
+      </ul>
+    )}
+  </aside>
+)}
+
+<style>
+  h2.peal-cta-title {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    color: inherit;
+  }
+
+  p.peal-cta-eyebrow,
+  p.peal-cta-subtitle {
+    margin-bottom: 0;
+  }
+
+  ul.peal-cta-footnotes {
+    margin-bottom: 0;
+    padding-left: 0;
+    list-style: none;
+  }
+
+  ul.peal-cta-footnotes li {
+    margin: 0;
+  }
+
+  :global(a.peal-cta-btn) {
+    text-decoration: none;
+  }
+
+  :global(a.peal-cta-btn:hover) {
+    opacity: 1;
+  }
+</style>

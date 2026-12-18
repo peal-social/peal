@@ -1,0 +1,310 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import {
+  isoDisc,
+  isoLine,
+  isoPolyline,
+  isoRect,
+  isoSlab,
+} from "../../lib/iso-geometry.ts";
+
+export interface Props {
+  class?: string;
+  compact?: boolean;
+}
+
+const { class: className, compact = false } = Astro.props;
+
+const origin = { x: 188, y: 102 } as const;
+
+// Stage 1 (back-left): Lavender Change Sheet Proposal slab
+const proposalSlab = isoSlab(origin, {
+  du: 62,
+  dv: 56,
+  u: -102,
+  v: -28,
+  z: 6,
+});
+
+const proposalDiffSheet = isoRect(origin, {
+  du: 46,
+  dv: 40,
+  u: -94,
+  v: -20,
+  z: 6,
+});
+
+const proposalDiffLines = [
+  isoLine(origin, [-88, -11, 6], [-56, -11, 6]),
+  isoLine(origin, [-88, -1, 6], [-54, -1, 6]),
+  isoLine(origin, [-88, 9, 6], [-64, 9, 6]),
+] as const;
+
+// Stage 2 (center): Extruded verification portal frame
+const gatePlinth = isoSlab(origin, { du: 20, dv: 68, u: -12, v: -34, z: 0 });
+
+const backPillar = isoSlab(origin, {
+  du: 12,
+  dv: 10,
+  thickness: 36,
+  u: -8,
+  v: -32,
+  z: 36,
+});
+
+const frontPillar = isoSlab(origin, {
+  du: 12,
+  dv: 10,
+  thickness: 36,
+  u: -8,
+  v: 22,
+  z: 36,
+});
+
+const topLintel = isoSlab(origin, {
+  du: 14,
+  dv: 66,
+  thickness: 5.3,
+  u: -9,
+  v: -33,
+  z: 41.3,
+});
+
+// Floating Yellow safety keystone disc above verification portal
+const keystoneDisc = isoDisc(origin, {
+  radius: 13.5,
+  thickness: 3.6,
+  u: -2,
+  v: 0,
+  z: 56,
+});
+
+const keystoneTickA = isoLine(origin, [-6, 0, 56], [2, 0, 56]);
+const keystoneTickB = isoLine(origin, [-2, -4, 56], [-2, 4, 56]);
+
+// Stage 3 (front-right): Peal Blue verified readback plane
+const readbackSlab = isoSlab(origin, {
+  du: 64,
+  dv: 56,
+  u: 36,
+  v: -28,
+  z: 4,
+});
+
+const readbackTrackMeta = isoRect(origin, {
+  du: 46,
+  dv: 15,
+  u: 45,
+  v: -19,
+  z: 4,
+});
+
+const readbackTrackGoogle = isoRect(origin, {
+  du: 46,
+  dv: 15,
+  u: 45,
+  v: 4,
+  z: 4,
+});
+
+// Rollback snapshot hairline tick on front corner
+const rollbackRail = isoPolyline(origin, [
+  [84, 28, 4],
+  [84, 38, 4],
+  [54, 38, 4],
+  [54, 28, 4],
+]);
+
+// Conduit rails: Proposal -> Gate -> Verified Readback
+const railIncomingTop = isoLine(origin, [-40, -10, 6], [-2, -10, 6]);
+const railIncomingBot = isoLine(origin, [-40, 10, 6], [-2, 10, 6]);
+const railOutgoingTop = isoLine(origin, [-2, -10, 6], [36, -10, 4]);
+const railOutgoingBot = isoLine(origin, [-2, 10, 6], [36, 10, 4]);
+---
+
+<svg
+  data-iso-scene
+  viewBox="0 0 375 180"
+  aria-hidden="true"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class={cn(
+    "fill-card stroke-foreground/20 dark:stroke-foreground/25 block h-auto w-full select-none",
+    compact ? "max-h-36" : "max-h-48",
+    className
+  )}
+>
+  <!-- Layer 0: Lavender Change Sheet Proposal slab -->
+  <g data-iso-layer data-iso-lift="-4">
+    <path d={proposalSlab.rightWall} stroke-width="1" />
+    <path d={proposalSlab.leftWall} stroke-width="1" />
+    <path d={proposalSlab.topFace} stroke-width="1" />
+    <path
+      d={proposalSlab.topFace}
+      stroke-width="1.05"
+      class="fill-[#9278f5]/10 stroke-[#9278f5]/75 dark:fill-[#b9a6ff]/14 dark:stroke-[#b9a6ff]/80"
+    />
+    <path
+      data-iso-draw
+      d={proposalDiffSheet}
+      stroke-width="0.9"
+      class="fill-background/80 stroke-[#9278f5]/55 dark:stroke-[#b9a6ff]/65"
+    />
+    <g
+      class="fill-none stroke-[#5b21b6]/75 dark:stroke-[#b9a6ff]/80"
+      stroke-width="0.95"
+    >
+      {proposalDiffLines.map((d) => (
+        <path data-iso-draw d={d} />
+      ))}
+    </g>
+  </g>
+
+  <!-- Incoming Lavender conduit rails -->
+  <g fill="none" stroke-width="1.1" class="stroke-foreground/18">
+    <path d={railIncomingTop} />
+    <path d={railIncomingBot} />
+  </g>
+  <path
+    data-iso-pulse
+    data-iso-pulse-delay="0"
+    d={railIncomingTop}
+    pathLength="1"
+    stroke-dasharray="0.28 0.72"
+    stroke-dashoffset="0.3"
+    fill="none"
+    stroke-width="1.5"
+    class="stroke-[#9278f5] dark:stroke-[#b9a6ff]"
+  />
+  <path
+    data-iso-pulse
+    data-iso-pulse-delay="0.9"
+    d={railIncomingBot}
+    pathLength="1"
+    stroke-dasharray="0.28 0.72"
+    stroke-dashoffset="0.6"
+    fill="none"
+    stroke-width="1.5"
+    class="stroke-[#9278f5] dark:stroke-[#b9a6ff]"
+  />
+
+  <!-- Layer 1: Verification gate base + back pillar -->
+  <g data-iso-layer data-iso-lift="-7">
+    <path d={gatePlinth.rightWall} stroke-width="1" />
+    <path d={gatePlinth.leftWall} stroke-width="1" />
+    <path d={gatePlinth.topFace} stroke-width="1" />
+    <path d={backPillar.rightWall} stroke-width="1" />
+    <path d={backPillar.leftWall} stroke-width="1" />
+    <path d={backPillar.topFace} stroke-width="1" />
+  </g>
+
+  <!-- Outgoing Blue conduit rails -->
+  <g fill="none" stroke-width="1.1" class="stroke-foreground/18">
+    <path d={railOutgoingTop} />
+    <path d={railOutgoingBot} />
+  </g>
+  <path
+    data-iso-pulse
+    data-iso-pulse-delay="0.4"
+    d={railOutgoingTop}
+    pathLength="1"
+    stroke-dasharray="0.28 0.72"
+    stroke-dashoffset="0.3"
+    fill="none"
+    stroke-width="1.5"
+    class="stroke-[#415eee] dark:stroke-[#6c83f3]"
+  />
+  <path
+    data-iso-pulse
+    data-iso-pulse-delay="1.3"
+    d={railOutgoingBot}
+    pathLength="1"
+    stroke-dasharray="0.28 0.72"
+    stroke-dashoffset="0.6"
+    fill="none"
+    stroke-width="1.5"
+    class="stroke-[#415eee] dark:stroke-[#6c83f3]"
+  />
+
+  <!-- Verification gate front pillar + lintel (occludes conduit passing through) -->
+  <g data-iso-layer data-iso-lift="-7">
+    <path d={frontPillar.rightWall} stroke-width="1" />
+    <path d={frontPillar.leftWall} stroke-width="1" />
+    <path d={frontPillar.topFace} stroke-width="1" />
+    <path d={topLintel.rightWall} stroke-width="1" />
+    <path d={topLintel.leftWall} stroke-width="1" />
+    <path d={topLintel.topFace} stroke-width="1" />
+  </g>
+
+  <!-- Floating Yellow safety keystone disc -->
+  <g data-iso-disc data-iso-lift="-14">
+    <path
+      d={keystoneDisc.sidePath}
+      stroke-width="1"
+      class="fill-card stroke-[#e3a800]/80 dark:stroke-[#ffca00]/85"
+    />
+    <ellipse
+      cx={keystoneDisc.cx}
+      cy={keystoneDisc.cy}
+      rx={keystoneDisc.rx}
+      ry={keystoneDisc.ry}
+      stroke-width="1.1"
+      class="fill-card stroke-[#e3a800] dark:stroke-[#ffca00]"
+    />
+    <ellipse
+      cx={keystoneDisc.cx}
+      cy={keystoneDisc.cy}
+      rx={keystoneDisc.rx}
+      ry={keystoneDisc.ry}
+      stroke="none"
+      class="fill-[#ffca00]/16 dark:fill-[#ffca00]/20"
+    />
+    <path
+      data-iso-draw
+      d={keystoneTickA}
+      fill="none"
+      stroke-width="1.1"
+      class="stroke-[#e3a800] dark:stroke-[#ffca00]"
+    />
+    <path
+      data-iso-draw
+      d={keystoneTickB}
+      fill="none"
+      stroke-width="1.1"
+      class="stroke-[#e3a800] dark:stroke-[#ffca00]"
+    />
+  </g>
+
+  <!-- Layer 2: Peal Blue verified readback plane + rollback return hairline -->
+  <g data-iso-layer data-iso-lift="-10">
+    <path
+      data-iso-draw
+      d={rollbackRail}
+      fill="none"
+      stroke-dasharray="2.5 2.5"
+      stroke-width="0.95"
+      class="stroke-[#415eee]/65 dark:stroke-[#6c83f3]/75"
+    />
+    <path d={readbackSlab.rightWall} stroke-width="1" />
+    <path d={readbackSlab.leftWall} stroke-width="1" />
+    <path d={readbackSlab.topFace} stroke-width="1" />
+    <path
+      d={readbackSlab.topFace}
+      stroke-width="1.05"
+      class="fill-[#415eee]/10 stroke-[#415eee]/75 dark:fill-[#6c83f3]/14 dark:stroke-[#6c83f3]/80"
+    />
+    <path
+      data-iso-draw
+      d={readbackTrackMeta}
+      stroke-width="0.95"
+      class="fill-background/80 stroke-[#415eee]/60 dark:stroke-[#6c83f3]/70"
+    />
+    <path
+      data-iso-draw
+      d={readbackTrackGoogle}
+      stroke-width="0.95"
+      class="fill-background/80 stroke-[#415eee]/60 dark:stroke-[#6c83f3]/70"
+    />
+  </g>
+</svg>

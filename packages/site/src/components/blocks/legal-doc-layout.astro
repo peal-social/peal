@@ -1,0 +1,164 @@
+---
+import BaseLayout from "../../layouts/base-layout.astro";
+import Icon from "../primitives/icon.astro";
+import PageHero from "./page-hero.astro";
+import SectionFrame from "./section-frame.astro";
+
+export interface LegalTocItem {
+  id: string;
+  label: string;
+}
+
+export interface Props {
+  backHref?: string;
+  backLabel?: string;
+  description: string;
+  effectiveDate: string;
+  lastUpdated: string;
+  sections: readonly LegalTocItem[];
+  title: string;
+}
+
+const {
+  backHref = "/legal",
+  backLabel = "Legal",
+  description,
+  effectiveDate,
+  lastUpdated,
+  sections,
+  title,
+} = Astro.props;
+---
+
+<BaseLayout title={title} description={description}>
+  <PageHero
+    title={title}
+    metaLines={[
+      `Effective Date: ${effectiveDate}`,
+      `Last Update: ${lastUpdated}`,
+    ]}
+  />
+
+  <!-- Flush < Legal back link strip (1:1 Monitor Privacy Policy) -->
+  <SectionFrame innerClass="px-6 py-4 sm:px-8">
+    <a
+      href={backHref}
+      class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-[14px] font-medium tracking-[-0.015em] transition-colors"
+    >
+      <Icon name="chevronLeft" size={14} />
+      <span>{backLabel}</span>
+    </a>
+  </SectionFrame>
+
+  <!-- 2-Col Architectural Legal Split: Sticky Left TOC + Structured Prose -->
+  <SectionFrame>
+    <div class="grid grid-cols-1 lg:grid-cols-[280px_1fr]">
+      <aside class="border-border border-b p-6 sm:p-8 lg:border-r lg:border-b-0">
+        <peal-legal-toc class="block lg:sticky lg:top-24">
+          <p class="text-foreground mb-4 text-[14px] font-medium tracking-[-0.015em]">
+            On this page
+          </p>
+
+          <nav aria-label="On this page" class="space-y-1">
+            {sections.map((section, idx) => (
+              <a
+                href={`#${section.id}`}
+                data-legal-toc-link={section.id}
+                data-active={idx === 0 ? "true" : "false"}
+                aria-current={idx === 0 ? "true" : undefined}
+                class="border-transparent text-muted-foreground hover:text-foreground data-[active='true']:border-foreground data-[active='true']:text-foreground -ml-px block border-l-2 py-1.5 pl-3.5 text-[13.5px] leading-[1.4] transition-colors data-[active='true']:font-medium"
+              >
+                {section.label}
+              </a>
+            ))}
+          </nav>
+        </peal-legal-toc>
+      </aside>
+
+      <div class="px-6 py-12 sm:px-12 sm:py-16 lg:px-16">
+        <article class="editorial-prose max-w-[64ch]">
+          <slot />
+        </article>
+      </div>
+    </div>
+  </SectionFrame>
+</BaseLayout>
+
+<script>
+  class PealLegalToc extends HTMLElement {
+    private observer: IntersectionObserver | null = null;
+
+    connectedCallback(): void {
+      const links = [
+        ...this.querySelectorAll<HTMLAnchorElement>("[data-legal-toc-link]"),
+      ];
+
+      if (links.length === 0) {
+        return;
+      }
+
+      const targets: HTMLElement[] = [];
+
+      for (const link of links) {
+        const slug = link.dataset["legalTocLink"] ?? "";
+
+        if (slug.length === 0) {
+          continue;
+        }
+
+        const heading = document.querySelector<HTMLElement>(
+          `#${CSS.escape(slug)}`
+        );
+
+        if (heading !== null) {
+          targets.push(heading);
+        }
+      }
+
+      if (targets.length === 0) {
+        return;
+      }
+
+      const setActive = (activeId: string): void => {
+        for (const link of links) {
+          const isActive = (link.dataset["legalTocLink"] ?? "") === activeId;
+          link.dataset["active"] = isActive ? "true" : "false";
+
+          if (isActive) {
+            link.setAttribute("aria-current", "true");
+          } else {
+            link.removeAttribute("aria-current");
+          }
+        }
+      };
+
+      this.observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting && entry.target.id.length > 0) {
+              setActive(entry.target.id);
+              break;
+            }
+          }
+        },
+        {
+          rootMargin: "-96px 0px -68% 0px",
+          threshold: 0,
+        }
+      );
+
+      for (const target of targets) {
+        this.observer.observe(target);
+      }
+    }
+
+    disconnectedCallback(): void {
+      this.observer?.disconnect();
+      this.observer = null;
+    }
+  }
+
+  if (customElements.get("peal-legal-toc") === undefined) {
+    customElements.define("peal-legal-toc", PealLegalToc);
+  }
+</script>

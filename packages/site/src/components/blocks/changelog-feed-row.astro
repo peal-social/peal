@@ -1,0 +1,216 @@
+---
+import Accordion from "../primitives/accordion.astro";
+import CopyButton from "../primitives/copy-button.astro";
+import Icon from "../primitives/icon.astro";
+import IsoAdsChangeSheet from "../visuals/iso-ads-change-sheet.astro";
+import IsoAgencyReview from "../visuals/iso-agency-review.astro";
+import IsoMcpBridge from "../visuals/iso-mcp-bridge.astro";
+import IsoMediaVault from "../visuals/iso-media-vault.astro";
+import IsoPublishingStack from "../visuals/iso-publishing-stack.astro";
+import IsoSelfHostContainers from "../visuals/iso-self-host-containers.astro";
+import CornerNodes from "./corner-nodes.astro";
+
+export type ChangelogVisualKind =
+  | "publishing"
+  | "ads"
+  | "mcp"
+  | "media"
+  | "self-host"
+  | "agency";
+
+export interface ChangelogMinorBucket {
+  items: readonly string[];
+  label: string;
+}
+
+export interface Props {
+  categories: readonly string[];
+  docsHref?: string;
+  minorGroups?: readonly ChangelogMinorBucket[];
+  publishedAt: Date;
+  showPermalink?: boolean;
+  slug: string;
+  summary: string;
+  surfaces: readonly string[];
+  title: string;
+  tryItHref?: string;
+  version: string;
+  visual?: ChangelogVisualKind;
+}
+
+const {
+  categories,
+  docsHref,
+  minorGroups = [],
+  publishedAt,
+  showPermalink = true,
+  slug,
+  summary,
+  surfaces,
+  title,
+  tryItHref,
+  version,
+  visual = "publishing",
+} = Astro.props;
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+const formattedDate = `${MONTHS[publishedAt.getUTCMonth()] ?? "December"} ${String(publishedAt.getUTCDate())}, ${String(publishedAt.getUTCFullYear())}`;
+const isoDate = publishedAt.toISOString().slice(0, 10);
+const permalink = `/changelog/${slug}`;
+const fullUrl = new URL(permalink, Astro.site ?? "https://peal.social").href;
+---
+
+<article
+  id={slug}
+  data-changelog-entry
+  data-categories={categories.join(",")}
+  data-surfaces={surfaces.join(",")}
+  class="border-border relative grid grid-cols-1 border-t lg:grid-cols-[360px_1fr]"
+>
+  <CornerNodes />
+
+  <!-- Left 360px Sticky Architectural Rail (1:1 Monitor Updates page) -->
+  <aside class="border-border relative overflow-hidden border-b p-7 sm:p-8 lg:border-r lg:border-b-0">
+    <div
+      aria-hidden="true"
+      class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-75"
+    ></div>
+
+    <div class="relative z-[1] space-y-3 lg:sticky lg:top-24">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <p class="text-foreground text-[16px] leading-[1.35] font-medium tracking-[-0.02em]">
+            {version} — {title}
+          </p>
+          <time
+            datetime={isoDate}
+            class="text-muted-foreground mt-1 block text-[13.5px]"
+          >
+            {formattedDate}
+          </time>
+        </div>
+
+        <CopyButton
+          text={fullUrl}
+          variant="icon"
+          size="sm"
+          ariaLabel={`Copy link to ${version}`}
+        />
+      </div>
+
+      <div class="flex flex-wrap gap-1.5 pt-1">
+        {surfaces.map((surface) => (
+          <span class="border-border bg-surface-subtle text-muted-foreground rounded-full border px-2.5 py-0.5 font-mono text-[11px]">
+            {surface}
+          </span>
+        ))}
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Release Content Column -->
+  <div class="min-w-0">
+    <!-- Top Framed Visual Cell (Monitor Updates visual header) -->
+    <div
+      data-iso-hover-target
+      class="border-border bg-sidebar/60 relative flex h-[240px] items-center justify-center overflow-hidden border-b px-6 sm:h-[300px]"
+    >
+      <div
+        aria-hidden="true"
+        class="monitor-dither-prism-1 pointer-events-none absolute inset-0 opacity-35"
+      ></div>
+      <div
+        aria-hidden="true"
+        class="monitor-dither-mask pointer-events-none absolute inset-0 opacity-45"
+      ></div>
+
+      <div class="relative z-[1] w-full max-w-[460px]">
+        {visual === "publishing" && <IsoPublishingStack />}
+        {visual === "ads" && <IsoAdsChangeSheet />}
+        {visual === "mcp" && <IsoMcpBridge />}
+        {visual === "media" && <IsoMediaVault />}
+        {visual === "self-host" && <IsoSelfHostContainers />}
+        {visual === "agency" && <IsoAgencyReview />}
+      </div>
+    </div>
+
+    <!-- Structured Release Body -->
+    <div class="p-7 sm:p-10">
+      <div class="max-w-[62ch]">
+        {showPermalink ? (
+          <h2 class="text-foreground text-[22px] leading-[1.25] font-medium tracking-[-0.02em] sm:text-[24px]">
+            <a
+              href={permalink}
+              class="hover:text-peal-blue-accent transition-colors"
+            >
+              What&apos;s new in {version}
+            </a>
+          </h2>
+        ) : (
+          <h1 class="text-foreground text-[28px] leading-[1.18] font-medium tracking-[-0.02em] sm:text-[34px]">
+            {version} — {title}
+          </h1>
+        )}
+
+        <p class="text-muted-foreground mt-3 text-[15px] leading-[1.65]">
+          {summary}
+        </p>
+
+        <div class="editorial-prose mt-7">
+          <slot />
+        </div>
+
+        {minorGroups.length > 0 && (
+          <div class="mt-8 space-y-2.5">
+            {minorGroups.map((group) => (
+              <Accordion summary={group.label} count={group.items.length}>
+                <ul class="text-muted-foreground list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed">
+                  {group.items.map((item) => (
+                    <li>{item}</li>
+                  ))}
+                </ul>
+              </Accordion>
+            ))}
+          </div>
+        )}
+
+        {(tryItHref !== undefined || docsHref !== undefined) && (
+          <div class="border-border mt-8 flex flex-wrap items-center gap-5 border-t pt-6 text-[14px] font-medium">
+            {tryItHref !== undefined && (
+              <a
+                href={tryItHref}
+                class="text-foreground hover:text-peal-blue-accent inline-flex items-center gap-1.5 transition-colors"
+              >
+                <span>Open Peal</span>
+                <Icon name="chevronRight" size={14} />
+              </a>
+            )}
+            {docsHref !== undefined && (
+              <a
+                href={docsHref}
+                class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 transition-colors"
+              >
+                <span>Read documentation</span>
+                <Icon name="chevronRight" size={14} />
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  </div>
+</article>

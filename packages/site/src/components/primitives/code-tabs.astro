@@ -1,0 +1,446 @@
+---
+import type { PealIconName } from "@peal/ui/tokens";
+import { cn } from "@peal/ui/tokens";
+import type { CodeLanguage } from "astro";
+import { Code } from "astro:components";
+
+import CopyButton from "./copy-button.astro";
+import Icon from "./icon.astro";
+
+export type CodeTabsSyncKey = "pkg" | "sdk" | "interface" | "client";
+
+export type CodeTabsSurface = "auto" | "dark";
+
+export interface CodeTabItem {
+  badge?: string;
+  code: string;
+  filename?: string;
+  icon?: PealIconName;
+  id: string;
+  label: string;
+  lang: string;
+}
+
+export interface Props {
+  ariaLabel?: string;
+  class?: string;
+  surface?: CodeTabsSurface;
+  syncKey?: CodeTabsSyncKey;
+  tabs: readonly CodeTabItem[];
+}
+
+const langAliases = new Map<string, CodeLanguage>([
+  ["ansi", "ansi"],
+  ["bash", "bash"],
+  ["cli", "bash"],
+  ["css", "css"],
+  ["curl", "bash"],
+  ["diff", "diff"],
+  ["docker", "dockerfile"],
+  ["dockerfile", "dockerfile"],
+  ["dotenv", "dotenv"],
+  ["env", "dotenv"],
+  ["go", "go"],
+  ["graphql", "graphql"],
+  ["html", "html"],
+  ["http", "http"],
+  ["ini", "ini"],
+  ["javascript", "javascript"],
+  ["js", "javascript"],
+  ["json", "json"],
+  ["jsonc", "jsonc"],
+  ["jsx", "jsx"],
+  ["markdown", "markdown"],
+  ["md", "markdown"],
+  ["mdx", "mdx"],
+  ["plaintext", "plaintext"],
+  ["py", "python"],
+  ["python", "python"],
+  ["rust", "rust"],
+  ["sh", "bash"],
+  ["shell", "bash"],
+  ["shellscript", "bash"],
+  ["sql", "sql"],
+  ["text", "plaintext"],
+  ["toml", "toml"],
+  ["ts", "typescript"],
+  ["tsx", "tsx"],
+  ["txt", "plaintext"],
+  ["typescript", "typescript"],
+  ["xml", "xml"],
+  ["yaml", "yaml"],
+  ["yml", "yaml"],
+  ["zsh", "bash"],
+]);
+
+const resolveCodeLanguage = (rawLang: string): CodeLanguage => {
+  const normalized = rawLang.trim().toLowerCase();
+
+  return langAliases.get(normalized) ?? "plaintext";
+};
+
+const hashSeed = (input: string): string => {
+  let hash = 5381;
+
+  for (const char of input) {
+    const codePoint = char.codePointAt(0) ?? 0;
+    hash = (hash * 33 + codePoint) % 4_294_967_291;
+  }
+
+  return hash.toString(36);
+};
+
+const {
+  ariaLabel = "Code examples",
+  class: className,
+  surface = "auto",
+  syncKey,
+  tabs,
+} = Astro.props;
+
+const isDark = surface === "dark";
+
+const seedKey = hashSeed(
+  `${syncKey ?? "local"}|${tabs
+    .map((tab) => `${tab.id}:${tab.filename ?? ""}:${tab.code.slice(0, 48)}`)
+    .join("|")}`
+);
+---
+
+{tabs.length > 0 && (
+  <peal-code-tabs
+    data-sync-key={syncKey}
+    data-code-surface={isDark ? "dark" : undefined}
+    class={cn(
+      "peal-code-tabs my-5 block overflow-hidden rounded-xl border",
+      isDark
+        ? "border-zinc-800 bg-[#0d1117] text-zinc-100"
+        : "border-border bg-card text-foreground",
+      className
+    )}
+  >
+    <div
+      class={cn(
+        "flex items-center justify-between gap-2 border-b px-2 py-1.5",
+        isDark
+          ? "border-zinc-800 bg-zinc-900/90 text-zinc-300"
+          : "border-border bg-muted/40 text-muted-foreground"
+      )}
+    >
+      <div
+        role="tablist"
+        aria-label={ariaLabel}
+        data-slot="tabs-list"
+        class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+      >
+        {tabs.map((tab, index) => {
+          const isFirst = index === 0;
+          const tabButtonId = `peal-ct-${seedKey}-tab-${String(index)}`;
+          const panelId = `peal-ct-${seedKey}-panel-${String(index)}`;
+
+          return (
+            <button
+              type="button"
+              role="tab"
+              id={tabButtonId}
+              aria-controls={panelId}
+              aria-selected={isFirst ? "true" : "false"}
+              tabindex={isFirst ? "0" : "-1"}
+              data-slot="tab"
+              data-tab-id={tab.id}
+              class={cn(
+                "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium whitespace-nowrap transition-colors select-none",
+                "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
+                isDark
+                  ? "border-transparent text-zinc-400 hover:text-zinc-100 aria-selected:border-zinc-700 aria-selected:bg-zinc-800 aria-selected:text-zinc-50"
+                  : "text-muted-foreground hover:text-foreground aria-selected:border-border aria-selected:bg-background aria-selected:text-foreground border-transparent aria-selected:shadow-2xs"
+              )}
+            >
+              {tab.icon !== undefined && (
+                <Icon name={tab.icon} size={13} class="shrink-0 opacity-80" />
+              )}
+              <span>{tab.label}</span>
+              {tab.badge !== undefined && (
+                <span
+                  class={cn(
+                    "rounded-full border px-1.5 py-0.5 font-mono text-[10px] leading-none",
+                    isDark
+                      ? "border-zinc-700 bg-zinc-800/80 text-zinc-300"
+                      : "border-border bg-muted text-muted-foreground"
+                  )}
+                >
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <div class="flex shrink-0 items-center gap-1.5">
+        {tabs.map((tab, index) => (
+          <div
+            data-tab-copy={tab.id}
+            hidden={index !== 0}
+            class="flex items-center gap-2"
+          >
+            {tab.filename !== undefined && (
+              <span
+                class={cn(
+                  "hidden max-w-44 truncate font-mono text-[11px] sm:inline",
+                  isDark ? "text-zinc-400" : "text-muted-foreground"
+                )}
+              >
+                {tab.filename}
+              </span>
+            )}
+            <CopyButton
+              text={tab.code.trimEnd()}
+              variant="icon"
+              size="sm"
+              ariaLabel={`Copy ${tab.label} snippet`}
+              class={cn(
+                isDark &&
+                  "border-zinc-700 bg-zinc-800/80 text-zinc-300 hover:border-zinc-600 hover:bg-zinc-800 hover:text-white"
+              )}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+
+    {tabs.map((tab, index) => {
+      const isFirst = index === 0;
+      const tabButtonId = `peal-ct-${seedKey}-tab-${String(index)}`;
+      const panelId = `peal-ct-${seedKey}-panel-${String(index)}`;
+
+      return (
+        <div
+          role="tabpanel"
+          id={panelId}
+          aria-labelledby={tabButtonId}
+          data-tab-panel={tab.id}
+          hidden={!isFirst}
+          class="peal-code-viewport overflow-x-auto"
+        >
+          <Code
+            code={tab.code.trimEnd()}
+            lang={resolveCodeLanguage(tab.lang)}
+            themes={{
+              dark: "github-dark-default",
+              light: "github-light-default",
+            }}
+            defaultColor={false}
+          />
+        </div>
+      );
+    })}
+  </peal-code-tabs>
+)}
+
+<script>
+  const TAB_SYNC_EVENT = "peal:tabs";
+
+  interface TabSyncDetail {
+    syncKey: string;
+    tabId: string;
+  }
+
+  const isTabSyncDetail = (value: unknown): value is TabSyncDetail => {
+    if (typeof value !== "object" || value === null) {
+      return false;
+    }
+
+    return (
+      "syncKey" in value &&
+      typeof value.syncKey === "string" &&
+      "tabId" in value &&
+      typeof value.tabId === "string"
+    );
+  };
+
+  class PealCodeTabs extends HTMLElement {
+    private controller: AbortController | null = null;
+
+    connectedCallback(): void {
+      this.controller?.abort();
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+
+      const tabButtons = [
+        ...this.querySelectorAll<HTMLButtonElement>(
+          '[role="tab"][data-tab-id]'
+        ),
+      ];
+
+      const panels = [
+        ...this.querySelectorAll<HTMLElement>("[data-tab-panel]"),
+      ];
+
+      const copySlots = [
+        ...this.querySelectorAll<HTMLElement>("[data-tab-copy]"),
+      ];
+
+      if (tabButtons.length === 0) {
+        return;
+      }
+
+      const { syncKey } = this.dataset;
+
+      const storageKey =
+        syncKey !== undefined && syncKey.length > 0
+          ? `peal:tabs:${syncKey}`
+          : null;
+
+      const hasTabId = (tabId: string): boolean =>
+        tabButtons.some((button) => button.dataset["tabId"] === tabId);
+
+      const activate = (tabId: string, focusTab: boolean): void => {
+        if (!hasTabId(tabId)) {
+          return;
+        }
+
+        for (const button of tabButtons) {
+          const isSelected = button.dataset["tabId"] === tabId;
+          button.setAttribute("aria-selected", isSelected ? "true" : "false");
+          button.tabIndex = isSelected ? 0 : -1;
+
+          if (isSelected && focusTab) {
+            button.focus();
+          }
+        }
+
+        for (const panel of panels) {
+          panel.hidden = panel.dataset["tabPanel"] !== tabId;
+        }
+
+        for (const copySlot of copySlots) {
+          copySlot.hidden = copySlot.dataset["tabCopy"] !== tabId;
+        }
+      };
+
+      const selectAndBroadcast = (tabId: string, focusTab: boolean): void => {
+        activate(tabId, focusTab);
+
+        if (
+          syncKey !== undefined &&
+          syncKey.length > 0 &&
+          storageKey !== null
+        ) {
+          try {
+            window.localStorage.setItem(storageKey, tabId);
+          } catch {
+            // Ignore blocked storage in private browsing contexts.
+          }
+
+          window.dispatchEvent(
+            new CustomEvent<TabSyncDetail>(TAB_SYNC_EVENT, {
+              detail: { syncKey, tabId },
+            })
+          );
+        }
+      };
+
+      for (const [index, button] of tabButtons.entries()) {
+        button.addEventListener(
+          "click",
+          () => {
+            const { tabId } = button.dataset;
+
+            if (tabId !== undefined) {
+              selectAndBroadcast(tabId, false);
+            }
+          },
+          { signal }
+        );
+
+        button.addEventListener(
+          "keydown",
+          (event) => {
+            let nextIndex: number | null = null;
+
+            if (event.key === "ArrowRight") {
+              nextIndex = (index + 1) % tabButtons.length;
+            } else if (event.key === "ArrowLeft") {
+              nextIndex = (index - 1 + tabButtons.length) % tabButtons.length;
+            } else if (event.key === "Home") {
+              nextIndex = 0;
+            } else if (event.key === "End") {
+              nextIndex = tabButtons.length - 1;
+            }
+
+            if (nextIndex === null) {
+              return;
+            }
+
+            const targetButton = tabButtons[nextIndex];
+            const targetId = targetButton?.dataset["tabId"];
+
+            if (targetId === undefined) {
+              return;
+            }
+
+            event.preventDefault();
+            selectAndBroadcast(targetId, true);
+          },
+          { signal }
+        );
+      }
+
+      if (syncKey !== undefined && syncKey.length > 0 && storageKey !== null) {
+        try {
+          const savedTabId = window.localStorage.getItem(storageKey);
+
+          if (savedTabId !== null && hasTabId(savedTabId)) {
+            activate(savedTabId, false);
+          }
+        } catch {
+          // Ignore blocked storage in private browsing contexts.
+        }
+
+        window.addEventListener(
+          TAB_SYNC_EVENT,
+          (event) => {
+            if (
+              event instanceof CustomEvent &&
+              isTabSyncDetail(event.detail) &&
+              event.detail.syncKey === syncKey
+            ) {
+              activate(event.detail.tabId, false);
+            }
+          },
+          { signal }
+        );
+      }
+    }
+
+    disconnectedCallback(): void {
+      this.controller?.abort();
+      this.controller = null;
+    }
+  }
+
+  if (customElements.get("peal-code-tabs") === undefined) {
+    customElements.define("peal-code-tabs", PealCodeTabs);
+  }
+</script>
+
+<style>
+  .peal-code-viewport :global(pre) {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    padding: 0.875rem 1rem;
+    overflow-x: auto;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+  }
+
+  .peal-code-viewport :global(pre > code) {
+    display: block;
+    min-width: max-content;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+  }
+</style>

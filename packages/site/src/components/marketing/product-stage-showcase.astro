@@ -1,0 +1,861 @@
+---
+import {
+  marketingAdNetworks,
+  marketingPlatformSpecs,
+} from "@peal/ui/marketing";
+import { cn } from "@peal/ui/tokens";
+
+import Badge from "../primitives/badge.astro";
+import CodeBlock from "../primitives/code-block.astro";
+import Icon from "../primitives/icon.astro";
+
+export interface Props {
+  ariaLabel?: string;
+  class?: string;
+  idPrefix?: string;
+  mcpConfigCode?: string;
+}
+
+const defaultMcpConfig = `{
+  "mcpServers": {
+    "peal": {
+      "type": "http",
+      "url": "https://api.peal.social/api/mcp"
+    }
+  }
+}`;
+
+const {
+  ariaLabel = "Product workflow previews",
+  class: className,
+  idPrefix = "stage",
+  mcpConfigCode = defaultMcpConfig,
+} = Astro.props;
+
+const tabButtonClass =
+  "inline-flex cursor-pointer items-center gap-2 rounded-lg border border-transparent px-3 py-1.5 text-xs font-medium text-muted-foreground transition-[background-color,border-color,color,box-shadow] duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none aria-selected:border-border/90 aria-selected:bg-card aria-selected:text-foreground aria-selected:shadow-2xs dark:focus-visible:ring-[#6c83f3]";
+
+const allowedMcpToolGroups = [
+  {
+    count: 7,
+    label: "Workspace & Reads",
+    sample: [
+      "Peal_WorkspacePosts_get",
+      "Peal_WorkspaceAnalytics_get",
+      "Peal_WorkspaceAds_get",
+    ],
+    tone: "blue" as const,
+  },
+  {
+    count: 9,
+    label: "Media, Posts & Reviews",
+    sample: [
+      "Peal_CreatePost_send",
+      "Peal_SchedulePost_send",
+      "Peal_CreateReviewBatch_send",
+    ],
+    tone: "neutral" as const,
+  },
+  {
+    count: 1,
+    label: "Ads Proposals Only",
+    sample: ["Peal_ProposeAdChange_send"],
+    tone: "lavender" as const,
+  },
+] as const;
+
+const excludedHumanOnlyMutations = [
+  "ApproveAdChange",
+  "RejectAdChange",
+  "RollbackAdChange",
+  "ConfigureAdAccountWrites",
+  "CancelSubscription",
+  "RemovePaymentMethod",
+  "EraseWorkspace",
+] as const;
+---
+
+<peal-product-showcase
+  data-x-mode="blocked"
+  data-sheet-stage="proposed"
+  class={cn(
+    "border-border bg-card block overflow-hidden rounded-xl border",
+    className
+  )}
+>
+  <!-- Top segmented workflow bar -->
+  <div class="border-border bg-sidebar/70 flex flex-col gap-3 border-b px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+    <div
+      role="tablist"
+      data-slot="tabs-list"
+      aria-label={ariaLabel}
+      class="border-border/80 bg-muted/80 inline-flex flex-wrap items-center gap-1 rounded-xl border p-1"
+    >
+      <button
+        type="button"
+        role="tab"
+        data-slot="tab"
+        id={`${idPrefix}-tab-composer`}
+        aria-controls={`${idPrefix}-panel-composer`}
+        aria-selected="true"
+        tabindex="0"
+        data-preview-tab="composer"
+        class={tabButtonClass}
+      >
+        <span
+          aria-hidden="true"
+          class="peal-pill-blue inline-flex size-5 shrink-0 items-center justify-center rounded-md border"
+        >
+          <Icon name="layers" size={12} />
+        </span>
+        <span>1. 8-Network Pre-flight</span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        data-slot="tab"
+        id={`${idPrefix}-tab-ads`}
+        aria-controls={`${idPrefix}-panel-ads`}
+        aria-selected="false"
+        tabindex="-1"
+        data-preview-tab="ads"
+        class={tabButtonClass}
+      >
+        <span
+          aria-hidden="true"
+          class="peal-pill-lavender inline-flex size-5 shrink-0 items-center justify-center rounded-md border"
+        >
+          <Icon name="sliders" size={12} />
+        </span>
+        <span>2. Ads Change Sheet</span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        data-slot="tab"
+        id={`${idPrefix}-tab-mcp`}
+        aria-controls={`${idPrefix}-panel-mcp`}
+        aria-selected="false"
+        tabindex="-1"
+        data-preview-tab="mcp"
+        class={tabButtonClass}
+      >
+        <span
+          aria-hidden="true"
+          class="peal-pill-yellow inline-flex size-5 shrink-0 items-center justify-center rounded-md border"
+        >
+          <Icon name="bot" size={12} />
+        </span>
+        <span>3. Remote MCP</span>
+      </button>
+    </div>
+
+    <div class="text-muted-foreground hidden items-center gap-2 font-mono text-[11px] lg:flex">
+      <span class="border-border bg-card text-foreground rounded-md border px-2 py-0.5">
+        ws_northstar
+      </span>
+      <span>Interactive preview · Synthetic data</span>
+    </div>
+  </div>
+
+  <!-- Tab 1: 8-Network Pre-flight -->
+  <div
+    id={`${idPrefix}-panel-composer`}
+    role="tabpanel"
+    aria-labelledby={`${idPrefix}-tab-composer`}
+    data-preview-panel="composer"
+  >
+    <div class="divide-border grid grid-cols-1 divide-y lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+      <div class="space-y-4 p-4 sm:p-5 lg:col-span-7">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p class="text-peal-blue-accent font-mono text-[11px] font-medium tracking-[0.06em] uppercase">
+              Shared Pre-flight Validator
+            </p>
+            <p class="text-foreground mt-0.5 text-sm font-semibold">
+              Cross-network composer with X $0.20 link guardrail
+            </p>
+          </div>
+
+          <div
+            role="group"
+            aria-label="X outbound link mode"
+            class="border-border bg-muted/70 inline-flex items-center gap-1 rounded-lg border p-0.5"
+          >
+            <button
+              type="button"
+              data-slot="button"
+              data-x-toggle="blocked"
+              aria-pressed="true"
+              class="text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground inline-flex h-7 cursor-pointer items-center rounded-md px-2.5 text-[11px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none aria-pressed:shadow-2xs dark:focus-visible:ring-[#6c83f3]"
+            >
+              With link
+            </button>
+            <button
+              type="button"
+              data-slot="button"
+              data-x-toggle="clean"
+              aria-pressed="false"
+              class="text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground inline-flex h-7 cursor-pointer items-center rounded-md px-2.5 text-[11px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none aria-pressed:shadow-2xs dark:focus-visible:ring-[#6c83f3]"
+            >
+              Strip link on X
+            </button>
+          </div>
+        </div>
+
+        <!-- Draft composer card -->
+        <div class="border-border bg-muted/35 rounded-xl border p-3.5">
+          <div class="flex items-center justify-between gap-2 text-[11px]">
+            <span class="text-muted-foreground font-mono">
+              post_launch_2026 · 8 targets
+            </span>
+            <span class="text-muted-foreground font-mono tabular-nums">
+              146 chars
+            </span>
+          </div>
+
+          <p class="text-foreground mt-2.5 text-xs leading-relaxed">
+            Shipping Peal V2 across 8 social networks today—native threads,
+            zero-recompression S3/R2 uploads, and human-approved Ads Change
+            Sheets.
+            <span data-x-view="blocked">
+              {" "}
+              <span class="peal-pill-yellow inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] font-medium">
+                <Icon name="link2" size={11} />
+                <span>https://peal.social/changelog</span>
+              </span>
+            </span>
+            <span data-x-view="clean" hidden>
+              {" "}
+              <span class="border-border bg-card text-muted-foreground inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] line-through">
+                https://peal.social/changelog
+              </span>
+              <span class="ml-1 font-mono text-[11px] text-emerald-700 dark:text-emerald-300">
+                (stripped on X override only)
+              </span>
+            </span>
+          </p>
+        </div>
+
+        <!-- Guardrail status banner: blocked state -->
+        <div data-x-view="blocked">
+          <div class="peal-pill-yellow rounded-xl border p-3.5">
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex items-start gap-2.5">
+                <Icon name="triangleAlert" size={15} class="mt-0.5 shrink-0" />
+                <div class="space-y-1 text-xs">
+                  <p class="font-semibold">
+                    X API link post blocked on Peal Cloud ($0.20 vs $0.015)
+                  </p>
+                  <p class="leading-relaxed opacity-90">
+                    X charges $0.20 per API post or reply with an outbound link.
+                    Strip the link on the X override in 1 click (keeping it on
+                    LinkedIn, Bluesky, and Threads) or switch to BYO X App /
+                    self-hosting.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-slot="button"
+                data-x-toggle="clean"
+                class="bg-card text-foreground hover:bg-muted inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-amber-600/30 px-3 text-xs font-medium shadow-2xs transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:border-amber-400/30 dark:focus-visible:ring-[#6c83f3]"
+              >
+                <Icon name="zap" size={13} />
+                <span>Strip link on X override</span>
+              </button>
+              <span class="font-mono text-[11px] opacity-85">
+                7 other networks remain green
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Guardrail status banner: clean state -->
+        <div data-x-view="clean" hidden>
+          <div class="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3.5 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200">
+            <div class="flex items-start gap-2.5">
+              <Icon
+                name="circleCheck"
+                size={15}
+                class="mt-0.5 shrink-0 text-emerald-700 dark:text-emerald-300"
+              />
+              <div class="space-y-1 text-xs">
+                <p class="font-semibold">
+                  All 8 networks pass pre-flight · X standard post ($0.015)
+                </p>
+                <p class="leading-relaxed opacity-90">
+                  X override publishes cleanly without an outbound link while
+                  LinkedIn, Bluesky, Threads, Facebook, Instagram, TikTok, and
+                  YouTube keep full copy and original SigV4 media bytes.
+                </p>
+              </div>
+            </div>
+
+            <div class="mt-3">
+              <button
+                type="button"
+                data-slot="button"
+                data-x-toggle="blocked"
+                class="bg-card text-foreground hover:bg-muted inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-600/25 px-3 text-xs font-medium shadow-2xs transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:border-emerald-400/30 dark:focus-visible:ring-[#6c83f3]"
+              >
+                <Icon name="refreshCw" size={12} />
+                <span>Restore outbound link</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: 8-network status list -->
+      <div class="bg-sidebar/35 p-4 sm:p-5 lg:col-span-5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-muted-foreground font-mono text-[11px] font-medium tracking-[0.06em] uppercase">
+            8 Target Checks
+          </span>
+          <span class="text-muted-foreground font-mono text-[11px]">
+            @peal/shared/PostText
+          </span>
+        </div>
+
+        <ul class="divide-border/80 border-border bg-card mt-3 divide-y rounded-xl border">
+          {marketingPlatformSpecs.map((platform) => (
+            <li class="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+              <div class="min-w-0">
+                <span class="text-foreground font-medium">
+                  {platform.label}
+                </span>
+                <span class="text-muted-foreground ml-2 font-mono text-[11px] tabular-nums">
+                  {platform.textLimit}
+                </span>
+              </div>
+
+              {platform.id === "x" ? (
+                <div class="shrink-0">
+                  <span data-x-view="blocked">
+                    <Badge tone="yellow" mono size="sm">
+                      Blocked ($0.20)
+                    </Badge>
+                  </span>
+                  <span data-x-view="clean" hidden>
+                    <Badge tone="green" mono size="sm">
+                      Ready ($0.015)
+                    </Badge>
+                  </span>
+                </div>
+              ) : (
+                <Badge tone="green" mono size="sm" class="shrink-0">
+                  Ready
+                </Badge>
+              )}
+            </li>
+          ))}
+        </ul>
+
+        <p class="text-muted-foreground mt-3 text-[11px]">
+          Zero-recompression media vault (50 MB images · 100 MB PDFs · 1 GB
+          video via S3/R2 SigV4).
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab 2: Ads Change Sheet -->
+  <div
+    id={`${idPrefix}-panel-ads`}
+    role="tabpanel"
+    aria-labelledby={`${idPrefix}-tab-ads`}
+    data-preview-panel="ads"
+    hidden
+  >
+    <div class="divide-border grid grid-cols-1 divide-y lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+      <div class="space-y-4 p-4 sm:p-5 lg:col-span-7">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p class="text-peal-lavender-accent font-mono text-[11px] font-medium tracking-[0.06em] uppercase">
+              Change Sheet Proposal #104
+            </p>
+            <p class="text-foreground mt-0.5 text-sm font-semibold">
+              Human-approved spend diff with 1-click rollback
+            </p>
+          </div>
+
+          <div>
+            <span data-sheet-view="proposed">
+              <Badge tone="lavender" dot size="sm">
+                Proposed by Claude MCP
+              </Badge>
+            </span>
+            <span data-sheet-view="approved" hidden>
+              <Badge tone="green" dot size="sm">
+                Verified Live on Meta
+              </Badge>
+            </span>
+            <span data-sheet-view="rolled-back" hidden>
+              <Badge tone="yellow" dot size="sm">
+                Rolled Back to $120/day
+              </Badge>
+            </span>
+          </div>
+        </div>
+
+        <!-- Stage stepper -->
+        <div
+          role="group"
+          aria-label="Ads Change Sheet lifecycle stage"
+          class="border-border bg-muted/70 grid grid-cols-3 gap-1 rounded-xl border p-1"
+        >
+          <button
+            type="button"
+            data-slot="button"
+            data-sheet-trigger="proposed"
+            aria-pressed="true"
+            class="text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground inline-flex h-8 cursor-pointer items-center justify-center rounded-lg px-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none aria-pressed:shadow-2xs dark:focus-visible:ring-[#6c83f3]"
+          >
+            1. Proposed
+          </button>
+          <button
+            type="button"
+            data-slot="button"
+            data-sheet-trigger="approved"
+            aria-pressed="false"
+            class="text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground inline-flex h-8 cursor-pointer items-center justify-center rounded-lg px-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none aria-pressed:shadow-2xs dark:focus-visible:ring-[#6c83f3]"
+          >
+            2. Approved
+          </button>
+          <button
+            type="button"
+            data-slot="button"
+            data-sheet-trigger="rolled-back"
+            aria-pressed="false"
+            class="text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground inline-flex h-8 cursor-pointer items-center justify-center rounded-lg px-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none aria-pressed:shadow-2xs dark:focus-visible:ring-[#6c83f3]"
+          >
+            3. Rolled Back
+          </button>
+        </div>
+
+        <!-- Diff sheet -->
+        <dl class="divide-border border-border bg-muted/25 divide-y overflow-hidden rounded-xl border text-xs">
+          <div class="grid grid-cols-1 gap-1 px-3.5 py-2.5 sm:grid-cols-3">
+            <dt class="text-muted-foreground font-mono text-[11px]">Target</dt>
+            <dd class="text-foreground font-mono sm:col-span-2">
+              ws_northstar · ad_meta_northstar · adset_q4_retarg
+            </dd>
+          </div>
+          <div class="grid grid-cols-1 gap-1 px-3.5 py-2.5 sm:grid-cols-3">
+            <dt class="text-muted-foreground font-mono text-[11px]">
+              dailyBudgetUsd
+            </dt>
+            <dd class="flex flex-wrap items-center gap-2 font-mono tabular-nums sm:col-span-2">
+              <span class="text-muted-foreground">$120.00/day</span>
+              <Icon name="arrowRight" size={12} class="text-muted-foreground" />
+              <span class="text-foreground font-semibold">$150.00/day</span>
+              <Badge tone="lavender" mono size="sm">
+                +$30/day
+              </Badge>
+            </dd>
+          </div>
+          <div class="grid grid-cols-1 gap-1 px-3.5 py-2.5 sm:grid-cols-3">
+            <dt class="text-muted-foreground font-mono text-[11px]">
+              Attribution
+            </dt>
+            <dd class="text-foreground font-mono sm:col-span-2">
+              1d_view_7d_click · Hard cap: $4,500 / $6,000 mo (PASS)
+            </dd>
+          </div>
+          <div class="grid grid-cols-1 gap-1 px-3.5 py-2.5 sm:grid-cols-3">
+            <dt class="text-muted-foreground font-mono text-[11px]">
+              Rationale
+            </dt>
+            <dd class="text-muted-foreground sm:col-span-2">
+              ROAS held above 3.4x over 7 days (1d_view_7d_click). Proposed via
+              <code class="text-foreground font-mono">ads:propose</code>.
+            </dd>
+          </div>
+        </dl>
+
+        <!-- Stage-specific owner action bar -->
+        <div data-sheet-view="proposed">
+          <div class="border-border bg-card flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
+            <div class="text-muted-foreground flex items-center gap-2 text-xs">
+              <Icon
+                name="lock"
+                size={14}
+                class="text-peal-lavender-accent shrink-0"
+              />
+              <span>
+                Human owner session required · Agents cannot execute spend
+              </span>
+            </div>
+            <button
+              type="button"
+              data-slot="button"
+              data-sheet-trigger="approved"
+              class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#2840bd] bg-[#415eee] px-3 text-xs font-medium text-white transition-colors hover:bg-[#2840bd] focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:border-[#6c83f3]/40 dark:focus-visible:ring-[#6c83f3]"
+            >
+              <Icon name="check" size={13} />
+              <span>Approve &amp; verify live</span>
+            </button>
+          </div>
+        </div>
+
+        <div data-sheet-view="approved" hidden>
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-xs text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200">
+            <div class="flex items-center gap-2">
+              <Icon name="shieldCheck" size={14} class="shrink-0" />
+              <span>
+                Read-back verified $150.00/day live · Pre-change snapshot stored
+              </span>
+            </div>
+            <button
+              type="button"
+              data-slot="button"
+              data-sheet-trigger="rolled-back"
+              class="border-border bg-card text-foreground hover:bg-muted inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-medium shadow-2xs transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+            >
+              <Icon name="refreshCw" size={12} />
+              <span>1-click rollback</span>
+            </button>
+          </div>
+        </div>
+
+        <div data-sheet-view="rolled-back" hidden>
+          <div class="peal-pill-yellow flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 text-xs">
+            <div class="flex items-center gap-2">
+              <Icon name="refreshCw" size={14} class="shrink-0" />
+              <span>
+                Restored dailyBudgetUsd to $120.00/day · Audit event #104-rb
+                sealed
+              </span>
+            </div>
+            <button
+              type="button"
+              data-slot="button"
+              data-sheet-trigger="proposed"
+              class="border-border bg-card text-foreground hover:bg-muted inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-medium shadow-2xs transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+            >
+              <span>Reset preview</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Paid Ads networks & guardrails -->
+      <div class="bg-sidebar/35 space-y-3 p-4 sm:p-5 lg:col-span-5">
+        <p class="text-muted-foreground font-mono text-[11px] font-medium tracking-[0.06em] uppercase">
+          Supported Ad Networks
+        </p>
+
+        {marketingAdNetworks.map((network) => (
+          <div class="border-border bg-card rounded-xl border p-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-foreground text-xs font-semibold">
+                {network.label}
+              </h3>
+              <Badge tone="lavender" mono size="sm">
+                Read-only default
+              </Badge>
+            </div>
+            <p class="text-muted-foreground mt-1.5 text-xs leading-relaxed">
+              {network.description}
+            </p>
+          </div>
+        ))}
+
+        <div class="border-border bg-card text-muted-foreground rounded-xl border p-3.5 text-xs">
+          <p class="text-foreground font-medium">
+            Strict organic / paid isolation
+          </p>
+          <p class="mt-1 leading-relaxed">
+            Paid impressions and spend are never summed into organic reach.
+            Every write is verified by live read-back from Meta or Google Ads
+            v26.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab 3: Remote MCP -->
+  <div
+    id={`${idPrefix}-panel-mcp`}
+    role="tabpanel"
+    aria-labelledby={`${idPrefix}-tab-mcp`}
+    data-preview-panel="mcp"
+    hidden
+  >
+    <div class="divide-border grid grid-cols-1 divide-y lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+      <div class="space-y-3 p-4 sm:p-5 lg:col-span-6">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p class="text-peal-blue-accent font-mono text-[11px] font-medium tracking-[0.06em] uppercase">
+              Streamable HTTP · RFC 9728 OAuth 2.1
+            </p>
+            <p class="text-foreground mt-0.5 text-sm font-semibold">
+              Connect Claude Desktop or Cursor in one block
+            </p>
+          </div>
+          <Badge tone="blue" mono size="sm">
+            Included free
+          </Badge>
+        </div>
+
+        <CodeBlock
+          code={mcpConfigCode}
+          lang="json"
+          filename="mcp-config.json"
+          surface="dark"
+        />
+
+        <p class="text-muted-foreground text-xs leading-relaxed">
+          OAuth 2.1 discovery at
+          <code class="text-foreground font-mono">
+            /.well-known/oauth-protected-resource
+          </code>
+          or scoped <code class="text-foreground font-mono">PEAL_API_KEY</code>
+          headers. Generated straight from{" "}
+          <code class="text-foreground font-mono">@peal/domain</code>.
+        </p>
+      </div>
+
+      <div class="bg-sidebar/35 space-y-4 p-4 sm:p-5 lg:col-span-6">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p class="text-muted-foreground font-mono text-[11px] font-medium tracking-[0.06em] uppercase">
+              Curated 17-Tool Catalog
+            </p>
+            <p class="text-foreground mt-0.5 text-sm font-semibold">
+              Safe by construction · Human-only mutations excluded
+            </p>
+          </div>
+          <Badge tone="green" mono size="sm">
+            17 allowlisted
+          </Badge>
+        </div>
+
+        <div class="space-y-2.5">
+          {allowedMcpToolGroups.map((group) => (
+            <div class="border-border bg-card rounded-xl border p-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-foreground text-xs font-medium">
+                  {group.label}
+                </span>
+                <Badge tone={group.tone} mono size="sm">
+                  {group.count} {group.count === 1 ? "tool" : "tools"}
+                </Badge>
+              </div>
+              <div class="mt-2 flex flex-wrap gap-1.5">
+                {group.sample.map((toolName) => (
+                  <code class="border-border bg-muted/60 text-foreground rounded-md border px-2 py-0.5 font-mono text-[11px]">
+                    {toolName}
+                  </code>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div class="border-border bg-card rounded-xl border p-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-foreground inline-flex items-center gap-1.5 text-xs font-medium">
+              <Icon
+                name="shield"
+                size={13}
+                class="text-red-600 dark:text-red-400"
+              />
+              <span>Excluded from MCP &amp; API keys</span>
+            </span>
+            <Badge tone="red" mono size="sm">
+              403 HumanSessionRequired
+            </Badge>
+          </div>
+          <div class="mt-2 flex flex-wrap gap-1.5">
+            {excludedHumanOnlyMutations.map((mutation) => (
+              <code class="text-muted-foreground rounded-md border border-red-500/20 bg-red-500/5 px-2 py-0.5 font-mono text-[11px] line-through dark:border-red-500/25 dark:bg-red-500/10">
+                {mutation}
+              </code>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</peal-product-showcase>
+
+<script>
+  type XMode = "blocked" | "clean";
+
+  type SheetStage = "proposed" | "approved" | "rolled-back";
+
+  class PealProductShowcase extends HTMLElement {
+    private controller: AbortController | null = null;
+
+    connectedCallback(): void {
+      this.controller?.abort();
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+
+      const tabs = [
+        ...this.querySelectorAll<HTMLButtonElement>("[data-preview-tab]"),
+      ];
+
+      const panels = [
+        ...this.querySelectorAll<HTMLElement>("[data-preview-panel]"),
+      ];
+
+      const activateTab = (
+        target: string | undefined,
+        shouldFocus = false
+      ): void => {
+        if (target === undefined) {
+          return;
+        }
+
+        for (const button of tabs) {
+          const active = button.dataset["previewTab"] === target;
+          button.setAttribute("aria-selected", active ? "true" : "false");
+          button.tabIndex = active ? 0 : -1;
+
+          if (active && shouldFocus) {
+            button.focus();
+          }
+        }
+
+        for (const panel of panels) {
+          panel.hidden = panel.dataset["previewPanel"] !== target;
+        }
+      };
+
+      for (const [index, tab] of tabs.entries()) {
+        tab.addEventListener(
+          "click",
+          () => {
+            activateTab(tab.dataset["previewTab"]);
+          },
+          { signal }
+        );
+
+        tab.addEventListener(
+          "keydown",
+          (event) => {
+            if (tabs.length === 0) {
+              return;
+            }
+
+            let nextIndex: number | null = null;
+
+            if (event.key === "ArrowRight") {
+              nextIndex = (index + 1) % tabs.length;
+            } else if (event.key === "ArrowLeft") {
+              nextIndex = (index - 1 + tabs.length) % tabs.length;
+            } else if (event.key === "Home") {
+              nextIndex = 0;
+            } else if (event.key === "End") {
+              nextIndex = tabs.length - 1;
+            }
+
+            if (nextIndex !== null) {
+              event.preventDefault();
+              activateTab(tabs[nextIndex]?.dataset["previewTab"], true);
+            }
+          },
+          { signal }
+        );
+      }
+
+      const xToggles = [
+        ...this.querySelectorAll<HTMLButtonElement>("[data-x-toggle]"),
+      ];
+
+      const xViews = [...this.querySelectorAll<HTMLElement>("[data-x-view]")];
+
+      const setXMode = (mode: XMode): void => {
+        this.dataset["xMode"] = mode;
+
+        for (const button of xToggles) {
+          if (button.hasAttribute("aria-pressed")) {
+            button.setAttribute(
+              "aria-pressed",
+              button.dataset["xToggle"] === mode ? "true" : "false"
+            );
+          }
+        }
+
+        for (const view of xViews) {
+          view.hidden = view.dataset["xView"] !== mode;
+        }
+      };
+
+      for (const button of xToggles) {
+        button.addEventListener(
+          "click",
+          () => {
+            const next = button.dataset["xToggle"];
+
+            if (next === "blocked" || next === "clean") {
+              setXMode(next);
+            }
+          },
+          { signal }
+        );
+      }
+
+      const sheetTriggers = [
+        ...this.querySelectorAll<HTMLButtonElement>("[data-sheet-trigger]"),
+      ];
+
+      const sheetViews = [
+        ...this.querySelectorAll<HTMLElement>("[data-sheet-view]"),
+      ];
+
+      const setSheetStage = (stage: SheetStage): void => {
+        this.dataset["sheetStage"] = stage;
+
+        for (const button of sheetTriggers) {
+          if (button.hasAttribute("aria-pressed")) {
+            button.setAttribute(
+              "aria-pressed",
+              button.dataset["sheetTrigger"] === stage ? "true" : "false"
+            );
+          }
+        }
+
+        for (const view of sheetViews) {
+          view.hidden = view.dataset["sheetView"] !== stage;
+        }
+      };
+
+      for (const button of sheetTriggers) {
+        button.addEventListener(
+          "click",
+          () => {
+            const next = button.dataset["sheetTrigger"];
+
+            if (
+              next === "proposed" ||
+              next === "approved" ||
+              next === "rolled-back"
+            ) {
+              setSheetStage(next);
+            }
+          },
+          { signal }
+        );
+      }
+    }
+
+    disconnectedCallback(): void {
+      this.controller?.abort();
+      this.controller = null;
+    }
+  }
+
+  if (customElements.get("peal-product-showcase") === undefined) {
+    customElements.define("peal-product-showcase", PealProductShowcase);
+  }
+</script>

@@ -22,7 +22,7 @@ describe("@peal/site documentation and marketing invariants", () => {
     );
 
     const envDocsSource = readFileSync(
-      path.join(siteRoot, "src/pages/docs/environment-variables.mdx"),
+      path.join(siteRoot, "src/content/docs/environment-variables.mdx"),
       "utf-8"
     );
 
@@ -114,6 +114,14 @@ describe("@peal/site documentation and marketing invariants", () => {
       "utf-8"
     );
 
+    const showcaseSource = readFileSync(
+      path.join(
+        siteRoot,
+        "src/components/marketing/product-stage-showcase.astro"
+      ),
+      "utf-8"
+    );
+
     // `controller` must be declared before referencing `controller.signal`
     const declPos = indexSource.indexOf(
       "const controller = new AbortController()"
@@ -129,15 +137,15 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(indexSource).toContain('"proposed_daily_budget_cents": 15000');
 
     // Preview tabs implement roving tabindex and ArrowLeft/ArrowRight/Home/End navigation
-    expect(indexSource).toContain('tabindex="0"');
-    expect(indexSource).toContain('tabindex="-1"');
-    expect(indexSource).toContain("ArrowLeft");
-    expect(indexSource).toContain("ArrowRight");
-    expect(indexSource).toContain("Home");
-    expect(indexSource).toContain("End");
+    expect(showcaseSource).toContain('tabindex="0"');
+    expect(showcaseSource).toContain('tabindex="-1"');
+    expect(showcaseSource).toContain("ArrowLeft");
+    expect(showcaseSource).toContain("ArrowRight");
+    expect(showcaseSource).toContain("Home");
+    expect(showcaseSource).toContain("End");
   });
 
-  it("preserves table accessibility, self-hosting Postgres defaults, SEO metadata, and 404/robots/llms files", () => {
+  it("preserves table accessibility, self-hosting Postgres defaults, SEO metadata, AI endpoints, blog, and changelog routes", () => {
     const cssSource = readFileSync(
       path.join(siteRoot, "src/styles/site.css"),
       "utf-8"
@@ -154,7 +162,7 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(cssSource).toContain(".docs-table-wrap");
 
     const selfHostSource = readFileSync(
-      path.join(siteRoot, "src/pages/docs/self-hosting.mdx"),
+      path.join(siteRoot, "src/content/docs/self-hosting.mdx"),
       "utf-8"
     );
 
@@ -182,9 +190,43 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(layoutSource).toContain('name="twitter:card"');
     expect(layoutSource).toContain('content="noindex"');
 
+    expect(existsSync(path.join(siteRoot, "src/content.config.ts"))).toBe(true);
     expect(existsSync(path.join(siteRoot, "src/pages/404.astro"))).toBe(true);
     expect(existsSync(path.join(siteRoot, "public/robots.txt"))).toBe(true);
-    expect(existsSync(path.join(siteRoot, "public/llms.txt"))).toBe(true);
+    expect(existsSync(path.join(siteRoot, "public/_headers"))).toBe(true);
+    expect(existsSync(path.join(siteRoot, "src/pages/llms.txt.ts"))).toBe(true);
+    expect(existsSync(path.join(siteRoot, "src/pages/llms-full.txt.ts"))).toBe(
+      true
+    );
+    expect(existsSync(path.join(siteRoot, "src/pages/blog/index.astro"))).toBe(
+      true
+    );
+    expect(existsSync(path.join(siteRoot, "src/pages/blog/[slug].astro"))).toBe(
+      true
+    );
+    expect(
+      existsSync(path.join(siteRoot, "src/pages/blog/category/[cat].astro"))
+    ).toBe(true);
+    expect(
+      existsSync(path.join(siteRoot, "src/pages/changelog/[slug].astro"))
+    ).toBe(true);
+
+    const robotsTxt = readFileSync(
+      path.join(siteRoot, "public/robots.txt"),
+      "utf-8"
+    );
+
+    expect(robotsTxt).toContain(
+      "Sitemap: https://peal.social/sitemap-index.xml"
+    );
+
+    const headersFile = readFileSync(
+      path.join(siteRoot, "public/_headers"),
+      "utf-8"
+    );
+
+    expect(headersFile).toContain("Content-Type: text/markdown; charset=utf-8");
+    expect(headersFile).toContain("X-Robots-Tag: noindex");
 
     const pkgSource = readFileSync(
       path.join(siteRoot, "package.json"),
@@ -196,18 +238,32 @@ describe("@peal/site documentation and marketing invariants", () => {
       "utf-8"
     );
 
-    expect(pkgSource.toLowerCase()).not.toContain("blog");
-    expect(indexTsSource.toLowerCase()).not.toContain("blog");
+    expect(pkgSource.toLowerCase()).toContain("blog");
+    expect(indexTsSource.toLowerCase()).toContain("blog");
     expect(indexTsSource).not.toContain("Phase 8");
   });
 
-  it("renders built static site pages without double-highlighting /docs/mcp", () => {
+  it("renders built static site pages, AI-native endpoints, feeds, and sitemap with strict invariants", () => {
     const mcpHtmlPath = path.join(siteRoot, "dist/docs/mcp/index.html");
 
     if (!existsSync(mcpHtmlPath)) {
       return;
     }
 
+    // Dev workbench must never leak into production dist/
+    expect(existsSync(path.join(siteRoot, "dist/dev"))).toBe(false);
+
+    // Built homepage renders roving tabindex tablist (via CodeTabs SDK switcher)
+    const builtIndexHtml = readFileSync(
+      path.join(siteRoot, "dist/index.html"),
+      "utf-8"
+    );
+
+    expect(builtIndexHtml).toContain('role="tablist"');
+    expect(builtIndexHtml).toContain('tabindex="0"');
+    expect(builtIndexHtml).toContain('tabindex="-1"');
+
+    // Single active nav link on /docs/mcp inside Dub-Monitor mega navbar
     const mcpHtml = readFileSync(mcpHtmlPath, "utf-8");
 
     const desktopNav =
@@ -217,12 +273,33 @@ describe("@peal/site documentation and marketing invariants", () => {
 
     const activeLinks = [
       ...(desktopNav?.[0] ?? "").matchAll(
-        /aria-current="page"[^>]*>(?<label>[^<]+)</gu
+        /<a\b[^>]*href="(?<href>[^"]+)"[^>]*aria-current="page"/gu
       ),
-    ].map((match) => match.groups?.["label"]?.trim());
+    ].map((match) => match.groups?.["href"]);
 
-    expect(activeLinks).toStrictEqual(["MCP &amp; SDKs"]);
+    expect(activeLinks).toStrictEqual(["/docs/mcp"]);
+    expect(mcpHtml).toContain('type="text/markdown"');
+    expect(mcpHtml).toContain('href="/docs/mcp.md"');
 
+    // Dedicated Pricing and Legal pages exist in built dist/
+    expect(existsSync(path.join(siteRoot, "dist/pricing/index.html"))).toBe(
+      true
+    );
+    expect(existsSync(path.join(siteRoot, "dist/legal/index.html"))).toBe(true);
+    expect(
+      existsSync(path.join(siteRoot, "dist/legal/privacy-policy/index.html"))
+    ).toBe(true);
+    expect(
+      existsSync(path.join(siteRoot, "dist/legal/terms-of-service/index.html"))
+    ).toBe(true);
+    expect(
+      existsSync(path.join(siteRoot, "dist/legal/cookie-policy/index.html"))
+    ).toBe(true);
+    expect(
+      existsSync(path.join(siteRoot, "dist/legal/security/index.html"))
+    ).toBe(true);
+
+    // 404 keeps noindex and omits canonical & og:url
     const notFoundHtml = readFileSync(
       path.join(siteRoot, "dist/404.html"),
       "utf-8"
@@ -232,31 +309,110 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(notFoundHtml).not.toContain('rel="canonical"');
     expect(notFoundHtml).not.toContain('property="og:url"');
 
-    // Markdown/MDX tables are wrapped in .docs-table-wrap statically at build time (zero JS / zero double-wrap)
-    const envVarsHtml = readFileSync(
-      path.join(siteRoot, "dist/docs/environment-variables/index.html"),
+    // Markdown/MDX tables are wrapped 1:1 in .docs-table-wrap statically at build time
+    for (const relHtml of [
+      "dist/docs/environment-variables/index.html",
+      "dist/docs/platforms/index.html",
+      "dist/docs/sdk-and-api/index.html",
+    ]) {
+      const html = readFileSync(path.join(siteRoot, relHtml), "utf-8");
+      const tables = html.match(/<table\b/gu)?.length ?? 0;
+      const wrappers = html.match(/class="docs-table-wrap"/gu)?.length ?? 0;
+
+      expect(tables).toBeGreaterThan(0);
+      expect(wrappers).toBe(tables);
+    }
+
+    // Static AI-native endpoints, search index, feeds, blog, changelog, and sitemap
+    const llmsTxt = readFileSync(path.join(siteRoot, "dist/llms.txt"), "utf-8");
+
+    expect(llmsTxt).toContain("https://api.peal.social/api/mcp");
+    expect(llmsTxt).toContain("https://api.peal.social/openapi.json");
+    expect(llmsTxt).toContain("HumanSessionRequired");
+    expect(llmsTxt).toContain("https://peal.social/docs/mcp.md");
+    expect(llmsTxt).toContain("https://peal.social/blog/");
+
+    const llmsFullTxt = readFileSync(
+      path.join(siteRoot, "dist/llms-full.txt"),
       "utf-8"
     );
 
-    const envTables = envVarsHtml.match(/<table\b/gu)?.length ?? 0;
+    expect(llmsFullTxt).toContain(
+      "> Documentation Index: https://peal.social/llms.txt"
+    );
+    expect(llmsFullTxt).toContain("POSTGRES_PASSWORD");
 
-    const envWrappers =
-      envVarsHtml.match(/class="docs-table-wrap"/gu)?.length ?? 0;
+    for (const mdPath of [
+      "dist/docs/mcp.md",
+      "dist/docs/environment-variables.md",
+      "dist/blog/introducing-peal-v2-control-plane.md",
+      "dist/changelog/v2-0-0-peal-v2-clean-slate-launch.md",
+    ]) {
+      const md = readFileSync(path.join(siteRoot, mdPath), "utf-8");
 
-    expect(envTables).toBeGreaterThan(0);
-    expect(envWrappers).toBe(envTables);
+      expect(md).toContain(
+        "> Documentation Index: https://peal.social/llms.txt"
+      );
+    }
 
-    const platformsHtml = readFileSync(
-      path.join(siteRoot, "dist/docs/platforms/index.html"),
+    const searchIndexRaw = readFileSync(
+      path.join(siteRoot, "dist/search-index.json"),
       "utf-8"
     );
 
-    const platformTables = platformsHtml.match(/<table\b/gu)?.length ?? 0;
+    expect(searchIndexRaw).toContain('"POSTGRES_PASSWORD"');
+    expect(searchIndexRaw).toContain('"Peal_ProposeAdChange_send"');
+    expect(searchIndexRaw).toContain('"client.ads (SDK & HTTP API)"');
+    expect(searchIndexRaw).toContain(
+      '"/blog/introducing-peal-v2-control-plane"'
+    );
+    expect(searchIndexRaw).toContain(
+      '"/changelog/v2-0-0-peal-v2-clean-slate-launch"'
+    );
 
-    const platformWrappers =
-      platformsHtml.match(/class="docs-table-wrap"/gu)?.length ?? 0;
+    // Blog, Changelog [slug], RSS, JSON Feed, and Sitemap exist in dist/
+    expect(existsSync(path.join(siteRoot, "dist/blog/index.html"))).toBe(true);
+    expect(
+      existsSync(
+        path.join(
+          siteRoot,
+          "dist/blog/introducing-peal-v2-control-plane/index.html"
+        )
+      )
+    ).toBe(true);
+    expect(
+      existsSync(path.join(siteRoot, "dist/blog/category/releases/index.html"))
+    ).toBe(true);
+    expect(
+      existsSync(
+        path.join(
+          siteRoot,
+          "dist/changelog/v2-0-0-peal-v2-clean-slate-launch/index.html"
+        )
+      )
+    ).toBe(true);
 
-    expect(platformTables).toBe(1);
-    expect(platformWrappers).toBe(1);
+    const blogRss = readFileSync(
+      path.join(siteRoot, "dist/blog/rss.xml"),
+      "utf-8"
+    );
+
+    expect(blogRss).toContain("<rss");
+    expect(blogRss).toContain("introducing-peal-v2-control-plane");
+
+    const changelogFeedJson = readFileSync(
+      path.join(siteRoot, "dist/changelog/feed.json"),
+      "utf-8"
+    );
+
+    expect(changelogFeedJson).toContain("https://jsonfeed.org/version/1.1");
+    expect(changelogFeedJson).toContain("v2.0.0");
+
+    const sitemapIndex = readFileSync(
+      path.join(siteRoot, "dist/sitemap-index.xml"),
+      "utf-8"
+    );
+
+    expect(sitemapIndex).toContain("sitemap-0.xml");
   });
 });

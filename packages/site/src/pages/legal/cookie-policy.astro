@@ -1,0 +1,59 @@
+---
+import type { LegalTocItem } from "../../components/blocks/legal-doc-layout.astro";
+import LegalDocLayout from "../../components/blocks/legal-doc-layout.astro";
+
+const sections: readonly LegalTocItem[] = [
+  { id: "overview", label: "Overview" },
+  { id: "strictly-necessary", label: "Strictly Necessary Cookies" },
+  { id: "local-preferences", label: "Local Storage Preferences" },
+  { id: "no-ad-trackers", label: "Zero Third-Party Ad Trackers" },
+  { id: "managing-preferences", label: "Managing Preferences" },
+];
+---
+
+<LegalDocLayout
+  title="Cookie Policy"
+  description="How Peal uses strictly necessary cookies and local UI storage across peal.social and app.peal.social."
+  effectiveDate="December 15, 2026"
+  lastUpdated="December 18, 2026"
+  sections={sections}
+>
+  <h2 id="overview">Overview</h2>
+  <p>
+    Peal minimizes browser storage to what is strictly necessary to authenticate
+    sessions safely and preserve your developer UI preferences.
+  </p>
+
+  <h2 id="strictly-necessary">Strictly Necessary Cookies</h2>
+  <p>
+    On <code>app.peal.social</code>, Better Auth sets HTTP-only, Secure,
+    SameSite session cookies required for login, CSRF defense, and{" "}
+    <code>HumanSessionRequired</code> Ads Change Sheet approvals.
+  </p>
+
+  <h2 id="local-preferences">Local Storage Preferences</h2>
+  <ul>
+    <li>
+      <code>peal:theme</code> — remembers your Dark, Light, or System preference
+      across page loads with zero flash.
+    </li>
+    <li>
+      <code>peal:tabs:*</code> and <code>peal:agent-client</code> — remembers
+      your selected SDK language (TypeScript, Python, CLI, MCP) and AI client in
+      documentation.
+    </li>
+  </ul>
+
+  <h2 id="no-ad-trackers">Zero Third-Party Ad Trackers</h2>
+  <p>
+    <code>peal.social</code> does not load third-party ad-retargeting pixels or
+    cross-site behavioral tracking cookies.
+  </p>
+
+  <h2 id="managing-preferences">Managing Preferences</h2>
+  <p>
+    You can clear cookies or local storage at any time via your browser
+    settings. Clearing <code>peal:theme</code> reverts <code>peal.social</code>{" "}
+    to its default obsidian dark theme.
+  </p>
+</LegalDocLayout>

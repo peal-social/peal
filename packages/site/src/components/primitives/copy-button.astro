@@ -1,0 +1,225 @@
+---
+import { cn } from "@peal/ui/tokens";
+import Icon from "./icon.astro";
+
+export type CopyButtonVariant = "icon" | "pill" | "inline";
+
+export type CopyButtonSize = "sm" | "md";
+
+export interface Props {
+  ariaLabel?: string;
+  class?: string;
+  copiedLabel?: string;
+  fetchUrl?: string;
+  label?: string;
+  size?: CopyButtonSize;
+  text?: string;
+  variant?: CopyButtonVariant;
+}
+
+const variantClasses: Readonly<Record<CopyButtonVariant, string>> = {
+  icon: "border-border bg-card text-muted-foreground hover:border-zinc-300 hover:bg-muted hover:text-foreground dark:hover:border-zinc-700",
+  inline:
+    "border-transparent bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
+  pill: "border-border bg-card text-foreground shadow-2xs hover:border-zinc-300 hover:bg-muted dark:hover:border-zinc-700",
+};
+
+const sizeClasses: Readonly<
+  Record<CopyButtonVariant, Readonly<Record<CopyButtonSize, string>>>
+> = {
+  icon: {
+    md: "size-8 rounded-lg",
+    sm: "size-7 rounded-md",
+  },
+  inline: {
+    md: "h-8 gap-1.5 rounded-lg px-2.5 text-xs",
+    sm: "h-7 gap-1.5 rounded-md px-2 text-xs",
+  },
+  pill: {
+    md: "h-9 gap-2 rounded-full px-3.5 text-[13px]",
+    sm: "h-8 gap-1.5 rounded-full px-3 text-xs",
+  },
+};
+
+const {
+  ariaLabel,
+  class: className,
+  copiedLabel = "Copied",
+  fetchUrl,
+  label = "Copy",
+  size = "sm",
+  text,
+  variant = "icon",
+} = Astro.props;
+
+const isIconOnly = variant === "icon";
+const hasDefaultSlot = Astro.slots.has("default");
+const resolvedAriaLabel = isIconOnly ? (ariaLabel ?? label) : ariaLabel;
+---
+
+<peal-copy-button
+  data-copy-text={text}
+  data-copy-url={fetchUrl}
+  data-copied-label={copiedLabel}
+  class="inline-flex"
+>
+  <button
+    type="button"
+    data-slot={isIconOnly ? "icon-button" : "button"}
+    data-copy-trigger
+    aria-label={resolvedAriaLabel}
+    title={isIconOnly ? (ariaLabel ?? label) : undefined}
+    class={cn(
+      "inline-flex shrink-0 cursor-pointer items-center justify-center border font-medium whitespace-nowrap select-none",
+      "transition-[background-color,border-color,color,box-shadow] duration-150",
+      "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
+      variantClasses[variant],
+      sizeClasses[variant][size],
+      className
+    )}
+  >
+    <span
+      class="relative inline-flex size-3.5 shrink-0 items-center justify-center"
+      aria-hidden="true"
+    >
+      <Icon
+        name="copy"
+        size={14}
+        class="peal-copy-icon-default absolute inset-0 m-auto"
+      />
+      <Icon
+        name="check"
+        size={14}
+        strokeWidth={2.2}
+        class="peal-copy-icon-copied absolute inset-0 m-auto text-emerald-600 dark:text-emerald-400"
+      />
+    </span>
+    {
+      !isIconOnly && (
+        <>
+          <span class="peal-copy-label-default">
+            {hasDefaultSlot ? <slot /> : label}
+          </span>
+          <span class="peal-copy-label-copied">{copiedLabel}</span>
+        </>
+      )
+    }
+  </button>
+  <span class="sr-only" aria-live="polite" data-copy-status></span>
+</peal-copy-button>
+
+<script>
+  const RESET_DELAY_MS = 2000;
+
+  class PealCopyButton extends HTMLElement {
+    private controller: AbortController | null = null;
+    private resetTimer: number | null = null;
+
+    connectedCallback(): void {
+      this.controller?.abort();
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+
+      const trigger = this.querySelector<HTMLButtonElement>(
+        "[data-copy-trigger]"
+      );
+
+      const status = this.querySelector<HTMLElement>("[data-copy-status]");
+
+      if (trigger === null) {
+        return;
+      }
+
+      const clearTimer = (): void => {
+        if (this.resetTimer !== null) {
+          window.clearTimeout(this.resetTimer);
+          this.resetTimer = null;
+        }
+      };
+
+      const resolveText = async (): Promise<string | null> => {
+        const inlineText = this.dataset["copyText"];
+
+        if (inlineText !== undefined) {
+          return inlineText;
+        }
+
+        const fetchUrl = this.dataset["copyUrl"];
+
+        if (fetchUrl === undefined || fetchUrl.length === 0) {
+          return null;
+        }
+
+        const response = await fetch(fetchUrl, {
+          headers: {
+            Accept: "text/markdown, text/plain;q=0.9, */*;q=0.1",
+          },
+        });
+
+        if (!response.ok) {
+          return null;
+        }
+
+        return response.text();
+      };
+
+      const handleCopy = async (): Promise<void> => {
+        try {
+          const payload = await resolveText();
+
+          if (payload === null) {
+            return;
+          }
+
+          await navigator.clipboard.writeText(payload);
+
+          clearTimer();
+          this.dataset["copied"] = "true";
+          trigger.dataset["copied"] = "true";
+
+          if (status !== null) {
+            status.textContent = "";
+            status.textContent = this.dataset["copiedLabel"] ?? "Copied";
+          }
+
+          this.resetTimer = window.setTimeout(() => {
+            delete this.dataset["copied"];
+            delete trigger.dataset["copied"];
+
+            if (status !== null) {
+              status.textContent = "";
+            }
+
+            this.resetTimer = null;
+          }, RESET_DELAY_MS);
+        } catch {
+          if (status !== null) {
+            status.textContent = "Copy failed";
+          }
+        }
+      };
+
+      trigger.addEventListener(
+        "click",
+        () => {
+          void handleCopy();
+        },
+        { signal }
+      );
+    }
+
+    disconnectedCallback(): void {
+      this.controller?.abort();
+      this.controller = null;
+
+      if (this.resetTimer !== null) {
+        window.clearTimeout(this.resetTimer);
+        this.resetTimer = null;
+      }
+    }
+  }
+
+  if (customElements.get("peal-copy-button") === undefined) {
+    customElements.define("peal-copy-button", PealCopyButton);
+  }
+</script>

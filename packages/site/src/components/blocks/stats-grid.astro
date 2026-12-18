@@ -1,0 +1,47 @@
+---
+import type { PealIconName } from "@peal/ui/tokens";
+
+import Icon from "../primitives/icon.astro";
+import CornerNodes from "./corner-nodes.astro";
+import SectionFrame from "./section-frame.astro";
+
+export interface StatItem {
+  icon: PealIconName;
+  label: string;
+  value: string;
+}
+
+export interface Props {
+  items: readonly StatItem[];
+}
+
+const { items } = Astro.props;
+---
+
+<SectionFrame corners>
+  <div
+    data-motion-stagger
+    class="divide-border grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4"
+  >
+    {items.map((item) => (
+      <div
+        data-motion-item
+        class="border-border relative flex min-h-[160px] flex-col justify-center gap-1.5 border-b p-7 sm:min-h-[180px] sm:p-8 lg:border-b-0"
+      >
+        <div class="flex items-start gap-2">
+          <span class="text-foreground text-[35px] leading-[1.15] font-medium tracking-[-0.02em] tabular-nums">
+            {item.value}
+          </span>
+          <Icon
+            name={item.icon}
+            size={15}
+            class="text-muted-foreground mt-1.5 shrink-0"
+          />
+        </div>
+        <p class="text-muted-foreground text-[14px] leading-[1.5] tracking-[-0.01em]">
+          {item.label}
+        </p>
+      </div>
+    ))}
+  </div>
+</SectionFrame>

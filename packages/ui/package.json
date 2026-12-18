@@ -30,7 +30,8 @@
     "@shikijs/langs": "4.6.1",
     "@shikijs/themes": "4.6.1",
     "effect": "4.2.0",
-    "lucide": "1.93.0"
+    "lucide": "1.93.0",
+    "tailwind-merge": "3.7.3"
   },
   "devDependencies": {
     "@effect/vitest": "4.2.0",

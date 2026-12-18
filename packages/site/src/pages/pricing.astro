@@ -1,0 +1,34 @@
+---
+import ComparisonTable from "../components/blocks/comparison-table.astro";
+import FaqSplit from "../components/blocks/faq-split.astro";
+import PageHero from "../components/blocks/page-hero.astro";
+import PricingTiersGrid from "../components/blocks/pricing-tiers-grid.astro";
+import BaseLayout from "../layouts/base-layout.astro";
+import {
+  marketingFaqItems,
+  planComparisonColumns,
+  planComparisonRows,
+} from "../lib/marketing-data.ts";
+---
+
+<BaseLayout
+  title="Pricing"
+  description="Flat USD workspace pricing with zero per-seat fees ($0/mo Free, $29/mo Pro, $49/mo Agency, $99/mo Scale) plus $0 forever AGPL-3.0 self-hosting."
+>
+  <PageHero
+    title="Pricing"
+    subtitle="Choose a flat USD workspace plan with unlimited seats — or self-host Peal free forever on your own infrastructure."
+  />
+
+  <PricingTiersGrid id="plans" />
+
+  <ComparisonTable
+    id="compare"
+    title="Compare our plans"
+    mutedTitle="to find the perfect fit for you."
+    columns={planComparisonColumns}
+    rows={planComparisonRows}
+  />
+
+  <FaqSplit id="faq" items={marketingFaqItems} />
+</BaseLayout>

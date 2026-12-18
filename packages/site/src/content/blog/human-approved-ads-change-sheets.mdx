@@ -1,0 +1,110 @@
+---
+title: "Human-Approved Ads Change Sheets: Safe Paid Media for AI Agents"
+description: "Why Peal blocks autonomous ad spend mutations with HumanSessionRequired, verifies live read-back on Meta and Google Ads v26, and keeps 1-click rollback armed."
+publishedAt: 2026-12-18
+category: "ads-control"
+tags:
+  - ads
+  - mcp
+  - safety
+  - google-ads
+  - meta-ads
+authors:
+  - peal-team
+featured: false
+visual: "ads"
+---
+
+import BeforeAfter from "../../components/primitives/before-after.astro";
+import Callout from "../../components/primitives/callout.astro";
+import CodeTabs from "../../components/primitives/code-tabs.astro";
+import CtaBand from "../../components/primitives/cta-band.astro";
+
+Giving an AI agent direct write credentials to a live Meta Ads or Google Ads account is an operational hazard. A single hallucinated budget digit or misplaced decimal can drain a monthly spend cap before a human notices.
+
+Peal treats paid media as a **human-approved control plane**: agents can read organic and paid telemetry, draft typed **Change Sheets**, and explain why a budget or targeting change makes sense—while live mutations remain structurally locked behind `HumanSessionRequired`.
+
+## Read-only by default, Change Sheets for every mutation
+
+When you connect Meta Ads or Google Ads API v26 to a Peal workspace, every API token, CLI session, and Remote MCP client receives read-only telemetry access first. Organic metrics and paid metrics are never silently blended, and attribution windows such as `1d_view_7d_click` stay explicit on every query.
+
+<Callout tone="ai" title="Structurally omitted from Remote MCP">
+  The 7 live ad-spend mutation endpoints are never exposed in Peal's 17-tool
+  Remote MCP catalog and return `403 HumanSessionRequired` when invoked with an
+  agent bearer token.
+</Callout>
+
+<BeforeAfter
+  beforeLabel="Unchecked agent script"
+  afterLabel="Peal Change Sheet flow"
+>
+  <ul slot="before" class="space-y-2 text-sm">
+    <li>Direct OAuth write tokens shared with autonomous loops</li>
+    <li>Silent budget updates with no hard workspace USD cap</li>
+    <li>Manual cleanup in ad managers when a bad edit lands</li>
+  </ul>
+  <ul slot="after" class="space-y-2 text-sm">
+    <li>Agents propose a typed Change Sheet (`$120 → $150/day`)</li>
+    <li>Workspace owner approves in a human browser session</li>
+    <li>Live read-back verification + 1-click rollback snapshot</li>
+  </ul>
+</BeforeAfter>
+
+## Proposing a Change Sheet from SDK or MCP
+
+Whether an engineer writes a scheduled script or an AI agent calls `Peal_ProposeAdChange_send`, the payload is validated against the workspace's hard daily USD spend cap before an owner ever sees the review card.
+
+<CodeTabs
+  syncKey="sdk"
+  surface="dark"
+  tabs={[
+    {
+      id: "py",
+      label: "Python SDK",
+      lang: "python",
+      filename: "propose_budget.py",
+      code: `from peal_social import Peal
+
+client = Peal(token=os.environ["PEAL_API_KEY"])
+
+proposal = client.ads.propose_change(
+request={
+"workspace_id": "ws_northstar",
+"network": "meta",
+"campaign_id": "cmp_launch_q4",
+"proposed_daily_budget_cents": 15000,
+"attribution_window": "1d_view_7d_click",
+}
+)`,
+    },
+    {
+      id: "ts",
+      label: "TypeScript SDK",
+      lang: "typescript",
+      filename: "propose-budget.ts",
+      code: `import { PealClient } from "@peal-social/sdk";
+
+const client = new PealClient({ token: process.env.PEAL_API_KEY });
+
+const proposal = await client.ads.proposeChange({
+workspaceId: "ws_northstar",
+network: "google",
+campaignId: "cmp_search_q4",
+proposedDailyBudgetCents: 22000,
+});`,
+},
+]}
+/>
+
+## Live read-back and 1-click rollback
+
+When a human workspace owner approves a Change Sheet, Peal snapshots the prior remote campaign configuration, executes the bounded update against Meta Marketing API or Google Ads API v26, and immediately performs a live read-back check to confirm the remote state matches what was approved. If anything diverges, 1-click rollback restores the exact prior state.
+
+<CtaBand
+  variant="inline"
+  eyebrow="Safety-first control plane"
+  title="Explore Peal's MCP and Ads safety contract"
+  subtitle="Inspect all 17 Remote MCP tools, scope rules, and self-hosting docs."
+  primaryCta={{ href: "/docs/mcp", label: "Read MCP docs" }}
+  secondaryCta={{ href: "/pricing", label: "Compare plans" }}
+/>

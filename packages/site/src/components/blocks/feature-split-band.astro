@@ -1,0 +1,98 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import Icon from "../primitives/icon.astro";
+import CornerNodes from "./corner-nodes.astro";
+
+export interface Props {
+  align?: "window-right" | "window-left";
+  ctaHref?: string;
+  ctaLabel?: string;
+  description: string;
+  id?: string;
+  prism?: 1 | 2 | 3;
+  title: string;
+}
+
+const {
+  align = "window-right",
+  ctaHref = "https://app.peal.social/onboarding/welcome",
+  ctaLabel = "Start for free",
+  description,
+  id,
+  prism = 1,
+  title,
+} = Astro.props;
+
+const prismClasses: Readonly<Record<1 | 2 | 3, string>> = {
+  1: "monitor-dither-prism-1",
+  2: "monitor-dither-prism-2",
+  3: "monitor-dither-prism-3",
+};
+
+const isWindowLeft = align === "window-left";
+---
+
+<div
+  id={id}
+  class={cn(
+    "border-border relative grid grid-cols-1 border-t lg:min-h-[500px]",
+    isWindowLeft ? "lg:grid-cols-[1fr_360px]" : "lg:grid-cols-[360px_1fr]"
+  )}
+>
+  <CornerNodes />
+
+  <!-- Text Column (Monitor 360px column with subtle 70px gridlines) -->
+  <div
+    class={cn(
+      "border-border relative flex flex-col justify-start overflow-hidden p-7 sm:p-8 lg:min-h-[500px]",
+      isWindowLeft
+        ? "order-1 border-b lg:order-2 lg:border-b-0 lg:border-l"
+        : "order-1 border-b lg:border-r lg:border-b-0"
+    )}
+  >
+    <div
+      aria-hidden="true"
+      class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-85"
+    ></div>
+
+    <div class="relative z-[1] max-w-[300px] space-y-4">
+      <h3 class="text-foreground-soft text-[20px] leading-[1.2] font-medium tracking-[-0.02em]">
+        {title}
+      </h3>
+      <p class="text-muted-foreground text-[15px] leading-[1.6] tracking-[-0.01em]">
+        {description}
+      </p>
+      <div class="pt-3">
+        <a
+          href={ctaHref}
+          data-slot="button"
+          class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-[15px] font-medium tracking-[-0.02em] transition-colors"
+        >
+          <span>{ctaLabel}</span>
+          <Icon name="chevronRight" size={14} />
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Visual Window Stage (Monitor 820px dithered Peal chromatic prism + flush dark app window) -->
+  <div
+    class={cn(
+      "relative flex flex-col justify-end",
+      prismClasses[prism],
+      isWindowLeft
+        ? "order-2 pt-10 pr-4 pl-0 sm:pt-16 sm:pr-16 lg:order-1 lg:pt-20 lg:pr-20"
+        : "order-2 pt-10 pr-0 pl-4 sm:pt-16 sm:pl-16 lg:pt-20 lg:pl-20"
+    )}
+  >
+    <div
+      aria-hidden="true"
+      class="monitor-dither-mask pointer-events-none absolute inset-0"
+    ></div>
+
+    <div class="relative z-[1] w-full">
+      <slot name="window" />
+    </div>
+  </div>
+</div>

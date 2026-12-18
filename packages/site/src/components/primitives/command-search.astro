@@ -1,0 +1,862 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import Icon from "./icon.astro";
+
+export interface Props {
+  class?: string;
+  indexUrl?: string;
+  placeholder?: string;
+}
+
+const {
+  class: className,
+  indexUrl = "/search-index.json",
+  placeholder = "Search docs, API, changelog, blog...",
+} = Astro.props;
+
+const scopeFilters = [
+  { id: "all", label: "All" },
+  { id: "docs", label: "Docs" },
+  { id: "api", label: "API" },
+  { id: "changelog", label: "Changelog" },
+  { id: "blog", label: "Blog" },
+] as const;
+---
+
+<peal-search data-index-url={indexUrl} class={cn("contents", className)}>
+  <dialog
+    data-search-dialog
+    aria-label="Search Peal"
+    class="peal-search-dialog border-border bg-card text-foreground mx-auto mt-[10vh] w-[calc(100vw-1.5rem)] max-w-xl overflow-hidden rounded-2xl border p-0 shadow-lg"
+  >
+    <div class="border-border flex items-center gap-2.5 border-b px-3.5 py-2.5">
+      <Icon name="search" size={16} class="text-muted-foreground shrink-0" />
+      <input
+        id="peal-search-input"
+        name="q"
+        type="search"
+        aria-label="Search Peal"
+        data-search-input
+        data-slot="input"
+        autocomplete="off"
+        spellcheck="false"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded="true"
+        aria-controls="peal-search-results"
+        placeholder={placeholder}
+        class="text-foreground placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm focus:outline-none"
+      />
+      <button
+        type="button"
+        data-search-close
+        data-slot="icon-button"
+        aria-label="Close search"
+        class={cn(
+          "border-border bg-muted/60 text-muted-foreground hover:text-foreground inline-flex h-6 shrink-0 cursor-pointer items-center justify-center rounded-md border px-1.5 font-mono text-[11px] transition-colors",
+          "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+        )}
+      >
+        Esc
+      </button>
+    </div>
+
+    <div
+      role="group"
+      aria-label="Filter search by section"
+      class="border-border bg-muted/30 flex items-center gap-1 overflow-x-auto border-b px-3 py-1.5"
+    >
+      {scopeFilters.map((scope, index) => (
+        <button
+          type="button"
+          data-slot="tab"
+          data-search-scope={scope.id}
+          aria-pressed={index === 0 ? "true" : "false"}
+          class={cn(
+            "inline-flex h-7 shrink-0 cursor-pointer items-center rounded-full border px-2.5 text-xs font-medium transition-colors",
+            "text-muted-foreground hover:text-foreground border-transparent",
+            "aria-pressed:border-border aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-2xs",
+            "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+          )}
+        >
+          {scope.label}
+        </button>
+      ))}
+    </div>
+
+    <div class="max-h-80 overflow-y-auto p-1.5">
+      <div
+        id="peal-search-results"
+        role="listbox"
+        aria-label="Search results"
+        data-search-results
+        class="space-y-0.5"
+      ></div>
+      <p
+        data-search-empty
+        hidden
+        class="text-muted-foreground px-4 py-8 text-center text-xs leading-relaxed"
+      ></p>
+    </div>
+
+    <div class="border-border bg-muted/30 text-muted-foreground flex items-center justify-between gap-3 border-t px-3.5 py-2 text-[11px]">
+      <span data-search-count class="font-mono tabular-nums"></span>
+      <span class="font-mono">↑↓ move · ↵ open · Esc close</span>
+    </div>
+  </dialog>
+</peal-search>
+
+<script>
+  type SearchScope = "all" | "docs" | "api" | "changelog" | "blog";
+
+  interface SearchEntry {
+    description: string;
+    href: string;
+    keywords: readonly string[];
+    section: Exclude<SearchScope, "all">;
+    title: string;
+  }
+
+  const FALLBACK_ENTRIES: readonly SearchEntry[] = [
+    {
+      description: "Launch Peal in minutes with Docker Compose or Peal Cloud.",
+      href: "/docs",
+      keywords: ["quickstart", "setup", "onboarding"],
+      section: "docs",
+      title: "Getting Started",
+    },
+    {
+      description:
+        "Connect Claude, Cursor, or Codex to Peal's 17-tool Remote MCP server.",
+      href: "/docs/mcp",
+      keywords: ["ai", "agents", "skill", "remote mcp"],
+      section: "api",
+      title: "MCP & AI Agents",
+    },
+    {
+      description:
+        "Typed TypeScript and Python SDKs plus OpenAPI REST reference.",
+      href: "/docs/sdk-and-api",
+      keywords: ["rest", "openapi", "typescript", "python", "cli"],
+      section: "api",
+      title: "SDK & REST API",
+    },
+    {
+      description:
+        "Pre-flight character, media, and link limits across all 8 networks.",
+      href: "/docs/platforms",
+      keywords: [
+        "linkedin",
+        "x",
+        "instagram",
+        "facebook",
+        "tiktok",
+        "youtube",
+        "threads",
+        "bluesky",
+      ],
+      section: "docs",
+      title: "Platform Specifications",
+    },
+    {
+      description:
+        "Run Peal on your own infrastructure with 2 Docker containers.",
+      href: "/docs/self-hosting",
+      keywords: ["docker", "postgres", "agpl"],
+      section: "docs",
+      title: "Self-Hosting Guide",
+    },
+    {
+      description:
+        "Complete reference for every server and worker environment variable.",
+      href: "/docs/environment-variables",
+      keywords: ["env", "config", "secrets"],
+      section: "docs",
+      title: "Environment Variables",
+    },
+    {
+      description: "Latest releases, fixes, and platform updates for Peal.",
+      href: "/changelog",
+      keywords: ["releases", "updates", "rss"],
+      section: "changelog",
+      title: "Changelog",
+    },
+  ];
+
+  const isEditableTarget = (target: EventTarget | null): boolean => {
+    if (!(target instanceof HTMLElement)) {
+      return false;
+    }
+
+    const { tagName } = target;
+
+    return (
+      target.isContentEditable ||
+      tagName === "INPUT" ||
+      tagName === "TEXTAREA" ||
+      tagName === "SELECT"
+    );
+  };
+
+  interface RawSearchEntry {
+    category?: string;
+    description?: string;
+    href?: string;
+    keywords?: readonly string[];
+    section?: string;
+    summary?: string;
+    tags?: readonly string[];
+    title?: string;
+    url?: string;
+  }
+
+  type RawSearchPayload =
+    | readonly RawSearchEntry[]
+    | {
+        entries?: readonly RawSearchEntry[];
+        items?: readonly RawSearchEntry[];
+      };
+
+  const isString = (value: unknown): value is string =>
+    typeof value === "string";
+
+  const isStringArray = (value: unknown): value is readonly string[] =>
+    Array.isArray(value) && value.every((item) => isString(item));
+
+  const isOptionalString = (value: unknown): value is string | undefined =>
+    value === undefined || isString(value);
+
+  const isOptionalStringArray = (
+    value: unknown
+  ): value is readonly string[] | undefined =>
+    value === undefined || isStringArray(value);
+
+  const isRawSearchTextFields = (
+    value: unknown
+  ): value is Pick<
+    RawSearchEntry,
+    "category" | "description" | "section" | "summary"
+  > => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      return false;
+    }
+
+    return (
+      (!("description" in value) || isOptionalString(value.description)) &&
+      (!("summary" in value) || isOptionalString(value.summary)) &&
+      (!("section" in value) || isOptionalString(value.section)) &&
+      (!("category" in value) || isOptionalString(value.category))
+    );
+  };
+
+  const isRawSearchKeywordFields = (
+    value: unknown
+  ): value is Pick<RawSearchEntry, "keywords" | "tags"> => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      return false;
+    }
+
+    return (
+      (!("keywords" in value) || isOptionalStringArray(value.keywords)) &&
+      (!("tags" in value) || isOptionalStringArray(value.tags))
+    );
+  };
+
+  const isRawSearchEntry = (value: unknown): value is RawSearchEntry => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      return false;
+    }
+
+    const hasTitle = "title" in value && isString(value.title);
+
+    const hasHref =
+      ("href" in value && isString(value.href)) ||
+      ("url" in value && isString(value.url));
+
+    return (
+      hasTitle &&
+      hasHref &&
+      isRawSearchTextFields(value) &&
+      isRawSearchKeywordFields(value)
+    );
+  };
+
+  const isRawSearchPayload = (value: unknown): value is RawSearchPayload => {
+    if (Array.isArray(value)) {
+      return true;
+    }
+
+    if (typeof value !== "object" || value === null) {
+      return false;
+    }
+
+    return (
+      ("items" in value && Array.isArray(value.items)) ||
+      ("entries" in value && Array.isArray(value.entries))
+    );
+  };
+
+  const pickNonEmptyText = (
+    primary: string | undefined,
+    fallback: string | undefined
+  ): string => {
+    if (primary !== undefined && primary.trim().length > 0) {
+      return primary.trim();
+    }
+
+    if (fallback !== undefined && fallback.trim().length > 0) {
+      return fallback.trim();
+    }
+
+    return "";
+  };
+
+  const normalizeSection = (
+    raw: string | undefined,
+    href: string
+  ): Exclude<SearchScope, "all"> => {
+    if (raw !== undefined) {
+      const value = raw.trim().toLowerCase();
+
+      if (value === "api" || value === "sdk" || value === "mcp") {
+        return "api";
+      }
+
+      if (value === "changelog" || value === "releases") {
+        return "changelog";
+      }
+
+      if (value === "blog" || value === "editorial") {
+        return "blog";
+      }
+
+      if (value === "docs" || value === "guides" || value === "reference") {
+        return "docs";
+      }
+    }
+
+    if (href.startsWith("/changelog")) {
+      return "changelog";
+    }
+
+    if (href.startsWith("/blog")) {
+      return "blog";
+    }
+
+    if (
+      href.includes("/sdk") ||
+      href.includes("/api") ||
+      href.includes("/mcp")
+    ) {
+      return "api";
+    }
+
+    return "docs";
+  };
+
+  const parseSearchEntry = (raw: RawSearchEntry): SearchEntry | null => {
+    const title = pickNonEmptyText(raw.title, undefined);
+    const href = pickNonEmptyText(raw.href, raw.url);
+
+    if (title.length === 0 || href.length === 0) {
+      return null;
+    }
+
+    const description = pickNonEmptyText(raw.description, raw.summary);
+    const candidateKeywords = raw.keywords ?? raw.tags;
+    const keywords: string[] = [];
+
+    if (isStringArray(candidateKeywords)) {
+      for (const item of candidateKeywords) {
+        const trimmed = item.trim();
+
+        if (trimmed.length > 0) {
+          keywords.push(trimmed.toLowerCase());
+        }
+      }
+    }
+
+    const section = normalizeSection(raw.section ?? raw.category, href);
+
+    return {
+      description,
+      href,
+      keywords,
+      section,
+      title,
+    };
+  };
+
+  const extractRawEntries = (payload: RawSearchPayload): readonly unknown[] => {
+    if (Array.isArray(payload)) {
+      return payload;
+    }
+
+    if ("items" in payload && Array.isArray(payload.items)) {
+      return payload.items;
+    }
+
+    if ("entries" in payload && Array.isArray(payload.entries)) {
+      return payload.entries;
+    }
+
+    return [];
+  };
+
+  const parseIndexPayload = (payload: RawSearchPayload): SearchEntry[] => {
+    const rawList = extractRawEntries(payload);
+    const parsed: SearchEntry[] = [];
+
+    for (const item of rawList) {
+      if (isRawSearchEntry(item)) {
+        const entry = parseSearchEntry(item);
+
+        if (entry !== null) {
+          parsed.push(entry);
+        }
+      }
+    }
+
+    return parsed;
+  };
+
+  const SECTION_LABELS: Readonly<Record<Exclude<SearchScope, "all">, string>> =
+    {
+      api: "API",
+      blog: "Blog",
+      changelog: "Changelog",
+      docs: "Docs",
+    };
+
+  const scoreEntry = (entry: SearchEntry, query: string): number => {
+    if (query.length === 0) {
+      return 1;
+    }
+
+    const lowerTitle = entry.title.toLowerCase();
+    const lowerDesc = entry.description.toLowerCase();
+    const lowerHref = entry.href.toLowerCase();
+    const tokens = query.split(/\s+/u).filter((token) => token.length > 0);
+    let score = 0;
+
+    for (const token of tokens) {
+      let tokenScore = 0;
+
+      if (lowerTitle.startsWith(token)) {
+        tokenScore = 6;
+      } else if (lowerTitle.includes(token)) {
+        tokenScore = 4;
+      } else if (entry.keywords.some((kw) => kw.includes(token))) {
+        tokenScore = 3;
+      } else if (lowerHref.includes(token)) {
+        tokenScore = 2;
+      } else if (lowerDesc.includes(token)) {
+        tokenScore = 1;
+      } else {
+        return 0;
+      }
+
+      score += tokenScore;
+    }
+
+    return score;
+  };
+
+  const parseScope = (raw: string | undefined): SearchScope => {
+    if (
+      raw === "docs" ||
+      raw === "api" ||
+      raw === "changelog" ||
+      raw === "blog"
+    ) {
+      return raw;
+    }
+
+    return "all";
+  };
+
+  class PealSearch extends HTMLElement {
+    private activeIndex = 0;
+    private activeScope: SearchScope = "all";
+    private controller: AbortController | null = null;
+    private entries: readonly SearchEntry[] = FALLBACK_ENTRIES;
+    private hasLoadedIndex = false;
+    private isLoadingIndex = false;
+    private visibleEntries: readonly SearchEntry[] = [];
+
+    connectedCallback(): void {
+      this.controller?.abort();
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+
+      const dialog = this.querySelector<HTMLDialogElement>(
+        "[data-search-dialog]"
+      );
+
+      const input = this.querySelector<HTMLInputElement>("[data-search-input]");
+
+      const closeButton = this.querySelector<HTMLButtonElement>(
+        "[data-search-close]"
+      );
+
+      const resultsEl = this.querySelector<HTMLElement>(
+        "[data-search-results]"
+      );
+
+      const emptyEl = this.querySelector<HTMLElement>("[data-search-empty]");
+      const countEl = this.querySelector<HTMLElement>("[data-search-count]");
+
+      const scopeButtons = [
+        ...this.querySelectorAll<HTMLButtonElement>("[data-search-scope]"),
+      ];
+
+      if (
+        dialog === null ||
+        input === null ||
+        resultsEl === null ||
+        emptyEl === null ||
+        countEl === null
+      ) {
+        return;
+      }
+
+      const indexUrl = this.dataset["indexUrl"] ?? "/search-index.json";
+
+      const updateActiveSelection = (): void => {
+        const options = [
+          ...resultsEl.querySelectorAll<HTMLAnchorElement>('[role="option"]'),
+        ];
+
+        for (const [index, option] of options.entries()) {
+          const isActive = index === this.activeIndex;
+          option.setAttribute("aria-selected", isActive ? "true" : "false");
+          option.dataset["active"] = isActive ? "true" : "false";
+
+          if (isActive) {
+            input.setAttribute("aria-activedescendant", option.id);
+            option.scrollIntoView({ block: "nearest" });
+          }
+        }
+
+        if (options.length === 0) {
+          input.removeAttribute("aria-activedescendant");
+        }
+      };
+
+      const render = (): void => {
+        const query = input.value.trim().toLowerCase();
+
+        const scored = this.entries
+          .filter(
+            (entry) =>
+              this.activeScope === "all" || entry.section === this.activeScope
+          )
+          .map((entry) => ({ entry, score: scoreEntry(entry, query) }))
+          .filter((item) => item.score > 0)
+          .toSorted((left, right) => right.score - left.score);
+
+        const limit = query.length === 0 ? 8 : 12;
+        this.visibleEntries = scored.slice(0, limit).map((item) => item.entry);
+        this.activeIndex = 0;
+
+        resultsEl.replaceChildren();
+
+        if (this.visibleEntries.length === 0) {
+          emptyEl.hidden = false;
+          emptyEl.textContent =
+            query.length > 0
+              ? `No results found for "${input.value.trim()}".`
+              : "No entries in this section yet.";
+          countEl.textContent = "0 results";
+          input.removeAttribute("aria-activedescendant");
+
+          return;
+        }
+
+        emptyEl.hidden = true;
+
+        const totalMatches = scored.length;
+        countEl.textContent =
+          totalMatches === 1 ? "1 result" : `${String(totalMatches)} results`;
+
+        const fragment = document.createDocumentFragment();
+
+        for (const [index, entry] of this.visibleEntries.entries()) {
+          const link = document.createElement("a");
+          link.href = entry.href;
+          link.id = `peal-search-option-${String(index)}`;
+          link.setAttribute("role", "option");
+          link.setAttribute("aria-selected", index === 0 ? "true" : "false");
+          link.dataset["active"] = index === 0 ? "true" : "false";
+          link.className =
+            "peal-search-option flex min-h-11 items-center justify-between gap-3 rounded-lg border-l-2 border-transparent px-3 py-2 text-left transition-colors hover:bg-muted/70 data-[active=true]:border-[#415eee] data-[active=true]:bg-muted dark:data-[active=true]:border-[#6c83f3]";
+
+          const textWrap = document.createElement("span");
+          textWrap.className = "min-w-0 flex-1";
+
+          const titleEl = document.createElement("span");
+          titleEl.className =
+            "block truncate text-sm font-medium text-foreground";
+          titleEl.textContent = entry.title;
+          textWrap.append(titleEl);
+
+          if (entry.description.length > 0) {
+            const descEl = document.createElement("span");
+            descEl.className =
+              "mt-0.5 block truncate text-xs text-muted-foreground";
+            descEl.textContent = entry.description;
+            textWrap.append(descEl);
+          }
+
+          const badgeEl = document.createElement("span");
+          badgeEl.className =
+            "shrink-0 rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] tracking-[0.04em] text-muted-foreground uppercase";
+          badgeEl.textContent = SECTION_LABELS[entry.section];
+
+          link.append(textWrap, badgeEl);
+
+          link.addEventListener(
+            "mouseenter",
+            () => {
+              this.activeIndex = index;
+              updateActiveSelection();
+            },
+            { signal }
+          );
+
+          link.addEventListener(
+            "click",
+            () => {
+              dialog.close();
+            },
+            { signal }
+          );
+
+          fragment.append(link);
+        }
+
+        resultsEl.append(fragment);
+        updateActiveSelection();
+      };
+
+      const loadIndex = async (): Promise<void> => {
+        if (this.hasLoadedIndex || this.isLoadingIndex) {
+          return;
+        }
+
+        this.isLoadingIndex = true;
+
+        try {
+          const response = await fetch(indexUrl, {
+            headers: { Accept: "application/json" },
+          });
+
+          if (response.ok) {
+            const payload: unknown = await response.json();
+
+            if (isRawSearchPayload(payload)) {
+              const parsed = parseIndexPayload(payload);
+
+              if (parsed.length > 0) {
+                this.entries = parsed;
+              }
+            }
+          }
+        } catch {
+          // Keep built-in fallback links when index is not yet available.
+        } finally {
+          this.hasLoadedIndex = true;
+          this.isLoadingIndex = false;
+
+          if (dialog.open) {
+            render();
+          }
+        }
+      };
+
+      const openDialog = (): void => {
+        if (!dialog.open) {
+          dialog.showModal();
+        }
+
+        input.focus();
+        input.select();
+        render();
+        void loadIndex();
+      };
+
+      const closeDialog = (): void => {
+        if (dialog.open) {
+          dialog.close();
+        }
+      };
+
+      window.addEventListener(
+        "peal:open-search",
+        () => {
+          openDialog();
+        },
+        { signal }
+      );
+
+      document.addEventListener(
+        "keydown",
+        (event) => {
+          if (
+            (event.metaKey || event.ctrlKey) &&
+            event.key.toLowerCase() === "k"
+          ) {
+            event.preventDefault();
+
+            if (dialog.open) {
+              closeDialog();
+            } else {
+              openDialog();
+            }
+
+            return;
+          }
+
+          if (
+            event.key === "/" &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.altKey &&
+            !dialog.open &&
+            !isEditableTarget(event.target)
+          ) {
+            event.preventDefault();
+            openDialog();
+          }
+        },
+        { signal }
+      );
+
+      closeButton?.addEventListener(
+        "click",
+        () => {
+          closeDialog();
+        },
+        { signal }
+      );
+
+      dialog.addEventListener(
+        "click",
+        (event) => {
+          if (event.target === dialog) {
+            closeDialog();
+          }
+        },
+        { signal }
+      );
+
+      dialog.addEventListener(
+        "close",
+        () => {
+          this.activeIndex = 0;
+        },
+        { signal }
+      );
+
+      input.addEventListener(
+        "input",
+        () => {
+          render();
+        },
+        { signal }
+      );
+
+      input.addEventListener(
+        "keydown",
+        (event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            closeDialog();
+
+            return;
+          }
+
+          if (event.key === "ArrowDown") {
+            if (this.visibleEntries.length > 0) {
+              event.preventDefault();
+              this.activeIndex =
+                (this.activeIndex + 1) % this.visibleEntries.length;
+              updateActiveSelection();
+            }
+
+            return;
+          }
+
+          if (event.key === "ArrowUp") {
+            if (this.visibleEntries.length > 0) {
+              event.preventDefault();
+              this.activeIndex =
+                (this.activeIndex - 1 + this.visibleEntries.length) %
+                this.visibleEntries.length;
+              updateActiveSelection();
+            }
+
+            return;
+          }
+
+          if (event.key === "Enter") {
+            const selected = this.visibleEntries[this.activeIndex];
+
+            if (selected !== undefined) {
+              event.preventDefault();
+              closeDialog();
+              window.location.assign(selected.href);
+            }
+          }
+        },
+        { signal }
+      );
+
+      for (const scopeButton of scopeButtons) {
+        scopeButton.addEventListener(
+          "click",
+          () => {
+            this.activeScope = parseScope(scopeButton.dataset["searchScope"]);
+
+            for (const btn of scopeButtons) {
+              btn.setAttribute(
+                "aria-pressed",
+                btn === scopeButton ? "true" : "false"
+              );
+            }
+
+            render();
+            input.focus();
+          },
+          { signal }
+        );
+      }
+    }
+
+    disconnectedCallback(): void {
+      this.controller?.abort();
+      this.controller = null;
+    }
+  }
+
+  if (customElements.get("peal-search") === undefined) {
+    customElements.define("peal-search", PealSearch);
+  }
+</script>
+
+<style>
+  dialog.peal-search-dialog::backdrop {
+    background-color: rgb(9 9 11 / 0.52);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+
+  dialog.peal-search-dialog :global(a.peal-search-option) {
+    text-decoration: none;
+  }
+
+  dialog.peal-search-dialog :global(a.peal-search-option:hover) {
+    opacity: 1;
+  }
+</style>

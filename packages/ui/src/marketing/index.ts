@@ -53,6 +53,7 @@ export const siteNavLinks = [
   { href: "/#pricing", label: "Pricing" },
   { href: "/docs", label: "Docs" },
   { href: "/docs/mcp", label: "MCP & SDKs" },
+  { href: "/blog", label: "Blog" },
   { href: "/changelog", label: "Changelog" },
 ] as const;
 

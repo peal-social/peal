@@ -1,64 +1,633 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 @import "@peal/ui/tokens/colors.css";
 
+@theme inline {
+  --font-sans: var(
+    --font-peal-sans,
+    "Geist",
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif
+  );
+  --font-mono: var(
+    --font-peal-mono,
+    "JetBrains Mono",
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace
+  );
+
+  --color-shell-frame: var(--shell-frame);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-sidebar: var(--sidebar);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+
+  --color-surface-subtle: var(--monitor-surface-subtle);
+  --color-surface-pill: var(--monitor-surface-pill);
+  --color-border-node: var(--monitor-border-node);
+  --color-foreground-soft: var(--monitor-foreground-soft);
+
+  --color-peal-blue-accent: var(--peal-blue-accent);
+  --color-peal-lavender-accent: var(--peal-lavender-accent);
+  --color-peal-yellow-accent: var(--peal-yellow-accent);
+}
+
+/* Light-mode architectural inversion (Monitor geometry on pure white) */
+:root {
+  --background: #ffffff;
+  --foreground: #09090b;
+  --sidebar: #fafafa;
+  --card: #ffffff;
+  --muted: #f4f4f5;
+  --muted-foreground: #666666;
+  --accent: #f4f4f5;
+  --accent-foreground: #09090b;
+  --border: #e5e5e5;
+  --input: #e5e5e5;
+  --ring: #09090b;
+  --primary: #09090b;
+  --primary-foreground: #ffffff;
+
+  --monitor-surface-subtle: #fafafa;
+  --monitor-surface-pill: #f0f0f2;
+  --monitor-border-node: #cccccc;
+  --monitor-foreground-soft: #18181b;
+  --monitor-grid-line: rgb(0 0 0 / 0.045);
+
+  --peal-blue-accent: #2840bd;
+  --peal-blue-pill-bg: #eef1fe;
+  --peal-blue-pill-border: rgb(65 94 238 / 0.22);
+  --peal-blue-pill-text: #2840bd;
+
+  --peal-lavender-accent: #5b21b6;
+  --peal-lavender-pill-bg: #f5f2ff;
+  --peal-lavender-pill-border: rgb(146 120 245 / 0.28);
+  --peal-lavender-pill-text: #5b21b6;
+
+  --peal-yellow-accent: #92400e;
+  --peal-yellow-pill-bg: #fffbeb;
+  --peal-yellow-pill-border: rgb(245 158 11 / 0.3);
+  --peal-yellow-pill-text: #92400e;
+
+  --peal-prose-body: #3f3f46;
+}
+
+/* Primary Monitor Obsidian Design System (default on @peal/site) */
+.dark {
+  color-scheme: dark;
+  --shell-frame: #000000;
+  --background: #000000;
+  --foreground: #ffffff;
+  --sidebar: #060608;
+  --card: #08080a;
+  --muted: #141416;
+  --muted-foreground: #8a8a8a;
+  --accent: #1c1c1c;
+  --accent-foreground: #ffffff;
+  --border: #1c1c1c;
+  --input: #1f1f1f;
+  --ring: #ffffff;
+  --primary: #ffffff;
+  --primary-foreground: #000000;
+
+  --monitor-surface-subtle: #0d0d0d;
+  --monitor-surface-pill: #1f1f1f;
+  --monitor-border-node: #2e2e2e;
+  --monitor-foreground-soft: #f0f0f0;
+  --monitor-grid-line: rgb(255 255 255 / 0.042);
+
+  --peal-blue-accent: #6c83f3;
+  --peal-blue-pill-bg: rgb(65 94 238 / 0.2);
+  --peal-blue-pill-border: rgb(108 131 243 / 0.32);
+  --peal-blue-pill-text: #c3cffc;
+
+  --peal-lavender-accent: #b9a6ff;
+  --peal-lavender-pill-bg: rgb(146 120 245 / 0.2);
+  --peal-lavender-pill-border: rgb(185 166 255 / 0.32);
+  --peal-lavender-pill-text: #dcd2ff;
+
+  --peal-yellow-accent: #ffca00;
+  --peal-yellow-pill-bg: rgb(255 202 0 / 0.14);
+  --peal-yellow-pill-border: rgb(255 202 0 / 0.3);
+  --peal-yellow-pill-text: #ffe066;
+
+  --peal-prose-body: #a1a1aa;
+}
+
 @layer base {
+  * {
+    border-color: var(--border);
+  }
+
   html {
-    background-color: #fafafa;
-    color: #0a0a0a;
-    font-family:
-      "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-      "Segoe UI", Roboto, sans-serif;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     scroll-behavior: smooth;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  ::selection {
+    background-color: rgb(65 94 238 / 0.26);
+    color: #415eee;
+  }
+
+  .dark ::selection,
+  html.dark ::selection {
+    background-color: rgb(65 94 238 / 0.32);
+    color: #ffffff;
   }
 
   code,
   pre {
-    font-family:
-      "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-      monospace;
+    font-family: var(--font-mono);
   }
 }
 
+/* Semantic WCAG AA brand helpers */
+.peal-link-blue {
+  color: var(--peal-blue-accent);
+  text-underline-offset: 3px;
+}
+
+.peal-pill-blue {
+  border-color: var(--peal-blue-pill-border);
+  background-color: var(--peal-blue-pill-bg);
+  color: var(--peal-blue-pill-text);
+}
+
+.peal-pill-lavender {
+  border-color: var(--peal-lavender-pill-border);
+  background-color: var(--peal-lavender-pill-bg);
+  color: var(--peal-lavender-pill-text);
+}
+
+.peal-pill-yellow {
+  border-color: var(--peal-yellow-pill-border);
+  background-color: var(--peal-yellow-pill-bg);
+  color: var(--peal-yellow-pill-text);
+}
+
+/* ==========================================================================
+   Monitor Architectural System (1180px rail, 70px grid, corner nodes, prisms)
+   ========================================================================== */
+
+/* Signature 70x70px architectural hairline grid */
+.monitor-grid-bg {
+  background-image:
+    linear-gradient(to right, var(--monitor-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--monitor-grid-line) 1px, transparent 1px);
+  background-size: 70px 70px;
+}
+
+.monitor-grid-radial {
+  background-image:
+    linear-gradient(to right, var(--monitor-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--monitor-grid-line) 1px, transparent 1px);
+  background-size: 70px 70px;
+  mask-image: radial-gradient(
+    ellipse 85% 75% at 50% 45%,
+    black 35%,
+    transparent 100%
+  );
+  -webkit-mask-image: radial-gradient(
+    ellipse 85% 75% at 50% 45%,
+    black 35%,
+    transparent 100%
+  );
+}
+
+/* Signature 9x9px hollow registration square at grid intersections */
+.monitor-corner-node {
+  position: absolute;
+  z-index: 10;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--monitor-border-node);
+  background-color: var(--background);
+  pointer-events: none;
+}
+
+/* Smooth sweeping optical refraction ribbon tuned to Peal Blue / Lavender / Yellow */
+.monitor-hero-prism {
+  background:
+    /* Warm Peal Yellow caustics along lower-center diagonal ridge */
+    radial-gradient(
+      36% 24% at 44% 92%,
+      rgb(255 202 0 / 0.62) 0%,
+      rgb(255 202 0 / 0.22) 40%,
+      transparent 74%
+    ),
+    /* Luminous Peal Lavender prism sweep rising diagonally from upper-left */
+    linear-gradient(
+        52deg,
+        transparent 16%,
+        rgb(65 94 238 / 0.42) 30%,
+        rgb(185 166 255 / 0.72) 41%,
+        rgb(255 202 0 / 0.36) 46%,
+        rgb(65 94 238 / 0.14) 55%,
+        transparent 68%
+      ),
+    /* Broad electric Peal Blue lower-right aurora fold */
+    radial-gradient(
+        64% 48% at 74% 96%,
+        rgb(65 94 238 / 0.92) 0%,
+        rgb(40 64 189 / 0.54) 44%,
+        transparent 80%
+      ),
+    /* Subtle upper-right secondary refractive rim */
+    radial-gradient(
+        42% 26% at 80% 40%,
+        rgb(108 131 243 / 0.24) 0%,
+        rgb(185 166 255 / 0.1) 42%,
+        transparent 74%
+      );
+  filter: saturate(1.16);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 12%,
+    rgb(0 0 0 / 0.55) 36%,
+    black 72%,
+    black 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 12%,
+    rgb(0 0 0 / 0.55) 36%,
+    black 72%,
+    black 100%
+  );
+}
+
+:root:not(.dark) .monitor-hero-prism {
+  opacity: 0.22;
+}
+
+/* Signature fine dithered/pixelated chromatic backdrop behind feature windows */
+.monitor-dither-prism-1,
+.monitor-dither-prism-2,
+.monitor-dither-prism-3 {
+  position: relative;
+  overflow: hidden;
+}
+
+.monitor-dither-prism-1 {
+  background:
+    radial-gradient(
+      70% 75% at 24% 18%,
+      rgb(255 202 0 / 0.52) 0%,
+      transparent 62%
+    ),
+    radial-gradient(
+      72% 80% at 58% 12%,
+      rgb(185 166 255 / 0.68) 0%,
+      transparent 64%
+    ),
+    radial-gradient(
+      85% 90% at 88% 36%,
+      rgb(65 94 238 / 0.78) 0%,
+      transparent 72%
+    ),
+    linear-gradient(135deg, #1b1710 0%, #101226 48%, #040712 100%);
+}
+
+.monitor-dither-prism-2 {
+  background:
+    radial-gradient(
+      66% 72% at 18% 20%,
+      rgb(185 166 255 / 0.68) 0%,
+      transparent 62%
+    ),
+    radial-gradient(
+      65% 70% at 48% 16%,
+      rgb(255 202 0 / 0.5) 0%,
+      transparent 60%
+    ),
+    radial-gradient(
+      80% 88% at 78% 42%,
+      rgb(65 94 238 / 0.76) 0%,
+      transparent 74%
+    ),
+    linear-gradient(225deg, #060918 0%, #141126 52%, #070709 100%);
+}
+
+.monitor-dither-prism-3 {
+  background:
+    radial-gradient(
+      72% 72% at 20% 24%,
+      rgb(255 202 0 / 0.48) 0%,
+      transparent 60%
+    ),
+    radial-gradient(
+      75% 75% at 54% 20%,
+      rgb(65 94 238 / 0.78) 0%,
+      transparent 65%
+    ),
+    radial-gradient(
+      76% 80% at 86% 24%,
+      rgb(185 166 255 / 0.64) 0%,
+      transparent 68%
+    ),
+    linear-gradient(155deg, #17121c 0%, #09112b 52%, #050507 100%);
+}
+
+/* Crisp micro-checker halftone dither overlay matching Monitor's feature art */
+.monitor-dither-mask {
+  background-image:
+    radial-gradient(rgb(0 0 0 / 0.52) 1px, transparent 0),
+    radial-gradient(rgb(255 255 255 / 0.08) 1px, transparent 0);
+  background-size: 4px 4px;
+  background-position:
+    0 0,
+    2px 2px;
+}
+
+/* Featured Pricing card soft bottom-up Peal glow */
+.monitor-pricing-glow {
+  background:
+    radial-gradient(
+      95% 58% at 50% 100%,
+      rgb(65 94 238 / 0.52) 0%,
+      rgb(40 64 189 / 0.24) 44%,
+      transparent 78%
+    ),
+    radial-gradient(
+      55% 40% at 84% 96%,
+      rgb(255 202 0 / 0.24) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      52% 40% at 16% 96%,
+      rgb(185 166 255 / 0.22) 0%,
+      transparent 72%
+    );
+}
+
+:root:not(.dark) .monitor-pricing-glow {
+  opacity: 0.22;
+}
+
+/* Legacy hero aliases preserved for workbench/backwards compatibility */
+.peal-welcome-grid {
+  background-image:
+    linear-gradient(to right, var(--monitor-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--monitor-grid-line) 1px, transparent 1px);
+  background-size: 70px 70px;
+}
+
+.peal-welcome-glow {
+  background:
+    radial-gradient(
+      45% 40% at 32% 0%,
+      rgb(65 94 238 / 0.16) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      40% 38% at 52% 0%,
+      rgb(185 166 255 / 0.14) 0%,
+      transparent 72%
+    ),
+    radial-gradient(38% 34% at 68% 0%, rgb(255 202 0 / 0.1) 0%, transparent 72%);
+}
+
+/* Dual-theme Shiki (defaultColor: false, zero !important) */
+.astro-code.astro-code-themes {
+  color: var(--shiki-light);
+  background-color: var(--shiki-light-bg);
+}
+
+.astro-code.astro-code-themes span {
+  color: var(--shiki-light);
+  font-style: var(--shiki-light-font-style);
+  font-weight: var(--shiki-light-font-weight);
+  text-decoration: var(--shiki-light-text-decoration);
+}
+
+.dark .astro-code.astro-code-themes,
+[data-code-surface="dark"] .astro-code.astro-code-themes {
+  color: var(--shiki-dark);
+  background-color: #070709;
+}
+
+.dark .astro-code.astro-code-themes span,
+[data-code-surface="dark"] .astro-code.astro-code-themes span {
+  color: var(--shiki-dark);
+  font-style: var(--shiki-dark-font-style);
+  font-weight: var(--shiki-dark-font-weight);
+  text-decoration: var(--shiki-dark-text-decoration);
+}
+
+/* Control-plane SVG beam animation */
+@keyframes peal-beam {
+  from {
+    stroke-dashoffset: 268;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.peal-beam-path {
+  stroke-dasharray: 28 240;
+  animation: peal-beam 3.2s linear infinite;
+}
+
+/* Zero-JS [data-copied="true"] icon & label cross-fade */
+.peal-copy-icon-default,
+.peal-copy-icon-copied {
+  transition:
+    opacity 150ms ease,
+    transform 150ms ease;
+}
+
+.peal-copy-icon-default {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.peal-copy-icon-copied {
+  opacity: 0;
+  transform: scale(0.75);
+}
+
+[data-copied="true"] .peal-copy-icon-default {
+  opacity: 0;
+  transform: scale(0.75);
+}
+
+[data-copied="true"] .peal-copy-icon-copied {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.peal-copy-label-copied {
+  display: none;
+}
+
+[data-copied="true"] .peal-copy-label-default {
+  display: none;
+}
+
+[data-copied="true"] .peal-copy-label-copied {
+  display: inline;
+}
+
+/* Theme toggle single-icon visibility (driven purely by data-theme-mode) */
+peal-theme-toggle [data-theme-icon] {
+  display: none;
+}
+
+peal-theme-toggle:not([data-theme-mode]) [data-theme-icon="dark"],
+peal-theme-toggle[data-theme-mode="system"] [data-theme-icon="system"],
+peal-theme-toggle[data-theme-mode="light"] [data-theme-icon="light"],
+peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
+  display: inline-flex;
+}
+
+/* Zero-JS CSS counter spine for <Steps> */
+.peal-steps {
+  counter-reset: peal-step;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  margin-block: 1.5rem;
+  padding-left: 0;
+  list-style: none;
+}
+
+.peal-steps > .peal-step,
+.peal-steps > li {
+  counter-increment: peal-step;
+  position: relative;
+  padding-left: 2.75rem;
+}
+
+.peal-steps > .peal-step::before,
+.peal-steps > li::before {
+  content: counter(peal-step);
+  position: absolute;
+  top: 0.0625rem;
+  left: 0;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.375rem;
+  border: 1px solid var(--border);
+  background-color: var(--monitor-surface-subtle);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.peal-steps > .peal-step::after,
+.peal-steps > li::after {
+  content: "";
+  position: absolute;
+  top: 2.125rem;
+  bottom: -1.125rem;
+  left: 0.84375rem;
+  width: 1px;
+  background-color: var(--border);
+}
+
+.peal-steps > .peal-step:last-child::after,
+.peal-steps > li:last-child::after {
+  display: none;
+}
+
+/* Documentation prose (Monitor Geist medium hierarchy) */
 .docs-prose h1 {
-  font-size: 1.875rem;
-  font-weight: 700;
+  font-size: 2.25rem;
+  font-weight: 500;
   letter-spacing: -0.025em;
-  line-height: 1.2;
-  color: #0a0a0a;
+  line-height: 1.15;
+  color: var(--foreground);
   margin-bottom: 0.75rem;
 }
 
 .docs-prose h2 {
-  font-size: 1.25rem;
-  font-weight: 650;
-  letter-spacing: -0.015em;
-  color: #0a0a0a;
-  margin-top: 2rem;
+  font-size: 1.375rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+  margin-top: 2.25rem;
   margin-bottom: 0.75rem;
-  padding-top: 1rem;
-  border-top: 1px solid #e5e5e5;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+  scroll-margin-top: 6rem;
 }
 
 .docs-prose h3 {
-  font-size: 1rem;
-  font-weight: 600;
-  color: #171717;
-  margin-top: 1.25rem;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  color: var(--foreground);
+  margin-top: 1.5rem;
   margin-bottom: 0.5rem;
+  scroll-margin-top: 6rem;
+}
+
+.docs-prose h4 {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--foreground);
+  margin-top: 1.125rem;
+  margin-bottom: 0.375rem;
 }
 
 .docs-prose p {
   font-size: 0.9375rem;
   line-height: 1.7;
-  color: #404040;
+  color: var(--peal-prose-body);
   margin-bottom: 1rem;
+}
+
+.docs-prose strong {
+  font-weight: 500;
+  color: var(--foreground);
 }
 
 .docs-prose ul,
 .docs-prose ol {
   margin-bottom: 1rem;
   padding-left: 1.25rem;
-  color: #404040;
+  color: var(--peal-prose-body);
   font-size: 0.9375rem;
   line-height: 1.7;
 }
@@ -76,15 +645,37 @@
 }
 
 .docs-prose a {
-  color: #2840bd;
+  color: var(--peal-blue-accent);
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-underline-offset: 3px;
 }
 
-.docs-prose pre {
-  background-color: #171717;
-  color: #f5f5f5;
-  border-radius: 0.75rem;
+.docs-prose a:hover {
+  opacity: 0.85;
+}
+
+.docs-prose blockquote {
+  margin: 1.25rem 0;
+  padding: 0.375rem 0 0.375rem 1rem;
+  border-left: 2px solid var(--peal-blue-accent);
+  color: var(--muted-foreground);
+}
+
+.docs-prose blockquote > p:last-child {
+  margin-bottom: 0;
+}
+
+.docs-prose hr {
+  margin: 2rem 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+:where(.docs-prose) pre {
+  background-color: #070709;
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
   padding: 1rem 1.125rem;
   overflow-x: auto;
   font-size: 0.8125rem;
@@ -92,9 +683,13 @@
   margin-bottom: 1.25rem;
 }
 
+:root:not(.dark) :where(.docs-prose) pre {
+  background-color: var(--muted);
+}
+
 .docs-prose :not(pre) > code {
-  background-color: #eef1fe;
-  color: #2840bd;
+  background-color: var(--peal-blue-pill-bg);
+  color: var(--peal-blue-pill-text);
   border-radius: 0.3rem;
   padding: 0.1rem 0.35rem;
   font-size: 0.85em;
@@ -104,13 +699,16 @@
   max-width: 100%;
   overflow-x: auto;
   margin-bottom: 1.5rem;
-  border-radius: 0.5rem;
   -webkit-overflow-scrolling: touch;
 }
 
 .docs-table-wrap:focus-visible {
   outline: 2px solid #415eee;
   outline-offset: 2px;
+}
+
+.dark .docs-table-wrap:focus-visible {
+  outline-color: #6c83f3;
 }
 
 .docs-prose table {
@@ -126,15 +724,207 @@
 
 .docs-prose th,
 .docs-prose td {
-  border-bottom: 1px solid #e5e5e5;
-  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  padding: 0.7rem 0.75rem;
   text-align: left;
   vertical-align: top;
 }
 
+.docs-prose td {
+  color: var(--peal-prose-body);
+}
+
 .docs-prose th {
-  font-weight: 600;
-  color: #171717;
-  background-color: #f5f5f5;
+  font-weight: 500;
+  color: var(--foreground);
+  background-color: var(--monitor-surface-subtle);
   white-space: nowrap;
+}
+
+/* Monitor editorial prose (blog, updates, legal — Geist Medium 500) */
+.editorial-prose {
+  max-width: 68ch;
+  font-size: 0.96875rem;
+  line-height: 1.75;
+  color: var(--peal-prose-body);
+}
+
+.editorial-prose h2 {
+  font-size: 1.75rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.22;
+  color: var(--foreground);
+  margin-top: 2.75rem;
+  margin-bottom: 0.875rem;
+  scroll-margin-top: 6rem;
+}
+
+.editorial-prose h3 {
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  color: var(--foreground);
+  margin-top: 2rem;
+  margin-bottom: 0.625rem;
+  scroll-margin-top: 6rem;
+}
+
+.editorial-prose h4 {
+  font-size: 1.0625rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  color: var(--foreground);
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.editorial-prose p {
+  margin-bottom: 1.15rem;
+}
+
+.editorial-prose strong {
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.editorial-prose ul,
+.editorial-prose ol {
+  margin-bottom: 1.25rem;
+  padding-left: 1.375rem;
+}
+
+.editorial-prose ul {
+  list-style-type: disc;
+}
+
+.editorial-prose ol {
+  list-style-type: decimal;
+}
+
+.editorial-prose li {
+  margin-bottom: 0.45rem;
+}
+
+.editorial-prose a {
+  color: var(--peal-blue-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.editorial-prose a:hover {
+  opacity: 0.85;
+}
+
+.editorial-prose blockquote {
+  margin: 1.75rem 0;
+  padding: 0.75rem 1.25rem;
+  border-left: 2px solid var(--peal-blue-accent);
+  background-color: var(--monitor-surface-subtle);
+  color: var(--foreground);
+  font-size: 1.05rem;
+  line-height: 1.65;
+}
+
+.editorial-prose blockquote > p:last-child {
+  margin-bottom: 0;
+}
+
+.editorial-prose hr {
+  margin: 2.5rem 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+:where(.editorial-prose) pre {
+  background-color: #070709;
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  padding: 1rem 1.125rem;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  margin-bottom: 1.5rem;
+}
+
+:root:not(.dark) :where(.editorial-prose) pre {
+  background-color: var(--muted);
+}
+
+.editorial-prose :not(pre) > code {
+  background-color: var(--peal-blue-pill-bg);
+  color: var(--peal-blue-pill-text);
+  border-radius: 0.3rem;
+  padding: 0.125rem 0.375rem;
+  font-size: 0.85em;
+}
+
+.editorial-prose figure {
+  margin: 1.75rem 0;
+}
+
+.editorial-prose figcaption {
+  margin-top: 0.625rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+  text-align: center;
+}
+
+/* Heading permalink anchors (empty glyph span keeps Astro heading text clean) */
+.docs-prose :is(h2, h3),
+.editorial-prose :is(h2, h3) {
+  position: relative;
+}
+
+.docs-prose a.peal-heading-anchor,
+.editorial-prose a.peal-heading-anchor {
+  margin-left: 0.4rem;
+  text-decoration: none;
+  color: var(--muted-foreground);
+  opacity: 0;
+  transition:
+    opacity 150ms ease,
+    color 150ms ease;
+}
+
+.docs-prose :is(h2, h3):hover a.peal-heading-anchor,
+.editorial-prose :is(h2, h3):hover a.peal-heading-anchor,
+.docs-prose a.peal-heading-anchor:focus-visible,
+.editorial-prose a.peal-heading-anchor:focus-visible {
+  opacity: 1;
+}
+
+.docs-prose a.peal-heading-anchor:hover,
+.editorial-prose a.peal-heading-anchor:hover {
+  color: var(--peal-blue-accent);
+  opacity: 1;
+}
+
+.peal-heading-anchor-glyph::before {
+  content: "#";
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+
+/* Minimalist isometric wireframe SVG transform boxes */
+[data-iso-scene] [data-iso-disc] {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .peal-beam-path {
+    animation: none;
+  }
+
+  .peal-copy-icon-default,
+  .peal-copy-icon-copied {
+    transition: none;
+  }
 }

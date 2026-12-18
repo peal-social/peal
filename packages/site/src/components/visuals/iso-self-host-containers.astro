@@ -1,0 +1,279 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import { isoDisc, isoLine, isoRect, isoSlab } from "../../lib/iso-geometry.ts";
+
+export interface Props {
+  class?: string;
+  compact?: boolean;
+}
+
+const { class: className, compact = false } = Astro.props;
+
+const origin = { x: 187.5, y: 102 } as const;
+
+// Layer 0: Extruded 2-container Docker Compose baseplate
+const baseplate = isoSlab(origin, {
+  du: 144,
+  dv: 88,
+  u: -72,
+  v: -44,
+  z: 0,
+});
+
+const postgresPad = isoRect(origin, {
+  du: 46,
+  dv: 52,
+  u: -62,
+  v: -26,
+  z: 0,
+});
+
+const serverPad = isoRect(origin, { du: 46, dv: 52, u: 16, v: -26, z: 0 });
+
+// Animated Blue & Lavender sync rails linking Postgres <-> Peal Server
+const syncRailLavender = isoLine(origin, [-20, -10, 1], [20, -10, 1]);
+const syncRailBlue = isoLine(origin, [20, 10, 1], [-20, 10, 1]);
+
+// Layer 1: Left-back Container Tower (postgres:18)
+const postgresTower = isoSlab(origin, {
+  du: 38,
+  dv: 44,
+  thickness: 36,
+  u: -58,
+  v: -22,
+  z: 36,
+});
+
+const postgresShelfA = isoLine(origin, [-58, 22, 14], [-20, 22, 14]);
+const postgresShelfB = isoLine(origin, [-58, 22, 24], [-20, 22, 24]);
+
+const dbRingLower = isoDisc(origin, {
+  radius: 12,
+  thickness: 3.4,
+  u: -39,
+  v: 0,
+  z: 39,
+});
+
+const dbRingUpper = isoDisc(origin, {
+  radius: 12,
+  thickness: 3.4,
+  u: -39,
+  v: 0,
+  z: 45,
+});
+
+// Layer 2: Right-front Container Tower (peal server)
+const serverTower = isoSlab(origin, {
+  du: 38,
+  dv: 44,
+  thickness: 40,
+  u: 20,
+  v: -22,
+  z: 40,
+});
+
+const serverLouvers = [
+  isoLine(origin, [28, 22, 10], [28, 22, 32]),
+  isoLine(origin, [36, 22, 10], [36, 22, 32]),
+  isoLine(origin, [44, 22, 10], [44, 22, 32]),
+  isoLine(origin, [52, 22, 10], [52, 22, 32]),
+] as const;
+
+const serverCoreBox = isoRect(origin, { du: 22, dv: 26, u: 28, v: -13, z: 40 });
+
+// Floating Yellow PEAL_ENCRYPTION_KEY seal disc centered above the sync bridge
+const encryptionDisc = isoDisc(origin, {
+  radius: 14,
+  thickness: 3.8,
+  u: 0,
+  v: 0,
+  z: 58,
+});
+
+const keyStem = isoLine(origin, [-5, 0, 58], [6, 0, 58]);
+const keyTeeth = isoLine(origin, [3, 0, 58], [3, 4, 58]);
+---
+
+<svg
+  data-iso-scene
+  viewBox="0 0 375 180"
+  aria-hidden="true"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class={cn(
+    "fill-card stroke-foreground/20 dark:stroke-foreground/25 block h-auto w-full select-none",
+    compact ? "max-h-36" : "max-h-48",
+    className
+  )}
+>
+  <!-- Layer 0: Docker Compose baseplate + recessed mounting pads -->
+  <g data-iso-layer data-iso-lift="-2">
+    <path d={baseplate.rightWall} stroke-width="1" />
+    <path d={baseplate.leftWall} stroke-width="1" />
+    <path d={baseplate.topFace} stroke-width="1" />
+    <path
+      d={postgresPad}
+      stroke-width="0.85"
+      class="fill-background/70 stroke-foreground/15"
+    />
+    <path
+      d={serverPad}
+      stroke-width="0.85"
+      class="fill-background/70 stroke-foreground/15"
+    />
+  </g>
+
+  <!-- Sync rails connecting Postgres <-> Peal Server -->
+  <g fill="none" stroke-width="1.1" class="stroke-foreground/18">
+    <path d={syncRailLavender} />
+    <path d={syncRailBlue} />
+  </g>
+  <path
+    data-iso-pulse
+    data-iso-pulse-delay="0"
+    d={syncRailLavender}
+    pathLength="1"
+    stroke-dasharray="0.28 0.72"
+    stroke-dashoffset="0.3"
+    fill="none"
+    stroke-width="1.6"
+    class="stroke-[#9278f5] dark:stroke-[#b9a6ff]"
+  />
+  <path
+    data-iso-pulse
+    data-iso-pulse-delay="1.1"
+    d={syncRailBlue}
+    pathLength="1"
+    stroke-dasharray="0.28 0.72"
+    stroke-dashoffset="0.55"
+    fill="none"
+    stroke-width="1.6"
+    class="stroke-[#415eee] dark:stroke-[#6c83f3]"
+  />
+
+  <!-- Layer 1: postgres:18 container tower (back-left) -->
+  <g data-iso-layer data-iso-lift="-6">
+    <path d={postgresTower.rightWall} stroke-width="1" />
+    <path d={postgresTower.leftWall} stroke-width="1" />
+    <path d={postgresTower.topFace} stroke-width="1" />
+    <path
+      d={postgresTower.topFace}
+      stroke-width="1"
+      class="fill-[#9278f5]/8 stroke-[#9278f5]/65 dark:fill-[#b9a6ff]/12 dark:stroke-[#b9a6ff]/75"
+    />
+    <path
+      data-iso-draw
+      d={postgresShelfA}
+      fill="none"
+      stroke-width="0.9"
+      class="stroke-foreground/20"
+    />
+    <path
+      data-iso-draw
+      d={postgresShelfB}
+      fill="none"
+      stroke-width="0.9"
+      class="stroke-foreground/20"
+    />
+
+    <!-- Stacked DB cylinder rings -->
+    <path
+      d={dbRingLower.sidePath}
+      stroke-width="0.95"
+      class="fill-card stroke-[#9278f5]/70 dark:stroke-[#b9a6ff]/80"
+    />
+    <ellipse
+      cx={dbRingLower.cx}
+      cy={dbRingLower.cy}
+      rx={dbRingLower.rx}
+      ry={dbRingLower.ry}
+      stroke-width="0.95"
+      class="fill-card stroke-[#9278f5]/75 dark:stroke-[#b9a6ff]/80"
+    />
+    <path
+      d={dbRingUpper.sidePath}
+      stroke-width="0.95"
+      class="fill-card stroke-[#9278f5]/80 dark:stroke-[#b9a6ff]/85"
+    />
+    <ellipse
+      cx={dbRingUpper.cx}
+      cy={dbRingUpper.cy}
+      rx={dbRingUpper.rx}
+      ry={dbRingUpper.ry}
+      stroke-width="1.05"
+      class="fill-card stroke-[#9278f5] dark:stroke-[#b9a6ff]"
+    />
+    <ellipse
+      cx={dbRingUpper.cx}
+      cy={dbRingUpper.cy}
+      rx={dbRingUpper.rx}
+      ry={dbRingUpper.ry}
+      stroke="none"
+      class="fill-[#9278f5]/12 dark:fill-[#b9a6ff]/16"
+    />
+  </g>
+
+  <!-- Layer 2: peal server container tower (front-right) -->
+  <g data-iso-layer data-iso-lift="-9">
+    <path d={serverTower.rightWall} stroke-width="1" />
+    <path d={serverTower.leftWall} stroke-width="1" />
+    <path d={serverTower.topFace} stroke-width="1" />
+    <path
+      d={serverTower.topFace}
+      stroke-width="1.05"
+      class="fill-[#415eee]/10 stroke-[#415eee]/80 dark:fill-[#6c83f3]/15 dark:stroke-[#6c83f3]/85"
+    />
+    <path
+      data-iso-draw
+      d={serverCoreBox}
+      stroke-width="0.95"
+      class="fill-background/85 stroke-[#415eee]/60 dark:stroke-[#6c83f3]/70"
+    />
+    <g class="stroke-foreground/20 fill-none" stroke-width="0.9">
+      {serverLouvers.map((d) => (
+        <path data-iso-draw d={d} />
+      ))}
+    </g>
+  </g>
+
+  <!-- Floating Yellow PEAL_ENCRYPTION_KEY seal disc -->
+  <g data-iso-disc data-iso-lift="-14">
+    <path
+      d={encryptionDisc.sidePath}
+      stroke-width="1"
+      class="fill-card stroke-[#e3a800]/80 dark:stroke-[#ffca00]/85"
+    />
+    <ellipse
+      cx={encryptionDisc.cx}
+      cy={encryptionDisc.cy}
+      rx={encryptionDisc.rx}
+      ry={encryptionDisc.ry}
+      stroke-width="1.1"
+      class="fill-card stroke-[#e3a800] dark:stroke-[#ffca00]"
+    />
+    <ellipse
+      cx={encryptionDisc.cx}
+      cy={encryptionDisc.cy}
+      rx={encryptionDisc.rx}
+      ry={encryptionDisc.ry}
+      stroke="none"
+      class="fill-[#ffca00]/16 dark:fill-[#ffca00]/20"
+    />
+    <path
+      data-iso-draw
+      d={keyStem}
+      fill="none"
+      stroke-width="1.15"
+      class="stroke-[#e3a800] dark:stroke-[#ffca00]"
+    />
+    <path
+      data-iso-draw
+      d={keyTeeth}
+      fill="none"
+      stroke-width="1.15"
+      class="stroke-[#e3a800] dark:stroke-[#ffca00]"
+    />
+  </g>
+</svg>

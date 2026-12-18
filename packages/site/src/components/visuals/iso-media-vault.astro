@@ -1,0 +1,238 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import {
+  isoDisc,
+  isoLine,
+  isoPoint,
+  isoPolyline,
+  isoRect,
+  isoSlab,
+} from "../../lib/iso-geometry.ts";
+
+export interface Props {
+  class?: string;
+  compact?: boolean;
+}
+
+const { class: className, compact = false } = Astro.props;
+
+const origin = { x: 184, y: 67 } as const;
+
+// S3/R2 zero-recompression chamber baseplate
+const chamberBase = isoSlab(origin, {
+  du: 112,
+  dv: 88,
+  u: -10,
+  v: -8,
+  z: -2,
+});
+
+// 4 corner registration calipers in 30° iso space
+const cornerCalipers = [
+  isoPolyline(origin, [
+    [-16, 4, -2],
+    [-16, -14, -2],
+    [2, -14, -2],
+  ]),
+  isoPolyline(origin, [
+    [90, -14, -2],
+    [108, -14, -2],
+    [108, 4, -2],
+  ]),
+  isoPolyline(origin, [
+    [108, 68, -2],
+    [108, 86, -2],
+    [90, 86, -2],
+  ]),
+  isoPolyline(origin, [
+    [2, 86, -2],
+    [-16, 86, -2],
+    [-16, 68, -2],
+  ]),
+] as const;
+
+// Three layered isometric media plates: Video (1 GB) -> PDF (100 MB) -> Image (50 MB)
+const videoPlate = isoSlab(origin, { du: 78, dv: 56, u: 8, v: 8, z: 14 });
+const pdfPlate = isoSlab(origin, { du: 78, dv: 56, u: 8, v: 8, z: 32 });
+const imagePlate = isoSlab(origin, { du: 78, dv: 56, u: 8, v: 8, z: 50 });
+
+// Video plate schematic (play triangle + timeline scrub bar)
+const videoTimeline = isoLine(origin, [18, 52, 14], [76, 52, 14]);
+
+const videoPlayGlyph = isoPolyline(
+  origin,
+  [
+    [56, 36, 14],
+    [68, 42, 14],
+    [56, 48, 14],
+  ],
+  true
+);
+
+// PDF plate schematic (document page frame + text lines)
+const pdfLines = [
+  isoLine(origin, [20, 44, 32], [68, 44, 32]),
+  isoLine(origin, [20, 52, 32], [58, 52, 32]),
+] as const;
+
+// Image plate schematic (inner frame + geometric horizon polyline + sun ellipse)
+const imageFrame = isoRect(origin, { du: 58, dv: 38, u: 18, v: 17, z: 50 });
+
+const imagePeaks = isoPolyline(origin, [
+  [22, 48, 50],
+  [38, 30, 50],
+  [48, 40, 50],
+  [60, 26, 50],
+  [72, 48, 50],
+]);
+
+const imageSun = isoPoint(origin, 30, 26, 50);
+
+// Direct SigV4 presigned pass-through conduit (zero server-side recompression)
+const passThroughLine = isoLine(origin, [-20, 88, 0], [112, 88, 0]);
+const passEntryTick = isoLine(origin, [-20, 83, 0], [-20, 93, 0]);
+const passExitTick = isoLine(origin, [112, 83, 0], [112, 93, 0]);
+
+// Floating Blue byte-integrity disc
+const integrityDisc = isoDisc(origin, {
+  radius: 13,
+  thickness: 3.4,
+  u: 94,
+  v: 14,
+  z: 54,
+});
+---
+
+<svg
+  data-iso-scene
+  viewBox="0 0 375 180"
+  aria-hidden="true"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class={cn(
+    "fill-card stroke-foreground/20 dark:stroke-foreground/25 block h-auto w-full select-none",
+    compact ? "max-h-36" : "max-h-48",
+    className
+  )}
+>
+  <!-- Layer 0: S3/R2 wireframe chamber baseplate + 4 corner calipers -->
+  <g data-iso-layer data-iso-lift="-2">
+    <g class="stroke-foreground/25 fill-none" stroke-width="1">
+      {cornerCalipers.map((d) => (
+        <path data-iso-draw d={d} />
+      ))}
+    </g>
+    <path d={chamberBase.rightWall} stroke-width="1" />
+    <path d={chamberBase.leftWall} stroke-width="1" />
+    <path d={chamberBase.topFace} stroke-width="1" />
+  </g>
+
+  <!-- Direct presigned pass-through rail -->
+  <g fill="none" stroke-width="1" class="stroke-foreground/18">
+    <path d={passThroughLine} />
+    <path d={passEntryTick} />
+    <path d={passExitTick} />
+  </g>
+  <path
+    data-iso-pulse
+    data-iso-pulse-delay="0.2"
+    d={passThroughLine}
+    pathLength="1"
+    stroke-dasharray="0.26 0.74"
+    stroke-dashoffset="0.3"
+    fill="none"
+    stroke-width="1.6"
+    class="stroke-[#415eee] dark:stroke-[#6c83f3]"
+  />
+
+  <!-- Layer 1: Video 1 GB plate -->
+  <g data-iso-layer data-iso-lift="-5">
+    <path d={videoPlate.rightWall} stroke-width="1" />
+    <path d={videoPlate.leftWall} stroke-width="1" />
+    <path d={videoPlate.topFace} stroke-width="1" />
+    <path
+      data-iso-draw
+      d={videoTimeline}
+      fill="none"
+      stroke-width="0.95"
+      class="stroke-foreground/25"
+    />
+    <path
+      data-iso-draw
+      d={videoPlayGlyph}
+      stroke-width="0.95"
+      class="fill-background stroke-foreground/30"
+    />
+  </g>
+
+  <!-- Layer 2: PDF 100 MB plate -->
+  <g data-iso-layer data-iso-lift="-9">
+    <path d={pdfPlate.rightWall} stroke-width="1" />
+    <path d={pdfPlate.leftWall} stroke-width="1" />
+    <path d={pdfPlate.topFace} stroke-width="1" />
+    <g class="stroke-foreground/25 fill-none" stroke-width="0.95">
+      {pdfLines.map((d) => (
+        <path data-iso-draw d={d} />
+      ))}
+    </g>
+  </g>
+
+  <!-- Layer 3: Image 50 MB top plate (Peal Blue active frame) -->
+  <g data-iso-layer data-iso-lift="-13">
+    <path d={imagePlate.rightWall} stroke-width="1" />
+    <path d={imagePlate.leftWall} stroke-width="1" />
+    <path d={imagePlate.topFace} stroke-width="1" />
+    <path
+      d={imagePlate.topFace}
+      stroke-width="1.05"
+      class="fill-[#415eee]/10 stroke-[#415eee]/75 dark:fill-[#6c83f3]/14 dark:stroke-[#6c83f3]/80"
+    />
+    <path
+      data-iso-draw
+      d={imageFrame}
+      stroke-width="0.95"
+      class="fill-background/85 stroke-[#415eee]/55 dark:stroke-[#6c83f3]/65"
+    />
+    <path
+      data-iso-draw
+      d={imagePeaks}
+      fill="none"
+      stroke-width="0.95"
+      class="stroke-[#415eee]/75 dark:stroke-[#6c83f3]/80"
+    />
+    <ellipse
+      cx={imageSun.x}
+      cy={imageSun.y}
+      rx="4.2"
+      ry="2.4"
+      stroke-width="0.9"
+      class="fill-[#ffca00]/25 stroke-[#e3a800] dark:stroke-[#ffca00]"
+    />
+  </g>
+
+  <!-- Floating Blue zero-recompression seal disc -->
+  <g data-iso-disc data-iso-lift="-16">
+    <path
+      d={integrityDisc.sidePath}
+      stroke-width="1"
+      class="fill-card stroke-[#415eee]/75 dark:stroke-[#6c83f3]/80"
+    />
+    <ellipse
+      cx={integrityDisc.cx}
+      cy={integrityDisc.cy}
+      rx={integrityDisc.rx}
+      ry={integrityDisc.ry}
+      stroke-width="1.1"
+      class="fill-card stroke-[#415eee] dark:stroke-[#6c83f3]"
+    />
+    <ellipse
+      cx={integrityDisc.cx}
+      cy={integrityDisc.cy}
+      rx={integrityDisc.rx * 0.52}
+      ry={integrityDisc.ry * 0.52}
+      stroke-width="0.95"
+      class="fill-[#415eee]/14 stroke-[#415eee]/75 dark:fill-[#6c83f3]/20 dark:stroke-[#6c83f3]/85"
+    />
+  </g>
+</svg>

@@ -1,0 +1,357 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import Icon from "./icon.astro";
+
+export interface TocHeading {
+  depth: number;
+  slug: string;
+  text: string;
+}
+
+export interface Props {
+  class?: string;
+  headings: readonly TocHeading[];
+  maxDepth?: 2 | 3;
+  numbered?: boolean;
+  title?: string;
+}
+
+const {
+  class: className,
+  headings,
+  maxDepth = 3,
+  numbered = false,
+  title = "On this page",
+} = Astro.props;
+
+const filteredHeadings = headings.filter(
+  (heading) => heading.depth >= 2 && heading.depth <= maxDepth
+);
+
+let majorCount = 0;
+let minorCount = 0;
+
+const tocItems = filteredHeadings.map((heading) => {
+  if (heading.depth <= 2) {
+    majorCount += 1;
+    minorCount = 0;
+
+    return {
+      ...heading,
+      numberLabel: String(majorCount).padStart(2, "0"),
+    };
+  }
+
+  minorCount += 1;
+
+  return {
+    ...heading,
+    numberLabel: `${String(Math.max(majorCount, 1))}.${String(minorCount)}`,
+  };
+});
+
+const hasFooter = Astro.slots.has("footer");
+---
+
+{(tocItems.length > 0 || hasFooter) && (
+  <peal-toc class={cn("block", className)}>
+    {tocItems.length > 0 && (
+      <details
+        data-toc-mobile
+        class="group border-border bg-card mb-6 overflow-hidden rounded-xl border lg:hidden"
+      >
+        <summary
+          data-slot="button"
+          class={cn(
+            "text-foreground hover:bg-muted/40 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 text-xs font-medium transition-colors",
+            "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none focus-visible:ring-inset dark:focus-visible:ring-[#6c83f3]",
+            "[&::-webkit-details-marker]:hidden"
+          )}
+        >
+          <span class="text-muted-foreground inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+            <Icon name="layoutList" size={14} class="shrink-0" />
+            <span>{title}</span>
+          </span>
+          <Icon
+            name="chevronDown"
+            size={15}
+            class="text-muted-foreground shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+          />
+        </summary>
+        <nav
+          aria-label={title}
+          class="peal-toc-nav border-border border-t px-3 py-2"
+        >
+          <ol class="space-y-0.5">
+            {tocItems.map((item) => (
+              <li>
+                <a
+                  href={`#${item.slug}`}
+                  data-slot="sidebar-link"
+                  data-toc-link={item.slug}
+                  class={cn(
+                    "peal-toc-link text-muted-foreground hover:bg-muted/60 hover:text-foreground flex items-baseline gap-2 rounded-lg px-2.5 py-1.5 text-[13px] leading-snug transition-colors",
+                    "data-[active=true]:bg-[#eef1fe]/70 data-[active=true]:font-medium data-[active=true]:text-[#2840bd] dark:data-[active=true]:bg-[#415eee]/15 dark:data-[active=true]:text-[#c3cffc]",
+                    "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
+                    item.depth >= 3 && "pl-6 text-xs"
+                  )}
+                >
+                  {numbered && (
+                    <span class="text-muted-foreground/75 shrink-0 font-mono text-[11px] tabular-nums">
+                      {item.numberLabel}
+                    </span>
+                  )}
+                  <span>{item.text}</span>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      </details>
+    )}
+
+    <div class="hidden lg:sticky lg:top-24 lg:block">
+      {tocItems.length > 0 && (
+        <>
+          <p class="peal-toc-heading text-muted-foreground mb-3 font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+            {title}
+          </p>
+          <nav aria-label={title} class="peal-toc-nav">
+            <ol class="border-border space-y-0.5 border-l">
+              {tocItems.map((item) => (
+                <li>
+                  <a
+                    href={`#${item.slug}`}
+                    data-slot="sidebar-link"
+                    data-toc-link={item.slug}
+                    class={cn(
+                      "peal-toc-link text-muted-foreground hover:text-foreground -ml-px flex items-baseline gap-2 border-l-2 border-transparent py-1.5 pr-2 text-[13px] leading-snug transition-colors hover:border-zinc-300 dark:hover:border-zinc-700",
+                      "data-[active=true]:text-foreground data-[active=true]:border-[#415eee] data-[active=true]:font-medium dark:data-[active=true]:border-[#6c83f3]",
+                      "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
+                      item.depth >= 3 ? "pl-6 text-xs" : "pl-3.5"
+                    )}
+                  >
+                    {numbered && (
+                      <span class="text-muted-foreground/75 shrink-0 font-mono text-[11px] tabular-nums">
+                        {item.numberLabel}
+                      </span>
+                    )}
+                    <span>{item.text}</span>
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        </>
+      )}
+      {hasFooter && (
+        <div
+          class={cn(tocItems.length > 0 && "border-border mt-5 border-t pt-4")}
+        >
+          <slot name="footer" />
+        </div>
+      )}
+    </div>
+  </peal-toc>
+)}
+
+<script>
+  class PealToc extends HTMLElement {
+    private controller: AbortController | null = null;
+    private observer: IntersectionObserver | null = null;
+
+    connectedCallback(): void {
+      this.disconnect();
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+
+      const links = [
+        ...this.querySelectorAll<HTMLAnchorElement>("[data-toc-link]"),
+      ];
+
+      if (links.length === 0) {
+        return;
+      }
+
+      const uniqueSlugs: string[] = [];
+      const seen = new Set<string>();
+
+      for (const link of links) {
+        const slug = link.dataset["tocLink"];
+
+        if (slug !== undefined && slug.length > 0 && !seen.has(slug)) {
+          seen.add(slug);
+          uniqueSlugs.push(slug);
+        }
+      }
+
+      const targets: { element: HTMLElement; slug: string }[] = [];
+
+      for (const slug of uniqueSlugs) {
+        const element = document.querySelector<HTMLElement>(
+          `#${CSS.escape(slug)}`
+        );
+
+        if (element !== null) {
+          targets.push({ element, slug });
+        }
+      }
+
+      const mobileDetails =
+        this.querySelector<HTMLDetailsElement>("[data-toc-mobile]");
+
+      let activeSlug: string | null = null;
+
+      const setActive = (slug: string | null): void => {
+        if (slug === activeSlug) {
+          return;
+        }
+
+        activeSlug = slug;
+
+        for (const link of links) {
+          const isMatch = slug !== null && link.dataset["tocLink"] === slug;
+
+          if (isMatch) {
+            link.setAttribute("aria-current", "true");
+            link.dataset["active"] = "true";
+          } else {
+            link.removeAttribute("aria-current");
+            delete link.dataset["active"];
+          }
+        }
+      };
+
+      for (const link of links) {
+        link.addEventListener(
+          "click",
+          () => {
+            const slug = link.dataset["tocLink"];
+
+            if (slug !== undefined) {
+              setActive(slug);
+            }
+
+            if (mobileDetails !== null && mobileDetails.contains(link)) {
+              mobileDetails.open = false;
+            }
+          },
+          { signal }
+        );
+      }
+
+      if (targets.length === 0) {
+        return;
+      }
+
+      const visibleSlugs = new Set<string>();
+
+      const resolveActiveSlug = (): string => {
+        for (const target of targets) {
+          if (visibleSlugs.has(target.slug)) {
+            return target.slug;
+          }
+        }
+
+        const threshold = 112;
+        let current = targets[0]?.slug ?? "";
+
+        for (const target of targets) {
+          if (target.element.getBoundingClientRect().top <= threshold) {
+            current = target.slug;
+          } else {
+            break;
+          }
+        }
+
+        return current;
+      };
+
+      if ("IntersectionObserver" in window) {
+        this.observer = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              const { id } = entry.target;
+
+              if (entry.isIntersecting) {
+                visibleSlugs.add(id);
+              } else {
+                visibleSlugs.delete(id);
+              }
+            }
+
+            setActive(resolveActiveSlug());
+          },
+          {
+            rootMargin: "-88px 0px -65% 0px",
+            threshold: [0, 1],
+          }
+        );
+
+        for (const target of targets) {
+          this.observer.observe(target.element);
+        }
+      }
+
+      window.addEventListener(
+        "hashchange",
+        () => {
+          const hash = window.location.hash.replace(/^#/u, "");
+
+          if (seen.has(hash)) {
+            setActive(hash);
+          }
+        },
+        { signal }
+      );
+
+      const initialHash = window.location.hash.replace(/^#/u, "");
+
+      if (seen.has(initialHash)) {
+        setActive(initialHash);
+      } else {
+        setActive(resolveActiveSlug());
+      }
+    }
+
+    disconnectedCallback(): void {
+      this.disconnect();
+    }
+
+    private disconnect(): void {
+      this.controller?.abort();
+      this.controller = null;
+      this.observer?.disconnect();
+      this.observer = null;
+    }
+  }
+
+  if (customElements.get("peal-toc") === undefined) {
+    customElements.define("peal-toc", PealToc);
+  }
+</script>
+
+<style>
+  p.peal-toc-heading {
+    margin-top: 0;
+  }
+
+  nav.peal-toc-nav ol {
+    margin: 0;
+    padding-left: 0;
+    list-style: none;
+  }
+
+  nav.peal-toc-nav li {
+    margin: 0;
+  }
+
+  a.peal-toc-link {
+    text-decoration: none;
+  }
+
+  a.peal-toc-link:hover {
+    opacity: 1;
+  }
+</style>

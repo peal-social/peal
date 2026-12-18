@@ -1,0 +1,95 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+export type ReleaseType = "major" | "minor" | "patch";
+
+export type ReleaseLifecycle = "ga" | "preview" | "breaking";
+
+export interface Props {
+  class?: string;
+  lifecycle?: ReleaseLifecycle;
+  releaseType?: ReleaseType;
+  version: string;
+}
+
+type VersionVisualTone = "blue" | "lavender" | "yellow" | "zinc";
+
+const toneClasses: Readonly<Record<VersionVisualTone, string>> = {
+  blue: "border-[#415eee]/20 bg-[#eef1fe] text-[#2840bd] dark:border-[#6c83f3]/30 dark:bg-[#415eee]/20 dark:text-[#c3cffc]",
+  lavender:
+    "border-[#9278f5]/25 bg-[#f5f2ff] text-[#5b21b6] dark:border-[#b9a6ff]/30 dark:bg-[#9278f5]/20 dark:text-[#dcd2ff]",
+  yellow:
+    "border-amber-500/25 bg-[#fffbeb] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300",
+  zinc: "border-border bg-muted/65 text-zinc-700 dark:text-zinc-300",
+};
+
+const dotClasses: Readonly<Record<VersionVisualTone, string>> = {
+  blue: "bg-[#415eee] dark:bg-[#6c83f3]",
+  lavender: "bg-[#9278f5] dark:bg-[#b9a6ff]",
+  yellow: "bg-[#e3a800] dark:bg-[#ffca00]",
+  zinc: "bg-zinc-500 dark:bg-zinc-400",
+};
+
+const lifecycleLabels: Readonly<Record<ReleaseLifecycle, string>> = {
+  breaking: "Breaking",
+  ga: "GA",
+  preview: "Preview",
+};
+
+const resolveTone = (
+  releaseType: ReleaseType | undefined,
+  lifecycle: ReleaseLifecycle | undefined
+): VersionVisualTone => {
+  if (lifecycle === "breaking") {
+    return "yellow";
+  }
+
+  if (lifecycle === "preview") {
+    return "lavender";
+  }
+
+  if (releaseType === "major") {
+    return "blue";
+  }
+
+  return "zinc";
+};
+
+const {
+  class: className,
+  lifecycle,
+  releaseType = "minor",
+  version,
+} = Astro.props;
+
+const tone = resolveTone(releaseType, lifecycle);
+const showDot = tone !== "zinc";
+---
+
+<span
+  data-release-type={releaseType}
+  data-lifecycle={lifecycle}
+  class={cn(
+    "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-xs leading-5 font-medium tracking-[0.02em] whitespace-nowrap tabular-nums",
+    toneClasses[tone],
+    className
+  )}
+>
+  {showDot && (
+    <span
+      aria-hidden="true"
+      class={cn("size-1.5 shrink-0 rounded-full", dotClasses[tone])}
+    />
+  )}
+  <span>{version}</span>
+  {lifecycle !== undefined && (
+    <>
+      <span aria-hidden="true" class="opacity-40">
+        ·
+      </span>
+      <span class="text-[10px] tracking-[0.06em] uppercase opacity-90">
+        {lifecycleLabels[lifecycle]}
+      </span>
+    </>
+  )}
+</span>

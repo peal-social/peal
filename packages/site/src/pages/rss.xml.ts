@@ -1,19 +1,26 @@
 import rss from "@astrojs/rss";
 import type { APIContext } from "astro";
+import { getCollection } from "astro:content";
 
-import { changelogEntries } from "../data/changelog.ts";
+export const GET = async (context: APIContext) => {
+  const rawEntries = await getCollection("changelog");
 
-export const GET = async (context: APIContext) =>
-  await rss({
+  const entries = [...rawEntries].toSorted(
+    (left, right) =>
+      right.data.publishedAt.getTime() - left.data.publishedAt.getTime()
+  );
+
+  return await rss({
     description:
       "Product updates for Peal — open-source social scheduling and Meta/Google Ads control plane.",
-    items: changelogEntries.map((entry) => ({
-      description: entry.summary,
-      link: `/changelog/#${entry.slug}`,
-      pubDate: new Date(`${entry.date}T00:00:00Z`),
-      title: `${entry.version} — ${entry.title}`,
+    items: entries.map((entry) => ({
+      description: entry.data.summary,
+      link: `/changelog/${entry.id}`,
+      pubDate: entry.data.publishedAt,
+      title: `${entry.data.version} — ${entry.data.title}`,
     })),
     site: context.site ?? "https://peal.social",
     title: "Peal Changelog",
     trailingSlash: false,
   });
+};

@@ -1,0 +1,146 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import CardGrid from "../primitives/card-grid.astro";
+import Icon from "../primitives/icon.astro";
+import LinkCard from "../primitives/link-card.astro";
+import type { BlogAuthor } from "./author-byline.astro";
+
+export type EditorialVisual =
+  | "publishing"
+  | "ads"
+  | "mcp"
+  | "media"
+  | "self-host"
+  | "agency";
+
+export interface BlogPostSummary {
+  readonly authors: readonly BlogAuthor[];
+  readonly category: string;
+  readonly description: string;
+  readonly publishedAt: Date;
+  readonly readingMinutes: number;
+  readonly slug: string;
+  readonly tags?: readonly string[];
+  readonly title: string;
+  readonly visual?: EditorialVisual;
+}
+
+export type RelatedPostsVariant = "rail" | "grid";
+
+export interface Props {
+  class?: string;
+  heading?: string;
+  posts: readonly BlogPostSummary[];
+  variant?: RelatedPostsVariant;
+}
+
+const CATEGORY_LABELS = new Map<string, string>([
+  ["ads-control", "Ads Control"],
+  ["ai-mcp", "AI & MCP"],
+  ["engineering", "Engineering"],
+  ["guides", "Guides"],
+  ["releases", "Releases"],
+  ["self-hosting", "Self-Hosting"],
+]);
+
+const formatCategory = (slug: string): string => {
+  const known = CATEGORY_LABELS.get(slug);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  return slug
+    .split("-")
+    .map((word) =>
+      word.length > 0 ? `${word.slice(0, 1).toUpperCase()}${word.slice(1)}` : ""
+    )
+    .join(" ");
+};
+
+const { class: className, heading, posts, variant = "grid" } = Astro.props;
+
+const railHeading = heading ?? "Related";
+const gridHeading = heading ?? "Related articles";
+const gridCols = posts.length === 2 ? 2 : 3;
+---
+
+{posts.length > 0 &&
+  (variant === "rail" ? (
+    <aside
+      aria-label={railHeading}
+      class={cn("border-border bg-card rounded-xl border p-4", className)}
+    >
+      <p class="text-muted-foreground mb-2 font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+        {railHeading}
+      </p>
+      <ul class="divide-border/60 divide-y">
+        {posts.map((post) => (
+          <li>
+            <a
+              href={`/blog/${post.slug}`}
+              data-slot="sidebar-link"
+              class="peal-related-rail-link group block py-2.5 first:pt-1 last:pb-0 focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+            >
+              <span class="text-foreground group-hover:text-peal-blue-accent block text-[13px] leading-snug font-medium transition-colors">
+                {post.title}
+              </span>
+              <span class="text-muted-foreground mt-1 flex items-center gap-1.5 font-mono text-[11px] tabular-nums">
+                <span>{formatCategory(post.category)}</span>
+                <span aria-hidden="true">·</span>
+                <span>{String(post.readingMinutes)} min read</span>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </aside>
+  ) : (
+    <section
+      aria-labelledby="peal-related-posts-heading"
+      class={cn("border-border mt-12 border-t pt-10", className)}
+    >
+      <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p class="text-muted-foreground font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+            Keep reading
+          </p>
+          <h2
+            id="peal-related-posts-heading"
+            class="text-foreground mt-1 text-xl font-bold tracking-[-0.02em] sm:text-2xl"
+          >
+            {gridHeading}
+          </h2>
+        </div>
+        <a
+          href="/blog"
+          class="peal-link-blue inline-flex items-center gap-1 text-xs font-medium hover:underline focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+        >
+          <span>All articles</span>
+          <Icon name="arrowRight" size={13} />
+        </a>
+      </div>
+
+      <CardGrid cols={gridCols} variant="hairline">
+        {posts.map((post) => (
+          <LinkCard
+            href={`/blog/${post.slug}`}
+            title={post.title}
+            description={post.description}
+            badge={`${formatCategory(post.category)} · ${String(post.readingMinutes)} min`}
+          />
+        ))}
+      </CardGrid>
+    </section>
+  ))}
+
+<style>
+  a.peal-related-rail-link {
+    text-decoration: none;
+  }
+
+  a.peal-related-rail-link:hover {
+    opacity: 1;
+  }
+</style>

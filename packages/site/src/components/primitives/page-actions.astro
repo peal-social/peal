@@ -1,0 +1,369 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import CopyButton from "./copy-button.astro";
+import Icon from "./icon.astro";
+
+export interface Props {
+  canonicalUrl: string;
+  class?: string;
+  editUrl?: string;
+  markdownUrl: string;
+  mcpUrl?: string;
+}
+
+const {
+  canonicalUrl,
+  class: className,
+  editUrl,
+  markdownUrl,
+  mcpUrl,
+} = Astro.props;
+
+const resolveAbsoluteUrl = (target: string, base: string): string => {
+  try {
+    return new URL(target, base).href;
+  } catch {
+    return target;
+  }
+};
+
+const fullMarkdownUrl = resolveAbsoluteUrl(markdownUrl, canonicalUrl);
+const aiPrompt = `Read ${fullMarkdownUrl} and help me work with this Peal documentation.`;
+const claudeHref = `https://claude.ai/new?q=${encodeURIComponent(aiPrompt)}`;
+const chatgptHref = `https://chatgpt.com/?q=${encodeURIComponent(aiPrompt)}`;
+
+const menuItemClasses =
+  "peal-page-action-item flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]";
+---
+
+<peal-page-actions class={cn("inline-flex items-stretch", className)}>
+  <div class="border-border bg-card inline-flex items-stretch rounded-lg border shadow-2xs">
+    <CopyButton
+      fetchUrl={markdownUrl}
+      label="Copy Markdown"
+      copiedLabel="Copied"
+      variant="inline"
+      size="sm"
+      class="text-foreground hover:bg-muted h-8 rounded-l-lg rounded-r-none border-0 px-2.5 text-xs"
+    />
+    <span aria-hidden="true" class="bg-border w-px self-stretch" />
+    <details data-page-actions-menu class="group relative">
+      <summary
+        data-slot="button"
+        aria-label="Open page options"
+        class={cn(
+          "text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 cursor-pointer list-none items-center gap-1 rounded-r-lg px-2.5 text-xs font-medium transition-colors",
+          "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
+          "[&::-webkit-details-marker]:hidden"
+        )}
+      >
+        <span>Open in</span>
+        <Icon
+          name="chevronDown"
+          size={13}
+          class="shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+        />
+      </summary>
+
+      <div
+        role="menu"
+        aria-label="Page actions"
+        class="border-border bg-card absolute right-0 z-30 mt-1.5 w-64 origin-top-right overflow-hidden rounded-xl border p-1 shadow-sm"
+      >
+        <a
+          role="menuitem"
+          href={markdownUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-slot="sidebar-link"
+          class={menuItemClasses}
+        >
+          <Icon
+            name="fileText"
+            size={15}
+            class="text-muted-foreground mt-0.5 shrink-0"
+          />
+          <span class="min-w-0 flex-1">
+            <span class="text-foreground block text-xs font-medium">
+              View raw .md
+            </span>
+            <span class="text-muted-foreground block text-[11px]">
+              Open plain Markdown source
+            </span>
+          </span>
+        </a>
+
+        <button
+          type="button"
+          role="menuitem"
+          data-slot="sidebar-link"
+          data-copy-inline={canonicalUrl}
+          data-copied-text="Link copied"
+          class={menuItemClasses}
+        >
+          <Icon
+            name="link2"
+            size={15}
+            class="text-muted-foreground mt-0.5 shrink-0"
+          />
+          <span class="min-w-0 flex-1">
+            <span class="peal-copy-label-default text-foreground block text-xs font-medium">
+              Copy link
+            </span>
+            <span class="peal-copy-label-copied block text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              Link copied
+            </span>
+            <span class="text-muted-foreground block text-[11px]">
+              Copy canonical page URL
+            </span>
+          </span>
+        </button>
+
+        {mcpUrl !== undefined && (
+          <button
+            type="button"
+            role="menuitem"
+            data-slot="sidebar-link"
+            data-copy-inline={mcpUrl}
+            data-copied-text="MCP URL copied"
+            class={menuItemClasses}
+          >
+            <Icon
+              name="bot"
+              size={15}
+              class="mt-0.5 shrink-0 text-[#5b21b6] dark:text-[#b9a6ff]"
+            />
+            <span class="min-w-0 flex-1">
+              <span class="peal-copy-label-default text-foreground block text-xs font-medium">
+                Copy MCP URL
+              </span>
+              <span class="peal-copy-label-copied block text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                MCP URL copied
+              </span>
+              <span class="text-muted-foreground block text-[11px]">
+                Remote MCP endpoint for agents
+              </span>
+            </span>
+          </button>
+        )}
+
+        <div role="separator" class="bg-border my-1 h-px" />
+
+        <a
+          role="menuitem"
+          href={claudeHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-slot="sidebar-link"
+          class={menuItemClasses}
+        >
+          <Icon
+            name="sparkles"
+            size={15}
+            class="mt-0.5 shrink-0 text-[#5b21b6] dark:text-[#b9a6ff]"
+          />
+          <span class="min-w-0 flex-1">
+            <span class="text-foreground block text-xs font-medium">
+              Open in Claude
+            </span>
+            <span class="text-muted-foreground block text-[11px]">
+              Ask Claude about this page
+            </span>
+          </span>
+          <Icon
+            name="arrowUpRight"
+            size={13}
+            class="text-muted-foreground mt-0.5 shrink-0"
+          />
+        </a>
+
+        <a
+          role="menuitem"
+          href={chatgptHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-slot="sidebar-link"
+          class={menuItemClasses}
+        >
+          <Icon
+            name="bot"
+            size={15}
+            class="text-muted-foreground mt-0.5 shrink-0"
+          />
+          <span class="min-w-0 flex-1">
+            <span class="text-foreground block text-xs font-medium">
+              Open in ChatGPT
+            </span>
+            <span class="text-muted-foreground block text-[11px]">
+              Ask ChatGPT about this page
+            </span>
+          </span>
+          <Icon
+            name="arrowUpRight"
+            size={13}
+            class="text-muted-foreground mt-0.5 shrink-0"
+          />
+        </a>
+
+        {editUrl !== undefined && (
+          <>
+            <div role="separator" class="bg-border my-1 h-px" />
+            <a
+              role="menuitem"
+              href={editUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-slot="sidebar-link"
+              class={menuItemClasses}
+            >
+              <Icon
+                name="gitBranch"
+                size={15}
+                class="text-muted-foreground mt-0.5 shrink-0"
+              />
+              <span class="min-w-0 flex-1">
+                <span class="text-foreground block text-xs font-medium">
+                  Edit on GitHub
+                </span>
+                <span class="text-muted-foreground block text-[11px]">
+                  Suggest a change to this page
+                </span>
+              </span>
+              <Icon
+                name="arrowUpRight"
+                size={13}
+                class="text-muted-foreground mt-0.5 shrink-0"
+              />
+            </a>
+          </>
+        )}
+      </div>
+    </details>
+  </div>
+  <span class="sr-only" aria-live="polite" data-page-actions-status></span>
+</peal-page-actions>
+
+<script>
+  const COPY_FEEDBACK_MS = 1600;
+
+  class PealPageActions extends HTMLElement {
+    private controller: AbortController | null = null;
+    private readonly timers = new Set<number>();
+
+    connectedCallback(): void {
+      this.cleanup();
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+
+      const menu = this.querySelector<HTMLDetailsElement>(
+        "[data-page-actions-menu]"
+      );
+
+      const summary = menu?.querySelector<HTMLElement>("summary") ?? null;
+
+      const status = this.querySelector<HTMLElement>(
+        "[data-page-actions-status]"
+      );
+
+      if (menu !== null) {
+        document.addEventListener(
+          "click",
+          (event) => {
+            if (!menu.open) {
+              return;
+            }
+
+            if (event.target instanceof Node && !menu.contains(event.target)) {
+              menu.open = false;
+            }
+          },
+          { signal }
+        );
+
+        document.addEventListener(
+          "keydown",
+          (event) => {
+            if (event.key === "Escape" && menu.open) {
+              menu.open = false;
+              summary?.focus();
+            }
+          },
+          { signal }
+        );
+      }
+
+      for (const copyButton of this.querySelectorAll<HTMLButtonElement>(
+        "[data-copy-inline]"
+      )) {
+        copyButton.addEventListener(
+          "click",
+          () => {
+            const payload = copyButton.dataset["copyInline"];
+
+            if (payload === undefined || payload.length === 0) {
+              return;
+            }
+
+            const handleInlineCopy = async (): Promise<void> => {
+              try {
+                await navigator.clipboard.writeText(payload);
+                copyButton.dataset["copied"] = "true";
+
+                if (status !== null) {
+                  status.textContent = "";
+                  status.textContent =
+                    copyButton.dataset["copiedText"] ?? "Copied";
+                }
+
+                const timerId = window.setTimeout(() => {
+                  delete copyButton.dataset["copied"];
+                  this.timers.delete(timerId);
+                }, COPY_FEEDBACK_MS);
+
+                this.timers.add(timerId);
+              } catch {
+                if (status !== null) {
+                  status.textContent = "Copy failed";
+                }
+              }
+            };
+
+            void handleInlineCopy();
+          },
+          { signal }
+        );
+      }
+    }
+
+    disconnectedCallback(): void {
+      this.cleanup();
+    }
+
+    private cleanup(): void {
+      this.controller?.abort();
+      this.controller = null;
+
+      for (const timerId of this.timers) {
+        window.clearTimeout(timerId);
+      }
+
+      this.timers.clear();
+    }
+  }
+
+  if (customElements.get("peal-page-actions") === undefined) {
+    customElements.define("peal-page-actions", PealPageActions);
+  }
+</script>
+
+<style>
+  a.peal-page-action-item {
+    color: var(--foreground);
+    text-decoration: none;
+  }
+
+  a.peal-page-action-item:hover {
+    opacity: 1;
+  }
+</style>

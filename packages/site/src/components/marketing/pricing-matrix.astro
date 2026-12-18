@@ -1,0 +1,525 @@
+---
+import {
+  formatInteger,
+  marketingPricingCards,
+  planRateCard,
+} from "@peal/ui/marketing";
+import { cn } from "@peal/ui/tokens";
+
+import Accordion from "../primitives/accordion.astro";
+import Badge from "../primitives/badge.astro";
+import ButtonLink from "../primitives/button-link.astro";
+import CopyButton from "../primitives/copy-button.astro";
+import Icon from "../primitives/icon.astro";
+
+export interface Props {
+  class?: string;
+  diffToggleId?: string;
+  eyebrow?: string;
+  id?: string;
+  showComparisonTable?: boolean;
+  showFaq?: boolean;
+  subtitle?: string;
+  title?: string;
+}
+
+const {
+  class: className,
+  diffToggleId = "peal-diff-only",
+  eyebrow = "Flat USD Pricing",
+  id = "pricing",
+  showComparisonTable = true,
+  showFaq = true,
+  subtitle = "API, Remote MCP, CLI, webhooks, and unlimited seats are included on every plan—including Free ($0/mo) and AGPL-3.0 self-hosting ($0 forever). Cancel or remove your card in 1 click anytime.",
+  title = "Zero per-connection traps. Zero per-seat add-ons.",
+} = Astro.props;
+
+const cloudPlans = marketingPricingCards.filter(
+  (plan) => plan.tier !== "selfHosted"
+);
+
+const selfHostedPlan = marketingPricingCards.find(
+  (plan) => plan.tier === "selfHosted"
+);
+
+type ComparisonCell = boolean | string;
+
+interface ComparisonRow {
+  label: string;
+  sameAcrossPlans: boolean;
+  values: readonly ComparisonCell[];
+}
+
+interface ComparisonGroup {
+  category: string;
+  rows: readonly ComparisonRow[];
+}
+
+const orderedComparisonTiers = marketingPricingCards.map((plan) => plan.tier);
+
+const comparisonGroups: readonly ComparisonGroup[] = [
+  {
+    category: "PUBLISHING",
+    rows: [
+      {
+        label: "Connected social accounts",
+        sameAcrossPlans: false,
+        values: orderedComparisonTiers.map((tier) => {
+          const max = planRateCard[tier].maxSocialAccounts;
+
+          return max === null ? "Unlimited" : `Up to ${String(max)}`;
+        }),
+      },
+      {
+        label: "All 8 social networks",
+        sameAcrossPlans: true,
+        values: orderedComparisonTiers.map(() => true),
+      },
+      {
+        label: "Included standard X posts / mo",
+        sameAcrossPlans: false,
+        values: orderedComparisonTiers.map((tier) => {
+          const allowance = planRateCard[tier].includedMonthlyStandardXPosts;
+
+          return allowance === null
+            ? "Unlimited (BYO X App)"
+            : formatInteger(allowance);
+        }),
+      },
+      {
+        label: "Team seats (0 per-seat fees)",
+        sameAcrossPlans: true,
+        values: orderedComparisonTiers.map(() => "Unlimited"),
+      },
+      {
+        label: "Zero-login /review/:token & /connect/:token links",
+        sameAcrossPlans: false,
+        values: orderedComparisonTiers.map(
+          (tier) => planRateCard[tier].unlimitedWeeklyReviewLinks
+        ),
+      },
+    ],
+  },
+  {
+    category: "PAID ADS SAFETY",
+    rows: [
+      {
+        label: "Read-only Meta & Google Ads v26 analytics",
+        sameAcrossPlans: true,
+        values: orderedComparisonTiers.map(() => true),
+      },
+      {
+        label: "Human-approved Ads Change Sheets & 1-click rollback",
+        sameAcrossPlans: false,
+        values: orderedComparisonTiers.map(
+          (tier) => planRateCard[tier].adsWriteApprovalEnabled
+        ),
+      },
+      {
+        label: "Hard daily & monthly USD spend caps",
+        sameAcrossPlans: false,
+        values: orderedComparisonTiers.map(
+          (tier) => planRateCard[tier].adsWriteApprovalEnabled
+        ),
+      },
+    ],
+  },
+  {
+    category: "AI & DEVELOPER",
+    rows: [
+      {
+        label: "Remote MCP server (Streamable HTTP + OAuth 2.1)",
+        sameAcrossPlans: true,
+        values: orderedComparisonTiers.map(
+          (tier) => planRateCard[tier].mcpAndApiIncluded
+        ),
+      },
+      {
+        label: "HTTP API, CLI & Apache-2.0 Fern SDKs",
+        sameAcrossPlans: true,
+        values: orderedComparisonTiers.map(
+          (tier) => planRateCard[tier].mcpAndApiIncluded
+        ),
+      },
+      {
+        label: "Self-hosted 2-container Docker deployment",
+        sameAcrossPlans: false,
+        values: orderedComparisonTiers.map((tier) => tier === "selfHosted"),
+      },
+    ],
+  },
+];
+
+const pricingFaqItems = [
+  {
+    body: "Never. Every Peal Cloud tier includes unlimited workspace members at a single flat USD rate, and self-hosting under AGPL-3.0-only has zero account or seat limits.",
+    defaultOpen: true,
+    id: "faq-seats",
+    summary: "Do you charge per team seat or per connected social account?",
+  },
+  {
+    body: "X charges $0.20 per API post or reply containing an outbound link versus $0.015 for standard posts. To protect flat-rate Cloud plans from runaway link fees, Peal Cloud blocks outbound links on X automatically with 1-click stripping for X overrides—or you can connect your own X Developer App (BYO X App) or self-host Peal with zero restrictions.",
+    id: "faq-x-links",
+    summary: "How does X $0.20 link-post protection work on Peal Cloud?",
+  },
+  {
+    body: "Yes. Every paid plan and Free ($0/mo) includes the full Streamable HTTP Remote MCP server, HTTP API, CLI, webhooks, and Apache-2.0 TypeScript & Python Fern SDKs. Sensitive ad approvals, rollbacks, billing cancellation, and workspace erasure are structurally omitted from MCP and enforce HumanSessionRequired.",
+    id: "faq-mcp",
+    summary: "Is Remote MCP included on Free ($0/mo) and self-hosted installs?",
+  },
+  {
+    body: "Run docker compose up -d with just 2 containers (peal + postgres:18) and your own S3 or Cloudflare R2 bucket. Self-hosted installs unlock all 8 networks, Meta & Google Ads Change Sheets, agency review links, and unlimited accounts at $0 forever under AGPL-3.0-only.",
+    id: "faq-self-host",
+    summary: "What is included in AGPL-3.0 Self-Hosted ($0 forever)?",
+  },
+  {
+    body: "Workspace owners can cancel their subscription, remove stored payment methods, export data, or trigger full GDPR workspace erasure in 1 click directly from workspace settings—no support ticket required.",
+    id: "faq-cancel",
+    summary: "Can I cancel or remove my payment method in 1 click?",
+  },
+] as const;
+
+const faqJsonLd = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: pricingFaqItems.map((item) => ({
+    "@type": "Question",
+    acceptedAnswer: {
+      "@type": "Answer",
+      text: item.body,
+    },
+    name: item.summary,
+  })),
+}).replaceAll("<", "\\u003c");
+---
+
+<section id={id} class={cn("border-border bg-background border-t", className)}>
+  <div class="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+    <!-- Header -->
+    <div class="mx-auto max-w-2xl text-center">
+      <p class="text-peal-blue-accent inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+        <span
+          aria-hidden="true"
+          class="size-1.5 rounded-[2px] bg-[#415eee] dark:bg-[#6c83f3]"
+        ></span>
+        <span>{eyebrow}</span>
+      </p>
+      <h2 class="text-foreground mt-2.5 text-2xl font-bold tracking-[-0.025em] sm:text-3xl">
+        {title}
+      </h2>
+      <p class="text-muted-foreground mt-3 text-sm leading-relaxed sm:text-[15px]">
+        {subtitle}
+      </p>
+    </div>
+
+    <!-- 4-column Cloud Pricing Cards -->
+    <div class="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {cloudPlans.map((plan) => (
+        <article
+          class={cn(
+            "bg-card flex flex-col justify-between overflow-hidden rounded-2xl border",
+            plan.featured
+              ? "border-t-2 border-[#415eee]/45 border-t-[#415eee] bg-[#eef1fe]/25 dark:border-[#6c83f3]/45 dark:border-t-[#6c83f3] dark:bg-[#415eee]/[0.07]"
+              : "border-border"
+          )}
+        >
+          <div>
+            <!-- Band 1: Header + Price -->
+            <div class="p-5">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-foreground text-base font-bold">{plan.name}</h3>
+                {plan.featured && (
+                  <Badge tone="blue" size="sm">
+                    Most popular
+                  </Badge>
+                )}
+              </div>
+
+              <p class="text-peal-blue-accent mt-1 font-mono text-[11px] font-medium">
+                {plan.badge}
+              </p>
+
+              <p class="text-foreground mt-4 font-mono text-3xl font-bold tracking-tight tabular-nums">
+                {plan.priceLabel}
+              </p>
+
+              <p class="text-muted-foreground mt-2.5 text-xs leading-relaxed">
+                {plan.description}
+              </p>
+            </div>
+
+            <!-- Band 2: Highlights -->
+            <ul class="border-border text-muted-foreground space-y-2.5 border-t px-5 py-4 text-xs">
+              {plan.highlights.map((item) => (
+                <li class="flex items-start gap-2">
+                  <Icon
+                    name="check"
+                    size={14}
+                    strokeWidth={2.2}
+                    class="text-peal-blue-accent mt-0.5 shrink-0"
+                  />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <!-- Band 3: CTA -->
+          <div class="border-border border-t p-4">
+            <ButtonLink
+              href={plan.ctaHref}
+              variant={plan.featured ? "primary" : "outline"}
+              size="md"
+              class="w-full"
+            >
+              {plan.ctaLabel}
+            </ButtonLink>
+          </div>
+        </article>
+      ))}
+    </div>
+
+    <!-- Full-width Self-Hosted Spotlight Card -->
+    {selfHostedPlan !== undefined && (
+      <article class="border-border bg-sidebar/70 mt-4 overflow-hidden rounded-2xl border p-6 sm:p-7">
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center">
+          <div class="lg:col-span-7">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <h3 class="text-foreground text-lg font-bold">
+                {selfHostedPlan.name}
+              </h3>
+              <Badge tone="blue" mono size="sm">
+                {selfHostedPlan.badge}
+              </Badge>
+              <span class="text-foreground font-mono text-2xl font-bold tracking-tight tabular-nums">
+                {selfHostedPlan.priceLabel}
+              </span>
+            </div>
+
+            <p class="text-muted-foreground mt-2 max-w-2xl text-xs leading-relaxed sm:text-[13px]">
+              {selfHostedPlan.description}
+            </p>
+
+            <ul class="text-muted-foreground mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs">
+              {selfHostedPlan.highlights.map((item) => (
+                <li class="inline-flex items-center gap-1.5">
+                  <Icon
+                    name="check"
+                    size={13}
+                    strokeWidth={2.2}
+                    class="text-peal-blue-accent shrink-0"
+                  />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div class="flex flex-col gap-3 lg:col-span-5">
+            <div class="border-border bg-card flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5">
+              <span
+                aria-hidden="true"
+                class="text-peal-blue-accent font-mono text-xs font-semibold select-none"
+              >
+                $
+              </span>
+              <code class="text-foreground min-w-0 flex-1 overflow-x-auto font-mono text-xs font-medium whitespace-nowrap">
+                docker compose up -d
+              </code>
+              <CopyButton
+                text="docker compose up -d"
+                variant="icon"
+                size="sm"
+                ariaLabel="Copy Docker Compose command"
+              />
+            </div>
+
+            <ButtonLink
+              href={selfHostedPlan.ctaHref}
+              variant="secondary"
+              size="md"
+              class="w-full"
+            >
+              <span>{selfHostedPlan.ctaLabel}</span>
+              <Icon name="arrowRight" size={15} />
+            </ButtonLink>
+          </div>
+        </div>
+      </article>
+    )}
+
+    <!-- Optional Feature Comparison Matrix (zero-JS :has() diff toggle) -->
+    {showComparisonTable && (
+      <div class="peal-pricing-matrix border-border bg-card mt-12 overflow-hidden rounded-2xl border">
+        <div class="border-border bg-sidebar/55 flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5">
+          <div>
+            <h3 class="text-foreground text-sm font-semibold">
+              Compare all 5 plans
+            </h3>
+            <p class="text-muted-foreground text-xs">
+              Every number derives directly from @peal/shared/Pricing.
+            </p>
+          </div>
+
+          <label
+            for={diffToggleId}
+            class="border-border bg-card text-foreground inline-flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-1.5 text-xs font-medium select-none"
+          >
+            <input
+              id={diffToggleId}
+              type="checkbox"
+              data-diff-toggle
+              data-slot="checkbox"
+              class="size-3.5 accent-[#415eee] focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:accent-[#6c83f3]"
+            />
+            <span>Show differences only</span>
+          </label>
+        </div>
+
+        <div
+          class="docs-table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Plan feature comparison table"
+        >
+          <table class="w-full min-w-[680px] border-collapse text-left text-xs">
+            <thead>
+              <tr class="border-border bg-sidebar/35 border-b">
+                <th
+                  scope="col"
+                  class="text-muted-foreground w-[34%] px-4 py-3 font-mono text-[11px] font-medium tracking-[0.06em] uppercase"
+                >
+                  Capability
+                </th>
+                {marketingPricingCards.map((plan) => (
+                  <th
+                    scope="col"
+                    class={cn(
+                      "px-3 py-3 text-center align-bottom",
+                      plan.featured &&
+                        "border-t-2 border-t-[#415eee] bg-[#eef1fe]/35 dark:border-t-[#6c83f3] dark:bg-[#415eee]/[0.08]"
+                    )}
+                  >
+                    <span class="text-foreground block text-xs font-semibold">
+                      {plan.name}
+                    </span>
+                    <span class="text-muted-foreground mt-0.5 block font-mono text-[11px] font-medium tabular-nums">
+                      {plan.priceLabel}
+                    </span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {comparisonGroups.map((group) => (
+                <>
+                  <tr class="border-border bg-muted/60 border-y">
+                    <th
+                      colspan={6}
+                      scope="colgroup"
+                      class="text-muted-foreground px-4 py-2 font-mono text-[11px] font-semibold tracking-[0.08em] uppercase"
+                    >
+                      {group.category}
+                    </th>
+                  </tr>
+                  {group.rows.map((row) => (
+                    <tr
+                      data-same-across-plans={
+                        row.sameAcrossPlans ? "true" : undefined
+                      }
+                      class="border-border/80 border-b last:border-b-0"
+                    >
+                      <th
+                        scope="row"
+                        class="text-foreground px-4 py-3 font-medium"
+                      >
+                        {row.label}
+                      </th>
+                      {row.values.map((value, colIndex) => {
+                        const plan = marketingPricingCards[colIndex];
+                        const isFeatured = plan?.featured ?? false;
+
+                        return (
+                          <td
+                            class={cn(
+                              "px-3 py-3 text-center align-middle",
+                              isFeatured &&
+                                "bg-[#eef1fe]/35 dark:bg-[#415eee]/[0.08]"
+                            )}
+                          >
+                            {typeof value === "boolean" ? (
+                              value ? (
+                                <span
+                                  class={cn(
+                                    "mx-auto inline-flex size-5 items-center justify-center rounded-full",
+                                    isFeatured
+                                      ? "bg-[#415eee] text-white"
+                                      : "border-border bg-muted text-foreground border"
+                                  )}
+                                >
+                                  <Icon
+                                    name="check"
+                                    size={12}
+                                    strokeWidth={2.4}
+                                    ariaLabel="Included"
+                                  />
+                                </span>
+                              ) : (
+                                <span
+                                  aria-label="Not included"
+                                  class="text-muted-foreground font-mono"
+                                >
+                                  —
+                                </span>
+                              )
+                            ) : (
+                              <span class="text-foreground font-mono text-[11px] font-medium tabular-nums">
+                                {value}
+                              </span>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )}
+
+    <!-- Optional FAQ + FAQPage JSON-LD -->
+    {showFaq && (
+      <div class="mx-auto mt-14 max-w-3xl">
+        <div class="mb-5 text-center">
+          <p class="text-muted-foreground font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+            Pricing FAQ
+          </p>
+          <h3 class="text-foreground mt-1.5 text-xl font-bold tracking-[-0.02em]">
+            Straight answers on billing, X links, MCP, and self-hosting
+          </h3>
+        </div>
+
+        <Accordion items={pricingFaqItems} name="pricing-faq" />
+
+        <script type="application/ld+json" is:inline set:html={faqJsonLd} />
+      </div>
+    )}
+  </div>
+</section>
+
+<style>
+  .peal-pricing-matrix .docs-table-wrap {
+    margin-bottom: 0;
+    border-radius: 0;
+  }
+
+  .peal-pricing-matrix:has(#peal-diff-only:checked)
+    tr[data-same-across-plans="true"],
+  .peal-pricing-matrix:has([data-diff-toggle]:checked)
+    tr[data-same-across-plans="true"] {
+    display: none;
+  }
+</style>

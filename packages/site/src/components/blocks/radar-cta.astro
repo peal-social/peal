@@ -1,0 +1,97 @@
+---
+import type { PealIconName } from "@peal/ui/tokens";
+
+import ButtonLink from "../primitives/button-link.astro";
+import Icon from "../primitives/icon.astro";
+import CornerNodes from "./corner-nodes.astro";
+import SectionFrame from "./section-frame.astro";
+
+export interface RadarCtaAction {
+  external?: boolean;
+  href: string;
+  label: string;
+}
+
+export interface RadarPillar {
+  icon: PealIconName;
+  label: string;
+}
+
+export interface Props {
+  pillars: readonly RadarPillar[];
+  primaryCta: RadarCtaAction;
+  secondaryCta?: RadarCtaAction;
+  subtitle: string;
+  title: string;
+}
+
+const { pillars, primaryCta, secondaryCta, subtitle, title } = Astro.props;
+---
+
+<SectionFrame>
+  <!-- Upper Concentric Radar Canvas (1:1 Monitor Final CTA) -->
+  <div class="relative overflow-hidden px-6 py-24 text-center sm:px-8 sm:py-32">
+    <div
+      aria-hidden="true"
+      class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-85"
+    ></div>
+
+    <!-- Concentric subtle radar rings -->
+    <div
+      aria-hidden="true"
+      class="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
+    >
+      <div class="border-border/70 size-[340px] rounded-full border sm:size-[420px]"></div>
+      <div class="border-border/50 absolute size-[520px] rounded-full border sm:size-[640px]"></div>
+      <div class="border-border/35 absolute size-[720px] rounded-full border sm:size-[860px]"></div>
+    </div>
+
+    <div class="relative z-[1] mx-auto max-w-[500px] space-y-5">
+      <h2 class="text-foreground text-[30px] leading-[1.18] font-medium tracking-[-0.02em] text-balance sm:text-[36px]">
+        {title}
+      </h2>
+      <p class="text-muted-foreground mx-auto max-w-[390px] text-[15px] leading-[1.6] tracking-[-0.01em]">
+        {subtitle}
+      </p>
+      <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+        <ButtonLink
+          href={primaryCta.href}
+          external={primaryCta.external}
+          variant="primary"
+          size="lg"
+        >
+          {primaryCta.label}
+        </ButtonLink>
+        {secondaryCta !== undefined && (
+          <ButtonLink
+            href={secondaryCta.href}
+            external={secondaryCta.external}
+            variant="secondary"
+            size="lg"
+          >
+            {secondaryCta.label}
+          </ButtonLink>
+        )}
+      </div>
+    </div>
+  </div>
+
+  <!-- Flush Bottom 3-Col Value Strip with Corner Nodes -->
+  <div class="border-border relative border-t">
+    <CornerNodes />
+    <div class="divide-border grid grid-cols-1 divide-y md:grid-cols-3 md:divide-x md:divide-y-0">
+      {pillars.map((pillar) => (
+        <div class="flex items-center justify-center gap-3 px-6 py-8 text-left md:justify-start md:px-8">
+          <Icon
+            name={pillar.icon}
+            size={18}
+            class="text-foreground-soft shrink-0"
+          />
+          <p class="text-muted-foreground max-w-[230px] text-[14px] leading-[1.45] tracking-[-0.01em]">
+            {pillar.label}
+          </p>
+        </div>
+      ))}
+    </div>
+  </div>
+</SectionFrame>

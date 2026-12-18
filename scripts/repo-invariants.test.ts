@@ -139,6 +139,40 @@ const firstLine = (relPath: string): string =>
     .split("\n")[0]
     ?.trim() ?? "";
 
+const astroImportsOf = (filePath: string): string[] => {
+  const rawContent = readFileSync(filePath, "utf-8");
+
+  const code = filePath.endsWith(".astro")
+    ? (/^---\r?\n(?<frontmatter>[\s\S]*?)\r?\n---/u.exec(rawContent)?.groups?.[
+        "frontmatter"
+      ] ?? "")
+    : rawContent.replaceAll(/```[\s\S]*?```/gu, "");
+
+  const targets: string[] = [];
+
+  for (const match of code.matchAll(
+    /^\s*(?:import|export)\s+(?!type\b)(?:[^;\n]+|[^{;\n]*\{[^}]*\})\s+from\s+["'](?<spec>\.[^"']+\.astro)["']/gmu
+  )) {
+    const spec = match.groups?.["spec"];
+
+    if (spec !== undefined) {
+      targets.push(path.resolve(path.dirname(filePath), spec));
+    }
+  }
+
+  for (const match of code.matchAll(
+    /\bimport\s*\(\s*["'](?<spec>\.[^"']+\.astro)["']\s*\)/gu
+  )) {
+    const spec = match.groups?.["spec"];
+
+    if (spec !== undefined) {
+      targets.push(path.resolve(path.dirname(filePath), spec));
+    }
+  }
+
+  return targets;
+};
+
 describe("workspace manifest governance", () => {
   const manifests = workspaceManifestPaths().map((relPath) => ({
     dir: path.dirname(relPath),
@@ -395,6 +429,54 @@ describe("code quality, UI, and HTML safety invariants", () => {
     }
 
     expect(repoImports).toStrictEqual([]);
+  });
+
+  it("has no orphan marketing blocks in packages/site/src/components/blocks", () => {
+    const siteSrcDir = path.join(repoRoot, "packages/site/src");
+    const blocksDir = path.join(siteSrcDir, "components/blocks");
+    const blockFiles = walkFiles(blocksDir, [".astro"]).toSorted();
+
+    expect(blockFiles.length).toBeGreaterThan(0);
+
+    const siteSourceFiles = walkFiles(siteSrcDir, [
+      ".astro",
+      ".mdx",
+      ".ts",
+      ".tsx",
+    ]);
+
+    const importsByFile = new Map(
+      siteSourceFiles.map((file) => [file, astroImportsOf(file)])
+    );
+
+    const blocksPrefix = `${blocksDir}${path.sep}`;
+
+    const stack = siteSourceFiles.filter(
+      (file) => !file.startsWith(blocksPrefix)
+    );
+
+    const reachable = new Set(stack);
+
+    while (stack.length > 0) {
+      const current = stack.pop();
+
+      if (current === undefined) {
+        continue;
+      }
+
+      for (const target of importsByFile.get(current) ?? []) {
+        if (!reachable.has(target)) {
+          reachable.add(target);
+          stack.push(target);
+        }
+      }
+    }
+
+    const orphanBlocks = blockFiles
+      .filter((file) => !reachable.has(file))
+      .map((file) => path.relative(repoRoot, file));
+
+    expect(orphanBlocks).toStrictEqual([]);
   });
 });
 

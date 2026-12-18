@@ -1,0 +1,92 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import Icon from "./icon.astro";
+
+export interface PaginationLink {
+  href: string;
+  label: string;
+  section?: string;
+}
+
+export interface Props {
+  class?: string;
+  next?: PaginationLink;
+  prev?: PaginationLink;
+}
+
+const { class: className, next, prev } = Astro.props;
+---
+
+{(prev !== undefined || next !== undefined) && (
+  <nav
+    aria-label="Pagination"
+    class={cn(
+      "border-border grid grid-cols-1 gap-3 border-t pt-6 sm:grid-cols-2",
+      className
+    )}
+  >
+    {prev !== undefined ? (
+      <a
+        href={prev.href}
+        rel="prev"
+        data-slot="button"
+        class={cn(
+          "peal-pagination-link group border-border bg-card hover:bg-muted/40 flex flex-col items-start gap-1 rounded-xl border px-4 py-3.5 text-left transition-colors hover:border-zinc-300 dark:hover:border-zinc-700",
+          "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+        )}
+      >
+        <span class="text-muted-foreground inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.06em] uppercase">
+          <Icon
+            name="arrowLeft"
+            size={13}
+            class="shrink-0 transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transition-none"
+          />
+          <span>
+            {prev.section ? `Previous · ${prev.section}` : "Previous"}
+          </span>
+        </span>
+        <span class="text-foreground text-sm font-medium transition-colors group-hover:text-[#2840bd] dark:group-hover:text-[#6c83f3]">
+          {prev.label}
+        </span>
+      </a>
+    ) : (
+      <div aria-hidden="true" class="hidden sm:block" />
+    )}
+
+    {next !== undefined && (
+      <a
+        href={next.href}
+        rel="next"
+        data-slot="button"
+        class={cn(
+          "peal-pagination-link group border-border bg-card hover:bg-muted/40 flex flex-col items-end gap-1 rounded-xl border px-4 py-3.5 text-right transition-colors hover:border-zinc-300 dark:hover:border-zinc-700",
+          "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+        )}
+      >
+        <span class="text-muted-foreground inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.06em] uppercase">
+          <span>{next.section ? `${next.section} · Next` : "Next"}</span>
+          <Icon
+            name="arrowRight"
+            size={13}
+            class="shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none"
+          />
+        </span>
+        <span class="text-foreground text-sm font-medium transition-colors group-hover:text-[#2840bd] dark:group-hover:text-[#6c83f3]">
+          {next.label}
+        </span>
+      </a>
+    )}
+  </nav>
+)}
+
+<style>
+  a.peal-pagination-link {
+    color: var(--foreground);
+    text-decoration: none;
+  }
+
+  a.peal-pagination-link:hover {
+    opacity: 1;
+  }
+</style>

@@ -1,0 +1,258 @@
+---
+title: "Introducing Peal V2: One Open-Source Control Plane for Social & Ads"
+description: "How we built an 8-network pre-flight validator, human-approved Meta and Google Ads Change Sheets, a 17-tool Remote MCP server, and Apache-2.0 Fern SDKs on a single typed Effect 4 domain."
+publishedAt: 2026-12-16
+category: "releases"
+tags:
+  - "peal-v2"
+  - "control-plane"
+  - "ads-safety"
+  - "mcp"
+  - "fern-sdk"
+authors:
+  - "peal-team"
+featured: true
+visual: "publishing"
+---
+
+import BeforeAfter from "../../components/primitives/before-after.astro";
+import Callout from "../../components/primitives/callout.astro";
+import CodeTabs from "../../components/primitives/code-tabs.astro";
+import CtaBand from "../../components/primitives/cta-band.astro";
+
+Most teams run organic social publishing and paid acquisition through two completely separate worlds: brittle browser sessions for social drafts, ad-manager tabs for budget edits, and ad-hoc scripts whenever an AI agent needs to read campaign numbers or prepare a launch thread.
+
+Today we are releasing **Peal V2 (`v2.0.0`)** under `AGPL-3.0-only`—an open-source control plane that unifies native scheduling across 8 social networks with safety-first Meta and Google Ads operations, derived from a single typed Effect 4 domain (`@peal/domain`).
+
+## One Pre-Flight Validator Across 8 Networks
+
+Every social network enforces its own subtle failure modes: character counting quirks, media byte ceilings, Story aspect constraints, and surprise API pricing. Instead of scattering validation logic between frontend forms and background workers, Peal encodes all platform rules once in `@peal/shared/PostText` (published under Apache-2.0 alongside `@peal/skills`).
+
+Because the web Composer, `/v1` HTTP API, terminal CLI, and Remote MCP tools all evaluate the same pre-flight validator before accepting a schedule command, a draft that passes validation in `ws_northstar` behaves identically whether submitted by a human editor or an automated release pipeline:
+
+- **Instagram Stories & Carousels:** Native support for JPEG photo Stories up to 8 MB, MP4/MOV video Stories (3–60 s, up to 100 MB), 20-item carousels, Reels, and scheduled first comments.
+- **TikTok Post-Publish Verification:** Direct Post and Draft/Inbox delivery with pre-upload watermark notices and an automatic 5-minute live visibility check so private or blocked uploads surface immediately.
+- **Zero Re-Compression Media Vault:** Assets upload directly from the client to your S3 or Cloudflare R2 bucket via SigV4 presigned URLs (up to 50 MB for images, 1 GB for videos, and 100 MB for PDFs) with drafts preserved on any upstream failure.
+
+<Callout tone="warning" title="Why Peal Cloud blocks X link posts by default">
+  X bills API posts and replies containing outbound links at{" "}
+  <strong>$0.20</strong> versus <strong>$0.015</strong> for standard text or
+  media posts. On Peal Cloud (<code>includedAllowance</code> and{" "}
+  <code>atCostCapped</code>), Peal hard-blocks outbound links on X targets and
+  offers a 1-click <strong>Remove links for X</strong> override so links stay
+  untouched on LinkedIn, Bluesky, and Threads. Switch to{" "}
+  <strong>Bring Your Own X App</strong> (<code>byoApp</code>) or self-host to
+  publish X link posts under your own X API billing.
+</Callout>
+
+## Safety-First Ads Change Sheets
+
+Giving AI agents or busy teams raw write tokens to Meta Marketing API or Google Ads v26 is a recipe for an accidental zero in a daily budget field. Peal treats paid ad accounts as **read-only by default** and enforces strict separation between organic metrics and paid spend—every paid view renders explicit `attributionWindow` and `conversionAction` labels and never blends ad spend into organic reach.
+
+When an agent or editor wants to raise a budget, pause an underperforming ad set, add a negative keyword, or boost a high-performing organic post on Meta, they submit a typed **Change Sheet proposal** (`Peal_ProposeAdChange_send`). Nothing touches real ad spend until an authenticated human workspace owner reviews the exact before/after diff, confirms it sits inside hard daily and monthly USD ceilings, and clicks approve. After execution, Peal runs a live API read-back check and retains a 1-click rollback path.
+
+<BeforeAfter
+  beforeLabel="Unbounded API write script"
+  beforeTone="danger"
+  afterLabel="Peal Change Sheet (ws_northstar)"
+  afterTone="lavender"
+>
+  <div slot="before">
+    <ul>
+      <li>
+        Direct write token mutates campaign budgets without human sign-off.
+      </li>
+      <li>
+        No hard daily or monthly USD spend ceiling enforced at the domain
+        boundary.
+      </li>
+      <li>
+        Silent drift when an upstream ad API partially applies or rejects a
+        payload.
+      </li>
+      <li>
+        Manual digging through audit logs to revert a mistaken budget jump.
+      </li>
+    </ul>
+  </div>
+  <div slot="after">
+    <ul>
+      <li>
+        Agent proposes <code>$100/day → $120/day</code> on{" "}
+        <code>adset_q4_retarg</code> with explicit rationale.
+      </li>
+      <li>
+        Domain enforces daily &amp; monthly USD ceilings before approval is
+        possible.
+      </li>
+      <li>
+        Only an authenticated human workspace owner can trigger{" "}
+        <code>ApproveAdChange</code>.
+      </li>
+      <li>
+        Live Meta/Google API read-back verifies applied state and arms 1-click
+        rollback.
+      </li>
+    </ul>
+  </div>
+</BeforeAfter>
+
+## Remote MCP Built for Structural Safety
+
+Peal ships a first-party **Streamable HTTP Remote MCP server** at `https://api.peal.social/api/mcp` (`/api/mcp` when self-hosting) on every plan, including Free (`$0/mo`). Because the server is derived directly from `@peal/domain` via `@alchemy.run/domain/Ai`, tool schemas cannot drift from backend validation.
+
+MCP clients discover OAuth 2.1 metadata automatically via RFC 9728 (`/.well-known/oauth-protected-resource`) with granular scopes (`workspace:read`, `workspace:write`, `workspace:publish`, `ads:read`, `ads:propose`), or authenticate with a scoped `peal_sk_...` API key.
+
+<Callout tone="ai" title="Structurally omitted, not just prompt-guarded">
+  Prompt instructions are not an access-control boundary. Seven sensitive
+  mutations—<code>ApproveAdChange</code>, <code>RejectAdChange</code>,{" "}
+  <code>RollbackAdChange</code>, <code>ConfigureAdAccountWrites</code>,{" "}
+  <code>CancelSubscription</code>, <code>RemovePaymentMethod</code>, and{" "}
+  <code>EraseWorkspace</code>—do not exist in the 17-tool MCP allowlist and also
+  return HTTP <code>403 HumanSessionRequired</code> if called with any API key.
+  Scheduling YouTube posts via API key or MCP likewise requires explicit prior
+  human approval.
+</Callout>
+
+## Typed OpenAPI 3.1 & Apache-2.0 Fern SDKs
+
+Every workspace aggregate and read model exports into a single OpenAPI 3.1 document (`GET /openapi.json`) covering **10 resource namespaces and 51 endpoints**, plus three real-time SSE streams (`ads.watch`, `connections.watch`, `posts.watch`). Command responses return a typed `CommandReceipt` (`stream` + `version`) so callers can pass cursors into subsequent reads for deterministic read-your-writes consistency.
+
+To make integrating Peal into proprietary products frictionless, our generated TypeScript (`@peal-social/sdk`) and Python (`peal-social`) SDKs are published outside the monorepo under **Apache-2.0** via Fern, complete with built-in Standard Webhooks HMAC-SHA256 verification.
+
+<CodeTabs
+  ariaLabel="Peal V2 SDK and Remote MCP examples for ws_northstar"
+  syncKey="sdk"
+  tabs={[
+    {
+      code: `import { PealClient, PealEnvironment } from "@peal-social/sdk";
+
+const peal = new PealClient({
+environment: PealEnvironment.Production,
+maxRetries: 2,
+});
+
+// 1. Create a cross-network draft with idempotency
+const { data: receipt } = await peal.posts
+.create(
+{
+commandId: "cmd_launch_northstar",
+consistency: "strong",
+input: {
+workspaceId: "ws_northstar",
+postId: "post_launch_2026",
+idempotencyKey: "launch_2026_12_16",
+parts: [
+{
+text: "Shipping Peal V2 across 8 networks today.",
+mediaIds: [],
+},
+],
+targets: [
+{
+targetId: "tgt_li",
+platform: "linkedin",
+socialAccountId: "conn_li_northstar",
+},
+{
+targetId: "tgt_bsky",
+platform: "bluesky",
+socialAccountId: "conn_bsky_northstar",
+},
+],
+},
+},
+{ abortSignal: AbortSignal.timeout(10_000) }
+)
+.withRawResponse();
+
+// 2. Read-your-writes using the receipt stream + version cursor
+const snapshot = await peal.posts.get("ws_northstar", {
+stream: receipt.stream,
+version: receipt.version,
+});
+
+console.log(Object.keys(snapshot?.posts ?? {}));`,
+      filename: "launch.ts",
+      id: "ts",
+      label: "TypeScript SDK",
+      lang: "typescript",
+    },
+    {
+      code: `from peal_social import AsyncPeal, Peal, PealEnvironment
+
+# Synchronous read with raw response metadata
+
+client = Peal(environment=PealEnvironment.PRODUCTION, timeout=60.0)
+raw = client.posts.with_raw_response.get("ws_northstar")
+print(raw.headers.get("content-type"), len(raw.data.posts) if raw.data else 0)
+
+# Async proposal for a human-approved Meta Ads Change Sheet
+
+async def propose_budget_bump() -> None:
+async_client = AsyncPeal()
+await async_client.ads.propose_change(
+input={
+"workspace_id": "ws_northstar",
+"proposal_id": "prop_meta_01",
+"ad_account_id": "ad_meta_northstar",
+"campaign_id": "cmp_meta_retarg",
+"linked_post_id": None,
+"network": "meta",
+"kind": "updateBudget",
+"field": "dailyBudgetUsd",
+"current_value": "$100/day",
+"proposed_value": "$120/day",
+"proposed_daily_budget_cents": 12000,
+"estimated_daily_spend_delta_cents": 2000,
+"target_ref": "adset_q4_retarg",
+"rationale": "7-day click ROAS reached 3.8x with zero frequency fatigue.",
+}
+)`,
+      filename: "ads_proposal.py",
+      id: "python",
+      label: "Python SDK",
+      lang: "python",
+    },
+    {
+      code: `{
+"mcpServers": {
+"peal": {
+"type": "http",
+"url": "https://api.peal.social/api/mcp"
+}
+}
+}`,
+filename: "mcp.json",
+id: "mcp",
+label: "Remote MCP",
+lang: "json",
+},
+]}
+/>
+
+## What Comes Next
+
+Whether you run Peal Cloud (`$0/mo` Free tier with Remote MCP included) or deploy the 2-container Docker stack on your own server, you run the exact same open-source codebase. Explore the [platform matrix](/docs/platforms), inspect the [51-endpoint SDK reference](/docs/sdk-and-api), or follow our [2-container self-hosting guide](/blog/self-hosting-peal-in-two-containers).
+
+<CtaBand
+  variant="inline"
+  tone="lavender"
+  eyebrow="Try Peal V2 today"
+  title="Connect your workspace or wire up Remote MCP"
+  subtitle="Start free on Peal Cloud with zero credit card required, or spin up your own two-container instance in under a minute."
+  primaryCta={{
+    external: true,
+    href: "https://app.peal.social",
+    label: "Open Peal Cloud",
+  }}
+  secondaryCta={{
+    href: "/docs/mcp",
+    label: "Read MCP docs",
+  }}
+  agentPrompt={{
+    badge: "MCP",
+    copyText: "https://api.peal.social/api/mcp",
+    label: "https://api.peal.social/api/mcp",
+  }}
+/>

@@ -1,11 +1,32 @@
 ---
+import Badge from "../../components/primitives/badge.astro";
+import Callout from "../../components/primitives/callout.astro";
+import CardGrid from "../../components/primitives/card-grid.astro";
+import LinkCard from "../../components/primitives/link-card.astro";
+import IsoMcpBridge from "../../components/visuals/iso-mcp-bridge.astro";
+import IsoSelfHostContainers from "../../components/visuals/iso-self-host-containers.astro";
 import DocsLayout from "../../layouts/docs-layout.astro";
+
+const headings = [
+  { depth: 2, slug: "quickstart-paths", text: "Quickstart Paths" },
+  { depth: 2, slug: "architecture-guarantees", text: "Architecture Guarantees" },
+] as const;
 ---
 
 <DocsLayout
   title="Documentation"
   description="Quickstart guide for Peal V2 social scheduling, Meta & Google Ads Change Sheets, Remote MCP, Fern SDKs, and 2-container self-hosting."
+  section="guides"
+  headings={headings}
+  markdownUrl="/llms.txt"
+  editUrl="https://github.com/peal-social/peal/blob/main/packages/site/src/pages/docs/index.astro"
 >
+  <div class="not-prose mb-6 flex flex-wrap items-center gap-2">
+    <Badge tone="blue" mono dot>Peal V2 Docs</Badge>
+    <Badge tone="lavender" mono>Effect 4 · Alchemy Domain</Badge>
+    <Badge tone="neutral" mono>AGPL-3.0 + Apache-2.0 SDKs</Badge>
+  </div>
+
   <h1>Peal V2 Documentation</h1>
   <p>
     Peal is an open-source social media scheduling and Meta/Google Ads control
@@ -14,14 +35,74 @@ import DocsLayout from "../../layouts/docs-layout.astro";
     generated from one unified domain model.
   </p>
 
-  <h2>Quickstart Paths</h2>
+  <div class="not-prose my-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <div
+      data-iso-hover-target
+      class="border-border bg-sidebar/50 rounded-xl border p-3.5"
+    >
+      <div class="mb-2 flex items-center justify-between">
+        <span class="text-foreground text-xs font-semibold">
+          Remote MCP Control Plane
+        </span>
+        <Badge tone="lavender" mono size="sm">17 tools</Badge>
+      </div>
+      <IsoMcpBridge compact />
+    </div>
+    <div
+      data-iso-hover-target
+      class="border-border bg-sidebar/50 rounded-xl border p-3.5"
+    >
+      <div class="mb-2 flex items-center justify-between">
+        <span class="text-foreground text-xs font-semibold">
+          2-Container Self-Hosting
+        </span>
+        <Badge tone="blue" mono size="sm">peal + pg18</Badge>
+      </div>
+      <IsoSelfHostContainers compact />
+    </div>
+  </div>
+
+  <h2 id="quickstart-paths">Quickstart Paths</h2>
+
+  <div class="not-prose my-5">
+    <CardGrid cols={2} variant="spaced">
+      <LinkCard
+        title="8 Social & 2 Ads Networks"
+        description="Character limits, 50 MB / 100 MB / 1 GB upload caps, Instagram Stories, TikTok visibility checks, and X $0.20 link blocking."
+        href="/docs/platforms"
+        icon="globe"
+        badge="8 + 2"
+      />
+      <LinkCard
+        title="Remote MCP Server"
+        description="Connect Claude Desktop, Cursor, or Codex to /api/mcp via Streamable HTTP and RFC 9728 OAuth 2.1 discovery."
+        href="/docs/mcp"
+        icon="bot"
+        badge="17 tools"
+      />
+      <LinkCard
+        title="HTTP API, CLI & Fern SDKs"
+        description="51 OpenAPI 3.1 endpoints, real-time SSE watches, terminal CLI, and Apache-2.0 TypeScript & Python SDKs."
+        href="/docs/sdk-and-api"
+        icon="code"
+        badge="OpenAPI 3.1"
+      />
+      <LinkCard
+        title="2-Container Self-Hosting"
+        description="Deploy Peal + PostgreSQL 18 on Docker Compose with zero Redis, Temporal, or paywalled feature flags."
+        href="/docs/self-hosting"
+        icon="server"
+        badge="AGPL-3.0"
+      />
+    </CardGrid>
+  </div>
+
   <ul>
     <li>
       <strong>Teams &amp; Agencies (Cloud):</strong> Start on the Free ($0/mo)
-      tier with 3 social connections, Remote MCP, and read-only Ads
-      analytics, or upgrade to Agency ($49/mo) for 30 accounts plus unlimited
-      zero-login <code>/review/:token</code> and <code>/connect/:token</code>
-      client links.
+      tier with 3 social connections, Remote MCP, and read-only Ads analytics,
+      or upgrade to Agency ($49/mo) for 30 accounts plus unlimited zero-login{" "}
+      <code>/review/:token</code> and <code>/connect/:token</code> client links.
     </li>
     <li>
       <strong>AI Agents (Claude Desktop &amp; Cursor):</strong> Connect to{" "}
@@ -38,23 +119,28 @@ import DocsLayout from "../../layouts/docs-layout.astro";
       <strong>Self-Hosting (AGPL-3.0-only):</strong> Boot Peal + PostgreSQL 18
       with two containers and zero Redis/Temporal/Elasticsearch dependencies.
       See the <a href="/docs/self-hosting">2-Container Self-Hosting guide</a>{" "}
-      and <a href="/docs/environment-variables">Environment Variables reference</a>.
+      and{" "}
+      <a href="/docs/environment-variables">Environment Variables reference</a>.
     </li>
   </ul>
 
-  <h2>Architecture Guarantees</h2>
+  <h2 id="architecture-guarantees">Architecture Guarantees</h2>
+
+  <div class="not-prose my-5 space-y-3">
+    <Callout tone="ai" title="Structural Ads Safety Invariant">
+      Ad accounts connect read-only by default. AI agents are restricted to{" "}
+      <code>ProposeAdChange</code>; only authenticated human workspace owners
+      can approve or roll back Change Sheets within hard daily and monthly USD
+      ceilings.
+    </Callout>
+  </div>
+
   <ul>
     <li>
       <strong>Single Source of Truth:</strong> Commands, views, and SSE watches
       live in <code>@peal/domain</code> (<code>Peal</code> &amp;{" "}
       <code>PealApi</code>), deriving HTTP (<code>/v1/...</code>), MCP (
       <code>/api/mcp</code>), CLI, and OpenAPI 3.1 automatically.
-    </li>
-    <li>
-      <strong>Ads Safety Invariant:</strong> Ad accounts connect read-only by
-      default. AI agents are structurally restricted to{" "}
-      <code>ProposeAdChange</code>; only authenticated human workspace owners
-      can approve or roll back Change Sheets within hard USD spend ceilings.
     </li>
     <li>
       <strong>Zero-Lock-In Billing &amp; Privacy:</strong> Cancel your plan,

@@ -1,0 +1,208 @@
+---
+import { cn, initialsOf } from "@peal/ui/tokens";
+
+import Icon from "../primitives/icon.astro";
+
+export interface BlogAuthor {
+  readonly avatar?: string;
+  readonly bio: string;
+  readonly id: string;
+  readonly name: string;
+  readonly role: string;
+  readonly url?: string;
+}
+
+export type AuthorBylineVariant = "compact" | "bio-card";
+
+export interface Props {
+  authors: readonly BlogAuthor[];
+  class?: string;
+  publishedAt?: Date;
+  readingMinutes?: number;
+  updatedAt?: Date;
+  variant?: AuthorBylineVariant;
+}
+
+const SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+const formatIsoDate = (date: Date): string =>
+  `${String(date.getUTCFullYear())}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+
+const formatDisplayDate = (date: Date): string =>
+  `${SHORT_MONTHS[date.getUTCMonth()] ?? "Jan"} ${String(date.getUTCDate())}, ${String(date.getUTCFullYear())}`;
+
+const {
+  authors,
+  class: className,
+  publishedAt,
+  readingMinutes,
+  updatedAt,
+  variant = "compact",
+} = Astro.props;
+
+const publishedIso =
+  publishedAt === undefined ? undefined : formatIsoDate(publishedAt);
+
+const updatedIso =
+  updatedAt === undefined ? undefined : formatIsoDate(updatedAt);
+
+const showUpdated =
+  updatedAt !== undefined &&
+  updatedIso !== undefined &&
+  updatedIso !== publishedIso;
+
+const hasMetaRow =
+  publishedAt !== undefined || showUpdated || readingMinutes !== undefined;
+---
+
+{authors.length > 0 &&
+  (variant === "bio-card" ? (
+    <aside
+      aria-label={authors.length === 1 ? "Author" : "Authors"}
+      class={cn("border-border bg-card rounded-xl border p-4", className)}
+    >
+      <p class="text-muted-foreground mb-3 font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+        {authors.length === 1 ? "Written by" : "Authors"}
+      </p>
+      <ul class="divide-border/70 divide-y">
+        {authors.map((author) => (
+          <li class="py-3 first:pt-0 last:pb-0">
+            <div class="flex items-start gap-3">
+              {author.avatar !== undefined && author.avatar.length > 0 ? (
+                <img
+                  src={author.avatar}
+                  alt={author.name}
+                  width="40"
+                  height="40"
+                  loading="lazy"
+                  decoding="async"
+                  class="border-border size-10 shrink-0 rounded-full border object-cover"
+                />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  class="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-[#415eee]/20 bg-[#eef1fe] font-mono text-xs font-semibold text-[#2840bd] select-none dark:border-[#6c83f3]/30 dark:bg-[#415eee]/20 dark:text-[#c3cffc]"
+                >
+                  {initialsOf(author.name)}
+                </span>
+              )}
+              <div class="min-w-0 flex-1">
+                {author.url !== undefined && author.url.length > 0 ? (
+                  <a
+                    href={author.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="text-foreground hover:text-peal-blue-accent inline-flex items-center gap-1 rounded-sm text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+                  >
+                    <span class="truncate">{author.name}</span>
+                    <Icon name="arrowUpRight" size={12} class="shrink-0" />
+                  </a>
+                ) : (
+                  <p class="text-foreground truncate text-sm font-semibold">
+                    {author.name}
+                  </p>
+                )}
+                <p class="text-muted-foreground font-mono text-[11px]">
+                  {author.role}
+                </p>
+              </div>
+            </div>
+            <p class="text-muted-foreground mt-2.5 text-xs leading-relaxed">
+              {author.bio}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </aside>
+  ) : (
+    <div class={cn("flex flex-wrap items-center gap-3", className)}>
+      <div class="flex items-center -space-x-2">
+        {authors.map((author) =>
+          author.avatar !== undefined && author.avatar.length > 0 ? (
+            <img
+              src={author.avatar}
+              alt={author.name}
+              width="32"
+              height="32"
+              loading="lazy"
+              decoding="async"
+              class="ring-background border-border size-8 rounded-full border object-cover ring-2"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              class="ring-background inline-flex size-8 items-center justify-center rounded-full border border-[#415eee]/20 bg-[#eef1fe] font-mono text-[11px] font-semibold text-[#2840bd] ring-2 select-none dark:border-[#6c83f3]/30 dark:bg-[#415eee]/20 dark:text-[#c3cffc]"
+            >
+              {initialsOf(author.name)}
+            </span>
+          )
+        )}
+      </div>
+
+      <div class="min-w-0">
+        <div class="text-foreground flex flex-wrap items-center gap-x-1.5 text-sm leading-snug font-medium">
+          {authors.map((author, index) => (
+            <>
+              {index > 0 && (
+                <span aria-hidden="true" class="text-muted-foreground">
+                  &amp;
+                </span>
+              )}
+              <span>{author.name}</span>
+            </>
+          ))}
+          {authors.length === 1 && authors[0] !== undefined && (
+            <span class="text-muted-foreground hidden text-xs font-normal sm:inline">
+              · {authors[0].role}
+            </span>
+          )}
+        </div>
+
+        {hasMetaRow && (
+          <div class="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] tabular-nums">
+            {publishedAt !== undefined && publishedIso !== undefined && (
+              <time datetime={publishedIso}>
+                {formatDisplayDate(publishedAt)}
+              </time>
+            )}
+            {showUpdated &&
+              updatedAt !== undefined &&
+              updatedIso !== undefined && (
+                <>
+                  {publishedAt !== undefined && (
+                    <span aria-hidden="true">·</span>
+                  )}
+                  <span>
+                    Updated{" "}
+                    <time datetime={updatedIso}>
+                      {formatDisplayDate(updatedAt)}
+                    </time>
+                  </span>
+                </>
+              )}
+            {readingMinutes !== undefined && (
+              <>
+                {(publishedAt !== undefined || showUpdated) && (
+                  <span aria-hidden="true">·</span>
+                )}
+                <span>{String(readingMinutes)} min read</span>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  ))}

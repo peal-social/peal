@@ -1,0 +1,111 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import Icon from "./icon.astro";
+
+export interface BreadcrumbItem {
+  href?: string;
+  label: string;
+}
+
+export interface Props {
+  class?: string;
+  items: readonly BreadcrumbItem[];
+  jsonLd?: boolean;
+}
+
+const { class: className, items, jsonLd = false } = Astro.props;
+
+const siteOrigin = Astro.site ?? new URL("https://peal.social");
+
+const jsonLdPayload = jsonLd
+  ? JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: items.map((item, index) => {
+        if (item.href === undefined) {
+          return {
+            "@type": "ListItem",
+            name: item.label,
+            position: index + 1,
+          };
+        }
+
+        return {
+          "@type": "ListItem",
+          item: new URL(item.href, siteOrigin).href,
+          name: item.label,
+          position: index + 1,
+        };
+      }),
+    }).replaceAll("<", "\\u003c")
+  : null;
+---
+
+{items.length > 0 && (
+  <nav
+    aria-label="Breadcrumb"
+    class={cn("peal-breadcrumbs text-muted-foreground text-xs", className)}
+  >
+    <ol class="flex flex-wrap items-center gap-1.5">
+      {items.map((item, index) => {
+        const isLast = index === items.length - 1;
+
+        return (
+          <li class="inline-flex items-center gap-1.5">
+            {index > 0 && (
+              <Icon
+                name="chevronRight"
+                size={13}
+                class="text-muted-foreground/60 shrink-0"
+              />
+            )}
+            {!isLast && item.href !== undefined ? (
+              <a
+                href={item.href}
+                class="peal-breadcrumb-link text-muted-foreground hover:text-foreground rounded-sm transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+              >
+                {item.label}
+              </a>
+            ) : (
+              <span
+                aria-current={isLast ? "page" : undefined}
+                class={cn(
+                  "font-medium",
+                  isLast ? "text-foreground" : "text-muted-foreground"
+                )}
+              >
+                {item.label}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+    {jsonLdPayload !== null && (
+      <script is:inline type="application/ld+json" set:html={jsonLdPayload} />
+    )}
+  </nav>
+)}
+
+<style>
+  nav.peal-breadcrumbs ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  nav.peal-breadcrumbs li {
+    margin: 0;
+  }
+
+  a.peal-breadcrumb-link {
+    color: var(--muted-foreground);
+    text-decoration: none;
+  }
+
+  a.peal-breadcrumb-link:hover {
+    color: var(--foreground);
+    opacity: 1;
+  }
+</style>
