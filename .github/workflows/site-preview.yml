@@ -52,23 +52,25 @@ jobs:
       - if: steps.creds.outputs.configured == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
           persist-credentials: false
+          sparse-checkout: |
+            .agents
+            .claude
+            .claude-plugin
+            .cursor-plugin
+            .github
+            .varlock
+            .vscode
+            fern
+            oxlint
+            packages
+            patches
+            scripts
+          sparse-checkout-cone-mode: true
 
       - if: steps.creds.outputs.configured == 'true'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.14.0
-          package-manager-cache: false
-
-      - if: steps.creds.outputs.configured == 'true'
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
-          no-cache: true
-
-      - name: Install dependencies
-        if: steps.creds.outputs.configured == 'true'
-        run: bun install --frozen-lockfile
+        uses: ./.github/actions/setup-peal
 
       - name: Deploy ephemeral site preview stage
         id: deploy
@@ -158,23 +160,25 @@ jobs:
       - if: steps.creds.outputs.configured == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
           persist-credentials: false
+          sparse-checkout: |
+            .agents
+            .claude
+            .claude-plugin
+            .cursor-plugin
+            .github
+            .varlock
+            .vscode
+            fern
+            oxlint
+            packages
+            patches
+            scripts
+          sparse-checkout-cone-mode: true
 
       - if: steps.creds.outputs.configured == 'true'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.14.0
-          package-manager-cache: false
-
-      - if: steps.creds.outputs.configured == 'true'
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
-          no-cache: true
-
-      - name: Install dependencies
-        if: steps.creds.outputs.configured == 'true'
-        run: bun install --frozen-lockfile
+        uses: ./.github/actions/setup-peal
 
       - name: Destroy ephemeral site preview stage
         if: steps.creds.outputs.configured == 'true'

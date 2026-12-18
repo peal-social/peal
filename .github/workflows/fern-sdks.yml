@@ -3,6 +3,7 @@ name: Generate Fern SDKs
 on:
   push:
     branches: [main]
+    tags: ["v*"]
     paths:
       - "packages/domain/**"
       - "packages/shared/**"
@@ -11,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       sdk_version:
-        description: "Optional SDK version override (defaults to fern/sdk-config.yml sdkVersion)"
+        description: "Optional SDK version override (defaults to tag version on v* tags, otherwise fern/sdk-config.yml sdkVersion)"
         required: false
         default: ""
 
@@ -34,28 +35,21 @@ jobs:
           filter: blob:none
           persist-credentials: false
           sparse-checkout: |
+            .github
             fern
             packages
             scripts
           sparse-checkout-cone-mode: true
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/setup-peal
         with:
-          node-version: 26
-          package-manager-cache: false
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
-          no-cache: true
-
-      - name: Install OpenAPI & SDK contract dependencies
-        run: bun install --frozen-lockfile --filter peal --filter '@peal/server' --ignore-scripts
+          install-args: "--frozen-lockfile --filter peal --filter @peal/server --ignore-scripts"
 
       - name: Export canonical OpenAPI 3.1.0 from @peal/domain and verify zero drift
         run: |
           bun run openapi:export
           git diff --exit-code fern/openapi/openapi.json
+          npx --yes fern-api@5.250.0 check
 
       - name: Validate OpenAPI 3.1.0 & Fern SDK contract
         run: bun test ./scripts/fern-sdk-contract.test.ts
@@ -63,12 +57,25 @@ jobs:
       - name: Resolve SDK release version
         id: version
         env:
+          GIT_REF: ${{ github.ref }}
+          GIT_REF_NAME: ${{ github.ref_name }}
           INPUT_SDK_VERSION: ${{ inputs.sdk_version }}
         run: |
           if [ -n "$INPUT_SDK_VERSION" ]; then
             sdk_version="$INPUT_SDK_VERSION"
           else
-            sdk_version="$(bun -e 'const cfg = Bun.YAML.parse(await Bun.file("fern/sdk-config.yml").text()); console.log(cfg.sdkVersion);')"
+            case "$GIT_REF" in
+              refs/tags/v*)
+                sdk_version="${GIT_REF_NAME#v}"
+                ;;
+              *)
+                sdk_version="$(bun -e 'const cfg = Bun.YAML.parse(await Bun.file("fern/sdk-config.yml").text()); console.log(cfg.sdkVersion);')"
+                ;;
+            esac
+          fi
+          if ! printf '%s' "$sdk_version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "Invalid semver SDK version: $sdk_version" >&2
+            exit 1
           fi
           echo "sdk_version=$sdk_version" >> "$GITHUB_OUTPUT"
 
@@ -76,15 +83,23 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           FERN_TOKEN: ${{ secrets.FERN_TOKEN }}
+          GIT_REF: ${{ github.ref }}
+          REPO: ${{ github.repository }}
           SDK_VERSION: ${{ steps.version.outputs.sdk_version }}
         run: |
           if [ -z "${FERN_TOKEN:-}" ]; then
-            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-              echo "FERN_TOKEN secret is required to generate external SDKs." >&2
+            is_canonical_ref="false"
+            case "$GIT_REF" in
+              refs/heads/main | refs/tags/v*)
+                is_canonical_ref="true"
+                ;;
+            esac
+            if [ "$REPO" = "peal-social/peal" ] && { [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$is_canonical_ref" = "true" ]; }; then
+              echo "::error title=Missing FERN_TOKEN::FERN_TOKEN secret is required on peal-social/peal to generate external TypeScript & Python SDKs." >&2
               exit 1
             fi
-            echo "FERN_TOKEN secret is not configured; skipping external SDK generation."
+            echo "FERN_TOKEN secret is not configured on non-canonical ref; skipping external SDK generation."
             exit 0
           fi
-          npx -y fern-api@5.250.0 generate --target typescript --force --version "$SDK_VERSION"
-          npx -y fern-api@5.250.0 generate --target python --force --version "$SDK_VERSION"
+          npx --yes fern-api@5.250.0 generate --target typescript --force --version "$SDK_VERSION"
+          npx --yes fern-api@5.250.0 generate --target python --force --version "$SDK_VERSION"

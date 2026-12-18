@@ -2,13 +2,13 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   merge_group:
   push:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -22,6 +22,8 @@ jobs:
     name: Workflow Syntax & Security (actionlint + zizmor)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
+    permissions:
+      contents: read
     env:
       ACTIONLINT_VERSION: 1.7.12
       ACTIONLINT_SHA256_X64: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
@@ -91,6 +93,8 @@ jobs:
     name: Check, Typecheck, Build, OpenAPI & Docs
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
+    permissions:
+      contents: read
     outputs:
       check: ${{ steps.check.outcome }}
       typecheck: ${{ steps.typecheck.outcome }}
@@ -118,26 +122,10 @@ jobs:
             scripts
           sparse-checkout-cone-mode: true
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - id: setup
+        uses: ./.github/actions/setup-peal
         with:
-          node-version: 26
-          package-manager-cache: false
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
-          no-cache: true
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - id: vp-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: node_modules/.vite/task-cache
-          key: vp-verify-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
-          restore-keys: |
-            vp-verify-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-
+          cache-key-prefix: vp-verify
 
       - id: check
         name: Format & Oxlint (effect-tsgo + anti-slop)
@@ -156,7 +144,67 @@ jobs:
         run: |
           bun run openapi:export
           git diff --exit-code fern/openapi/openapi.json
+          npx --yes fern-api@5.250.0 check
           bun test ./scripts/fern-sdk-contract.test.ts
+
+      - id: openapi_breaking
+        name: Check OpenAPI 3.1.0 breaking changes (oasdiff)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          OASDIFF_VERSION: 1.46.0
+          OASDIFF_SHA256_ARM64: 10b4eaab5e1f43021a9963b9087710b0603c430cb14b24c5897568cffce275a9
+          OASDIFF_SHA256_X64: f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          RUNNER_ARCH: ${{ runner.arch }}
+        run: |
+          if git rev-parse --verify --quiet HEAD^2 >/dev/null 2>&1; then
+            base_ref="$(git rev-parse HEAD^1)"
+          elif [ -n "${BASE_SHA:-}" ] && git fetch --no-tags --depth=1 --filter=blob:none origin "$BASE_SHA" 2>/dev/null; then
+            base_ref="FETCH_HEAD"
+          else
+            base_branch="${BASE_REF:-main}"
+            git fetch --no-tags --depth=1 --filter=blob:none origin "+refs/heads/${base_branch}:refs/remotes/origin/${base_branch}"
+            base_ref="origin/${base_branch}"
+          fi
+
+          if git diff --quiet "$base_ref" HEAD -- fern/openapi/openapi.json; then
+            echo "fern/openapi/openapi.json unchanged; skipping oasdiff breaking-change check."
+            exit 0
+          fi
+
+          if ! git cat-file -e "${base_ref}:fern/openapi/openapi.json" 2>/dev/null; then
+            echo "No base fern/openapi/openapi.json at ${base_ref}; skipping breaking-change check."
+            exit 0
+          fi
+
+          git show "${base_ref}:fern/openapi/openapi.json" > "$RUNNER_TEMP/openapi-base.json"
+
+          mkdir -p "$RUNNER_TEMP/oasdiff"
+          if [ "$RUNNER_ARCH" = "ARM64" ]; then
+            archive="oasdiff_${OASDIFF_VERSION}_linux_arm64.tar.gz"
+            expected_sha="$OASDIFF_SHA256_ARM64"
+          else
+            archive="oasdiff_${OASDIFF_VERSION}_linux_amd64.tar.gz"
+            expected_sha="$OASDIFF_SHA256_X64"
+          fi
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_VERSION}/${archive}"
+          echo "${expected_sha}  ${RUNNER_TEMP}/${archive}" | sha256sum --check --strict
+          tar --extract --gzip --file "$RUNNER_TEMP/$archive" --directory "$RUNNER_TEMP/oasdiff" oasdiff
+
+          if ! "$RUNNER_TEMP/oasdiff/oasdiff" breaking "$RUNNER_TEMP/openapi-base.json" fern/openapi/openapi.json --fail-on ERR; then
+            case "$PR_TITLE" in
+              *"[BREAKING_CHANGE]"*)
+                echo "::warning title=Breaking OpenAPI change acknowledged::PR title includes [BREAKING_CHANGE]; allowing breaking OpenAPI diff."
+                ;;
+              *)
+                echo "::error title=Breaking OpenAPI change detected::fern/openapi/openapi.json introduces breaking API changes. Revert them or include [BREAKING_CHANGE] in the PR title." >&2
+                exit 1
+                ;;
+            esac
+          fi
 
       - id: docs
         name: Verify zero documentation drift
@@ -176,7 +224,7 @@ jobs:
           services="$(docker compose config --services | sort | tr '\n' ' ' | xargs)"
           test "$services" = "peal postgres"
 
-      - if: github.ref == 'refs/heads/main' && steps.vp-cache.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && steps.setup.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.vite/task-cache
@@ -186,6 +234,8 @@ jobs:
     name: Unit, Story, PBT & Tear Concurrency Tests
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
+    permissions:
+      contents: read
     outputs:
       test_unit: ${{ steps.test_unit.outcome }}
       tear: ${{ steps.tear.outcome }}
@@ -209,26 +259,11 @@ jobs:
             scripts
           sparse-checkout-cone-mode: true
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - id: setup
+        uses: ./.github/actions/setup-peal
         with:
-          node-version: 26
-          package-manager-cache: false
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
-          no-cache: true
-
-      - name: Install dependencies (runtime only)
-        run: bun install --frozen-lockfile --ignore-scripts
-
-      - id: vp-test-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: node_modules/.vite/task-cache
-          key: vp-test-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
-          restore-keys: |
-            vp-test-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-
+          install-args: "--frozen-lockfile --ignore-scripts"
+          cache-key-prefix: vp-test
 
       - id: test_unit
         name: Root invariants & workspace unit/story/PBT suites
@@ -238,7 +273,7 @@ jobs:
         name: Concurrent Effect model tests (Tear)
         run: bun run test:tear
 
-      - if: github.ref == 'refs/heads/main' && steps.vp-test-cache.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && steps.setup.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.vite/task-cache
@@ -248,41 +283,29 @@ jobs:
     name: Formal SMT Proofs (Z3 via Node Vitest)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: blob:none
           persist-credentials: false
           sparse-checkout: |
+            .github
             packages
             scripts
           sparse-checkout-cone-mode: true
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - id: setup
+        uses: ./.github/actions/setup-peal
         with:
-          node-version: 26
-          package-manager-cache: false
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
-          no-cache: true
-
-      - name: Install @peal/domain & Vite+ dependencies
-        run: bun install --frozen-lockfile --filter peal --filter '@peal/domain' --ignore-scripts
-
-      - id: vp-prove-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: node_modules/.vite/task-cache
-          key: vp-prove-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
-          restore-keys: |
-            vp-prove-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-
+          install-args: "--frozen-lockfile --filter peal --filter @peal/domain --ignore-scripts"
+          cache-key-prefix: vp-prove
 
       - name: Run all 10 formal SMT proofs in parallel (cached when domain/shared unchanged)
         run: bun run test:prove
 
-      - if: github.ref == 'refs/heads/main' && steps.vp-prove-cache.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && steps.setup.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.vite/task-cache
@@ -292,6 +315,8 @@ jobs:
     name: PostgreSQL 18 Persistence E2E
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
+    permissions:
+      contents: read
     services:
       postgres:
         image: postgres:18-alpine
@@ -314,18 +339,16 @@ jobs:
           filter: blob:none
           persist-credentials: false
           sparse-checkout: |
+            .github
             fern
             packages
             scripts
           sparse-checkout-cone-mode: true
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: ./.github/actions/setup-peal
         with:
-          bun-version-file: .bun-version
-          no-cache: true
-
-      - name: Install @peal/e2e dependencies
-        run: bun install --frozen-lockfile --filter '@peal/e2e' --ignore-scripts
+          node: "false"
+          install-args: "--frozen-lockfile --filter @peal/e2e --ignore-scripts"
 
       - name: Run PostgreSQL 18 persistence E2E suite
         env:
@@ -333,9 +356,9 @@ jobs:
         run: bun test --preload ./scripts/test-preload.ts packages/e2e/test/postgres-persistence.test.ts
 
   docker-build:
-    name: Docker Image Build & Runtime Smoke
+    name: Docker Image Build & 2-Container Compose Smoke
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: read
@@ -347,6 +370,17 @@ jobs:
           sparse-checkout: |
             packages
           sparse-checkout-cone-mode: true
+
+      - name: Configure Docker Hub mirror
+        run: |
+          existing='{}'
+          if [ -s /etc/docker/daemon.json ]; then
+            existing="$(sudo cat /etc/docker/daemon.json)"
+          fi
+          printf '%s\n' "$existing" \
+            | jq '.["registry-mirrors"] = ((.["registry-mirrors"] // []) + ["https://mirror.gcr.io"] | unique)' \
+            | sudo tee /etc/docker/daemon.json >/dev/null
+          sudo systemctl restart docker
 
       - id: ghcr-login
         name: Log in to GHCR for read-only build cache
@@ -379,20 +413,153 @@ jobs:
             console.log("Docker runtime smoke OK (uid=" + String(process.getuid?.()) + ")");
           '
 
+      - name: Boot 2-container Compose stack and verify live HTTP endpoints
+        run: |
+          pg_password="$(openssl rand -hex 32)"
+          auth_secret="$(openssl rand -hex 32)"
+          enc_key="$(openssl rand -hex 32)"
+          echo "::add-mask::${pg_password}"
+          echo "::add-mask::${auth_secret}"
+          echo "::add-mask::${enc_key}"
+
+          export PEAL_IMAGE="peal-ci-smoke"
+          export POSTGRES_PASSWORD="$pg_password"
+          export BETTER_AUTH_SECRET="$auth_secret"
+          export PEAL_ENCRYPTION_KEY="$enc_key"
+          export PEAL_BILLING_ENABLED="false"
+
+          dump_and_fail() {
+            echo "::error title=Compose E2E smoke failed::$1" >&2
+            docker compose ps -a || true
+            docker compose logs --no-color || true
+            exit 1
+          }
+
+          docker compose up -d --no-build
+
+          peal_cid="$(docker compose ps -q peal)"
+          postgres_cid="$(docker compose ps -q postgres)"
+          if [ -z "$peal_cid" ] || [ -z "$postgres_cid" ]; then
+            dump_and_fail "Failed to resolve Compose container IDs"
+          fi
+
+          healthy="false"
+          for _ in $(seq 1 60); do
+            pg_state="$(docker inspect --format '{{.State.Status}}' "$postgres_cid")"
+            pg_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$postgres_cid")"
+            if [ "$pg_state" = "exited" ] || [ "$pg_state" = "dead" ] || [ "$pg_health" = "unhealthy" ]; then
+              dump_and_fail "postgres container entered state=${pg_state} health=${pg_health}"
+            fi
+
+            peal_state="$(docker inspect --format '{{.State.Status}}' "$peal_cid")"
+            peal_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$peal_cid")"
+            if [ "$peal_health" = "healthy" ]; then
+              healthy="true"
+              break
+            fi
+            if [ "$peal_state" = "exited" ] || [ "$peal_state" = "dead" ] || [ "$peal_health" = "unhealthy" ]; then
+              dump_and_fail "peal container entered state=${peal_state} health=${peal_health}"
+            fi
+            sleep 2
+          done
+
+          if [ "$healthy" != "true" ]; then
+            dump_and_fail "peal container did not become healthy within 120s"
+          fi
+
+          healthz_code="$(curl --silent --show-error --output "$RUNNER_TEMP/healthz.json" --write-out '%{http_code}' http://127.0.0.1:3001/healthz)"
+          if [ "$healthz_code" != "200" ] || ! jq --exit-status '.ok == true' "$RUNNER_TEMP/healthz.json" >/dev/null; then
+            dump_and_fail "GET /healthz failed (status=${healthz_code}, body=$(cat "$RUNNER_TEMP/healthz.json"))"
+          fi
+
+          readyz_code="$(curl --silent --show-error --output "$RUNNER_TEMP/readyz.json" --write-out '%{http_code}' http://127.0.0.1:3001/readyz)"
+          if [ "$readyz_code" != "200" ] || ! jq --exit-status '.ok == true and .mode == "postgres" and .checks.database == "ok" and .checks.schema == "ok"' "$RUNNER_TEMP/readyz.json" >/dev/null; then
+            dump_and_fail "GET /readyz failed (status=${readyz_code}, body=$(cat "$RUNNER_TEMP/readyz.json"))"
+          fi
+
+          openapi_code="$(curl --silent --show-error --output "$RUNNER_TEMP/openapi.json" --write-out '%{http_code}' http://127.0.0.1:3001/openapi.json)"
+          if [ "$openapi_code" != "200" ] || ! jq --exit-status '.openapi == "3.1.0" and (.paths | length) >= 50' "$RUNNER_TEMP/openapi.json" >/dev/null; then
+            dump_and_fail "GET /openapi.json failed (status=${openapi_code})"
+          fi
+
+          spa_code="$(curl --silent --show-error --dump-header "$RUNNER_TEMP/spa-headers.txt" --output "$RUNNER_TEMP/spa-body.html" --write-out '%{http_code}' http://127.0.0.1:3001/)"
+          if [ "$spa_code" != "200" ]; then
+            dump_and_fail "GET / SPA failed (status=${spa_code})"
+          fi
+          if ! grep -qi '<!doctype html>' "$RUNNER_TEMP/spa-body.html" || ! grep -q '<div id="app"></div>' "$RUNNER_TEMP/spa-body.html"; then
+            dump_and_fail "GET / SPA HTML bootstrap markup missing"
+          fi
+          for expected_header in \
+            'x-content-type-options:[[:space:]]*nosniff' \
+            'x-frame-options:[[:space:]]*DENY' \
+            'referrer-policy:[[:space:]]*strict-origin-when-cross-origin' \
+            'cache-control:[[:space:]]*no-cache'; do
+            if ! tr -d '\r' < "$RUNNER_TEMP/spa-headers.txt" | grep -qiE "^${expected_header}[[:space:]]*$"; then
+              dump_and_fail "GET / missing required header matching ${expected_header}"
+            fi
+          done
+          echo "2-container Compose E2E smoke passed (/healthz, /readyz, /openapi.json, SPA / + security headers)."
+
+      - name: Tear down 2-container Compose stack
+        if: always()
+        run: docker compose down -v --remove-orphans || true
+
+  dependency-review:
+    name: Dependency & License Review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+          sparse-checkout-cone-mode: true
+
+      - name: Review added/changed dependencies for CVEs and prohibited licenses
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          deny-licenses: GPL-2.0-only, GPL-2.0-or-later, GPL-3.0-only, GPL-3.0-or-later, AGPL-3.0-only, AGPL-3.0-or-later, SSPL-1.0, BUSL-1.1
+          show-patched-versions: true
+
   # The one check the main branch's ruleset requires: it passes when every
   # job above succeeded, so jobs can be split or added without changing the ruleset.
   ci:
     if: ${{ always() }}
-    needs: [workflows, verify, unit-and-tear, prove, postgres-persistence, docker-build]
+    needs:
+      [
+        workflows,
+        verify,
+        unit-and-tear,
+        prove,
+        postgres-persistence,
+        docker-build,
+        dependency-review,
+      ]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 2
     steps:
       - name: Verify all CI jobs passed
         env:
+          EVENT_NAME: ${{ github.event_name }}
           NEEDS: ${{ toJSON(needs) }}
         run: |
-          jq --exit-status --raw-output '
-            [to_entries[] | select(.value.result != "success")]
+          jq --exit-status --raw-output --arg event "$EVENT_NAME" '
+            [
+              to_entries[]
+              | select(
+                  if (.key == "dependency-review" and $event != "pull_request") then
+                    (.value.result != "success" and .value.result != "skipped")
+                  else
+                    .value.result != "success"
+                  end
+                )
+            ]
             | if length == 0 then "Every CI job passed."
               else (map("\(.key): \(.value.result)") | join("\n") | halt_error(1)) end
           ' <<< "$NEEDS"
@@ -416,6 +583,7 @@ jobs:
           filter: blob:none
           persist-credentials: false
           sparse-checkout: |
+            .github
             fern
             packages
             scripts
@@ -427,13 +595,10 @@ jobs:
         run: |
           git fetch --no-tags --filter=blob:none origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: ./.github/actions/setup-peal
         with:
-          bun-version-file: .bun-version
-          no-cache: true
-
-      - name: Install minimal dependencies for PR artifact generator
-        run: bun install --frozen-lockfile --filter peal --filter '@peal/domain' --ignore-scripts
+          node: "false"
+          install-args: "--frozen-lockfile --filter peal --filter @peal/domain --ignore-scripts"
 
       - name: Capture CI gate outcomes into gates.json
         env:

@@ -116,12 +116,18 @@ jobs:
   merge:
     if: github.repository == 'peal-social/peal' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: [build]
-    name: Merge Multi-Arch Manifest
+    name: Merge Multi-Arch Manifest & Attest Provenance
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     permissions:
+      attestations: write
       contents: read
+      id-token: write
       packages: write
+    outputs:
+      digest: ${{ steps.manifest.outputs.digest }}
+      image_digest: ${{ steps.manifest.outputs.image_digest }}
+      version: ${{ steps.manifest.outputs.version }}
     steps:
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -129,7 +135,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      - name: Create multi-arch OCI manifest index
+      - id: manifest
+        name: Create multi-arch OCI manifest index
         env:
           EVENT_NAME: ${{ github.event_name }}
           GIT_REF: ${{ github.ref }}
@@ -174,3 +181,115 @@ jobs:
           docker buildx imagetools create "${tags[@]}" \
             "${repo}:${version}-amd64" \
             "${repo}:${version}-arm64"
+
+          digest="$(docker buildx imagetools inspect "${repo}:${version}" --format '{{.Manifest.Digest}}')"
+          if ! printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+            echo "Failed to resolve valid multi-arch manifest digest: ${digest}" >&2
+            exit 1
+          fi
+          image_digest="${repo}@${digest}"
+          {
+            echo "digest=${digest}"
+            echo "image_digest=${image_digest}"
+            echo "version=${version}"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Published Multi-Arch Container Image"
+            echo ""
+            echo "- **Tag:** \`${repo}:${version}\`"
+            echo "- **Immutable Digest:** \`${image_digest}\`"
+            echo "- **Updated \`:latest\`:** \`${tag_latest}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attest multi-arch image build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/peal-social/peal
+          subject-digest: ${{ steps.manifest.outputs.digest }}
+          push-to-registry: true
+
+  scan:
+    if: github.repository == 'peal-social/peal' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [merge]
+    name: Container Vulnerability Scan (Trivy)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    env:
+      TRIVY_VERSION: 0.77.0
+      TRIVY_SHA256_X64: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+      TRIVY_SHA256_ARM64: fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Install SHA-256-verified Trivy CLI
+        env:
+          RUNNER_ARCH: ${{ runner.arch }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/trivy"
+          if [ "$RUNNER_ARCH" = "ARM64" ]; then
+            archive="trivy_${TRIVY_VERSION}_Linux-ARM64.tar.gz"
+            expected_sha="$TRIVY_SHA256_ARM64"
+          else
+            archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+            expected_sha="$TRIVY_SHA256_X64"
+          fi
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${archive}"
+          echo "${expected_sha}  ${RUNNER_TEMP}/${archive}" | sha256sum --check --strict
+          tar --extract --gzip --file "$RUNNER_TEMP/$archive" --directory "$RUNNER_TEMP/trivy" trivy
+
+      - id: trivy
+        name: Scan merged multi-arch image for fixable CRITICAL/HIGH CVEs
+        env:
+          IMAGE_DIGEST: ${{ needs.merge.outputs.image_digest }}
+        run: |
+          set +e
+          "$RUNNER_TEMP/trivy/trivy" image \
+            --scanners vuln \
+            --severity CRITICAL,HIGH \
+            --ignore-unfixed \
+            --format sarif \
+            --output "$RUNNER_TEMP/trivy-results.sarif" \
+            --exit-code 1 \
+            "$IMAGE_DIGEST"
+          scan_rc=$?
+          set -e
+          echo "exit_code=${scan_rc}" >> "$GITHUB_OUTPUT"
+          if [ -f "$RUNNER_TEMP/trivy-results.sarif" ]; then
+            echo "sarif_exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sarif_exists=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "$scan_rc" -ne 0 ]; then
+            "$RUNNER_TEMP/trivy/trivy" image \
+              --scanners vuln \
+              --severity CRITICAL,HIGH \
+              --ignore-unfixed \
+              --format table \
+              "$IMAGE_DIGEST" || true
+          fi
+
+      - name: Upload Trivy SARIF to GitHub Code Scanning
+        if: steps.trivy.outputs.sarif_exists == 'true'
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ runner.temp }}/trivy-results.sarif
+          category: container:ghcr.io/peal-social/peal
+
+      - name: Fail if fixable CRITICAL/HIGH CVEs were detected
+        env:
+          IMAGE_DIGEST: ${{ needs.merge.outputs.image_digest }}
+          SCAN_EXIT_CODE: ${{ steps.trivy.outputs.exit_code }}
+        run: |
+          if [ "$SCAN_EXIT_CODE" -ne 0 ]; then
+            echo "::error title=Container CVE scan failed::Trivy detected fixable CRITICAL/HIGH vulnerabilities in ${IMAGE_DIGEST} (exit code ${SCAN_EXIT_CODE})." >&2
+            exit "$SCAN_EXIT_CODE"
+          fi
