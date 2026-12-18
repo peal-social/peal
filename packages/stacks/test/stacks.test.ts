@@ -774,6 +774,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           readProp(unsetCompiled.resources, "PealStagingEnv", "deploymentBranchPolicy"),
           {
             customBranchPolicies: ["main"],
+            customTagPolicies: ["v*"],
           },
         );
 

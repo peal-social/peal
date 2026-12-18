@@ -122,6 +122,7 @@ export const globalStackProgram = Effect.gen(function* () {
   const stagingEnv = yield* GitHub.Environment("PealStagingEnv", {
     deploymentBranchPolicy: {
       customBranchPolicies: ["main"],
+      customTagPolicies: ["v*"],
     },
     name: "staging",
     owner: githubOwner,
