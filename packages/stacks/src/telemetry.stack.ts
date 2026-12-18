@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import { PEAL_EU_RESIDENCY, pealCloudState } from "./eu-config.ts";
 
 /**
- * EU-resident Axiom OpenTelemetry datasets (`edgeDeployment: "eu-central-1"`, Frankfurt)
+ * EU-resident Axiom OpenTelemetry datasets (`edgeDeployment: "cloud.eu-central-1.aws"`, Frankfurt)
  * and scoped ingest token for Peal V2 server observability.
  */
 export const telemetryStackProgram = Effect.gen(function* () {

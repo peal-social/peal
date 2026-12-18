@@ -1,9 +1,13 @@
+import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as GitHub from "@alchemy.run/github";
 import * as Alchemy from "alchemy";
 import { adopt } from "alchemy/AdoptPolicy";
+import * as Output from "alchemy/Output";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import { optionalConfigRedacted, pealCloudState } from "./eu-config.ts";
 
 const githubOwner = "peal-social";
@@ -135,25 +139,73 @@ export const globalStackProgram = Effect.gen(function* () {
     repository: mainRepository,
   });
 
-  const sitePreviewCloudflareApiTokenSecret = Option.isSome(sitePreviewCloudflareApiToken)
-    ? yield* GitHub.Secret("PealSitePreviewCloudflareApiToken", {
-        environment: sitePreviewEnv,
-        name: "CLOUDFLARE_API_TOKEN",
-        owner: githubOwner,
-        repository: mainRepository,
-        value: sitePreviewCloudflareApiToken.value,
-      })
-    : undefined;
+  // Provision a least-privilege account-owned Cloudflare token for ephemeral PR previews
+  // (`pr-<N>.peal.social`) whenever explicit env overrides are not supplied.
+  const pealZone =
+    Option.isNone(sitePreviewCloudflareApiToken) || Option.isNone(sitePreviewCloudflareAccountId)
+      ? Cloudflare.Zone.Zone.lookup({ name: "peal.social" })
+      : undefined;
 
-  const sitePreviewCloudflareAccountIdSecret = Option.isSome(sitePreviewCloudflareAccountId)
-    ? yield* GitHub.Secret("PealSitePreviewCloudflareAccountId", {
-        environment: sitePreviewEnv,
-        name: "CLOUDFLARE_ACCOUNT_ID",
-        owner: githubOwner,
-        repository: mainRepository,
-        value: sitePreviewCloudflareAccountId.value,
-      })
-    : undefined;
+  const managedSitePreviewToken =
+    Option.isNone(sitePreviewCloudflareApiToken) && pealZone !== undefined
+      ? yield* Cloudflare.ApiToken.AccountApiToken("PealSitePreviewCloudflareToken", {
+          name: "peal-site-preview-ci",
+          policies: [
+            pealZone.accountId.pipe(
+              Output.map((accountId) => ({
+                effect: "allow" as const,
+                permissionGroups: [
+                  "Account Settings Read",
+                  "Secrets Store Write",
+                  "Workers Scripts Write",
+                ],
+                resources: {
+                  [`com.cloudflare.api.account.${accountId}`]: "*",
+                },
+              })),
+            ),
+            pealZone.zoneId.pipe(
+              Output.map((zoneId) => ({
+                effect: "allow" as const,
+                permissionGroups: ["DNS Write", "Workers Routes Write", "Zone Read"],
+                resources: {
+                  [`com.cloudflare.api.account.zone.${zoneId}`]: "*",
+                },
+              })),
+            ),
+          ],
+        })
+      : undefined;
+
+  const resolvedSitePreviewApiToken = Option.isSome(sitePreviewCloudflareApiToken)
+    ? sitePreviewCloudflareApiToken.value
+    : managedSitePreviewToken?.value;
+
+  const resolvedSitePreviewAccountId = Option.isSome(sitePreviewCloudflareAccountId)
+    ? sitePreviewCloudflareAccountId.value
+    : pealZone?.accountId.pipe(Output.map(Redacted.make));
+
+  const sitePreviewCloudflareApiTokenSecret =
+    resolvedSitePreviewApiToken !== undefined
+      ? yield* GitHub.Secret("PealSitePreviewCloudflareApiToken", {
+          environment: sitePreviewEnv,
+          name: "CLOUDFLARE_API_TOKEN",
+          owner: githubOwner,
+          repository: mainRepository,
+          value: resolvedSitePreviewApiToken,
+        })
+      : undefined;
+
+  const sitePreviewCloudflareAccountIdSecret =
+    resolvedSitePreviewAccountId !== undefined
+      ? yield* GitHub.Secret("PealSitePreviewCloudflareAccountId", {
+          environment: sitePreviewEnv,
+          name: "CLOUDFLARE_ACCOUNT_ID",
+          owner: githubOwner,
+          repository: mainRepository,
+          value: resolvedSitePreviewAccountId,
+        })
+      : undefined;
 
   return {
     ciDriftEnvironmentName: ciDriftEnv.name,
@@ -166,6 +218,7 @@ export const globalStackProgram = Effect.gen(function* () {
     pythonSdkUrl: pythonSdkRepo.htmlUrl,
     sitePreviewCloudflareAccountIdConfigured: sitePreviewCloudflareAccountIdSecret !== undefined,
     sitePreviewCloudflareApiTokenConfigured: sitePreviewCloudflareApiTokenSecret !== undefined,
+    sitePreviewCloudflareTokenManaged: managedSitePreviewToken !== undefined,
     sitePreviewEnvironmentName: sitePreviewEnv.name,
     sitePreviewEnvironmentUrl: sitePreviewEnv.htmlUrl,
     typescriptSdkUrl: typescriptSdkRepo.htmlUrl,
@@ -175,7 +228,7 @@ export const globalStackProgram = Effect.gen(function* () {
 export const GlobalStack = Alchemy.Stack(
   "PealGlobal",
   {
-    providers: GitHub.providers(),
+    providers: Layer.mergeAll(Cloudflare.providers(), GitHub.providers()),
     state: pealCloudState(),
   },
   globalStackProgram,

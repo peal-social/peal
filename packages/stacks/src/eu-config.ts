@@ -9,7 +9,7 @@ import * as Schema from "effect/Schema";
  * Self-hosted deployments (`docker-compose.yaml`) are 100% independent of these cloud bindings.
  */
 export const PEAL_EU_RESIDENCY = {
-  axiomEdgeDeployment: "eu-central-1" as const,
+  axiomEdgeDeployment: "cloud.eu-central-1.aws" as const,
   cloudflareJurisdiction: "eu" as const,
   cloudflareLocationHint: "weur" as const,
   posthogApiHost: "https://eu.posthog.com" as const,
