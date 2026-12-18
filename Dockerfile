@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM oven/bun:1.4.5-slim AS deps
+FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS deps
 WORKDIR /app
 
 COPY package.json bun.lock ./
@@ -72,7 +72,7 @@ RUN rm -rf node_modules packages/*/node_modules bun.lock \
     && find node_modules -type f \( -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -name '*.map' \) -delete \
     && find node_modules -xtype l -delete
 
-FROM oven/bun:1.4.5-slim AS runner
+FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -100,6 +100,6 @@ USER bun
 EXPOSE 3001
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=5 \
-  CMD ["bun", "-e", "const r = await fetch('http://127.0.0.1:3001/healthz'); if (!r.ok) process.exit(1);"]
+  CMD ["bun", "-e", "const r = await fetch('http://127.0.0.1:3001/readyz'); if (!r.ok) process.exit(1);"]
 
 CMD ["bun", "run", "packages/server/src/main.ts"]

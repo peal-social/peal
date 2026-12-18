@@ -31,6 +31,7 @@ import {
   normalizeDockerSshEndpoint,
   PEAL_EU_RESIDENCY,
   resolveDockerSshEndpoint,
+  resolveServerImage,
   resolveStageProviderSecret,
   resolveStageSecret,
   stackNames,
@@ -218,6 +219,114 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
     assert.deepEqual(devStripe, Option.none());
   });
 
+  it("enforces immutable digest or explicit non-latest tag for PEAL_SERVER_IMAGE in prod while keeping dev default", () => {
+    const sampleDigest =
+      "ghcr.io/peal-social/peal@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    const taggedDigest =
+      "ghcr.io/peal-social/peal:v1.2.3@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    // Non-prod keeps the default when unset and accepts explicit values
+    assert.equal(
+      Effect.runSync(resolveServerImage(false).parse(ConfigProvider.fromUnknown({}))),
+      "ghcr.io/peal-social/peal:latest",
+    );
+    assert.equal(
+      Effect.runSync(
+        resolveServerImage(false).parse(
+          ConfigProvider.fromUnknown({ PEAL_SERVER_IMAGE: "  peal-dev:local  " }),
+        ),
+      ),
+      "peal-dev:local",
+    );
+
+    // Prod fails closed when unset, empty, untagged, :latest, or malformed digest
+    const rejectedProdConfigs: readonly Record<string, string>[] = [
+      {},
+      { PEAL_SERVER_IMAGE: "   " },
+      { PEAL_SERVER_IMAGE: "ghcr.io/peal-social/peal" },
+      { PEAL_SERVER_IMAGE: "registry.example.com:5000/peal-social/peal" },
+      { PEAL_SERVER_IMAGE: "ghcr.io/peal-social/peal:latest" },
+      { PEAL_SERVER_IMAGE: "ghcr.io/peal-social/peal:LATEST" },
+      {
+        PEAL_SERVER_IMAGE:
+          "ghcr.io/peal-social/peal:latest@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      },
+      { PEAL_SERVER_IMAGE: "ghcr.io/peal-social/peal@sha256:not-a-valid-hex-digest" },
+      { PEAL_SERVER_IMAGE: "ghcr.io/peal-social/peal:v1.2.3 extra" },
+    ];
+
+    for (const env of rejectedProdConfigs) {
+      const exit = Effect.runSyncExit(
+        resolveServerImage(true).parse(ConfigProvider.fromUnknown(env)),
+      );
+      assert.isTrue(
+        Exit.isFailure(exit),
+        `Expected prod resolveServerImage to reject ${JSON.stringify(env)}`,
+      );
+    }
+
+    // Prod accepts immutable @sha256: digests and explicit non-latest release tags
+    for (const validImage of [
+      sampleDigest,
+      "ghcr.io/peal-social/peal:v1.2.3",
+      taggedDigest,
+      "registry.example.com:5000/peal-social/peal:v1.2.3",
+    ]) {
+      const resolved = Effect.runSync(
+        resolveServerImage(true).parse(
+          ConfigProvider.fromUnknown({ PEAL_SERVER_IMAGE: validImage }),
+        ),
+      );
+      assert.equal(resolved, validImage);
+    }
+  });
+
+  it("declares drift scripts for all 4 stacks and pins base images + /readyz healthchecks", () => {
+    const pkgRaw: unknown = JSON.parse(
+      readFileSync(resolve(import.meta.dirname, "../package.json"), "utf8"),
+    );
+    assert.isTrue(Predicate.isObject(pkgRaw));
+
+    if (Predicate.isObject(pkgRaw)) {
+      const scripts = pkgRaw["scripts"];
+      assert.isTrue(Predicate.isObject(scripts));
+
+      if (Predicate.isObject(scripts)) {
+        assert.equal(scripts["drift:app"], "alchemy drift --config src/app.stack.ts");
+        assert.equal(scripts["drift:global"], "alchemy drift --config src/global.stack.ts");
+        assert.equal(scripts["drift:site"], "alchemy drift --config src/site.stack.ts");
+        assert.equal(scripts["drift:telemetry"], "alchemy drift --config src/telemetry.stack.ts");
+      }
+    }
+
+    const dockerfile = readFileSync(resolve(import.meta.dirname, "../../../Dockerfile"), "utf8");
+    const fromOvenLines = dockerfile
+      .split("\n")
+      .filter((line) => line.startsWith("FROM oven/bun:"));
+    assert.isAtLeast(fromOvenLines.length, 2);
+
+    for (const line of fromOvenLines) {
+      assert.isTrue(
+        /@sha256:[a-f0-9]{64}\b/u.test(line),
+        `Dockerfile base image must pin an immutable @sha256: digest: ${line}`,
+      );
+    }
+
+    assert.isTrue(dockerfile.includes("http://127.0.0.1:3001/readyz"));
+    assert.isFalse(dockerfile.includes("http://127.0.0.1:3001/healthz"));
+
+    const compose = readFileSync(
+      resolve(import.meta.dirname, "../../../docker-compose.yaml"),
+      "utf8",
+    );
+    assert.isTrue(
+      /image:\s+postgres:18@sha256:[a-f0-9]{64}\b/u.test(compose),
+      "docker-compose.yaml postgres image must pin an immutable @sha256: digest",
+    );
+    assert.isTrue(compose.includes("http://127.0.0.1:3001/readyz"));
+    assert.isFalse(compose.includes("http://127.0.0.1:3001/healthz"));
+  });
+
   it("URL-encodes special characters in Postgres DATABASE_URL passwords", () => {
     const url = buildPostgresUrl({
       database: "peal",
@@ -380,16 +489,59 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         );
         assert.isTrue(Exit.isFailure(prodMissingExit));
 
-        // Prod stage compiles cleanly with real secrets and Scaleway SSH host
+        const prodBaseSecrets = {
+          BETTER_AUTH_SECRET: "prod-better-auth-secret-0123456789abcdef",
+          PEAL_DOCKER_SSH_HOST: "ssh://deploy@scaleway-eu.peal.example",
+          PEAL_ENCRYPTION_KEY: "prod-encryption-key-0123456789abcdef",
+          PEAL_POSTGRES_PASSWORD: "prod-pg-p@ss:word/123456",
+          RESEND_API_KEY: "re_test_synthetic_peal_stacks_01",
+          STRIPE_API_KEY: "sk_test_synthetic_peal_stacks_01",
+        };
+
+        // Prod stage fails closed when PEAL_SERVER_IMAGE is unset or uses :latest
+        const prodUnsetImageExit = yield* testAppStack.pipe(
+          Effect.provide(makeTestHarness("prod", prodBaseSecrets)),
+          Effect.scoped,
+          Effect.exit,
+        );
+        assert.isTrue(Exit.isFailure(prodUnsetImageExit));
+
+        const prodLatestImageExit = yield* testAppStack.pipe(
+          Effect.provide(
+            makeTestHarness("prod", {
+              ...prodBaseSecrets,
+              PEAL_SERVER_IMAGE: "ghcr.io/peal-social/peal:latest",
+            }),
+          ),
+          Effect.scoped,
+          Effect.exit,
+        );
+        assert.isTrue(Exit.isFailure(prodLatestImageExit));
+
+        // Prod stage accepts explicit non-latest release tags (e.g. v1.2.3)
+        const prodTaggedCompiled = yield* testAppStack.pipe(
+          Effect.provide(
+            makeTestHarness("prod", {
+              ...prodBaseSecrets,
+              PEAL_SERVER_IMAGE: "ghcr.io/peal-social/peal:v1.2.3",
+            }),
+          ),
+          Effect.scoped,
+        );
+        assert.equal(
+          readProp(prodTaggedCompiled.resources, "PealServer", "image"),
+          "ghcr.io/peal-social/peal:v1.2.3",
+        );
+
+        const prodPinnedServerImage =
+          "ghcr.io/peal-social/peal@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+        // Prod stage compiles cleanly with real secrets, Scaleway SSH host, and pinned @sha256: image
         const prodCompiled = yield* testAppStack.pipe(
           Effect.provide(
             makeTestHarness("prod", {
-              BETTER_AUTH_SECRET: "prod-better-auth-secret-0123456789abcdef",
-              PEAL_DOCKER_SSH_HOST: "ssh://deploy@scaleway-eu.peal.example",
-              PEAL_ENCRYPTION_KEY: "prod-encryption-key-0123456789abcdef",
-              PEAL_POSTGRES_PASSWORD: "prod-pg-p@ss:word/123456",
-              RESEND_API_KEY: "re_test_synthetic_peal_stacks_01",
-              STRIPE_API_KEY: "sk_test_synthetic_peal_stacks_01",
+              ...prodBaseSecrets,
+              PEAL_SERVER_IMAGE: prodPinnedServerImage,
             }),
           ),
           Effect.scoped,
@@ -402,10 +554,76 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
 
         assert.equal(readProp(prodCompiled.resources, "PealPostgres", "start"), true);
         assert.isDefined(readProp(prodCompiled.resources, "PealPostgres", "healthcheck"));
+        assert.equal(readProp(prodCompiled.resources, "PealPostgres", "init"), true);
+        assert.equal(readProp(prodCompiled.resources, "PealPostgres", "stopTimeout"), "60 seconds");
+        assert.equal(readProp(prodCompiled.resources, "PealPostgres", "noNewPrivileges"), true);
+        assert.deepEqual(readProp(prodCompiled.resources, "PealPostgres", "capDrop"), ["ALL"]);
+        assert.deepEqual(readProp(prodCompiled.resources, "PealPostgres", "capAdd"), [
+          "CHOWN",
+          "DAC_OVERRIDE",
+          "FOWNER",
+          "SETGID",
+          "SETUID",
+        ]);
+        assert.equal(readProp(prodCompiled.resources, "PealPostgres", "logDriver"), "json-file");
+        assert.deepEqual(readProp(prodCompiled.resources, "PealPostgres", "logOptions"), {
+          "max-file": "5",
+          "max-size": "25m",
+        });
+        assert.equal(readProp(prodCompiled.resources, "PealPostgres", "memory"), "8g");
+        assert.equal(readProp(prodCompiled.resources, "PealPostgres", "pidsLimit"), 512);
+        const pgImage = readProp(prodCompiled.resources, "PealPostgres", "image");
+        assert.isTrue(
+          Predicate.isString(pgImage) && /^postgres:18@sha256:[a-f0-9]{64}$/u.test(pgImage),
+        );
+
         assert.equal(readProp(prodCompiled.resources, "PealServer", "start"), true);
-        assert.isDefined(readProp(prodCompiled.resources, "PealServer", "healthcheck"));
+        assert.equal(
+          readProp(prodCompiled.resources, "PealServer", "image"),
+          prodPinnedServerImage,
+        );
+        assert.equal(readProp(prodCompiled.resources, "PealServer", "init"), true);
+        assert.equal(readProp(prodCompiled.resources, "PealServer", "stopTimeout"), "30 seconds");
+        assert.equal(readProp(prodCompiled.resources, "PealServer", "noNewPrivileges"), true);
+        assert.deepEqual(readProp(prodCompiled.resources, "PealServer", "capDrop"), ["ALL"]);
+        assert.isUndefined(readProp(prodCompiled.resources, "PealServer", "capAdd"));
+        assert.equal(readProp(prodCompiled.resources, "PealServer", "logDriver"), "json-file");
+        assert.deepEqual(readProp(prodCompiled.resources, "PealServer", "logOptions"), {
+          "max-file": "5",
+          "max-size": "25m",
+        });
+        assert.equal(readProp(prodCompiled.resources, "PealServer", "memory"), "4g");
+        assert.equal(readProp(prodCompiled.resources, "PealServer", "pidsLimit"), 512);
+        const serverHealthcheck = readProp(prodCompiled.resources, "PealServer", "healthcheck");
+        assert.isTrue(Predicate.isObject(serverHealthcheck));
+        if (Predicate.isObject(serverHealthcheck)) {
+          const cmd = serverHealthcheck["cmd"];
+          assert.isTrue(Array.isArray(cmd) && cmd.some((arg) => String(arg).includes("/readyz")));
+          assert.isFalse(Array.isArray(cmd) && cmd.some((arg) => String(arg).includes("/healthz")));
+        }
         assert.isUndefined(readProp(prodCompiled.resources, "PealServer", "ports"));
+
         assert.equal(readProp(prodCompiled.resources, "PealCloudflared", "start"), true);
+        assert.equal(readProp(prodCompiled.resources, "PealCloudflared", "init"), true);
+        assert.equal(
+          readProp(prodCompiled.resources, "PealCloudflared", "stopTimeout"),
+          "30 seconds",
+        );
+        assert.equal(readProp(prodCompiled.resources, "PealCloudflared", "noNewPrivileges"), true);
+        assert.deepEqual(readProp(prodCompiled.resources, "PealCloudflared", "capDrop"), ["ALL"]);
+        assert.isUndefined(readProp(prodCompiled.resources, "PealCloudflared", "capAdd"));
+        assert.equal(readProp(prodCompiled.resources, "PealCloudflared", "logDriver"), "json-file");
+        assert.deepEqual(readProp(prodCompiled.resources, "PealCloudflared", "logOptions"), {
+          "max-file": "5",
+          "max-size": "25m",
+        });
+        assert.equal(readProp(prodCompiled.resources, "PealCloudflared", "memory"), "512m");
+        assert.equal(readProp(prodCompiled.resources, "PealCloudflared", "pidsLimit"), 128);
+        const cfImage = readProp(prodCompiled.resources, "PealCloudflared", "image");
+        assert.isTrue(
+          Predicate.isString(cfImage) &&
+            /^cloudflare\/cloudflared:2026\.2\.0@sha256:[a-f0-9]{64}$/u.test(cfImage),
+        );
         const r2Cors = readProp(prodCompiled.resources, "PealMediaBucket", "cors");
         assert.isTrue(Array.isArray(r2Cors) && r2Cors.length > 0);
 
@@ -480,6 +698,10 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isTrue(unsetIds.includes("PealPythonSdkMainProtection"));
         assert.isTrue(unsetIds.includes("PealMainRuleset"));
         assert.isTrue(unsetIds.includes("PealSitePreviewEnv"));
+        assert.isTrue(unsetIds.includes("PealStacksPlanEnv"));
+        assert.isTrue(unsetIds.includes("PealStagingEnv"));
+        assert.isTrue(unsetIds.includes("PealProductionEnv"));
+        assert.isTrue(unsetIds.includes("PealNpmReleaseEnv"));
         assert.isTrue(unsetIds.includes("PealSitePreviewCloudflareToken"));
         assert.isTrue(unsetIds.includes("PealSitePreviewCloudflareApiToken"));
         assert.isTrue(unsetIds.includes("PealSitePreviewCloudflareAccountId"));
@@ -535,12 +757,70 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           "site-preview",
         );
 
+        assert.equal(
+          readProp(unsetCompiled.resources, "PealStacksPlanEnv", "owner"),
+          "peal-social",
+        );
+        assert.equal(readProp(unsetCompiled.resources, "PealStacksPlanEnv", "repository"), "peal");
+        assert.equal(readProp(unsetCompiled.resources, "PealStacksPlanEnv", "name"), "stacks-plan");
+        assert.isUndefined(
+          readProp(unsetCompiled.resources, "PealStacksPlanEnv", "deploymentBranchPolicy"),
+        );
+
+        assert.equal(readProp(unsetCompiled.resources, "PealStagingEnv", "owner"), "peal-social");
+        assert.equal(readProp(unsetCompiled.resources, "PealStagingEnv", "repository"), "peal");
+        assert.equal(readProp(unsetCompiled.resources, "PealStagingEnv", "name"), "staging");
+        assert.deepEqual(
+          readProp(unsetCompiled.resources, "PealStagingEnv", "deploymentBranchPolicy"),
+          {
+            customBranchPolicies: ["main"],
+          },
+        );
+
+        assert.equal(
+          readProp(unsetCompiled.resources, "PealProductionEnv", "owner"),
+          "peal-social",
+        );
+        assert.equal(readProp(unsetCompiled.resources, "PealProductionEnv", "repository"), "peal");
+        assert.equal(readProp(unsetCompiled.resources, "PealProductionEnv", "name"), "production");
+        assert.equal(
+          readProp(unsetCompiled.resources, "PealProductionEnv", "preventSelfReview"),
+          false,
+        );
+        assert.deepEqual(readProp(unsetCompiled.resources, "PealProductionEnv", "reviewers"), {
+          users: ["maximebrmd"],
+        });
+        assert.deepEqual(
+          readProp(unsetCompiled.resources, "PealProductionEnv", "deploymentBranchPolicy"),
+          {
+            customBranchPolicies: ["main"],
+            customTagPolicies: ["v*"],
+          },
+        );
+
+        assert.equal(
+          readProp(unsetCompiled.resources, "PealNpmReleaseEnv", "owner"),
+          "peal-social",
+        );
+        assert.equal(readProp(unsetCompiled.resources, "PealNpmReleaseEnv", "repository"), "peal");
+        assert.equal(readProp(unsetCompiled.resources, "PealNpmReleaseEnv", "name"), "npm-release");
+        assert.deepEqual(
+          readProp(unsetCompiled.resources, "PealNpmReleaseEnv", "deploymentBranchPolicy"),
+          {
+            customTagPolicies: ["v*"],
+          },
+        );
+
         // Metadata outputs preserve SDK URLs and report managed preview secrets cleanly
         assert.isTrue(Output.isOutput(unsetCompiled.output.typescriptSdkUrl));
         assert.isTrue(Output.isOutput(unsetCompiled.output.pythonSdkUrl));
         assert.isTrue(Output.isOutput(unsetCompiled.output.mainRulesetId));
         assert.isTrue(Output.isOutput(unsetCompiled.output.mainRulesetName));
         assert.isTrue(Output.isOutput(unsetCompiled.output.sitePreviewEnvironmentName));
+        assert.isTrue(Output.isOutput(unsetCompiled.output.stacksPlanEnvironmentName));
+        assert.isTrue(Output.isOutput(unsetCompiled.output.stagingEnvironmentName));
+        assert.isTrue(Output.isOutput(unsetCompiled.output.productionEnvironmentName));
+        assert.isTrue(Output.isOutput(unsetCompiled.output.npmReleaseEnvironmentName));
         assert.equal(unsetCompiled.output.sitePreviewCloudflareApiTokenConfigured, true);
         assert.equal(unsetCompiled.output.sitePreviewCloudflareAccountIdConfigured, true);
         assert.equal(unsetCompiled.output.sitePreviewCloudflareTokenManaged, true);
