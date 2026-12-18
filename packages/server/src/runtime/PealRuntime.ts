@@ -10,12 +10,23 @@ import {
   domainModels,
 } from "@peal/domain";
 import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import type { SqlClient } from "effect/sql/SqlClient";
+import * as SqlSchema from "effect/sql/SqlSchema";
+import { REQUIRED_AUTH_TABLES } from "../auth/EnterpriseAuth.ts";
+import { REQUIRED_OPERATIONAL_RELATIONS } from "../db/OperationalStore.ts";
 import { annotatePostHogSession } from "../telemetry/PostHogService.ts";
-import { PostgresDomainPlatformLayer } from "./PostgresClusterRuntime.ts";
+import {
+  PostgresDomainPlatformLayer,
+  REQUIRED_DOMAIN_RELATIONS,
+} from "./PostgresClusterRuntime.ts";
 
 export interface RecordedPublishDispatch {
   readonly eventType?: string;
@@ -194,7 +205,7 @@ export interface HealthStatus {
 }
 
 /**
- * Health & trace-correlation probe recording `x-posthog-session-id` onto the active Effect span.
+ * Lightweight zero-DB liveness probe recording `x-posthog-session-id` onto the active Effect span.
  */
 export const handleHealthCheck = (headers: Headers.Headers): Effect.Effect<HealthStatus> =>
   Effect.gen(function* () {
@@ -203,6 +214,184 @@ export const handleHealthCheck = (headers: Headers.Headers): Effect.Effect<Healt
 
     return {
       models: domainModels,
+      ok: true,
+      ...(posthogSessionId !== undefined ? { posthogSessionId } : {}),
+      timestampMs,
+    };
+  });
+
+export type ReadinessCheckState = "ok" | "error";
+
+export type ReadinessMode = "memory" | "postgres";
+
+export interface ReadinessSchemaChecks {
+  readonly auth: ReadinessCheckState;
+  readonly domain: ReadinessCheckState;
+  readonly operational: ReadinessCheckState;
+}
+
+export interface ReadinessChecks {
+  readonly database: ReadinessCheckState;
+  readonly schema: ReadinessCheckState;
+  readonly schemas: ReadinessSchemaChecks;
+}
+
+export interface ReadinessStatus {
+  readonly checks: ReadinessChecks;
+  readonly mode: ReadinessMode;
+  readonly ok: boolean;
+  readonly posthogSessionId?: string;
+  readonly timestampMs: number;
+}
+
+export interface ReadinessCheckInput {
+  readonly databaseConfigured: boolean;
+  readonly headers: Headers.Headers;
+  readonly sql?: SqlClient | undefined;
+  readonly timeout?: Duration.Input | undefined;
+}
+
+export const DEFAULT_READINESS_TIMEOUT = Duration.seconds(3);
+
+const DatabasePingRowSchema = Schema.Struct({
+  ok: Schema.Union([Schema.Finite, Schema.String]),
+});
+
+const SchemaRelationRowSchema = Schema.Struct({
+  name: Schema.String,
+});
+
+const ALL_REQUIRED_RELATIONS: readonly string[] = [
+  ...REQUIRED_OPERATIONAL_RELATIONS,
+  ...REQUIRED_AUTH_TABLES,
+  ...REQUIRED_DOMAIN_RELATIONS,
+];
+
+const allSchemasError: ReadinessSchemaChecks = {
+  auth: "error",
+  domain: "error",
+  operational: "error",
+};
+
+const allSchemasOk: ReadinessSchemaChecks = {
+  auth: "ok",
+  domain: "ok",
+  operational: "ok",
+};
+
+const databaseErrorChecks: ReadinessChecks = {
+  database: "error",
+  schema: "error",
+  schemas: allSchemasError,
+};
+
+const probePostgresReadiness = (
+  sql: SqlClient,
+  timeout: Duration.Input,
+): Effect.Effect<ReadinessChecks> =>
+  Effect.gen(function* () {
+    const pingQuery = SqlSchema.findOneOption({
+      Request: Schema.Void,
+      Result: DatabasePingRowSchema,
+      execute: () => sql`SELECT 1 AS ok`,
+    });
+
+    const ping = yield* pingQuery(undefined);
+    if (Option.isNone(ping) || Number(ping.value.ok) !== 1) {
+      return databaseErrorChecks;
+    }
+
+    const relationsQuery = SqlSchema.findAll({
+      Request: Schema.Void,
+      Result: SchemaRelationRowSchema,
+      execute: () => sql`
+        SELECT relname::text AS name
+        FROM pg_catalog.pg_class
+        WHERE relkind IN ('r', 'p', 'i', 'I')
+          AND relnamespace <> 'pg_catalog'::regnamespace
+          AND pg_catalog.pg_table_is_visible(oid)
+          AND ${sql.in("relname", ALL_REQUIRED_RELATIONS)}
+      `,
+    });
+
+    const rows = yield* relationsQuery(undefined);
+    const present = new Set(rows.map((row) => row.name));
+    const operational: ReadinessCheckState = REQUIRED_OPERATIONAL_RELATIONS.every((name) =>
+      present.has(name),
+    )
+      ? "ok"
+      : "error";
+    const auth: ReadinessCheckState = REQUIRED_AUTH_TABLES.every((name) => present.has(name))
+      ? "ok"
+      : "error";
+    const domain: ReadinessCheckState = REQUIRED_DOMAIN_RELATIONS.every((name) => present.has(name))
+      ? "ok"
+      : "error";
+    const schema: ReadinessCheckState =
+      operational === "ok" && auth === "ok" && domain === "ok" ? "ok" : "error";
+
+    return {
+      database: "ok" as const,
+      schema,
+      schemas: {
+        auth,
+        domain,
+        operational,
+      },
+    };
+  }).pipe(
+    Effect.timeoutOption(timeout),
+    Effect.result,
+    Effect.map((outcome): ReadinessChecks => {
+      if (Result.isFailure(outcome) || Option.isNone(outcome.success)) {
+        return databaseErrorChecks;
+      }
+
+      return outcome.success.value;
+    }),
+  );
+
+/**
+ * Live readiness probe verifying PostgreSQL connectivity (`SELECT 1`) and side-effect-free
+ * presence of operational, auth, and domain schemas (or immediate readiness in in-memory mode).
+ * Never leaks raw SQL errors, credentials, or stack traces in its response payload.
+ */
+export const handleReadinessCheck = (input: ReadinessCheckInput): Effect.Effect<ReadinessStatus> =>
+  Effect.gen(function* () {
+    const posthogSessionId = yield* annotatePostHogSession(input.headers);
+    const timestampMs = yield* Clock.currentTimeMillis;
+    const timeout = input.timeout ?? DEFAULT_READINESS_TIMEOUT;
+
+    if (input.sql !== undefined) {
+      const checks = yield* probePostgresReadiness(input.sql, timeout);
+      const ok = checks.database === "ok" && checks.schema === "ok";
+
+      return {
+        checks,
+        mode: "postgres",
+        ok,
+        ...(posthogSessionId !== undefined ? { posthogSessionId } : {}),
+        timestampMs,
+      };
+    }
+
+    if (input.databaseConfigured) {
+      return {
+        checks: databaseErrorChecks,
+        mode: "postgres",
+        ok: false,
+        ...(posthogSessionId !== undefined ? { posthogSessionId } : {}),
+        timestampMs,
+      };
+    }
+
+    return {
+      checks: {
+        database: "ok",
+        schema: "ok",
+        schemas: allSchemasOk,
+      },
+      mode: "memory",
       ok: true,
       ...(posthogSessionId !== undefined ? { posthogSessionId } : {}),
       timestampMs,

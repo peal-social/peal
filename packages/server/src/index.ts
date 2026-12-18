@@ -23,6 +23,7 @@ export {
   OperationalStoreError,
   OperationalStoreMemory,
   OperationalStorePostgres,
+  REQUIRED_OPERATIONAL_RELATIONS,
   sha256Hex,
   type AuditEventRecord,
   type ByoXAppRecord,

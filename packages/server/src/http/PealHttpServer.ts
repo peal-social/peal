@@ -17,12 +17,13 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
+import { SqlClient } from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import { AuthService, RequestAuthMemo } from "../auth/AuthService.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { buildOAuthProtectedResourceMetadata, PealMcpHttpLayer } from "../mcp/PealMcpServer.ts";
-import { handleHealthCheck } from "../runtime/PealRuntime.ts";
+import { handleHealthCheck, handleReadinessCheck } from "../runtime/PealRuntime.ts";
 import { BillingRoutes } from "./BillingRoutes.ts";
 import {
   SYNCED_DOMAIN_COMMANDS,
@@ -74,6 +75,7 @@ const buildLlmsTxt = (apiUrl: string, appUrl: string): string => {
     `- OAuth 2.1 Protected Resource Metadata (RFC 9728): ${apiBase}/.well-known/oauth-protected-resource`,
     `- OAuth 2.1 Authorization Server Metadata: ${apiBase}/.well-known/oauth-authorization-server`,
     `- Health Probe: ${apiBase}/healthz`,
+    `- Readiness Probe: ${apiBase}/readyz`,
     `- Web App: ${appBase}`,
     "",
     "## Safety Rules",
@@ -88,6 +90,27 @@ const HealthRoute = HttpRouter.add("GET", "/healthz", (request) =>
     const health = yield* handleHealthCheck(request.headers);
 
     return HttpServerResponse.jsonUnsafe(health);
+  }),
+);
+
+const ReadyRoute = HttpRouter.use(
+  Effect.fn(function* (router) {
+    const config = yield* ServerConfig;
+    const maybeSql = yield* Effect.serviceOption(SqlClient);
+
+    yield* router.add("GET", "/readyz", (request) =>
+      Effect.gen(function* () {
+        const readiness = yield* handleReadinessCheck({
+          databaseConfigured: Option.isSome(config.databaseUrl),
+          headers: request.headers,
+          sql: Option.getOrUndefined(maybeSql),
+        });
+
+        return HttpServerResponse.jsonUnsafe(readiness, {
+          status: readiness.ok ? 200 : 503,
+        }).pipe(HttpServerResponse.setHeader("cache-control", "no-store"));
+      }),
+    );
   }),
 );
 
@@ -506,7 +529,8 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
 /**
  * Unified Peal V2 HTTP router layer derived straight from `@alchemy.run/domain`:
  * - Global split-origin CORS (`PEAL_APP_URL` <-> `PEAL_API_URL`), CSRF protection, RFC 9728 MCP 401 gate, API logs
- * - `GET /healthz` (with `x-posthog-session-id` span correlation)
+ * - `GET /healthz` (fast zero-DB liveness probe with `x-posthog-session-id` span correlation)
+ * - `GET /readyz` (live PostgreSQL & operational/auth/domain schema readiness probe)
  * - `GET /llms.txt` (machine-readable plain-text overview)
  * - `GET /.well-known/oauth-protected-resource` (RFC 9728 OAuth 2.1 MCP discovery)
  * - `GET /openapi.json` (enriched OpenAPI 3.1.0 matching `buildPealOpenApiDocument()`)
@@ -517,6 +541,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
 export const PealServerRoutes = Layer.mergeAll(
   GlobalSecurityAndAuditMiddleware,
   HealthRoute,
+  ReadyRoute,
   OpenApiRoute,
   LlmsTxtRoute,
   OAuthDiscoveryRoute,

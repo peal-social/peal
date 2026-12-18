@@ -1521,6 +1521,34 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 );
 
 /**
+ * PostgreSQL operational tables and sentinel indexes required for readiness probes.
+ * Kept in lockstep with `ensureOperationalTables` and `packages/server/src/db/schema.ts`.
+ */
+export const REQUIRED_OPERATIONAL_RELATIONS: readonly string[] = [
+  "peal_workspace_memberships",
+  "peal_api_keys",
+  "peal_oauth_tokens",
+  "peal_scheduled_jobs",
+  "peal_publish_fingerprints",
+  "peal_developer_logs",
+  "peal_audit_events",
+  "peal_enterprise_saml",
+  "peal_enterprise_scim",
+  "peal_oauth_apps",
+  "peal_webhook_deliveries",
+  "peal_webhook_endpoints",
+  "peal_visitor_tokens",
+  "peal_stripe_events",
+  "peal_byo_x_apps",
+  "peal_oauth_states",
+  "peal_workspace_billing",
+  "peal_token_health_alerts",
+  "peal_media_assets",
+  "idx_peal_enterprise_scim_token",
+  "idx_peal_scheduled_jobs_running_lease",
+];
+
+/**
  * Idempotently creates all Peal V2 operational tables in PostgreSQL 18 on boot.
  */
 export const ensureOperationalTables = (

@@ -28,6 +28,16 @@ const HealthSchema = Schema.Struct({
   posthogSessionId: Schema.optional(Schema.String),
 });
 
+const ReadySchema = Schema.Struct({
+  checks: Schema.Struct({
+    database: Schema.Literals(["ok", "error"]),
+    schema: Schema.Literals(["ok", "error"]),
+  }),
+  mode: Schema.Literals(["memory", "postgres"]),
+  ok: Schema.Boolean,
+  posthogSessionId: Schema.optional(Schema.String),
+});
+
 const OAuthMetaSchema = Schema.Struct({
   resource: Schema.String,
   scopes_supported: Schema.Array(Schema.String),
@@ -146,6 +156,21 @@ describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Se
         const healthJson = Schema.decodeUnknownSync(HealthSchema)(healthRaw);
         expect(healthJson.ok).toBe(true);
         expect(healthJson.posthogSessionId).toBe("ph_sess_99");
+
+        const readyRes = yield* Effect.promise(() =>
+          handler(
+            new Request("https://api.peal.example/readyz", {
+              headers: { "x-posthog-session-id": "ph_sess_99" },
+            }),
+          ),
+        );
+        expect(readyRes.status).toBe(200);
+        const readyRaw = yield* Effect.promise(() => readyRes.json());
+        const readyJson = Schema.decodeUnknownSync(ReadySchema)(readyRaw);
+        expect(readyJson.ok).toBe(true);
+        expect(readyJson.mode).toBe("memory");
+        expect(readyJson.checks).toEqual({ database: "ok", schema: "ok" });
+        expect(readyJson.posthogSessionId).toBe("ph_sess_99");
 
         const oauthRes = yield* Effect.promise(() =>
           handler(new Request("https://api.peal.example/.well-known/oauth-protected-resource")),

@@ -46,6 +46,25 @@ export const PEAL_OAUTH_SCOPES = [
   "ads:propose",
 ] as const;
 
+/**
+ * Canonical Better Auth core and enabled Enterprise plugin tables verified by Postgres readiness probes.
+ */
+export const REQUIRED_AUTH_TABLES: readonly string[] = [
+  "user",
+  "session",
+  "account",
+  "verification",
+  "jwks",
+  "twoFactor",
+  "oauthClient",
+  "oauthAccessToken",
+  "oauthRefreshToken",
+  "oauthConsent",
+  "ssoProvider",
+  "scimUser",
+  "scimGroup",
+];
+
 export class EnterpriseAuthError extends Schema.TaggedError<
   EnterpriseAuthError,
   { readonly brand: unique symbol }
