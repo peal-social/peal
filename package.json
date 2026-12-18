@@ -26,7 +26,9 @@
     "check": "bun scripts/patch-typescript.ts --strict && bun run fmt:check && bun run lint",
     "fix": "bun run fmt && effect-tsgo --tsrs-lint oxlint --fix",
     "typecheck": "bun scripts/patch-typescript.ts --strict && tsrs --noEmit --fast -p . && vp run --cache -F './packages/*' typecheck",
-    "test": "bun test ./scripts/ && vp run --cache -F './packages/*' test",
+    "test:unit": "bun test ./scripts/ && vp run --cache -F './packages/*' test",
+    "test:prove": "vp run --cache -F @peal/domain test:prove",
+    "test": "bun run test:unit && bun run test:prove",
     "test:tear": "cd packages && ../node_modules/.bin/tear test --runs 200 --fixed --schedule random",
     "build": "vp run --cache -F './packages/*' build"
   },

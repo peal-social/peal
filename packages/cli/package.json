@@ -26,7 +26,7 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
-    "build": "bun build src/bin.ts --target=node --format=esm --outfile=dist/bin.mjs && bun build src/index.ts --target=node --format=esm --outfile=dist/index.mjs && tsrs --noEmit --fast -p tsconfig.json",
+    "build": "tsrs --noEmit --fast -p tsconfig.json && bun build src/bin.ts --target=node --format=esm --outfile=dist/bin.mjs && bun build src/index.ts --target=node --format=esm --outfile=dist/index.mjs",
     "test": "bun test --preload ../../scripts/test-preload.ts"
   },
   "devDependencies": {

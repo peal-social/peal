@@ -32,13 +32,23 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
           persist-credentials: false
+          sparse-checkout: |
+            .github
+          sparse-checkout-cone-mode: true
+
+      - id: ci-tools-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ci-tools
+          key: ci-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.ACTIONLINT_VERSION }}-${{ env.ZIZMOR_VERSION }}
 
       - name: Install SHA-256-verified actionlint and zizmor
         env:
           RUNNER_ARCH: ${{ runner.arch }}
         run: |
-          mkdir -p "$RUNNER_TEMP/ci-tools"
+          mkdir -p "$HOME/.cache/ci-tools"
           if [ "$RUNNER_ARCH" = "ARM64" ]; then
             actionlint="actionlint_${ACTIONLINT_VERSION}_linux_arm64.tar.gz"
             actionlint_sha="$ACTIONLINT_SHA256_ARM64"
@@ -50,36 +60,67 @@ jobs:
             zizmor="zizmor-x86_64-unknown-linux-gnu.tar.gz"
             zizmor_sha="$ZIZMOR_SHA256_X64"
           fi
-          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$actionlint" \
-            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$actionlint"
-          echo "$actionlint_sha  $RUNNER_TEMP/$actionlint" | sha256sum --check --strict
-          tar --extract --gzip --file "$RUNNER_TEMP/$actionlint" --directory "$RUNNER_TEMP/ci-tools" actionlint
+          if [ ! -x "$HOME/.cache/ci-tools/actionlint" ]; then
+            curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$actionlint" \
+              "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$actionlint"
+            echo "$actionlint_sha  $RUNNER_TEMP/$actionlint" | sha256sum --check --strict
+            tar --extract --gzip --file "$RUNNER_TEMP/$actionlint" --directory "$HOME/.cache/ci-tools" actionlint
+          fi
+          if [ ! -x "$HOME/.cache/ci-tools/zizmor" ]; then
+            curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$zizmor" \
+              "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/$zizmor"
+            echo "$zizmor_sha  $RUNNER_TEMP/$zizmor" | sha256sum --check --strict
+            tar --extract --gzip --file "$RUNNER_TEMP/$zizmor" --directory "$HOME/.cache/ci-tools" zizmor
+          fi
 
-          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$zizmor" \
-            "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/$zizmor"
-          echo "$zizmor_sha  $RUNNER_TEMP/$zizmor" | sha256sum --check --strict
-          tar --extract --gzip --file "$RUNNER_TEMP/$zizmor" --directory "$RUNNER_TEMP/ci-tools" zizmor
+      - if: github.ref == 'refs/heads/main' && steps.ci-tools-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ci-tools
+          key: ci-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.ACTIONLINT_VERSION }}-${{ env.ZIZMOR_VERSION }}
 
       - name: Run actionlint
         run: |
-          "$RUNNER_TEMP/ci-tools/actionlint"
+          "$HOME/.cache/ci-tools/actionlint"
 
       - name: Run zizmor (--offline)
         run: |
-          "$RUNNER_TEMP/ci-tools/zizmor" --offline .github/
+          "$HOME/.cache/ci-tools/zizmor" --offline .github/
 
   verify:
-    name: Check, Typecheck, Test, Tear, Build, OpenAPI & Docs
+    name: Check, Typecheck, Build, OpenAPI & Docs
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 25
+    timeout-minutes: 15
+    outputs:
+      check: ${{ steps.check.outcome }}
+      typecheck: ${{ steps.typecheck.outcome }}
+      build: ${{ steps.build.outcome }}
+      fern: ${{ steps.fern.outcome }}
+      docs: ${{ steps.docs.outcome }}
+      compose: ${{ steps.compose.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
           persist-credentials: false
+          sparse-checkout: |
+            .agents
+            .claude
+            .claude-plugin
+            .cursor-plugin
+            .github
+            .varlock
+            .vscode
+            fern
+            oxlint
+            packages
+            patches
+            scripts
+          sparse-checkout-cone-mode: true
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.14.0
+          node-version: 26
           package-manager-cache: false
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -90,65 +131,193 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Format & Oxlint (effect-tsgo + anti-slop)
+      - id: vp-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.vite/task-cache
+          key: vp-verify-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
+          restore-keys: |
+            vp-verify-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-
+
+      - id: check
+        name: Format & Oxlint (effect-tsgo + anti-slop)
         run: bun run check
 
-      - name: TypeScript 7 / tsrs workspace typecheck
+      - id: typecheck
+        name: TypeScript 7 / tsrs workspace typecheck
         run: bun run typecheck
 
-      - name: Root invariants & workspace test suites
-        run: bun run test
-
-      - name: Concurrent Effect model tests (Tear)
-        run: bun run test:tear
-
-      - name: Build all workspace packages
+      - id: build
+        name: Build all workspace packages
         run: bun run build
 
-      - name: Verify zero OpenAPI drift & OpenAPI 3.1.0 + Fern SDK contract
+      - id: fern
+        name: Verify zero OpenAPI drift & OpenAPI 3.1.0 + Fern SDK contract
         run: |
           bun run openapi:export
           git diff --exit-code fern/openapi/openapi.json
           bun test ./scripts/fern-sdk-contract.test.ts
 
-      - name: Verify zero documentation drift
+      - id: docs
+        name: Verify zero documentation drift
         run: bun run docs:check
 
-      - name: Validate 2-container self-host Compose
+      - id: compose
+        name: Validate 2-container self-host Compose
         run: |
           services="$(docker compose config --services | sort | tr '\n' ' ' | xargs)"
           test "$services" = "peal postgres"
 
-  postgres-persistence:
-    name: PostgreSQL 18 Persistence E2E
+      - if: github.ref == 'refs/heads/main' && steps.vp-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.vite/task-cache
+          key: vp-verify-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
+
+  unit-and-tear:
+    name: Unit, Story, PBT & Tear Concurrency Tests
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_DB: peal
-          POSTGRES_USER: peal
-          POSTGRES_PASSWORD: peal
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="pg_isready -U peal -d peal"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=10
+    timeout-minutes: 10
+    outputs:
+      test_unit: ${{ steps.test_unit.outcome }}
+      tear: ${{ steps.tear.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
           persist-credentials: false
+          sparse-checkout: |
+            .agents
+            .claude
+            .claude-plugin
+            .cursor-plugin
+            .github
+            .varlock
+            .vscode
+            fern
+            oxlint
+            packages
+            patches
+            scripts
+          sparse-checkout-cone-mode: true
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
           no-cache: true
 
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      - name: Install dependencies (runtime only)
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - id: vp-test-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.vite/task-cache
+          key: vp-test-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
+          restore-keys: |
+            vp-test-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-
+
+      - id: test_unit
+        name: Root invariants & workspace unit/story/PBT suites
+        run: bun run test:unit
+
+      - id: tear
+        name: Concurrent Effect model tests (Tear)
+        run: bun run test:tear
+
+      - if: github.ref == 'refs/heads/main' && steps.vp-test-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.vite/task-cache
+          key: vp-test-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
+
+  prove:
+    name: Formal SMT Proofs (Z3 via Node Vitest)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            packages
+            scripts
+          sparse-checkout-cone-mode: true
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+
+      - name: Install @peal/domain & Vite+ dependencies
+        run: bun install --frozen-lockfile --filter peal --filter '@peal/domain' --ignore-scripts
+
+      - id: vp-prove-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.vite/task-cache
+          key: vp-prove-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
+          restore-keys: |
+            vp-prove-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-
+
+      - name: Run all 10 formal SMT proofs in parallel (cached when domain/shared unchanged)
+        run: bun run test:prove
+
+      - if: github.ref == 'refs/heads/main' && steps.vp-prove-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.vite/task-cache
+          key: vp-prove-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
+
+  postgres-persistence:
+    name: PostgreSQL 18 Persistence E2E
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: peal
+          POSTGRES_USER: peal
+          POSTGRES_PASSWORD: peal
+          POSTGRES_INITDB_ARGS: --nosync
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U peal -d peal"
+          --health-interval=1s
+          --health-timeout=3s
+          --health-retries=30
+          --tmpfs /var/lib/postgresql
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            fern
+            packages
+            scripts
+          sparse-checkout-cone-mode: true
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+
+      - name: Install @peal/e2e dependencies
+        run: bun install --frozen-lockfile --filter '@peal/e2e' --ignore-scripts
 
       - name: Run PostgreSQL 18 persistence E2E suite
         env:
@@ -158,17 +327,46 @@ jobs:
   docker-build:
     name: Docker Image Build & Runtime Smoke
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
           persist-credentials: false
+          sparse-checkout: |
+            packages
+          sparse-checkout-cone-mode: true
+
+      - id: ghcr-login
+        name: Log in to GHCR for read-only build cache
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
 
       - name: Build production Dockerfile and verify non-root runtime
+        env:
+          USE_REGISTRY_CACHE: ${{ steps.ghcr-login.outcome == 'success' }}
         run: |
-          docker build -t peal-ci-smoke .
+          cache_args=()
+          if [ "$USE_REGISTRY_CACHE" = "true" ]; then
+            cache_args+=(--cache-from "type=registry,ref=ghcr.io/peal-social/peal:buildcache-arm64")
+          fi
+          docker buildx create --use
+          docker buildx build \
+            --load \
+            "${cache_args[@]}" \
+            -t peal-ci-smoke \
+            .
           docker run --rm peal-ci-smoke bun -e '
+            import { existsSync } from "node:fs";
             if (process.getuid?.() === 0) throw new Error("Container must not run as root");
+            if (!existsSync("/app/packages/app/dist/index.html")) throw new Error("Missing built app dist");
             await import("./packages/server/src/adapters/Registry.ts");
             console.log("Docker runtime smoke OK (uid=" + String(process.getuid?.()) + ")");
           '
@@ -177,7 +375,7 @@ jobs:
   # job above succeeded, so jobs can be split or added without changing the ruleset.
   ci:
     if: ${{ always() }}
-    needs: [workflows, verify, postgres-persistence, docker-build]
+    needs: [workflows, verify, unit-and-tear, prove, postgres-persistence, docker-build]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 2
     steps:
@@ -190,3 +388,114 @@ jobs:
             | if length == 0 then "Every CI job passed."
               else (map("\(.key): \(.value.result)") | join("\n") | halt_error(1)) end
           ' <<< "$NEEDS"
+
+  # Publishes commit-tied Markdown ("PR Assessment") and interactive HTML
+  # ("PR Review Tour") to GitHub's Pull Request Artifacts tab using the real
+  # CI gate outcomes above — zero duplicate lint/typecheck/test/build runs.
+  pr-artifacts:
+    name: Publish PR Artifacts
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    needs: [verify, unit-and-tear, prove, postgres-persistence, docker-build]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            fern
+            packages
+            scripts
+          sparse-checkout-cone-mode: true
+
+      - name: Fetch pull request base branch for accurate diff stats
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          git fetch --no-tags --filter=blob:none origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+
+      - name: Install minimal dependencies for PR artifact generator
+        run: bun install --frozen-lockfile --filter peal --filter '@peal/domain' --ignore-scripts
+
+      - name: Capture CI gate outcomes into gates.json
+        env:
+          CHECK_OUTCOME: ${{ needs.verify.outputs.check }}
+          TYPECHECK_OUTCOME: ${{ needs.verify.outputs.typecheck }}
+          BUILD_OUTCOME: ${{ needs.verify.outputs.build }}
+          FERN_OUTCOME: ${{ needs.verify.outputs.fern }}
+          DOCS_OUTCOME: ${{ needs.verify.outputs.docs }}
+          COMPOSE_OUTCOME: ${{ needs.verify.outputs.compose }}
+          TEST_UNIT_OUTCOME: ${{ needs.unit-and-tear.outputs.test_unit }}
+          TEAR_OUTCOME: ${{ needs.unit-and-tear.outputs.tear }}
+          PROVE_RESULT: ${{ needs.prove.result }}
+          POSTGRES_RESULT: ${{ needs.postgres-persistence.result }}
+          DOCKER_RESULT: ${{ needs.docker-build.result }}
+        run: |
+          mkdir -p .local/pr-artifacts
+          to_status() {
+            case "${1:-}" in
+              success) echo "pass" ;;
+              skipped) echo "skipped" ;;
+              *) echo "fail" ;;
+            esac
+          }
+          cat <<EOF > .local/pr-artifacts/gates.json
+          [
+            { "name": "Format & Oxlint (tsrs + anti-slop)", "command": "bun run check", "status": "$(to_status "$CHECK_OUTCOME")" },
+            { "name": "TypeScript 7 / tsrs Workspace Check", "command": "bun run typecheck", "status": "$(to_status "$TYPECHECK_OUTCOME")" },
+            { "name": "Root & Workspace Unit Suites", "command": "bun run test:unit", "status": "$(to_status "$TEST_UNIT_OUTCOME")" },
+            { "name": "Formal SMT Proofs (Z3 via Node Vitest)", "command": "bun run test:prove", "status": "$(to_status "$PROVE_RESULT")" },
+            { "name": "Concurrent Effect Model Tests (Tear)", "command": "bun run test:tear", "status": "$(to_status "$TEAR_OUTCOME")" },
+            { "name": "Full Workspace Build (app, site, cli, server)", "command": "bun run build", "status": "$(to_status "$BUILD_OUTCOME")" },
+            { "name": "OpenAPI 3.1.0 & Fern SDK Contract", "command": "bun test ./scripts/fern-sdk-contract.test.ts", "status": "$(to_status "$FERN_OUTCOME")" },
+            { "name": "Zero Documentation Drift", "command": "bun run docs:check", "status": "$(to_status "$DOCS_OUTCOME")" },
+            { "name": "2-Container Self-Host Compose", "command": "docker compose config --services", "status": "$(to_status "$COMPOSE_OUTCOME")" },
+            { "name": "PostgreSQL 18 Persistence E2E", "command": "bun test packages/e2e/test/postgres-persistence.test.ts", "status": "$(to_status "$POSTGRES_RESULT")" },
+            { "name": "Docker Image Build & Non-Root Smoke", "command": "docker buildx build -t peal-ci-smoke .", "status": "$(to_status "$DOCKER_RESULT")" }
+          ]
+          EOF
+
+      - name: Generate and publish commit-tied PR artifacts
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          REPO: ${{ github.repository }}
+          SHOULD_PUBLISH: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          if [ "${SHOULD_PUBLISH}" = "true" ]; then
+            bun scripts/generate-pr-artifacts.ts \
+              --base-ref "origin/${BASE_REF}" \
+              --gates-json .local/pr-artifacts/gates.json \
+              --pr-title "${PR_TITLE}" \
+              --publish \
+              --repo "${REPO}" \
+              --pr "${PR_NUMBER}" \
+              --sha "${HEAD_SHA}"
+          else
+            bun scripts/generate-pr-artifacts.ts \
+              --base-ref "origin/${BASE_REF}" \
+              --gates-json .local/pr-artifacts/gates.json \
+              --pr-title "${PR_TITLE}"
+          fi
+
+      - name: Upload workflow backup artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: peal-pr-artifacts
+          path: |
+            .local/pr-artifacts/assessment.md
+            .local/pr-artifacts/peal-review-tour.html
+          retention-days: 14

@@ -35,7 +35,7 @@ jobs:
         with:
           bun-version-file: .bun-version
           no-cache: true
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --filter peal --ignore-scripts
       - name: Sync vendored subtrees
         run: |
           git config user.name "github-actions[bot]"

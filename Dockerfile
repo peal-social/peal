@@ -1,30 +1,50 @@
-FROM oven/bun:1.4.5 AS builder
+# syntax=docker/dockerfile:1
+
+FROM oven/bun:1.4.5-slim AS deps
 WORKDIR /app
 
-COPY package.json bun.lock tsconfig.base.json ./
-COPY scripts ./scripts
-COPY packages ./packages
-
-RUN bun install --frozen-lockfile
-RUN bun run --cwd packages/app build && find /app/packages/app/dist -name '*.map' -delete
-
-FROM oven/bun:1.4.5 AS prod-deps
-WORKDIR /app
-
-COPY --from=builder /root/.bun/install/cache /root/.bun/install/cache
-COPY package.json ./package.root.json
-COPY packages/shared/package.json ./packages/shared/package.json
+COPY package.json bun.lock ./
+COPY packages/app/package.json ./packages/app/package.json
+COPY packages/cli/package.json ./packages/cli/package.json
 COPY packages/domain/package.json ./packages/domain/package.json
+COPY packages/e2e/package.json ./packages/e2e/package.json
 COPY packages/emails/package.json ./packages/emails/package.json
 COPY packages/server/package.json ./packages/server/package.json
+COPY packages/shared/package.json ./packages/shared/package.json
+COPY packages/site/package.json ./packages/site/package.json
+COPY packages/skills/package.json ./packages/skills/package.json
+COPY packages/stacks/package.json ./packages/stacks/package.json
+COPY packages/ui/package.json ./packages/ui/package.json
 
-# Restrict workspace manifest to the 4 server runtime packages (every direct
-# dependency is exact-pinned) and reuse builder's tarball cache (`--prefer-offline`)
-# so workerd, Cloudflare/AWS/GitHub/Stripe/Axiom stack providers, Astro, Shiki,
-# Sharp, LightningCSS, Vite, Lucide, and Playwright are never installed.
-RUN bun -e ' \
+# Populate both node_modules and /root/.bun/install/cache once from the exact
+# lockfile with --ignore-scripts (skipping TypeScript/Oxlint patching).
+# Manifests are copied before source so code edits hit Docker layer cache.
+RUN bun install --frozen-lockfile --ignore-scripts
+
+FROM deps AS app-builder
+WORKDIR /app
+
+COPY tsconfig.base.json ./
+COPY packages/shared ./packages/shared
+COPY packages/domain ./packages/domain
+COPY packages/ui ./packages/ui
+COPY packages/app ./packages/app
+
+# Bundle the static SPA only (tsrs typechecking already runs in CI).
+RUN (cd packages/app && ./node_modules/.bin/vite build) \
+    && find /app/packages/app/dist -name '*.map' -delete
+
+FROM deps AS prod-deps
+WORKDIR /app
+
+# Reuse /root/.bun/install/cache already present on the same filesystem from
+# `deps` (zero cross-stage cache COPY), restrict workspaces to the 4 server
+# runtime packages, install production-only dependencies offline, and prune
+# test/bundler-only transitive artifacts in a single layer.
+RUN rm -rf node_modules packages/*/node_modules bun.lock \
+    && bun -e ' \
       import { readFileSync, writeFileSync } from "node:fs"; \
-      const root = JSON.parse(readFileSync("package.root.json", "utf-8")); \
+      const root = JSON.parse(readFileSync("package.json", "utf-8")); \
       writeFileSync("package.json", JSON.stringify({ \
         name: root.name, \
         private: true, \
@@ -34,15 +54,9 @@ RUN bun -e ' \
         overrides: root.overrides, \
       }, null, 2) + "\n"); \
     ' \
-    && rm package.root.json \
     && bun install --production --prefer-offline --ignore-scripts --linker=hoisted \
-    && rm -f bun.lock
-
-# Prune test/bundler-only transitive artifacts unused by @peal/server at runtime
-# (z3-solver & oxc-parser from @alchemy.run/domain/Prove; rolldown from alchemy CLI),
-# trim @distilled.cloud/gcp to only the two services Peal uses (youtube_v3 + googleads_v26),
-# strip TypeScript declaration & source-map files, and remove any dangling symlinks.
-RUN rm -rf \
+    && rm -f bun.lock \
+    && rm -rf \
       node_modules/z3-solver \
       node_modules/oxc-parser \
       node_modules/@oxc-parser \
@@ -69,15 +83,15 @@ ENV PEAL_APP_DIST_DIR=/app/packages/app/dist
 COPY --from=prod-deps --chown=bun:bun /app/package.json ./package.json
 COPY --from=prod-deps --chown=bun:bun /app/node_modules ./node_modules
 
-COPY --from=builder --chown=bun:bun /app/packages/shared/package.json ./packages/shared/package.json
-COPY --from=builder --chown=bun:bun /app/packages/shared/src ./packages/shared/src
-COPY --from=builder --chown=bun:bun /app/packages/domain/package.json ./packages/domain/package.json
-COPY --from=builder --chown=bun:bun /app/packages/domain/src ./packages/domain/src
-COPY --from=builder --chown=bun:bun /app/packages/emails/package.json ./packages/emails/package.json
-COPY --from=builder --chown=bun:bun /app/packages/emails/src ./packages/emails/src
-COPY --from=builder --chown=bun:bun /app/packages/server/package.json ./packages/server/package.json
-COPY --from=builder --chown=bun:bun /app/packages/server/src ./packages/server/src
-COPY --from=builder --chown=bun:bun /app/packages/app/dist ./packages/app/dist
+COPY --chown=bun:bun packages/shared/package.json ./packages/shared/package.json
+COPY --chown=bun:bun packages/shared/src ./packages/shared/src
+COPY --chown=bun:bun packages/domain/package.json ./packages/domain/package.json
+COPY --chown=bun:bun packages/domain/src ./packages/domain/src
+COPY --chown=bun:bun packages/emails/package.json ./packages/emails/package.json
+COPY --chown=bun:bun packages/emails/src ./packages/emails/src
+COPY --chown=bun:bun packages/server/package.json ./packages/server/package.json
+COPY --chown=bun:bun packages/server/src ./packages/server/src
+COPY --from=app-builder --chown=bun:bun /app/packages/app/dist ./packages/app/dist
 
 RUN mkdir -p /app/.local && chown -R bun:bun /app/.local
 

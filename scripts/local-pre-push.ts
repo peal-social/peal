@@ -45,7 +45,11 @@ const steps: readonly Step[] = [
   { cmd: ["bun", "run", "check"], label: "check (fmt + effect-tsgo oxlint)" },
   { cmd: ["bun", "run", "docs:check"], label: "docs:check (zero-drift docs)" },
   { cmd: ["bun", "run", "typecheck"], label: "typecheck (tsrs + vp)" },
-  { cmd: ["bun", "run", "test"], label: "test (scripts + vp)" },
+  { cmd: ["bun", "run", "test:unit"], label: "test:unit (scripts + vp)" },
+  {
+    cmd: ["bun", "run", "test:prove"],
+    label: "test:prove (Node Z3 SMT proofs)",
+  },
 ];
 
 const main = async (): Promise<void> => {
