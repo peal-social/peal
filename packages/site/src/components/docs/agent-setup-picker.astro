@@ -1,0 +1,583 @@
+---
+import type { PealIconName } from "@peal/ui/tokens";
+import { cn } from "@peal/ui/tokens";
+
+import Badge from "../primitives/badge.astro";
+import CodeBlock from "../primitives/code-block.astro";
+import CopyButton from "../primitives/copy-button.astro";
+import Icon from "../primitives/icon.astro";
+
+export type AgentClientId =
+  | "claude-code"
+  | "claude-desktop"
+  | "cursor"
+  | "codex"
+  | "opencode"
+  | "vscode";
+
+export interface Props {
+  class?: string;
+  mcpUrl?: string;
+  skillUrl?: string;
+}
+
+interface AgentClientConfig {
+  readonly icon: PealIconName;
+  readonly id: AgentClientId;
+  readonly label: string;
+  readonly mcpCode: string;
+  readonly mcpFilename: string;
+  readonly mcpFrame: "code" | "terminal";
+  readonly mcpLang: string;
+  readonly note: string;
+  readonly skillCode: string;
+  readonly skillFilename: string;
+}
+
+const DEFAULT_MCP_URL = "https://api.peal.social/api/mcp";
+const DEFAULT_SKILL_URL = "https://peal.social/SKILL.md";
+
+const hashSeed = (input: string): string => {
+  let hash = 5381;
+
+  for (const char of input) {
+    const codePoint = char.codePointAt(0) ?? 0;
+    hash = (hash * 33 + codePoint) % 4_294_967_291;
+  }
+
+  return hash.toString(36);
+};
+
+const resolveApiOrigin = (url: string): string => {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return "https://api.peal.social";
+  }
+};
+
+const {
+  class: className,
+  mcpUrl = DEFAULT_MCP_URL,
+  skillUrl = DEFAULT_SKILL_URL,
+} = Astro.props;
+
+const apiOrigin = resolveApiOrigin(mcpUrl);
+const seedKey = hashSeed(`${mcpUrl}|${skillUrl}`);
+
+const clients: readonly AgentClientConfig[] = [
+  {
+    icon: "terminal",
+    id: "claude-code",
+    label: "Claude Code",
+    mcpCode: `claude mcp add --transport http peal ${mcpUrl}`,
+    mcpFilename: "Terminal",
+    mcpFrame: "terminal",
+    mcpLang: "bash",
+    note: 'Triggers RFC 9728 OAuth 2.1 browser sign-in automatically, or pass --header "Authorization: Bearer $PEAL_API_KEY".',
+    skillCode: `mkdir -p ~/.claude/skills/peal\ncurl -fsSL ${skillUrl} -o ~/.claude/skills/peal/SKILL.md`,
+    skillFilename: "~/.claude/skills/peal/SKILL.md",
+  },
+  {
+    icon: "sparkles",
+    id: "claude-desktop",
+    label: "Claude Desktop",
+    mcpCode: JSON.stringify(
+      {
+        mcpServers: {
+          peal: {
+            type: "http",
+            url: mcpUrl,
+          },
+        },
+      },
+      null,
+      2
+    ),
+    mcpFilename: "claude_desktop_config.json",
+    mcpFrame: "code",
+    mcpLang: "json",
+    note: "Add under Settings -> Connectors for one-click OAuth 2.1, or drop this entry into claude_desktop_config.json.",
+    skillCode: `curl -fsSL ${skillUrl} -o peal-skill.md`,
+    skillFilename: "peal-skill.md",
+  },
+  {
+    icon: "code",
+    id: "cursor",
+    label: "Cursor",
+    mcpCode: JSON.stringify(
+      {
+        mcpServers: {
+          peal: {
+            url: mcpUrl,
+          },
+        },
+      },
+      null,
+      2
+    ),
+    mcpFilename: ".cursor/mcp.json",
+    mcpFrame: "code",
+    mcpLang: "json",
+    note: "Matches .cursor-plugin/plugin.json in @peal-social/skills with Streamable HTTP and automatic OAuth 2.1 discovery.",
+    skillCode: `mkdir -p .cursor/skills/peal\ncurl -fsSL ${skillUrl} -o .cursor/skills/peal/SKILL.md`,
+    skillFilename: ".cursor/skills/peal/SKILL.md",
+  },
+  {
+    icon: "cpu",
+    id: "codex",
+    label: "Codex",
+    mcpCode: `[mcp_servers.peal]\nurl = "${mcpUrl}"`,
+    mcpFilename: "~/.codex/config.toml",
+    mcpFrame: "code",
+    mcpLang: "toml",
+    note: 'Supports OAuth 2.1 browser sign-in or bearer_token_env_var = "PEAL_API_KEY" for headless runs.',
+    skillCode: `mkdir -p ~/.codex/skills/peal\ncurl -fsSL ${skillUrl} -o ~/.codex/skills/peal/SKILL.md`,
+    skillFilename: "~/.codex/skills/peal/SKILL.md",
+  },
+  {
+    icon: "bot",
+    id: "opencode",
+    label: "OpenCode",
+    mcpCode: JSON.stringify(
+      {
+        mcp: {
+          peal: {
+            type: "remote",
+            url: mcpUrl,
+          },
+        },
+      },
+      null,
+      2
+    ),
+    mcpFilename: "opencode.json",
+    mcpFrame: "code",
+    mcpLang: "json",
+    note: "Connects over Streamable HTTP remote transport with automatic RFC 9728 OAuth 2.1 scope discovery.",
+    skillCode: `mkdir -p .opencode/skills/peal\ncurl -fsSL ${skillUrl} -o .opencode/skills/peal/SKILL.md`,
+    skillFilename: ".opencode/skills/peal/SKILL.md",
+  },
+  {
+    icon: "fileCode",
+    id: "vscode",
+    label: "VS Code",
+    mcpCode: JSON.stringify(
+      {
+        servers: {
+          peal: {
+            type: "http",
+            url: mcpUrl,
+          },
+        },
+      },
+      null,
+      2
+    ),
+    mcpFilename: ".vscode/mcp.json",
+    mcpFrame: "code",
+    mcpLang: "json",
+    note: "Uses VS Code native Streamable HTTP MCP transport and discovers Peal OAuth 2.1 workspace scopes.",
+    skillCode: `mkdir -p .github/skills/peal\ncurl -fsSL ${skillUrl} -o .github/skills/peal/SKILL.md`,
+    skillFilename: ".github/skills/peal/SKILL.md",
+  },
+];
+
+const cliQuickstartLines = [
+  "npm install -g @peal-social/cli",
+  ...(apiOrigin === "https://api.peal.social"
+    ? []
+    : [`export PEAL_API_URL="${apiOrigin}"`]),
+  'export PEAL_API_KEY="peal_sk_..."',
+  'export PEAL_WORKSPACE_ID="ws_northstar"',
+  "peal workspace-posts get --key ws_northstar",
+];
+
+const cliQuickstartCode = cliQuickstartLines.join("\n");
+---
+
+<peal-agent-picker
+  class={cn(
+    "peal-agent-picker bg-card my-7 block overflow-hidden rounded-2xl border border-[#9278f5]/30 dark:border-[#b9a6ff]/30",
+    className
+  )}
+>
+  <div
+    aria-hidden="true"
+    class="h-0.5 w-full bg-gradient-to-r from-[#9278f5]/75 via-[#415eee]/65 to-[#b9a6ff]/75"
+  />
+
+  <div class="border-border bg-muted/35 space-y-4 border-b px-4 py-4 sm:px-5">
+    <div class="flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <Badge tone="lavender" dot size="md">
+          Remote MCP + Skill + CLI
+        </Badge>
+        <code class="peal-agent-endpoint border-border bg-background text-muted-foreground hidden rounded-md border px-2 py-0.5 font-mono text-[11px] sm:inline-block">
+          {mcpUrl}
+        </code>
+      </div>
+      <CopyButton
+        text={mcpUrl}
+        variant="inline"
+        size="sm"
+        label="Copy MCP URL"
+        copiedLabel="MCP URL copied"
+        class="border-border bg-card border"
+      />
+    </div>
+
+    <div class="space-y-1">
+      <h3 class="peal-agent-title text-foreground text-base font-semibold tracking-tight">
+        Pick your AI agent
+      </h3>
+      <p class="peal-agent-subtitle text-muted-foreground text-xs leading-relaxed">
+        17 domain-derived MCP tools over Streamable HTTP (OAuth 2.1) with 7
+        human-owner guardrails enforced server-side.
+      </p>
+    </div>
+
+    <div
+      role="tablist"
+      aria-label="Select AI client"
+      data-slot="tabs-list"
+      class="flex flex-wrap items-center gap-1.5"
+    >
+      {clients.map((client, index) => {
+        const isFirst = index === 0;
+        const tabId = `peal-ap-${seedKey}-tab-${client.id}`;
+        const panelId = `peal-ap-${seedKey}-panel-${client.id}`;
+
+        return (
+          <button
+            type="button"
+            role="tab"
+            id={tabId}
+            aria-controls={panelId}
+            aria-selected={isFirst ? "true" : "false"}
+            tabindex={isFirst ? "0" : "-1"}
+            data-slot="tab"
+            data-agent-tab={client.id}
+            class={cn(
+              "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors select-none",
+              "border-border bg-background/80 text-muted-foreground hover:bg-muted hover:text-foreground",
+              "aria-selected:border-[#9278f5]/40 aria-selected:bg-[#f5f2ff] aria-selected:text-[#5b21b6] dark:aria-selected:border-[#b9a6ff]/40 dark:aria-selected:bg-[#9278f5]/20 dark:aria-selected:text-[#dcd2ff]",
+              "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+            )}
+          >
+            <Icon name={client.icon} size={13} class="shrink-0 opacity-85" />
+            <span>{client.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  </div>
+
+  {clients.map((client, index) => {
+    const isFirst = index === 0;
+    const tabId = `peal-ap-${seedKey}-tab-${client.id}`;
+    const panelId = `peal-ap-${seedKey}-panel-${client.id}`;
+
+    return (
+      <div
+        role="tabpanel"
+        id={panelId}
+        aria-labelledby={tabId}
+        data-agent-panel={client.id}
+        hidden={!isFirst}
+        class="space-y-5 p-4 sm:p-5"
+      >
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-foreground inline-flex items-center gap-2 text-xs font-semibold">
+              <span class="peal-pill-lavender inline-flex size-5 items-center justify-center rounded-full border font-mono text-[11px] tabular-nums">
+                1
+              </span>
+              <span>Connect Remote MCP ({client.label})</span>
+            </span>
+            <span class="text-muted-foreground font-mono text-[11px]">
+              Streamable HTTP · OAuth 2.1
+            </span>
+          </div>
+          <p class="peal-agent-note text-muted-foreground text-xs leading-relaxed">
+            {client.note}
+          </p>
+          <CodeBlock
+            code={client.mcpCode}
+            lang={client.mcpLang}
+            filename={client.mcpFilename}
+            frame={client.mcpFrame}
+            class="my-0"
+          />
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-foreground inline-flex items-center gap-2 text-xs font-semibold">
+              <span class="peal-pill-lavender inline-flex size-5 items-center justify-center rounded-full border font-mono text-[11px] tabular-nums">
+                2
+              </span>
+              <span>Install Agent Skill (SKILL.md)</span>
+            </span>
+            <a
+              href={skillUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="peal-agent-skill-link peal-link-blue inline-flex items-center gap-1 font-mono text-[11px] hover:underline"
+            >
+              <span>View raw SKILL.md</span>
+              <Icon name="arrowUpRight" size={12} />
+            </a>
+          </div>
+          <CodeBlock
+            code={client.skillCode}
+            lang="bash"
+            filename={client.skillFilename}
+            frame="terminal"
+            class="my-0"
+          />
+        </div>
+      </div>
+    );
+  })}
+
+  <div class="border-border bg-muted/20 space-y-2 border-t p-4 sm:p-5">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <span class="text-foreground inline-flex items-center gap-2 text-xs font-semibold">
+        <span class="peal-pill-blue inline-flex size-5 items-center justify-center rounded-full border font-mono text-[11px] tabular-nums">
+          3
+        </span>
+        <span>CLI Quickstart (@peal-social/cli)</span>
+      </span>
+      <span class="text-muted-foreground font-mono text-[11px]">
+        Optional headless runner
+      </span>
+    </div>
+    <CodeBlock
+      code={cliQuickstartCode}
+      lang="bash"
+      filename="Terminal"
+      frame="terminal"
+      class="my-0"
+    />
+  </div>
+</peal-agent-picker>
+
+<script>
+  const AGENT_STORAGE_KEY = "peal:agent-client";
+  const AGENT_SYNC_EVENT = "peal:agent-client";
+
+  const isSyncedClientId = (
+    value: unknown,
+    validIds: ReadonlySet<string>
+  ): value is string => {
+    for (const candidate of validIds) {
+      if (value === candidate) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  const persistSelection = (clientId: string): void => {
+    try {
+      window.localStorage.setItem(AGENT_STORAGE_KEY, clientId);
+    } catch {
+      // Ignore blocked storage in private browsing contexts.
+    }
+
+    try {
+      const url = new URL(window.location.href);
+
+      url.searchParams.set("client", clientId);
+      window.history.replaceState(null, "", url.toString());
+    } catch {
+      // Ignore history errors in restricted contexts.
+    }
+  };
+
+  class PealAgentPicker extends HTMLElement {
+    private controller: AbortController | null = null;
+
+    connectedCallback(): void {
+      this.controller?.abort();
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+
+      const tabs = [
+        ...this.querySelectorAll<HTMLButtonElement>(
+          '[role="tab"][data-agent-tab]'
+        ),
+      ];
+
+      const panels = [
+        ...this.querySelectorAll<HTMLElement>("[data-agent-panel]"),
+      ];
+
+      if (tabs.length === 0) {
+        return;
+      }
+
+      const validIds = new Set<string>();
+
+      for (const tab of tabs) {
+        const id = tab.dataset["agentTab"];
+
+        if (id !== undefined && id.length > 0) {
+          validIds.add(id);
+        }
+      }
+
+      const activate = (clientId: string, focusTab: boolean): void => {
+        if (!validIds.has(clientId)) {
+          return;
+        }
+
+        for (const tab of tabs) {
+          const isSelected = tab.dataset["agentTab"] === clientId;
+
+          tab.setAttribute("aria-selected", isSelected ? "true" : "false");
+          tab.tabIndex = isSelected ? 0 : -1;
+
+          if (isSelected && focusTab) {
+            tab.focus();
+          }
+        }
+
+        for (const panel of panels) {
+          panel.hidden = panel.dataset["agentPanel"] !== clientId;
+        }
+      };
+
+      const selectAndSync = (clientId: string, focusTab: boolean): void => {
+        activate(clientId, focusTab);
+        persistSelection(clientId);
+
+        window.dispatchEvent(
+          new CustomEvent<string>(AGENT_SYNC_EVENT, { detail: clientId })
+        );
+      };
+
+      for (const [index, tab] of tabs.entries()) {
+        tab.addEventListener(
+          "click",
+          () => {
+            const clientId = tab.dataset["agentTab"];
+
+            if (clientId !== undefined) {
+              selectAndSync(clientId, false);
+            }
+          },
+          { signal }
+        );
+
+        tab.addEventListener(
+          "keydown",
+          (event) => {
+            let nextIndex: number | null = null;
+
+            if (event.key === "ArrowRight") {
+              nextIndex = (index + 1) % tabs.length;
+            } else if (event.key === "ArrowLeft") {
+              nextIndex = (index - 1 + tabs.length) % tabs.length;
+            } else if (event.key === "Home") {
+              nextIndex = 0;
+            } else if (event.key === "End") {
+              nextIndex = tabs.length - 1;
+            }
+
+            if (nextIndex === null) {
+              return;
+            }
+
+            const targetTab = tabs[nextIndex];
+            const targetId = targetTab?.dataset["agentTab"];
+
+            if (targetId === undefined) {
+              return;
+            }
+
+            event.preventDefault();
+            selectAndSync(targetId, true);
+          },
+          { signal }
+        );
+      }
+
+      window.addEventListener(
+        AGENT_SYNC_EVENT,
+        (event) => {
+          if (
+            event instanceof CustomEvent &&
+            isSyncedClientId(event.detail, validIds)
+          ) {
+            activate(event.detail, false);
+          }
+        },
+        { signal }
+      );
+
+      const urlClient = new URLSearchParams(window.location.search).get(
+        "client"
+      );
+
+      if (urlClient !== null && validIds.has(urlClient)) {
+        activate(urlClient, false);
+
+        try {
+          window.localStorage.setItem(AGENT_STORAGE_KEY, urlClient);
+        } catch {
+          // Ignore blocked storage in private browsing contexts.
+        }
+
+        return;
+      }
+
+      try {
+        const savedClient = window.localStorage.getItem(AGENT_STORAGE_KEY);
+
+        if (savedClient !== null && validIds.has(savedClient)) {
+          activate(savedClient, false);
+        }
+      } catch {
+        // Ignore blocked storage in private browsing contexts.
+      }
+    }
+
+    disconnectedCallback(): void {
+      this.controller?.abort();
+      this.controller = null;
+    }
+  }
+
+  if (customElements.get("peal-agent-picker") === undefined) {
+    customElements.define("peal-agent-picker", PealAgentPicker);
+  }
+</script>
+
+<style>
+  .peal-agent-picker h3.peal-agent-title {
+    margin: 0;
+  }
+
+  .peal-agent-picker p.peal-agent-subtitle,
+  .peal-agent-picker p.peal-agent-note {
+    margin: 0;
+  }
+
+  .peal-agent-picker code.peal-agent-endpoint {
+    background-color: var(--background);
+    color: var(--muted-foreground);
+    font-size: 0.6875rem;
+  }
+
+  .peal-agent-picker a.peal-agent-skill-link {
+    text-decoration: none;
+  }
+
+  .peal-agent-picker a.peal-agent-skill-link:hover {
+    text-decoration: underline;
+    opacity: 1;
+  }
+</style>

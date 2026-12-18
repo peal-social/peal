@@ -1,0 +1,261 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import { isoDisc, isoLine, isoRect, isoSlab } from "../../lib/iso-geometry.ts";
+
+export interface Props {
+  class?: string;
+  compact?: boolean;
+}
+
+const { class: className, compact = false } = Astro.props;
+
+const origin = { x: 187.5, y: 102 } as const;
+
+// Back-right: Peal Control Plane slab (Blue)
+const controlPlaneSlab = isoSlab(origin, {
+  du: 60,
+  dv: 66,
+  u: -30,
+  v: -104,
+  z: 4,
+});
+
+const domainGridBoxes = [
+  isoRect(origin, { du: 20, dv: 22, u: -22, v: -96, z: 4 }),
+  isoRect(origin, { du: 20, dv: 22, u: 2, v: -96, z: 4 }),
+  isoRect(origin, { du: 44, dv: 18, u: -22, v: -66, z: 4 }),
+] as const;
+
+// Floating Blue protocol ring disc above Control Plane
+const protocolDisc = isoDisc(origin, {
+  radius: 13.5,
+  thickness: 3.4,
+  u: 0,
+  v: -70,
+  z: 24,
+});
+
+// Streamable HTTP rails connecting AI Agents (v=+34) -> Control Plane (v=-38)
+const allowedRailA = isoLine(origin, [-18, 34, 6], [-18, -38, 4]);
+const allowedRailB = isoLine(origin, [0, 34, 6], [0, -38, 4]);
+const blockedRailBefore = isoLine(origin, [18, 34, 6], [18, 4, 6]);
+const blockedRailAfter = isoLine(origin, [18, -8, 5], [18, -38, 4]);
+
+// Yellow guardrail stop-block & disc marking 7 structurally omitted human-only mutations
+const guardrailStop = isoSlab(origin, {
+  du: 16,
+  dv: 8,
+  thickness: 11,
+  u: 10,
+  v: -4,
+  z: 14,
+});
+
+const guardrailDisc = isoDisc(origin, {
+  radius: 9.5,
+  thickness: 3,
+  u: 18,
+  v: 0,
+  z: 27,
+});
+
+const guardrailCross = isoLine(origin, [14, 0, 27], [22, 0, 27]);
+
+// Front-left: AI Agent Deck + Twin Lavender Client Prisms
+const agentDeck = isoSlab(origin, { du: 60, dv: 64, u: -30, v: 34, z: 6 });
+
+const agentPrismBack = isoSlab(origin, {
+  du: 22,
+  dv: 22,
+  thickness: 18,
+  u: -20,
+  v: 44,
+  z: 24,
+});
+
+const agentPrismFront = isoSlab(origin, {
+  du: 22,
+  dv: 22,
+  thickness: 14,
+  u: 2,
+  v: 64,
+  z: 20,
+});
+---
+
+<svg
+  data-iso-scene
+  viewBox="0 0 375 180"
+  aria-hidden="true"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class={cn(
+    "fill-card stroke-foreground/20 dark:stroke-foreground/25 block h-auto w-full select-none",
+    compact ? "max-h-36" : "max-h-48",
+    className
+  )}
+>
+  <!-- Layer 0 (back-right): Peal Control Plane slab -->
+  <g data-iso-layer data-iso-lift="-8">
+    <path d={controlPlaneSlab.rightWall} stroke-width="1" />
+    <path d={controlPlaneSlab.leftWall} stroke-width="1" />
+    <path d={controlPlaneSlab.topFace} stroke-width="1" />
+    <path
+      d={controlPlaneSlab.topFace}
+      stroke-width="1.05"
+      class="fill-[#415eee]/10 stroke-[#415eee]/75 dark:fill-[#6c83f3]/14 dark:stroke-[#6c83f3]/80"
+    />
+    <g
+      class="fill-background/80 stroke-[#415eee]/55 dark:stroke-[#6c83f3]/65"
+      stroke-width="0.9"
+    >
+      {domainGridBoxes.map((d) => (
+        <path data-iso-draw d={d} />
+      ))}
+    </g>
+  </g>
+
+  <!-- Floating Blue MCP Control Plane disc -->
+  <g data-iso-disc data-iso-lift="-13">
+    <path
+      d={protocolDisc.sidePath}
+      stroke-width="1"
+      class="fill-card stroke-[#415eee]/75 dark:stroke-[#6c83f3]/80"
+    />
+    <ellipse
+      cx={protocolDisc.cx}
+      cy={protocolDisc.cy}
+      rx={protocolDisc.rx}
+      ry={protocolDisc.ry}
+      stroke-width="1.1"
+      class="fill-card stroke-[#415eee] dark:stroke-[#6c83f3]"
+    />
+    <ellipse
+      cx={protocolDisc.cx}
+      cy={protocolDisc.cy}
+      rx={protocolDisc.rx * 0.55}
+      ry={protocolDisc.ry * 0.55}
+      stroke-width="0.9"
+      class="fill-[#415eee]/14 stroke-[#415eee]/75 dark:fill-[#6c83f3]/20 dark:stroke-[#6c83f3]/85"
+    />
+  </g>
+
+  <!-- Streamable HTTP MCP rails -->
+  <g fill="none" stroke-width="1.1" class="stroke-foreground/18">
+    <path d={allowedRailA} />
+    <path d={allowedRailB} />
+    <path d={blockedRailBefore} />
+    <path
+      d={blockedRailAfter}
+      stroke-dasharray="2.5 3"
+      class="stroke-foreground/14"
+    />
+  </g>
+
+  <!-- Animated pulses on allowed MCP tool lanes -->
+  <path
+    data-iso-pulse
+    data-iso-pulse-delay="0"
+    d={allowedRailA}
+    pathLength="1"
+    stroke-dasharray="0.24 0.76"
+    stroke-dashoffset="0.3"
+    fill="none"
+    stroke-width="1.5"
+    class="stroke-[#9278f5] dark:stroke-[#b9a6ff]"
+  />
+  <path
+    data-iso-pulse
+    data-iso-pulse-delay="1"
+    d={allowedRailB}
+    pathLength="1"
+    stroke-dasharray="0.24 0.76"
+    stroke-dashoffset="0.6"
+    fill="none"
+    stroke-width="1.5"
+    class="stroke-[#415eee] dark:stroke-[#6c83f3]"
+  />
+
+  <!-- Yellow human-only mutation guardrail stop-tick -->
+  <g data-iso-layer data-iso-lift="-6">
+    <path
+      d={guardrailStop.rightWall}
+      stroke-width="1"
+      class="fill-card stroke-[#e3a800]/80 dark:stroke-[#ffca00]/85"
+    />
+    <path
+      d={guardrailStop.leftWall}
+      stroke-width="1"
+      class="fill-card stroke-[#e3a800]/80 dark:stroke-[#ffca00]/85"
+    />
+    <path
+      d={guardrailStop.topFace}
+      stroke-width="1.05"
+      class="fill-[#ffca00]/18 stroke-[#e3a800] dark:fill-[#ffca00]/22 dark:stroke-[#ffca00]"
+    />
+  </g>
+
+  <g data-iso-disc data-iso-lift="-11">
+    <path
+      d={guardrailDisc.sidePath}
+      stroke-width="0.95"
+      class="fill-card stroke-[#e3a800]/80 dark:stroke-[#ffca00]/85"
+    />
+    <ellipse
+      cx={guardrailDisc.cx}
+      cy={guardrailDisc.cy}
+      rx={guardrailDisc.rx}
+      ry={guardrailDisc.ry}
+      stroke-width="1.05"
+      class="fill-card stroke-[#e3a800] dark:stroke-[#ffca00]"
+    />
+    <ellipse
+      cx={guardrailDisc.cx}
+      cy={guardrailDisc.cy}
+      rx={guardrailDisc.rx}
+      ry={guardrailDisc.ry}
+      stroke="none"
+      class="fill-[#ffca00]/18 dark:fill-[#ffca00]/22"
+    />
+    <path
+      data-iso-draw
+      d={guardrailCross}
+      fill="none"
+      stroke-width="1.2"
+      class="stroke-[#e3a800] dark:stroke-[#ffca00]"
+    />
+  </g>
+
+  <!-- Layer 1 (front-left): AI Agent Deck + Twin Lavender Client Prisms -->
+  <g data-iso-layer data-iso-lift="-4">
+    <path d={agentDeck.rightWall} stroke-width="1" />
+    <path d={agentDeck.leftWall} stroke-width="1" />
+    <path d={agentDeck.topFace} stroke-width="1" />
+    <path
+      d={agentDeck.topFace}
+      stroke="none"
+      class="fill-[#9278f5]/8 dark:fill-[#b9a6ff]/10"
+    />
+
+    <!-- Back Agent Prism (Claude) -->
+    <path d={agentPrismBack.rightWall} stroke-width="1" />
+    <path d={agentPrismBack.leftWall} stroke-width="1" />
+    <path d={agentPrismBack.topFace} stroke-width="1" />
+    <path
+      d={agentPrismBack.topFace}
+      stroke-width="1.05"
+      class="fill-[#9278f5]/14 stroke-[#9278f5]/80 dark:fill-[#b9a6ff]/18 dark:stroke-[#b9a6ff]/85"
+    />
+
+    <!-- Front Agent Prism (Cursor) -->
+    <path d={agentPrismFront.rightWall} stroke-width="1" />
+    <path d={agentPrismFront.leftWall} stroke-width="1" />
+    <path d={agentPrismFront.topFace} stroke-width="1" />
+    <path
+      d={agentPrismFront.topFace}
+      stroke-width="1.05"
+      class="fill-[#9278f5]/14 stroke-[#9278f5]/80 dark:fill-[#b9a6ff]/18 dark:stroke-[#b9a6ff]/85"
+    />
+  </g>
+</svg>

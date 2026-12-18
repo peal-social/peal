@@ -1,0 +1,158 @@
+---
+import { getCollection, render } from "astro:content";
+
+import type { BlogAuthor } from "../../components/blog/author-byline.astro";
+import type { BlogPostSummary } from "../../components/blog/related-posts.astro";
+import type { BlogSeries } from "../../layouts/blog-post-layout.astro";
+import BlogPostLayout from "../../layouts/blog-post-layout.astro";
+import { estimateReadingMinutes } from "../../lib/site-content.ts";
+
+export const getStaticPaths = async () => {
+  const [rawPosts, rawAuthors] = await Promise.all([
+    getCollection("blog"),
+    getCollection("authors"),
+  ]);
+
+  const authorById = new Map<string, BlogAuthor>(
+    rawAuthors.map((author) => [author.id, author.data])
+  );
+
+  const fallbackAuthor: BlogAuthor = {
+    bio: "Building an open-source social publishing and Meta/Google Ads control plane for teams and AI agents.",
+    id: "peal-team",
+    name: "Peal Engineering",
+    role: "Core Maintainers",
+  };
+
+  const published = rawPosts
+    .filter((entry) => entry.data.draft !== true)
+    .toSorted(
+      (left, right) =>
+        right.data.publishedAt.getTime() - left.data.publishedAt.getTime()
+    );
+
+  const summaryOf = (
+    entry: (typeof published)[number]
+  ): BlogPostSummary => {
+    const resolvedAuthors = entry.data.authors
+      .map((id) => authorById.get(id))
+      .filter((author): author is BlogAuthor => author !== undefined);
+
+    return {
+      authors: resolvedAuthors.length > 0 ? resolvedAuthors : [fallbackAuthor],
+      category: entry.data.category,
+      description: entry.data.description,
+      publishedAt: entry.data.publishedAt,
+      readingMinutes: estimateReadingMinutes(entry.body ?? ""),
+      slug: entry.id,
+      tags: entry.data.tags,
+      title: entry.data.title,
+      visual: entry.data.visual,
+    };
+  };
+
+  const allSummaries = published.map((entry) => summaryOf(entry));
+
+  return published.map((entry, index) => {
+    const currentSummary = allSummaries[index];
+    const currentTags = new Set(entry.data.tags);
+
+    const relatedPosts = allSummaries
+      .filter((candidate) => candidate.slug !== entry.id)
+      .toSorted((left, right) => {
+        const leftScore =
+          (left.category === entry.data.category ? 2 : 0) +
+          (left.tags?.filter((tag) => currentTags.has(tag)).length ?? 0);
+
+        const rightScore =
+          (right.category === entry.data.category ? 2 : 0) +
+          (right.tags?.filter((tag) => currentTags.has(tag)).length ?? 0);
+
+        return rightScore - leftScore;
+      })
+      .slice(0, 3);
+
+    let series: BlogSeries | undefined;
+
+    if (entry.data.series !== undefined) {
+      const seriesSlug = entry.data.series.slug;
+
+      const siblings = published
+        .filter((item) => item.data.series?.slug === seriesSlug)
+        .map((item) => ({
+          order: item.data.series?.order ?? 1,
+          slug: item.id,
+          title: item.data.title,
+        }))
+        .toSorted((left, right) => left.order - right.order);
+
+      series = {
+        entries: siblings,
+        title: entry.data.series.title,
+      };
+    }
+
+    const newer = published[index - 1];
+    const older = published[index + 1];
+
+    return {
+      params: { slug: entry.id },
+      props: {
+        authors: currentSummary?.authors ?? [fallbackAuthor],
+        entry,
+        next:
+          newer === undefined
+            ? undefined
+            : {
+                href: `/blog/${newer.id}`,
+                label: newer.data.title,
+                section: "Newer post",
+              },
+        prev:
+          older === undefined
+            ? undefined
+            : {
+                href: `/blog/${older.id}`,
+                label: older.data.title,
+                section: "Previous post",
+              },
+        readingMinutes: currentSummary?.readingMinutes ?? 1,
+        relatedPosts,
+        series,
+      },
+    };
+  });
+};
+
+const {
+  authors,
+  entry,
+  next,
+  prev,
+  readingMinutes,
+  relatedPosts,
+  series,
+} = Astro.props;
+
+const { Content, headings } = await render(entry);
+---
+
+<BlogPostLayout
+  title={entry.data.title}
+  description={entry.data.description}
+  publishedAt={entry.data.publishedAt}
+  updatedAt={entry.data.updatedAt}
+  category={entry.data.category}
+  tags={entry.data.tags}
+  readingMinutes={readingMinutes}
+  authors={authors}
+  headings={headings}
+  slug={entry.id}
+  visual={entry.data.visual}
+  series={series}
+  relatedPosts={relatedPosts}
+  prev={prev}
+  next={next}
+>
+  <Content />
+</BlogPostLayout>

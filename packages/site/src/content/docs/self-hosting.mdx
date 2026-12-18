@@ -1,0 +1,51 @@
+---
+title: 2-Container Self-Hosting
+description: Self-host Peal V2 under AGPL-3.0-only using Docker Compose with just 2 containers (peal + postgres:18) and zero Redis/Temporal dependencies.
+section: self-host
+order: 45
+badge: 2 containers
+---
+
+# 2-Container Self-Hosting
+
+Peal is licensed under **AGPL-3.0-only** and engineered to self-host on a single modest VPS with **exactly 2 containers**:
+
+1. `peal` — Unified Effect 4 server + web app + Remote MCP (`/api/mcp`) + HTTP API (`/v1`) on port `3001`.
+2. `postgres` — PostgreSQL 18 storing durable domain events, projections, schedules, and Better Auth sessions.
+
+There is **no Redis**, **no Temporal**, **no Elasticsearch**, and **no root `.env.example`** to juggle.
+
+## 60-Second Quickstart
+
+```bash
+git clone https://github.com/peal-social/peal.git
+cd peal
+
+# Generate strong production secrets before starting
+export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+export BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
+export PEAL_ENCRYPTION_KEY="$(openssl rand -hex 32)"
+export PEAL_APP_URL="https://peal.yourdomain.com"
+export PEAL_API_URL="https://peal.yourdomain.com"
+
+docker compose up -d
+```
+
+Open `http://localhost:3001` (or your reverse-proxied HTTPS domain) to sign in, add your first connection, and start scheduling immediately.
+
+## Baseline vs. Production Checklist
+
+- **Baseline local/VPS run:** Only `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `PEAL_ENCRYPTION_KEY`, and `DATABASE_URL` (pre-wired inside `docker-compose.yaml`) are needed. `PEAL_BILLING_ENABLED` defaults to `false`, unlocking unlimited social accounts, unlimited seats, Remote MCP, and agency review links at `$0`.
+- **Media uploads:** Configure `S3_BUCKET`, `S3_ENDPOINT`, `S3_PUBLIC_BASE_URL`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY` (Cloudflare R2, AWS S3, or MinIO) so uploads stream directly via SigV4 with zero re-compression.
+- **Transactional alerts:** Set `RESEND_API_KEY` and `PEAL_EMAIL_FROM` to enable proactive 7-day and 3-day OAuth token-expiry reconnect reminders and team invitations.
+- **Full variable catalog:** See the [Environment Variables reference](/docs/environment-variables).
+
+## Backups & Upgrades
+
+```bash
+# Logical backup of PostgreSQL 18 state
+docker compose exec -T postgres pg_dump -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" > peal-backup-$(date +%F).sql
+
+# Pull latest image and restart with automatic schema migration
+docker compose pull && docker compose up -d
+```

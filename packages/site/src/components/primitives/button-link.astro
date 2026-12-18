@@ -1,0 +1,73 @@
+---
+import { cn } from "@peal/ui/tokens";
+import type { HTMLAttributes } from "astro/types";
+
+export type ButtonLinkVariant =
+  | "primary"
+  | "secondary"
+  | "brand"
+  | "outline"
+  | "ghost";
+
+export type ButtonLinkSize = "sm" | "md" | "lg";
+
+export interface Props extends Omit<HTMLAttributes<"a">, "class" | "href"> {
+  class?: string;
+  external?: boolean;
+  href: string;
+  size?: ButtonLinkSize;
+  variant?: ButtonLinkVariant;
+}
+
+const variantClasses: Readonly<Record<ButtonLinkVariant, string>> = {
+  brand:
+    "border-[#415eee] bg-[#415eee] text-white hover:border-[#2840bd] hover:bg-[#2840bd]",
+  ghost:
+    "border-transparent bg-transparent text-muted-foreground hover:bg-surface-pill hover:text-foreground",
+  outline:
+    "border-border bg-surface-subtle text-foreground hover:border-border-node hover:bg-surface-pill",
+  primary:
+    "border-foreground bg-foreground text-background hover:opacity-90",
+  secondary:
+    "border-border bg-surface-pill text-foreground hover:border-border-node hover:bg-accent",
+};
+
+const sizeClasses: Readonly<Record<ButtonLinkSize, string>> = {
+  lg: "h-10 gap-2 px-5 text-[15px]",
+  md: "h-9 gap-2 px-4 text-[14px]",
+  sm: "h-[34px] gap-1.5 px-4 text-[14px]",
+};
+
+const {
+  class: className,
+  external = false,
+  href,
+  rel,
+  size = "md",
+  target,
+  variant = "primary",
+  ...rest
+} = Astro.props;
+
+const resolvedTarget = target ?? (external ? "_blank" : undefined);
+const resolvedRel = rel ?? (external ? "noopener noreferrer" : undefined);
+---
+
+<a
+  href={href}
+  target={resolvedTarget}
+  rel={resolvedRel}
+  data-slot="button"
+  data-size={size}
+  class={cn(
+    "inline-flex shrink-0 items-center justify-center rounded-full border font-medium tracking-[-0.02em] whitespace-nowrap select-none",
+    "transition-[background-color,border-color,color,opacity] duration-150",
+    "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
+    variantClasses[variant],
+    sizeClasses[size],
+    className
+  )}
+  {...rest}
+>
+  <slot />
+</a>

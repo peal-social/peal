@@ -1,0 +1,9 @@
+{
+  "peal-team": {
+    "id": "peal-team",
+    "name": "Peal Engineering",
+    "role": "Core Maintainers",
+    "bio": "Building an open-source social publishing and Meta/Google Ads control plane for teams and AI agents.",
+    "url": "https://github.com/peal-social/peal"
+  }
+}

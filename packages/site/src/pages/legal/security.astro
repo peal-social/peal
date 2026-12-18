@@ -1,0 +1,66 @@
+---
+import type { LegalTocItem } from "../../components/blocks/legal-doc-layout.astro";
+import LegalDocLayout from "../../components/blocks/legal-doc-layout.astro";
+
+const sections: readonly LegalTocItem[] = [
+  { id: "architecture", label: "Security Architecture" },
+  { id: "human-session-gate", label: "HumanSessionRequired Gate" },
+  { id: "encryption", label: "Encryption & Secrets" },
+  { id: "licensing", label: "Dual Open-Source Boundary" },
+  { id: "disclosure", label: "Vulnerability Disclosure" },
+];
+---
+
+<LegalDocLayout
+  title="Security & Licensing"
+  description="Peal's security boundaries, HumanSessionRequired ad-spend protection, credential encryption, and AGPL-3.0 / Apache-2.0 license model."
+  effectiveDate="December 15, 2026"
+  lastUpdated="December 18, 2026"
+  sections={sections}
+>
+  <h2 id="architecture">Security Architecture</h2>
+  <p>
+    Peal is designed from day one as an auditable control plane where AI agents
+    and external integrations operate under least privilege. Every API and MCP
+    mutation validates workspace membership, capability scopes, and deterministic
+    domain invariants inside <code>@peal/domain</code>.
+  </p>
+
+  <h2 id="human-session-gate">HumanSessionRequired Gate</h2>
+  <p>
+    Live Meta Ads and Google Ads spend mutations require an active human browser
+    session and are structurally omitted from Remote MCP tools. Bearer tokens
+    can read telemetry and propose Change Sheets, never unilaterally approve or
+    execute ad spend.
+  </p>
+
+  <h2 id="encryption">Encryption &amp; Secrets</h2>
+  <p>
+    Connected OAuth refresh tokens and ad credentials are encrypted at rest with{" "}
+    <code>PEAL_ENCRYPTION_KEY</code>. Media uploads stream directly via
+    short-lived SigV4 presigned S3/R2 URLs without recompression or exposing
+    bucket credentials to clients.
+  </p>
+
+  <h2 id="licensing">Dual Open-Source Boundary</h2>
+  <ul>
+    <li>
+      <strong>AGPL-3.0-only</strong>: Core server, web app, domain engine, CLI,
+      email templates, infrastructure stacks, and marketing/docs site.
+    </li>
+    <li>
+      <strong>Apache-2.0</strong>: Integration packages (
+      <code>packages/shared</code>, <code>packages/skills</code>) and external
+      TypeScript &amp; Python SDK repositories so commercial and open-source
+      clients integrate without copyleft friction.
+    </li>
+  </ul>
+
+  <h2 id="disclosure">Vulnerability Disclosure</h2>
+  <p>
+    Report suspected security vulnerabilities privately to{" "}
+    <a href="mailto:security@peal.social">security@peal.social</a>. Please
+    include reproduction steps and avoid testing against other users&apos;
+    workspaces.
+  </p>
+</LegalDocLayout>

@@ -1,0 +1,123 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import Badge from "./badge.astro";
+import Icon from "./icon.astro";
+
+export interface AccordionItem {
+  badge?: string;
+  body?: string;
+  count?: number;
+  defaultOpen?: boolean;
+  id?: string;
+  summary: string;
+}
+
+export interface Props {
+  badge?: string;
+  class?: string;
+  count?: number;
+  defaultOpen?: boolean;
+  items?: readonly AccordionItem[];
+  name?: string;
+  summary?: string;
+}
+
+const {
+  badge,
+  class: className,
+  count,
+  defaultOpen = false,
+  items,
+  name,
+  summary,
+} = Astro.props;
+
+const summaryClasses = cn(
+  "text-foreground hover:bg-muted/40 flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium transition-colors",
+  "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none focus-visible:ring-inset dark:focus-visible:ring-[#6c83f3]",
+  "[&::-webkit-details-marker]:hidden"
+);
+
+const bodyClasses =
+  "peal-accordion-body border-t border-border/70 px-4 py-3.5 text-sm leading-relaxed text-muted-foreground [&>p:last-child]:mb-0";
+---
+
+{items !== undefined && items.length > 0 ? (
+  <div
+    class={cn(
+      "divide-border border-border bg-card divide-y overflow-hidden rounded-xl border",
+      className
+    )}
+  >
+    {items.map((item) => (
+      <details
+        id={item.id}
+        name={name}
+        open={item.defaultOpen ? true : undefined}
+        class="group"
+      >
+        <summary data-slot="button" class={summaryClasses}>
+          <span class="min-w-0 flex-1 leading-snug">{item.summary}</span>
+          <span class="inline-flex shrink-0 items-center gap-2">
+            {item.badge !== undefined && (
+              <Badge tone="neutral" mono size="sm">
+                {item.badge}
+              </Badge>
+            )}
+            {item.count !== undefined && (
+              <span class="text-muted-foreground font-mono text-xs tabular-nums">
+                {item.count}
+              </span>
+            )}
+            <Icon
+              name="chevronDown"
+              size={16}
+              class="text-muted-foreground shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+            />
+          </span>
+        </summary>
+        {item.body !== undefined && <div class={bodyClasses}>{item.body}</div>}
+      </details>
+    ))}
+  </div>
+) : summary !== undefined ? (
+  <details
+    name={name}
+    open={defaultOpen ? true : undefined}
+    class={cn(
+      "group border-border bg-card overflow-hidden rounded-xl border",
+      className
+    )}
+  >
+    <summary data-slot="button" class={summaryClasses}>
+      <span class="min-w-0 flex-1 leading-snug">{summary}</span>
+      <span class="inline-flex shrink-0 items-center gap-2">
+        {badge !== undefined && (
+          <Badge tone="neutral" mono size="sm">
+            {badge}
+          </Badge>
+        )}
+        {count !== undefined && (
+          <span class="text-muted-foreground font-mono text-xs tabular-nums">
+            {count}
+          </span>
+        )}
+        <Icon
+          name="chevronDown"
+          size={16}
+          class="text-muted-foreground shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+        />
+      </span>
+    </summary>
+    <div class={bodyClasses}>
+      <slot />
+    </div>
+  </details>
+) : null}
+
+<style>
+  .peal-accordion-body :global(p:last-child) {
+    margin-bottom: 0;
+  }
+</style>

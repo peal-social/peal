@@ -1,0 +1,302 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import Accordion from "../primitives/accordion.astro";
+import type { BadgeTone } from "../primitives/badge.astro";
+import Badge from "../primitives/badge.astro";
+import ButtonLink from "../primitives/button-link.astro";
+import CopyButton from "../primitives/copy-button.astro";
+import Icon from "../primitives/icon.astro";
+import MediaFrame from "../primitives/media-frame.astro";
+import IsoAdsChangeSheet from "../visuals/iso-ads-change-sheet.astro";
+import IsoAgencyReview from "../visuals/iso-agency-review.astro";
+import IsoMcpBridge from "../visuals/iso-mcp-bridge.astro";
+import IsoMediaVault from "../visuals/iso-media-vault.astro";
+import IsoPublishingStack from "../visuals/iso-publishing-stack.astro";
+import IsoSelfHostContainers from "../visuals/iso-self-host-containers.astro";
+import type { ReleaseLifecycle, ReleaseType } from "./version-badge.astro";
+import VersionBadge from "./version-badge.astro";
+
+export type ChangelogCategory = "new" | "improved" | "fixed" | "breaking";
+
+export type ChangelogSurface =
+  | "app"
+  | "api"
+  | "sdk"
+  | "cli"
+  | "mcp"
+  | "self-host";
+
+export type ChangelogVisual =
+  | "publishing"
+  | "ads"
+  | "mcp"
+  | "media"
+  | "self-host"
+  | "agency";
+
+export interface ChangelogMinorGroup {
+  readonly items: readonly string[];
+  readonly label: string;
+}
+
+export interface Props {
+  categories: readonly ChangelogCategory[];
+  class?: string;
+  docsHref?: string;
+  lifecycle?: ReleaseLifecycle;
+  minorGroups?: readonly ChangelogMinorGroup[];
+  publishedAt: Date;
+  releaseType?: ReleaseType;
+  showPermalink?: boolean;
+  slug: string;
+  summary: string;
+  surfaces: readonly ChangelogSurface[];
+  title: string;
+  tryItHref?: string;
+  version: string;
+  visual?: ChangelogVisual;
+}
+
+const SHORT_MONTHS = [
+  "JAN",
+  "FEB",
+  "MAR",
+  "APR",
+  "MAY",
+  "JUN",
+  "JUL",
+  "AUG",
+  "SEP",
+  "OCT",
+  "NOV",
+  "DEC",
+] as const;
+
+const formatIsoDate = (date: Date): string =>
+  `${String(date.getUTCFullYear())}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+
+const formatRailDate = (date: Date): string =>
+  `${SHORT_MONTHS[date.getUTCMonth()] ?? "JAN"} ${String(date.getUTCDate()).padStart(2, "0")}, ${String(date.getUTCFullYear())}`;
+
+const categoryTone: Readonly<Record<ChangelogCategory, BadgeTone>> = {
+  breaking: "yellow",
+  fixed: "green",
+  improved: "neutral",
+  new: "blue",
+};
+
+const categoryLabel: Readonly<Record<ChangelogCategory, string>> = {
+  breaking: "Breaking",
+  fixed: "Fixed",
+  improved: "Improved",
+  new: "New",
+};
+
+const surfaceLabel: Readonly<Record<ChangelogSurface, string>> = {
+  api: "API",
+  app: "App",
+  cli: "CLI",
+  mcp: "MCP",
+  sdk: "SDK",
+  "self-host": "Self-Host",
+};
+
+const {
+  categories,
+  class: className,
+  docsHref,
+  lifecycle,
+  minorGroups,
+  publishedAt,
+  releaseType = "minor",
+  showPermalink = true,
+  slug,
+  summary,
+  surfaces,
+  title,
+  tryItHref,
+  version,
+  visual,
+} = Astro.props;
+
+const siteOrigin = Astro.site ?? new URL("https://peal.social");
+const entryHref = `/changelog/${slug}`;
+const permalinkUrl = new URL(entryHref, siteOrigin).href;
+const isoDate = formatIsoDate(publishedAt);
+const railDate = formatRailDate(publishedAt);
+const hasBody = Astro.slots.has("default");
+const isExternalUrl = (href: string): boolean => /^https?:\/\//u.test(href);
+---
+
+<article
+  id={slug}
+  data-changelog-entry
+  data-categories={categories.join(",")}
+  data-surfaces={surfaces.join(",")}
+  class={cn(
+    "border-border grid grid-cols-1 gap-4 border-t py-10 lg:grid-cols-[11.5rem_minmax(0,1fr)] lg:gap-10",
+    className
+  )}
+>
+  <aside class="flex flex-wrap items-center gap-2.5 lg:sticky lg:top-24 lg:flex-col lg:items-start lg:gap-3 lg:self-start">
+    <time
+      datetime={isoDate}
+      class="text-muted-foreground font-mono text-xs font-medium tracking-[0.06em] uppercase tabular-nums"
+    >
+      {railDate}
+    </time>
+    <VersionBadge
+      version={version}
+      releaseType={releaseType}
+      lifecycle={lifecycle}
+    />
+    {showPermalink && (
+      <CopyButton
+        text={permalinkUrl}
+        label="Copy link"
+        copiedLabel="Link copied"
+        ariaLabel={`Copy permalink for ${title}`}
+        variant="inline"
+        size="sm"
+        class="text-muted-foreground hover:text-foreground -ml-2 px-2"
+      />
+    )}
+  </aside>
+
+  <div class="min-w-0">
+    {(categories.length > 0 || surfaces.length > 0) && (
+      <div class="mb-3 flex flex-wrap items-center gap-1.5">
+        {categories.map((category) => (
+          <Badge
+            tone={categoryTone[category]}
+            mono
+            size="sm"
+            class="tracking-[0.05em] uppercase"
+          >
+            {categoryLabel[category]}
+          </Badge>
+        ))}
+        {categories.length > 0 && surfaces.length > 0 && (
+          <span
+            aria-hidden="true"
+            class="text-muted-foreground/50 px-0.5 text-xs select-none"
+          >
+            /
+          </span>
+        )}
+        {surfaces.map((surface) => (
+          <Badge
+            tone={surface === "mcp" ? "lavender" : "neutral"}
+            mono
+            size="sm"
+          >
+            {surfaceLabel[surface]}
+          </Badge>
+        ))}
+      </div>
+    )}
+
+    {showPermalink ? (
+      <h2 class="text-foreground text-2xl leading-tight font-bold tracking-[-0.025em] sm:text-[1.65rem]">
+        <a
+          href={entryHref}
+          class="group hover:text-peal-blue-accent inline-flex items-baseline gap-2 rounded-sm transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+        >
+          <span>{title}</span>
+          <Icon
+            name="hash"
+            size={16}
+            class="text-muted-foreground/40 group-hover:text-peal-blue-accent shrink-0 transition-colors"
+          />
+        </a>
+      </h2>
+    ) : (
+      <h1 class="text-foreground text-2xl leading-tight font-bold tracking-[-0.025em] sm:text-3xl">
+        {title}
+      </h1>
+    )}
+
+    <p class="text-muted-foreground mt-3 max-w-[68ch] text-[15px] leading-relaxed">
+      {summary}
+    </p>
+
+    {visual !== undefined && (
+      <MediaFrame kind="slot" chrome="none" class="my-6 max-w-[68ch]">
+        <div
+          data-iso-hover-target
+          class="bg-background/75 dark:bg-sidebar/70 relative flex items-center justify-center overflow-hidden px-4 py-6 sm:px-8 sm:py-8"
+        >
+          <div
+            aria-hidden="true"
+            class="peal-welcome-grid pointer-events-none absolute inset-0 opacity-70"
+          />
+          <div class="relative z-10 w-full max-w-md">
+            {visual === "publishing" && <IsoPublishingStack />}
+            {visual === "ads" && <IsoAdsChangeSheet />}
+            {visual === "mcp" && <IsoMcpBridge />}
+            {visual === "media" && <IsoMediaVault />}
+            {visual === "self-host" && <IsoSelfHostContainers />}
+            {visual === "agency" && <IsoAgencyReview />}
+          </div>
+        </div>
+      </MediaFrame>
+    )}
+
+    {hasBody && (
+      <div class="editorial-prose mt-6">
+        <slot />
+      </div>
+    )}
+
+    {minorGroups !== undefined && minorGroups.length > 0 && (
+      <div class="mt-6 max-w-[68ch] space-y-2.5">
+        {minorGroups.map((group) => (
+          <Accordion summary={`${group.label} (${String(group.items.length)})`}>
+            <ul class="space-y-2 text-[13px] leading-relaxed">
+              {group.items.map((item) => (
+                <li class="flex items-start gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    class="mt-2 size-1.5 shrink-0 rounded-full bg-zinc-400 dark:bg-zinc-500"
+                  />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </Accordion>
+        ))}
+      </div>
+    )}
+
+    {(tryItHref !== undefined || docsHref !== undefined) && (
+      <div class="border-border/70 mt-6 flex max-w-[68ch] flex-wrap items-center gap-2.5 border-t pt-5">
+        {tryItHref !== undefined && (
+          <ButtonLink
+            href={tryItHref}
+            external={isExternalUrl(tryItHref)}
+            variant="primary"
+            size="sm"
+          >
+            <span>Try it</span>
+            <Icon
+              name={isExternalUrl(tryItHref) ? "arrowUpRight" : "arrowRight"}
+              size={14}
+            />
+          </ButtonLink>
+        )}
+        {docsHref !== undefined && (
+          <ButtonLink
+            href={docsHref}
+            external={isExternalUrl(docsHref)}
+            variant="outline"
+            size="sm"
+          >
+            <Icon name="bookOpen" size={14} />
+            <span>Read docs</span>
+          </ButtonLink>
+        )}
+      </div>
+    )}
+  </div>
+</article>

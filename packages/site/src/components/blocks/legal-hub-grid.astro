@@ -1,0 +1,41 @@
+---
+import type { LegalHubItem } from "../../lib/marketing-data.ts";
+import Icon from "../primitives/icon.astro";
+import CornerNodes from "./corner-nodes.astro";
+import SectionFrame from "./section-frame.astro";
+
+export type { LegalHubItem } from "../../lib/marketing-data.ts";
+
+export interface Props {
+  items: readonly LegalHubItem[];
+}
+
+const { items } = Astro.props;
+---
+
+<SectionFrame grid="radial" innerClass="px-6 pb-28 sm:px-8 sm:pb-36">
+  <div class="border-border bg-background relative mx-auto max-w-[780px] border">
+    <CornerNodes />
+    <div class="divide-border grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-x">
+      {items.map((item) => (
+        <a
+          href={item.href}
+          class="group hover:bg-surface-subtle flex min-h-[188px] flex-col justify-center gap-4 p-8 transition-colors sm:p-10"
+        >
+          <span class="text-foreground inline-flex size-7 items-center justify-start">
+            <Icon name={item.icon} size={22} strokeWidth={1.6} />
+          </span>
+
+          <div class="space-y-1">
+            <h2 class="text-foreground group-hover:text-peal-blue-accent text-[18px] leading-[1.3] font-medium tracking-[-0.02em] transition-colors">
+              {item.title}
+            </h2>
+            <p class="text-muted-foreground text-[14px] leading-[1.5]">
+              {item.meta}
+            </p>
+          </div>
+        </a>
+      ))}
+    </div>
+  </div>
+</SectionFrame>

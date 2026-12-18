@@ -1,0 +1,142 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import Badge from "../primitives/badge.astro";
+import Icon from "../primitives/icon.astro";
+
+export type BentoCardSpan = 4 | 6 | 8 | 12;
+
+export type BentoCardTone = "neutral" | "blue" | "lavender" | "yellow";
+
+export interface Props {
+  badge?: string;
+  class?: string;
+  cornerTicks?: boolean;
+  description: string;
+  eyebrow?: string;
+  href?: string;
+  span?: BentoCardSpan;
+  title: string;
+  tone?: BentoCardTone;
+}
+
+const spanClasses: Readonly<Record<BentoCardSpan, string>> = {
+  4: "md:col-span-4",
+  6: "md:col-span-6",
+  8: "md:col-span-8",
+  12: "md:col-span-12",
+};
+
+const eyebrowToneClasses: Readonly<Record<BentoCardTone, string>> = {
+  blue: "text-peal-blue-accent",
+  lavender: "text-peal-lavender-accent",
+  neutral: "text-muted-foreground",
+  yellow: "text-peal-yellow-accent",
+};
+
+const {
+  badge,
+  class: className,
+  cornerTicks = false,
+  description,
+  eyebrow,
+  href,
+  span = 4,
+  title,
+  tone = "neutral",
+} = Astro.props;
+
+const hasVisual = Astro.slots.has("visual");
+const hasExtra = Astro.slots.has("default");
+---
+
+<article
+  data-motion-item
+  data-iso-hover-target
+  class={cn(
+    "border-border bg-card hover:border-foreground/20 relative flex flex-col justify-between overflow-hidden rounded-2xl border p-5 transition-colors duration-200 sm:p-6",
+    spanClasses[span],
+    className
+  )}
+>
+  {cornerTicks && (
+    <>
+      <span
+        aria-hidden="true"
+        class="pointer-events-none absolute top-2.5 left-2.5 size-2 border-t border-l border-zinc-400/70 dark:border-zinc-600/80"
+      />
+      <span
+        aria-hidden="true"
+        class="pointer-events-none absolute top-2.5 right-2.5 size-2 border-t border-r border-zinc-400/70 dark:border-zinc-600/80"
+      />
+      <span
+        aria-hidden="true"
+        class="pointer-events-none absolute bottom-2.5 left-2.5 size-2 border-b border-l border-zinc-400/70 dark:border-zinc-600/80"
+      />
+      <span
+        aria-hidden="true"
+        class="pointer-events-none absolute right-2.5 bottom-2.5 size-2 border-r border-b border-zinc-400/70 dark:border-zinc-600/80"
+      />
+    </>
+  )}
+
+  <div class="flex min-w-0 flex-1 flex-col">
+    {hasVisual && (
+      <div class="border-border/80 bg-background/75 dark:bg-sidebar/70 mb-5 flex h-44 items-center justify-center overflow-hidden rounded-xl border p-3 sm:h-48 sm:p-4">
+        <slot name="visual" />
+      </div>
+    )}
+
+    {(eyebrow !== undefined || badge !== undefined) && (
+      <div class="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
+        {eyebrow !== undefined ? (
+          <span
+            class={cn(
+              "font-mono text-[11px] font-medium tracking-[0.08em] uppercase",
+              eyebrowToneClasses[tone]
+            )}
+          >
+            {eyebrow}
+          </span>
+        ) : (
+          <span />
+        )}
+        {badge !== undefined && (
+          <Badge
+            tone={tone}
+            size="sm"
+            mono
+            class="h-auto min-h-5 max-w-full py-0.5 leading-snug whitespace-normal"
+          >
+            {badge}
+          </Badge>
+        )}
+      </div>
+    )}
+
+    <h3 class="text-foreground text-[15px] leading-snug font-semibold tracking-[-0.01em]">
+      {title}
+    </h3>
+    <p class="text-muted-foreground mt-1.5 text-[13px] leading-relaxed">
+      {description}
+    </p>
+
+    {hasExtra && (
+      <div class="mt-4">
+        <slot />
+      </div>
+    )}
+  </div>
+
+  {href !== undefined && (
+    <div class="border-border/80 mt-4 border-t pt-3.5">
+      <a
+        href={href}
+        class="peal-link-blue inline-flex items-center gap-1.5 text-xs font-medium hover:underline focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+      >
+        <span>Explore specification</span>
+        <Icon name="arrowUpRight" size={13} />
+      </a>
+    </div>
+  )}
+</article>

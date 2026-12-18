@@ -1,18 +1,13 @@
-/** Joins optional class tokens cleanly without external runtime dependencies. */
-export type ClassValue = string | false | null | undefined;
+import type { ClassNameValue } from "tailwind-merge";
+import { twMerge } from "tailwind-merge";
 
-export const cx = (...tokens: readonly ClassValue[]): string => {
-  const classes: string[] = [];
+/** Accepted Tailwind class token inputs for `cn` / `cx` (`tailwind-merge`). */
+export type ClassValue = ClassNameValue;
 
-  for (const token of tokens) {
-    if (token !== false && token !== null && token !== undefined) {
-      const trimmed = token.trim();
+/** Merges optional Tailwind CSS class tokens with conflict resolution via `tailwind-merge`. */
+export const cn = (...tokens: readonly ClassValue[]): string => twMerge(...tokens);
 
-      if (trimmed.length > 0) {
-        classes.push(trimmed);
-      }
-    }
-  }
+/** Backwards-compatible alias of `cn` backed by `tailwind-merge`. */
+export const cx = cn;
 
-  return classes.join(" ");
-};
+export { twMerge };

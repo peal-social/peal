@@ -1,0 +1,283 @@
+---
+import { initialsOf } from "@peal/ui/tokens";
+
+import BlogPostGrid from "../components/blocks/blog-post-grid.astro";
+import SectionFrame from "../components/blocks/section-frame.astro";
+import type { BlogAuthor } from "../components/blog/author-byline.astro";
+import type {
+  BlogPostSummary,
+  EditorialVisual,
+} from "../components/blog/related-posts.astro";
+import SeriesBanner from "../components/blog/series-banner.astro";
+import type { SeriesEntry } from "../components/blog/series-banner.astro";
+import Icon from "../components/primitives/icon.astro";
+import PageActions from "../components/primitives/page-actions.astro";
+import type { TocHeading } from "../components/primitives/table-of-contents.astro";
+import IsoAdsChangeSheet from "../components/visuals/iso-ads-change-sheet.astro";
+import IsoAgencyReview from "../components/visuals/iso-agency-review.astro";
+import IsoMcpBridge from "../components/visuals/iso-mcp-bridge.astro";
+import IsoMediaVault from "../components/visuals/iso-media-vault.astro";
+import IsoPublishingStack from "../components/visuals/iso-publishing-stack.astro";
+import IsoSelfHostContainers from "../components/visuals/iso-self-host-containers.astro";
+import BaseLayout from "./base-layout.astro";
+
+export type { BlogAuthor } from "../components/blog/author-byline.astro";
+
+export type {
+  BlogPostSummary,
+  EditorialVisual,
+} from "../components/blog/related-posts.astro";
+
+export type { SeriesEntry } from "../components/blog/series-banner.astro";
+
+export interface BlogSeries {
+  entries: readonly SeriesEntry[];
+  title: string;
+}
+
+export interface Props {
+  authors: readonly BlogAuthor[];
+  category: string;
+  description: string;
+  headings: readonly TocHeading[];
+  next?: { href: string; label: string };
+  prev?: { href: string; label: string };
+  publishedAt: Date;
+  readingMinutes: number;
+  relatedPosts?: readonly BlogPostSummary[];
+  series?: BlogSeries;
+  slug: string;
+  tags: readonly string[];
+  title: string;
+  updatedAt?: Date;
+  visual?: EditorialVisual;
+}
+
+const {
+  authors,
+  category,
+  description,
+  next,
+  prev,
+  publishedAt,
+  readingMinutes,
+  relatedPosts = [],
+  series,
+  slug,
+  tags,
+  title,
+  updatedAt,
+  visual = "publishing",
+} = Astro.props;
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+const formattedDate = `${MONTHS[publishedAt.getUTCMonth()] ?? "Dec"} ${String(publishedAt.getUTCDate())}, ${String(publishedAt.getUTCFullYear())}`;
+const siteOrigin = Astro.site ?? new URL("https://peal.social");
+const canonicalUrl = new URL(`/blog/${slug}`, siteOrigin).href;
+const markdownUrl = `/blog/${slug}.md`;
+const editUrl = `https://github.com/peal-social/peal/blob/main/packages/site/src/content/blog/${slug}.mdx`;
+
+const categoryLabel = category
+  .split("-")
+  .map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`)
+  .join(" ");
+
+const articleJsonLd = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "Article",
+  author: authors.map((author) => ({
+    "@type": "Person",
+    name: author.name,
+  })),
+  dateModified: (updatedAt ?? publishedAt).toISOString(),
+  datePublished: publishedAt.toISOString(),
+  description,
+  headline: title,
+  keywords: tags.join(", "),
+  mainEntityOfPage: canonicalUrl,
+  publisher: {
+    "@type": "Organization",
+    name: "Peal",
+    url: siteOrigin.href,
+  },
+}).replaceAll("<", "\\u003c");
+---
+
+<BaseLayout title={title} description={description} ogType="article">
+  <Fragment slot="head">
+    <link
+      rel="alternate"
+      type="text/markdown"
+      title={`${title} (Markdown)`}
+      href={markdownUrl}
+    />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title="Peal Blog RSS"
+      href="/blog/rss.xml"
+    />
+    <script is:inline type="application/ld+json" set:html={articleJsonLd} />
+  </Fragment>
+
+  <!-- 1. Centered Editorial Header (1:1 Monitor Blog Post layout) -->
+  <SectionFrame grid="radial" innerClass="px-6 pt-20 pb-14 sm:px-8 sm:pt-24 sm:pb-16">
+    <div class="mx-auto max-w-[680px] space-y-5">
+      <div class="text-muted-foreground flex flex-wrap items-center gap-2 text-[13.5px]">
+        <a
+          href="/blog"
+          class="hover:text-foreground inline-flex items-center gap-1 font-medium transition-colors"
+        >
+          <Icon name="chevronLeft" size={13} />
+          <span>Blog</span>
+        </a>
+        <span>·</span>
+        <a
+          href={`/blog/category/${category}`}
+          class="hover:text-foreground transition-colors"
+        >
+          {categoryLabel}
+        </a>
+        <span>·</span>
+        <time datetime={publishedAt.toISOString().slice(0, 10)}>
+          {formattedDate}
+        </time>
+        <span>·</span>
+        <span>{readingMinutes} min read</span>
+      </div>
+
+      <h1 class="text-foreground text-[32px] leading-[1.14] font-medium tracking-[-0.02em] text-balance sm:text-[42px]">
+        {title}
+      </h1>
+
+      <p class="text-muted-foreground text-[16px] leading-[1.6] tracking-[-0.01em]">
+        {description}
+      </p>
+
+      <div class="flex flex-wrap items-center justify-between gap-4 pt-3">
+        <div class="flex flex-wrap items-center gap-4">
+          {authors.map((author) => (
+            <span class="inline-flex items-center gap-2 text-[14px]">
+              <span class="border-border bg-surface-pill text-foreground inline-flex size-7 items-center justify-center rounded-full border font-mono text-[11px] font-medium">
+                {initialsOf(author.name)}
+              </span>
+              <span class="text-foreground font-medium">{author.name}</span>
+            </span>
+          ))}
+        </div>
+
+        <PageActions
+          markdownUrl={markdownUrl}
+          canonicalUrl={canonicalUrl}
+          mcpUrl="https://api.peal.social/api/mcp"
+          editUrl={editUrl}
+        />
+      </div>
+
+      {series !== undefined && (
+        <div class="pt-2">
+          <SeriesBanner
+            title={series.title}
+            entries={series.entries}
+            currentSlug={slug}
+          />
+        </div>
+      )}
+    </div>
+  </SectionFrame>
+
+  <!-- 2. Full-Width Framed Visual Hero Band with Corner Nodes -->
+  <SectionFrame corners>
+    <div
+      data-iso-hover-target
+      class="bg-sidebar/70 relative flex h-[280px] items-center justify-center overflow-hidden px-6 sm:h-[380px]"
+    >
+      <div
+        aria-hidden="true"
+        class="monitor-dither-prism-1 pointer-events-none absolute inset-0 opacity-35"
+      ></div>
+      <div
+        aria-hidden="true"
+        class="monitor-dither-mask pointer-events-none absolute inset-0 opacity-45"
+      ></div>
+      <div class="relative z-[1] w-full max-w-[480px]">
+        {visual === "publishing" && <IsoPublishingStack />}
+        {visual === "ads" && <IsoAdsChangeSheet />}
+        {visual === "mcp" && <IsoMcpBridge />}
+        {visual === "media" && <IsoMediaVault />}
+        {visual === "self-host" && <IsoSelfHostContainers />}
+        {visual === "agency" && <IsoAgencyReview />}
+      </div>
+    </div>
+  </SectionFrame>
+
+  <!-- 3. Centered 68ch Editorial Reading Column -->
+  <SectionFrame innerClass="px-6 py-16 sm:px-8 sm:py-20">
+    <article class="editorial-prose mx-auto">
+      <slot />
+    </article>
+
+    <!-- Flush Next / Previous Editorial Link Strip -->
+    {(prev !== undefined || next !== undefined) && (
+      <div class="border-border mx-auto mt-16 flex max-w-[68ch] flex-col gap-4 border-t pt-8 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          {prev !== undefined && (
+            <a
+              href={prev.href}
+              class="group text-muted-foreground hover:text-foreground inline-flex flex-col gap-1 transition-colors"
+            >
+              <span class="inline-flex items-center gap-1 text-[13px]">
+                <Icon name="chevronLeft" size={13} />
+                <span>Previous</span>
+              </span>
+              <span class="text-foreground text-[15px] font-medium">
+                {prev.label}
+              </span>
+            </a>
+          )}
+        </div>
+
+        <div class="sm:text-right">
+          {next !== undefined && (
+            <a
+              href={next.href}
+              class="group text-muted-foreground hover:text-foreground inline-flex flex-col gap-1 transition-colors sm:items-end"
+            >
+              <span class="inline-flex items-center gap-1 text-[13px]">
+                <span>Next</span>
+                <Icon name="chevronRight" size={13} />
+              </span>
+              <span class="text-foreground text-[15px] font-medium">
+                {next.label}
+              </span>
+            </a>
+          )}
+        </div>
+      </div>
+    )}
+  </SectionFrame>
+
+  <!-- 4. Monitor Keep Reading 2-Col Hairline Grid -->
+  {relatedPosts.length > 0 && (
+    <BlogPostGrid
+      heading="Keep Reading"
+      viewAllHref="/blog"
+      posts={relatedPosts}
+      cols={2}
+    />
+  )}
+</BaseLayout>

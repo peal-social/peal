@@ -1,0 +1,57 @@
+---
+import type { PealIconName } from "@peal/ui/tokens";
+
+import Icon from "../primitives/icon.astro";
+import CornerNodes from "./corner-nodes.astro";
+import SectionFrame from "./section-frame.astro";
+import SectionHeader from "./section-header.astro";
+
+export interface BenefitItem {
+  description: string;
+  icon: PealIconName;
+  title: string;
+}
+
+export interface Props {
+  eyebrow: string;
+  id?: string;
+  items: readonly BenefitItem[];
+  title: string;
+}
+
+const { eyebrow, id, items, title } = Astro.props;
+---
+
+<SectionFrame id={id} innerClass="pt-20 sm:pt-24">
+  <div class="px-6 pb-16 sm:px-8 sm:pb-24">
+    <SectionHeader eyebrow={eyebrow} title={title} />
+  </div>
+
+  <div class="border-border relative border-t">
+    <CornerNodes />
+    <div
+      data-motion-stagger
+      class="divide-border grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4"
+    >
+      {items.map((item) => (
+        <div
+          data-motion-item
+          class="border-border flex min-h-[240px] flex-col gap-12 border-b p-7 sm:min-h-[320px] sm:gap-24 sm:p-8 lg:border-b-0"
+        >
+          <span class="text-foreground inline-flex size-8 items-center justify-start">
+            <Icon name={item.icon} size={22} strokeWidth={1.6} />
+          </span>
+
+          <div class="space-y-2.5">
+            <h3 class="text-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
+              {item.title}
+            </h3>
+            <p class="text-muted-foreground text-[14px] leading-[1.55] tracking-[-0.01em]">
+              {item.description}
+            </p>
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+</SectionFrame>

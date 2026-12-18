@@ -1,0 +1,173 @@
+---
+import type { LegalTocItem } from "../../components/blocks/legal-doc-layout.astro";
+import LegalDocLayout from "../../components/blocks/legal-doc-layout.astro";
+
+const sections: readonly LegalTocItem[] = [
+  { id: "introduction", label: "Introduction" },
+  { id: "information-we-collect", label: "Information We Collect" },
+  { id: "how-we-use-your-information", label: "How We Use Your Information" },
+  { id: "how-we-share-your-information", label: "How We Share Your Information" },
+  { id: "data-retention", label: "Data Retention" },
+  { id: "your-rights", label: "Your Rights" },
+  { id: "cookies", label: "Cookies" },
+  { id: "security", label: "Security" },
+  { id: "self-hosted-deployments", label: "Self-Hosted Deployments" },
+  { id: "changes-to-this-policy", label: "Changes to This Policy" },
+  { id: "contact-us", label: "Contact Us" },
+];
+---
+
+<LegalDocLayout
+  title="Privacy Policy"
+  description="How Peal collects, encrypts, uses, and retains personal and workspace data across peal.social and Peal Cloud."
+  effectiveDate="December 15, 2026"
+  lastUpdated="December 18, 2026"
+  sections={sections}
+>
+  <h2 id="introduction">Introduction</h2>
+  <p>
+    Peal (&ldquo;Peal,&rdquo; &ldquo;we,&rdquo; &ldquo;our,&rdquo; or
+    &ldquo;us&rdquo;) is committed to protecting your privacy and workspace
+    data. This Privacy Policy explains what data we collect on{" "}
+    <strong>peal.social</strong> and <strong>app.peal.social</strong>, how we
+    use and safeguard it, and the rights available to you.
+  </p>
+
+  <h2 id="information-we-collect">Information We Collect</h2>
+  <h3>Information you provide directly</h3>
+  <ul>
+    <li>
+      Account registration details (name, email address, workspace name, and
+      authentication credentials managed via Better Auth).
+    </li>
+    <li>
+      Connected social media OAuth tokens and ad account read/propose
+      credentials encrypted at rest with <code>PEAL_ENCRYPTION_KEY</code>.
+    </li>
+    <li>
+      Draft posts, media assets uploaded to S3/R2 storage, client review
+      comments, and Ads Change Sheet approval records.
+    </li>
+    <li>
+      Billing metadata for paid Peal Cloud USD plans (card details are processed
+      directly by Stripe and never stored on Peal servers).
+    </li>
+  </ul>
+
+  <h3>Information collected automatically</h3>
+  <ul>
+    <li>
+      Operational request metadata (timestamps, HTTP status codes, API/MCP tool
+      audit logs, and error diagnostics).
+    </li>
+    <li>
+      Browser essentials required for session security, CSRF protection, and
+      your saved color-theme preference (<code>peal:theme</code>).
+    </li>
+  </ul>
+
+  <h2 id="how-we-use-your-information">How We Use Your Information</h2>
+  <ul>
+    <li>
+      Operate, pre-flight validate, and deliver scheduled posts across your
+      connected social networks.
+    </li>
+    <li>
+      Enforce workspace spend caps, human-session approval gates, live
+      read-back verification, and 1-click rollback on Meta and Google Ads.
+    </li>
+    <li>
+      Maintain security audit trails for team members, client{" "}
+      <code>/review/:token</code> links, and Remote MCP agent calls.
+    </li>
+    <li>
+      Process flat USD subscriptions, invoices, and technical support requests.
+    </li>
+  </ul>
+  <p>
+    We do not sell your personal or workspace data to third parties, and we do
+    not use your drafts, media, or ad telemetry to train AI models.
+  </p>
+
+  <h2 id="how-we-share-your-information">How We Share Your Information</h2>
+  <ul>
+    <li>
+      <strong>Connected platforms</strong>: Posts, media, and approved Change
+      Sheets are transmitted strictly to the social and ad networks you
+      explicitly connect and authorize.
+    </li>
+    <li>
+      <strong>Infrastructure processors</strong>: Cloud hosting, PostgreSQL
+      storage, S3/R2 object storage, transactional email, and Stripe billing
+      operate under strict data-processing terms.
+    </li>
+    <li>
+      <strong>Legal obligations</strong>: We disclose information only when
+      required by valid legal process or to prevent abuse and protect account
+      security.
+    </li>
+  </ul>
+
+  <h2 id="data-retention">Data Retention</h2>
+  <p>
+    Workspace data, scheduled queues, and Change Sheet audit logs remain active
+    while your account is open. Upon workspace deletion, encrypted OAuth tokens
+    are revoked immediately and workspace records are permanently purged from
+    active databases within 30 days, with encrypted backups rotating out within
+    90 days.
+  </p>
+
+  <h2 id="your-rights">Your Rights</h2>
+  <p>
+    Depending on your jurisdiction, you have the right to access, export,
+    correct, restrict, or delete your personal information, and to revoke
+    third-party OAuth connections at any time directly inside your workspace
+    settings.
+  </p>
+  <p>
+    To submit a privacy request, email{" "}
+    <a href="mailto:privacy@peal.social">privacy@peal.social</a>. We respond
+    within 30 days.
+  </p>
+
+  <h2 id="cookies">Cookies</h2>
+  <p>
+    Peal uses strictly necessary authentication cookies on{" "}
+    <code>app.peal.social</code> and local storage (<code>peal:theme</code>,
+    <code>peal:tabs:*</code>) for UI preferences. See our{" "}
+    <a href="/legal/cookie-policy">Cookie Policy</a> for details.
+  </p>
+
+  <h2 id="security">Security</h2>
+  <p>
+    All traffic is encrypted in transit via TLS. Sensitive OAuth and API
+    credentials are encrypted at rest using workspace-isolated keys. Live paid
+    ad mutations require an authenticated human browser session
+    (<code>HumanSessionRequired</code>) and cannot be executed by API or MCP
+    bearer tokens alone.
+  </p>
+
+  <h2 id="self-hosted-deployments">Self-Hosted Deployments</h2>
+  <p>
+    When you run Peal on your own infrastructure via our 2-container Docker
+    Compose stack under AGPL-3.0-only, all database rows, OAuth tokens, media
+    uploads, and audit logs remain 100% under your operational control. Peal
+    Cloud does not receive telemetry or workspace content from self-hosted
+    instances.
+  </p>
+
+  <h2 id="changes-to-this-policy">Changes to This Policy</h2>
+  <p>
+    We may update this Privacy Policy as Peal evolves. Material changes update
+    the &ldquo;Last Update&rdquo; date above and are announced to Peal Cloud
+    workspace owners ahead of taking effect.
+  </p>
+
+  <h2 id="contact-us">Contact Us</h2>
+  <p>
+    Privacy questions:{" "}
+    <a href="mailto:privacy@peal.social">privacy@peal.social</a>. Security
+    disclosures:{" "}
+    <a href="mailto:security@peal.social">security@peal.social</a>.
+  </p>
+</LegalDocLayout>

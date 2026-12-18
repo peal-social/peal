@@ -1,0 +1,464 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import Icon from "../primitives/icon.astro";
+
+export interface Props {
+  categories?: readonly string[];
+  class?: string;
+  surfaces?: readonly string[];
+  totalCount: number;
+}
+
+const DEFAULT_CATEGORIES = ["new", "improved", "fixed", "breaking"] as const;
+
+const DEFAULT_SURFACES = [
+  "app",
+  "api",
+  "sdk",
+  "cli",
+  "mcp",
+  "self-host",
+] as const;
+
+const CATEGORY_LABELS = new Map<string, string>([
+  ["breaking", "Breaking"],
+  ["fixed", "Fixed"],
+  ["improved", "Improved"],
+  ["new", "New"],
+]);
+
+const SURFACE_LABELS = new Map<string, string>([
+  ["api", "API"],
+  ["app", "App"],
+  ["cli", "CLI"],
+  ["mcp", "MCP"],
+  ["sdk", "SDK"],
+  ["self-host", "Self-Host"],
+]);
+
+const formatLabel = (
+  value: string,
+  lookup: ReadonlyMap<string, string>
+): string => {
+  const known = lookup.get(value);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  return value.length > 0
+    ? `${value.slice(0, 1).toUpperCase()}${value.slice(1)}`
+    : value;
+};
+
+const {
+  categories = DEFAULT_CATEGORIES,
+  class: className,
+  surfaces = DEFAULT_SURFACES,
+  totalCount,
+} = Astro.props;
+
+const releaseNoun = totalCount === 1 ? "release" : "releases";
+
+const pillClasses = cn(
+  "inline-flex h-7 shrink-0 cursor-pointer items-center rounded-full border border-transparent px-2.5 text-xs font-medium whitespace-nowrap transition-colors select-none",
+  "text-muted-foreground hover:bg-muted hover:text-foreground",
+  "aria-pressed:border-[#415eee]/30 aria-pressed:bg-[#eef1fe] aria-pressed:text-[#2840bd]",
+  "dark:aria-pressed:border-[#6c83f3]/40 dark:aria-pressed:bg-[#415eee]/20 dark:aria-pressed:text-[#c3cffc]",
+  "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+);
+---
+
+<peal-changelog-filter
+  data-total-count={String(totalCount)}
+  class={cn("block", className)}
+>
+  <div class="border-border bg-card space-y-3 rounded-2xl border p-3.5 sm:p-4">
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+      <span class="text-muted-foreground w-16 shrink-0 font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+        Type
+      </span>
+      <div
+        role="group"
+        aria-label="Filter releases by change type"
+        data-slot="tabs-list"
+        class="border-border bg-muted/40 flex flex-wrap items-center gap-1 rounded-xl border p-1"
+      >
+        <button
+          type="button"
+          data-slot="tab"
+          data-filter-type=""
+          aria-pressed="true"
+          class={pillClasses}
+        >
+          All
+        </button>
+        {categories.map((category) => (
+          <button
+            type="button"
+            data-slot="tab"
+            data-filter-type={category}
+            aria-pressed="false"
+            class={pillClasses}
+          >
+            {formatLabel(category, CATEGORY_LABELS)}
+          </button>
+        ))}
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+      <span class="text-muted-foreground w-16 shrink-0 font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+        Surface
+      </span>
+      <div
+        role="group"
+        aria-label="Filter releases by product surface"
+        data-slot="tabs-list"
+        class="border-border bg-muted/40 flex flex-wrap items-center gap-1 rounded-xl border p-1"
+      >
+        <button
+          type="button"
+          data-slot="tab"
+          data-filter-surface=""
+          aria-pressed="true"
+          class={pillClasses}
+        >
+          All
+        </button>
+        {surfaces.map((surface) => (
+          <button
+            type="button"
+            data-slot="tab"
+            data-filter-surface={surface}
+            aria-pressed="false"
+            class={pillClasses}
+          >
+            {formatLabel(surface, SURFACE_LABELS)}
+          </button>
+        ))}
+      </div>
+    </div>
+
+    <div class="border-border/70 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+      <p
+        aria-live="polite"
+        data-filter-count
+        class="text-muted-foreground font-mono text-xs tabular-nums"
+      >
+        Showing {String(totalCount)} of {String(totalCount)} {releaseNoun}
+      </p>
+      <button
+        type="button"
+        data-slot="button"
+        data-filter-reset
+        hidden
+        class="border-border bg-background text-foreground hover:bg-muted inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+      >
+        <Icon name="x" size={12} />
+        <span>Clear filters</span>
+      </button>
+    </div>
+  </div>
+
+  <div
+    data-filter-empty
+    hidden
+    role="status"
+    class="border-border bg-card/70 mt-8 rounded-2xl border border-dashed px-6 py-10 text-center"
+  >
+    <div class="border-border bg-muted/50 text-muted-foreground mx-auto mb-3 inline-flex size-10 items-center justify-center rounded-xl border">
+      <Icon name="filter" size={18} />
+    </div>
+    <p data-filter-empty-message class="text-foreground text-sm font-medium">
+      No releases match the selected filters.
+    </p>
+    <p class="text-muted-foreground mt-1 text-xs">
+      Try broadening the change type or surface filter to view all entries.
+    </p>
+    <button
+      type="button"
+      data-slot="button"
+      data-filter-reset
+      class="border-border bg-card text-foreground hover:bg-muted mt-4 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+    >
+      <Icon name="refreshCw" size={13} />
+      <span>Reset filters</span>
+    </button>
+  </div>
+</peal-changelog-filter>
+
+<script>
+  const parseTokenSet = (raw: string | undefined): Set<string> => {
+    const tokens = new Set<string>();
+
+    if (raw === undefined || raw.length === 0) {
+      return tokens;
+    }
+
+    for (const part of raw.split(",")) {
+      const trimmed = part.trim();
+
+      if (trimmed.length > 0) {
+        tokens.add(trimmed);
+      }
+    }
+
+    return tokens;
+  };
+
+  const resolveTotal = (
+    entryCount: number,
+    rawDeclaredTotal: string | undefined
+  ): number => {
+    if (entryCount > 0) {
+      return entryCount;
+    }
+
+    const declared = Math.trunc(Number(rawDeclaredTotal ?? ""));
+
+    if (Number.isNaN(declared) || declared < 0) {
+      return 0;
+    }
+
+    return declared;
+  };
+
+  const buildEmptyText = (
+    activeType: string,
+    activeSurface: string
+  ): string => {
+    const activeParts: string[] = [];
+
+    if (activeType.length > 0) {
+      activeParts.push(`type "${activeType}"`);
+    }
+
+    if (activeSurface.length > 0) {
+      activeParts.push(`surface "${activeSurface}"`);
+    }
+
+    if (activeParts.length === 0) {
+      return "No releases match the selected filters.";
+    }
+
+    return `No releases match ${activeParts.join(" and ")}.`;
+  };
+
+  class PealChangelogFilter extends HTMLElement {
+    private activeSurface = "";
+    private activeType = "";
+    private controller: AbortController | null = null;
+
+    connectedCallback(): void {
+      this.controller?.abort();
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+
+      const validTypes = this.collectValues("[data-filter-type]", "filterType");
+
+      const validSurfaces = this.collectValues(
+        "[data-filter-surface]",
+        "filterSurface"
+      );
+
+      const params = new URLSearchParams(window.location.search);
+      const initialType = params.get("type") ?? "";
+      const initialSurface = params.get("surface") ?? "";
+
+      this.activeType = validTypes.has(initialType) ? initialType : "";
+
+      this.activeSurface = validSurfaces.has(initialSurface)
+        ? initialSurface
+        : "";
+
+      this.addEventListener(
+        "click",
+        (event) => {
+          this.handleClick(event);
+        },
+        { signal }
+      );
+
+      this.applyFilter(false);
+    }
+
+    disconnectedCallback(): void {
+      this.controller?.abort();
+      this.controller = null;
+    }
+
+    private collectValues(selector: string, key: string): Set<string> {
+      const values = new Set<string>();
+
+      for (const button of this.querySelectorAll<HTMLButtonElement>(selector)) {
+        values.add(button.dataset[key] ?? "");
+      }
+
+      return values;
+    }
+
+    private handleClick(event: MouseEvent): void {
+      if (!(event.target instanceof Element)) {
+        return;
+      }
+
+      const button = event.target.closest<HTMLButtonElement>(
+        "[data-filter-type], [data-filter-surface], [data-filter-reset]"
+      );
+
+      if (button === null || !this.contains(button)) {
+        return;
+      }
+
+      if (Object.hasOwn(button.dataset, "filterReset")) {
+        this.activeType = "";
+        this.activeSurface = "";
+        this.applyFilter(true);
+
+        return;
+      }
+
+      const nextType = button.dataset["filterType"];
+
+      if (nextType !== undefined) {
+        this.activeType = this.activeType === nextType ? "" : nextType;
+        this.applyFilter(true);
+
+        return;
+      }
+
+      const nextSurface = button.dataset["filterSurface"];
+
+      if (nextSurface !== undefined) {
+        this.activeSurface =
+          this.activeSurface === nextSurface ? "" : nextSurface;
+        this.applyFilter(true);
+      }
+    }
+
+    private syncPressedState(
+      selector: string,
+      key: string,
+      activeValue: string
+    ): void {
+      for (const button of this.querySelectorAll<HTMLButtonElement>(selector)) {
+        const isMatch = (button.dataset[key] ?? "") === activeValue;
+
+        button.setAttribute("aria-pressed", isMatch ? "true" : "false");
+      }
+    }
+
+    private syncUrl(): void {
+      const nextUrl = new URL(window.location.href);
+
+      if (this.activeType.length > 0) {
+        nextUrl.searchParams.set("type", this.activeType);
+      } else {
+        nextUrl.searchParams.delete("type");
+      }
+
+      if (this.activeSurface.length > 0) {
+        nextUrl.searchParams.set("surface", this.activeSurface);
+      } else {
+        nextUrl.searchParams.delete("surface");
+      }
+
+      const nextRelative = `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
+      const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+
+      if (nextRelative !== currentRelative) {
+        window.history.replaceState(null, "", nextRelative);
+      }
+    }
+
+    private updateStatus(visibleCount: number, total: number): void {
+      const countElement = this.querySelector<HTMLElement>(
+        "[data-filter-count]"
+      );
+
+      const emptyState = this.querySelector<HTMLElement>("[data-filter-empty]");
+
+      const emptyMessage = this.querySelector<HTMLElement>(
+        "[data-filter-empty-message]"
+      );
+
+      const noun = total === 1 ? "release" : "releases";
+
+      if (countElement !== null) {
+        countElement.textContent = `Showing ${String(visibleCount)} of ${String(total)} ${noun}`;
+      }
+
+      const hasActiveFilter =
+        this.activeType.length > 0 || this.activeSurface.length > 0;
+
+      for (const resetButton of this.querySelectorAll<HTMLButtonElement>(
+        "[data-filter-reset]"
+      )) {
+        resetButton.hidden = !hasActiveFilter;
+      }
+
+      if (emptyState !== null) {
+        emptyState.hidden = visibleCount > 0 || total === 0;
+      }
+
+      if (emptyMessage !== null && visibleCount === 0 && total > 0) {
+        emptyMessage.textContent = buildEmptyText(
+          this.activeType,
+          this.activeSurface
+        );
+      }
+    }
+
+    private applyFilter(shouldSyncUrl: boolean): void {
+      this.syncPressedState(
+        "[data-filter-type]",
+        "filterType",
+        this.activeType
+      );
+
+      this.syncPressedState(
+        "[data-filter-surface]",
+        "filterSurface",
+        this.activeSurface
+      );
+
+      const entries = [
+        ...document.querySelectorAll<HTMLElement>("[data-changelog-entry]"),
+      ];
+
+      const total = resolveTotal(entries.length, this.dataset["totalCount"]);
+      let visibleCount = 0;
+
+      for (const entry of entries) {
+        const entryTypes = parseTokenSet(entry.dataset["categories"]);
+        const entrySurfaces = parseTokenSet(entry.dataset["surfaces"]);
+
+        const matchesType =
+          this.activeType.length === 0 || entryTypes.has(this.activeType);
+
+        const matchesSurface =
+          this.activeSurface.length === 0 ||
+          entrySurfaces.has(this.activeSurface);
+
+        const isVisible = matchesType && matchesSurface;
+        entry.hidden = !isVisible;
+
+        if (isVisible) {
+          visibleCount += 1;
+        }
+      }
+
+      this.updateStatus(visibleCount, total);
+
+      if (shouldSyncUrl) {
+        this.syncUrl();
+      }
+    }
+  }
+
+  if (customElements.get("peal-changelog-filter") === undefined) {
+    customElements.define("peal-changelog-filter", PealChangelogFilter);
+  }
+</script>

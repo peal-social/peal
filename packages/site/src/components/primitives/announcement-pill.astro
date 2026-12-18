@@ -1,0 +1,52 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import Badge from "./badge.astro";
+import Icon from "./icon.astro";
+
+export type AnnouncementPillTone = "blue" | "lavender" | "neutral";
+
+export interface Props {
+  badge: string;
+  class?: string;
+  href: string;
+  label: string;
+  tone?: AnnouncementPillTone;
+}
+
+const { badge, class: className, href, label, tone = "blue" } = Astro.props;
+
+const isExternal = /^https?:\/\//u.test(href);
+---
+
+<a
+  href={href}
+  target={isExternal ? "_blank" : undefined}
+  rel={isExternal ? "noopener noreferrer" : undefined}
+  data-slot="button"
+  class={cn(
+    "peal-announcement-pill group border-border bg-card/90 text-foreground hover:bg-muted/60 inline-flex max-w-full items-center gap-2 rounded-full border p-1 pr-3 text-xs shadow-2xs transition-colors hover:border-zinc-300 dark:hover:border-zinc-700",
+    "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
+    className
+  )}
+>
+  <Badge tone={tone} mono size="sm" class="shrink-0">
+    {badge}
+  </Badge>
+  <span class="text-foreground/90 truncate font-medium">{label}</span>
+  <Icon
+    name={isExternal ? "arrowUpRight" : "arrowRight"}
+    size={13}
+    class="text-muted-foreground group-hover:text-foreground shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none"
+  />
+</a>
+
+<style>
+  a.peal-announcement-pill {
+    text-decoration: none;
+  }
+
+  a.peal-announcement-pill:hover {
+    opacity: 1;
+  }
+</style>

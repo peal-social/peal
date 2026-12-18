@@ -1,0 +1,125 @@
+---
+import type { PealIconName } from "@peal/ui/tokens";
+import { cn, pealIcons } from "@peal/ui/tokens";
+
+export interface Props {
+  ariaHidden?: boolean;
+  ariaLabel?: string;
+  class?: string;
+  name: PealIconName;
+  size?: number;
+  strokeWidth?: number;
+}
+
+const {
+  ariaHidden,
+  ariaLabel,
+  class: className,
+  name,
+  size = 16,
+  strokeWidth = 1.75,
+} = Astro.props;
+
+const nodes = pealIcons[name];
+const isHidden = ariaHidden ?? ariaLabel === undefined;
+
+const attr = (
+  attrs: Readonly<Record<string, string | number | undefined>>,
+  key: string
+): string | number | undefined => attrs[key];
+---
+
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width={size}
+  height={size}
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width={strokeWidth}
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden={isHidden ? "true" : undefined}
+  role={isHidden ? undefined : "img"}
+  aria-label={isHidden ? undefined : ariaLabel}
+  class={cn("shrink-0", className)}
+>
+  {
+    nodes.map(([tag, attrs]) => {
+      if (tag === "path") {
+        return (
+          <path d={attr(attrs, "d")} pathLength={attr(attrs, "pathLength")} />
+        );
+      }
+
+      if (tag === "circle") {
+        return (
+          <circle
+            cx={attr(attrs, "cx")}
+            cy={attr(attrs, "cy")}
+            r={attr(attrs, "r")}
+            pathLength={attr(attrs, "pathLength")}
+          />
+        );
+      }
+
+      if (tag === "rect") {
+        return (
+          <rect
+            x={attr(attrs, "x")}
+            y={attr(attrs, "y")}
+            width={attr(attrs, "width")}
+            height={attr(attrs, "height")}
+            rx={attr(attrs, "rx")}
+            ry={attr(attrs, "ry")}
+            pathLength={attr(attrs, "pathLength")}
+          />
+        );
+      }
+
+      if (tag === "line") {
+        return (
+          <line
+            x1={attr(attrs, "x1")}
+            y1={attr(attrs, "y1")}
+            x2={attr(attrs, "x2")}
+            y2={attr(attrs, "y2")}
+            pathLength={attr(attrs, "pathLength")}
+          />
+        );
+      }
+
+      if (tag === "polyline") {
+        return (
+          <polyline
+            points={attr(attrs, "points")}
+            pathLength={attr(attrs, "pathLength")}
+          />
+        );
+      }
+
+      if (tag === "polygon") {
+        return (
+          <polygon
+            points={attr(attrs, "points")}
+            pathLength={attr(attrs, "pathLength")}
+          />
+        );
+      }
+
+      if (tag === "ellipse") {
+        return (
+          <ellipse
+            cx={attr(attrs, "cx")}
+            cy={attr(attrs, "cy")}
+            rx={attr(attrs, "rx")}
+            ry={attr(attrs, "ry")}
+            pathLength={attr(attrs, "pathLength")}
+          />
+        );
+      }
+
+      return null;
+    })
+  }
+</svg>

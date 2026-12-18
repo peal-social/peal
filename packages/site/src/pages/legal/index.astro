@@ -1,0 +1,18 @@
+---
+import LegalHubGrid from "../../components/blocks/legal-hub-grid.astro";
+import PageHero from "../../components/blocks/page-hero.astro";
+import BaseLayout from "../../layouts/base-layout.astro";
+import { legalHubItems } from "../../lib/marketing-data.ts";
+---
+
+<BaseLayout
+  title="Legal Info"
+  description="Find Peal's Privacy Policy, Terms of Service, Cookie Policy, and Open-Source Licensing & Security disclosures in one place."
+>
+  <PageHero
+    title="Legal Info"
+    subtitle="Find important policies, terms, and legal information related to Peal in one place."
+  />
+
+  <LegalHubGrid items={legalHubItems} />
+</BaseLayout>

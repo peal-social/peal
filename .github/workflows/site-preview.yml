@@ -1,0 +1,187 @@
+name: Site Preview
+
+# Deploys an ephemeral Cloudflare preview stage (`https://pr-<N>.peal.social`)
+# for same-repo pull requests touching the marketing/docs site or its stack,
+# runs live runtime smoke checks against it, and destroys the stage on close.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - "packages/site/**"
+      - "packages/ui/**"
+      - "packages/stacks/src/site.stack.ts"
+      - "packages/stacks/src/eu-config.ts"
+
+permissions: {}
+
+concurrency:
+  group: site-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+env:
+  DO_NOT_TRACK: "1"
+
+jobs:
+  deploy:
+    name: Deploy PR Site Preview
+    if: >-
+      github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    environment:
+      name: site-preview
+      url: ${{ steps.deploy.outputs.preview_url }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write # Upsert sticky PR preview URL comment
+    steps:
+      - name: Check Cloudflare preview credentials
+        id: creds
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -n "${CLOUDFLARE_API_TOKEN:-}" ] && [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Site preview skipped::CLOUDFLARE_API_TOKEN and/or CLOUDFLARE_ACCOUNT_ID are not yet provisioned in the site-preview environment. Run 'bun run --filter @peal/stacks deploy:global' with those secrets set to enable PR site previews."
+          fi
+
+      - if: steps.creds.outputs.configured == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - if: steps.creds.outputs.configured == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+          package-manager-cache: false
+
+      - if: steps.creds.outputs.configured == 'true'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+
+      - name: Install dependencies
+        if: steps.creds.outputs.configured == 'true'
+        run: bun install --frozen-lockfile
+
+      - name: Deploy ephemeral site preview stage
+        id: deploy
+        if: steps.creds.outputs.configured == 'true'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          stage="pr-${PR_NUMBER}"
+          preview_url="https://${stage}.peal.social"
+          bun run --filter @peal/stacks deploy:site -- --stage "$stage" --yes --no-input
+          echo "stage=${stage}" >> "$GITHUB_OUTPUT"
+          echo "preview_url=${preview_url}" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke test live preview site
+        if: steps.creds.outputs.configured == 'true'
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.preview_url }}
+        run: |
+          attempt=1
+          max_attempts=6
+          until bun run site:smoke -- --base-url "$PREVIEW_URL"; do
+            if [ "$attempt" -ge "$max_attempts" ]; then
+              echo "Site preview smoke test failed after ${max_attempts} attempts for ${PREVIEW_URL}" >&2
+              exit 1
+            fi
+            echo "Smoke test attempt ${attempt}/${max_attempts} failed; waiting 10s for Cloudflare edge propagation..."
+            attempt=$((attempt + 1))
+            sleep 10
+          done
+
+      - name: Upsert sticky PR preview comment
+        if: steps.creds.outputs.configured == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PREVIEW_URL: ${{ steps.deploy.outputs.preview_url }}
+          REPO: ${{ github.repository }}
+          STAGE: ${{ steps.deploy.outputs.stage }}
+        run: |
+          short_sha="$(printf '%s' "$HEAD_SHA" | cut -c1-7)"
+          body="$(cat <<EOF
+          <!-- peal-site-preview -->
+          ### Site Preview Ready
+
+          | Stage | Live URL | Commit | Smoke Check |
+          | --- | --- | --- | --- |
+          | \`${STAGE}\` | ${PREVIEW_URL} | \`${short_sha}\` | Passed |
+          EOF
+          )"
+          comment_id="$(
+            gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+              --jq '[.[] | select(.body | contains("<!-- peal-site-preview -->"))] | last | .id // empty'
+          )"
+          if [ -n "$comment_id" ]; then
+            gh api --method PATCH "repos/${REPO}/issues/comments/${comment_id}" -f body="$body" >/dev/null
+          else
+            gh api --method POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="$body" >/dev/null
+          fi
+
+  cleanup:
+    name: Destroy PR Site Preview
+    if: >-
+      github.event.action == 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    environment: site-preview
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check Cloudflare preview credentials
+        id: creds
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -n "${CLOUDFLARE_API_TOKEN:-}" ] && [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Site preview cleanup skipped::CLOUDFLARE_API_TOKEN and/or CLOUDFLARE_ACCOUNT_ID are not yet provisioned in the site-preview environment."
+          fi
+
+      - if: steps.creds.outputs.configured == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - if: steps.creds.outputs.configured == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+          package-manager-cache: false
+
+      - if: steps.creds.outputs.configured == 'true'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+
+      - name: Install dependencies
+        if: steps.creds.outputs.configured == 'true'
+        run: bun install --frozen-lockfile
+
+      - name: Destroy ephemeral site preview stage
+        if: steps.creds.outputs.configured == 'true'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          stage="pr-${PR_NUMBER}"
+          (cd packages/stacks && ./node_modules/.bin/alchemy destroy --config src/site.stack.ts --stage "$stage" --yes --no-input)

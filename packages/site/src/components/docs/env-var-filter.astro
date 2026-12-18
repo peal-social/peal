@@ -1,0 +1,452 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import Icon from "../primitives/icon.astro";
+
+export interface Props {
+  class?: string;
+  placeholder?: string;
+}
+
+const {
+  class: className,
+  placeholder = "Filter variables by name, default, or purpose…",
+} = Astro.props;
+---
+
+<peal-env-filter class={cn("peal-env-filter block", className)}>
+  <div class="border-border bg-card mb-6 rounded-xl border p-3 sm:p-3.5">
+    <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+      <div class="relative min-w-0 flex-1">
+        <Icon
+          name="search"
+          size={15}
+          class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
+        />
+        <input
+          id="peal-env-filter-input"
+          name="env-filter"
+          type="search"
+          data-slot="input"
+          data-env-filter-input
+          placeholder={placeholder}
+          aria-label="Filter environment variables"
+          autocomplete="off"
+          spellcheck="false"
+          class={cn(
+            "border-border bg-background text-foreground placeholder:text-muted-foreground h-9 w-full rounded-lg border py-1.5 pr-9 pl-9 text-sm transition-colors",
+            "focus-visible:border-[#415eee] focus-visible:ring-2 focus-visible:ring-[#415eee]/30 focus-visible:outline-none dark:focus-visible:border-[#6c83f3] dark:focus-visible:ring-[#6c83f3]/30"
+          )}
+        />
+        <button
+          type="button"
+          data-slot="icon-button"
+          data-env-filter-clear
+          aria-label="Clear variable filter"
+          hidden
+          class={cn(
+            "text-muted-foreground hover:bg-muted hover:text-foreground absolute top-1/2 right-1.5 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md transition-colors",
+            "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+          )}
+        >
+          <Icon name="x" size={14} />
+        </button>
+      </div>
+
+      <div class="flex shrink-0 flex-wrap items-center justify-between gap-2.5 sm:justify-end">
+        <button
+          type="button"
+          data-slot="button"
+          data-env-filter-required
+          aria-pressed="false"
+          class={cn(
+            "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-medium whitespace-nowrap transition-colors select-none",
+            "aria-pressed:border-[#415eee]/30 aria-pressed:bg-[#eef1fe] aria-pressed:text-[#2840bd] dark:aria-pressed:border-[#6c83f3]/40 dark:aria-pressed:bg-[#415eee]/20 dark:aria-pressed:text-[#c3cffc]",
+            "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+          )}
+        >
+          <Icon name="filter" size={13} />
+          <span>Required only</span>
+        </button>
+
+        <span
+          data-env-filter-count
+          aria-live="polite"
+          class="text-muted-foreground font-mono text-xs whitespace-nowrap tabular-nums"
+        ></span>
+      </div>
+    </div>
+  </div>
+
+  <div data-env-filter-content>
+    <slot />
+  </div>
+
+  <div
+    data-env-filter-empty
+    hidden
+    class="border-border bg-card my-6 flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-6 py-10 text-center"
+  >
+    <span class="border-border bg-muted text-muted-foreground inline-flex size-9 items-center justify-center rounded-lg border">
+      <Icon name="search" size={16} />
+    </span>
+    <div class="space-y-1">
+      <p class="peal-env-empty-title text-foreground text-sm font-medium">
+        No matching environment variables
+      </p>
+      <p class="peal-env-empty-desc text-muted-foreground text-xs">
+        Try a different keyword or turn off the required-only filter.
+      </p>
+    </div>
+    <button
+      type="button"
+      data-slot="button"
+      data-env-filter-reset
+      class={cn(
+        "border-border bg-background text-foreground hover:bg-muted inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors",
+        "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+      )}
+    >
+      <Icon name="refreshCw" size={13} />
+      <span>Reset filters</span>
+    </button>
+  </div>
+</peal-env-filter>
+
+<script>
+  interface IndexedRow {
+    readonly element: HTMLTableRowElement;
+    readonly isRequired: boolean;
+    readonly searchText: string;
+  }
+
+  interface IndexedTable {
+    readonly rows: readonly IndexedRow[];
+    readonly wrapper: HTMLElement;
+  }
+
+  interface IndexedSection {
+    readonly extras: HTMLElement[];
+    readonly heading: HTMLElement | null;
+    readonly tables: IndexedTable[];
+  }
+
+  const REQUIRED_HEADER_PATTERN = /required/iu;
+  const REQUIRED_CELL_PATTERN = /^(?:yes|true|required)\b/iu;
+  const REQUIRED_FALLBACK_PATTERN = /\brequired\b|replace in prod/iu;
+  const SECTION_HEADING_TAGS = new Set(["H2", "H3", "H4"]);
+
+  const indexTable = (
+    table: HTMLTableElement,
+    wrapper: HTMLElement
+  ): IndexedTable => {
+    const headerCells = [...table.querySelectorAll<HTMLElement>("thead th")];
+    let requiredColIndex = -1;
+
+    for (const [index, cell] of headerCells.entries()) {
+      if (REQUIRED_HEADER_PATTERN.test(cell.textContent ?? "")) {
+        requiredColIndex = index;
+        break;
+      }
+    }
+
+    const bodyRows = [
+      ...table.querySelectorAll<HTMLTableRowElement>("tbody tr"),
+    ];
+
+    const rows: IndexedRow[] = [];
+
+    for (const rowElement of bodyRows) {
+      const cells = [...rowElement.querySelectorAll<HTMLElement>("td, th")];
+      const fullText = (rowElement.textContent ?? "").trim();
+      const searchText = fullText.toLowerCase();
+
+      let isRequired = false;
+
+      if (rowElement.dataset["required"] === "true") {
+        isRequired = true;
+      } else if (requiredColIndex >= 0) {
+        const requiredCellText = (
+          cells[requiredColIndex]?.textContent ?? ""
+        ).trim();
+
+        isRequired = REQUIRED_CELL_PATTERN.test(requiredCellText);
+      } else {
+        isRequired = REQUIRED_FALLBACK_PATTERN.test(fullText);
+      }
+
+      rows.push({
+        element: rowElement,
+        isRequired,
+        searchText,
+      });
+    }
+
+    return { rows, wrapper };
+  };
+
+  const collectSections = (
+    contentRoot: HTMLElement
+  ): readonly IndexedSection[] => {
+    const sections: IndexedSection[] = [];
+
+    let currentSection: IndexedSection = {
+      extras: [],
+      heading: null,
+      tables: [],
+    };
+
+    sections.push(currentSection);
+
+    for (const child of contentRoot.children) {
+      if (!(child instanceof HTMLElement)) {
+        continue;
+      }
+
+      if (SECTION_HEADING_TAGS.has(child.tagName)) {
+        currentSection = {
+          extras: [],
+          heading: child,
+          tables: [],
+        };
+        sections.push(currentSection);
+        continue;
+      }
+
+      if (child instanceof HTMLTableElement) {
+        currentSection.tables.push(indexTable(child, child));
+        continue;
+      }
+
+      const nestedTables = [
+        ...child.querySelectorAll<HTMLTableElement>("table"),
+      ];
+
+      if (nestedTables.length === 1) {
+        const [nestedTable] = nestedTables;
+
+        if (nestedTable !== undefined) {
+          currentSection.tables.push(indexTable(nestedTable, child));
+          continue;
+        }
+      }
+
+      if (nestedTables.length > 1) {
+        for (const nestedTable of nestedTables) {
+          const tableWrapper =
+            nestedTable.closest<HTMLElement>(".docs-table-wrap") ?? nestedTable;
+
+          currentSection.tables.push(indexTable(nestedTable, tableWrapper));
+        }
+
+        continue;
+      }
+
+      if (currentSection.heading !== null) {
+        currentSection.extras.push(child);
+      }
+    }
+
+    return sections.filter((section) => section.tables.length > 0);
+  };
+
+  class PealEnvFilter extends HTMLElement {
+    private controller: AbortController | null = null;
+
+    connectedCallback(): void {
+      this.controller?.abort();
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+
+      const input = this.querySelector<HTMLInputElement>(
+        "[data-env-filter-input]"
+      );
+
+      const clearButton = this.querySelector<HTMLButtonElement>(
+        "[data-env-filter-clear]"
+      );
+
+      const requiredToggle = this.querySelector<HTMLButtonElement>(
+        "[data-env-filter-required]"
+      );
+
+      const countEl = this.querySelector<HTMLElement>(
+        "[data-env-filter-count]"
+      );
+
+      const contentRoot = this.querySelector<HTMLElement>(
+        "[data-env-filter-content]"
+      );
+
+      const emptyState = this.querySelector<HTMLElement>(
+        "[data-env-filter-empty]"
+      );
+
+      const resetButton = this.querySelector<HTMLButtonElement>(
+        "[data-env-filter-reset]"
+      );
+
+      if (input === null || contentRoot === null) {
+        return;
+      }
+
+      const sections = collectSections(contentRoot);
+      let totalRows = 0;
+
+      for (const section of sections) {
+        for (const table of section.tables) {
+          totalRows += table.rows.length;
+        }
+      }
+
+      let requiredOnly = false;
+
+      const applyFilter = (): void => {
+        const rawQuery = input.value;
+        const trimmed = rawQuery.trim().toLowerCase();
+
+        const tokens =
+          trimmed.length === 0
+            ? []
+            : trimmed.split(/\s+/u).filter((token) => token.length > 0);
+
+        if (clearButton !== null) {
+          clearButton.hidden = rawQuery.length === 0;
+        }
+
+        let visibleRows = 0;
+
+        for (const section of sections) {
+          let sectionVisible = false;
+
+          for (const table of section.tables) {
+            let tableVisibleCount = 0;
+
+            for (const row of table.rows) {
+              const matchesRequired = !requiredOnly || row.isRequired;
+
+              const matchesQuery = tokens.every((token) =>
+                row.searchText.includes(token)
+              );
+
+              const visible = matchesRequired && matchesQuery;
+
+              row.element.hidden = !visible;
+
+              if (visible) {
+                tableVisibleCount += 1;
+                visibleRows += 1;
+              }
+            }
+
+            table.wrapper.hidden = tableVisibleCount === 0;
+
+            if (tableVisibleCount > 0) {
+              sectionVisible = true;
+            }
+          }
+
+          if (section.heading !== null) {
+            section.heading.hidden = !sectionVisible;
+          }
+
+          for (const extra of section.extras) {
+            extra.hidden = !sectionVisible;
+          }
+        }
+
+        if (countEl !== null) {
+          const noun = totalRows === 1 ? "variable" : "variables";
+
+          countEl.textContent = `Showing ${String(visibleRows)} of ${String(totalRows)} ${noun}`;
+        }
+
+        if (emptyState !== null) {
+          emptyState.hidden = totalRows === 0 || visibleRows > 0;
+        }
+      };
+
+      const resetFilters = (): void => {
+        input.value = "";
+        requiredOnly = false;
+        requiredToggle?.setAttribute("aria-pressed", "false");
+        applyFilter();
+        input.focus();
+      };
+
+      input.addEventListener(
+        "input",
+        () => {
+          applyFilter();
+        },
+        { signal }
+      );
+
+      input.addEventListener(
+        "keydown",
+        (event) => {
+          if (event.key === "Escape" && input.value.length > 0) {
+            event.preventDefault();
+            input.value = "";
+            applyFilter();
+          }
+        },
+        { signal }
+      );
+
+      clearButton?.addEventListener(
+        "click",
+        () => {
+          input.value = "";
+          applyFilter();
+          input.focus();
+        },
+        { signal }
+      );
+
+      requiredToggle?.addEventListener(
+        "click",
+        () => {
+          requiredOnly = !requiredOnly;
+          requiredToggle.setAttribute(
+            "aria-pressed",
+            requiredOnly ? "true" : "false"
+          );
+          applyFilter();
+        },
+        { signal }
+      );
+
+      resetButton?.addEventListener(
+        "click",
+        () => {
+          resetFilters();
+        },
+        { signal }
+      );
+
+      applyFilter();
+    }
+
+    disconnectedCallback(): void {
+      this.controller?.abort();
+      this.controller = null;
+    }
+  }
+
+  if (customElements.get("peal-env-filter") === undefined) {
+    customElements.define("peal-env-filter", PealEnvFilter);
+  }
+</script>
+
+<style>
+  .peal-env-filter p.peal-env-empty-title,
+  .peal-env-filter p.peal-env-empty-desc {
+    margin: 0;
+  }
+
+  .peal-env-filter input[type="search"]::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+</style>

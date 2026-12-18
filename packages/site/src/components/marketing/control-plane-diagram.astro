@@ -1,0 +1,640 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import { isoLine, isoSlab } from "../../lib/iso-geometry.ts";
+import Badge from "../primitives/badge.astro";
+import Icon from "../primitives/icon.astro";
+
+export interface Props {
+  class?: string;
+  eyebrow?: string;
+  subtitle?: string;
+  title?: string;
+}
+
+const {
+  class: className,
+  eyebrow = "Control Plane Architecture",
+  subtitle = "Every surface—Web UI, Remote MCP, CLI, and Fern SDKs—routes through a single @peal/domain gate before touching social or paid ad networks.",
+  title = "One deterministic gate between teams, agents, and live spend.",
+} = Astro.props;
+
+const stageFilters = [
+  { id: "all", label: "All stages" },
+  { id: "inputs", label: "1. Inputs" },
+  { id: "gate", label: "2. Control Plane Hub" },
+  { id: "targets", label: "3. Targets" },
+] as const;
+
+const inputNodes = [
+  {
+    accent: "peal-pill-blue",
+    detail: "Composer, calendars, owner approvals",
+    icon: "layoutGrid" as const,
+    title: "Teams Web UI",
+  },
+  {
+    accent: "peal-pill-lavender",
+    detail: "Streamable HTTP · 17 curated tools",
+    icon: "bot" as const,
+    title: "Claude & Cursor MCP",
+  },
+  {
+    accent: "border-border bg-muted text-foreground",
+    detail: "Apache-2.0 TS & Python · OpenAPI 3.1",
+    icon: "terminal" as const,
+    title: "CLI & Fern SDKs",
+  },
+] as const;
+
+const gatePillars = [
+  {
+    detail: "8-network rules + X $0.20 link block",
+    icon: "shieldCheck" as const,
+    label: "Pre-flight Validator",
+  },
+  {
+    detail: "Ad accounts connect read-only first",
+    icon: "lock" as const,
+    label: "Read-Only Default",
+  },
+  {
+    detail: "Explicit diffs & attribution windows",
+    icon: "sliders" as const,
+    label: "Change Sheets",
+  },
+  {
+    detail: "Daily & monthly USD spend ceilings",
+    icon: "zap" as const,
+    label: "Hard USD Caps",
+  },
+  {
+    detail: "Pre-change snapshot + live read-back",
+    icon: "refreshCw" as const,
+    label: "1-Click Rollback",
+  },
+] as const;
+
+const targetNodes = [
+  {
+    accent: "peal-pill-blue",
+    detail: "LinkedIn, X, IG, FB, TikTok, YT, Threads, Bluesky",
+    icon: "share2" as const,
+    title: "8 Social Networks",
+  },
+  {
+    accent: "peal-pill-lavender",
+    detail: "1d_view_7d_click · 1-click organic boost",
+    icon: "megaphone" as const,
+    title: "Meta Ads",
+  },
+  {
+    accent: "peal-pill-yellow",
+    detail: "Search & PMax · negative keyword sheets",
+    icon: "barChart3" as const,
+    title: "Google Ads v26",
+  },
+] as const;
+
+const plinthOrigin = { x: 210, y: 132 } as const;
+
+const outerPlinth = isoSlab(plinthOrigin, {
+  du: 210,
+  dv: 210,
+  u: -105,
+  v: -105,
+  z: 0,
+});
+
+const innerPlinth = isoSlab(plinthOrigin, {
+  du: 156,
+  dv: 156,
+  u: -78,
+  v: -78,
+  z: 14,
+});
+
+const plinthAxes = [
+  isoLine(plinthOrigin, [-132, 0, 0], [132, 0, 0]),
+  isoLine(plinthOrigin, [0, -132, 0], [0, 132, 0]),
+] as const;
+---
+
+<section class={cn("border-border bg-background border-b", className)}>
+  <div class="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+    <div class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+      <div class="max-w-2xl">
+        <p class="text-peal-lavender-accent inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+          <span
+            aria-hidden="true"
+            class="size-1.5 rounded-[2px] bg-[#9278f5] dark:bg-[#b9a6ff]"
+          ></span>
+          <span>{eyebrow}</span>
+        </p>
+        <h2 class="text-foreground mt-2.5 text-2xl font-bold tracking-[-0.025em] sm:text-3xl">
+          {title}
+        </h2>
+        <p class="text-muted-foreground mt-3 text-sm leading-relaxed sm:text-[15px]">
+          {subtitle}
+        </p>
+      </div>
+    </div>
+
+    <peal-control-plane data-active-stage="all" class="group/cp mt-8 block">
+      <!-- Stage filter bar -->
+      <div
+        role="group"
+        aria-label="Highlight control plane stage"
+        class="border-border bg-muted/70 mb-4 inline-flex flex-wrap items-center gap-1 rounded-xl border p-1"
+      >
+        {stageFilters.map((stage, index) => (
+          <button
+            type="button"
+            data-slot="button"
+            data-stage-trigger={stage.id}
+            aria-pressed={index === 0 ? "true" : "false"}
+            class="text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground inline-flex h-8 cursor-pointer items-center rounded-lg px-3 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none aria-pressed:shadow-2xs dark:focus-visible:ring-[#6c83f3]"
+          >
+            {stage.label}
+          </button>
+        ))}
+      </div>
+
+      <!-- Desktop 3-column architectural flow with isometric wireframe plinth & Framer Motion conduit rails -->
+      <div
+        data-iso-hover-target
+        class="border-border bg-sidebar/55 relative hidden overflow-hidden rounded-2xl border p-6 md:block lg:p-8"
+      >
+        <!-- Exact 30° isometric architectural plinth anchoring the central Hub -->
+        <svg
+          data-iso-scene
+          aria-hidden="true"
+          viewBox="0 0 420 260"
+          preserveAspectRatio="xMidYMid meet"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="fill-card stroke-foreground/18 dark:stroke-foreground/22 pointer-events-none absolute inset-0 m-auto h-full w-auto max-w-full opacity-90"
+        >
+          <g class="stroke-foreground/10 fill-none" stroke-width="0.9">
+            {plinthAxes.map((d) => (
+              <path data-iso-draw d={d} />
+            ))}
+          </g>
+          <g data-iso-layer data-iso-lift="-3">
+            <path d={outerPlinth.rightWall} stroke-width="1" />
+            <path d={outerPlinth.leftWall} stroke-width="1" />
+            <path d={outerPlinth.topFace} stroke-width="1" />
+          </g>
+          <g data-iso-layer data-iso-lift="-8">
+            <path d={innerPlinth.rightWall} stroke-width="1" />
+            <path d={innerPlinth.leftWall} stroke-width="1" />
+            <path d={innerPlinth.topFace} stroke-width="1" />
+            <path
+              d={innerPlinth.topFace}
+              stroke-width="1"
+              class="fill-[#9278f5]/8 stroke-[#9278f5]/45 dark:fill-[#b9a6ff]/10 dark:stroke-[#b9a6ff]/50"
+            />
+          </g>
+        </svg>
+
+        <svg
+          data-iso-scene
+          aria-hidden="true"
+          viewBox="0 0 960 320"
+          preserveAspectRatio="none"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="pointer-events-none absolute inset-0 h-full w-full"
+        >
+          <!-- Static hairline orthogonal rails: Inputs -> Gate -->
+          <path
+            d="M 248 64 H 294 Q 302 64 302 72 V 112 Q 302 120 310 120 H 336"
+            fill="none"
+            stroke="var(--border)"
+            stroke-width="1.25"
+            vector-effect="non-scaling-stroke"
+          ></path>
+          <path
+            d="M 248 160 H 336"
+            fill="none"
+            stroke="var(--border)"
+            stroke-width="1.25"
+            vector-effect="non-scaling-stroke"
+          ></path>
+          <path
+            d="M 248 256 H 294 Q 302 256 302 248 V 208 Q 302 200 310 200 H 336"
+            fill="none"
+            stroke="var(--border)"
+            stroke-width="1.25"
+            vector-effect="non-scaling-stroke"
+          ></path>
+
+          <!-- Static hairline orthogonal rails: Gate -> Targets -->
+          <path
+            d="M 624 120 H 650 Q 658 120 658 112 V 72 Q 658 64 666 64 H 712"
+            fill="none"
+            stroke="var(--border)"
+            stroke-width="1.25"
+            vector-effect="non-scaling-stroke"
+          ></path>
+          <path
+            d="M 624 160 H 712"
+            fill="none"
+            stroke="var(--border)"
+            stroke-width="1.25"
+            vector-effect="non-scaling-stroke"
+          ></path>
+          <path
+            d="M 624 200 H 650 Q 658 200 658 208 V 248 Q 658 256 666 256 H 712"
+            fill="none"
+            stroke="var(--border)"
+            stroke-width="1.25"
+            vector-effect="non-scaling-stroke"
+          ></path>
+
+          <!-- Animated semantic pulses driven by motion (Blue / Lavender / Yellow; reduced-motion safe) -->
+          <path
+            data-iso-pulse
+            data-iso-pulse-delay="0"
+            d="M 248 64 H 294 Q 302 64 302 72 V 112 Q 302 120 310 120 H 336"
+            pathLength="1"
+            stroke-dasharray="0.22 0.78"
+            stroke-dashoffset="0.35"
+            fill="none"
+            stroke-width="1.8"
+            vector-effect="non-scaling-stroke"
+            class="stroke-[#415eee] dark:stroke-[#6c83f3]"
+          ></path>
+          <path
+            data-iso-pulse
+            data-iso-pulse-delay="0.8"
+            d="M 248 160 H 336"
+            pathLength="1"
+            stroke-dasharray="0.24 0.76"
+            stroke-dashoffset="0.45"
+            fill="none"
+            stroke-width="1.8"
+            vector-effect="non-scaling-stroke"
+            class="stroke-[#9278f5] dark:stroke-[#b9a6ff]"
+          ></path>
+          <path
+            data-iso-pulse
+            data-iso-pulse-delay="1.6"
+            d="M 248 256 H 294 Q 302 256 302 248 V 208 Q 302 200 310 200 H 336"
+            pathLength="1"
+            stroke-dasharray="0.22 0.78"
+            stroke-dashoffset="0.25"
+            fill="none"
+            stroke-width="1.8"
+            vector-effect="non-scaling-stroke"
+            class="stroke-[#e3a800] dark:stroke-[#ffca00]"
+          ></path>
+
+          <path
+            data-iso-pulse
+            data-iso-pulse-delay="0.4"
+            d="M 624 120 H 650 Q 658 120 658 112 V 72 Q 658 64 666 64 H 712"
+            pathLength="1"
+            stroke-dasharray="0.22 0.78"
+            stroke-dashoffset="0.4"
+            fill="none"
+            stroke-width="1.8"
+            vector-effect="non-scaling-stroke"
+            class="stroke-[#415eee] dark:stroke-[#6c83f3]"
+          ></path>
+          <path
+            data-iso-pulse
+            data-iso-pulse-delay="1.2"
+            d="M 624 160 H 712"
+            pathLength="1"
+            stroke-dasharray="0.24 0.76"
+            stroke-dashoffset="0.5"
+            fill="none"
+            stroke-width="1.8"
+            vector-effect="non-scaling-stroke"
+            class="stroke-[#9278f5] dark:stroke-[#b9a6ff]"
+          ></path>
+          <path
+            data-iso-pulse
+            data-iso-pulse-delay="2"
+            d="M 624 200 H 650 Q 658 200 658 208 V 248 Q 658 256 666 256 H 712"
+            pathLength="1"
+            stroke-dasharray="0.22 0.78"
+            stroke-dashoffset="0.3"
+            fill="none"
+            stroke-width="1.8"
+            vector-effect="non-scaling-stroke"
+            class="stroke-[#e3a800] dark:stroke-[#ffca00]"
+          ></path>
+        </svg>
+
+        <div class="relative z-10 grid grid-cols-12 items-center gap-4 lg:gap-6">
+          <!-- Column 1: Inputs -->
+          <div
+            data-stage-panel="inputs"
+            class="col-span-3 space-y-3 transition-opacity duration-200 group-data-[active-stage=gate]/cp:opacity-40 group-data-[active-stage=targets]/cp:opacity-40"
+          >
+            <p class="text-muted-foreground font-mono text-[10px] font-medium tracking-[0.08em] uppercase">
+              Inputs
+            </p>
+            {inputNodes.map((node) => (
+              <div class="border-border bg-card rounded-xl border p-3 shadow-2xs transition-colors group-data-[active-stage=inputs]/cp:border-[#415eee] dark:group-data-[active-stage=inputs]/cp:border-[#6c83f3]">
+                <div class="flex items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    class={cn(
+                      "inline-flex size-7 shrink-0 items-center justify-center rounded-lg border",
+                      node.accent
+                    )}
+                  >
+                    <Icon name={node.icon} size={14} />
+                  </span>
+                  <div class="min-w-0">
+                    <p class="text-foreground truncate text-xs font-semibold">
+                      {node.title}
+                    </p>
+                    <p class="text-muted-foreground truncate text-[11px]">
+                      {node.detail}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <!-- Column 2: Control Plane Hub -->
+          <div
+            data-stage-panel="gate"
+            class="col-span-6 px-3 transition-opacity duration-200 group-data-[active-stage=inputs]/cp:opacity-40 group-data-[active-stage=targets]/cp:opacity-40 lg:px-5"
+          >
+            <div class="border-border bg-card relative rounded-2xl border p-5 shadow-xs transition-colors group-data-[active-stage=gate]/cp:border-[#9278f5] dark:group-data-[active-stage=gate]/cp:border-[#b9a6ff]">
+              <!-- CPU-style side pin ticks -->
+              <div
+                aria-hidden="true"
+                class="pointer-events-none absolute top-1/2 -left-1.5 flex -translate-y-1/2 flex-col gap-5"
+              >
+                <span class="border-border bg-card h-1.5 w-1.5 rounded-full border"></span>
+                <span class="border-border bg-card h-1.5 w-1.5 rounded-full border"></span>
+                <span class="border-border bg-card h-1.5 w-1.5 rounded-full border"></span>
+              </div>
+              <div
+                aria-hidden="true"
+                class="pointer-events-none absolute top-1/2 -right-1.5 flex -translate-y-1/2 flex-col gap-5"
+              >
+                <span class="border-border bg-card h-1.5 w-1.5 rounded-full border"></span>
+                <span class="border-border bg-card h-1.5 w-1.5 rounded-full border"></span>
+                <span class="border-border bg-card h-1.5 w-1.5 rounded-full border"></span>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    class="peal-pill-lavender inline-flex size-7 items-center justify-center rounded-lg border"
+                  >
+                    <Icon name="cpu" size={14} />
+                  </span>
+                  <div>
+                    <h3 class="text-foreground text-sm font-semibold">
+                      Control Plane Hub
+                    </h3>
+                    <p class="text-muted-foreground font-mono text-[11px]">
+                      @peal/domain · Effect 4
+                    </p>
+                  </div>
+                </div>
+                <Badge tone="lavender" mono size="sm">
+                  Deterministic
+                </Badge>
+              </div>
+
+              <ul class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {gatePillars.map((pillar, index) => (
+                  <li
+                    class={cn(
+                      "border-border/80 bg-muted/40 rounded-lg border px-2.5 py-2",
+                      index === gatePillars.length - 1 && "sm:col-span-2"
+                    )}
+                  >
+                    <div class="text-foreground flex items-center gap-1.5 text-xs font-medium">
+                      <Icon
+                        name={pillar.icon}
+                        size={12}
+                        class="text-peal-blue-accent"
+                      />
+                      <span>{pillar.label}</span>
+                    </div>
+                    <p class="text-muted-foreground mt-0.5 text-[11px]">
+                      {pillar.detail}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          <!-- Column 3: Targets -->
+          <div
+            data-stage-panel="targets"
+            class="col-span-3 space-y-3 transition-opacity duration-200 group-data-[active-stage=gate]/cp:opacity-40 group-data-[active-stage=inputs]/cp:opacity-40"
+          >
+            <p class="text-muted-foreground font-mono text-[10px] font-medium tracking-[0.08em] uppercase">
+              Targets
+            </p>
+            {targetNodes.map((node) => (
+              <div class="border-border bg-card rounded-xl border p-3 shadow-2xs transition-colors group-data-[active-stage=targets]/cp:border-[#415eee] dark:group-data-[active-stage=targets]/cp:border-[#6c83f3]">
+                <div class="flex items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    class={cn(
+                      "inline-flex size-7 shrink-0 items-center justify-center rounded-lg border",
+                      node.accent
+                    )}
+                  >
+                    <Icon name={node.icon} size={14} />
+                  </span>
+                  <div class="min-w-0">
+                    <p class="text-foreground truncate text-xs font-semibold">
+                      {node.title}
+                    </p>
+                    <p class="text-muted-foreground truncate text-[11px]">
+                      {node.detail}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile (<md) vertical 3-step hairline rail -->
+      <div class="space-y-3 md:hidden">
+        <!-- Step 1: Inputs -->
+        <div class="border-border bg-card rounded-2xl border p-4 transition-opacity duration-200 group-data-[active-stage=gate]/cp:opacity-45 group-data-[active-stage=inputs]/cp:border-[#415eee] group-data-[active-stage=targets]/cp:opacity-45 dark:group-data-[active-stage=inputs]/cp:border-[#6c83f3]">
+          <p class="text-peal-blue-accent font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+            01 · Inputs
+          </p>
+          <ul class="mt-3 space-y-2">
+            {inputNodes.map((node) => (
+              <li class="border-border/80 bg-muted/35 flex items-center gap-2.5 rounded-xl border px-3 py-2">
+                <span
+                  aria-hidden="true"
+                  class={cn(
+                    "inline-flex size-7 shrink-0 items-center justify-center rounded-lg border",
+                    node.accent
+                  )}
+                >
+                  <Icon name={node.icon} size={14} />
+                </span>
+                <div class="min-w-0">
+                  <p class="text-foreground text-xs font-semibold">
+                    {node.title}
+                  </p>
+                  <p class="text-muted-foreground text-[11px]">{node.detail}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div aria-hidden="true" class="flex justify-center">
+          <span class="border-border bg-card text-muted-foreground inline-flex size-7 items-center justify-center rounded-full border">
+            <Icon name="arrowDown" size={14} />
+          </span>
+        </div>
+
+        <!-- Step 2: Hub -->
+        <div class="border-border bg-card rounded-2xl border p-4 transition-opacity duration-200 group-data-[active-stage=gate]/cp:border-[#9278f5] group-data-[active-stage=inputs]/cp:opacity-45 group-data-[active-stage=targets]/cp:opacity-45 dark:group-data-[active-stage=gate]/cp:border-[#b9a6ff]">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-peal-lavender-accent font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+              02 · Control Plane Hub
+            </p>
+            <Badge tone="lavender" mono size="sm">
+              @peal/domain
+            </Badge>
+          </div>
+          <ul class="mt-3 space-y-2">
+            {gatePillars.map((pillar) => (
+              <li class="border-border/80 bg-muted/35 rounded-xl border px-3 py-2">
+                <p class="text-foreground text-xs font-medium">
+                  {pillar.label}
+                </p>
+                <p class="text-muted-foreground text-[11px]">{pillar.detail}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div aria-hidden="true" class="flex justify-center">
+          <span class="border-border bg-card text-muted-foreground inline-flex size-7 items-center justify-center rounded-full border">
+            <Icon name="arrowDown" size={14} />
+          </span>
+        </div>
+
+        <!-- Step 3: Targets -->
+        <div class="border-border bg-card rounded-2xl border p-4 transition-opacity duration-200 group-data-[active-stage=gate]/cp:opacity-45 group-data-[active-stage=inputs]/cp:opacity-45 group-data-[active-stage=targets]/cp:border-[#415eee] dark:group-data-[active-stage=targets]/cp:border-[#6c83f3]">
+          <p class="text-peal-blue-accent font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+            03 · Targets
+          </p>
+          <ul class="mt-3 space-y-2">
+            {targetNodes.map((node) => (
+              <li class="border-border/80 bg-muted/35 flex items-center gap-2.5 rounded-xl border px-3 py-2">
+                <span
+                  aria-hidden="true"
+                  class={cn(
+                    "inline-flex size-7 shrink-0 items-center justify-center rounded-lg border",
+                    node.accent
+                  )}
+                >
+                  <Icon name={node.icon} size={14} />
+                </span>
+                <div class="min-w-0">
+                  <p class="text-foreground text-xs font-semibold">
+                    {node.title}
+                  </p>
+                  <p class="text-muted-foreground text-[11px]">{node.detail}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </peal-control-plane>
+  </div>
+</section>
+
+<script>
+  import { animateSpringLift } from "../../lib/motion.ts";
+
+  type StageKey = "all" | "inputs" | "gate" | "targets";
+
+  class PealControlPlane extends HTMLElement {
+    private controller: AbortController | null = null;
+
+    connectedCallback(): void {
+      this.controller?.abort();
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+
+      const triggers = [
+        ...this.querySelectorAll<HTMLButtonElement>("[data-stage-trigger]"),
+      ];
+
+      const stagePanels = [
+        ...this.querySelectorAll<HTMLElement>("[data-stage-panel]"),
+      ];
+
+      const setStage = (stage: StageKey): void => {
+        this.dataset["activeStage"] = stage;
+
+        for (const button of triggers) {
+          button.setAttribute(
+            "aria-pressed",
+            button.dataset["stageTrigger"] === stage ? "true" : "false"
+          );
+        }
+
+        for (const panel of stagePanels) {
+          const { stagePanel } = panel.dataset;
+
+          if (stage === "all") {
+            animateSpringLift(panel, { opacity: 1, y: 0 });
+          } else if (stagePanel === stage) {
+            animateSpringLift(panel, { opacity: 1, y: -4 });
+          } else {
+            animateSpringLift(panel, { opacity: 0.4, y: 2 });
+          }
+        }
+      };
+
+      for (const button of triggers) {
+        button.addEventListener(
+          "click",
+          () => {
+            const next = button.dataset["stageTrigger"];
+
+            if (
+              next === "all" ||
+              next === "inputs" ||
+              next === "gate" ||
+              next === "targets"
+            ) {
+              setStage(next);
+            }
+          },
+          { signal }
+        );
+      }
+    }
+
+    disconnectedCallback(): void {
+      this.controller?.abort();
+      this.controller = null;
+    }
+  }
+
+  if (customElements.get("peal-control-plane") === undefined) {
+    customElements.define("peal-control-plane", PealControlPlane);
+  }
+</script>

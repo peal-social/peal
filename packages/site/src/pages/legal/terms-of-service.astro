@@ -1,0 +1,77 @@
+---
+import type { LegalTocItem } from "../../components/blocks/legal-doc-layout.astro";
+import LegalDocLayout from "../../components/blocks/legal-doc-layout.astro";
+
+const sections: readonly LegalTocItem[] = [
+  { id: "acceptance", label: "Acceptance of Terms" },
+  { id: "accounts-and-workspaces", label: "Accounts & Workspaces" },
+  { id: "billing-and-plans", label: "Flat USD Billing & Plans" },
+  { id: "platform-compliance", label: "Connected Platform Rules" },
+  { id: "ads-safety", label: "Ads Guardrails & Responsibility" },
+  { id: "open-source-licensing", label: "Open-Source Licensing" },
+  { id: "contact", label: "Contact" },
+];
+---
+
+<LegalDocLayout
+  title="Terms of Service"
+  description="Terms governing Peal Cloud subscriptions, API/MCP usage, connected platform compliance, and open-source licensing."
+  effectiveDate="December 15, 2026"
+  lastUpdated="December 18, 2026"
+  sections={sections}
+>
+  <h2 id="acceptance">Acceptance of Terms</h2>
+  <p>
+    By accessing <strong>peal.social</strong> or using Peal Cloud
+    (<strong>app.peal.social</strong> and <strong>api.peal.social</strong>), you
+    agree to these Terms of Service and our{" "}
+    <a href="/legal/privacy-policy">Privacy Policy</a>.
+  </p>
+
+  <h2 id="accounts-and-workspaces">Accounts &amp; Workspaces</h2>
+  <p>
+    You are responsible for safeguarding workspace credentials, API tokens, and
+    scoped client links (<code>/review/:token</code> and{" "}
+    <code>/connect/:token</code>). Team members invited to a Peal Cloud
+    workspace carry zero per-seat fees.
+  </p>
+
+  <h2 id="billing-and-plans">Flat USD Billing &amp; Plans</h2>
+  <p>
+    Peal Cloud plans are billed monthly in USD ($0 Free, $29 Pro, $49 Agency,
+    $99 Scale) via Stripe. You may upgrade, downgrade, or cancel at any time;
+    cancellations take effect at the end of the current billing period.
+  </p>
+
+  <h2 id="platform-compliance">Connected Platform Rules</h2>
+  <p>
+    Content published through Peal must comply with the terms and developer
+    policies of each connected network (LinkedIn, X, Instagram, Facebook,
+    TikTok, YouTube, Threads, Bluesky, Meta Ads, and Google Ads). Peal Cloud
+    blocks $0.20 external-link X posts by default unless you configure your own
+    X App or self-host.
+  </p>
+
+  <h2 id="ads-safety">Ads Guardrails &amp; Responsibility</h2>
+  <p>
+    Peal provides read-only defaults, typed Change Sheets, hard daily USD caps,
+    and 1-click rollback to reduce paid-media risk, but workspace owners remain
+    solely responsible for reviewing and approving every live campaign mutation
+    and all ad spend billed directly by Meta or Google.
+  </p>
+
+  <h2 id="open-source-licensing">Open-Source Licensing</h2>
+  <p>
+    The Peal server, web app, CLI, and site are licensed under{" "}
+    <strong>AGPL-3.0-only</strong>. Integration packages (
+    <code>@peal/shared</code>, <code>@peal/skills</code>, and the external
+    TypeScript &amp; Python SDK repositories) are licensed under{" "}
+    <strong>Apache-2.0</strong>.
+  </p>
+
+  <h2 id="contact">Contact</h2>
+  <p>
+    Legal notices and questions:{" "}
+    <a href="mailto:legal@peal.social">legal@peal.social</a>.
+  </p>
+</LegalDocLayout>

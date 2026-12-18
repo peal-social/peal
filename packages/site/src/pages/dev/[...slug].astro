@@ -1,0 +1,426 @@
+---
+import {
+  marketingPlatformSpecs,
+  pealMediaUploadLimits,
+} from "@peal/ui/marketing";
+import type { PealIconName } from "@peal/ui/tokens";
+import { pealIcons } from "@peal/ui/tokens";
+
+import BenefitsGrid from "../../components/blocks/benefits-grid.astro";
+import BlogFeaturedCard from "../../components/blocks/blog-featured-card.astro";
+import BlogPostGrid from "../../components/blocks/blog-post-grid.astro";
+import ChangelogFeedRow from "../../components/blocks/changelog-feed-row.astro";
+import ComparisonTable from "../../components/blocks/comparison-table.astro";
+import EditorialStatement from "../../components/blocks/editorial-statement.astro";
+import FaqSplit from "../../components/blocks/faq-split.astro";
+import FeatureAppWindow from "../../components/blocks/feature-app-window.astro";
+import FeatureSplitBand from "../../components/blocks/feature-split-band.astro";
+import HeroShowcase from "../../components/blocks/hero-showcase.astro";
+import LegalHubGrid from "../../components/blocks/legal-hub-grid.astro";
+import PageHero from "../../components/blocks/page-hero.astro";
+import PlatformMatrixGrid from "../../components/blocks/platform-matrix-grid.astro";
+import PricingTiersGrid from "../../components/blocks/pricing-tiers-grid.astro";
+import RadarCta from "../../components/blocks/radar-cta.astro";
+import SectionFrame from "../../components/blocks/section-frame.astro";
+import SectionHeader from "../../components/blocks/section-header.astro";
+import StatsGrid from "../../components/blocks/stats-grid.astro";
+import StepsGrid from "../../components/blocks/steps-grid.astro";
+import TestimonialsBand from "../../components/blocks/testimonials-band.astro";
+import Accordion from "../../components/primitives/accordion.astro";
+import Badge from "../../components/primitives/badge.astro";
+import BeforeAfter from "../../components/primitives/before-after.astro";
+import ButtonLink from "../../components/primitives/button-link.astro";
+import Callout from "../../components/primitives/callout.astro";
+import CodeBlock from "../../components/primitives/code-block.astro";
+import CodeTabs from "../../components/primitives/code-tabs.astro";
+import CopyButton from "../../components/primitives/copy-button.astro";
+import Icon from "../../components/primitives/icon.astro";
+import ThemeToggle from "../../components/primitives/theme-toggle.astro";
+import IsoAdsChangeSheet from "../../components/visuals/iso-ads-change-sheet.astro";
+import IsoAgencyReview from "../../components/visuals/iso-agency-review.astro";
+import IsoMcpBridge from "../../components/visuals/iso-mcp-bridge.astro";
+import IsoMediaVault from "../../components/visuals/iso-media-vault.astro";
+import IsoPublishingStack from "../../components/visuals/iso-publishing-stack.astro";
+import IsoSelfHostContainers from "../../components/visuals/iso-self-host-containers.astro";
+import BaseLayout from "../../layouts/base-layout.astro";
+import {
+  legalHubItems,
+  marketingFaqItems,
+  planComparisonColumns,
+  planComparisonRows,
+} from "../../lib/marketing-data.ts";
+
+export const getStaticPaths = () => {
+  if (import.meta.env.PROD) {
+    return [];
+  }
+
+  return [
+    { params: { slug: "components" } },
+    { params: { slug: "tokens" } },
+  ];
+};
+
+const { slug } = Astro.params;
+const isTokensPage = slug === "tokens";
+
+// SAFETY: Object.keys(pealIcons) returns only keys of the statically defined pealIcons record.
+const allIconNames = Object.keys(pealIcons).toSorted() as PealIconName[];
+
+const sampleBlogPost = {
+  authors: [
+    {
+      bio: "Peal engineering team.",
+      id: "peal-team",
+      name: "Peal Engineering",
+      role: "Core Maintainers",
+    },
+  ],
+  category: "releases",
+  description:
+    "How Peal combines 8-network pre-flight publishing, human-approved Ads Change Sheets, and Remote MCP in one open-source stack.",
+  publishedAt: new Date("2026-12-16T00:00:00Z"),
+  readingMinutes: 5,
+  slug: "introducing-peal-v2-control-plane",
+  tags: ["releases", "mcp", "ads"],
+  title: "Introducing Peal V2: Social & Ads Control Plane",
+  visual: "ads" as const,
+};
+
+const samplePlatformIcons = new Map<string, PealIconName>([
+  ["bluesky", "globe"],
+  ["facebook", "users"],
+  ["instagram", "camera"],
+  ["linkedin", "building2"],
+  ["threads", "hash"],
+  ["tiktok", "megaphone"],
+  ["x", "terminal"],
+  ["youtube", "appWindow"],
+]);
+---
+
+<BaseLayout
+  title={isTokensPage ? "Design Tokens Workbench (Dev)" : "Pluggable Blocks Workbench (Dev)"}
+  description="Dev-only visual workbench showcasing Peal's Monitor-pattern plug-anywhere marketing blocks, primitives, and isometric visuals."
+  noindex={true}
+>
+  {isTokensPage ? (
+    <>
+      <PageHero
+        eyebrow="Dev Workbench · Not Emitted In Prod"
+        title="Monitor Obsidian Tokens"
+        subtitle="Geist Medium typography, #000000 obsidian surfaces, #1c1c1c 1180px architectural rails, corner nodes, and WCAG AA Peal Blue / Lavender / Yellow accents."
+      >
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <ButtonLink href="/dev/components" variant="primary" size="sm">
+            View Pluggable Blocks
+          </ButtonLink>
+          <ThemeToggle variant="segmented" />
+        </div>
+      </PageHero>
+
+      <SectionFrame corners innerClass="p-8 space-y-10">
+        <div>
+          <SectionHeader
+            align="left"
+            eyebrow="Surfaces & Accents"
+            title="Obsidian palette"
+            mutedTitle="with Peal facets."
+          />
+
+          <div class="border-border divide-border mt-6 grid grid-cols-2 divide-x divide-y border sm:grid-cols-4">
+            <div class="bg-background p-5">
+              <p class="text-foreground text-sm font-medium">Canvas</p>
+              <p class="text-muted-foreground font-mono text-xs">--background (#000000)</p>
+            </div>
+            <div class="bg-surface-subtle p-5">
+              <p class="text-foreground text-sm font-medium">Subtle</p>
+              <p class="text-muted-foreground font-mono text-xs">#0d0d0d</p>
+            </div>
+            <div class="bg-surface-pill p-5">
+              <p class="text-foreground text-sm font-medium">Pill Surface</p>
+              <p class="text-muted-foreground font-mono text-xs">#1f1f1f</p>
+            </div>
+            <div class="bg-[#415eee] p-5 text-white">
+              <p class="text-sm font-medium">Peal Blue</p>
+              <p class="font-mono text-xs opacity-90">#415eee / #6c83f3</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div class="monitor-dither-prism-1 border-border relative h-32 border">
+            <div class="monitor-dither-mask absolute inset-0"></div>
+            <span class="relative z-10 inline-block p-3 font-mono text-xs text-white">
+              .monitor-dither-prism-1
+            </span>
+          </div>
+          <div class="monitor-dither-prism-2 border-border relative h-32 border">
+            <div class="monitor-dither-mask absolute inset-0"></div>
+            <span class="relative z-10 inline-block p-3 font-mono text-xs text-white">
+              .monitor-dither-prism-2
+            </span>
+          </div>
+          <div class="monitor-dither-prism-3 border-border relative h-32 border">
+            <div class="monitor-dither-mask absolute inset-0"></div>
+            <span class="relative z-10 inline-block p-3 font-mono text-xs text-white">
+              .monitor-dither-prism-3
+            </span>
+          </div>
+        </div>
+
+        <div>
+          <h2 class="text-foreground mb-4 text-[22px] font-medium tracking-[-0.02em]">
+            Curated Lucide Icon Registry ({allIconNames.length})
+          </h2>
+          <div class="border-border grid grid-cols-3 border-t border-l sm:grid-cols-6 md:grid-cols-9">
+            {allIconNames.map((name) => (
+              <div class="border-border flex flex-col items-center justify-center gap-2 border-r border-b p-3 text-center">
+                <Icon name={name} size={18} class="text-foreground-soft" />
+                <span class="text-muted-foreground w-full truncate font-mono text-[10px]">
+                  {name}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </SectionFrame>
+    </>
+  ) : (
+    <>
+      <PageHero
+        eyebrow="Dev Workbench · 22 Plug-Anywhere Blocks"
+        title="Reusable Marketing Blocks"
+        subtitle="Every Monitor-pattern architectural block ready to drop into any Peal page with clean TypeScript props."
+      >
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <ButtonLink href="/dev/tokens" variant="secondary" size="sm">
+            Tokens &amp; Icons
+          </ButtonLink>
+          <ButtonLink href="/" variant="outline" size="sm">
+            Homepage
+          </ButtonLink>
+          <ButtonLink href="/pricing" variant="outline" size="sm">
+            Pricing
+          </ButtonLink>
+          <ButtonLink href="/legal" variant="outline" size="sm">
+            Legal
+          </ButtonLink>
+        </div>
+      </PageHero>
+
+      <HeroShowcase
+        announcement={{
+          badge: "BLOCK",
+          href: "#blocks-stats",
+          label: "HeroShowcase — Prismatic Grid + 6-Cell Strip",
+        }}
+        title="Plug-anywhere hero showcase block."
+        subtitle="Drop into any product or campaign page with custom announcement pill, CTAs, and 6-column proof bar."
+        primaryCta={{ href: "/pricing", label: "Start for free" }}
+        secondaryCta={{ href: "/docs", label: "Read docs" }}
+        proofLabel="Block: components/blocks/hero-showcase.astro"
+        proofItems={[
+          { icon: "globe", label: "8 Networks" },
+          { icon: "barChart3", label: "Ads Safety" },
+          { icon: "bot", label: "MCP" },
+          { icon: "fileCode", label: "SDKs" },
+          { icon: "server", label: "Docker" },
+          { icon: "shieldCheck", label: "AGPL-3.0" },
+        ]}
+      />
+
+      <EditorialStatement
+        eyebrow="Block: editorial-statement.astro"
+        leadText="Two-tone architectural statement."
+        mutedText="White high-contrast opening seamlessly transitioning into Monitor #8a8a8a calm copy."
+      />
+
+      <div id="blocks-stats">
+        <StatsGrid
+          items={[
+            { icon: "globe", label: "Social networks", value: "8" },
+            { icon: "barChart3", label: "Ad networks", value: "2" },
+            { icon: "bot", label: "MCP tools", value: "17" },
+            { icon: "users", label: "Per-seat tax", value: "$0" },
+          ]}
+        />
+      </div>
+
+      <BenefitsGrid
+        eyebrow="Block: benefits-grid.astro"
+        title="4-column hairline benefits"
+        items={[
+          { description: "Validate 8 platforms pre-flight.", icon: "layers", title: "Pre-flight" },
+          { description: "Human-approved Ads Change Sheets.", icon: "shieldCheck", title: "Ads Safety" },
+          { description: "Remote MCP & Apache-2.0 SDKs.", icon: "bot", title: "Agent Ready" },
+          { description: "2-container Docker self-host.", icon: "server", title: "Self-Host" },
+        ]}
+      />
+
+      <SectionFrame>
+        <FeatureSplitBand
+          align="window-right"
+          prism={1}
+          title="Block: feature-split-band.astro"
+          description="360px architectural-grid text column paired with an 820px dithered Peal chromatic prism hosting FeatureAppWindow."
+          ctaLabel="Inspect code"
+          ctaHref="/docs/sdk-and-api"
+        >
+          <FeatureAppWindow
+            slot="window"
+            align="right"
+            url="app.peal.social/preview"
+            workspaceTag="ws_northstar · pro"
+          >
+            <p class="font-mono text-xs text-[#a1a1aa]">
+              Pluggable FeatureAppWindow slot content — telemetry charts,
+              tables, or interactive previews.
+            </p>
+          </FeatureAppWindow>
+        </FeatureSplitBand>
+      </SectionFrame>
+
+      <PlatformMatrixGrid
+        eyebrow="Block: platform-matrix-grid.astro"
+        title="4×2 flush platform matrix"
+        items={marketingPlatformSpecs.map((spec) => ({
+          badge: spec.textLimit,
+          description: `${spec.followUps} · Max ${spec.maxMedia} media`,
+          icon: samplePlatformIcons.get(spec.id) ?? "globe",
+          title: spec.label,
+        }))}
+        footnote={`Upload caps: ${String(pealMediaUploadLimits.imageMb)} MB / ${String(pealMediaUploadLimits.pdfMb)} MB / ${String(pealMediaUploadLimits.videoGb)} GB`}
+      />
+
+      <StepsGrid
+        eyebrow="Block: steps-grid.astro"
+        title="3-column numbered steps"
+        items={[
+          { description: "Connect profiles or send /connect/:token.", number: "1", title: "Connect" },
+          { description: "Pre-flight validate or propose Change Sheets.", number: "2", title: "Validate" },
+          { description: "Publish, verify read-back, or roll back.", number: "3", title: "Ship" },
+        ]}
+      />
+
+      <PricingTiersGrid />
+
+      <ComparisonTable
+        columns={planComparisonColumns}
+        rows={planComparisonRows}
+        diffToggleId="dev-compare-diff"
+      />
+
+      <SectionFrame>
+        <ChangelogFeedRow
+          slug="v2-0-0-peal-v2-clean-slate-launch"
+          title="Block: changelog-feed-row.astro"
+          summary="Sticky 360px architectural left rail paired with framed animated isometric visual and release notes."
+          publishedAt={new Date("2026-12-15T00:00:00Z")}
+          version="v2.0.0"
+          categories={["new"]}
+          surfaces={["app", "api", "mcp"]}
+          visual="publishing"
+        >
+          <p>Drop MDX content straight into the default slot.</p>
+        </ChangelogFeedRow>
+      </SectionFrame>
+
+      <BlogFeaturedCard post={sampleBlogPost} />
+
+      <BlogPostGrid
+        heading="Block: blog-post-grid.astro"
+        posts={[sampleBlogPost, { ...sampleBlogPost, category: "self-hosting", title: "2-Container Self-Hosting", visual: "self-host" }, { ...sampleBlogPost, category: "mcp", title: "Remote MCP Safety", visual: "mcp" }]}
+        cols={3}
+      />
+
+      <LegalHubGrid items={legalHubItems} />
+
+      <TestimonialsBand
+        eyebrow="Block: testimonials-band.astro"
+        title="Featured + 3-col quotes"
+        featured={{
+          author: "Elena Vance",
+          quote: "Zero-password client review links and human-approved Ads Change Sheets in one control plane.",
+          role: "Growth Director",
+        }}
+        items={[
+          { author: "Marcus Reid", quote: "Pre-flight validation catches X link costs immediately.", role: "Ops Lead" },
+          { author: "Priya Nair", quote: "One Remote MCP server and typed SDK across the stack.", role: "Platform Engineer" },
+          { author: "Tomas Lindholm", quote: "Two Docker containers, zero per-seat fees.", role: "Founder" },
+        ]}
+      />
+
+      <FaqSplit items={marketingFaqItems} emitJsonLd={false} />
+
+      <RadarCta
+        title="Block: radar-cta.astro"
+        subtitle="Concentric architectural radar rings + bottom 3-column strip."
+        primaryCta={{ href: "/pricing", label: "Start for free" }}
+        pillars={[
+          { icon: "globe", label: "8 social networks" },
+          { icon: "shieldCheck", label: "Human-approved ads" },
+          { icon: "server", label: "2-container self-host" },
+        ]}
+      />
+
+      <!-- Isometric Wireframes + Shared Primitives Reference -->
+      <SectionFrame corners innerClass="p-8 space-y-10">
+        <SectionHeader
+          align="left"
+          eyebrow="Minimalist Isometric Wireframes (motion)"
+          title="6 animated SVG scenes"
+          mutedTitle="theme-reactive."
+        />
+
+        <div class="border-border divide-border grid grid-cols-1 divide-y border md:grid-cols-3 md:divide-x">
+          <div data-iso-hover-target class="p-5"><IsoPublishingStack compact /></div>
+          <div data-iso-hover-target class="p-5"><IsoAdsChangeSheet compact /></div>
+          <div data-iso-hover-target class="p-5"><IsoMcpBridge compact /></div>
+          <div data-iso-hover-target class="p-5"><IsoMediaVault compact /></div>
+          <div data-iso-hover-target class="p-5"><IsoSelfHostContainers compact /></div>
+          <div data-iso-hover-target class="p-5"><IsoAgencyReview compact /></div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div class="space-y-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <Badge tone="blue" mono dot>Blue</Badge>
+              <Badge tone="lavender" mono>Lavender</Badge>
+              <Badge tone="yellow" mono>Yellow</Badge>
+              <CopyButton text="docker compose up -d" variant="pill" label="Copy command" />
+            </div>
+            <Callout tone="ai" title="HumanSessionRequired">
+              Shared Callout primitive for Docs, Blog, and Changelog MDX.
+            </Callout>
+            <Accordion summary="Shared Accordion primitive" count={2}>
+              <p class="text-muted-foreground text-sm">Zero-JS native disclosure row.</p>
+            </Accordion>
+            <BeforeAfter beforeLabel="Before" afterLabel="After">
+              <p slot="before" class="text-muted-foreground text-sm">Unchecked scripts</p>
+              <p slot="after" class="text-foreground text-sm">Typed Change Sheets</p>
+            </BeforeAfter>
+          </div>
+
+          <div class="space-y-4">
+            <CodeBlock
+              code="docker compose up -d"
+              lang="bash"
+              filename="terminal"
+              frame="terminal"
+              surface="dark"
+            />
+            <CodeTabs
+              surface="dark"
+              syncKey="pkg"
+              tabs={[
+                { code: "bun add @peal-social/sdk", id: "bun", label: "bun", lang: "bash" },
+                { code: "npm i @peal-social/sdk", id: "npm", label: "npm", lang: "bash" },
+              ]}
+            />
+          </div>
+        </div>
+      </SectionFrame>
+    </>
+  )}
+</BaseLayout>

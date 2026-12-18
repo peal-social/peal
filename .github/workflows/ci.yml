@@ -162,6 +162,14 @@ jobs:
         name: Verify zero documentation drift
         run: bun run docs:check
 
+      - id: site_check
+        name: Verify site links, docs snippets & MDX hygiene
+        run: bun run site:check
+
+      - id: site_smoke
+        name: Run built-site runtime smoke test
+        run: bun run site:smoke
+
       - id: compose
         name: Validate 2-container self-host Compose
         run: |

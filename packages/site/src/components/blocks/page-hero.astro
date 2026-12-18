@@ -1,0 +1,62 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import SectionFrame from "./section-frame.astro";
+
+export interface Props {
+  class?: string;
+  eyebrow?: string;
+  metaLines?: readonly string[];
+  subtitle?: string;
+  title: string;
+}
+
+const {
+  class: className,
+  eyebrow,
+  metaLines = [],
+  subtitle,
+  title,
+} = Astro.props;
+---
+
+<SectionFrame
+  grid="radial"
+  borderBottom={false}
+  innerClass={cn(
+    "px-6 pt-24 pb-16 text-center sm:px-8 sm:pt-28 sm:pb-20",
+    className
+  )}
+>
+  <div class="mx-auto max-w-[560px] space-y-4">
+    {eyebrow !== undefined && (
+      <span class="border-border bg-surface-subtle text-foreground-soft inline-flex items-center rounded-full border px-3 py-1 text-[13px] leading-none font-medium tracking-[-0.02em]">
+        {eyebrow}
+      </span>
+    )}
+
+    <h1 class="text-foreground text-[36px] leading-[1.1] font-medium tracking-[-0.02em] text-balance sm:text-[48px]">
+      {title}
+    </h1>
+
+    {subtitle !== undefined && (
+      <p class="text-muted-foreground mx-auto max-w-[440px] text-[15px] leading-[1.6] tracking-[-0.01em] sm:text-[16px]">
+        {subtitle}
+      </p>
+    )}
+
+    {metaLines.length > 0 && (
+      <div class="text-muted-foreground space-y-1 pt-1 text-[14px] leading-[1.5]">
+        {metaLines.map((line) => (
+          <p>{line}</p>
+        ))}
+      </div>
+    )}
+
+    {Astro.slots.has("default") && (
+      <div class="flex justify-center pt-3">
+        <slot />
+      </div>
+    )}
+  </div>
+</SectionFrame>

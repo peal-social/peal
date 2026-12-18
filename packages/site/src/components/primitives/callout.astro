@@ -1,0 +1,104 @@
+---
+import type { PealIconName } from "@peal/ui/tokens";
+import { cn } from "@peal/ui/tokens";
+
+import Icon from "./icon.astro";
+
+export type CalloutTone = "note" | "tip" | "ai" | "warning" | "danger";
+
+export interface Props {
+  class?: string;
+  icon?: PealIconName;
+  title?: string;
+  tone?: CalloutTone;
+}
+
+const defaultIcons: Readonly<Record<CalloutTone, PealIconName>> = {
+  ai: "sparkles",
+  danger: "circleAlert",
+  note: "info",
+  tip: "lightbulb",
+  warning: "triangleAlert",
+};
+
+const railClasses: Readonly<Record<CalloutTone, string>> = {
+  ai: "before:bg-[#9278f5] dark:before:bg-[#b9a6ff]",
+  danger: "before:bg-red-600 dark:before:bg-red-400",
+  note: "before:bg-[#415eee] dark:before:bg-[#6c83f3]",
+  tip: "before:bg-emerald-600 dark:before:bg-emerald-400",
+  warning: "before:bg-[#e3a800] dark:before:bg-[#ffca00]",
+};
+
+const accentTextClasses: Readonly<Record<CalloutTone, string>> = {
+  ai: "text-[#5b21b6] dark:text-[#dcd2ff]",
+  danger: "text-red-700 dark:text-red-300",
+  note: "text-[#2840bd] dark:text-[#c3cffc]",
+  tip: "text-emerald-800 dark:text-emerald-300",
+  warning: "text-amber-800 dark:text-amber-300",
+};
+
+const { class: className, icon, title, tone = "note" } = Astro.props;
+
+const resolvedIcon = icon ?? defaultIcons[tone];
+const hasAction = Astro.slots.has("action");
+---
+
+<aside
+  data-callout-tone={tone}
+  class={cn(
+    "border-border bg-card relative my-5 overflow-hidden rounded-xl border py-3.5 pr-4 pl-5",
+    "before:absolute before:inset-y-2.5 before:left-1.5 before:w-[3px] before:rounded-full",
+    railClasses[tone],
+    className
+  )}
+>
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div class="flex min-w-0 flex-1 items-start gap-2.5">
+      <Icon
+        name={resolvedIcon}
+        size={16}
+        class={cn("mt-0.5 shrink-0", accentTextClasses[tone])}
+      />
+      <div class="min-w-0 flex-1">
+        {title !== undefined && (
+          <p
+            class={cn(
+              "peal-callout-title mb-1 text-sm leading-snug font-semibold",
+              accentTextClasses[tone]
+            )}
+          >
+            {title}
+          </p>
+        )}
+        <div class="peal-callout-body text-muted-foreground text-sm leading-relaxed [&>p:last-child]:mb-0">
+          <slot />
+        </div>
+      </div>
+    </div>
+    {hasAction && (
+      <div class="shrink-0 pl-6.5 sm:self-center sm:pl-0">
+        <slot name="action" />
+      </div>
+    )}
+  </div>
+</aside>
+
+<style>
+  p.peal-callout-title {
+    margin-top: 0;
+    margin-bottom: 0.25rem;
+    font-size: 0.875rem;
+    line-height: 1.375;
+    font-weight: 600;
+  }
+
+  .peal-callout-body :global(p) {
+    font-size: 0.875rem;
+    line-height: 1.625;
+    color: var(--muted-foreground);
+  }
+
+  .peal-callout-body :global(p:last-child) {
+    margin-bottom: 0;
+  }
+</style>

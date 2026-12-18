@@ -1,0 +1,79 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+export interface PillNavItem {
+  active?: boolean;
+  count?: number;
+  href: string;
+  label: string;
+}
+
+export interface Props {
+  ariaLabel: string;
+  class?: string;
+  items: readonly PillNavItem[];
+}
+
+const { ariaLabel, class: className, items } = Astro.props;
+---
+
+<nav
+  aria-label={ariaLabel}
+  class={cn("peal-pill-nav max-w-full overflow-x-auto pb-1", className)}
+>
+  <ul
+    data-slot="tabs-list"
+    class="border-border bg-muted/40 inline-flex min-w-max items-center gap-1 rounded-full border p-1"
+  >
+    {items.map((item) => (
+      <li class="m-0 list-none">
+        <a
+          href={item.href}
+          data-slot="tab"
+          aria-current={item.active ? "page" : undefined}
+          class={cn(
+            "peal-pill-nav-link inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors",
+            "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-1 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
+            item.active
+              ? "border-border bg-card text-foreground shadow-2xs"
+              : "text-muted-foreground hover:bg-card/60 hover:text-foreground border-transparent"
+          )}
+        >
+          <span>{item.label}</span>
+          {item.count !== undefined && (
+            <span
+              class={cn(
+                "font-mono text-[11px] tabular-nums",
+                item.active
+                  ? "text-[#2840bd] dark:text-[#6c83f3]"
+                  : "text-muted-foreground"
+              )}
+            >
+              {item.count}
+            </span>
+          )}
+        </a>
+      </li>
+    ))}
+  </ul>
+</nav>
+
+<style>
+  nav.peal-pill-nav ul {
+    margin: 0;
+    padding-left: 0.25rem;
+    list-style: none;
+  }
+
+  nav.peal-pill-nav li {
+    margin: 0;
+  }
+
+  a.peal-pill-nav-link {
+    text-decoration: none;
+  }
+
+  a.peal-pill-nav-link:hover {
+    opacity: 1;
+  }
+</style>

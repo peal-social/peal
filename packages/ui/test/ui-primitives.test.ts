@@ -24,6 +24,7 @@ import {
   PealToastStack,
 } from "../src/app/index.ts";
 import type { PealNavId, PealSettingsNavId } from "../src/app/index.ts";
+import { cn, cx } from "../src/tokens/index.ts";
 
 const makePointer = (overrides?: Partial<Html.PointerPayload>): Html.PointerPayload => ({
   alt: false,
@@ -1066,4 +1067,21 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
         assert.isFalse(play.root.model()?.identityMenuOpen);
       }).pipe(Effect.provide(TestHost.layer())),
   );
+});
+
+describe("@peal/ui tokens class merging (tailwind-merge)", () => {
+  it("resolves conflicting Tailwind utility classes while preserving orthogonal utilities", () => {
+    assert.strictEqual(
+      cn("bg-white px-4 py-2 text-zinc-900", false, null, undefined, "bg-zinc-950 px-2 text-white"),
+      "py-2 bg-zinc-950 px-2 text-white",
+    );
+    assert.strictEqual(
+      cx("rounded-lg border border-border p-4", "rounded-xl p-0"),
+      "border border-border rounded-xl p-0",
+    );
+    assert.strictEqual(
+      cn("border-[#415eee]/20 text-xs text-[#2840bd]", "dark:text-[#c3cffc]", "text-sm"),
+      "border-[#415eee]/20 text-[#2840bd] dark:text-[#c3cffc] text-sm",
+    );
+  });
 });

@@ -38,7 +38,7 @@ All optional integration variables are forwarded automatically by `docker-compos
 | Sign-in providers   | Email/session auth enabled                                                                                                 | Optionally add `GITHUB_CLIENT_ID`/`SECRET` or `GOOGLE_CLIENT_ID`/`SECRET`                                                                                                                            |
 | Social & Ads OAuth  | Connect platforms incrementally                                                                                            | Set per-platform OAuth credentials (`LINKEDIN_*`, `X_*`, `META_*`, `THREADS_*`, `TIKTOK_*`, `YOUTUBE_*`, `BLUESKY_OAUTH_CLIENT_ID`, `GOOGLE_ADS_*` including `GOOGLE_ADS_DEVELOPER_TOKEN`) as needed |
 
-Every environment variable accepted by Peal is documented in [environment-variables.mdx](./packages/site/src/pages/docs/environment-variables.mdx).
+Every environment variable accepted by Peal is documented in [environment-variables.mdx](./packages/site/src/content/docs/environment-variables.mdx).
 
 ## Backups & Upgrades
 

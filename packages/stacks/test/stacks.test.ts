@@ -424,26 +424,210 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
     }).pipe(Effect.asVoid),
   );
 
-  it.live("configures GlobalStack SDK repos with autoInit and Apache-2.0 license templates", () =>
-    Effect.gen(function* () {
-      const testGlobalStack = Alchemy.Stack(
-        "PealGlobal",
-        {
-          providers: GitHub.providers(),
-          state: Alchemy.inMemoryState(),
-        },
-        globalStackProgram,
-      );
+  it.live(
+    "configures GlobalStack SDK repos, main ruleset, environments, drift mode variable, and optional secrets",
+    () =>
+      Effect.gen(function* () {
+        const testGlobalStack = Alchemy.Stack(
+          "PealGlobal",
+          {
+            providers: GitHub.providers(),
+            state: Alchemy.inMemoryState(),
+          },
+          globalStackProgram,
+        );
 
-      const compiled = yield* testGlobalStack.pipe(
-        Effect.provide(makeTestHarness("prod", {})),
-        Effect.scoped,
-      );
+        // Unset optional config: SDK repos + main governance provisioned, defaults to advisory, zero optional secrets
+        const unsetCompiled = yield* testGlobalStack.pipe(
+          Effect.provide(makeTestHarness("prod", {})),
+          Effect.scoped,
+        );
 
-      for (const id of ["PealTypeScriptSdkRepo", "PealPythonSdkRepo"]) {
-        assert.equal(readProp(compiled.resources, id, "autoInit"), true);
-        assert.equal(readProp(compiled.resources, id, "licenseTemplate"), "apache-2.0");
-      }
-    }).pipe(Effect.asVoid),
+        for (const id of ["PealTypeScriptSdkRepo", "PealPythonSdkRepo"]) {
+          assert.equal(readProp(unsetCompiled.resources, id, "autoInit"), true);
+          assert.equal(readProp(unsetCompiled.resources, id, "licenseTemplate"), "apache-2.0");
+        }
+
+        const unsetIds = Object.keys(unsetCompiled.resources);
+        assert.isTrue(unsetIds.includes("PealTypeScriptSdkMainProtection"));
+        assert.isTrue(unsetIds.includes("PealPythonSdkMainProtection"));
+        assert.isTrue(unsetIds.includes("PealMainRuleset"));
+        assert.isTrue(unsetIds.includes("PealCiDriftEnv"));
+        assert.isTrue(unsetIds.includes("PealDriftGateMode"));
+        assert.isTrue(unsetIds.includes("PealSitePreviewEnv"));
+        assert.isFalse(unsetIds.includes("PealDriftAgentToken"));
+        assert.isFalse(unsetIds.includes("PealSitePreviewCloudflareApiToken"));
+        assert.isFalse(unsetIds.includes("PealSitePreviewCloudflareAccountId"));
+
+        // PealMainRuleset adopts and reconciles GitHub's live "main: CI must pass" squash merge-queue ruleset
+        assert.equal(readProp(unsetCompiled.resources, "PealMainRuleset", "owner"), "peal-social");
+        assert.equal(readProp(unsetCompiled.resources, "PealMainRuleset", "repository"), "peal");
+        assert.equal(
+          readProp(unsetCompiled.resources, "PealMainRuleset", "name"),
+          "main: CI must pass",
+        );
+        assert.equal(readProp(unsetCompiled.resources, "PealMainRuleset", "target"), "branch");
+        assert.equal(readProp(unsetCompiled.resources, "PealMainRuleset", "enforcement"), "active");
+        assert.deepEqual(readProp(unsetCompiled.resources, "PealMainRuleset", "conditions"), {
+          include: ["~DEFAULT_BRANCH"],
+        });
+        assert.deepEqual(readProp(unsetCompiled.resources, "PealMainRuleset", "bypassActors"), [
+          {
+            actorId: 5,
+            actorType: "RepositoryRole",
+            bypassMode: "pull_request",
+          },
+        ]);
+        assert.deepEqual(readProp(unsetCompiled.resources, "PealMainRuleset", "mergeQueue"), {
+          checkResponseTimeoutMinutes: 60,
+          groupingStrategy: "ALLGREEN",
+          maxEntriesToBuild: 5,
+          maxEntriesToMerge: 5,
+          mergeMethod: "SQUASH",
+          minEntriesToMerge: 1,
+          minEntriesToMergeWaitMinutes: 0,
+        });
+        assert.deepEqual(
+          readProp(unsetCompiled.resources, "PealMainRuleset", "requiredStatusChecks"),
+          {
+            checks: [{ context: "ci", integrationId: 15368 }],
+            strictRequiredStatusChecksPolicy: false,
+          },
+        );
+
+        // Environments + DRIFT_GATE_MODE variable defaults
+        assert.equal(readProp(unsetCompiled.resources, "PealCiDriftEnv", "owner"), "peal-social");
+        assert.equal(readProp(unsetCompiled.resources, "PealCiDriftEnv", "repository"), "peal");
+        assert.equal(readProp(unsetCompiled.resources, "PealCiDriftEnv", "name"), "ci-drift");
+
+        assert.equal(
+          readProp(unsetCompiled.resources, "PealDriftGateMode", "owner"),
+          "peal-social",
+        );
+        assert.equal(readProp(unsetCompiled.resources, "PealDriftGateMode", "repository"), "peal");
+        assert.equal(
+          readProp(unsetCompiled.resources, "PealDriftGateMode", "name"),
+          "DRIFT_GATE_MODE",
+        );
+        assert.equal(readProp(unsetCompiled.resources, "PealDriftGateMode", "value"), "advisory");
+
+        assert.equal(
+          readProp(unsetCompiled.resources, "PealSitePreviewEnv", "owner"),
+          "peal-social",
+        );
+        assert.equal(readProp(unsetCompiled.resources, "PealSitePreviewEnv", "repository"), "peal");
+        assert.equal(
+          readProp(unsetCompiled.resources, "PealSitePreviewEnv", "name"),
+          "site-preview",
+        );
+
+        // Metadata outputs preserve SDK URLs and report unset optional secrets cleanly
+        assert.isTrue(Output.isOutput(unsetCompiled.output.typescriptSdkUrl));
+        assert.isTrue(Output.isOutput(unsetCompiled.output.pythonSdkUrl));
+        assert.isTrue(Output.isOutput(unsetCompiled.output.mainRulesetId));
+        assert.isTrue(Output.isOutput(unsetCompiled.output.mainRulesetName));
+        assert.isTrue(Output.isOutput(unsetCompiled.output.ciDriftEnvironmentName));
+        assert.isTrue(Output.isOutput(unsetCompiled.output.sitePreviewEnvironmentName));
+        assert.equal(unsetCompiled.output.driftGateMode, "advisory");
+        assert.equal(unsetCompiled.output.driftAgentTokenConfigured, false);
+        assert.equal(unsetCompiled.output.sitePreviewCloudflareApiTokenConfigured, false);
+        assert.equal(unsetCompiled.output.sitePreviewCloudflareAccountIdConfigured, false);
+
+        // Set optional config: enforce drift gate mode + provision all environment-scoped secrets as Redacted values
+        const setCompiled = yield* testGlobalStack.pipe(
+          Effect.provide(
+            makeTestHarness("prod", {
+              CLAUDE_CODE_OAUTH_TOKEN: "synthetic-claude-oauth-token-01",
+              CLOUDFLARE_ACCOUNT_ID: "synthetic-cf-account-id-01",
+              CLOUDFLARE_API_TOKEN: "synthetic-cf-preview-token-01",
+              PEAL_DRIFT_GATE_MODE: "enforce",
+            }),
+          ),
+          Effect.scoped,
+        );
+
+        const setIds = Object.keys(setCompiled.resources);
+        assert.isTrue(setIds.includes("PealDriftAgentToken"));
+        assert.isTrue(setIds.includes("PealSitePreviewCloudflareApiToken"));
+        assert.isTrue(setIds.includes("PealSitePreviewCloudflareAccountId"));
+
+        assert.equal(readProp(setCompiled.resources, "PealDriftGateMode", "value"), "enforce");
+        assert.equal(setCompiled.output.driftGateMode, "enforce");
+        assert.equal(setCompiled.output.driftAgentTokenConfigured, true);
+        assert.equal(setCompiled.output.sitePreviewCloudflareApiTokenConfigured, true);
+        assert.equal(setCompiled.output.sitePreviewCloudflareAccountIdConfigured, true);
+
+        const assertEnvSecret = (
+          logicalId: string,
+          expectedName: string,
+          expectedEnvId: string,
+          expectedValue: string,
+        ) => {
+          assert.equal(readProp(setCompiled.resources, logicalId, "owner"), "peal-social");
+          assert.equal(readProp(setCompiled.resources, logicalId, "repository"), "peal");
+          assert.equal(readProp(setCompiled.resources, logicalId, "name"), expectedName);
+
+          const envRef = readProp(setCompiled.resources, logicalId, "environment");
+          assert.isTrue(Predicate.isObject(envRef));
+
+          if (Predicate.isObject(envRef)) {
+            assert.equal(envRef["LogicalId"], expectedEnvId);
+          }
+
+          const rawSecret = readProp(setCompiled.resources, logicalId, "value");
+          assert.isTrue(Redacted.isRedacted(rawSecret));
+
+          if (Redacted.isRedacted(rawSecret)) {
+            assert.equal(Redacted.value(rawSecret), expectedValue);
+          }
+        };
+
+        assertEnvSecret(
+          "PealDriftAgentToken",
+          "CLAUDE_CODE_OAUTH_TOKEN",
+          "PealCiDriftEnv",
+          "synthetic-claude-oauth-token-01",
+        );
+        assertEnvSecret(
+          "PealSitePreviewCloudflareApiToken",
+          "CLOUDFLARE_API_TOKEN",
+          "PealSitePreviewEnv",
+          "synthetic-cf-preview-token-01",
+        );
+        assertEnvSecret(
+          "PealSitePreviewCloudflareAccountId",
+          "CLOUDFLARE_ACCOUNT_ID",
+          "PealSitePreviewEnv",
+          "synthetic-cf-account-id-01",
+        );
+
+        // Whitespace-only optional secret config is ignored without provisioning secrets
+        const blankSecretsCompiled = yield* testGlobalStack.pipe(
+          Effect.provide(
+            makeTestHarness("prod", {
+              CLAUDE_CODE_OAUTH_TOKEN: "   ",
+              CLOUDFLARE_ACCOUNT_ID: "",
+              CLOUDFLARE_API_TOKEN: "  ",
+            }),
+          ),
+          Effect.scoped,
+        );
+        const blankIds = Object.keys(blankSecretsCompiled.resources);
+        assert.isFalse(blankIds.includes("PealDriftAgentToken"));
+        assert.isFalse(blankIds.includes("PealSitePreviewCloudflareApiToken"));
+        assert.isFalse(blankIds.includes("PealSitePreviewCloudflareAccountId"));
+
+        // Invalid PEAL_DRIFT_GATE_MODE fails closed with ConfigError
+        const invalidGateModeExit = yield* testGlobalStack.pipe(
+          Effect.provide(
+            makeTestHarness("prod", {
+              PEAL_DRIFT_GATE_MODE: "strict",
+            }),
+          ),
+          Effect.scoped,
+          Effect.exit,
+        );
+        assert.isTrue(Exit.isFailure(invalidGateModeExit));
+      }).pipe(Effect.asVoid),
   );
 });

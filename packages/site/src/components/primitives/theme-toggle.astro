@@ -1,0 +1,244 @@
+---
+import { cn } from "@peal/ui/tokens";
+import Icon from "./icon.astro";
+
+export type ThemeToggleVariant = "segmented" | "icon";
+
+export interface Props {
+  class?: string;
+  variant?: ThemeToggleVariant;
+}
+
+const { class: className, variant = "segmented" } = Astro.props;
+
+const segmentedOptions = [
+  { icon: "monitor", label: "Use system theme", mode: "system" },
+  { icon: "sun", label: "Use light theme", mode: "light" },
+  { icon: "moon", label: "Use dark theme", mode: "dark" },
+] as const;
+---
+
+<peal-theme-toggle
+  data-variant={variant}
+  data-theme-mode="dark"
+  class={cn("inline-flex items-center", className)}
+>
+  {
+    variant === "segmented" ? (
+      <div
+        role="group"
+        aria-label="Color theme"
+        class="inline-flex items-center gap-0.5 rounded-full border border-border bg-surface-subtle p-0.5"
+      >
+        {segmentedOptions.map((option) => (
+          <button
+            type="button"
+            data-slot="icon-button"
+            data-theme-option={option.mode}
+            aria-pressed={option.mode === "dark" ? "true" : "false"}
+            aria-label={option.label}
+            title={option.label}
+            class="inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none aria-pressed:bg-surface-pill aria-pressed:text-foreground dark:focus-visible:ring-[#6c83f3]"
+          >
+            <Icon name={option.icon} size={14} />
+          </button>
+        ))}
+      </div>
+    ) : (
+      <button
+        type="button"
+        data-slot="icon-button"
+        data-theme-cycle
+        aria-label="Color theme: Dark. Click to switch to Light"
+        title="Theme: Dark"
+        class="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-surface-subtle text-muted-foreground transition-colors hover:border-border-node hover:bg-surface-pill hover:text-foreground focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+      >
+        <span data-theme-icon="system" class="items-center justify-center">
+          <Icon name="monitor" size={15} />
+        </span>
+        <span data-theme-icon="light" class="items-center justify-center">
+          <Icon name="sun" size={15} />
+        </span>
+        <span data-theme-icon="dark" class="items-center justify-center">
+          <Icon name="moon" size={15} />
+        </span>
+      </button>
+    )
+  }
+</peal-theme-toggle>
+
+<script>
+  type ThemeMode = "system" | "light" | "dark";
+
+  const STORAGE_KEY = "peal:theme";
+  const THEME_EVENT = "peal:theme-change";
+  const MEDIA_QUERY = "(prefers-color-scheme: dark)";
+  const CYCLE_ORDER: readonly ThemeMode[] = ["system", "light", "dark"];
+
+  const MODE_LABELS: Readonly<Record<ThemeMode, string>> = {
+    dark: "Dark",
+    light: "Light",
+    system: "System",
+  };
+
+  let inMemoryTheme: ThemeMode | null = null;
+
+  const parseThemeMode = (raw: string | null | undefined): ThemeMode => {
+    if (raw === "light" || raw === "dark" || raw === "system") {
+      return raw;
+    }
+
+    return "dark";
+  };
+
+  const readStoredTheme = (): ThemeMode => {
+    try {
+      const stored = window.localStorage.getItem(STORAGE_KEY);
+
+      if (stored !== null) {
+        return parseThemeMode(stored);
+      }
+    } catch {
+      // Ignore blocked storage in private browsing contexts.
+    }
+
+    return inMemoryTheme ?? "dark";
+  };
+
+  const writeStoredTheme = (mode: ThemeMode): void => {
+    inMemoryTheme = mode;
+
+    try {
+      window.localStorage.setItem(STORAGE_KEY, mode);
+    } catch {
+      // Ignore blocked storage in private browsing contexts.
+    }
+  };
+
+  const applyDocumentTheme = (mode: ThemeMode): void => {
+    const prefersDark = window.matchMedia(MEDIA_QUERY).matches;
+
+    const isDark = mode === "dark" || (mode === "system" && prefersDark);
+
+    document.documentElement.classList.toggle("dark", isDark);
+  };
+
+  const nextThemeMode = (current: ThemeMode): ThemeMode => {
+    const index = CYCLE_ORDER.indexOf(current);
+
+    return CYCLE_ORDER[(index + 1) % CYCLE_ORDER.length] ?? "system";
+  };
+
+  class PealThemeToggle extends HTMLElement {
+    private controller: AbortController | null = null;
+
+    connectedCallback(): void {
+      this.controller?.abort();
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+
+      const sync = (mode: ThemeMode): void => {
+        this.dataset["themeMode"] = mode;
+        applyDocumentTheme(mode);
+
+        for (const optionButton of this.querySelectorAll<HTMLButtonElement>(
+          "[data-theme-option]"
+        )) {
+          const optionMode = parseThemeMode(optionButton.dataset["themeOption"]);
+          optionButton.setAttribute(
+            "aria-pressed",
+            optionMode === mode ? "true" : "false"
+          );
+        }
+
+        const cycleButton =
+          this.querySelector<HTMLButtonElement>("[data-theme-cycle]");
+
+        if (cycleButton !== null) {
+          const next = nextThemeMode(mode);
+          const currentLabel = MODE_LABELS[mode];
+          const nextLabel = MODE_LABELS[next];
+
+          cycleButton.setAttribute(
+            "aria-label",
+            `Color theme: ${currentLabel}. Click to switch to ${nextLabel}`
+          );
+          cycleButton.title = `Theme: ${currentLabel}`;
+        }
+      };
+
+      const selectMode = (mode: ThemeMode): void => {
+        writeStoredTheme(mode);
+        sync(mode);
+        window.dispatchEvent(new Event(THEME_EVENT));
+      };
+
+      for (const optionButton of this.querySelectorAll<HTMLButtonElement>(
+        "[data-theme-option]"
+      )) {
+        optionButton.addEventListener(
+          "click",
+          () => {
+            selectMode(parseThemeMode(optionButton.dataset["themeOption"]));
+          },
+          { signal }
+        );
+      }
+
+      const cycleButton =
+        this.querySelector<HTMLButtonElement>("[data-theme-cycle]");
+
+      if (cycleButton !== null) {
+        cycleButton.addEventListener(
+          "click",
+          () => {
+            selectMode(nextThemeMode(readStoredTheme()));
+          },
+          { signal }
+        );
+      }
+
+      window.addEventListener(
+        THEME_EVENT,
+        () => {
+          sync(readStoredTheme());
+        },
+        { signal }
+      );
+
+      window.addEventListener(
+        "storage",
+        (event) => {
+          if (event.key === STORAGE_KEY || event.key === null) {
+            inMemoryTheme = parseThemeMode(event.newValue);
+            sync(inMemoryTheme);
+          }
+        },
+        { signal }
+      );
+
+      const media = window.matchMedia(MEDIA_QUERY);
+
+      media.addEventListener(
+        "change",
+        () => {
+          if (readStoredTheme() === "system") {
+            applyDocumentTheme("system");
+          }
+        },
+        { signal }
+      );
+
+      sync(readStoredTheme());
+    }
+
+    disconnectedCallback(): void {
+      this.controller?.abort();
+      this.controller = null;
+    }
+  }
+
+  if (customElements.get("peal-theme-toggle") === undefined) {
+    customElements.define("peal-theme-toggle", PealThemeToggle);
+  }
+</script>

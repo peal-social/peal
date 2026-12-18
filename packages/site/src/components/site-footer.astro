@@ -1,72 +1,206 @@
 ---
 import PealMark from "./peal-mark.astro";
+import Icon from "./primitives/icon.astro";
+import ThemeToggle from "./primitives/theme-toggle.astro";
+
+interface FooterLink {
+  external?: boolean;
+  href: string;
+  label: string;
+}
+
+interface FooterColumn {
+  heading: string;
+  links: readonly FooterLink[];
+}
+
+const columns: readonly FooterColumn[] = [
+  {
+    heading: "Product",
+    links: [
+      { href: "/", label: "Overview" },
+      { href: "/pricing", label: "Pricing" },
+      { href: "/changelog", label: "Changelog" },
+      { href: "/docs/self-hosting", label: "Self-Hosting" },
+    ],
+  },
+  {
+    heading: "Resources",
+    links: [
+      { href: "/docs", label: "Docs" },
+      { href: "/blog", label: "Blog" },
+      { href: "/docs/mcp", label: "Remote MCP" },
+      { href: "/docs/sdk-and-api", label: "API & SDKs" },
+      { href: "/llms.txt", label: "llms.txt" },
+    ],
+  },
+  {
+    heading: "Legal",
+    links: [
+      { href: "/legal", label: "Legal Center" },
+      { href: "/legal/privacy-policy", label: "Privacy Policy" },
+      { href: "/legal/terms-of-service", label: "Terms of Service" },
+      { href: "/legal/cookie-policy", label: "Cookie Policy" },
+      { href: "/legal/security", label: "Security & Licensing" },
+    ],
+  },
+];
+
+const iconLinks = [
+  {
+    external: true,
+    href: "https://github.com/peal-social/peal",
+    icon: "gitBranch" as const,
+    label: "Peal on GitHub",
+  },
+  {
+    external: false,
+    href: "/docs",
+    icon: "bookOpen" as const,
+    label: "Peal Documentation",
+  },
+  {
+    external: false,
+    href: "/rss.xml",
+    icon: "rss" as const,
+    label: "Peal Changelog RSS",
+  },
+] as const;
 ---
 
-<footer class="border-t border-neutral-200 bg-white">
-  <div class="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-    <div class="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
-      <div class="space-y-3">
-        <a href="/" class="flex items-center gap-2">
-          <PealMark idPrefix="footer" size={24} />
-          <span class="text-sm font-bold text-neutral-950">Peal</span>
+<footer class="bg-background w-full">
+  <!-- Band 1: Monitor Stay-in-the-loop Newsletter / RSS Strip -->
+  <div class="border-border mx-auto max-w-[1180px] border-x px-6 py-16 sm:px-8">
+    <div class="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+      <h2 class="max-w-[440px] text-[20px] leading-[1.3] font-medium tracking-[-0.02em]">
+        <span class="text-foreground">Stay in the loop.</span>{" "}
+        <span class="text-muted-foreground">
+          Subscribe to our changelog and engineering updates!
+        </span>
+      </h2>
+
+      <form
+        action="/rss.xml"
+        method="get"
+        data-footer-subscribe
+        class="border-border bg-surface-pill flex h-11 w-full max-w-[320px] items-center justify-between rounded-full border py-1 pr-1.5 pl-4"
+      >
+        <label for="peal-footer-email" class="sr-only">
+          Email or RSS subscription
+        </label>
+        <input
+          id="peal-footer-email"
+          name="email"
+          type="email"
+          autocomplete="email"
+          placeholder="Subscribe to updates (RSS)"
+          data-slot="input"
+          class="text-foreground placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-[14px] tracking-[-0.01em] focus:outline-none"
+        />
+        <button
+          type="submit"
+          data-slot="icon-button"
+          aria-label="Open RSS updates feed"
+          class="bg-foreground text-background inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-opacity hover:opacity-90"
+        >
+          <Icon name="arrowRight" size={15} />
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Band 2: Brand Lockup + 3 Monitor Columns -->
+  <div class="border-border border-t">
+    <div class="border-border mx-auto max-w-[1180px] border-x px-6 py-14 sm:px-8">
+      <div class="grid grid-cols-1 gap-12 md:grid-cols-[1.4fr_repeat(3,minmax(0,1fr))]">
+        <div class="space-y-4">
+          <a
+            href="/"
+            class="focus-visible:ring-offset-background inline-flex items-center gap-2.5 rounded-full focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+          >
+            <PealMark idPrefix="footer" size={22} />
+            <span class="text-foreground text-[16px] font-medium tracking-[-0.03em]">
+              PEAL
+            </span>
+          </a>
+
+          <p class="text-muted-foreground max-w-[300px] text-[14px] leading-[1.6] tracking-[-0.01em]">
+            Schedule across 8 social networks and run human-approved Meta &amp;
+            Google Ads for teams and AI agents.
+          </p>
+
+          <div class="flex items-center gap-2 pt-1">
+            {iconLinks.map((item) => (
+              <a
+                href={item.href}
+                target={item.external ? "_blank" : undefined}
+                rel={item.external ? "noopener noreferrer" : undefined}
+                data-slot="icon-button"
+                aria-label={item.label}
+                title={item.label}
+                class="border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground inline-flex size-8 items-center justify-center rounded-full border transition-colors"
+              >
+                <Icon name={item.icon} size={14} />
+              </a>
+            ))}
+          </div>
+        </div>
+
+        {columns.map((column) => (
+          <div class="space-y-3.5">
+            <h3 class="text-foreground text-[14px] font-medium tracking-[-0.02em]">
+              {column.heading}
+            </h3>
+            <ul class="space-y-2.5">
+              {column.links.map((link) => (
+                <li>
+                  <a
+                    href={link.href}
+                    target={link.external ? "_blank" : undefined}
+                    rel={link.external ? "noopener noreferrer" : undefined}
+                    class="text-muted-foreground hover:text-foreground text-[14px] tracking-[-0.01em] transition-colors"
+                  >
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+
+  <!-- Band 3: Bottom Copyright, Feeds & Theme Switcher -->
+  <div class="border-border border-t">
+    <div class="border-border mx-auto flex max-w-[1180px] flex-col gap-4 border-x px-6 py-7 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+      <p class="text-muted-foreground text-[13px] tracking-[-0.01em]">
+        &copy; 2026 Peal · AGPL-3.0-only core · Apache-2.0 SDKs &amp; skill ·
+        English · USD
+      </p>
+
+      <div class="flex flex-wrap items-center gap-4">
+        <a
+          href="https://github.com/peal-social/peal/blob/main/packages/skills/skills/peal/SKILL.md"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-muted-foreground hover:text-foreground font-mono text-[12px] transition-colors"
+        >
+          SKILL.md
         </a>
-        <p class="text-xs leading-relaxed text-neutral-600">
-          Open-source social media scheduling across 8 networks and safety-first
-          Meta &amp; Google Ads control plane for teams and AI agents.
-        </p>
-        <p class="text-[11px] text-neutral-500">
-          AGPL-3.0-only core · Apache-2.0 SDKs &amp; agent skill · English · USD
-        </p>
-      </div>
-
-      <div class="space-y-2.5">
-        <h2 class="text-xs font-semibold uppercase tracking-wider text-neutral-900">
-          Product
-        </h2>
-        <ul class="space-y-2 text-xs text-neutral-600">
-          <li><a href="/#features" class="hover:text-[#2840bd]">8 Social Networks</a></li>
-          <li><a href="/#ads" class="hover:text-[#2840bd]">Ads Change Sheets</a></li>
-          <li><a href="/#pricing" class="hover:text-[#2840bd]">Flat USD Pricing</a></li>
-          <li><a href="/changelog" class="hover:text-[#2840bd]">Changelog</a></li>
-        </ul>
-      </div>
-
-      <div class="space-y-2.5">
-        <h2 class="text-xs font-semibold uppercase tracking-wider text-neutral-900">
-          Documentation
-        </h2>
-        <ul class="space-y-2 text-xs text-neutral-600">
-          <li><a href="/docs" class="hover:text-[#2840bd]">Quickstart</a></li>
-          <li><a href="/docs/platforms" class="hover:text-[#2840bd]">Platform Specs</a></li>
-          <li><a href="/docs/mcp" class="hover:text-[#2840bd]">Remote MCP Server</a></li>
-          <li><a href="/docs/sdk-and-api" class="hover:text-[#2840bd]">HTTP API &amp; Fern SDKs</a></li>
-          <li><a href="/docs/self-hosting" class="hover:text-[#2840bd]">2-Container Self-Hosting</a></li>
-          <li><a href="/docs/environment-variables" class="hover:text-[#2840bd]">Environment Variables</a></li>
-        </ul>
-      </div>
-
-      <div class="space-y-2.5">
-        <h2 class="text-xs font-semibold uppercase tracking-wider text-neutral-900">
-          Open Source
-        </h2>
-        <ul class="space-y-2 text-xs text-neutral-600">
-          <li>
-            <a href="https://github.com/peal-social/peal" class="hover:text-[#2840bd]">
-              peal-social/peal
-            </a>
-          </li>
-          <li>
-            <a href="https://github.com/peal-social/peal-typescript-sdk" class="hover:text-[#2840bd]">
-              TypeScript SDK (Apache-2.0)
-            </a>
-          </li>
-          <li>
-            <a href="https://github.com/peal-social/peal-python-sdk" class="hover:text-[#2840bd]">
-              Python SDK (Apache-2.0)
-            </a>
-          </li>
-          <li><a href="/rss.xml" class="hover:text-[#2840bd]">Changelog RSS Feed</a></li>
-        </ul>
+        <a
+          href="/blog/rss.xml"
+          class="text-muted-foreground hover:text-foreground font-mono text-[12px] transition-colors"
+        >
+          Blog RSS
+        </a>
+        <a
+          href="/changelog/feed.json"
+          class="text-muted-foreground hover:text-foreground font-mono text-[12px] transition-colors"
+        >
+          JSON Feed
+        </a>
+        <ThemeToggle variant="segmented" />
       </div>
     </div>
   </div>

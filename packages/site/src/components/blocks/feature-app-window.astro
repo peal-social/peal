@@ -1,0 +1,47 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+export interface Props {
+  align?: "right" | "left";
+  class?: string;
+  url: string;
+  workspaceTag?: string;
+}
+
+const {
+  align = "right",
+  class: className,
+  url,
+  workspaceTag = "ws_northstar · pro",
+} = Astro.props;
+---
+
+<div
+  class={cn(
+    "border-border/90 bg-[#050507] text-white shadow-[0_24px_60px_rgba(0,0,0,0.6)]",
+    align === "right"
+      ? "rounded-tl-2xl border-t border-l"
+      : "rounded-tr-2xl border-t border-r",
+    className
+  )}
+>
+  <div class="flex h-9 items-center justify-between border-b border-[#1a1a1d] px-3.5">
+    <div class="flex items-center gap-1.5" aria-hidden="true">
+      <span class="size-2 rounded-full bg-[#2a2a2e]"></span>
+      <span class="size-2 rounded-full bg-[#2a2a2e]"></span>
+      <span class="size-2 rounded-full bg-[#2a2a2e]"></span>
+    </div>
+
+    <span class="truncate font-mono text-[11px] text-[#71717a]">
+      {url}
+    </span>
+
+    <span class="hidden font-mono text-[10.5px] text-[#71717a] sm:inline">
+      {workspaceTag}
+    </span>
+  </div>
+
+  <div class="p-4 sm:p-5">
+    <slot />
+  </div>
+</div>

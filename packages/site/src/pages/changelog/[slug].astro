@@ -1,0 +1,118 @@
+---
+import { getCollection, render } from "astro:content";
+
+import ChangelogFeedRow from "../../components/blocks/changelog-feed-row.astro";
+import SectionFrame from "../../components/blocks/section-frame.astro";
+import Icon from "../../components/primitives/icon.astro";
+import PageActions from "../../components/primitives/page-actions.astro";
+import PaginationLinks from "../../components/primitives/pagination-links.astro";
+import BaseLayout from "../../layouts/base-layout.astro";
+import { SITE_ORIGIN } from "../../lib/site-content.ts";
+
+export const getStaticPaths = async () => {
+  const rawEntries = await getCollection("changelog");
+
+  const sorted = [...rawEntries].toSorted(
+    (left, right) =>
+      right.data.publishedAt.getTime() - left.data.publishedAt.getTime()
+  );
+
+  return sorted.map((entry, index) => {
+    const newer = sorted[index - 1];
+    const older = sorted[index + 1];
+
+    return {
+      params: { slug: entry.id },
+      props: {
+        entry,
+        next:
+          newer === undefined
+            ? undefined
+            : {
+                href: `/changelog/${newer.id}`,
+                label: `${newer.data.version} — ${newer.data.title}`,
+                section: "Newer release",
+              },
+        prev:
+          older === undefined
+            ? undefined
+            : {
+                href: `/changelog/${older.id}`,
+                label: `${older.data.version} — ${older.data.title}`,
+                section: "Previous release",
+              },
+      },
+    };
+  });
+};
+
+const { entry, next, prev } = Astro.props;
+const { Content } = await render(entry);
+const slug = entry.id;
+const markdownUrl = `/changelog/${slug}.md`;
+const canonicalUrl = new URL(`/changelog/${slug}`, SITE_ORIGIN).href;
+const editUrl = `https://github.com/peal-social/peal/blob/main/packages/site/src/content/changelog/${slug}.mdx`;
+---
+
+<BaseLayout
+  title={`${entry.data.version} — ${entry.data.title}`}
+  description={entry.data.summary}
+  ogType="article"
+>
+  <Fragment slot="head">
+    <link
+      rel="alternate"
+      type="text/markdown"
+      title={`${entry.data.version} (Markdown)`}
+      href={markdownUrl}
+    />
+    <link
+      rel="alternate"
+      type="application/feed+json"
+      title="Peal Changelog (JSON Feed)"
+      href="/changelog/feed.json"
+    />
+  </Fragment>
+
+  <SectionFrame innerClass="flex flex-wrap items-center justify-between gap-3 px-6 py-4 sm:px-8">
+    <a
+      href="/changelog"
+      class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-[14px] font-medium transition-colors"
+    >
+      <Icon name="chevronLeft" size={14} />
+      <span>Updates</span>
+    </a>
+
+    <PageActions
+      markdownUrl={markdownUrl}
+      canonicalUrl={canonicalUrl}
+      mcpUrl="https://api.peal.social/api/mcp"
+      editUrl={editUrl}
+    />
+  </SectionFrame>
+
+  <SectionFrame>
+    <ChangelogFeedRow
+      slug={slug}
+      title={entry.data.title}
+      summary={entry.data.summary}
+      publishedAt={entry.data.publishedAt}
+      version={entry.data.version}
+      categories={entry.data.categories}
+      surfaces={entry.data.surfaces}
+      tryItHref={entry.data.tryItHref}
+      docsHref={entry.data.docsHref}
+      minorGroups={entry.data.minorGroups}
+      visual={entry.data.visual}
+      showPermalink={false}
+    >
+      <Content />
+    </ChangelogFeedRow>
+
+    {(prev !== undefined || next !== undefined) && (
+      <div class="border-border border-t px-6 py-8 sm:px-8">
+        <PaginationLinks prev={prev} next={next} />
+      </div>
+    )}
+  </SectionFrame>
+</BaseLayout>

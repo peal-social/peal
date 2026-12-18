@@ -1,0 +1,56 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import CornerNodes from "./corner-nodes.astro";
+
+export interface Props {
+  borderBottom?: boolean;
+  borderTop?: boolean;
+  class?: string;
+  corners?: boolean;
+  grid?: "none" | "full" | "radial";
+  id?: string;
+  innerClass?: string;
+}
+
+const {
+  borderBottom = true,
+  borderTop = false,
+  class: className,
+  corners = false,
+  grid = "none",
+  id,
+  innerClass,
+} = Astro.props;
+---
+
+<section
+  id={id}
+  class={cn(
+    "bg-background relative w-full overflow-x-clip",
+    borderTop && "border-border border-t",
+    borderBottom && "border-border border-b",
+    className
+  )}
+>
+  <div
+    class={cn(
+      "border-border relative mx-auto max-w-[1180px] border-x",
+      innerClass
+    )}
+  >
+    {grid !== "none" && (
+      <div
+        aria-hidden="true"
+        class={cn(
+          "pointer-events-none absolute inset-0",
+          grid === "radial" ? "monitor-grid-radial" : "monitor-grid-bg"
+        )}
+      ></div>
+    )}
+    {corners && <CornerNodes />}
+    <div class="relative z-[1]">
+      <slot />
+    </div>
+  </div>
+</section>

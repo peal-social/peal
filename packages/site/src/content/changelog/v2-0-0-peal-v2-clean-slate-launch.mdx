@@ -1,0 +1,166 @@
+---
+title: "Peal V2: 8 Social Networks, Safety-First Ads Control Plane & Remote MCP"
+summary: "Peal V2 ships with native publishing across 8 social networks (including Instagram Stories photo/video, Peal Cloud X $0.20 link-post blocking with BYO X App support, and TikTok 5-min visibility checks), Meta & Google Ads v26 Change Sheets with 1-click rollback, zero-login mobile agency review links, Remote MCP derived from @alchemy.run/domain/Ai, Fern Apache-2.0 TypeScript & Python SDKs, and 2-container Docker self-hosting."
+publishedAt: 2026-12-15
+version: "v2.0.0"
+releaseType: "major"
+lifecycle: "ga"
+categories:
+  - "new"
+surfaces:
+  - "app"
+  - "api"
+  - "sdk"
+  - "cli"
+  - "mcp"
+  - "self-host"
+featured: true
+visual: "publishing"
+tryItHref: "https://app.peal.social"
+docsHref: "/docs"
+minorGroups:
+  - label: "Publishing & Media"
+    items:
+      - "Unified pre-flight validation via @peal/shared/PostText across Composer, CLI, HTTP API, and Remote MCP for LinkedIn, X, Instagram, Threads, Facebook, TikTok, YouTube, and Bluesky."
+      - "Instagram Stories support for photo (JPEG up to 8 MB) and video (MP4/MOV 3–60 s up to 100 MB), plus scheduled first comments and up to 20-item carousels."
+      - "TikTok Direct Post and Draft/Inbox delivery with pre-upload watermark notices and automatic 5-minute post-publish live visibility checks."
+      - "Zero re-compression SigV4 media vault uploading original bytes directly to S3 or Cloudflare R2 (50 MB images, 1 GB videos, 100 MB PDFs) while preserving drafts on any upstream error."
+  - label: "Ads Control Plane, AI Agents & Self-Hosting"
+    items:
+      - "Read-only-by-default Meta Marketing API and Google Ads v26 integrations keeping paid metrics strictly separated from organic analytics with explicit attributionWindow and conversionAction labels."
+      - "Human-owner Ads Change Sheets with hard daily and monthly USD ceilings, live API read-back verification, and 1-click rollback."
+      - "First-party Streamable HTTP Remote MCP server at /api/mcp with RFC 9728 OAuth 2.1 discovery, 17 allowlisted tools, and 7 human-only mutations structurally omitted."
+      - "Standalone Apache-2.0 TypeScript (@peal-social/sdk) and Python (peal-social) Fern SDKs covering 51 OpenAPI 3.1 endpoints, zero-login mobile agency review links, and 2-container Docker self-hosting (peal + postgres:18)."
+---
+
+import Callout from "../../components/primitives/callout.astro";
+import CodeTabs from "../../components/primitives/code-tabs.astro";
+
+Peal V2 is a clean-slate, AGPL-3.0-only release built on a single typed **Effect 4** domain (`@peal/domain`). Every surface—the web workspace, the `/v1` OpenAPI 3.1 HTTP API, the terminal CLI, the Streamable HTTP Remote MCP server, and both Apache-2.0 Fern SDKs—derives from the same command and projection schemas.
+
+### Highlights in `v2.0.0`
+
+- **8 Social Networks with Shared Pre-Flight Rules:** Publish across LinkedIn, X, Instagram, Threads, Facebook, TikTok, YouTube, and Bluesky using one character-limit, aspect-ratio, and media-cap validator (`@peal/shared/PostText`).
+- **Peal Cloud X `$0.20` Link-Post Guardrail:** Outbound links in X posts and self-replies are blocked on Peal Cloud (`includedAllowance` and `atCostCapped`) with a 1-click **Remove links for X** override so links remain intact on every other target. Switch to **Bring Your Own X App (`byoApp`)** or self-host to publish X link posts under your own X API billing.
+- **Safety-First Meta & Google Ads Control Plane:** Connected ad accounts start read-only. Team members and AI agents can propose budget edits, campaign pauses, negative keywords, or 1-click Meta organic post boosts through typed **Change Sheets**, while execution requires an authenticated human workspace owner within daily and monthly USD limits.
+- **Zero-Login Mobile Agency Review Links:** Share expiring review batches (`/review/:token`) so clients approve or request edits from a phone without creating an account.
+
+<Callout
+  tone="ai"
+  title="Remote MCP included on every plan—including Free ($0/mo) and self-host"
+>
+  Connect Claude Desktop, Cursor, or any Streamable HTTP client to
+  <code>https://api.peal.social/api/mcp</code> (or <code>/api/mcp</code> on your
+  own server). Seven high-impact mutations—including{" "}
+  <code>ApproveAdChange</code>
+  and <code>RollbackAdChange</code>—are structurally omitted from the MCP tool
+  surface and rejected with <code>403 HumanSessionRequired</code> on API keys.
+</Callout>
+
+### Start with the SDK, CLI, or Remote MCP
+
+<CodeTabs
+  ariaLabel="Peal v2.0.0 quickstart snippets"
+  syncKey="sdk"
+  tabs={[
+    {
+      code: [
+        'import { PealClient, PealEnvironment } from "@peal-social/sdk";',
+        "",
+        "const peal = new PealClient({",
+        "  environment: PealEnvironment.Production,",
+        "});",
+        "",
+        "const { data: receipt } = await peal.posts",
+        "  .create({",
+        '    commandId: "cmd_release_2026_12_15",',
+        '    consistency: "strong",',
+        "    input: {",
+        '      workspaceId: "ws_northstar",',
+        '      postId: "post_launch_2026",',
+        '      idempotencyKey: "release_2026_12_15",',
+        "      parts: [",
+        "        {",
+        '          text: "Peal V2 is live across 8 social networks.",',
+        "          mediaIds: [],",
+        "        },",
+        "      ],",
+        "      targets: [",
+        "        {",
+        '          targetId: "tgt_li",',
+        '          platform: "linkedin",',
+        '          socialAccountId: "conn_li_northstar",',
+        "        },",
+        "      ],",
+        "    },",
+        "  })",
+        "  .withRawResponse();",
+        "",
+        "console.log(receipt.stream, receipt.version);",
+      ].join("\n"),
+      filename: "publish.ts",
+      id: "ts",
+      label: "TypeScript SDK",
+      lang: "typescript",
+    },
+    {
+      code: [
+        "from peal_social import AsyncPeal",
+        "",
+        "async def propose_budget_bump() -> None:",
+        "    client = AsyncPeal()",
+        "    await client.ads.propose_change(",
+        "        input={",
+        '            "workspace_id": "ws_northstar",',
+        '            "proposal_id": "prop_meta_01",',
+        '            "ad_account_id": "ad_meta_northstar",',
+        '            "campaign_id": "cmp_meta_retarg",',
+        '            "linked_post_id": None,',
+        '            "network": "meta",',
+        '            "kind": "updateBudget",',
+        '            "field": "dailyBudgetUsd",',
+        '            "current_value": "$100/day",',
+        '            "proposed_value": "$120/day",',
+        '            "proposed_daily_budget_cents": 12000,',
+        '            "estimated_daily_spend_delta_cents": 2000,',
+        '            "target_ref": "adset_q4_retarg",',
+        '            "rationale": "7-day click ROAS held 3.8x with stable frequency.",',
+        "        }",
+        "    )",
+      ].join("\n"),
+      filename: "propose_change.py",
+      id: "python",
+      label: "Python SDK",
+      lang: "python",
+    },
+    {
+      code: [
+        "{",
+        '  "mcpServers": {',
+        '    "peal": {',
+        '      "type": "http",',
+        '      "url": "https://api.peal.social/api/mcp"',
+        "    }",
+        "  }",
+        "}",
+      ].join("\n"),
+      filename: "mcp.json",
+      id: "mcp",
+      label: "Remote MCP",
+      lang: "json",
+    },
+    {
+      code: [
+        'export PEAL_API_KEY="peal_sk_..."',
+        'export PEAL_API_URL="https://api.peal.social"',
+        "",
+        "peal workspace-posts get --key ws_northstar",
+        "peal workspace-connections get --key ws_northstar",
+      ].join("\n"),
+      filename: "cli.sh",
+      id: "cli",
+      label: "CLI",
+      lang: "bash",
+    },
+  ]}
+/>

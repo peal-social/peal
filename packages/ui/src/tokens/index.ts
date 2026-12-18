@@ -1,4 +1,4 @@
-export { cx, type ClassValue } from "./cx.ts";
+export { cn, cx, twMerge, type ClassValue } from "./cx.ts";
 export {
   adNetworkMeta,
   formatCompactCount,
@@ -9,4 +9,5 @@ export {
   socialPlatformMeta,
   type PlatformMeta,
 } from "./format.ts";
+export { pealIcons, type PealIconName, type PealIconNode } from "./icons.ts";
 export { pealBrandColors, pealMark, type PealMarkRibbon } from "./peal-mark.ts";

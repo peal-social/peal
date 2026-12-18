@@ -1,0 +1,135 @@
+---
+import type { ComparisonRow } from "../../lib/marketing-data.ts";
+import Icon from "../primitives/icon.astro";
+import CornerNodes from "./corner-nodes.astro";
+import SectionFrame from "./section-frame.astro";
+import SectionHeader from "./section-header.astro";
+
+export type {
+  ComparisonCellValue,
+  ComparisonRow,
+} from "../../lib/marketing-data.ts";
+
+export interface Props {
+  columns: readonly string[];
+  diffToggleId?: string;
+  id?: string;
+  mutedTitle?: string;
+  rows: readonly ComparisonRow[];
+  title?: string;
+}
+
+const {
+  columns,
+  diffToggleId = "peal-compare-diff-only",
+  id,
+  mutedTitle = "to find the perfect fit for you.",
+  rows,
+  title = "Compare our plans",
+} = Astro.props;
+---
+
+<SectionFrame id={id} innerClass="py-20 sm:py-24">
+  <div class="peal-compare-scope">
+    <div class="flex flex-col gap-5 px-6 pb-12 sm:flex-row sm:items-end sm:justify-between sm:px-8">
+      <SectionHeader align="left" title={title} mutedTitle={mutedTitle} />
+
+      <label
+        for={diffToggleId}
+        data-slot="button"
+        class="border-border bg-surface-subtle text-muted-foreground hover:text-foreground inline-flex h-9 cursor-pointer items-center gap-2 self-start rounded-full border px-3.5 text-[13px] font-medium select-none sm:self-auto"
+      >
+        <input
+          id={diffToggleId}
+          type="checkbox"
+          data-diff-toggle
+          class="accent-[#415eee] size-3.5 rounded"
+        />
+        <span>Show differences only</span>
+      </label>
+    </div>
+
+    <div class="peal-compare-matrix border-border relative border-y">
+      <CornerNodes />
+      <div
+        class="docs-table-wrap mb-0!"
+        tabindex="0"
+        role="region"
+        aria-label="Plan feature comparison"
+      >
+        <table class="w-full min-w-[680px] border-collapse text-left text-[14px]">
+          <thead>
+            <tr class="border-border border-b">
+              <th
+                scope="col"
+                class="border-border text-foreground w-[26%] border-r px-6 py-5 font-medium tracking-[-0.015em] sm:px-8"
+              >
+                Feature
+              </th>
+              {columns.map((column, colIdx) => (
+                <th
+                  scope="col"
+                  class:list={[
+                    "border-border bg-surface-subtle/75 text-foreground px-4 py-5 text-center font-medium tracking-[-0.015em]",
+                    colIdx < columns.length - 1 && "border-r",
+                  ]}
+                >
+                  {column}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody class="divide-border divide-y">
+            {rows.map((row) => {
+              const first = row.values[0];
+              const isSame = row.values.every((val) => val === first);
+
+              return (
+                <tr data-same-row={isSame ? "true" : undefined}>
+                  <th
+                    scope="row"
+                    class="border-border text-foreground-soft border-r px-6 py-4.5 font-normal tracking-[-0.01em] sm:px-8"
+                  >
+                    {row.feature}
+                  </th>
+                  {row.values.map((val, colIdx) => (
+                    <td
+                      class:list={[
+                        "border-border text-muted-foreground px-4 py-4.5 text-center text-[13.5px] tabular-nums",
+                        colIdx < row.values.length - 1 && "border-r",
+                      ]}
+                    >
+                      {val === true ? (
+                        <span
+                          class="text-foreground inline-flex items-center justify-center"
+                          aria-label="Included"
+                        >
+                          <Icon name="check" size={15} />
+                        </span>
+                      ) : val === false ? (
+                        <span
+                          class="text-muted-foreground/60 inline-flex items-center justify-center"
+                          aria-label="Not included"
+                        >
+                          <Icon name="x" size={14} />
+                        </span>
+                      ) : (
+                        <span>{val}</span>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</SectionFrame>
+
+<style>
+  .peal-compare-scope:has([data-diff-toggle]:checked) tr[data-same-row="true"] {
+    display: none;
+  }
+</style>

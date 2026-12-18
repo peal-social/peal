@@ -1,0 +1,30 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+export type CardGridCols = 2 | 3;
+
+export type CardGridVariant = "spaced" | "hairline";
+
+export interface Props {
+  class?: string;
+  cols?: CardGridCols;
+  variant?: CardGridVariant;
+}
+
+const colClasses: Readonly<Record<CardGridCols, string>> = {
+  2: "grid-cols-1 sm:grid-cols-2",
+  3: "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3",
+};
+
+const variantClasses: Readonly<Record<CardGridVariant, string>> = {
+  hairline:
+    "gap-px overflow-hidden rounded-xl border border-border bg-border [&>*]:rounded-none [&>*]:border-0",
+  spaced: "gap-4",
+};
+
+const { class: className, cols = 2, variant = "spaced" } = Astro.props;
+---
+
+<div class={cn("grid", colClasses[cols], variantClasses[variant], className)}>
+  <slot />
+</div>
