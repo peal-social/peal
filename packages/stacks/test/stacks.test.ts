@@ -235,32 +235,59 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
     assert.equal(parsed.pathname, "/peal");
   });
 
-  it.live("resolves SiteStack rootDir relative to import.meta.url and serves static 404.html", () =>
-    Effect.gen(function* () {
-      const siteDir = decodeURIComponent(new URL("../../site", import.meta.url).pathname);
-      assert.isTrue(existsSync(resolve(siteDir, "package.json")));
+  it.live(
+    "resolves SiteStack rootDir relative to import.meta.url, configures Node prerendering, and serves static 404.html",
+    () =>
+      Effect.gen(function* () {
+        const siteDir = decodeURIComponent(new URL("../../site", import.meta.url).pathname);
+        const sitePkgPath = resolve(siteDir, "package.json");
+        assert.isTrue(existsSync(sitePkgPath));
 
-      const testSiteStack = Alchemy.Stack(
-        "PealSite",
-        {
-          providers: Cloudflare.providers(),
-          state: Alchemy.inMemoryState(),
-        },
-        siteStackProgram,
-      );
+        const sitePkgRaw: unknown = JSON.parse(readFileSync(sitePkgPath, "utf8"));
+        assert.isTrue(Predicate.isObject(sitePkgRaw));
+        if (Predicate.isObject(sitePkgRaw)) {
+          const devDeps = sitePkgRaw["devDependencies"];
+          assert.isTrue(Predicate.isObject(devDeps));
+          if (Predicate.isObject(devDeps)) {
+            assert.isTrue(
+              Predicate.isString(devDeps["@alchemy.run/frontend-frameworks"]),
+              "packages/site must declare @alchemy.run/frontend-frameworks for Cloudflare Astro deploys",
+            );
+          }
+        }
 
-      const compiled = yield* testSiteStack.pipe(
-        Effect.provide(makeTestHarness("prod", {})),
-        Effect.scoped,
-      );
+        const testSiteStack = Alchemy.Stack(
+          "PealSite",
+          {
+            providers: Cloudflare.providers(),
+            state: Alchemy.inMemoryState(),
+          },
+          siteStackProgram,
+        );
 
-      const assetsProp = readProp(compiled.resources, "Site", "assets");
-      assert.isTrue(Predicate.isObject(assetsProp));
+        const compiled = yield* testSiteStack.pipe(
+          Effect.provide(makeTestHarness("prod", {})),
+          Effect.scoped,
+        );
 
-      if (Predicate.isObject(assetsProp)) {
-        assert.equal(assetsProp["notFoundHandling"], "404-page");
-      }
-    }).pipe(Effect.asVoid),
+        const assetsProp = readProp(compiled.resources, "Site", "assets");
+        assert.isTrue(Predicate.isObject(assetsProp));
+
+        if (Predicate.isObject(assetsProp)) {
+          assert.equal(assetsProp["notFoundHandling"], "404-page");
+        }
+
+        const sourceProp = readProp(compiled.resources, "Site", "source");
+        assert.isTrue(Predicate.isObject(sourceProp));
+
+        if (Predicate.isObject(sourceProp)) {
+          const sourceOptions = sourceProp["options"];
+          assert.isTrue(Predicate.isObject(sourceOptions));
+          if (Predicate.isObject(sourceOptions)) {
+            assert.equal(sourceOptions["prerenderEnvironment"], "node");
+          }
+        }
+      }).pipe(Effect.asVoid),
   );
 
   it.live(

@@ -25,6 +25,7 @@ export const siteStackProgram = Effect.gen(function* () {
       site: siteUrl,
     },
     domain,
+    prerenderEnvironment: "node",
     rootDir: siteRootDir,
     sessionKVBindingName: false,
   });
