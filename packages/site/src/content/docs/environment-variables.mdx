@@ -114,4 +114,4 @@ Peal keeps self-hosting clean with zero root `.env.example` clutter. Every envir
 | `AXIOM_TRACES_DATASET` | — | Optional Axiom traces dataset name forwarded to `PealServer` by `packages/stacks/src/app.stack.ts`. |
 | `PEAL_DOCKER_SSH_HOST` | — | Remote Scaleway Start-2-L Docker host endpoint (`ssh://deploy@host`, no embedded password; required fail-closed in `prod`) passed to `Docker.Context` in `packages/stacks/src/app.stack.ts`. |
 | `PEAL_POSTGRES_PASSWORD` | _(local dev fallback)_ | PostgreSQL 18 password provisioned by `packages/stacks/src/app.stack.ts` (required >= 16 chars in `prod` or remote SSH deploys). |
-| `PEAL_SERVER_IMAGE` | `ghcr.io/peal-social/peal:latest` | Container image tag deployed to the `PealServer` container by `packages/stacks/src/app.stack.ts`. |
+| `PEAL_SERVER_IMAGE` | `ghcr.io/peal-social/peal:latest` _(non-`prod` only)_ | Container image deployed to `PealServer` by `packages/stacks/src/app.stack.ts` (required fail-closed in `prod` with an immutable `@sha256:` digest or explicit non-`latest` tag). |

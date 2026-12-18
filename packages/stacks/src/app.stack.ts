@@ -21,11 +21,24 @@ import {
   PEAL_EU_RESIDENCY,
   pealCloudState,
   resolveDockerSshEndpoint,
+  resolveServerImage,
   resolveStageProviderSecret,
   resolveStageSecret,
 } from "./eu-config.ts";
 
-const CLOUDFLARED_IMAGE = "cloudflare/cloudflared:2026.2.0";
+// Verified multi-arch (linux/amd64 + linux/arm64) OCI / Docker manifest list digests.
+const POSTGRES_IMAGE =
+  "postgres:18@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1";
+const CLOUDFLARED_IMAGE =
+  "cloudflare/cloudflared:2026.2.0@sha256:404528c1cd63c3eb882c257ae524919e4376115e6fe57befca8d603656a91a4c";
+
+// Official `postgres:18` starts as root to chown/chmod PGDATA and drop privileges via `gosu`.
+const POSTGRES_CAP_ADD = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"];
+
+const CONTAINER_LOG_OPTIONS = {
+  "max-file": "5",
+  "max-size": "25m",
+} satisfies Record<string, string>;
 
 const OPTIONAL_STRING_ENV_VARS = [
   "S3_PUBLIC_BASE_URL",
@@ -124,9 +137,7 @@ export const appStackProgram = Effect.gen(function* () {
   const emailFrom = yield* Config.String("PEAL_EMAIL_FROM").pipe(
     Config.withDefault("Peal <no-reply@peal.social>"),
   );
-  const serverImage = yield* Config.String("PEAL_SERVER_IMAGE").pipe(
-    Config.withDefault("ghcr.io/peal-social/peal:latest"),
-  );
+  const serverImage = yield* resolveServerImage(isProd);
 
   const optionalEnvironment: Record<string, Input<string | Redacted.Redacted<string>>> = {};
 
@@ -290,6 +301,8 @@ export const appStackProgram = Effect.gen(function* () {
 
   // 4. Running PostgreSQL 18 + unified Peal server containers with healthchecks and DAG ordering
   const postgres = yield* Docker.Container("PealPostgres", {
+    capAdd: POSTGRES_CAP_ADD,
+    capDrop: ["ALL"],
     context: dockerHost,
     environment: {
       POSTGRES_DB: "peal",
@@ -303,11 +316,18 @@ export const appStackProgram = Effect.gen(function* () {
       startPeriod: "10 seconds",
       timeout: "5 seconds",
     },
-    image: "postgres:18",
+    image: POSTGRES_IMAGE,
+    init: true,
+    logDriver: "json-file",
+    logOptions: CONTAINER_LOG_OPTIONS,
+    memory: "8g",
     name: `peal-${stage}-postgres`,
     networks: [{ aliases: ["postgres"], name: network.name }],
+    noNewPrivileges: true,
+    pidsLimit: 512,
     restart: "unless-stopped",
     start: true,
+    stopTimeout: "60 seconds",
     volumes: [
       {
         containerPath: "/var/lib/postgresql",
@@ -350,6 +370,7 @@ export const appStackProgram = Effect.gen(function* () {
   } satisfies Record<string, Input<string | Redacted.Redacted<string>>>;
 
   const server = yield* Docker.Container("PealServer", {
+    capDrop: ["ALL"],
     context: dockerHost,
     environment: serverEnvironment,
     healthcheck: {
@@ -357,7 +378,7 @@ export const appStackProgram = Effect.gen(function* () {
         "CMD",
         "bun",
         "-e",
-        "const r = await fetch('http://127.0.0.1:3001/healthz'); if (!r.ok) process.exit(1);",
+        "const r = await fetch('http://127.0.0.1:3001/readyz'); if (!r.ok) process.exit(1);",
       ],
       interval: "15 seconds",
       retries: 5,
@@ -365,17 +386,24 @@ export const appStackProgram = Effect.gen(function* () {
       timeout: "5 seconds",
     },
     image: serverImage,
+    init: true,
     labels: {
       "peal.postgres-container-id": postgres.id,
       "peal.stage": stage,
     },
+    logDriver: "json-file",
+    logOptions: CONTAINER_LOG_OPTIONS,
+    memory: "4g",
     name: `peal-${stage}-server`,
     networks: [{ aliases: ["peal"], name: network.name }],
+    noNewPrivileges: true,
+    pidsLimit: 512,
     ...(!isProd && Option.isNone(dockerSshEndpoint)
       ? { ports: [{ external: 3101, internal: 3001, protocol: "tcp" as const }] }
       : {}),
     restart: "unless-stopped",
     start: true,
+    stopTimeout: "30 seconds",
   });
 
   // 5. Cloudflare Tunnel + split-origin proxied DNS (api.peal.social + app.peal.social)
@@ -418,21 +446,29 @@ export const appStackProgram = Effect.gen(function* () {
   });
 
   const cloudflared = yield* Docker.Container("PealCloudflared", {
+    capDrop: ["ALL"],
     command: ["tunnel", "--no-autoupdate", "run"],
     context: dockerHost,
     environment: {
       TUNNEL_TOKEN: tunnel.token,
     },
     image: CLOUDFLARED_IMAGE,
+    init: true,
     labels: {
       "peal.server-container-id": server.id,
       "peal.stage": stage,
       "peal.tunnel-id": tunnelConfig.tunnelId,
     },
+    logDriver: "json-file",
+    logOptions: CONTAINER_LOG_OPTIONS,
+    memory: "512m",
     name: `peal-${stage}-cloudflared`,
     networks: [{ aliases: ["cloudflared"], name: network.name }],
+    noNewPrivileges: true,
+    pidsLimit: 128,
     restart: "unless-stopped",
     start: true,
+    stopTimeout: "30 seconds",
   });
 
   return {

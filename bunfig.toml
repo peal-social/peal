@@ -1,2 +1,7 @@
+[install]
+# Align local installs with Dependabot's 3-day cooldown (.github/dependabot.yml)
+# to guard against newly published supply-chain compromises.
+minimumReleaseAge = 259200
+
 [test]
 preload = ["./scripts/test-preload.ts"]

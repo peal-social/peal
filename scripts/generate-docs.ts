@@ -639,9 +639,9 @@ const stackEnvCatalog = new Map<string, SimpleEnvVarMeta>([
   [
     "PEAL_SERVER_IMAGE",
     {
-      defaultDisplay: "`ghcr.io/peal-social/peal:latest`",
+      defaultDisplay: "`ghcr.io/peal-social/peal:latest` _(non-`prod` only)_",
       purpose:
-        "Container image tag deployed to the `PealServer` container by `packages/stacks/src/app.stack.ts`.",
+        "Container image deployed to `PealServer` by `packages/stacks/src/app.stack.ts` (required fail-closed in `prod` with an immutable `@sha256:` digest or explicit non-`latest` tag).",
     },
   ],
 ]);

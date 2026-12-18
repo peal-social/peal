@@ -7,6 +7,7 @@ export {
   PEAL_EU_RESIDENCY,
   pealCloudState,
   resolveDockerSshEndpoint,
+  resolveServerImage,
   resolveStageProviderSecret,
   resolveStageSecret,
 } from "./eu-config.ts";

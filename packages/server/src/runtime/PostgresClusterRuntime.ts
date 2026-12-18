@@ -38,6 +38,17 @@ const MAX_CACHED_INSTANCES = 4096;
 const SQL_BATCH_CHUNK_SIZE = 1000;
 const ALARMS_INDEX_NAME = "alchemy_domain_objects_alarms";
 
+/**
+ * Domain durable-object and Effect Cluster mailbox relations required in PostgreSQL
+ * for `PostgresDomainPlatformLayer` readiness probes.
+ */
+export const REQUIRED_DOMAIN_RELATIONS: readonly string[] = [
+  "alchemy_domain_objects",
+  "alchemy_domain_objects_at",
+  "cluster_messages",
+  "cluster_replies",
+];
+
 const AlarmRowSchema = Schema.Struct({ object: Schema.String });
 const StorageRowSchema = Schema.Struct({ key: Schema.String, value: Schema.String });
 const IndexReadyRowSchema = Schema.Struct({ ready: Schema.Boolean });

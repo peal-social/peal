@@ -41,24 +41,7 @@ jobs:
             scripts
           sparse-checkout-cone-mode: true
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          package-manager-cache: false
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
-          no-cache: true
-
-      - run: bun install --frozen-lockfile
-
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: node_modules/.vite/task-cache
-          key: vp-verify-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
-          restore-keys: |
-            vp-verify-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-
+      - uses: ./.github/actions/setup-peal
 
       - run: bun run check
       - run: bun run typecheck
@@ -72,14 +55,75 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           npm pack ./packages/cli --pack-destination "$tmp"
           npm pack ./packages/skills --pack-destination "$tmp"
+
+          cli_tarballs=("$tmp"/peal-social-cli-*.tgz)
+          test "${#cli_tarballs[@]}" -eq 1
           mkdir -p "$tmp/node_modules/@peal-social/cli"
-          tar -xzf "$tmp"/peal-social-cli-*.tgz -C "$tmp/node_modules/@peal-social/cli" --strip-components=1
+          tar -xzf "${cli_tarballs[0]}" -C "$tmp/node_modules/@peal-social/cli" --strip-components=1
           (cd "$tmp" && node --input-type=module -e 'import { pealCli } from "@peal-social/cli"; if (!pealCli) process.exit(1);')
           (cd "$tmp" && bun -e 'import { pealCli } from "@peal-social/cli"; if (!pealCli) process.exit(1);')
+
+          skills_tarballs=("$tmp"/peal-social-skills-*.tgz)
+          test "${#skills_tarballs[@]}" -eq 1
+          skills_tgz="${skills_tarballs[0]}"
+          expected_skills_files="$(printf '%s\n' \
+            'package/.claude-plugin/plugin.json' \
+            'package/.cursor-plugin/plugin.json' \
+            'package/LICENSE' \
+            'package/NOTICE' \
+            'package/README.md' \
+            'package/package.json' \
+            'package/skills/peal/LICENSE' \
+            'package/skills/peal/SKILL.md' | LC_ALL=C sort)"
+          actual_skills_files="$(tar -tzf "$skills_tgz" | sed 's|^\./||' | LC_ALL=C sort)"
+          if [ "$actual_skills_files" != "$expected_skills_files" ]; then
+            echo "Unexpected @peal-social/skills tarball contents:" >&2
+            diff -u <(printf '%s\n' "$expected_skills_files") <(printf '%s\n' "$actual_skills_files") >&2 || true
+            exit 1
+          fi
+
+          installed_skills="$tmp/skills-install/node_modules/@peal-social/skills"
+          mkdir -p "$installed_skills"
+          tar -xzf "$skills_tgz" -C "$installed_skills" --strip-components=1
+          (cd "$tmp/skills-install" && node --input-type=module -e 'import { createRequire } from "node:module"; const pkg = createRequire(import.meta.url)("@peal-social/skills/package.json"); if (pkg.name !== "@peal-social/skills" || pkg.license !== "Apache-2.0") process.exit(1);')
+          bun -e '
+            import { existsSync, readFileSync } from "node:fs";
+            import path from "node:path";
+            const dir = process.argv[1];
+            const pkg = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf-8"));
+            if (pkg.name !== "@peal-social/skills" || pkg.license !== "Apache-2.0") {
+              throw new Error("Unexpected @peal-social/skills manifest metadata");
+            }
+            for (const pluginRel of [".claude-plugin/plugin.json", ".cursor-plugin/plugin.json"]) {
+              const plugin = JSON.parse(readFileSync(path.join(dir, pluginRel), "utf-8"));
+              if (plugin.name !== "peal" || plugin.license !== "Apache-2.0") {
+                throw new Error("Unexpected plugin manifest metadata: " + pluginRel);
+              }
+            }
+            for (const rel of [
+              "LICENSE",
+              "NOTICE",
+              "README.md",
+              ".claude-plugin/plugin.json",
+              ".cursor-plugin/plugin.json",
+              "skills/peal/LICENSE",
+              "skills/peal/SKILL.md",
+            ]) {
+              const full = path.join(dir, rel);
+              if (!existsSync(full) || readFileSync(full, "utf-8").trim().length === 0) {
+                throw new Error("Missing or empty packed file: " + rel);
+              }
+            }
+          ' "$installed_skills"
+          if grep -RInE '(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk_(live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9+/=]{16,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|re_[A-Za-z0-9]{20,}|phx_[A-Za-z0-9]{20,})' "$installed_skills"; then
+            echo "Secret pattern leaked into @peal-social/skills tarball!" >&2
+            exit 1
+          fi
 
   publish-packages:
     if: github.repository == 'peal-social/peal' && startsWith(github.ref, 'refs/tags/v')
     needs: verify-release
+    environment: npm-release
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     permissions:
@@ -88,25 +132,33 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           filter: blob:none
           persist-credentials: false
           sparse-checkout: |
+            .github
             packages
             scripts
           sparse-checkout-cone-mode: true
+
+      - name: Verify release tag commit is an ancestor of origin/main
+        run: |
+          git fetch --no-tags --filter=blob:none origin "+refs/heads/main:refs/remotes/origin/main"
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error title=Release tag not on main::Refusing to publish ${GITHUB_REF_NAME}: commit ${GITHUB_SHA} is not an ancestor of origin/main." >&2
+            exit 1
+          fi
+
+      - uses: ./.github/actions/setup-peal
+        with:
+          node: "false"
+          install-args: "--frozen-lockfile --ignore-scripts"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
-          no-cache: true
-
-      - run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Sync versions to git tag and build CLI
         env:
@@ -158,8 +210,24 @@ jobs:
             fi
           fi
 
-          npm publish ./packages/cli --access public --provenance --tag "$dist_tag"
-          npm publish ./packages/skills --access public --provenance --tag "$dist_tag"
+          publish_if_absent() {
+            local pkg_name="$1"
+            local pkg_dir="$2"
+            local status
+            status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "https://registry.npmjs.org/${pkg_name}/${tag_version}")"
+            if [ "$status" = "200" ]; then
+              echo "${pkg_name}@${tag_version} is already published on npm; skipping."
+              return 0
+            fi
+            if [ "$status" != "404" ]; then
+              echo "Unexpected npm registry status ${status} while checking ${pkg_name}@${tag_version}" >&2
+              return 1
+            fi
+            npm publish "$pkg_dir" --access public --provenance --tag "$dist_tag"
+          }
+
+          publish_if_absent "@peal-social/cli" "./packages/cli"
+          publish_if_absent "@peal-social/skills" "./packages/skills"
 
   github-release:
     if: github.repository == 'peal-social/peal' && startsWith(github.ref, 'refs/tags/v')

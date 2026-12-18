@@ -22,6 +22,7 @@ const PackageManifestSchema = Schema.Struct({
   homepage: Schema.optional(Schema.String),
   license: Schema.optional(Schema.String),
   name: Schema.String,
+  overrides: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   peerDependencies: Schema.optional(
     Schema.Record(Schema.String, Schema.String)
   ),
@@ -110,6 +111,42 @@ const allDepsOf = (pkg: PackageManifest): string[] => [
   ...Object.keys(pkg.dependencies ?? {}),
   ...Object.keys(pkg.devDependencies ?? {}),
 ];
+
+// Documented rationale and removal condition for every root `package.json` `overrides` entry.
+// Keeping this map alongside the invariant test preserves strict JSON in `package.json` while
+// preventing undocumented, permanent dependency overrides from accumulating silently.
+const OVERRIDE_JUSTIFICATIONS: ReadonlyMap<
+  string,
+  { readonly dropCondition: string; readonly rationale: string }
+> = new Map([
+  [
+    "@posthog/browser-common",
+    {
+      dropCondition:
+        "Drop once posthog-js pins exact @posthog/browser-common versions without caret ranges.",
+      rationale:
+        "posthog-js declares a caret range on @posthog/browser-common; pinning via overrides prevents transitive drift to younger releases.",
+    },
+  ],
+  [
+    "@posthog/core",
+    {
+      dropCondition:
+        "Drop once posthog-js pins exact @posthog/core versions without caret ranges.",
+      rationale:
+        "posthog-js declares a caret range on @posthog/core; pinning via overrides prevents transitive drift to younger releases.",
+    },
+  ],
+  [
+    "@posthog/types",
+    {
+      dropCondition:
+        "Drop once posthog-js pins exact @posthog/types versions without caret ranges.",
+      rationale:
+        "posthog-js declares a caret range on @posthog/types; pinning via overrides prevents transitive drift to younger releases.",
+    },
+  ],
+]);
 
 const expectedPackages = [
   "packages/app",
@@ -214,6 +251,31 @@ describe("workspace manifest governance", () => {
     }
 
     expect(unpinned).toStrictEqual([]);
+  });
+
+  it("documents rationale and drop condition for every root package.json override", () => {
+    const rootOverrides = readManifest("package.json").overrides ?? {};
+    const overrideKeys = Object.keys(rootOverrides).toSorted();
+    const documentedKeys = [...OVERRIDE_JUSTIFICATIONS.keys()].toSorted();
+
+    expect(overrideKeys).toStrictEqual(documentedKeys);
+
+    for (const [pkgName, version] of Object.entries(rootOverrides)) {
+      const justification = OVERRIDE_JUSTIFICATIONS.get(pkgName);
+
+      expect(
+        justification?.rationale.trim(),
+        `Missing override rationale for ${pkgName}`
+      ).toBeTruthy();
+      expect(
+        justification?.dropCondition.trim(),
+        `Missing override drop condition for ${pkgName}`
+      ).toBeTruthy();
+      expect(
+        version.startsWith("^") || version.startsWith("~"),
+        `Root override ${pkgName}=${version} must be pinned to an exact version`
+      ).toBe(false);
+    }
   });
 
   it("licenses the root manifest and LICENSE under AGPL-3.0-only", () => {

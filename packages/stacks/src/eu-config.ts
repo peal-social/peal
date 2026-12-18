@@ -58,6 +58,80 @@ const NonEmptyTrimmedStringSchema = Schema.String.pipe(
 );
 
 const ALLOWED_DOCKER_SCHEMES = ["ssh://", "tcp://", "unix://"] as const;
+const DEFAULT_DEV_SERVER_IMAGE = "ghcr.io/peal-social/peal:latest";
+const SHA256_DIGEST_PATTERN = /^sha256:[a-f0-9]{64}$/u;
+const DOCKER_TAG_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/u;
+
+const validateServerImageTagSuffix = (nameAndTag: string): string | undefined => {
+  const lastSlash = nameAndTag.lastIndexOf("/");
+  const tagColon = nameAndTag.indexOf(":", lastSlash + 1);
+
+  if (tagColon === -1) {
+    return nameAndTag.endsWith("/")
+      ? "Production PEAL_SERVER_IMAGE repository must not end with '/'"
+      : undefined;
+  }
+
+  const repoPart = nameAndTag.slice(0, tagColon);
+  const tag = nameAndTag.slice(tagColon + 1);
+
+  if (
+    repoPart.length === 0 ||
+    repoPart.endsWith("/") ||
+    tag.length === 0 ||
+    !DOCKER_TAG_PATTERN.test(tag)
+  ) {
+    return "Production PEAL_SERVER_IMAGE must use a valid image repository and tag";
+  }
+
+  if (tag.toLowerCase() === "latest") {
+    return "Production PEAL_SERVER_IMAGE must not use the mutable :latest tag";
+  }
+
+  return undefined;
+};
+
+const ProductionServerImageSchema = Schema.String.pipe(
+  Schema.check(
+    Schema.makeFilter((value) => {
+      const trimmed = value.trim();
+
+      if (trimmed.length === 0) {
+        return "Production PEAL_SERVER_IMAGE must not be empty";
+      }
+
+      if (/\s/u.test(trimmed)) {
+        return "Production PEAL_SERVER_IMAGE must not contain whitespace";
+      }
+
+      const atIndex = trimmed.indexOf("@");
+
+      if (atIndex !== -1) {
+        const namePart = trimmed.slice(0, atIndex);
+        const digestPart = trimmed.slice(atIndex + 1);
+
+        if (namePart.length === 0 || digestPart.includes("@")) {
+          return "Production PEAL_SERVER_IMAGE must be a valid <repository>@sha256:<64-hex> reference";
+        }
+
+        if (!SHA256_DIGEST_PATTERN.test(digestPart)) {
+          return "Production PEAL_SERVER_IMAGE digest must be a lowercase @sha256:<64-hex> digest";
+        }
+
+        return validateServerImageTagSuffix(namePart);
+      }
+
+      const lastSlash = trimmed.lastIndexOf("/");
+      const tagColon = trimmed.indexOf(":", lastSlash + 1);
+
+      if (tagColon === -1) {
+        return "Production PEAL_SERVER_IMAGE must specify an immutable @sha256:<digest> or an explicit non-latest tag";
+      }
+
+      return validateServerImageTagSuffix(trimmed);
+    }),
+  ),
+);
 
 const DockerHostEndpointSchema = Schema.String.pipe(
   Schema.check(
@@ -184,6 +258,21 @@ export const resolveDockerSshEndpoint = (isProd: boolean): Config.Config<Option.
             Config.map((value) => Option.some(normalizeDockerSshEndpoint(value))),
           );
         }),
+      );
+
+/**
+ * Resolves and validates `PEAL_SERVER_IMAGE` for `AppStack`.
+ * Fail-closed in `prod`: requires an immutable `@sha256:<64-hex>` digest or an explicit
+ * non-`latest` tag (rejecting unset, untagged, or `:latest` references).
+ * Non-`prod` stages preserve the `ghcr.io/peal-social/peal:latest` default when unset.
+ */
+export const resolveServerImage = (isProd: boolean): Config.Config<string> =>
+  isProd
+    ? Config.schema(ProductionServerImageSchema, "PEAL_SERVER_IMAGE").pipe(
+        Config.map((value) => value.trim()),
+      )
+    : optionalConfigString("PEAL_SERVER_IMAGE").pipe(
+        Config.map(Option.getOrElse(() => DEFAULT_DEV_SERVER_IMAGE)),
       );
 
 /**
