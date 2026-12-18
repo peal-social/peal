@@ -45,7 +45,7 @@ const isWindowLeft = align === "window-left";
   <!-- Text Column (Monitor 360px column with subtle 70px gridlines) -->
   <div
     class={cn(
-      "border-border relative flex flex-col justify-start overflow-hidden p-7 sm:p-8 lg:min-h-[500px]",
+      "border-border relative flex flex-col justify-start overflow-hidden p-8 lg:min-h-[500px]",
       isWindowLeft
         ? "order-1 border-b lg:order-2 lg:border-b-0 lg:border-l"
         : "order-1 border-b lg:border-r lg:border-b-0"
@@ -57,17 +57,17 @@ const isWindowLeft = align === "window-left";
     ></div>
 
     <div class="relative z-[1] max-w-[300px] space-y-4">
-      <h3 class="text-foreground-soft text-[20px] leading-[1.2] font-medium tracking-[-0.02em]">
+      <h3 class="text-foreground-soft text-[20px] leading-[1.25] font-medium">
         {title}
       </h3>
-      <p class="text-muted-foreground text-[15px] leading-[1.6] tracking-[-0.01em]">
+      <p class="text-muted-foreground text-[15px] leading-[1.6]">
         {description}
       </p>
       <div class="pt-3">
         <a
           href={ctaHref}
           data-slot="button"
-          class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-[15px] font-medium tracking-[-0.02em] transition-colors"
+          class="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 text-[15px] font-medium transition-colors duration-150"
         >
           <span>{ctaLabel}</span>
           <Icon name="chevronRight" size={14} />

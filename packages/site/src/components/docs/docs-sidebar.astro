@@ -2,7 +2,6 @@
 import type { PealIconName } from "@peal/ui/tokens";
 import { cn } from "@peal/ui/tokens";
 
-import Badge from "../primitives/badge.astro";
 import Icon from "../primitives/icon.astro";
 
 export type DocsSidebarMethod = "GET" | "POST" | "PATCH" | "DELETE" | "SSE";
@@ -39,13 +38,11 @@ const normalizePath = (value: string): string => {
 };
 
 const methodClasses: Readonly<Record<DocsSidebarMethod, string>> = {
-  DELETE:
-    "border-red-500/25 bg-red-500/10 text-red-700 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300",
-  GET: "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300",
-  PATCH:
-    "border-amber-500/25 bg-[#fffbeb] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300",
-  POST: "border-[#415eee]/20 bg-[#eef1fe] text-[#2840bd] dark:border-[#6c83f3]/30 dark:bg-[#415eee]/20 dark:text-[#c3cffc]",
-  SSE: "border-[#9278f5]/25 bg-[#f5f2ff] text-[#5b21b6] dark:border-[#b9a6ff]/30 dark:bg-[#9278f5]/20 dark:text-[#dcd2ff]",
+  DELETE: "text-red-700 dark:text-red-300",
+  GET: "text-emerald-700 dark:text-[#4cc38a]",
+  PATCH: "text-amber-800 dark:text-[#ffca00]",
+  POST: "text-[#2840bd] dark:text-[#6c83f3]",
+  SSE: "text-[#5b21b6] dark:text-[#b9a6ff]",
 };
 
 const { class: className, currentPath, groups } = Astro.props;
@@ -55,7 +52,7 @@ const activePath = normalizePath(currentPath);
 
 <nav
   aria-label="Documentation navigation"
-  class={cn("peal-docs-sidebar flex flex-col gap-5", className)}
+  class={cn("peal-docs-sidebar flex flex-col gap-6", className)}
 >
   {groups.map((group) => {
     const isOpen = group.defaultOpen ?? true;
@@ -65,19 +62,12 @@ const activePath = normalizePath(currentPath);
         <summary
           data-slot="sidebar-link"
           class={cn(
-            "text-muted-foreground hover:text-foreground flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-1.5 py-1.5 text-left transition-colors select-none",
+            "text-muted-foreground hover:text-foreground flex h-8 cursor-pointer list-none items-center justify-between gap-2 px-2 text-left transition-colors duration-150 select-none",
             "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
             "[&::-webkit-details-marker]:hidden"
           )}
         >
-          <span class="flex min-w-0 items-center gap-1.5 font-mono text-[10.5px] font-semibold tracking-[0.06em] uppercase">
-            {group.icon !== undefined && (
-              <Icon
-                name={group.icon}
-                size={13}
-                class="text-muted-foreground shrink-0"
-              />
-            )}
+          <span class="flex min-w-0 items-center gap-2 text-xs font-medium">
             <span class="truncate">{group.label}</span>
           </span>
           <Icon
@@ -87,7 +77,7 @@ const activePath = normalizePath(currentPath);
           />
         </summary>
 
-        <ul class="border-border mt-1.5 ml-2 space-y-0.5 border-l">
+        <ul class="border-border mt-2 ml-2 space-y-1 border-l">
           {group.items.map((item) => {
             const isActive = normalizePath(item.href) === activePath;
 
@@ -98,34 +88,32 @@ const activePath = normalizePath(currentPath);
                   aria-current={isActive ? "page" : undefined}
                   data-slot="sidebar-link"
                   class={cn(
-                    "peal-docs-sidebar-link -ml-px flex items-center gap-1.5 rounded-r-lg border-l-2 py-1.5 pr-1.5 pl-2.5 text-[13px] leading-snug transition-colors",
+                    "peal-docs-sidebar-link -ml-px flex min-h-8 items-center gap-2 border-l-2 py-1.5 pr-2 pl-3 text-sm leading-snug transition-colors duration-150",
                     "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
                     isActive
-                      ? "text-foreground border-[#415eee] bg-[#eef1fe]/60 font-medium dark:border-[#6c83f3] dark:bg-[#415eee]/15"
-                      : "text-muted-foreground hover:bg-muted/50 hover:text-foreground border-transparent hover:border-zinc-300 dark:hover:border-zinc-700"
+                      ? "border-foreground bg-surface-subtle text-foreground font-medium"
+                      : "text-muted-foreground hover:bg-surface-subtle/60 hover:text-foreground hover:border-border-node border-transparent"
                   )}
                 >
                   {item.icon !== undefined && (
                     <Icon
                       name={item.icon}
-                      size={14}
+                      size={16}
                       class={cn(
                         "shrink-0",
-                        isActive
-                          ? "text-[#2840bd] dark:text-[#6c83f3]"
-                          : "text-muted-foreground"
+                        isActive ? "text-foreground" : "text-muted-foreground"
                       )}
                     />
                   )}
 
-                  <span class="min-w-0 flex-1 whitespace-nowrap">
+                  <span class="min-w-0 flex-1 truncate">
                     {item.label}
                   </span>
 
                   {item.method !== undefined && (
                     <span
                       class={cn(
-                        "shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] leading-none font-semibold uppercase tabular-nums",
+                        "shrink-0 font-mono text-[11px] leading-none font-medium tabular-nums",
                         methodClasses[item.method]
                       )}
                     >
@@ -134,14 +122,9 @@ const activePath = normalizePath(currentPath);
                   )}
 
                   {item.badge !== undefined && (
-                    <Badge
-                      tone="neutral"
-                      mono
-                      size="sm"
-                      class="shrink-0 px-1.5 text-[10px]"
-                    >
+                    <span class="text-muted-foreground shrink-0 font-mono text-[11px] tabular-nums">
                       {item.badge}
-                    </Badge>
+                    </span>
                   )}
                 </a>
               </li>

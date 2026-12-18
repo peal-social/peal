@@ -50,10 +50,10 @@ const proofItems: readonly HeroProofItem[] = [
 ];
 
 const stats: readonly StatItem[] = [
-  { icon: "globe", label: "Social networks validated pre-flight", value: "8" },
-  { icon: "barChart3", label: "Paid ad networks with rollback", value: "2" },
-  { icon: "bot", label: "Remote MCP tools for AI agents", value: "17" },
-  { icon: "users", label: "Per-seat fees across every plan", value: "$0" },
+  { label: "Social networks validated pre-flight", value: "8" },
+  { label: "Paid ad networks with rollback", value: "2" },
+  { label: "Remote MCP tools for AI agents", value: "17" },
+  { label: "Per-seat fees across every plan", value: "$0" },
 ];
 
 const benefits: readonly BenefitItem[] = [
@@ -262,10 +262,10 @@ const adRows = [
 ] as const;
 
 const agentAuditRows = [
-  { action: "Peal_ListPosts_query", mode: "READ", scope: "8 networks", status: "200 OK" },
-  { action: "Peal_ValidateDraft_send", mode: "CHECK", scope: "X $0.20 safe", status: "PASS" },
-  { action: "Peal_ProposeAdChange_send", mode: "DRAFT", scope: "$120 → $150", status: "PENDING" },
-  { action: "Peal_ApproveAdChange_send", mode: "BLOCKED", scope: "Agent token", status: "403 HUMAN" },
+  { action: "Peal_ListPosts_query", mode: "Read", scope: "8 networks", status: "200 OK" },
+  { action: "Peal_ValidateDraft_send", mode: "Check", scope: "X $0.20 safe", status: "Pass" },
+  { action: "Peal_ProposeAdChange_send", mode: "Draft", scope: "$120 → $150", status: "Pending" },
+  { action: "Peal_ApproveAdChange_send", mode: "Blocked", scope: "Agent token", status: "403 Human" },
 ] as const;
 ---
 
@@ -279,12 +279,12 @@ const agentAuditRows = [
       latestRelease === undefined
         ? undefined
         : {
-            badge: "NEW",
+            badge: "New",
             href: `/changelog/${latestRelease.id}`,
             label: `${latestRelease.data.version} — Clean-Slate Control Plane`,
           }
     }
-    title="Your social & ads control plane, built for teams and AI agents."
+    title="Your social & ads control plane, built for teams and AI agents"
     subtitle="Schedule across 8 social networks with pre-flight safety, run human-approved Meta and Google Ads Change Sheets, and self-host in two Docker containers."
     primaryCta={{
       href: "https://app.peal.social/onboarding/welcome",
@@ -341,30 +341,30 @@ const agentAuditRows = [
         url="app.peal.social/publish"
         workspaceTag="ws_northstar · pro"
       >
-        <div class="grid grid-cols-2 gap-4 border-b border-[#1a1a1d] pb-4">
+        <div class="grid grid-cols-2 gap-4 border-b border-[#1c1c1c] pb-4">
           <div>
-            <p class="text-[12px] text-[#71717a]">Pre-flight pass rate</p>
-            <p class="mt-1 text-[24px] font-medium tracking-[-0.02em] text-white tabular-nums">
+            <p class="text-xs text-[#8a8a8a]">Pre-flight pass rate</p>
+            <p class="mt-1 text-[24px] leading-none font-medium tracking-[-0.02em] text-white tabular-nums">
               99.4%
             </p>
-            <p class="font-mono text-[11px] text-[#6c83f3]">+8 networks live</p>
+            <p class="mt-1 font-mono text-xs text-[#6c83f3]">8 networks live</p>
           </div>
-          <div class="border-l border-[#1a1a1d] pl-4">
-            <p class="text-[12px] text-[#71717a]">Media direct upload</p>
-            <p class="mt-1 text-[24px] font-medium tracking-[-0.02em] text-white tabular-nums">
+          <div class="border-l border-[#1c1c1c] pl-4">
+            <p class="text-xs text-[#8a8a8a]">Media direct upload</p>
+            <p class="mt-1 text-[24px] leading-none font-medium tracking-[-0.02em] text-white tabular-nums">
               0% loss
             </p>
-            <p class="font-mono text-[11px] text-[#6c83f3]">
-              {pealMediaUploadLimits.imageMb}MB · {pealMediaUploadLimits.pdfMb}MB ·{" "}
-              {pealMediaUploadLimits.videoGb}GB
+            <p class="mt-1 font-mono text-xs text-[#8a8a8a] tabular-nums">
+              {pealMediaUploadLimits.imageMb} MB · {pealMediaUploadLimits.pdfMb} MB ·{" "}
+              {pealMediaUploadLimits.videoGb} GB
             </p>
           </div>
         </div>
 
         <div class="pt-4">
-          <div class="mb-2 flex items-center justify-between text-[11.5px]">
+          <div class="mb-2 flex items-center justify-between text-xs">
             <span class="text-[#a1a1aa]">Scheduled throughput, last 30d</span>
-            <span class="font-mono text-[#71717a]">hourly · 8 networks</span>
+            <span class="font-mono text-[#8a8a8a]">hourly · 8 networks</span>
           </div>
           <svg
             viewBox="0 0 600 155"
@@ -408,43 +408,47 @@ const agentAuditRows = [
         url="app.peal.social/ads/change-sheets"
         workspaceTag="ws_northstar · owner"
       >
-        <div class="grid grid-cols-2 gap-4 border-b border-[#1a1a1d] pb-4">
+        <div class="grid grid-cols-2 gap-4 border-b border-[#1c1c1c] pb-4">
           <div>
-            <p class="text-[12px] text-[#71717a]">Daily USD hard cap</p>
-            <p class="mt-1 text-[24px] font-medium tracking-[-0.02em] text-white tabular-nums">
-              $500.00
+            <p class="text-xs text-[#8a8a8a]">Daily USD hard cap</p>
+            <p class="mt-1 text-[24px] leading-none font-medium tracking-[-0.02em] text-white tabular-nums">
+              $500
             </p>
-            <p class="font-mono text-[11px] text-[#b9a6ff]">Enforced server-side</p>
+            <p class="mt-1 font-mono text-xs text-[#8a8a8a]">Enforced server-side</p>
           </div>
-          <div class="border-l border-[#1a1a1d] pl-4">
-            <p class="text-[12px] text-[#71717a]">Live read-back</p>
-            <p class="mt-1 text-[24px] font-medium tracking-[-0.02em] text-white tabular-nums">
+          <div class="border-l border-[#1c1c1c] pl-4">
+            <p class="text-xs text-[#8a8a8a]">Live read-back</p>
+            <p class="mt-1 text-[24px] leading-none font-medium tracking-[-0.02em] text-white tabular-nums">
               2 / 2
             </p>
-            <p class="font-mono text-[11px] text-[#00f597]">verified</p>
+            <p class="mt-1 font-mono text-xs text-[#4cc38a]">Verified</p>
           </div>
         </div>
 
         <div class="space-y-4 pt-4">
-          <p class="text-[12px] text-[#a1a1aa]">Active ad control rails</p>
-          {adRows.map((row) => (
-            <div class="space-y-1.5">
-              <div class="flex items-center justify-between text-[12px]">
+          <p class="text-xs text-[#a1a1aa]">Active ad control rails</p>
+          {adRows.map((row, idx) => (
+            <div class="space-y-2">
+              <div class="flex items-center justify-between text-xs">
                 <span class="font-medium text-white">{row.name}</span>
-                <span class="font-mono text-[11px] text-[#a1a1aa]">
+                <span class="font-mono text-xs text-[#a1a1aa] tabular-nums">
                   {row.budget} · {row.window}
                 </span>
               </div>
               <div class="h-1.5 w-full overflow-hidden rounded-full bg-[#18181c]">
                 <div
                   style={`width: ${row.pct}`}
-                  class="h-full rounded-full bg-gradient-to-r from-[#415eee] to-[#b9a6ff]"
+                  class={
+                    idx === 0
+                      ? "h-full rounded-full bg-[#6c83f3]"
+                      : "h-full rounded-full bg-[#52525b]"
+                  }
                 ></div>
               </div>
             </div>
           ))}
 
-          <div class="flex items-center justify-between border-t border-[#1a1a1d] pt-3 font-mono text-[11px]">
+          <div class="flex items-center justify-between border-t border-[#1c1c1c] pt-3 font-mono text-xs">
             <span class="text-[#ffca00]">HumanSessionRequired</span>
             <span class="text-[#a1a1aa]">1-click rollback armed</span>
           </div>
@@ -469,17 +473,17 @@ const agentAuditRows = [
         workspaceTag="streamable-http · 17 tools"
       >
         <div class="mb-3 flex items-center justify-between">
-          <span class="text-[13px] font-medium text-white">
+          <span class="text-sm font-medium text-white">
             Agent Execution Ledger
           </span>
-          <span class="inline-flex items-center gap-1.5 rounded-full border border-[#1f1f24] bg-[#0e0e11] px-2.5 py-0.5 font-mono text-[10px] text-[#e4e4e7]">
-            <span class="size-1.5 rounded-full bg-[#00f597]"></span>
-            LIVE
+          <span class="inline-flex items-center gap-2 font-mono text-xs text-[#a1a1aa]">
+            <span class="size-1.5 rounded-full bg-[#4cc38a]"></span>
+            Live
           </span>
         </div>
 
-        <div class="divide-y divide-[#18181c] font-mono text-[11px]">
-          <div class="grid grid-cols-[1.6fr_0.7fr_1fr_0.9fr] gap-2 pb-2 text-[#71717a]">
+        <div class="divide-y divide-[#1c1c1c] font-mono text-xs tabular-nums">
+          <div class="grid grid-cols-[1.6fr_0.7fr_1fr_0.9fr] gap-2 pb-2 text-[#8a8a8a]">
             <span>Tool</span>
             <span>Mode</span>
             <span>Payload</span>
@@ -488,15 +492,15 @@ const agentAuditRows = [
 
           {agentAuditRows.map((row) => (
             <div class="grid grid-cols-[1.6fr_0.7fr_1fr_0.9fr] items-center gap-2 py-2.5">
-              <span class="truncate text-[#f4f4f5]">{row.action}</span>
-              <span class="text-[#a1a1aa]">{row.mode}</span>
-              <span class="truncate text-[#a1a1aa]">{row.scope}</span>
+              <span class="truncate text-[#f0f0f0]">{row.action}</span>
+              <span class="text-[#8a8a8a]">{row.mode}</span>
+              <span class="truncate text-[#8a8a8a]">{row.scope}</span>
               <span
                 class:list={[
                   "text-right font-medium",
                   row.status.includes("403")
                     ? "text-[#ffca00]"
-                    : row.status === "PENDING"
+                    : row.status === "Pending"
                       ? "text-[#b9a6ff]"
                       : "text-[#6c83f3]",
                 ]}

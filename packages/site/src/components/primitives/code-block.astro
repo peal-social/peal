@@ -103,29 +103,29 @@ const headerLabel =
   data-code-surface={isDark ? "dark" : undefined}
   data-wrap="false"
   class={cn(
-    "peal-code-block my-5 block overflow-hidden rounded-xl border",
+    "peal-code-block my-6 block overflow-hidden border",
     isDark
-      ? "border-zinc-800 bg-[#0d1117] text-zinc-100"
-      : "border-border bg-card text-foreground",
+      ? "border-[#1c1c1c] bg-[#070709] text-zinc-100"
+      : "border-border bg-background text-foreground",
     className
   )}
 >
   <div
     class={cn(
-      "flex items-center justify-between gap-2 border-b px-3 py-2",
+      "flex items-center justify-between gap-2 border-b px-4 py-2",
       isDark
-        ? "border-zinc-800 bg-zinc-900/90 text-zinc-300"
-        : "border-border bg-muted/40 text-muted-foreground"
+        ? "border-[#1c1c1c] bg-[#0d0d0d] text-[#a1a1aa]"
+        : "border-border bg-surface-subtle text-muted-foreground"
     )}
   >
     <div class="flex min-w-0 items-center gap-2">
       <span
         class={cn(
-          "inline-flex max-w-full items-center gap-1.5 truncate font-mono text-xs",
+          "inline-flex max-w-full items-center gap-2 truncate font-mono text-xs",
           filename !== undefined &&
             (isDark
-              ? "rounded-md border border-zinc-700 bg-zinc-800/80 px-2 py-0.5 text-zinc-100"
-              : "border-border bg-background text-foreground rounded-md border px-2 py-0.5 shadow-2xs")
+              ? "text-[#f0f0f0]"
+              : "text-foreground")
         )}
       >
         <Icon
@@ -136,16 +136,16 @@ const headerLabel =
                 ? "fileCode"
                 : "code"
           }
-          size={13}
-          class="shrink-0 opacity-75"
+          size={14}
+          class="text-muted-foreground shrink-0"
         />
         <span class="truncate">{headerLabel}</span>
       </span>
       {filename !== undefined && lang !== undefined && (
         <span
           class={cn(
-            "hidden font-mono text-[11px] uppercase sm:inline",
-            isDark ? "text-zinc-400" : "text-muted-foreground"
+            "hidden font-mono text-xs sm:inline",
+            isDark ? "text-[#8a8a8a]" : "text-muted-foreground"
           )}
         >
           {lang}
@@ -153,7 +153,7 @@ const headerLabel =
       )}
     </div>
 
-    <div class="flex shrink-0 items-center gap-1.5">
+    <div class="flex shrink-0 items-center gap-2">
       {showWrapToggle && (
         <button
           type="button"
@@ -163,11 +163,11 @@ const headerLabel =
           aria-label="Toggle line wrapping"
           title="Toggle line wrapping"
           class={cn(
-            "inline-flex size-7 cursor-pointer items-center justify-center rounded-md border transition-colors",
+            "inline-flex size-8 cursor-pointer items-center justify-center rounded-md border transition-colors duration-150",
             "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
             isDark
-              ? "border-zinc-700 bg-zinc-800/80 text-zinc-300 hover:border-zinc-600 hover:bg-zinc-800 hover:text-white aria-pressed:border-[#6c83f3]/50 aria-pressed:bg-[#415eee]/20 aria-pressed:text-[#c3cffc]"
-              : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground hover:border-zinc-300 aria-pressed:border-[#415eee]/30 aria-pressed:bg-[#eef1fe] aria-pressed:text-[#2840bd] dark:hover:border-zinc-700 dark:aria-pressed:border-[#6c83f3]/40 dark:aria-pressed:bg-[#415eee]/20 dark:aria-pressed:text-[#c3cffc]"
+              ? "border-[#1c1c1c] bg-[#141416] text-[#a1a1aa] hover:border-[#2e2e2e] hover:text-white aria-pressed:border-[#2e2e2e] aria-pressed:bg-[#1f1f1f] aria-pressed:text-white"
+              : "border-border bg-background text-muted-foreground hover:border-border-node hover:bg-surface-pill hover:text-foreground aria-pressed:border-border-node aria-pressed:bg-surface-pill aria-pressed:text-foreground"
           )}
         >
           <Icon name="rows3" size={14} />
@@ -180,7 +180,7 @@ const headerLabel =
         ariaLabel="Copy code"
         class={cn(
           isDark &&
-            "border-zinc-700 bg-zinc-800/80 text-zinc-300 hover:border-zinc-600 hover:bg-zinc-800 hover:text-white"
+            "border-[#1c1c1c] bg-[#141416] text-[#a1a1aa] hover:border-[#2e2e2e] hover:bg-[#1f1f1f] hover:text-white"
         )}
       />
     </div>

@@ -12,7 +12,7 @@ export interface Props {
 const {
   class: className,
   indexUrl = "/search-index.json",
-  placeholder = "Search docs, API, changelog, blog...",
+  placeholder = "Search",
 } = Astro.props;
 
 const scopeFilters = [
@@ -28,9 +28,9 @@ const scopeFilters = [
   <dialog
     data-search-dialog
     aria-label="Search Peal"
-    class="peal-search-dialog border-border bg-card text-foreground mx-auto mt-[10vh] w-[calc(100vw-1.5rem)] max-w-xl overflow-hidden rounded-2xl border p-0 shadow-lg"
+    class="peal-search-dialog border-border bg-background text-foreground mx-auto mt-[10vh] w-[calc(100vw-1.5rem)] max-w-xl overflow-hidden rounded-xl border p-0 shadow-2xl"
   >
-    <div class="border-border flex items-center gap-2.5 border-b px-3.5 py-2.5">
+    <div class="border-border flex items-center gap-3 border-b px-4 py-3">
       <Icon name="search" size={16} class="text-muted-foreground shrink-0" />
       <input
         id="peal-search-input"
@@ -54,7 +54,7 @@ const scopeFilters = [
         data-slot="icon-button"
         aria-label="Close search"
         class={cn(
-          "border-border bg-muted/60 text-muted-foreground hover:text-foreground inline-flex h-6 shrink-0 cursor-pointer items-center justify-center rounded-md border px-1.5 font-mono text-[11px] transition-colors",
+          "border-border bg-surface-subtle text-muted-foreground hover:text-foreground inline-flex h-6 shrink-0 cursor-pointer items-center justify-center rounded-[4px] border px-2 font-mono text-xs transition-colors duration-150",
           "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
         )}
       >
@@ -65,7 +65,7 @@ const scopeFilters = [
     <div
       role="group"
       aria-label="Filter search by section"
-      class="border-border bg-muted/30 flex items-center gap-1 overflow-x-auto border-b px-3 py-1.5"
+      class="border-border bg-surface-subtle flex items-center gap-1 overflow-x-auto border-b px-4 py-2"
     >
       {scopeFilters.map((scope, index) => (
         <button
@@ -74,9 +74,9 @@ const scopeFilters = [
           data-search-scope={scope.id}
           aria-pressed={index === 0 ? "true" : "false"}
           class={cn(
-            "inline-flex h-7 shrink-0 cursor-pointer items-center rounded-full border px-2.5 text-xs font-medium transition-colors",
-            "text-muted-foreground hover:text-foreground border-transparent",
-            "aria-pressed:border-border aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-2xs",
+            "inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border border-transparent px-3 text-xs font-medium transition-colors duration-150",
+            "text-muted-foreground hover:text-foreground",
+            "aria-pressed:bg-surface-pill aria-pressed:text-foreground",
             "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
           )}
         >
@@ -85,13 +85,13 @@ const scopeFilters = [
       ))}
     </div>
 
-    <div class="max-h-80 overflow-y-auto p-1.5">
+    <div class="max-h-80 overflow-y-auto p-2">
       <div
         id="peal-search-results"
         role="listbox"
         aria-label="Search results"
         data-search-results
-        class="space-y-0.5"
+        class="space-y-1"
       ></div>
       <p
         data-search-empty
@@ -100,7 +100,7 @@ const scopeFilters = [
       ></p>
     </div>
 
-    <div class="border-border bg-muted/30 text-muted-foreground flex items-center justify-between gap-3 border-t px-3.5 py-2 text-[11px]">
+    <div class="border-border bg-surface-subtle text-muted-foreground flex items-center justify-between gap-3 border-t px-4 py-2 text-xs">
       <span data-search-count class="font-mono tabular-nums"></span>
       <span class="font-mono">↑↓ move · ↵ open · Esc close</span>
     </div>
@@ -590,7 +590,7 @@ const scopeFilters = [
           link.setAttribute("aria-selected", index === 0 ? "true" : "false");
           link.dataset["active"] = index === 0 ? "true" : "false";
           link.className =
-            "peal-search-option flex min-h-11 items-center justify-between gap-3 rounded-lg border-l-2 border-transparent px-3 py-2 text-left transition-colors hover:bg-muted/70 data-[active=true]:border-[#415eee] data-[active=true]:bg-muted dark:data-[active=true]:border-[#6c83f3]";
+            "peal-search-option flex min-h-11 items-center justify-between gap-3 rounded-md border-l-2 border-transparent px-3 py-2 text-left transition-colors duration-150 hover:bg-surface-subtle data-[active=true]:border-foreground data-[active=true]:bg-surface-subtle";
 
           const textWrap = document.createElement("span");
           textWrap.className = "min-w-0 flex-1";
@@ -611,7 +611,7 @@ const scopeFilters = [
 
           const badgeEl = document.createElement("span");
           badgeEl.className =
-            "shrink-0 rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] tracking-[0.04em] text-muted-foreground uppercase";
+            "shrink-0 font-mono text-xs text-muted-foreground";
           badgeEl.textContent = SECTION_LABELS[entry.section];
 
           link.append(textWrap, badgeEl);

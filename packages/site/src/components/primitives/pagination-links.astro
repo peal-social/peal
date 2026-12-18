@@ -22,7 +22,7 @@ const { class: className, next, prev } = Astro.props;
   <nav
     aria-label="Pagination"
     class={cn(
-      "border-border grid grid-cols-1 gap-3 border-t pt-6 sm:grid-cols-2",
+      "border-border grid grid-cols-1 gap-4 border-t pt-6 sm:grid-cols-2",
       className
     )}
   >
@@ -32,21 +32,21 @@ const { class: className, next, prev } = Astro.props;
         rel="prev"
         data-slot="button"
         class={cn(
-          "peal-pagination-link group border-border bg-card hover:bg-muted/40 flex flex-col items-start gap-1 rounded-xl border px-4 py-3.5 text-left transition-colors hover:border-zinc-300 dark:hover:border-zinc-700",
+          "peal-pagination-link group border-border bg-background hover:border-border-node hover:bg-surface-subtle flex flex-col items-start gap-1 border px-5 py-4 text-left transition-colors duration-150",
           "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
         )}
       >
-        <span class="text-muted-foreground inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.06em] uppercase">
+        <span class="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
           <Icon
-            name="arrowLeft"
-            size={13}
-            class="shrink-0 transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transition-none"
+            name="chevronLeft"
+            size={14}
+            class="shrink-0"
           />
           <span>
             {prev.section ? `Previous · ${prev.section}` : "Previous"}
           </span>
         </span>
-        <span class="text-foreground text-sm font-medium transition-colors group-hover:text-[#2840bd] dark:group-hover:text-[#6c83f3]">
+        <span class="text-foreground text-[15px] font-medium">
           {prev.label}
         </span>
       </a>
@@ -60,19 +60,19 @@ const { class: className, next, prev } = Astro.props;
         rel="next"
         data-slot="button"
         class={cn(
-          "peal-pagination-link group border-border bg-card hover:bg-muted/40 flex flex-col items-end gap-1 rounded-xl border px-4 py-3.5 text-right transition-colors hover:border-zinc-300 dark:hover:border-zinc-700",
+          "peal-pagination-link group border-border bg-background hover:border-border-node hover:bg-surface-subtle flex flex-col items-end gap-1 border px-5 py-4 text-right transition-colors duration-150",
           "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
         )}
       >
-        <span class="text-muted-foreground inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.06em] uppercase">
+        <span class="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
           <span>{next.section ? `${next.section} · Next` : "Next"}</span>
           <Icon
-            name="arrowRight"
-            size={13}
-            class="shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none"
+            name="chevronRight"
+            size={14}
+            class="shrink-0"
           />
         </span>
-        <span class="text-foreground text-sm font-medium transition-colors group-hover:text-[#2840bd] dark:group-hover:text-[#6c83f3]">
+        <span class="text-foreground text-[15px] font-medium">
           {next.label}
         </span>
       </a>

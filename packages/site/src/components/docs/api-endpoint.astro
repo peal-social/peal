@@ -1,6 +1,7 @@
 ---
 import { cn } from "@peal/ui/tokens";
 
+import CornerNodes from "../blocks/corner-nodes.astro";
 import type { BadgeTone } from "../primitives/badge.astro";
 import Badge from "../primitives/badge.astro";
 import CodeBlock from "../primitives/code-block.astro";
@@ -147,10 +148,11 @@ const hasGuardrails = humanOnly || scopes.length > 0;
 
 <section
   class={cn(
-    "peal-api-endpoint border-border bg-card @container my-7 rounded-2xl border p-5 sm:p-6",
+    "peal-api-endpoint border-border bg-background relative @container my-8 border p-5 sm:p-6",
     className
   )}
 >
+  <CornerNodes />
   <div
     class={cn(
       "grid grid-cols-1 gap-6",
@@ -159,11 +161,11 @@ const hasGuardrails = humanOnly || scopes.length > 0;
     )}
   >
     <div class="min-w-0 space-y-4">
-      <div class="border-border bg-muted/40 flex items-center gap-2 rounded-xl border px-3 py-2">
+      <div class="border-border bg-surface-subtle flex items-center gap-2 border px-3 py-2">
         <Badge tone={methodTone[method]} mono size="md" class="shrink-0">
           {method}
         </Badge>
-        <code class="peal-endpoint-path text-foreground min-w-0 flex-1 overflow-x-auto font-mono text-[13px] font-medium whitespace-nowrap">
+        <code class="peal-endpoint-path text-foreground min-w-0 flex-1 overflow-x-auto font-mono text-xs font-medium whitespace-nowrap">
           {pathSegments.map((segment) =>
             segment.isParam ? (
               <span class="text-[#2840bd] dark:text-[#6c83f3]">
@@ -183,7 +185,7 @@ const hasGuardrails = humanOnly || scopes.length > 0;
       </div>
 
       <div class="space-y-2">
-        <h3 class="peal-endpoint-summary text-foreground text-lg font-semibold tracking-tight">
+        <h3 class="peal-endpoint-summary text-foreground text-[18px] font-medium">
           {summary}
         </h3>
         {description !== undefined && (
@@ -194,7 +196,7 @@ const hasGuardrails = humanOnly || scopes.length > 0;
       </div>
 
       {hasGuardrails && (
-        <div class="flex flex-wrap items-center gap-1.5">
+        <div class="flex flex-wrap items-center gap-2">
           {humanOnly && (
             <Badge tone="yellow" mono size="md">
               <Icon name="shield" size={12} />
@@ -202,8 +204,8 @@ const hasGuardrails = humanOnly || scopes.length > 0;
             </Badge>
           )}
           {scopes.map((scope) => (
-            <Badge tone="lavender" mono size="sm">
-              <Icon name="lock" size={11} />
+            <Badge tone="neutral" mono size="sm">
+              <Icon name="lock" size={12} />
               <span>{scope}</span>
             </Badge>
           ))}
@@ -229,7 +231,7 @@ const hasGuardrails = humanOnly || scopes.length > 0;
         {responseCode !== undefined && (
           <div class="space-y-2">
             <div class="flex items-center justify-between gap-2 px-0.5">
-              <span class="text-muted-foreground font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+              <span class="text-muted-foreground text-xs font-medium">
                 Response
               </span>
               <Badge tone={statusToneFor(responseStatus)} mono dot size="sm">

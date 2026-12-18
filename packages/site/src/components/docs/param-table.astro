@@ -28,16 +28,16 @@ const tableLabel = caption ?? "Parameters";
 {rows.length > 0 && (
   <div
     class={cn(
-      "peal-param-table border-border bg-card my-5 overflow-hidden rounded-xl border",
+      "peal-param-table border-border bg-background my-6 overflow-hidden border",
       className
     )}
   >
     {caption !== undefined && (
-      <div class="border-border bg-muted/40 flex items-center justify-between gap-2 border-b px-4 py-2">
-        <span class="text-muted-foreground font-mono text-[11px] font-medium tracking-[0.06em] uppercase">
+      <div class="border-border bg-surface-subtle flex items-center justify-between gap-2 border-b px-4 py-2">
+        <span class="text-foreground text-xs font-medium">
           {caption}
         </span>
-        <span class="text-muted-foreground font-mono text-[11px] tabular-nums">
+        <span class="text-muted-foreground font-mono text-xs tabular-nums">
           {rows.length} {rows.length === 1 ? "field" : "fields"}
         </span>
       </div>
@@ -49,32 +49,32 @@ const tableLabel = caption ?? "Parameters";
       role="region"
       aria-label={tableLabel}
     >
-      <table class="peal-param-table-el w-full border-collapse text-left text-sm">
+      <table class="peal-param-table-el w-full border-collapse text-left text-sm tabular-nums">
         <thead>
-          <tr class="border-border bg-muted/60 border-b">
+          <tr class="border-border bg-surface-subtle border-b">
             <th
               scope="col"
-              class="text-muted-foreground px-4 py-2.5 font-mono text-[11px] font-semibold tracking-[0.06em] uppercase"
+              class="text-muted-foreground px-4 py-3 text-xs font-medium"
             >
               Parameter
             </th>
             <th
               scope="col"
-              class="text-muted-foreground px-4 py-2.5 font-mono text-[11px] font-semibold tracking-[0.06em] uppercase"
+              class="text-muted-foreground px-4 py-3 text-xs font-medium"
             >
               Type
             </th>
             {hasDefaults && (
               <th
                 scope="col"
-                class="text-muted-foreground px-4 py-2.5 font-mono text-[11px] font-semibold tracking-[0.06em] uppercase"
+                class="text-muted-foreground px-4 py-3 text-xs font-medium"
               >
                 Default
               </th>
             )}
             <th
               scope="col"
-              class="text-muted-foreground px-4 py-2.5 font-mono text-[11px] font-semibold tracking-[0.06em] uppercase"
+              class="text-muted-foreground px-4 py-3 text-xs font-medium"
             >
               Description
             </th>
@@ -82,10 +82,10 @@ const tableLabel = caption ?? "Parameters";
         </thead>
         <tbody class="divide-border divide-y">
           {rows.map((row) => (
-            <tr class="hover:bg-muted/25 transition-colors">
+            <tr class="hover:bg-surface-subtle/60 transition-colors duration-150">
               <td class="px-4 py-3 align-top">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <code class="peal-param-pill peal-pill-blue inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-xs font-medium">
+                <div class="flex flex-wrap items-center gap-2">
+                  <code class="peal-param-pill border-border bg-surface-subtle text-foreground inline-flex items-center rounded-[4px] border px-2 py-0.5 font-mono text-xs font-medium">
                     {row.name}
                   </code>
                   {row.required === true && (
@@ -95,7 +95,7 @@ const tableLabel = caption ?? "Parameters";
                   )}
                   {row.redacted === true && (
                     <Badge tone="yellow" mono size="sm">
-                      <Icon name="lock" size={10} />
+                      <Icon name="lock" size={12} />
                       <span>redacted</span>
                     </Badge>
                   )}
@@ -103,7 +103,7 @@ const tableLabel = caption ?? "Parameters";
               </td>
 
               <td class="px-4 py-3 align-top">
-                <code class="peal-param-type border-border bg-muted/70 text-foreground inline-block rounded-md border px-1.5 py-0.5 font-mono text-xs whitespace-nowrap">
+                <code class="peal-param-type border-border bg-surface-subtle text-muted-foreground inline-block rounded-[4px] border px-2 py-0.5 font-mono text-xs whitespace-nowrap">
                   {row.type}
                 </code>
               </td>
@@ -111,7 +111,7 @@ const tableLabel = caption ?? "Parameters";
               {hasDefaults && (
                 <td class="px-4 py-3 align-top">
                   {row.defaultValue !== undefined ? (
-                    <code class="peal-param-default border-border bg-muted/50 text-foreground inline-block rounded-md border px-1.5 py-0.5 font-mono text-xs whitespace-nowrap tabular-nums">
+                    <code class="peal-param-default border-border bg-surface-subtle text-foreground inline-block rounded-[4px] border px-2 py-0.5 font-mono text-xs whitespace-nowrap tabular-nums">
                       {row.defaultValue}
                     </code>
                   ) : (
@@ -122,7 +122,7 @@ const tableLabel = caption ?? "Parameters";
                 </td>
               )}
 
-              <td class="text-muted-foreground min-w-52 px-4 py-3 align-top text-[13px] leading-relaxed">
+              <td class="text-muted-foreground min-w-52 px-4 py-3 align-top text-sm leading-relaxed">
                 {row.description}
               </td>
             </tr>

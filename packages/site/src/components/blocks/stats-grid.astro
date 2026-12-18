@@ -1,12 +1,10 @@
 ---
 import type { PealIconName } from "@peal/ui/tokens";
 
-import Icon from "../primitives/icon.astro";
-import CornerNodes from "./corner-nodes.astro";
 import SectionFrame from "./section-frame.astro";
 
 export interface StatItem {
-  icon: PealIconName;
+  icon?: PealIconName;
   label: string;
   value: string;
 }
@@ -26,19 +24,12 @@ const { items } = Astro.props;
     {items.map((item) => (
       <div
         data-motion-item
-        class="border-border relative flex min-h-[160px] flex-col justify-center gap-1.5 border-b p-7 sm:min-h-[180px] sm:p-8 lg:border-b-0"
+        class="border-border relative flex min-h-[160px] flex-col justify-center gap-2 border-b p-8 sm:min-h-[176px] lg:border-b-0"
       >
-        <div class="flex items-start gap-2">
-          <span class="text-foreground text-[35px] leading-[1.15] font-medium tracking-[-0.02em] tabular-nums">
-            {item.value}
-          </span>
-          <Icon
-            name={item.icon}
-            size={15}
-            class="text-muted-foreground mt-1.5 shrink-0"
-          />
-        </div>
-        <p class="text-muted-foreground text-[14px] leading-[1.5] tracking-[-0.01em]">
+        <span class="text-foreground text-[36px] leading-none font-medium tracking-[-0.02em] tabular-nums">
+          {item.value}
+        </span>
+        <p class="text-muted-foreground text-sm leading-relaxed">
           {item.label}
         </p>
       </div>

@@ -85,6 +85,23 @@ export const DOCS_SECTIONS: readonly DocsSectionInfo[] = [
 
 export const SITE_ORIGIN = "https://peal.social";
 
+const BLOG_CATEGORY_LABELS = new Map<string, string>([
+  ["ads-control", "Ads Control"],
+  ["ai-mcp", "AI & MCP"],
+  ["engineering", "Engineering"],
+  ["guides", "Guides"],
+  ["releases", "Releases"],
+  ["self-hosting", "Self-Hosting"],
+]);
+
+/** Deterministic human label for a blog category slug (preserves hyphens and acronyms). */
+export const formatBlogCategory = (slug: string): string =>
+  BLOG_CATEGORY_LABELS.get(slug) ??
+  slug
+    .split("-")
+    .map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`)
+    .join(" ");
+
 export const REPO_ROOT = path.resolve(process.cwd(), "../..");
 
 const SITE_ROOT_CHECK = path.resolve(process.cwd(), "packages/site");
@@ -165,16 +182,11 @@ export const buildDocsSidebarGroups = (
     id: string,
     sidebarLabel: string,
     icon: "globe" | "bot" | "code" | "server" | "sliders"
-  ) => {
-    const entry = byId.get(id);
-
-    return {
-      badge: entry?.data.badge,
-      href: `/docs/${id}`,
-      icon,
-      label: sidebarLabel,
-    };
-  };
+  ): DocsSidebarItem => ({
+    href: `/docs/${byId.get(id)?.id ?? id}`,
+    icon,
+    label: sidebarLabel,
+  });
 
   return [
     {
@@ -184,7 +196,7 @@ export const buildDocsSidebarGroups = (
         { href: "/docs", icon: "bookOpen", label: "Quickstart" },
         itemFor("platforms", "Platforms & Ads", "globe"),
       ],
-      label: "Guides & Platforms",
+      label: "Guides & platforms",
     },
     {
       defaultOpen: true,
@@ -193,7 +205,7 @@ export const buildDocsSidebarGroups = (
         itemFor("mcp", "Remote MCP", "bot"),
         itemFor("sdk-and-api", "API, CLI & SDKs", "code"),
       ],
-      label: "AI Agents & APIs",
+      label: "AI agents & APIs",
     },
     {
       defaultOpen: true,
@@ -202,7 +214,7 @@ export const buildDocsSidebarGroups = (
         itemFor("self-hosting", "Self-Hosting", "server"),
         itemFor("environment-variables", "Env Variables", "sliders"),
       ],
-      label: "Self-Hosting & Config",
+      label: "Self-hosting & config",
     },
   ];
 };

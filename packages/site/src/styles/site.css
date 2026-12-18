@@ -87,6 +87,7 @@
   --peal-yellow-pill-text: #92400e;
 
   --peal-prose-body: #3f3f46;
+  --ease-peal: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Primary Monitor Obsidian Design System (default on @peal/site) */
@@ -236,62 +237,48 @@
   pointer-events: none;
 }
 
-/* Smooth sweeping optical refraction ribbon tuned to Peal Blue / Lavender / Yellow */
+/* Restrained Monitor optical refraction horizon tuned to Peal Blue / Lavender / Yellow */
 .monitor-hero-prism {
   background:
-    /* Warm Peal Yellow caustics along lower-center diagonal ridge */
+    /* Focused optical refraction ribbon sweeping low across the horizon */
     radial-gradient(
-      36% 24% at 44% 92%,
-      rgb(255 202 0 / 0.62) 0%,
-      rgb(255 202 0 / 0.22) 40%,
-      transparent 74%
+      92% 48% at 54% 112%,
+      rgb(255 202 0 / 0.24) 0%,
+      rgb(185 166 255 / 0.28) 28%,
+      rgb(65 94 238 / 0.42) 50%,
+      rgb(18 28 72 / 0.22) 66%,
+      transparent 78%
     ),
-    /* Luminous Peal Lavender prism sweep rising diagonally from upper-left */
+    /* Crisp diagonal optical sheen rising from lower-left to lower-right */
     linear-gradient(
-        52deg,
-        transparent 16%,
-        rgb(65 94 238 / 0.42) 30%,
-        rgb(185 166 255 / 0.72) 41%,
-        rgb(255 202 0 / 0.36) 46%,
-        rgb(65 94 238 / 0.14) 55%,
-        transparent 68%
-      ),
-    /* Broad electric Peal Blue lower-right aurora fold */
-    radial-gradient(
-        64% 48% at 74% 96%,
-        rgb(65 94 238 / 0.92) 0%,
-        rgb(40 64 189 / 0.54) 44%,
-        transparent 80%
-      ),
-    /* Subtle upper-right secondary refractive rim */
-    radial-gradient(
-        42% 26% at 80% 40%,
-        rgb(108 131 243 / 0.24) 0%,
-        rgb(185 166 255 / 0.1) 42%,
-        transparent 74%
+        148deg,
+        transparent 44%,
+        rgb(65 94 238 / 0.14) 58%,
+        rgb(185 166 255 / 0.22) 66%,
+        rgb(255 202 0 / 0.16) 72%,
+        transparent 82%
       );
-  filter: saturate(1.16);
   mask-image: linear-gradient(
     to bottom,
-    transparent 12%,
-    rgb(0 0 0 / 0.55) 36%,
-    black 72%,
+    transparent 34%,
+    rgb(0 0 0 / 0.45) 60%,
+    black 88%,
     black 100%
   );
   -webkit-mask-image: linear-gradient(
     to bottom,
-    transparent 12%,
-    rgb(0 0 0 / 0.55) 36%,
-    black 72%,
+    transparent 34%,
+    rgb(0 0 0 / 0.45) 60%,
+    black 88%,
     black 100%
   );
 }
 
 :root:not(.dark) .monitor-hero-prism {
-  opacity: 0.22;
+  opacity: 0.16;
 }
 
-/* Signature fine dithered/pixelated chromatic backdrop behind feature windows */
+/* Restrained dithered optical backdrop behind Monitor feature app windows */
 .monitor-dither-prism-1,
 .monitor-dither-prism-2,
 .monitor-dither-prism-3 {
@@ -302,100 +289,60 @@
 .monitor-dither-prism-1 {
   background:
     radial-gradient(
-      70% 75% at 24% 18%,
-      rgb(255 202 0 / 0.52) 0%,
+      76% 68% at 78% 18%,
+      rgb(65 94 238 / 0.42) 0%,
+      transparent 66%
+    ),
+    radial-gradient(
+      56% 52% at 32% 16%,
+      rgb(255 202 0 / 0.18) 0%,
       transparent 62%
     ),
-    radial-gradient(
-      72% 80% at 58% 12%,
-      rgb(185 166 255 / 0.68) 0%,
-      transparent 64%
-    ),
-    radial-gradient(
-      85% 90% at 88% 36%,
-      rgb(65 94 238 / 0.78) 0%,
-      transparent 72%
-    ),
-    linear-gradient(135deg, #1b1710 0%, #101226 48%, #040712 100%);
+    linear-gradient(155deg, #0b0d14 0%, #07080d 56%, #050507 100%);
 }
 
 .monitor-dither-prism-2 {
   background:
     radial-gradient(
-      66% 72% at 18% 20%,
-      rgb(185 166 255 / 0.68) 0%,
-      transparent 62%
+      72% 66% at 24% 18%,
+      rgb(185 166 255 / 0.34) 0%,
+      transparent 64%
     ),
     radial-gradient(
-      65% 70% at 48% 16%,
-      rgb(255 202 0 / 0.5) 0%,
-      transparent 60%
+      64% 60% at 72% 28%,
+      rgb(65 94 238 / 0.32) 0%,
+      transparent 68%
     ),
-    radial-gradient(
-      80% 88% at 78% 42%,
-      rgb(65 94 238 / 0.76) 0%,
-      transparent 74%
-    ),
-    linear-gradient(225deg, #060918 0%, #141126 52%, #070709 100%);
+    linear-gradient(205deg, #080912 0%, #09080f 56%, #050507 100%);
 }
 
 .monitor-dither-prism-3 {
   background:
     radial-gradient(
-      72% 72% at 20% 24%,
-      rgb(255 202 0 / 0.48) 0%,
-      transparent 60%
+      74% 66% at 62% 20%,
+      rgb(65 94 238 / 0.38) 0%,
+      transparent 66%
     ),
     radial-gradient(
-      75% 75% at 54% 20%,
-      rgb(65 94 238 / 0.78) 0%,
-      transparent 65%
+      54% 50% at 22% 24%,
+      rgb(185 166 255 / 0.24) 0%,
+      transparent 62%
     ),
-    radial-gradient(
-      76% 80% at 86% 24%,
-      rgb(185 166 255 / 0.64) 0%,
-      transparent 68%
-    ),
-    linear-gradient(155deg, #17121c 0%, #09112b 52%, #050507 100%);
+    linear-gradient(160deg, #0a0b12 0%, #070912 56%, #050507 100%);
 }
 
 /* Crisp micro-checker halftone dither overlay matching Monitor's feature art */
 .monitor-dither-mask {
   background-image:
-    radial-gradient(rgb(0 0 0 / 0.52) 1px, transparent 0),
-    radial-gradient(rgb(255 255 255 / 0.08) 1px, transparent 0);
+    radial-gradient(rgb(0 0 0 / 0.56) 1px, transparent 0),
+    radial-gradient(rgb(255 255 255 / 0.06) 1px, transparent 0);
   background-size: 4px 4px;
   background-position:
     0 0,
     2px 2px;
 }
 
-/* Featured Pricing card soft bottom-up Peal glow */
-.monitor-pricing-glow {
-  background:
-    radial-gradient(
-      95% 58% at 50% 100%,
-      rgb(65 94 238 / 0.52) 0%,
-      rgb(40 64 189 / 0.24) 44%,
-      transparent 78%
-    ),
-    radial-gradient(
-      55% 40% at 84% 96%,
-      rgb(255 202 0 / 0.24) 0%,
-      transparent 72%
-    ),
-    radial-gradient(
-      52% 40% at 16% 96%,
-      rgb(185 166 255 / 0.22) 0%,
-      transparent 72%
-    );
-}
-
-:root:not(.dark) .monitor-pricing-glow {
-  opacity: 0.22;
-}
-
-/* Legacy hero aliases preserved for workbench/backwards compatibility */
+/* Legacy hero aliases preserved for workbench compatibility */
 .peal-welcome-grid {
   background-image:
     linear-gradient(to right, var(--monitor-grid-line) 1px, transparent 1px),
@@ -404,18 +351,11 @@
 }
 
 .peal-welcome-glow {
-  background:
-    radial-gradient(
-      45% 40% at 32% 0%,
-      rgb(65 94 238 / 0.16) 0%,
-      transparent 72%
-    ),
-    radial-gradient(
-      40% 38% at 52% 0%,
-      rgb(185 166 255 / 0.14) 0%,
-      transparent 72%
-    ),
-    radial-gradient(38% 34% at 68% 0%, rgb(255 202 0 / 0.1) 0%, transparent 72%);
+  background: linear-gradient(
+    to bottom,
+    var(--monitor-surface-subtle) 0%,
+    transparent 100%
+  );
 }
 
 /* Dual-theme Shiki (defaultColor: false, zero !important) */
@@ -445,28 +385,17 @@
   text-decoration: var(--shiki-dark-text-decoration);
 }
 
-/* Control-plane SVG beam animation */
-@keyframes peal-beam {
-  from {
-    stroke-dashoffset: 268;
-  }
-
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
+/* Control-plane SVG beam (static architectural trace) */
 .peal-beam-path {
   stroke-dasharray: 28 240;
-  animation: peal-beam 3.2s linear infinite;
 }
 
 /* Zero-JS [data-copied="true"] icon & label cross-fade */
 .peal-copy-icon-default,
 .peal-copy-icon-copied {
   transition:
-    opacity 150ms ease,
-    transform 150ms ease;
+    opacity 150ms var(--ease-peal),
+    transform 150ms var(--ease-peal);
 }
 
 .peal-copy-icon-default {
@@ -575,28 +504,28 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
 .docs-prose h1 {
   font-size: 2.25rem;
   font-weight: 500;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
   line-height: 1.15;
   color: var(--foreground);
-  margin-bottom: 0.75rem;
+  margin-bottom: 1rem;
 }
 
 .docs-prose h2 {
-  font-size: 1.375rem;
+  font-size: 1.5rem;
   font-weight: 500;
   letter-spacing: -0.02em;
+  line-height: 1.25;
   color: var(--foreground);
-  margin-top: 2.25rem;
+  margin-top: 2.5rem;
   margin-bottom: 0.75rem;
-  padding-top: 1.25rem;
+  padding-top: 1.5rem;
   border-top: 1px solid var(--border);
   scroll-margin-top: 6rem;
 }
 
 .docs-prose h3 {
-  font-size: 1.0625rem;
+  font-size: 1.125rem;
   font-weight: 500;
-  letter-spacing: -0.015em;
   color: var(--foreground);
   margin-top: 1.5rem;
   margin-bottom: 0.5rem;
@@ -604,11 +533,11 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
 }
 
 .docs-prose h4 {
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 500;
   color: var(--foreground);
-  margin-top: 1.125rem;
-  margin-bottom: 0.375rem;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
 }
 
 .docs-prose p {
@@ -675,8 +604,8 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
   background-color: #070709;
   color: var(--foreground);
   border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  padding: 1rem 1.125rem;
+  border-radius: 0;
+  padding: 1rem;
   overflow-x: auto;
   font-size: 0.8125rem;
   line-height: 1.6;
@@ -688,9 +617,10 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
 }
 
 .docs-prose :not(pre) > code {
-  background-color: var(--peal-blue-pill-bg);
-  color: var(--peal-blue-pill-text);
-  border-radius: 0.3rem;
+  background-color: var(--monitor-surface-subtle);
+  color: var(--monitor-foreground-soft);
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
   padding: 0.1rem 0.35rem;
   font-size: 0.85em;
 }
@@ -715,7 +645,8 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
   width: 100%;
   border-collapse: collapse;
   margin-bottom: 1.5rem;
-  font-size: 0.84rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .docs-table-wrap > table {
@@ -725,9 +656,17 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
 .docs-prose th,
 .docs-prose td {
   border-bottom: 1px solid var(--border);
-  padding: 0.7rem 0.75rem;
+  padding: 0.75rem 1rem;
   text-align: left;
   vertical-align: top;
+}
+
+.docs-prose tbody tr {
+  transition: background-color 150ms var(--ease-peal);
+}
+
+.docs-prose tbody tr:hover {
+  background-color: var(--monitor-surface-subtle);
 }
 
 .docs-prose td {
@@ -772,9 +711,8 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
 }
 
 .editorial-prose h4 {
-  font-size: 1.0625rem;
+  font-size: 1rem;
   font-weight: 500;
-  letter-spacing: -0.015em;
   color: var(--foreground);
   margin-top: 1.5rem;
   margin-bottom: 0.5rem;
@@ -841,8 +779,8 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
   background-color: #070709;
   color: var(--foreground);
   border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  padding: 1rem 1.125rem;
+  border-radius: 0;
+  padding: 1rem;
   overflow-x: auto;
   font-size: 0.8125rem;
   line-height: 1.6;
@@ -854,10 +792,11 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
 }
 
 .editorial-prose :not(pre) > code {
-  background-color: var(--peal-blue-pill-bg);
-  color: var(--peal-blue-pill-text);
-  border-radius: 0.3rem;
-  padding: 0.125rem 0.375rem;
+  background-color: var(--monitor-surface-subtle);
+  color: var(--monitor-foreground-soft);
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  padding: 0.1rem 0.35rem;
   font-size: 0.85em;
 }
 
@@ -885,8 +824,8 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
   color: var(--muted-foreground);
   opacity: 0;
   transition:
-    opacity 150ms ease,
-    color 150ms ease;
+    opacity 150ms var(--ease-peal),
+    color 150ms var(--ease-peal);
 }
 
 .docs-prose :is(h2, h3):hover a.peal-heading-anchor,

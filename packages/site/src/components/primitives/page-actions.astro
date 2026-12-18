@@ -34,26 +34,26 @@ const claudeHref = `https://claude.ai/new?q=${encodeURIComponent(aiPrompt)}`;
 const chatgptHref = `https://chatgpt.com/?q=${encodeURIComponent(aiPrompt)}`;
 
 const menuItemClasses =
-  "peal-page-action-item flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]";
+  "peal-page-action-item flex w-full cursor-pointer items-start gap-2.5 rounded-md px-3 py-2 text-left transition-colors duration-150 hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]";
 ---
 
 <peal-page-actions class={cn("inline-flex items-stretch", className)}>
-  <div class="border-border bg-card inline-flex items-stretch rounded-lg border shadow-2xs">
+  <div class="border-border bg-surface-subtle inline-flex items-stretch rounded-full border">
     <CopyButton
       fetchUrl={markdownUrl}
       label="Copy Markdown"
       copiedLabel="Copied"
       variant="inline"
       size="sm"
-      class="text-foreground hover:bg-muted h-8 rounded-l-lg rounded-r-none border-0 px-2.5 text-xs"
+      class="text-foreground hover:bg-surface-pill h-8 rounded-l-full rounded-r-none border-0 px-3 text-xs"
     />
     <span aria-hidden="true" class="bg-border w-px self-stretch" />
     <details data-page-actions-menu class="group relative">
       <summary
         data-slot="button"
-        aria-label="Open page options"
+        aria-label="Open in external tool"
         class={cn(
-          "text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 cursor-pointer list-none items-center gap-1 rounded-r-lg px-2.5 text-xs font-medium transition-colors",
+          "text-muted-foreground hover:bg-surface-pill hover:text-foreground flex h-8 cursor-pointer list-none items-center gap-1 rounded-r-full px-3 text-xs font-medium transition-colors duration-150",
           "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
           "[&::-webkit-details-marker]:hidden"
         )}
@@ -61,7 +61,7 @@ const menuItemClasses =
         <span>Open in</span>
         <Icon
           name="chevronDown"
-          size={13}
+          size={14}
           class="shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
         />
       </summary>
@@ -69,7 +69,7 @@ const menuItemClasses =
       <div
         role="menu"
         aria-label="Page actions"
-        class="border-border bg-card absolute right-0 z-30 mt-1.5 w-64 origin-top-right overflow-hidden rounded-xl border p-1 shadow-sm"
+        class="border-border bg-background absolute right-0 z-30 mt-2 w-64 origin-top-right overflow-hidden rounded-xl border p-1 shadow-lg"
       >
         <a
           role="menuitem"
@@ -131,8 +131,8 @@ const menuItemClasses =
           >
             <Icon
               name="bot"
-              size={15}
-              class="mt-0.5 shrink-0 text-[#5b21b6] dark:text-[#b9a6ff]"
+              size={16}
+              class="text-muted-foreground mt-0.5 shrink-0"
             />
             <span class="min-w-0 flex-1">
               <span class="peal-copy-label-default text-foreground block text-xs font-medium">
@@ -159,9 +159,9 @@ const menuItemClasses =
           class={menuItemClasses}
         >
           <Icon
-            name="sparkles"
-            size={15}
-            class="mt-0.5 shrink-0 text-[#5b21b6] dark:text-[#b9a6ff]"
+            name="bot"
+            size={16}
+            class="text-muted-foreground mt-0.5 shrink-0"
           />
           <span class="min-w-0 flex-1">
             <span class="text-foreground block text-xs font-medium">

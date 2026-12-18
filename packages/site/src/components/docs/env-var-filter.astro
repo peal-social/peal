@@ -10,17 +10,17 @@ export interface Props {
 
 const {
   class: className,
-  placeholder = "Filter variables by name, default, or purpose…",
+  placeholder = "Filter variables",
 } = Astro.props;
 ---
 
 <peal-env-filter class={cn("peal-env-filter block", className)}>
-  <div class="border-border bg-card mb-6 rounded-xl border p-3 sm:p-3.5">
-    <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+  <div class="border-border bg-surface-subtle mb-6 border p-4">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
       <div class="relative min-w-0 flex-1">
         <Icon
           name="search"
-          size={15}
+          size={16}
           class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
         />
         <input
@@ -34,7 +34,7 @@ const {
           autocomplete="off"
           spellcheck="false"
           class={cn(
-            "border-border bg-background text-foreground placeholder:text-muted-foreground h-9 w-full rounded-lg border py-1.5 pr-9 pl-9 text-sm transition-colors",
+            "border-border bg-background text-foreground placeholder:text-muted-foreground h-9 w-full rounded-full border py-1.5 pr-9 pl-9 text-sm transition-colors duration-150",
             "focus-visible:border-[#415eee] focus-visible:ring-2 focus-visible:ring-[#415eee]/30 focus-visible:outline-none dark:focus-visible:border-[#6c83f3] dark:focus-visible:ring-[#6c83f3]/30"
           )}
         />
@@ -45,7 +45,7 @@ const {
           aria-label="Clear variable filter"
           hidden
           class={cn(
-            "text-muted-foreground hover:bg-muted hover:text-foreground absolute top-1/2 right-1.5 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md transition-colors",
+            "text-muted-foreground hover:bg-surface-pill hover:text-foreground absolute top-1/2 right-2 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full transition-colors duration-150",
             "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
           )}
         >
@@ -53,19 +53,19 @@ const {
         </button>
       </div>
 
-      <div class="flex shrink-0 flex-wrap items-center justify-between gap-2.5 sm:justify-end">
+      <div class="flex shrink-0 flex-wrap items-center justify-between gap-3 sm:justify-end">
         <button
           type="button"
           data-slot="button"
           data-env-filter-required
           aria-pressed="false"
           class={cn(
-            "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-medium whitespace-nowrap transition-colors select-none",
-            "aria-pressed:border-[#415eee]/30 aria-pressed:bg-[#eef1fe] aria-pressed:text-[#2840bd] dark:aria-pressed:border-[#6c83f3]/40 dark:aria-pressed:bg-[#415eee]/20 dark:aria-pressed:text-[#c3cffc]",
+            "border-border bg-background text-muted-foreground hover:border-border-node hover:text-foreground inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border px-4 text-xs font-medium whitespace-nowrap transition-colors duration-150 select-none",
+            "aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background",
             "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
           )}
         >
-          <Icon name="filter" size={13} />
+          <Icon name="filter" size={14} />
           <span>Required only</span>
         </button>
 
@@ -85,9 +85,9 @@ const {
   <div
     data-env-filter-empty
     hidden
-    class="border-border bg-card my-6 flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-6 py-10 text-center"
+    class="border-border bg-surface-subtle my-6 flex flex-col items-center justify-center gap-3 border px-6 py-10 text-center"
   >
-    <span class="border-border bg-muted text-muted-foreground inline-flex size-9 items-center justify-center rounded-lg border">
+    <span class="border-border bg-background text-muted-foreground inline-flex size-9 items-center justify-center rounded-md border">
       <Icon name="search" size={16} />
     </span>
     <div class="space-y-1">
@@ -103,11 +103,11 @@ const {
       data-slot="button"
       data-env-filter-reset
       class={cn(
-        "border-border bg-background text-foreground hover:bg-muted inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors",
+        "border-border bg-background text-foreground hover:bg-surface-pill inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-4 text-xs font-medium transition-colors duration-150",
         "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
       )}
     >
-      <Icon name="refreshCw" size={13} />
+      <Icon name="refreshCw" size={14} />
       <span>Reset filters</span>
     </button>
   </div>

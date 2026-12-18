@@ -62,10 +62,9 @@ const {
 const releaseNoun = totalCount === 1 ? "release" : "releases";
 
 const pillClasses = cn(
-  "inline-flex h-7 shrink-0 cursor-pointer items-center rounded-full border border-transparent px-2.5 text-xs font-medium whitespace-nowrap transition-colors select-none",
-  "text-muted-foreground hover:bg-muted hover:text-foreground",
-  "aria-pressed:border-[#415eee]/30 aria-pressed:bg-[#eef1fe] aria-pressed:text-[#2840bd]",
-  "dark:aria-pressed:border-[#6c83f3]/40 dark:aria-pressed:bg-[#415eee]/20 dark:aria-pressed:text-[#c3cffc]",
+  "inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full px-3 text-sm font-medium whitespace-nowrap transition-colors duration-150 select-none",
+  "text-muted-foreground hover:text-foreground",
+  "aria-pressed:bg-surface-pill aria-pressed:text-foreground",
   "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
 );
 ---
@@ -74,16 +73,16 @@ const pillClasses = cn(
   data-total-count={String(totalCount)}
   class={cn("block", className)}
 >
-  <div class="border-border bg-card space-y-3 rounded-2xl border p-3.5 sm:p-4">
-    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-      <span class="text-muted-foreground w-16 shrink-0 font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+  <div class="space-y-3">
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+      <span class="text-muted-foreground w-16 shrink-0 text-xs font-medium">
         Type
       </span>
       <div
         role="group"
         aria-label="Filter releases by change type"
         data-slot="tabs-list"
-        class="border-border bg-muted/40 flex flex-wrap items-center gap-1 rounded-xl border p-1"
+        class="flex flex-wrap items-center gap-1"
       >
         <button
           type="button"
@@ -108,15 +107,15 @@ const pillClasses = cn(
       </div>
     </div>
 
-    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-      <span class="text-muted-foreground w-16 shrink-0 font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+      <span class="text-muted-foreground w-16 shrink-0 text-xs font-medium">
         Surface
       </span>
       <div
         role="group"
         aria-label="Filter releases by product surface"
         data-slot="tabs-list"
-        class="border-border bg-muted/40 flex flex-wrap items-center gap-1 rounded-xl border p-1"
+        class="flex flex-wrap items-center gap-1"
       >
         <button
           type="button"
@@ -141,7 +140,7 @@ const pillClasses = cn(
       </div>
     </div>
 
-    <div class="border-border/70 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+    <div class="border-border flex flex-wrap items-center justify-between gap-2 border-t pt-3">
       <p
         aria-live="polite"
         data-filter-count
@@ -154,9 +153,9 @@ const pillClasses = cn(
         data-slot="button"
         data-filter-reset
         hidden
-        class="border-border bg-background text-foreground hover:bg-muted inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+        class="border-border bg-surface-subtle text-foreground hover:bg-surface-pill inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-3 text-xs font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
       >
-        <Icon name="x" size={12} />
+        <Icon name="x" size={14} />
         <span>Clear filters</span>
       </button>
     </div>
@@ -166,13 +165,13 @@ const pillClasses = cn(
     data-filter-empty
     hidden
     role="status"
-    class="border-border bg-card/70 mt-8 rounded-2xl border border-dashed px-6 py-10 text-center"
+    class="border-border bg-surface-subtle mt-6 border px-6 py-10 text-center"
   >
-    <div class="border-border bg-muted/50 text-muted-foreground mx-auto mb-3 inline-flex size-10 items-center justify-center rounded-xl border">
-      <Icon name="filter" size={18} />
+    <div class="border-border bg-background text-muted-foreground mx-auto mb-3 inline-flex size-10 items-center justify-center rounded-md border">
+      <Icon name="filter" size={16} />
     </div>
     <p data-filter-empty-message class="text-foreground text-sm font-medium">
-      No releases match the selected filters.
+      No releases match the selected filters
     </p>
     <p class="text-muted-foreground mt-1 text-xs">
       Try broadening the change type or surface filter to view all entries.
@@ -181,9 +180,9 @@ const pillClasses = cn(
       type="button"
       data-slot="button"
       data-filter-reset
-      class="border-border bg-card text-foreground hover:bg-muted mt-4 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+      class="border-border bg-background text-foreground hover:bg-surface-pill mt-4 inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-4 text-xs font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
     >
-      <Icon name="refreshCw" size={13} />
+      <Icon name="refreshCw" size={14} />
       <span>Reset filters</span>
     </button>
   </div>
@@ -240,10 +239,10 @@ const pillClasses = cn(
     }
 
     if (activeParts.length === 0) {
-      return "No releases match the selected filters.";
+      return "No releases match the selected filters";
     }
 
-    return `No releases match ${activeParts.join(" and ")}.`;
+    return `No releases match ${activeParts.join(" and ")}`;
   };
 
   class PealChangelogFilter extends HTMLElement {

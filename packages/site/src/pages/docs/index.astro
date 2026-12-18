@@ -1,5 +1,5 @@
 ---
-import Badge from "../../components/primitives/badge.astro";
+import CornerNodes from "../../components/blocks/corner-nodes.astro";
 import Callout from "../../components/primitives/callout.astro";
 import CardGrid from "../../components/primitives/card-grid.astro";
 import LinkCard from "../../components/primitives/link-card.astro";
@@ -21,51 +21,66 @@ const headings = [
   markdownUrl="/llms.txt"
   editUrl="https://github.com/peal-social/peal/blob/main/packages/site/src/pages/docs/index.astro"
 >
-  <div class="not-prose mb-6 flex flex-wrap items-center gap-2">
-    <Badge tone="blue" mono dot>Peal V2 Docs</Badge>
-    <Badge tone="lavender" mono>Effect 4 · Alchemy Domain</Badge>
-    <Badge tone="neutral" mono>AGPL-3.0 + Apache-2.0 SDKs</Badge>
-  </div>
-
   <h1>Peal V2 Documentation</h1>
   <p>
     Peal is an open-source social media scheduling and Meta/Google Ads control
-    plane built on Effect 4, Alchemy Domain, and distilled SDKs. Every surface—
-    HTTP API, Remote MCP server, terminal CLI, and TypeScript/Python SDKs—is
-    generated from one unified domain model.
+    plane built on Effect 4, Alchemy Domain, and distilled SDKs. Every surface
+    &mdash; HTTP API, Remote MCP server, terminal CLI, and TypeScript/Python
+    SDKs &mdash; is generated from one unified domain model.
   </p>
 
-  <div class="not-prose my-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-    <div
-      data-iso-hover-target
-      class="border-border bg-sidebar/50 rounded-xl border p-3.5"
-    >
-      <div class="mb-2 flex items-center justify-between">
-        <span class="text-foreground text-xs font-semibold">
-          Remote MCP Control Plane
-        </span>
-        <Badge tone="lavender" mono size="sm">17 tools</Badge>
+  <div class="not-prose border-border bg-surface-subtle relative my-8 border">
+    <CornerNodes />
+    <div class="divide-border grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+      <div
+        data-iso-hover-target
+        class="relative overflow-hidden p-5"
+      >
+        <div
+          aria-hidden="true"
+          class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-50"
+        ></div>
+        <div class="relative z-[1]">
+          <div class="mb-3 flex items-center justify-between gap-2">
+            <span class="text-foreground text-sm font-medium">
+              Remote MCP Control Plane
+            </span>
+            <span class="text-muted-foreground font-mono text-xs tabular-nums">
+              17 tools
+            </span>
+          </div>
+          <IsoMcpBridge compact />
+        </div>
       </div>
-      <IsoMcpBridge compact />
-    </div>
-    <div
-      data-iso-hover-target
-      class="border-border bg-sidebar/50 rounded-xl border p-3.5"
-    >
-      <div class="mb-2 flex items-center justify-between">
-        <span class="text-foreground text-xs font-semibold">
-          2-Container Self-Hosting
-        </span>
-        <Badge tone="blue" mono size="sm">peal + pg18</Badge>
+
+      <div
+        data-iso-hover-target
+        class="relative overflow-hidden p-5"
+      >
+        <div
+          aria-hidden="true"
+          class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-50"
+        ></div>
+        <div class="relative z-[1]">
+          <div class="mb-3 flex items-center justify-between gap-2">
+            <span class="text-foreground text-sm font-medium">
+              2-Container Self-Hosting
+            </span>
+            <span class="text-muted-foreground font-mono text-xs tabular-nums">
+              peal + pg18
+            </span>
+          </div>
+          <IsoSelfHostContainers compact />
+        </div>
       </div>
-      <IsoSelfHostContainers compact />
     </div>
   </div>
 
   <h2 id="quickstart-paths">Quickstart Paths</h2>
 
-  <div class="not-prose my-5">
-    <CardGrid cols={2} variant="spaced">
+  <div class="not-prose relative my-6">
+    <CornerNodes />
+    <CardGrid cols={2} variant="hairline">
       <LinkCard
         title="8 Social & 2 Ads Networks"
         description="Character limits, 50 MB / 100 MB / 1 GB upload caps, Instagram Stories, TikTok visibility checks, and X $0.20 link blocking."

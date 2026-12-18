@@ -2,6 +2,7 @@
 import { cn } from "@peal/ui/tokens";
 
 import type { BlogPostSummary } from "../../layouts/blog-post-layout.astro";
+import { formatBlogCategory } from "../../lib/site-content.ts";
 import Icon from "../primitives/icon.astro";
 import IsoAdsChangeSheet from "../visuals/iso-ads-change-sheet.astro";
 import IsoAgencyReview from "../visuals/iso-agency-review.astro";
@@ -55,14 +56,14 @@ const formatShortDate = (date: Date): string =>
 
 <SectionFrame innerClass="pt-16 pb-20 sm:pt-20 sm:pb-24">
   <div class="flex flex-col gap-5 px-6 pb-10 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-    <h2 class="text-foreground text-[26px] leading-[1.2] font-medium tracking-[-0.02em] sm:text-[32px]">
+    <h2 class="text-foreground text-[28px] leading-[1.2] font-medium tracking-[-0.02em] sm:text-[32px]">
       {heading}
     </h2>
 
     {categories.length > 0 && (
       <nav
         aria-label="Blog categories"
-        class="flex flex-wrap items-center gap-1.5"
+        class="flex flex-wrap items-center gap-1"
       >
         {categories.map((cat) => (
           <a
@@ -70,7 +71,7 @@ const formatShortDate = (date: Date): string =>
             aria-current={cat.active === true ? "page" : undefined}
             data-slot="tab"
             class={cn(
-              "inline-flex h-8 items-center rounded-full px-3.5 text-[13.5px] font-medium tracking-[-0.015em] transition-colors",
+              "inline-flex h-8 items-center rounded-full px-3 text-sm font-medium transition-colors duration-150",
               cat.active === true
                 ? "bg-surface-pill text-foreground"
                 : "text-muted-foreground hover:text-foreground"
@@ -85,7 +86,7 @@ const formatShortDate = (date: Date): string =>
     {categories.length === 0 && viewAllHref !== undefined && (
       <a
         href={viewAllHref}
-        class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[14px] font-medium transition-colors"
+        class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm font-medium transition-colors duration-150"
       >
         <span>View all</span>
         <Icon name="chevronRight" size={14} />
@@ -97,7 +98,7 @@ const formatShortDate = (date: Date): string =>
     <CornerNodes />
     <div
       class={cn(
-        "divide-border grid grid-cols-1 divide-y",
+        "divide-border grid grid-cols-1 divide-y md:divide-y-0",
         cols === 3
           ? "md:grid-cols-2 lg:grid-cols-3"
           : "md:grid-cols-2"
@@ -105,26 +106,23 @@ const formatShortDate = (date: Date): string =>
     >
       {posts.map((post) => {
         const visual = post.visual ?? "publishing";
+        const categoryLabel = formatBlogCategory(post.category);
 
         return (
           <a
             href={`/blog/${post.slug}`}
             data-iso-hover-target
             class={cn(
-              "group border-border flex flex-col justify-between transition-colors",
+              "group border-border flex flex-col justify-between transition-colors duration-150",
               cols === 3
                 ? "md:border-r lg:[&:nth-child(3n)]:border-r-0"
                 : "md:border-r md:[&:nth-child(2n)]:border-r-0"
             )}
           >
-            <div class="border-border bg-sidebar/70 relative flex h-[220px] items-center justify-center overflow-hidden border-b p-6">
+            <div class="border-border bg-surface-subtle relative flex h-[224px] items-center justify-center overflow-hidden border-b p-6">
               <div
                 aria-hidden="true"
-                class="monitor-dither-prism-3 pointer-events-none absolute inset-0 opacity-25 transition-opacity duration-300 group-hover:opacity-45"
-              ></div>
-              <div
-                aria-hidden="true"
-                class="monitor-dither-mask pointer-events-none absolute inset-0 opacity-45"
+                class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-60 transition-opacity duration-150 group-hover:opacity-85"
               ></div>
               <div class="relative z-[1] w-full max-w-[300px]">
                 {visual === "publishing" && <IsoPublishingStack compact />}
@@ -136,14 +134,14 @@ const formatShortDate = (date: Date): string =>
               </div>
             </div>
 
-            <div class="flex flex-1 flex-col justify-between gap-5 p-6 sm:p-7">
-              <h3 class="text-foreground group-hover:text-peal-blue-accent text-[16px] leading-[1.35] font-medium tracking-[-0.02em] transition-colors">
+            <div class="flex flex-1 flex-col justify-between gap-5 p-6 sm:p-8">
+              <h3 class="text-foreground group-hover:text-peal-blue-accent text-base leading-snug font-medium transition-colors duration-150">
                 {post.title}
               </h3>
 
-              <div class="space-y-0.5 text-[13px]">
-                <p class="text-muted-foreground capitalize">
-                  {post.category.replaceAll("-", " ")}
+              <div class="space-y-1 text-xs tabular-nums">
+                <p class="text-muted-foreground">
+                  {categoryLabel}
                 </p>
                 <time
                   datetime={post.publishedAt.toISOString().slice(0, 10)}

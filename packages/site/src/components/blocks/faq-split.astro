@@ -39,12 +39,12 @@ const faqSchemaJson = JSON.stringify({
 <SectionFrame id={id} corners>
   <div class="grid grid-cols-1 lg:grid-cols-[360px_1fr]">
     <!-- Left Heading Column -->
-    <div class="border-border border-b p-7 sm:p-8 lg:border-r lg:border-b-0 lg:py-12">
+    <div class="border-border border-b p-8 lg:border-r lg:border-b-0 lg:py-12">
       <div class="max-w-[260px] space-y-4">
-        <span class="border-border bg-surface-subtle text-foreground-soft inline-flex items-center rounded-full border px-3 py-1 text-[13px] leading-none font-medium tracking-[-0.02em]">
+        <span class="border-border bg-surface-subtle text-foreground-soft inline-flex items-center rounded-full border px-3 py-1 text-xs leading-none font-medium">
           {eyebrow}
         </span>
-        <h2 class="text-foreground-soft text-[28px] leading-[1.18] font-medium tracking-[-0.02em] sm:text-[35px]">
+        <h2 class="text-foreground-soft text-[28px] leading-[1.16] font-medium tracking-[-0.02em] sm:text-[36px]">
           {title}
         </h2>
       </div>
@@ -56,16 +56,16 @@ const faqSchemaJson = JSON.stringify({
         <details class="group">
           <summary
             data-slot="button"
-            class="text-foreground-soft hover:bg-surface-subtle/60 flex min-h-[68px] cursor-pointer list-none items-center justify-between gap-4 px-6 py-5 text-[15px] font-medium tracking-[-0.015em] transition-colors sm:px-8 [&::-webkit-details-marker]:hidden"
+            class="text-foreground-soft hover:bg-surface-subtle/60 flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 px-6 py-5 text-[15px] font-medium transition-colors duration-150 sm:px-8 [&::-webkit-details-marker]:hidden"
           >
             <span>{item.question}</span>
             <Icon
               name="chevronDown"
-              size={15}
+              size={16}
               class="text-muted-foreground shrink-0 transition-transform duration-150 group-open:rotate-180"
             />
           </summary>
-          <div class="text-muted-foreground px-6 pt-0 pb-6 text-[14.5px] leading-[1.65] sm:px-8">
+          <div class="text-muted-foreground px-6 pt-0 pb-6 text-sm leading-relaxed sm:px-8">
             {item.answer}
           </div>
         </details>

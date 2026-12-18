@@ -29,13 +29,13 @@ const variantClasses: Readonly<Record<ButtonLinkVariant, string>> = {
   primary:
     "border-foreground bg-foreground text-background hover:opacity-90",
   secondary:
-    "border-border bg-surface-pill text-foreground hover:border-border-node hover:bg-accent",
+    "border-border bg-surface-pill text-foreground hover:border-border-node hover:bg-accent dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]",
 };
 
 const sizeClasses: Readonly<Record<ButtonLinkSize, string>> = {
-  lg: "h-10 gap-2 px-5 text-[15px]",
-  md: "h-9 gap-2 px-4 text-[14px]",
-  sm: "h-[34px] gap-1.5 px-4 text-[14px]",
+  lg: "h-11 gap-2 px-5 text-[15px]",
+  md: "h-10 gap-2 px-4 text-sm",
+  sm: "h-9 gap-2 px-4 text-sm",
 };
 
 const {
@@ -60,8 +60,8 @@ const resolvedRel = rel ?? (external ? "noopener noreferrer" : undefined);
   data-slot="button"
   data-size={size}
   class={cn(
-    "inline-flex shrink-0 items-center justify-center rounded-full border font-medium tracking-[-0.02em] whitespace-nowrap select-none",
-    "transition-[background-color,border-color,color,opacity] duration-150",
+    "inline-flex shrink-0 items-center justify-center rounded-full border font-medium whitespace-nowrap select-none",
+    "transition-[background-color,border-color,color,opacity,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]",
     "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
     variantClasses[variant],
     sizeClasses[size],

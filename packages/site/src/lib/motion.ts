@@ -3,22 +3,16 @@ import { animate, inView, stagger } from "motion";
 const initializedScenes = new WeakSet<Element>();
 const initializedStaggers = new WeakSet<Element>();
 
-const SPRING_REVEAL = {
-  damping: 24,
-  stiffness: 240,
-  type: "spring",
+const EASE_PEAL = [0.22, 1, 0.36, 1] as const;
+
+const TRANSITION_REVEAL = {
+  duration: 0.38,
+  ease: EASE_PEAL,
 } as const;
 
-const SPRING_HOVER = {
-  damping: 22,
-  stiffness: 260,
-  type: "spring",
-} as const;
-
-const SPRING_DISC = {
-  damping: 20,
-  stiffness: 280,
-  type: "spring",
+const TRANSITION_HOVER = {
+  duration: 0.18,
+  ease: EASE_PEAL,
 } as const;
 
 export const prefersReducedMotion = (): boolean =>
@@ -94,14 +88,14 @@ const wireIsometricScene = (scene: Element): void => {
       stopReveal();
 
       for (const [index, layer] of layers.entries()) {
-        const startOffset = index * 5;
+        const startOffset = Math.min(index * 4, 8);
 
         void animate(
           layer,
           { opacity: [0.45, 1], y: [startOffset, 0] },
           {
-            ...SPRING_REVEAL,
-            delay: index * 0.06,
+            ...TRANSITION_REVEAL,
+            delay: index * 0.05,
           }
         );
       }
@@ -111,9 +105,9 @@ const wireIsometricScene = (scene: Element): void => {
           drawPaths,
           { pathLength: [0, 1] },
           {
-            delay: stagger(0.075, { startDelay: 0.08 }),
-            duration: 0.8,
-            ease: [0.22, 1, 0.36, 1],
+            delay: stagger(0.05, { startDelay: 0.06 }),
+            duration: 0.5,
+            ease: EASE_PEAL,
           }
         );
       }
@@ -121,10 +115,24 @@ const wireIsometricScene = (scene: Element): void => {
       if (discs.length > 0) {
         void animate(
           discs,
-          { opacity: [0.4, 1], scale: [0.92, 1], y: [6, 0] },
+          { opacity: [0.45, 1], y: [6, 0] },
           {
-            ...SPRING_DISC,
-            delay: stagger(0.08, { startDelay: 0.16 }),
+            ...TRANSITION_REVEAL,
+            delay: stagger(0.05, { startDelay: 0.12 }),
+          }
+        );
+      }
+
+      for (const [index, pulse] of pulses.entries()) {
+        const delay = Math.min(parsePulseDelay(pulse, index), 0.3);
+
+        void animate(
+          pulse,
+          { opacity: [0.35, 0.85], pathOffset: [-0.5, 0] },
+          {
+            delay,
+            duration: 0.5,
+            ease: EASE_PEAL,
           }
         );
       }
@@ -132,41 +140,29 @@ const wireIsometricScene = (scene: Element): void => {
     { amount: 0.2 }
   );
 
-  for (const [index, pulse] of pulses.entries()) {
-    const delay = parsePulseDelay(pulse, index);
-
-    void animate(
-      pulse,
-      { opacity: [0.25, 0.95, 0.25], pathOffset: [-1, 0] },
-      {
-        delay,
-        duration: 2.8,
-        ease: "easeInOut",
-        repeat: Number.POSITIVE_INFINITY,
-      }
-    );
-  }
-
   const hoverTarget = scene.closest("[data-iso-hover-target]") ?? scene;
 
   const applyHoverState = (hovered: boolean): void => {
     for (const [index, layer] of layers.entries()) {
-      const liftY = hovered ? parseLiftOffset(layer, -(index * 4.5)) : 0;
+      const requested = parseLiftOffset(layer, -(index * 2));
+      const clamped = Math.max(-4, Math.min(4, requested));
+      const liftY = hovered ? clamped : 0;
 
-      void animate(layer, { y: liftY }, hovered ? SPRING_HOVER : SPRING_REVEAL);
+      void animate(layer, { y: liftY }, TRANSITION_HOVER);
     }
 
     for (const [index, disc] of discs.entries()) {
-      const liftY = hovered ? parseLiftOffset(disc, -(12 + index * 3)) : 0;
+      const requested = parseLiftOffset(disc, -(2 + index));
+      const clamped = Math.max(-4, Math.min(4, requested));
+      const liftY = hovered ? clamped : 0;
 
       void animate(
         disc,
         {
           opacity: 1,
-          scale: hovered ? 1.07 : 1,
           y: liftY,
         },
-        hovered ? SPRING_DISC : SPRING_REVEAL
+        TRANSITION_HOVER
       );
     }
   };
@@ -213,11 +209,11 @@ const wireMotionStagger = (container: Element): void => {
 
       void animate(
         items,
-        { opacity: [0.01, 1], y: [12, 0] },
+        { opacity: [0.01, 1], y: [8, 0] },
         {
-          delay: stagger(0.055),
-          duration: 0.48,
-          ease: [0.22, 1, 0.36, 1],
+          delay: stagger(0.05),
+          duration: 0.38,
+          ease: EASE_PEAL,
         }
       );
     },
@@ -236,7 +232,7 @@ export const animateSpringLift = (
   void animate(
     element,
     { opacity: options.opacity, y: options.y },
-    SPRING_REVEAL
+    TRANSITION_REVEAL
   );
 };
 

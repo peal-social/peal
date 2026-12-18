@@ -19,6 +19,7 @@ import IsoMcpBridge from "../components/visuals/iso-mcp-bridge.astro";
 import IsoMediaVault from "../components/visuals/iso-media-vault.astro";
 import IsoPublishingStack from "../components/visuals/iso-publishing-stack.astro";
 import IsoSelfHostContainers from "../components/visuals/iso-self-host-containers.astro";
+import { formatBlogCategory } from "../lib/site-content.ts";
 import BaseLayout from "./base-layout.astro";
 
 export type { BlogAuthor } from "../components/blog/author-byline.astro";
@@ -91,10 +92,7 @@ const canonicalUrl = new URL(`/blog/${slug}`, siteOrigin).href;
 const markdownUrl = `/blog/${slug}.md`;
 const editUrl = `https://github.com/peal-social/peal/blob/main/packages/site/src/content/blog/${slug}.mdx`;
 
-const categoryLabel = category
-  .split("-")
-  .map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`)
-  .join(" ");
+const categoryLabel = formatBlogCategory(category);
 
 const articleJsonLd = JSON.stringify({
   "@context": "https://schema.org",
@@ -137,18 +135,18 @@ const articleJsonLd = JSON.stringify({
   <!-- 1. Centered Editorial Header (1:1 Monitor Blog Post layout) -->
   <SectionFrame grid="radial" innerClass="px-6 pt-20 pb-14 sm:px-8 sm:pt-24 sm:pb-16">
     <div class="mx-auto max-w-[680px] space-y-5">
-      <div class="text-muted-foreground flex flex-wrap items-center gap-2 text-[13.5px]">
+      <div class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm tabular-nums">
         <a
           href="/blog"
-          class="hover:text-foreground inline-flex items-center gap-1 font-medium transition-colors"
+          class="hover:text-foreground inline-flex items-center gap-1 font-medium transition-colors duration-150"
         >
-          <Icon name="chevronLeft" size={13} />
+          <Icon name="chevronLeft" size={14} />
           <span>Blog</span>
         </a>
         <span>·</span>
         <a
           href={`/blog/category/${category}`}
-          class="hover:text-foreground transition-colors"
+          class="hover:text-foreground transition-colors duration-150"
         >
           {categoryLabel}
         </a>
@@ -160,18 +158,18 @@ const articleJsonLd = JSON.stringify({
         <span>{readingMinutes} min read</span>
       </div>
 
-      <h1 class="text-foreground text-[32px] leading-[1.14] font-medium tracking-[-0.02em] text-balance sm:text-[42px]">
+      <h1 class="text-foreground text-[32px] leading-[1.12] font-medium tracking-[-0.02em] text-balance sm:text-[42px]">
         {title}
       </h1>
 
-      <p class="text-muted-foreground text-[16px] leading-[1.6] tracking-[-0.01em]">
+      <p class="text-muted-foreground text-base leading-[1.6]">
         {description}
       </p>
 
       <div class="flex flex-wrap items-center justify-between gap-4 pt-3">
         <div class="flex flex-wrap items-center gap-4">
           {authors.map((author) => (
-            <span class="inline-flex items-center gap-2 text-[14px]">
+            <span class="inline-flex items-center gap-2 text-sm">
               <span class="border-border bg-surface-pill text-foreground inline-flex size-7 items-center justify-center rounded-full border font-mono text-[11px] font-medium">
                 {initialsOf(author.name)}
               </span>
@@ -204,15 +202,11 @@ const articleJsonLd = JSON.stringify({
   <SectionFrame corners>
     <div
       data-iso-hover-target
-      class="bg-sidebar/70 relative flex h-[280px] items-center justify-center overflow-hidden px-6 sm:h-[380px]"
+      class="bg-surface-subtle relative flex h-[280px] items-center justify-center overflow-hidden px-6 sm:h-[360px]"
     >
       <div
         aria-hidden="true"
-        class="monitor-dither-prism-1 pointer-events-none absolute inset-0 opacity-35"
-      ></div>
-      <div
-        aria-hidden="true"
-        class="monitor-dither-mask pointer-events-none absolute inset-0 opacity-45"
+        class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-60"
       ></div>
       <div class="relative z-[1] w-full max-w-[480px]">
         {visual === "publishing" && <IsoPublishingStack />}

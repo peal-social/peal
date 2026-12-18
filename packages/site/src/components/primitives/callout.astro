@@ -14,27 +14,27 @@ export interface Props {
 }
 
 const defaultIcons: Readonly<Record<CalloutTone, PealIconName>> = {
-  ai: "sparkles",
+  ai: "bot",
   danger: "circleAlert",
   note: "info",
   tip: "lightbulb",
   warning: "triangleAlert",
 };
 
-const railClasses: Readonly<Record<CalloutTone, string>> = {
-  ai: "before:bg-[#9278f5] dark:before:bg-[#b9a6ff]",
-  danger: "before:bg-red-600 dark:before:bg-red-400",
-  note: "before:bg-[#415eee] dark:before:bg-[#6c83f3]",
-  tip: "before:bg-emerald-600 dark:before:bg-emerald-400",
-  warning: "before:bg-[#e3a800] dark:before:bg-[#ffca00]",
+const borderClasses: Readonly<Record<CalloutTone, string>> = {
+  ai: "border-l-[#9278f5] dark:border-l-[#b9a6ff]",
+  danger: "border-l-red-600 dark:border-l-red-400",
+  note: "border-l-[#415eee] dark:border-l-[#6c83f3]",
+  tip: "border-l-emerald-600 dark:border-l-[#4cc38a]",
+  warning: "border-l-[#e3a800] dark:border-l-[#ffca00]",
 };
 
 const accentTextClasses: Readonly<Record<CalloutTone, string>> = {
-  ai: "text-[#5b21b6] dark:text-[#dcd2ff]",
+  ai: "text-foreground",
   danger: "text-red-700 dark:text-red-300",
-  note: "text-[#2840bd] dark:text-[#c3cffc]",
-  tip: "text-emerald-800 dark:text-emerald-300",
-  warning: "text-amber-800 dark:text-amber-300",
+  note: "text-foreground",
+  tip: "text-foreground",
+  warning: "text-amber-800 dark:text-[#ffe066]",
 };
 
 const { class: className, icon, title, tone = "note" } = Astro.props;
@@ -46,24 +46,23 @@ const hasAction = Astro.slots.has("action");
 <aside
   data-callout-tone={tone}
   class={cn(
-    "border-border bg-card relative my-5 overflow-hidden rounded-xl border py-3.5 pr-4 pl-5",
-    "before:absolute before:inset-y-2.5 before:left-1.5 before:w-[3px] before:rounded-full",
-    railClasses[tone],
+    "border-border bg-surface-subtle relative my-6 border border-l-2 p-4",
+    borderClasses[tone],
     className
   )}
 >
   <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-    <div class="flex min-w-0 flex-1 items-start gap-2.5">
+    <div class="flex min-w-0 flex-1 items-start gap-3">
       <Icon
         name={resolvedIcon}
         size={16}
-        class={cn("mt-0.5 shrink-0", accentTextClasses[tone])}
+        class="text-muted-foreground mt-0.5 shrink-0"
       />
       <div class="min-w-0 flex-1">
         {title !== undefined && (
           <p
             class={cn(
-              "peal-callout-title mb-1 text-sm leading-snug font-semibold",
+              "peal-callout-title mb-1 text-sm leading-snug font-medium",
               accentTextClasses[tone]
             )}
           >
@@ -76,7 +75,7 @@ const hasAction = Astro.slots.has("action");
       </div>
     </div>
     {hasAction && (
-      <div class="shrink-0 pl-6.5 sm:self-center sm:pl-0">
+      <div class="shrink-0 pl-7 sm:self-center sm:pl-0">
         <slot name="action" />
       </div>
     )}
@@ -89,7 +88,7 @@ const hasAction = Astro.slots.has("action");
     margin-bottom: 0.25rem;
     font-size: 0.875rem;
     line-height: 1.375;
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .peal-callout-body :global(p) {

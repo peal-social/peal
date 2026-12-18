@@ -72,12 +72,12 @@ const hasMetaRow =
   (variant === "bio-card" ? (
     <aside
       aria-label={authors.length === 1 ? "Author" : "Authors"}
-      class={cn("border-border bg-card rounded-xl border p-4", className)}
+      class={cn("border-border bg-surface-subtle border p-4", className)}
     >
-      <p class="text-muted-foreground mb-3 font-mono text-[11px] font-medium tracking-[0.08em] uppercase">
+      <p class="text-muted-foreground mb-3 text-xs font-medium">
         {authors.length === 1 ? "Written by" : "Authors"}
       </p>
-      <ul class="divide-border/70 divide-y">
+      <ul class="divide-border divide-y">
         {authors.map((author) => (
           <li class="py-3 first:pt-0 last:pb-0">
             <div class="flex items-start gap-3">
@@ -94,7 +94,7 @@ const hasMetaRow =
               ) : (
                 <span
                   aria-hidden="true"
-                  class="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-[#415eee]/20 bg-[#eef1fe] font-mono text-xs font-semibold text-[#2840bd] select-none dark:border-[#6c83f3]/30 dark:bg-[#415eee]/20 dark:text-[#c3cffc]"
+                  class="border-border bg-surface-pill text-foreground inline-flex size-10 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-medium select-none"
                 >
                   {initialsOf(author.name)}
                 </span>
@@ -105,22 +105,22 @@ const hasMetaRow =
                     href={author.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="text-foreground hover:text-peal-blue-accent inline-flex items-center gap-1 rounded-sm text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+                    class="text-foreground hover:text-peal-blue-accent inline-flex items-center gap-1 rounded-sm text-sm font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
                   >
                     <span class="truncate">{author.name}</span>
-                    <Icon name="arrowUpRight" size={12} class="shrink-0" />
+                    <Icon name="arrowUpRight" size={14} class="shrink-0" />
                   </a>
                 ) : (
-                  <p class="text-foreground truncate text-sm font-semibold">
+                  <p class="text-foreground truncate text-sm font-medium">
                     {author.name}
                   </p>
                 )}
-                <p class="text-muted-foreground font-mono text-[11px]">
+                <p class="text-muted-foreground font-mono text-xs">
                   {author.role}
                 </p>
               </div>
             </div>
-            <p class="text-muted-foreground mt-2.5 text-xs leading-relaxed">
+            <p class="text-muted-foreground mt-2 text-xs leading-relaxed">
               {author.bio}
             </p>
           </li>
@@ -144,7 +144,7 @@ const hasMetaRow =
           ) : (
             <span
               aria-hidden="true"
-              class="ring-background inline-flex size-8 items-center justify-center rounded-full border border-[#415eee]/20 bg-[#eef1fe] font-mono text-[11px] font-semibold text-[#2840bd] ring-2 select-none dark:border-[#6c83f3]/30 dark:bg-[#415eee]/20 dark:text-[#c3cffc]"
+              class="ring-background border-border bg-surface-pill text-foreground inline-flex size-8 items-center justify-center rounded-full border font-mono text-xs font-medium ring-2 select-none"
             >
               {initialsOf(author.name)}
             </span>

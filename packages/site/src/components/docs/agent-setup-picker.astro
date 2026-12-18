@@ -2,7 +2,7 @@
 import type { PealIconName } from "@peal/ui/tokens";
 import { cn } from "@peal/ui/tokens";
 
-import Badge from "../primitives/badge.astro";
+import CornerNodes from "../blocks/corner-nodes.astro";
 import CodeBlock from "../primitives/code-block.astro";
 import CopyButton from "../primitives/copy-button.astro";
 import Icon from "../primitives/icon.astro";
@@ -79,7 +79,7 @@ const clients: readonly AgentClientConfig[] = [
     skillFilename: "~/.claude/skills/peal/SKILL.md",
   },
   {
-    icon: "sparkles",
+    icon: "appWindow",
     id: "claude-desktop",
     label: "Claude Desktop",
     mcpCode: JSON.stringify(
@@ -198,40 +198,36 @@ const cliQuickstartCode = cliQuickstartLines.join("\n");
 
 <peal-agent-picker
   class={cn(
-    "peal-agent-picker bg-card my-7 block overflow-hidden rounded-2xl border border-[#9278f5]/30 dark:border-[#b9a6ff]/30",
+    "peal-agent-picker border-border bg-background relative my-8 block border",
     className
   )}
 >
-  <div
-    aria-hidden="true"
-    class="h-0.5 w-full bg-gradient-to-r from-[#9278f5]/75 via-[#415eee]/65 to-[#b9a6ff]/75"
-  />
+  <CornerNodes />
 
-  <div class="border-border bg-muted/35 space-y-4 border-b px-4 py-4 sm:px-5">
-    <div class="flex flex-wrap items-center justify-between gap-2.5">
+  <div class="border-border bg-surface-subtle space-y-4 border-b p-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-2">
-        <Badge tone="lavender" dot size="md">
+        <span class="border-border bg-background text-foreground-soft inline-flex items-center rounded-full border px-3 py-1 text-xs leading-none font-medium">
           Remote MCP + Skill + CLI
-        </Badge>
-        <code class="peal-agent-endpoint border-border bg-background text-muted-foreground hidden rounded-md border px-2 py-0.5 font-mono text-[11px] sm:inline-block">
+        </span>
+        <code class="peal-agent-endpoint border-border bg-background text-muted-foreground hidden rounded-[4px] border px-2 py-1 font-mono text-xs sm:inline-block">
           {mcpUrl}
         </code>
       </div>
       <CopyButton
         text={mcpUrl}
-        variant="inline"
+        variant="pill"
         size="sm"
         label="Copy MCP URL"
         copiedLabel="MCP URL copied"
-        class="border-border bg-card border"
       />
     </div>
 
     <div class="space-y-1">
-      <h3 class="peal-agent-title text-foreground text-base font-semibold tracking-tight">
+      <h3 class="peal-agent-title text-foreground text-base font-medium">
         Pick your AI agent
       </h3>
-      <p class="peal-agent-subtitle text-muted-foreground text-xs leading-relaxed">
+      <p class="peal-agent-subtitle text-muted-foreground text-sm leading-relaxed">
         17 domain-derived MCP tools over Streamable HTTP (OAuth 2.1) with 7
         human-owner guardrails enforced server-side.
       </p>
@@ -241,7 +237,7 @@ const cliQuickstartCode = cliQuickstartLines.join("\n");
       role="tablist"
       aria-label="Select AI client"
       data-slot="tabs-list"
-      class="flex flex-wrap items-center gap-1.5"
+      class="flex flex-wrap items-center gap-2"
     >
       {clients.map((client, index) => {
         const isFirst = index === 0;
@@ -259,13 +255,13 @@ const cliQuickstartCode = cliQuickstartLines.join("\n");
             data-slot="tab"
             data-agent-tab={client.id}
             class={cn(
-              "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors select-none",
-              "border-border bg-background/80 text-muted-foreground hover:bg-muted hover:text-foreground",
-              "aria-selected:border-[#9278f5]/40 aria-selected:bg-[#f5f2ff] aria-selected:text-[#5b21b6] dark:aria-selected:border-[#b9a6ff]/40 dark:aria-selected:bg-[#9278f5]/20 dark:aria-selected:text-[#dcd2ff]",
+              "inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors duration-150 select-none",
+              "border-border bg-background text-muted-foreground hover:border-border-node hover:text-foreground",
+              "aria-selected:border-foreground aria-selected:bg-foreground aria-selected:text-background",
               "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
             )}
           >
-            <Icon name={client.icon} size={13} class="shrink-0 opacity-85" />
+            <Icon name={client.icon} size={14} class="shrink-0" />
             <span>{client.label}</span>
           </button>
         );
@@ -285,21 +281,21 @@ const cliQuickstartCode = cliQuickstartLines.join("\n");
         aria-labelledby={tabId}
         data-agent-panel={client.id}
         hidden={!isFirst}
-        class="space-y-5 p-4 sm:p-5"
+        class="space-y-5 p-5"
       >
         <div class="space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-foreground inline-flex items-center gap-2 text-xs font-semibold">
-              <span class="peal-pill-lavender inline-flex size-5 items-center justify-center rounded-full border font-mono text-[11px] tabular-nums">
+            <span class="text-foreground inline-flex items-center gap-2 text-sm font-medium">
+              <span class="border-border bg-surface-subtle text-foreground-soft inline-flex size-6 items-center justify-center rounded-md border font-mono text-xs tabular-nums">
                 1
               </span>
               <span>Connect Remote MCP ({client.label})</span>
             </span>
-            <span class="text-muted-foreground font-mono text-[11px]">
+            <span class="text-muted-foreground font-mono text-xs">
               Streamable HTTP · OAuth 2.1
             </span>
           </div>
-          <p class="peal-agent-note text-muted-foreground text-xs leading-relaxed">
+          <p class="peal-agent-note text-muted-foreground text-sm leading-relaxed">
             {client.note}
           </p>
           <CodeBlock
@@ -313,8 +309,8 @@ const cliQuickstartCode = cliQuickstartLines.join("\n");
 
         <div class="space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-foreground inline-flex items-center gap-2 text-xs font-semibold">
-              <span class="peal-pill-lavender inline-flex size-5 items-center justify-center rounded-full border font-mono text-[11px] tabular-nums">
+            <span class="text-foreground inline-flex items-center gap-2 text-sm font-medium">
+              <span class="border-border bg-surface-subtle text-foreground-soft inline-flex size-6 items-center justify-center rounded-md border font-mono text-xs tabular-nums">
                 2
               </span>
               <span>Install Agent Skill (SKILL.md)</span>
@@ -323,10 +319,10 @@ const cliQuickstartCode = cliQuickstartLines.join("\n");
               href={skillUrl}
               target="_blank"
               rel="noopener noreferrer"
-              class="peal-agent-skill-link peal-link-blue inline-flex items-center gap-1 font-mono text-[11px] hover:underline"
+              class="peal-agent-skill-link text-muted-foreground hover:text-foreground inline-flex items-center gap-1 font-mono text-xs transition-colors duration-150"
             >
               <span>View raw SKILL.md</span>
-              <Icon name="arrowUpRight" size={12} />
+              <Icon name="arrowUpRight" size={14} />
             </a>
           </div>
           <CodeBlock
@@ -341,15 +337,15 @@ const cliQuickstartCode = cliQuickstartLines.join("\n");
     );
   })}
 
-  <div class="border-border bg-muted/20 space-y-2 border-t p-4 sm:p-5">
+  <div class="border-border bg-surface-subtle/50 space-y-2 border-t p-5">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <span class="text-foreground inline-flex items-center gap-2 text-xs font-semibold">
-        <span class="peal-pill-blue inline-flex size-5 items-center justify-center rounded-full border font-mono text-[11px] tabular-nums">
+      <span class="text-foreground inline-flex items-center gap-2 text-sm font-medium">
+        <span class="border-border bg-surface-subtle text-foreground-soft inline-flex size-6 items-center justify-center rounded-md border font-mono text-xs tabular-nums">
           3
         </span>
         <span>CLI Quickstart (@peal-social/cli)</span>
       </span>
-      <span class="text-muted-foreground font-mono text-[11px]">
+      <span class="text-muted-foreground font-mono text-xs">
         Optional headless runner
       </span>
     </div>

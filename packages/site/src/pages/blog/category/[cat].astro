@@ -7,7 +7,10 @@ import PageHero from "../../../components/blocks/page-hero.astro";
 import type { BlogAuthor } from "../../../components/blog/author-byline.astro";
 import type { BlogPostSummary } from "../../../components/blog/related-posts.astro";
 import BaseLayout from "../../../layouts/base-layout.astro";
-import { estimateReadingMinutes } from "../../../lib/site-content.ts";
+import {
+  estimateReadingMinutes,
+  formatBlogCategory,
+} from "../../../lib/site-content.ts";
 
 export const getStaticPaths = async () => {
   const [rawPosts, rawAuthors] = await Promise.all([
@@ -67,22 +70,6 @@ export const getStaticPaths = async () => {
 
 const { allSummaries, category, posts } = Astro.props;
 
-const categoryLabels = new Map<string, string>([
-  ["ads-control", "Ads Control"],
-  ["ai-mcp", "AI & MCP"],
-  ["engineering", "Engineering"],
-  ["guides", "Guides"],
-  ["releases", "Releases"],
-  ["self-hosting", "Self-Hosting"],
-]);
-
-const formatCategory = (slug: string): string =>
-  categoryLabels.get(slug) ??
-  slug
-    .split("-")
-    .map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`)
-    .join(" ");
-
 const categorySet = new Set<string>(allSummaries.map((post) => post.category));
 
 const categoryTabs: readonly BlogCategoryTab[] = [
@@ -92,11 +79,11 @@ const categoryTabs: readonly BlogCategoryTab[] = [
     .map((slug) => ({
       active: slug === category,
       href: `/blog/category/${slug}`,
-      label: formatCategory(slug),
+      label: formatBlogCategory(slug),
     })),
 ];
 
-const categoryLabel = formatCategory(category);
+const categoryLabel = formatBlogCategory(category);
 ---
 
 <BaseLayout
@@ -115,7 +102,7 @@ const categoryLabel = formatCategory(category);
   <PageHero
     eyebrow="Category"
     title={categoryLabel}
-    subtitle={`${String(posts.length)} ${posts.length === 1 ? "article" : "articles"} in ${categoryLabel}.`}
+    subtitle={`${String(posts.length)} ${posts.length === 1 ? "article" : "articles"} in ${categoryLabel}`}
   />
 
   <BlogPostGrid

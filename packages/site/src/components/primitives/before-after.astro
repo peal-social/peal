@@ -1,6 +1,7 @@
 ---
 import { cn } from "@peal/ui/tokens";
 
+import CornerNodes from "../blocks/corner-nodes.astro";
 import Icon from "./icon.astro";
 
 export type BeforeTone = "muted" | "danger";
@@ -15,26 +16,15 @@ export interface Props {
   class?: string;
 }
 
-const beforeHeaderBg: Readonly<Record<BeforeTone, string>> = {
-  danger: "bg-red-500/[0.06] dark:bg-red-500/10",
-  muted: "bg-muted/40",
-};
-
-const beforeHeaderText: Readonly<Record<BeforeTone, string>> = {
-  danger: "text-red-700 dark:text-red-300",
+const beforeIconTone: Readonly<Record<BeforeTone, string>> = {
+  danger: "text-red-700 dark:text-[#e5484d]",
   muted: "text-muted-foreground",
 };
 
-const afterHeaderBg: Readonly<Record<AfterTone, string>> = {
-  blue: "bg-[#eef1fe]/65 dark:bg-[#415eee]/12",
-  green: "bg-emerald-500/[0.07] dark:bg-emerald-500/12",
-  lavender: "bg-[#f5f2ff]/70 dark:bg-[#9278f5]/12",
-};
-
-const afterHeaderText: Readonly<Record<AfterTone, string>> = {
-  blue: "text-[#2840bd] dark:text-[#c3cffc]",
-  green: "text-emerald-800 dark:text-emerald-300",
-  lavender: "text-[#5b21b6] dark:text-[#dcd2ff]",
+const afterIconTone: Readonly<Record<AfterTone, string>> = {
+  blue: "text-[#2840bd] dark:text-[#6c83f3]",
+  green: "text-emerald-700 dark:text-[#4cc38a]",
+  lavender: "text-[#5b21b6] dark:text-[#b9a6ff]",
 };
 
 const {
@@ -48,54 +38,39 @@ const {
 
 <div
   class={cn(
-    "divide-border border-border bg-card my-6 grid grid-cols-1 divide-y overflow-hidden rounded-xl border md:grid-cols-2 md:divide-x md:divide-y-0",
+    "divide-border border-border bg-background relative my-6 grid grid-cols-1 divide-y border md:grid-cols-2 md:divide-x md:divide-y-0",
     className
   )}
 >
+  <CornerNodes />
   <div class="flex min-w-0 flex-col">
-    <div
-      class={cn(
-        "border-border flex items-center justify-between gap-2 border-b px-4 py-2.5",
-        beforeHeaderBg[beforeTone]
-      )}
-    >
-      <span
-        class={cn(
-          "inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-[0.08em] uppercase",
-          beforeHeaderText[beforeTone]
-        )}
-      >
+    <div class="border-border bg-surface-subtle flex items-center justify-between gap-2 border-b px-4 py-3">
+      <span class="text-foreground inline-flex items-center gap-2 text-xs font-medium">
         <Icon
           name={beforeTone === "danger" ? "circleX" : "minus"}
-          size={13}
-          class="shrink-0"
+          size={14}
+          class={cn("shrink-0", beforeIconTone[beforeTone])}
         />
         <span>{beforeLabel}</span>
       </span>
     </div>
-    <div class="peal-before-after-body text-muted-foreground flex-1 p-4 text-sm leading-relaxed sm:p-5 [&>*:last-child]:mb-0">
+    <div class="peal-before-after-body text-muted-foreground flex-1 p-5 text-sm leading-relaxed [&>*:last-child]:mb-0">
       <slot name="before" />
     </div>
   </div>
 
   <div class="flex min-w-0 flex-col">
-    <div
-      class={cn(
-        "border-border flex items-center justify-between gap-2 border-b px-4 py-2.5",
-        afterHeaderBg[afterTone]
-      )}
-    >
-      <span
-        class={cn(
-          "inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-[0.08em] uppercase",
-          afterHeaderText[afterTone]
-        )}
-      >
-        <Icon name="circleCheck" size={13} class="shrink-0" />
+    <div class="border-border bg-surface-subtle flex items-center justify-between gap-2 border-b px-4 py-3">
+      <span class="text-foreground inline-flex items-center gap-2 text-xs font-medium">
+        <Icon
+          name="circleCheck"
+          size={14}
+          class={cn("shrink-0", afterIconTone[afterTone])}
+        />
         <span>{afterLabel}</span>
       </span>
     </div>
-    <div class="peal-before-after-body text-foreground flex-1 p-4 text-sm leading-relaxed sm:p-5 [&>*:last-child]:mb-0">
+    <div class="peal-before-after-body text-foreground flex-1 p-5 text-sm leading-relaxed [&>*:last-child]:mb-0">
       <slot name="after" />
     </div>
   </div>
