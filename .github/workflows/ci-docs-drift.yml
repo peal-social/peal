@@ -1,8 +1,11 @@
-name: Docs & Skills Drift Check
+name: Docs & Skills Drift Scope
 
-# Scopes pull requests via deterministic change-mapping (`scripts/drift-scope.ts`)
-# and runs a read-only Claude Code drift audit only when code/contract areas with
-# corresponding docs, site pages, or agent skills changed.
+# Runs strictly on GitHub-hosted `ubuntu-24.04-arm` runners (zero self-hosted
+# runners, zero pay-as-you-go AI spend). Maps changed source paths against
+# `scripts/drift-scope.ts`, writes a candidate checklist to the job summary,
+# and upserts a sticky PR checklist comment when mapped code changes without
+# touching every mapped doc/skill file. Semantic AI drift enforcement runs
+# locally on pre-push (`scripts/local-pre-push.ts` -> `bun run drift:audit`).
 on:
   pull_request:
     branches: [main]
@@ -23,6 +26,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      pull-requests: write # Upserts deterministic sticky scope checklist on same-repo non-bot PRs
     outputs:
       should_run: ${{ steps.scope.outputs.should_run }}
       changed_areas: ${{ steps.scope.outputs.changed_areas }}
@@ -51,116 +55,35 @@ jobs:
         run: |
           bun run drift:scope -- --base-ref "origin/${BASE_REF}" --github-output "$GITHUB_OUTPUT"
 
-  drift-check:
-    name: AI Docs & Skills Drift Audit
-    needs: [scope]
-    if: >-
-      needs.scope.outputs.should_run == 'true' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.type != 'Bot'
-    environment: ci-drift
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      pull-requests: write # Upsert sticky docs-drift table comment when drift is detected
-      id-token: write # OIDC token exchange for anthropics/claude-code-action
-    steps:
-      - name: Check drift agent credentials
-        id: auth
-        env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: |
-          if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Docs drift audit skipped::CLAUDE_CODE_OAUTH_TOKEN is not yet provisioned in the ci-drift environment. Run 'bun run --filter @peal/stacks deploy:global' with CLAUDE_CODE_OAUTH_TOKEN set to enable automated docs & skills drift checks."
-          fi
-
-      - if: steps.auth.outputs.configured == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Fetch pull request base branch
-        if: steps.auth.outputs.configured == 'true'
+      - name: Render docs & skills drift checklist
+        id: checklist
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
         run: |
-          git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+          bun scripts/drift-checklist.ts \
+            --base-ref "origin/${BASE_REF}" \
+            --comment-out "$RUNNER_TEMP/drift-checklist.md" \
+            --summary-out "$GITHUB_STEP_SUMMARY" \
+            --github-output "$GITHUB_OUTPUT"
 
-      - name: Write scoped drift metadata
-        if: steps.auth.outputs.configured == 'true'
+      - name: Upsert sticky PR checklist when mapped docs/skills are untouched
+        if: >-
+          steps.scope.outputs.should_run == 'true' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.user.type != 'Bot'
         env:
-          BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
-          CANDIDATE_FILES: ${{ needs.scope.outputs.candidate_files }}
-          CHANGED_AREAS: ${{ needs.scope.outputs.changed_areas }}
+          GH_TOKEN: ${{ github.token }}
+          HAS_UNTOUCHED: ${{ steps.checklist.outputs.has_untouched_candidates }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
         run: |
-          cat <<EOF > "$RUNNER_TEMP/drift-scope.txt"
-          PR_NUMBER=${PR_NUMBER}
-          BASE_REF=${BASE_REF}
-          CHANGED_AREAS=${CHANGED_AREAS}
-          CANDIDATE_FILES=${CANDIDATE_FILES}
-          EOF
-
-      - name: Run read-only docs & skills drift audit
-        id: drift
-        if: steps.auth.outputs.configured == 'true'
-        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
-        env:
-          BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
-          CANDIDATE_FILES: ${{ needs.scope.outputs.candidate_files }}
-          CHANGED_AREAS: ${{ needs.scope.outputs.changed_areas }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          prompt: |
-            You are Peal's read-only documentation and agent-skills drift auditor.
-
-            Read the scoped PR metadata first via `cat "$RUNNER_TEMP/drift-scope.txt"` (also exposed in `$PR_NUMBER`, `$BASE_REF`, `$CHANGED_AREAS`, and `$CANDIDATE_FILES`).
-
-            Instructions:
-            1. Inspect ONLY the changed areas (`$CHANGED_AREAS`) by diffing against `origin/$BASE_REF` (`git diff "origin/$BASE_REF...HEAD"`) and inspect ONLY the listed candidate files (`$CANDIDATE_FILES`) plus directly referenced source definitions.
-            2. Flag only concrete, factual drift between code/contract changes in this PR and the candidate docs, site pages, self-hosting guides, or `packages/skills/skills/peal/SKILL.md` (e.g., added, removed, or renamed API routes, CLI commands/flags, MCP tools, env vars, platform limits, pricing tiers, or Compose/Dockerfile config that contradict those files).
-            3. Ignore formatting, phrasing preferences, and changes already updated in the PR. Never name competitors anywhere.
-            4. When there is NO drift (`hasDrift: false`), DO NOT post or edit any pull request comment.
-            5. When there IS drift (`hasDrift: true`), upsert ONE sticky comment on PR `$PR_NUMBER` using:
-               `gh pr comment "$PR_NUMBER" --edit-last --create-if-none --body "..."`
-               The comment body MUST begin with `<!-- peal-docs-drift -->` on line 1, followed by a concise Markdown table with exact columns:
-               `Code change | Target file | Status | Concrete fix`
-            6. Return structured JSON `{ "hasDrift": boolean, "summary": string }`.
-          claude_args: >-
-            --permission-mode default
-            --max-turns 40
-            --json-schema '{"type":"object","properties":{"hasDrift":{"type":"boolean"},"summary":{"type":"string"}},"required":["hasDrift","summary"]}'
-            --allowedTools "Bash(git diff *),Bash(git show *),Bash(git log *),Bash(cat *),Bash(rg *),Bash(ls *),Bash(gh pr comment *)"
-
-      - name: Evaluate drift gate
-        if: steps.auth.outputs.configured == 'true'
-        env:
-          DRIFT_GATE_MODE: ${{ vars.DRIFT_GATE_MODE || 'advisory' }}
-          STRUCTURED_OUTPUT: ${{ steps.drift.outputs.structured_output }}
-        run: |
-          if [ -z "${STRUCTURED_OUTPUT:-}" ]; then
-            echo "::warning title=Docs drift output missing::Drift audit produced no structured_output payload; continuing without failing."
-            exit 0
+          body="$(cat "$RUNNER_TEMP/drift-checklist.md")"
+          comment_id="$(
+            gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+              --jq '[.[] | select(.body | contains("<!-- peal-docs-drift -->"))] | last | .id // empty'
+          )"
+          if [ -n "$comment_id" ]; then
+            gh api --method PATCH "repos/${REPO}/issues/comments/${comment_id}" -f body="$body" >/dev/null
+          elif [ "$HAS_UNTOUCHED" = "true" ]; then
+            gh api --method POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="$body" >/dev/null
           fi
-
-          has_drift="$(jq -r 'if .hasDrift == true then "true" else "false" end' <<< "$STRUCTURED_OUTPUT")"
-          summary="$(jq -r '.summary // ""' <<< "$STRUCTURED_OUTPUT")"
-
-          if [ "$has_drift" != "true" ]; then
-            echo "No documentation or skills drift detected: ${summary}"
-            exit 0
-          fi
-
-          if [ "$DRIFT_GATE_MODE" = "enforce" ]; then
-            echo "::error title=Documentation & skills drift detected::${summary}"
-            exit 1
-          fi
-
-          echo "::warning title=Documentation & skills drift detected (advisory)::${summary}"
-          exit 0

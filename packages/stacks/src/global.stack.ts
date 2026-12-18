@@ -3,7 +3,6 @@ import * as GitHub from "@alchemy.run/github";
 import * as Alchemy from "alchemy";
 import { adopt } from "alchemy/AdoptPolicy";
 import * as Output from "alchemy/Output";
-import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -13,21 +12,15 @@ import { optionalConfigRedacted, pealCloudState } from "./eu-config.ts";
 const githubOwner = "peal-social";
 const mainRepository = "peal";
 
-const driftGateModeConfig = Config.Literals(["advisory", "enforce"], "PEAL_DRIFT_GATE_MODE").pipe(
-  Config.withDefault("advisory"),
-);
-
 /**
  * Global GitHub governance stack persisted in remote Cloudflare state:
  * - External Apache-2.0 Fern SDK repositories (`peal-social/peal-typescript-sdk`
  *   and `peal-social/peal-python-sdk`) outside the AGPL-3.0-only monorepo
  * - Main repository (`peal-social/peal`) branch protection ruleset (`refs/heads/main`),
- *   `ci-drift` and `site-preview` deployment environments, `DRIFT_GATE_MODE` variable,
- *   and optional environment-scoped secrets provisioned when configured.
+ *   `site-preview` deployment environment, and least-privilege Cloudflare preview
+ *   token wiring for ephemeral PR site previews (`pr-<N>.peal.social`).
  */
 export const globalStackProgram = Effect.gen(function* () {
-  const driftGateMode = yield* driftGateModeConfig;
-  const driftAgentToken = yield* optionalConfigRedacted("CLAUDE_CODE_OAUTH_TOKEN");
   const sitePreviewCloudflareApiToken = yield* optionalConfigRedacted("CLOUDFLARE_API_TOKEN");
   const sitePreviewCloudflareAccountId = yield* optionalConfigRedacted("CLOUDFLARE_ACCOUNT_ID");
 
@@ -110,29 +103,6 @@ export const globalStackProgram = Effect.gen(function* () {
     target: "branch",
   }).pipe(adopt(true));
 
-  const ciDriftEnv = yield* GitHub.Environment("PealCiDriftEnv", {
-    name: "ci-drift",
-    owner: githubOwner,
-    repository: mainRepository,
-  });
-
-  const driftGateModeVar = yield* GitHub.Variable("PealDriftGateMode", {
-    name: "DRIFT_GATE_MODE",
-    owner: githubOwner,
-    repository: mainRepository,
-    value: driftGateMode,
-  });
-
-  const driftAgentTokenSecret = Option.isSome(driftAgentToken)
-    ? yield* GitHub.Secret("PealDriftAgentToken", {
-        environment: ciDriftEnv,
-        name: "CLAUDE_CODE_OAUTH_TOKEN",
-        owner: githubOwner,
-        repository: mainRepository,
-        value: driftAgentToken.value,
-      })
-    : undefined;
-
   const sitePreviewEnv = yield* GitHub.Environment("PealSitePreviewEnv", {
     name: "site-preview",
     owner: githubOwner,
@@ -208,11 +178,6 @@ export const globalStackProgram = Effect.gen(function* () {
       : undefined;
 
   return {
-    ciDriftEnvironmentName: ciDriftEnv.name,
-    ciDriftEnvironmentUrl: ciDriftEnv.htmlUrl,
-    driftAgentTokenConfigured: driftAgentTokenSecret !== undefined,
-    driftGateMode,
-    driftGateModeUpdatedAt: driftGateModeVar.updatedAt,
     mainRulesetId: mainRuleset.rulesetId,
     mainRulesetName: mainRuleset.name,
     pythonSdkUrl: pythonSdkRepo.htmlUrl,

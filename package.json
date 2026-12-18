@@ -19,6 +19,7 @@
     "site:check": "bun scripts/check-site-links.ts && bun scripts/check-docs-snippets.ts && bun scripts/check-mdx-hygiene.ts",
     "site:smoke": "bun scripts/smoke-test-site.ts",
     "drift:scope": "bun scripts/drift-scope.ts",
+    "drift:audit": "bun scripts/run-drift-audit.ts",
     "openapi:export": "bun scripts/export-openapi.ts",
     "pr:artifacts": "bun scripts/generate-pr-artifacts.ts",
     "references": "bun scripts/references.ts",
