@@ -84,7 +84,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
     assert.equal(PEAL_EU_RESIDENCY.cloudflareJurisdiction, "eu");
     assert.equal(PEAL_EU_RESIDENCY.cloudflareLocationHint, "weur");
     assert.equal(PEAL_EU_RESIDENCY.resendRegion, "eu-west-1");
-    assert.equal(PEAL_EU_RESIDENCY.axiomEdgeDeployment, "eu-central-1");
+    assert.equal(PEAL_EU_RESIDENCY.axiomEdgeDeployment, "cloud.eu-central-1.aws");
     assert.equal(PEAL_EU_RESIDENCY.stripeHeadOfficeCountry, "FR");
     assert.equal(PEAL_EU_RESIDENCY.posthogHost, "https://eu.i.posthog.com");
     assert.equal(PEAL_EU_RESIDENCY.posthogApiHost, "https://eu.posthog.com");
@@ -452,19 +452,19 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
   );
 
   it.live(
-    "configures GlobalStack SDK repos, main ruleset, environments, drift mode variable, and optional secrets",
+    "configures GlobalStack SDK repos, main ruleset, environments, drift mode variable, managed Cloudflare preview token, and optional secret overrides",
     () =>
       Effect.gen(function* () {
         const testGlobalStack = Alchemy.Stack(
           "PealGlobal",
           {
-            providers: GitHub.providers(),
+            providers: Layer.mergeAll(Cloudflare.providers(), GitHub.providers()),
             state: Alchemy.inMemoryState(),
           },
           globalStackProgram,
         );
 
-        // Unset optional config: SDK repos + main governance provisioned, defaults to advisory, zero optional secrets
+        // Default config: SDK repos + main governance + managed least-privilege Cloudflare preview token, defaults to advisory, zero drift agent token
         const unsetCompiled = yield* testGlobalStack.pipe(
           Effect.provide(makeTestHarness("prod", {})),
           Effect.scoped,
@@ -482,9 +482,14 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isTrue(unsetIds.includes("PealCiDriftEnv"));
         assert.isTrue(unsetIds.includes("PealDriftGateMode"));
         assert.isTrue(unsetIds.includes("PealSitePreviewEnv"));
+        assert.isTrue(unsetIds.includes("PealSitePreviewCloudflareToken"));
+        assert.isTrue(unsetIds.includes("PealSitePreviewCloudflareApiToken"));
+        assert.isTrue(unsetIds.includes("PealSitePreviewCloudflareAccountId"));
         assert.isFalse(unsetIds.includes("PealDriftAgentToken"));
-        assert.isFalse(unsetIds.includes("PealSitePreviewCloudflareApiToken"));
-        assert.isFalse(unsetIds.includes("PealSitePreviewCloudflareAccountId"));
+        assert.equal(
+          readProp(unsetCompiled.resources, "PealSitePreviewCloudflareToken", "name"),
+          "peal-site-preview-ci",
+        );
 
         // PealMainRuleset adopts and reconciles GitHub's live "main: CI must pass" squash merge-queue ruleset
         assert.equal(readProp(unsetCompiled.resources, "PealMainRuleset", "owner"), "peal-social");
@@ -548,7 +553,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           "site-preview",
         );
 
-        // Metadata outputs preserve SDK URLs and report unset optional secrets cleanly
+        // Metadata outputs preserve SDK URLs and report managed preview secrets cleanly
         assert.isTrue(Output.isOutput(unsetCompiled.output.typescriptSdkUrl));
         assert.isTrue(Output.isOutput(unsetCompiled.output.pythonSdkUrl));
         assert.isTrue(Output.isOutput(unsetCompiled.output.mainRulesetId));
@@ -557,10 +562,11 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isTrue(Output.isOutput(unsetCompiled.output.sitePreviewEnvironmentName));
         assert.equal(unsetCompiled.output.driftGateMode, "advisory");
         assert.equal(unsetCompiled.output.driftAgentTokenConfigured, false);
-        assert.equal(unsetCompiled.output.sitePreviewCloudflareApiTokenConfigured, false);
-        assert.equal(unsetCompiled.output.sitePreviewCloudflareAccountIdConfigured, false);
+        assert.equal(unsetCompiled.output.sitePreviewCloudflareApiTokenConfigured, true);
+        assert.equal(unsetCompiled.output.sitePreviewCloudflareAccountIdConfigured, true);
+        assert.equal(unsetCompiled.output.sitePreviewCloudflareTokenManaged, true);
 
-        // Set optional config: enforce drift gate mode + provision all environment-scoped secrets as Redacted values
+        // Set optional config: enforce drift gate mode + override all environment-scoped secrets with explicit Redacted values
         const setCompiled = yield* testGlobalStack.pipe(
           Effect.provide(
             makeTestHarness("prod", {
@@ -575,6 +581,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
 
         const setIds = Object.keys(setCompiled.resources);
         assert.isTrue(setIds.includes("PealDriftAgentToken"));
+        assert.isFalse(setIds.includes("PealSitePreviewCloudflareToken"));
         assert.isTrue(setIds.includes("PealSitePreviewCloudflareApiToken"));
         assert.isTrue(setIds.includes("PealSitePreviewCloudflareAccountId"));
 
@@ -583,6 +590,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.equal(setCompiled.output.driftAgentTokenConfigured, true);
         assert.equal(setCompiled.output.sitePreviewCloudflareApiTokenConfigured, true);
         assert.equal(setCompiled.output.sitePreviewCloudflareAccountIdConfigured, true);
+        assert.equal(setCompiled.output.sitePreviewCloudflareTokenManaged, false);
 
         const assertEnvSecret = (
           logicalId: string,
@@ -628,7 +636,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           "synthetic-cf-account-id-01",
         );
 
-        // Whitespace-only optional secret config is ignored without provisioning secrets
+        // Whitespace-only optional secret config falls back to managed preview secrets without provisioning drift agent secret
         const blankSecretsCompiled = yield* testGlobalStack.pipe(
           Effect.provide(
             makeTestHarness("prod", {
@@ -641,8 +649,9 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         );
         const blankIds = Object.keys(blankSecretsCompiled.resources);
         assert.isFalse(blankIds.includes("PealDriftAgentToken"));
-        assert.isFalse(blankIds.includes("PealSitePreviewCloudflareApiToken"));
-        assert.isFalse(blankIds.includes("PealSitePreviewCloudflareAccountId"));
+        assert.isTrue(blankIds.includes("PealSitePreviewCloudflareToken"));
+        assert.isTrue(blankIds.includes("PealSitePreviewCloudflareApiToken"));
+        assert.isTrue(blankIds.includes("PealSitePreviewCloudflareAccountId"));
 
         // Invalid PEAL_DRIFT_GATE_MODE fails closed with ConfigError
         const invalidGateModeExit = yield* testGlobalStack.pipe(
