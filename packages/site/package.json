@@ -16,7 +16,7 @@
     "dev": "astro dev --port 4321",
     "preview": "astro preview --port 4321",
     "typecheck": "astro sync && tsrs --noEmit --fast -p tsconfig.json",
-    "build": "astro build && tsrs --noEmit --fast -p tsconfig.json",
+    "build": "astro sync && tsrs --noEmit --fast -p tsconfig.json && astro build",
     "test": "bun test"
   },
   "dependencies": {

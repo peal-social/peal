@@ -21,7 +21,7 @@
   "scripts": {
     "dev": "vite --port 5173",
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
-    "build": "vite build && tsrs --noEmit --fast -p tsconfig.json",
+    "build": "tsrs --noEmit --fast -p tsconfig.json && vite build",
     "test": "bun test --preload ../../scripts/test-preload.ts"
   },
   "dependencies": {

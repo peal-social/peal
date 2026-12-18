@@ -1,43 +1,54 @@
 name: Pull Request Artifacts
 
-# Publishes commit-tied Markdown ("PR Assessment", type=generic) and interactive HTML
-# ("PR Review Tour", type=embedded_html) to GitHub's Pull Request Artifacts tab
-# (Public Preview: https://blog.github.com/changelog/2026-12-15-pull-request-artifacts-public-preview/).
+# Manual workflow_dispatch entrypoint for generating PR Assessment Markdown and
+# interactive HTML Review Tour artifacts. Automatic pull_request artifact
+# publishing runs inside `.github/workflows/ci.yml` (`pr-artifacts` job) using
+# real CI gate results so PRs never duplicate lint, typecheck, tests, or builds.
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pr-artifacts-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: pr-artifacts-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   publish-pr-artifacts:
-    name: Build & publish PR artifacts
+    name: Build & upload PR artifacts (manual)
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 25
+    timeout-minutes: 15
     permissions:
       contents: read
-      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
+          sparse-checkout: |
+            .agents
+            .claude
+            .claude-plugin
+            .cursor-plugin
+            .github
+            .varlock
+            .vscode
+            fern
+            oxlint
+            packages
+            patches
+            scripts
+          sparse-checkout-cone-mode: true
 
-      - name: Fetch pull request base branch for accurate diff stats
-        env:
-          BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
+      - name: Fetch base branch for accurate diff stats
         run: |
-          git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+          git fetch --no-tags --filter=blob:none origin "+refs/heads/main:refs/remotes/origin/main"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.14.0
+          node-version: 26
           package-manager-cache: false
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -79,31 +90,11 @@ jobs:
           ]
           EOF
 
-      - name: Generate and publish commit-tied PR artifacts
-        env:
-          BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          REPO: ${{ github.repository }}
-          SHOULD_PUBLISH: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+      - name: Generate PR artifacts
         run: |
-          if [ "${SHOULD_PUBLISH}" = "true" ]; then
-            bun scripts/generate-pr-artifacts.ts \
-              --base-ref "origin/${BASE_REF}" \
-              --gates-json .local/pr-artifacts/gates.json \
-              --pr-title "${PR_TITLE}" \
-              --publish \
-              --repo "${REPO}" \
-              --pr "${PR_NUMBER}" \
-              --sha "${HEAD_SHA}"
-          else
-            bun scripts/generate-pr-artifacts.ts \
-              --base-ref "origin/${BASE_REF}" \
-              --gates-json .local/pr-artifacts/gates.json \
-              --pr-title "${PR_TITLE}"
-          fi
+          bun scripts/generate-pr-artifacts.ts \
+            --base-ref "origin/main" \
+            --gates-json .local/pr-artifacts/gates.json
 
       - name: Upload workflow backup artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

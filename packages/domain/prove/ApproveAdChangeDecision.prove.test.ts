@@ -1,0 +1,40 @@
+import * as Prove from "@alchemy.run/domain/Prove";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { ApproveAdChangeDecision } from "../src/ads/AdChangeProposal.aggregate.ts";
+import { proofTimeoutMs } from "./proof.ts";
+
+const at = (file: string) => new URL(`../${file}`, import.meta.url);
+
+describe("ApproveAdChangeDecision formal SMT proofs (Prove)", () => {
+  it.effect(
+    "proves ApproveAdChangeDecision enforces interactive human approval within spend cap across AdAccount and AdChangeProposal",
+    () =>
+      Effect.gen(function* () {
+        const report = yield* Prove.decisionReport(ApproveAdChangeDecision, {
+          source: at("src/ads/AdChangeProposal.aggregate.ts"),
+        });
+
+        expect(report.schema._tag === "Proved" || report.schema._tag === "Bounded").toBe(true);
+
+        const requiredRules = [
+          "AdAccount.DailyCapNeverExceedsMonthlyCeiling",
+          "AdAccount.DisconnectedAccountDropsVaultAndCaps",
+          "AdChangeProposal.ApprovedOrVerifiedAlwaysHasHumanApprover",
+          "AdChangeProposal.RejectedProposalStaysRejected",
+          "AdChangeProposal.RolledBackProposalStaysRolledBack",
+        ];
+
+        for (const name of requiredRules) {
+          const rule = report.rules.find((entry) => entry.name === name);
+          expect(rule, `Expected decision rule ${name} in report`).toBeDefined();
+          expect(
+            rule?.verdict._tag === "Proved" || rule?.verdict._tag === "Bounded",
+            `Expected ${name} to be Proved or Bounded, got ${JSON.stringify(rule?.verdict)}`,
+          ).toBe(true);
+        }
+      }).pipe(Effect.provide(NodeServices.layer)),
+    proofTimeoutMs,
+  );
+});
