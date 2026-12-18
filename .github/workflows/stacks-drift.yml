@@ -1,0 +1,401 @@
+name: Stacks Drift
+
+# Runs daily read-only `alchemy drift` checks across Peal's Alchemy stacks
+# (never passing `--repair` or `--yes`), opening or updating a single
+# deduplicated `infra-drift` GitHub issue on drift (exit 2) or interrupted
+# mid-flight deploys (exit 3), and closing it automatically once clean (exit 0).
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      stack:
+        description: "Alchemy stack to check for drift"
+        type: choice
+        default: all
+        options:
+          - all
+          - app
+          - site
+          - telemetry
+          - global
+      stage:
+        description: "Alchemy stage to inspect"
+        type: string
+        default: prod
+
+permissions: {}
+
+concurrency:
+  group: stacks-drift
+  cancel-in-progress: false
+
+env:
+  DO_NOT_TRACK: "1"
+  NO_COLOR: "1"
+
+jobs:
+  drift:
+    name: Detect Alchemy Infrastructure Drift
+    if: github.repository == 'peal-social/peal' || github.event_name == 'workflow_dispatch'
+    environment: stacks-plan
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write # Open, update, or close deduplicated infra-drift tracking issue
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            fern
+            packages
+            patches
+            scripts
+          sparse-checkout-cone-mode: true
+
+      - uses: ./.github/actions/setup-peal
+
+      - name: Configure SSH for remote Docker host (if provisioned)
+        id: ssh
+        env:
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          if [ -n "${SSH_PRIVATE_KEY:-}" ] && [ -n "${SSH_KNOWN_HOSTS:-}" ]; then
+            mkdir -p "$HOME/.ssh"
+            chmod 700 "$HOME/.ssh"
+            printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/peal_deploy_ed25519"
+            chmod 600 "$HOME/.ssh/peal_deploy_ed25519"
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+            chmod 644 "$HOME/.ssh/known_hosts"
+            cat <<'SSHCFG' > "$HOME/.ssh/config"
+          Host *
+            IdentityFile ~/.ssh/peal_deploy_ed25519
+            IdentitiesOnly yes
+            BatchMode yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+            ConnectTimeout 15
+            ServerAliveInterval 30
+            ServerAliveCountMax 3
+          SSHCFG
+            chmod 600 "$HOME/.ssh/config"
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run read-only Alchemy drift checks
+        id: drift
+        env:
+          AXIOM_ORG_ID: ${{ vars.AXIOM_ORG_ID }}
+          AXIOM_TOKEN: ${{ secrets.AXIOM_TOKEN }}
+          AXIOM_URL: ${{ vars.AXIOM_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_ACCESS_TOKEN: ${{ secrets.PEAL_GITHUB_TOKEN }}
+          INPUT_STACK: ${{ inputs.stack }}
+          INPUT_STAGE: ${{ inputs.stage }}
+          PEAL_DOCKER_SSH_HOST: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          SSH_CONFIGURED: ${{ steps.ssh.outputs.configured }}
+          STRIPE_API_BASE_URL: ${{ vars.STRIPE_API_BASE_URL }}
+          STRIPE_API_KEY: ${{ secrets.STRIPE_API_KEY }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "${INPUT_STAGE:-}" ]; then
+            stage="$INPUT_STAGE"
+          else
+            stage="prod"
+          fi
+
+          if ! printf '%s' "$stage" | grep -Eq '^[a-z0-9]+([-_a-z0-9]+)*$'; then
+            echo "Invalid Alchemy stage name: $stage" >&2
+            exit 1
+          fi
+
+          stack_scope="all"
+          stacks=(app site telemetry global)
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "${INPUT_STACK:-}" ] && [ "$INPUT_STACK" != "all" ]; then
+            case "$INPUT_STACK" in
+              app|site|telemetry|global)
+                stack_scope="$INPUT_STACK"
+                stacks=("$INPUT_STACK")
+                ;;
+              *)
+                echo "Invalid stack selection: $INPUT_STACK" >&2
+                exit 1
+                ;;
+            esac
+          fi
+
+          table_file="$RUNNER_TEMP/drift-table.md"
+          summary_details_file="$RUNNER_TEMP/drift-summary-details.md"
+          issue_file="$RUNNER_TEMP/drift-issue.md"
+          : > "$table_file"
+          : > "$summary_details_file"
+
+          checked_count=0
+          skipped_count=0
+          drifted_count=0
+          interrupted_count=0
+          error_count=0
+          drifted_stacks=()
+          interrupted_stacks=()
+          error_stacks=()
+
+          for stack in "${stacks[@]}"; do
+            missing=()
+            [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] || missing+=(CLOUDFLARE_ACCOUNT_ID)
+            [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || missing+=(CLOUDFLARE_API_TOKEN)
+
+            case "$stack" in
+              site)
+                ;;
+              telemetry)
+                [ -n "${AXIOM_TOKEN:-}" ] || missing+=(AXIOM_TOKEN)
+                ;;
+              global)
+                [ -n "${GITHUB_ACCESS_TOKEN:-}" ] || missing+=(PEAL_GITHUB_TOKEN)
+                ;;
+              app)
+                [ -n "${STRIPE_API_KEY:-}" ] || missing+=(STRIPE_API_KEY)
+                if [ "$stage" = "prod" ]; then
+                  if [ "${SSH_CONFIGURED:-false}" != "true" ]; then
+                    missing+=(SSH_PRIVATE_KEY SSH_KNOWN_HOSTS)
+                  fi
+                else
+                  case "${PEAL_DOCKER_SSH_HOST:-}" in
+                    ssh://*|host=ssh://*)
+                      if [ "${SSH_CONFIGURED:-false}" != "true" ]; then
+                        missing+=(SSH_PRIVATE_KEY SSH_KNOWN_HOSTS)
+                      fi
+                      ;;
+                  esac
+                fi
+                ;;
+            esac
+
+            if [ "${#missing[@]}" -gt 0 ]; then
+              missing_list="$(IFS=', '; printf '%s' "${missing[*]}")"
+              skipped_count=$((skipped_count + 1))
+              printf "| \`%s\` | \`%s\` | Skipped | — | Missing \`stacks-plan\` config: \`%s\` |\n" \
+                "$stack" "$stage" "$missing_list" >> "$table_file"
+              continue
+            fi
+
+            checked_count=$((checked_count + 1))
+            raw_log="$RUNNER_TEMP/drift-${stack}.raw.log"
+            clean_log="$RUNNER_TEMP/drift-${stack}.log"
+
+            # Never pass --repair or --yes; drift detection is strictly read-only.
+            set +e
+            bun run --silent --cwd packages/stacks "drift:${stack}" -- --stage "$stage" --no-input > "$raw_log" 2>&1
+            rc=$?
+            set -e
+
+            sed -E $'s/\x1b\\[[0-9;?]*[ -/]*[@-~]//g' "$raw_log" > "$clean_log"
+            cat "$clean_log"
+
+            # Extract only high-level plan/FQN status lines (never raw resource properties or secrets).
+            safe_lines="$(
+              grep -E '^(Plan:|\[[^]]+\][[:space:]]+(create|update|adopted|replace|delete|orphaned|unchanged|drifted|missing|skipped))' "$clean_log" \
+                | head -n 40 || true
+            )"
+            plan_line="$(grep -E '^Plan:' "$clean_log" | tail -n 1 || true)"
+
+            case "$rc" in
+              0)
+                status_label="Clean"
+                notes="${plan_line:-In sync with deployed state}"
+                ;;
+              2)
+                drifted_count=$((drifted_count + 1))
+                drifted_stacks+=("$stack")
+                status_label="Drift detected"
+                notes="${plan_line:-Live cloud state diverged from Alchemy state}"
+                ;;
+              3)
+                interrupted_count=$((interrupted_count + 1))
+                interrupted_stacks+=("$stack")
+                status_label="Interrupted deploy"
+                notes="Mid-flight resource state left unchecked; recover via deploy"
+                ;;
+              *)
+                error_count=$((error_count + 1))
+                error_stacks+=("$stack")
+                status_label="Runtime error"
+                notes="Drift command failed (inspect workflow run logs)"
+                ;;
+            esac
+
+            safe_notes="$(printf '%s' "$notes" | tr '|' '/' | tr '\n' ' ')"
+            printf "| \`%s\` | \`%s\` | %s | \`%s\` | %s |\n" \
+              "$stack" "$stage" "$status_label" "$rc" "$safe_notes" >> "$table_file"
+
+            if [ "$rc" -eq 2 ] || [ "$rc" -eq 3 ]; then
+              {
+                echo ""
+                echo "#### \`${stack}\` (\`${stage}\`) — ${status_label} (exit \`${rc}\`)"
+                if [ -n "$safe_lines" ]; then
+                  echo "\`\`\`text"
+                  printf '%s\n' "$safe_lines"
+                  echo "\`\`\`"
+                else
+                  echo "Inspect the authenticated workflow run logs for resource-level details."
+                fi
+              } >> "$summary_details_file"
+            fi
+          done
+
+          checked_at="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+          run_url="https://github.com/${REPO}/actions/runs/${RUN_ID}"
+
+          {
+            echo "<!-- peal-stacks-drift -->"
+            echo "<!-- peal-stacks-drift-stage:${stage} -->"
+            echo "## Infrastructure Drift Report (\`${stage}\`)"
+            echo ""
+            if [ "$drifted_count" -gt 0 ] || [ "$interrupted_count" -gt 0 ]; then
+              echo "> [!WARNING]"
+              if [ "$drifted_count" -gt 0 ]; then
+                drifted_list="$(IFS=', '; printf '%s' "${drifted_stacks[*]}")"
+                echo "> **Drift detected (exit 2)** in stack(s): \`${drifted_list}\`."
+              fi
+              if [ "$interrupted_count" -gt 0 ]; then
+                interrupted_list="$(IFS=', '; printf '%s' "${interrupted_stacks[*]}")"
+                echo "> **Interrupted / mid-flight deploy (exit 3)** in stack(s): \`${interrupted_list}\`."
+              fi
+              if [ "$error_count" -gt 0 ]; then
+                error_list="$(IFS=', '; printf '%s' "${error_stacks[*]}")"
+                echo "> **Runtime error** while checking stack(s): \`${error_list}\`."
+              fi
+              echo "> Automatic repair is disabled by policy. Inspect the workflow run logs before reconciling."
+              echo ""
+            fi
+            echo "- **Last checked:** ${checked_at}"
+            echo "- **Stage:** \`${stage}\`"
+            echo "- **Scope:** \`${stack_scope}\`"
+            echo "- **Workflow run:** ${run_url}"
+            echo ""
+            echo "| Stack | Stage | Status | Exit Code | Notes |"
+            echo "| --- | --- | --- | --- | --- |"
+            cat "$table_file"
+            if [ -s "$summary_details_file" ]; then
+              cat "$summary_details_file"
+            fi
+            echo ""
+            echo "### Next Steps"
+            echo ""
+            echo "1. Open the [workflow run logs](${run_url}) to inspect the exact resource differences."
+            echo "2. Never mutate production servers manually outside \`packages/stacks\`."
+            echo "3. Reconcile intentionally via the **Deploy** workflow (or locally after \`alchemy plan --detailed\`): \`bun run --cwd packages/stacks deploy:<stack> -- --stage ${stage} --detect-drift\`."
+            echo "4. This issue will close automatically once a full \`all\` drift check returns exit code \`0\`."
+          } > "$issue_file"
+
+          cat "$issue_file" >> "$GITHUB_STEP_SUMMARY"
+
+          {
+            echo "stage=${stage}"
+            echo "stack_scope=${stack_scope}"
+            echo "checked_count=${checked_count}"
+            echo "skipped_count=${skipped_count}"
+            echo "drifted_count=${drifted_count}"
+            echo "interrupted_count=${interrupted_count}"
+            echo "error_count=${error_count}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Sync deduplicated infra-drift GitHub issue
+        id: issue
+        env:
+          CHECKED_COUNT: ${{ steps.drift.outputs.checked_count }}
+          DRIFTED_COUNT: ${{ steps.drift.outputs.drifted_count }}
+          ERROR_COUNT: ${{ steps.drift.outputs.error_count }}
+          GH_TOKEN: ${{ github.token }}
+          INTERRUPTED_COUNT: ${{ steps.drift.outputs.interrupted_count }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          STACK_SCOPE: ${{ steps.drift.outputs.stack_scope }}
+          STAGE: ${{ steps.drift.outputs.stage }}
+        run: |
+          run_url="https://github.com/${REPO}/actions/runs/${RUN_ID}"
+
+          # Ensure the `infra-drift` label exists before searching or opening an issue.
+          if ! gh api "repos/${REPO}/labels/infra-drift" >/dev/null 2>&1; then
+            gh api --method POST "repos/${REPO}/labels" \
+              -f name="infra-drift" \
+              -f color="D93F0B" \
+              -f description="Infrastructure drift or interrupted deploy detected in packages/stacks" \
+              >/dev/null 2>&1 || true
+          fi
+
+          stage_marker="<!-- peal-stacks-drift-stage:${STAGE} -->"
+          existing_issue="$(
+            gh api --paginate --slurp "repos/${REPO}/issues?state=open&labels=infra-drift&per_page=100" \
+              | jq -r --arg marker "$stage_marker" \
+                '[.[][] | select((.pull_request == null) and ((.body // "") | contains("<!-- peal-stacks-drift -->")) and ((.body // "") | contains($marker)))] | first | .number // empty'
+          )"
+
+          if [ "$DRIFTED_COUNT" -gt 0 ] || [ "$INTERRUPTED_COUNT" -gt 0 ]; then
+            issue_title="Infrastructure drift detected in Peal stacks (stage: ${STAGE})"
+            if [ -n "$existing_issue" ]; then
+              jq -Rs --arg title "$issue_title" '{title: $title, body: .}' "$RUNNER_TEMP/drift-issue.md" \
+                | gh api --method PATCH "repos/${REPO}/issues/${existing_issue}" --input - >/dev/null
+              issue_url="https://github.com/${REPO}/issues/${existing_issue}"
+              echo "Updated existing drift issue: ${issue_url}"
+              echo "issue_url=${issue_url}" >> "$GITHUB_OUTPUT"
+            else
+              created_number="$(
+                jq -Rs --arg title "$issue_title" '{title: $title, body: ., labels: ["infra-drift"]}' "$RUNNER_TEMP/drift-issue.md" \
+                  | gh api --method POST "repos/${REPO}/issues" --input - --jq '.number'
+              )"
+              issue_url="https://github.com/${REPO}/issues/${created_number}"
+              echo "Opened drift issue: ${issue_url}"
+              echo "issue_url=${issue_url}" >> "$GITHUB_OUTPUT"
+            fi
+          elif [ "$CHECKED_COUNT" -gt 0 ] && [ "$ERROR_COUNT" -eq 0 ] && [ "$STACK_SCOPE" = "all" ]; then
+            if [ -n "$existing_issue" ]; then
+              close_body="$(cat <<EOF
+          All checked Peal Alchemy stacks reported clean state (exit code \`0\`) on stage \`${STAGE}\` in [workflow run #${RUN_ID}](${run_url}).
+
+          Closing this drift alert automatically.
+          EOF
+              )"
+              jq -Rn --arg body "$close_body" '{body: $body}' \
+                | gh api --method POST "repos/${REPO}/issues/${existing_issue}/comments" --input - >/dev/null
+              gh api --method PATCH "repos/${REPO}/issues/${existing_issue}" \
+                -f state="closed" \
+                -f state_reason="completed" >/dev/null
+              echo "Closed resolved drift issue #${existing_issue}."
+            fi
+          fi
+
+      - name: Clean up temporary SSH material
+        if: always()
+        run: rm -rf "$HOME/.ssh"
+
+      - name: Enforce drift check outcome
+        env:
+          CHECKED_COUNT: ${{ steps.drift.outputs.checked_count }}
+          DRIFTED_COUNT: ${{ steps.drift.outputs.drifted_count }}
+          ERROR_COUNT: ${{ steps.drift.outputs.error_count }}
+          INTERRUPTED_COUNT: ${{ steps.drift.outputs.interrupted_count }}
+          ISSUE_URL: ${{ steps.issue.outputs.issue_url }}
+          SKIPPED_COUNT: ${{ steps.drift.outputs.skipped_count }}
+        run: |
+          if [ "$ERROR_COUNT" -gt 0 ]; then
+            echo "::error title=Alchemy drift check runtime error::${ERROR_COUNT} stack(s) failed with a runtime/auth/state error. Inspect the workflow logs."
+            exit 1
+          fi
+          if [ "$DRIFTED_COUNT" -gt 0 ] || [ "$INTERRUPTED_COUNT" -gt 0 ]; then
+            echo "::error title=Infrastructure drift detected::Drift (${DRIFTED_COUNT}) or interrupted deploys (${INTERRUPTED_COUNT}) detected. See tracking issue: ${ISSUE_URL:-infra-drift}"
+            exit 1
+          fi
+          if [ "$CHECKED_COUNT" -eq 0 ] && [ "$SKIPPED_COUNT" -gt 0 ]; then
+            echo "::notice title=Stacks drift skipped::No stacks had required credentials configured in the stacks-plan environment."
+          fi

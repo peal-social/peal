@@ -1,0 +1,1031 @@
+name: Deploy
+
+# Staged Alchemy CD promotion pipeline (`plan` -> `staging` -> `production`):
+# - `push` to `main` (site paths): promotes `site` through `staging.peal.social`
+#   to `peal.social` behind the `production` GitHub Environment approval gate.
+# - `push` of `tags: ["v*"]`: resolves the immutable multi-arch GHCR `@sha256:`
+#   digest for the release, deploys + smoke-checks `app` on `staging`, and
+#   promotes the exact same `@sha256:` digest to `production` upon approval.
+# - `workflow_dispatch`: targets any stack (`app|site|telemetry|global`) and
+#   target (`staging|production`) with optional explicit `@sha256:` or version tag.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - "packages/site/**"
+      - "packages/ui/**"
+      - "packages/stacks/src/site.stack.ts"
+      - "packages/stacks/src/eu-config.ts"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+    inputs:
+      stack:
+        description: "Alchemy stack to deploy"
+        type: choice
+        required: true
+        default: app
+        options:
+          - app
+          - site
+          - telemetry
+          - global
+      target:
+        description: "Target deployment environment"
+        type: choice
+        required: true
+        default: staging
+        options:
+          - staging
+          - production
+      image_digest:
+        description: "Optional ghcr.io/peal-social/peal@sha256:... digest or release tag for app stack (resolved from GHCR if omitted; :latest rejected)"
+        type: string
+        required: false
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.stack || (startsWith(github.ref, 'refs/tags/v') && 'app' || 'site') }}-${{ github.event_name == 'workflow_dispatch' && inputs.target || 'production' }}
+  cancel-in-progress: false
+
+env:
+  DO_NOT_TRACK: "1"
+  NO_COLOR: "1"
+
+jobs:
+  plan:
+    name: Plan Deployment
+    if: github.repository == 'peal-social/peal'
+    environment: stacks-plan
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read # Read GHCR OCI manifest index digests
+    outputs:
+      stack: ${{ steps.resolve.outputs.stack }}
+      target: ${{ steps.resolve.outputs.target }}
+      plan_stage: ${{ steps.resolve.outputs.plan_stage }}
+      image_digest: ${{ steps.digest.outputs.image_digest }}
+    steps:
+      - name: Resolve deployment target
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GIT_REF: ${{ github.ref }}
+          INPUT_STACK: ${{ inputs.stack }}
+          INPUT_TARGET: ${{ inputs.target }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            stack="$INPUT_STACK"
+            target="$INPUT_TARGET"
+          else
+            case "$GIT_REF" in
+              refs/tags/v*)
+                stack="app"
+                target="production"
+                ;;
+              refs/heads/main)
+                stack="site"
+                target="production"
+                ;;
+              *)
+                echo "Unsupported ref for automatic deploy: $GIT_REF" >&2
+                exit 1
+                ;;
+            esac
+          fi
+
+          case "$stack" in
+            app|site|telemetry|global) ;;
+            *)
+              echo "Invalid stack: $stack" >&2
+              exit 1
+              ;;
+          esac
+
+          case "$target" in
+            staging) plan_stage="staging" ;;
+            production) plan_stage="prod" ;;
+            *)
+              echo "Invalid target: $target" >&2
+              exit 1
+              ;;
+          esac
+
+          if [ "$stack" = "global" ] && [ "$target" != "production" ]; then
+            echo "The global stack is account-wide and must target production (got: $target)." >&2
+            exit 1
+          fi
+
+          {
+            echo "stack=${stack}"
+            echo "target=${target}"
+            echo "plan_stage=${plan_stage}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR (read-only manifest lookup)
+        if: steps.resolve.outputs.stack == 'app'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: "Resolve immutable GHCR @sha256: image digest"
+        id: digest
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GIT_REF: ${{ github.ref }}
+          GIT_REF_NAME: ${{ github.ref_name }}
+          GIT_SHA: ${{ github.sha }}
+          INPUT_IMAGE_DIGEST: ${{ inputs.image_digest }}
+          STACK: ${{ steps.resolve.outputs.stack }}
+        run: |
+          if [ "$STACK" != "app" ]; then
+            echo "image_digest=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          repo="ghcr.io/peal-social/peal"
+          raw_input="${INPUT_IMAGE_DIGEST:-}"
+          raw_input="$(printf '%s' "$raw_input" | xargs)"
+          candidates=()
+          max_attempts=1
+
+          if [ -n "$raw_input" ]; then
+            case "$raw_input" in
+              latest|*:latest)
+                echo "Mutable :latest tag is forbidden for app deployments; pass an immutable @sha256: digest or explicit release tag." >&2
+                exit 1
+                ;;
+              "${repo}"@sha256:*)
+                if ! printf '%s' "$raw_input" | grep -Eq '^ghcr\.io/peal-social/peal@sha256:[0-9a-f]{64}$'; then
+                  echo "Malformed immutable image digest: $raw_input" >&2
+                  exit 1
+                fi
+                candidates=("$raw_input")
+                ;;
+              sha256:*)
+                if ! printf '%s' "$raw_input" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+                  echo "Malformed sha256 digest: $raw_input" >&2
+                  exit 1
+                fi
+                candidates=("${repo}@${raw_input}")
+                ;;
+              "${repo}":*)
+                tag="${raw_input#"${repo}":}"
+                if ! printf '%s' "$tag" | grep -Eq '^[0-9A-Za-z._-]+$' || [ "$tag" = "latest" ]; then
+                  echo "Invalid or forbidden image tag: $raw_input" >&2
+                  exit 1
+                fi
+                candidates=("${repo}:${tag}")
+                ;;
+              *)
+                if ! printf '%s' "$raw_input" | grep -Eq '^[0-9A-Za-z._-]+$' || [ "$raw_input" = "latest" ]; then
+                  echo "Invalid image_digest input (expected ghcr.io/peal-social/peal@sha256:..., sha256:..., or explicit tag): $raw_input" >&2
+                  exit 1
+                fi
+                candidates=("${repo}:${raw_input}")
+                case "$raw_input" in
+                  v[0-9]*)
+                    candidates+=("${repo}:${raw_input#v}")
+                    ;;
+                esac
+                ;;
+            esac
+          else
+            case "$GIT_REF" in
+              refs/tags/v*)
+                # app-images.yml builds and merges the multi-arch manifest on the same v* push;
+                # wait up to 10 minutes (40 x 15s) for the merged OCI index to publish.
+                candidates=("${repo}:${GIT_REF_NAME#v}")
+                max_attempts=40
+                ;;
+              *)
+                candidates=("${repo}:sha-$(printf '%s' "$GIT_SHA" | cut -c1-12)")
+                max_attempts=20
+                ;;
+            esac
+          fi
+
+          resolved_digest=""
+          attempt=1
+          while [ "$attempt" -le "$max_attempts" ]; do
+            for ref in "${candidates[@]}"; do
+              digest_val="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$ref" 2>/dev/null || true)"
+              if printf '%s' "$digest_val" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+                resolved_digest="${repo}@${digest_val}"
+                break
+              fi
+            done
+            if [ -n "$resolved_digest" ]; then
+              break
+            fi
+            if [ "$attempt" -lt "$max_attempts" ]; then
+              echo "Waiting for GHCR manifest (${candidates[*]}) — attempt ${attempt}/${max_attempts}..."
+              sleep 15
+            fi
+            attempt=$((attempt + 1))
+          done
+
+          if [ -z "$resolved_digest" ]; then
+            echo "Failed to resolve an immutable GHCR @sha256: digest for candidates: ${candidates[*]}" >&2
+            exit 1
+          fi
+
+          echo "Resolved immutable app image: ${resolved_digest}"
+          echo "image_digest=${resolved_digest}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            fern
+            packages
+            patches
+            scripts
+          sparse-checkout-cone-mode: true
+
+      - uses: ./.github/actions/setup-peal
+
+      - name: Configure SSH for remote Docker host (if provisioned)
+        id: ssh
+        env:
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          if [ -n "${SSH_PRIVATE_KEY:-}" ] && [ -n "${SSH_KNOWN_HOSTS:-}" ]; then
+            mkdir -p "$HOME/.ssh"
+            chmod 700 "$HOME/.ssh"
+            printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/peal_deploy_ed25519"
+            chmod 600 "$HOME/.ssh/peal_deploy_ed25519"
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+            chmod 644 "$HOME/.ssh/known_hosts"
+            cat <<'SSHCFG' > "$HOME/.ssh/config"
+          Host *
+            IdentityFile ~/.ssh/peal_deploy_ed25519
+            IdentitiesOnly yes
+            BatchMode yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+            ConnectTimeout 15
+            ServerAliveInterval 30
+            ServerAliveCountMax 3
+          SSHCFG
+            chmod 600 "$HOME/.ssh/config"
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run Alchemy plan (--detailed)
+        env:
+          AXIOM_API_TOKEN: ${{ secrets.AXIOM_API_TOKEN }}
+          AXIOM_ORG_ID: ${{ vars.AXIOM_ORG_ID }}
+          AXIOM_OTLP_ENDPOINT: ${{ vars.AXIOM_OTLP_ENDPOINT }}
+          AXIOM_TOKEN: ${{ secrets.AXIOM_TOKEN }}
+          AXIOM_TRACES_DATASET: ${{ vars.AXIOM_TRACES_DATASET }}
+          AXIOM_URL: ${{ vars.AXIOM_URL }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          BLUESKY_OAUTH_CLIENT_ID: ${{ vars.BLUESKY_OAUTH_CLIENT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
+          GITHUB_ACCESS_TOKEN: ${{ secrets.PEAL_GITHUB_TOKEN }}
+          GITHUB_CLIENT_ID: ${{ vars.PEAL_GITHUB_OAUTH_CLIENT_ID }}
+          GITHUB_CLIENT_SECRET: ${{ secrets.PEAL_GITHUB_OAUTH_CLIENT_SECRET }}
+          GOOGLE_ADS_CLIENT_ID: ${{ vars.GOOGLE_ADS_CLIENT_ID }}
+          GOOGLE_ADS_CLIENT_SECRET: ${{ secrets.GOOGLE_ADS_CLIENT_SECRET }}
+          GOOGLE_ADS_DEVELOPER_TOKEN: ${{ secrets.GOOGLE_ADS_DEVELOPER_TOKEN }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          LINKEDIN_CLIENT_ID: ${{ vars.LINKEDIN_CLIENT_ID }}
+          LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
+          META_APP_ID: ${{ vars.META_APP_ID }}
+          META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+          PEAL_DOCKER_SSH_HOST: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
+          PEAL_EMAIL_FROM: ${{ vars.PEAL_EMAIL_FROM }}
+          PEAL_ENCRYPTION_KEY: ${{ secrets.PEAL_ENCRYPTION_KEY }}
+          PEAL_POSTGRES_PASSWORD: ${{ secrets.PEAL_POSTGRES_PASSWORD }}
+          PEAL_SERVER_IMAGE: ${{ steps.digest.outputs.image_digest }}
+          PLAN_STAGE: ${{ steps.resolve.outputs.plan_stage }}
+          POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
+          POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
+          POSTHOG_PUBLIC_KEY: ${{ vars.POSTHOG_PUBLIC_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          S3_PUBLIC_BASE_URL: ${{ vars.S3_PUBLIC_BASE_URL }}
+          SSH_CONFIGURED: ${{ steps.ssh.outputs.configured }}
+          STACK: ${{ steps.resolve.outputs.stack }}
+          STRIPE_API_BASE_URL: ${{ vars.STRIPE_API_BASE_URL }}
+          STRIPE_API_KEY: ${{ secrets.STRIPE_API_KEY }}
+          TARGET: ${{ steps.resolve.outputs.target }}
+          THREADS_APP_ID: ${{ vars.THREADS_APP_ID }}
+          THREADS_APP_SECRET: ${{ secrets.THREADS_APP_SECRET }}
+          TIKTOK_CLIENT_KEY: ${{ vars.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          X_CLIENT_ID: ${{ vars.X_CLIENT_ID }}
+          X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+          YOUTUBE_CLIENT_ID: ${{ vars.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+        run: |
+          missing=()
+          [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] || missing+=(CLOUDFLARE_ACCOUNT_ID)
+          [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || missing+=(CLOUDFLARE_API_TOKEN)
+
+          case "$STACK" in
+            site)
+              ;;
+            telemetry)
+              [ -n "${AXIOM_TOKEN:-}" ] || missing+=(AXIOM_TOKEN)
+              ;;
+            global)
+              [ -n "${GITHUB_ACCESS_TOKEN:-}" ] || missing+=(PEAL_GITHUB_TOKEN)
+              ;;
+            app)
+              [ -n "${STRIPE_API_KEY:-}" ] || missing+=(STRIPE_API_KEY)
+              if [ "$PLAN_STAGE" = "prod" ] || [ -n "${PEAL_DOCKER_SSH_HOST:-}" ]; then
+                [ -n "${PEAL_POSTGRES_PASSWORD:-}" ] || missing+=(PEAL_POSTGRES_PASSWORD)
+                [ -n "${BETTER_AUTH_SECRET:-}" ] || missing+=(BETTER_AUTH_SECRET)
+                [ -n "${PEAL_ENCRYPTION_KEY:-}" ] || missing+=(PEAL_ENCRYPTION_KEY)
+              fi
+              if [ "$PLAN_STAGE" = "prod" ]; then
+                [ -n "${RESEND_API_KEY:-}" ] || missing+=(RESEND_API_KEY)
+                [ -n "${PEAL_DOCKER_SSH_HOST:-}" ] || missing+=(PEAL_DOCKER_SSH_HOST)
+              fi
+              case "${PEAL_DOCKER_SSH_HOST:-}" in
+                ssh://*|host=ssh://*)
+                  if [ "${SSH_CONFIGURED:-false}" != "true" ]; then
+                    missing+=(SSH_PRIVATE_KEY SSH_KNOWN_HOSTS)
+                  fi
+                  ;;
+              esac
+              ;;
+          esac
+
+          if [ "${#missing[@]}" -gt 0 ]; then
+            missing_list="$(IFS=', '; printf '%s' "${missing[*]}")"
+            {
+              echo "### Deployment Plan Preview (\`${STACK}\` -> \`${TARGET}\`)"
+              echo ""
+              if [ -n "${PEAL_SERVER_IMAGE:-}" ]; then
+                echo "- **Immutable image:** \`${PEAL_SERVER_IMAGE}\`"
+              fi
+              echo "- **Plan stage:** \`${PLAN_STAGE}\`"
+              echo "- **Note:** Skipped pre-plan in \`stacks-plan\` because stage-scoped secrets (\`${missing_list}\`) are isolated to the target deployment environment. Each deploy job runs \`alchemy plan --detailed\` before applying and fails closed if any required credential is missing."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          raw_log="$RUNNER_TEMP/deploy-plan.raw.log"
+          clean_log="$RUNNER_TEMP/deploy-plan.log"
+
+          set +e
+          bun run --silent --cwd packages/stacks "plan:${STACK}" -- --stage "$PLAN_STAGE" --detailed --no-input > "$raw_log" 2>&1
+          rc=$?
+          set -e
+
+          sed -E $'s/\x1b\\[[0-9;?]*[ -/]*[@-~]//g' "$raw_log" > "$clean_log"
+          cat "$clean_log"
+
+          {
+            echo "### Deployment Plan Preview (\`${STACK}\` -> \`${TARGET}\`)"
+            echo ""
+            if grep -Eq '(^Plan:.*\b[1-9][0-9]* to (delete|replace)\b|^\[[^]]+\][[:space:]]+(delete|replace)([[:space:]]|$))' "$clean_log"; then
+              echo "> [!WARNING]"
+              echo "> **Destructive changes (\`delete\` or \`replace\`) detected in plan.** Verify before approving production promotion."
+              echo ""
+            fi
+            echo "- **Stack:** \`${STACK}\`"
+            echo "- **Target:** \`${TARGET}\` (stage \`${PLAN_STAGE}\`)"
+            if [ -n "${PEAL_SERVER_IMAGE:-}" ]; then
+              echo "- **Immutable image:** \`${PEAL_SERVER_IMAGE}\`"
+            fi
+            echo ""
+            echo "<details open>"
+            echo "<summary>Alchemy plan output (<code>${STACK}</code> / <code>${PLAN_STAGE}</code>)</summary>"
+            echo ""
+            echo "\`\`\`text"
+            head -c 30000 "$clean_log"
+            echo ""
+            echo "\`\`\`"
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          exit "$rc"
+
+      - name: Clean up temporary SSH material
+        if: always()
+        run: rm -rf "$HOME/.ssh"
+
+  deploy-staging:
+    name: Deploy Staging
+    needs: [plan]
+    if: github.repository == 'peal-social/peal' && needs.plan.outputs.stack != 'global'
+    environment:
+      name: staging
+      url: ${{ steps.deploy.outputs.deploy_url }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read # Verify immutable GHCR image digest
+    outputs:
+      image_digest: ${{ steps.verify_digest.outputs.image_digest }}
+      deploy_url: ${{ steps.deploy.outputs.deploy_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            fern
+            packages
+            patches
+            scripts
+          sparse-checkout-cone-mode: true
+
+      - uses: ./.github/actions/setup-peal
+
+      - name: Log in to GHCR (verify immutable image digest)
+        if: needs.plan.outputs.stack == 'app'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: "Verify immutable @sha256: image digest"
+        id: verify_digest
+        env:
+          PLAN_IMAGE_DIGEST: ${{ needs.plan.outputs.image_digest }}
+          STACK: ${{ needs.plan.outputs.stack }}
+        run: |
+          if [ "$STACK" != "app" ]; then
+            echo "image_digest=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! printf '%s' "${PLAN_IMAGE_DIGEST:-}" | grep -Eq '^ghcr\.io/peal-social/peal@sha256:[0-9a-f]{64}$'; then
+            echo "Staging app deploy requires an immutable ghcr.io/peal-social/peal@sha256:... digest (got: ${PLAN_IMAGE_DIGEST:-<empty>})." >&2
+            exit 1
+          fi
+
+          verified_digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$PLAN_IMAGE_DIGEST")"
+          expected_digest="${PLAN_IMAGE_DIGEST#*@}"
+          if [ "$verified_digest" != "$expected_digest" ]; then
+            echo "GHCR manifest digest mismatch: expected ${expected_digest}, got ${verified_digest}" >&2
+            exit 1
+          fi
+
+          echo "Verified immutable staging image: ${PLAN_IMAGE_DIGEST}"
+          echo "image_digest=${PLAN_IMAGE_DIGEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Configure SSH for staging Docker host
+        id: ssh
+        env:
+          PEAL_DOCKER_SSH_HOST: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          STACK: ${{ needs.plan.outputs.stack }}
+        run: |
+          if [ "$STACK" != "app" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          case "${PEAL_DOCKER_SSH_HOST:-}" in
+            ssh://*|host=ssh://*)
+              if [ -z "${SSH_PRIVATE_KEY:-}" ] || [ -z "${SSH_KNOWN_HOSTS:-}" ]; then
+                echo "Remote PEAL_DOCKER_SSH_HOST requires SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS in the staging environment." >&2
+                exit 1
+              fi
+              mkdir -p "$HOME/.ssh"
+              chmod 700 "$HOME/.ssh"
+              printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/peal_deploy_ed25519"
+              chmod 600 "$HOME/.ssh/peal_deploy_ed25519"
+              printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+              chmod 644 "$HOME/.ssh/known_hosts"
+              cat <<'SSHCFG' > "$HOME/.ssh/config"
+          Host *
+            IdentityFile ~/.ssh/peal_deploy_ed25519
+            IdentitiesOnly yes
+            BatchMode yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+            ConnectTimeout 15
+            ServerAliveInterval 30
+            ServerAliveCountMax 3
+          SSHCFG
+              chmod 600 "$HOME/.ssh/config"
+              echo "configured=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "configured=false" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+
+      - name: Deploy staging stack (alchemy deploy --detect-drift --yes)
+        id: deploy
+        env:
+          AXIOM_API_TOKEN: ${{ secrets.AXIOM_API_TOKEN }}
+          AXIOM_ORG_ID: ${{ vars.AXIOM_ORG_ID }}
+          AXIOM_OTLP_ENDPOINT: ${{ vars.AXIOM_OTLP_ENDPOINT }}
+          AXIOM_TOKEN: ${{ secrets.AXIOM_TOKEN }}
+          AXIOM_TRACES_DATASET: ${{ vars.AXIOM_TRACES_DATASET }}
+          AXIOM_URL: ${{ vars.AXIOM_URL }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          BLUESKY_OAUTH_CLIENT_ID: ${{ vars.BLUESKY_OAUTH_CLIENT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
+          GITHUB_CLIENT_ID: ${{ vars.PEAL_GITHUB_OAUTH_CLIENT_ID }}
+          GITHUB_CLIENT_SECRET: ${{ secrets.PEAL_GITHUB_OAUTH_CLIENT_SECRET }}
+          GOOGLE_ADS_CLIENT_ID: ${{ vars.GOOGLE_ADS_CLIENT_ID }}
+          GOOGLE_ADS_CLIENT_SECRET: ${{ secrets.GOOGLE_ADS_CLIENT_SECRET }}
+          GOOGLE_ADS_DEVELOPER_TOKEN: ${{ secrets.GOOGLE_ADS_DEVELOPER_TOKEN }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          LINKEDIN_CLIENT_ID: ${{ vars.LINKEDIN_CLIENT_ID }}
+          LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
+          META_APP_ID: ${{ vars.META_APP_ID }}
+          META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+          PEAL_DOCKER_SSH_HOST: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
+          PEAL_EMAIL_FROM: ${{ vars.PEAL_EMAIL_FROM }}
+          PEAL_ENCRYPTION_KEY: ${{ secrets.PEAL_ENCRYPTION_KEY }}
+          PEAL_POSTGRES_PASSWORD: ${{ secrets.PEAL_POSTGRES_PASSWORD }}
+          PEAL_SERVER_IMAGE: ${{ steps.verify_digest.outputs.image_digest }}
+          POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
+          POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
+          POSTHOG_PUBLIC_KEY: ${{ vars.POSTHOG_PUBLIC_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          S3_PUBLIC_BASE_URL: ${{ vars.S3_PUBLIC_BASE_URL }}
+          STACK: ${{ needs.plan.outputs.stack }}
+          STRIPE_API_BASE_URL: ${{ vars.STRIPE_API_BASE_URL }}
+          STRIPE_API_KEY: ${{ secrets.STRIPE_API_KEY }}
+          THREADS_APP_ID: ${{ vars.THREADS_APP_ID }}
+          THREADS_APP_SECRET: ${{ secrets.THREADS_APP_SECRET }}
+          TIKTOK_CLIENT_KEY: ${{ vars.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          X_CLIENT_ID: ${{ vars.X_CLIENT_ID }}
+          X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+          YOUTUBE_CLIENT_ID: ${{ vars.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+        run: |
+          missing=()
+          [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] || missing+=(CLOUDFLARE_ACCOUNT_ID)
+          [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || missing+=(CLOUDFLARE_API_TOKEN)
+
+          case "$STACK" in
+            site)
+              deploy_url="https://staging.peal.social"
+              ;;
+            telemetry)
+              [ -n "${AXIOM_TOKEN:-}" ] || missing+=(AXIOM_TOKEN)
+              deploy_url=""
+              ;;
+            app)
+              [ -n "${STRIPE_API_KEY:-}" ] || missing+=(STRIPE_API_KEY)
+              [ -n "${PEAL_DOCKER_SSH_HOST:-}" ] || missing+=(PEAL_DOCKER_SSH_HOST)
+              [ -n "${PEAL_POSTGRES_PASSWORD:-}" ] || missing+=(PEAL_POSTGRES_PASSWORD)
+              [ -n "${BETTER_AUTH_SECRET:-}" ] || missing+=(BETTER_AUTH_SECRET)
+              [ -n "${PEAL_ENCRYPTION_KEY:-}" ] || missing+=(PEAL_ENCRYPTION_KEY)
+              [ -n "${PEAL_SERVER_IMAGE:-}" ] || missing+=(PEAL_SERVER_IMAGE)
+              deploy_url="https://staging-app.peal.social"
+              ;;
+            *)
+              echo "Unsupported staging stack: $STACK" >&2
+              exit 1
+              ;;
+          esac
+
+          if [ "${#missing[@]}" -gt 0 ]; then
+            missing_list="$(IFS=', '; printf '%s' "${missing[*]}")"
+            echo "::error title=Missing staging credentials::Configure the following secrets/variables in the staging environment: ${missing_list}"
+            exit 1
+          fi
+
+          plan_log="$RUNNER_TEMP/staging-plan.log"
+          bun run --silent --cwd packages/stacks "plan:${STACK}" -- --stage staging --detailed --no-input \
+            | sed -E $'s/\x1b\\[[0-9;?]*[ -/]*[@-~]//g' | tee "$plan_log"
+
+          {
+            echo "### Staging Deploy (\`${STACK}\` / stage \`staging\`)"
+            echo ""
+            if [ -n "${PEAL_SERVER_IMAGE:-}" ]; then
+              echo "- **Immutable image:** \`${PEAL_SERVER_IMAGE}\`"
+            fi
+            if [ -n "$deploy_url" ]; then
+              echo "- **URL:** ${deploy_url}"
+            fi
+            echo ""
+            echo "<details>"
+            echo "<summary>Pre-deploy plan (<code>${STACK}</code> / <code>staging</code>)</summary>"
+            echo ""
+            echo "\`\`\`text"
+            head -c 20000 "$plan_log"
+            echo ""
+            echo "\`\`\`"
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          bun run --silent --cwd packages/stacks "deploy:${STACK}" -- --stage staging --detect-drift --yes --no-input
+          echo "deploy_url=${deploy_url}" >> "$GITHUB_OUTPUT"
+
+      - name: Run live staging HTTP smoke checks (6x10s)
+        env:
+          STACK: ${{ needs.plan.outputs.stack }}
+        run: |
+          check_app_smoke() {
+            local api_url="$1"
+            local app_url="$2"
+            local health_body ready_body openapi_body spa_body
+
+            health_body="$(curl --fail --silent --show-error --max-time 10 "${api_url}/healthz")" || return 1
+            jq -e '.ok == true' >/dev/null <<< "$health_body" || return 1
+
+            ready_body="$(curl --fail --silent --show-error --max-time 10 "${api_url}/readyz")" || return 1
+            jq -e '.ok == true' >/dev/null <<< "$ready_body" || return 1
+
+            openapi_body="$(curl --fail --silent --show-error --max-time 10 "${api_url}/openapi.json")" || return 1
+            jq -e '(.openapi // "") | startswith("3.")' >/dev/null <<< "$openapi_body" || return 1
+
+            spa_body="$(curl --fail --silent --show-error --location --max-time 10 "${app_url}/")" || return 1
+            printf '%s' "$spa_body" | grep -qiE '<!doctype html|<html' || return 1
+          }
+
+          max_attempts=6
+          attempt=1
+
+          case "$STACK" in
+            app)
+              until check_app_smoke "https://staging-api.peal.social" "https://staging-app.peal.social"; do
+                if [ "$attempt" -ge "$max_attempts" ]; then
+                  echo "::error title=Staging smoke checks failed::App staging endpoints (/healthz, /readyz, /openapi.json, SPA /) failed after ${max_attempts} attempts."
+                  exit 1
+                fi
+                echo "Staging app smoke attempt ${attempt}/${max_attempts} failed; retrying in 10s..."
+                attempt=$((attempt + 1))
+                sleep 10
+              done
+              echo "Staging app smoke checks passed (/healthz, /readyz, /openapi.json, SPA /)."
+              ;;
+            site)
+              until bun run site:smoke -- --base-url "https://staging.peal.social"; do
+                if [ "$attempt" -ge "$max_attempts" ]; then
+                  echo "::error title=Staging site smoke failed::Site staging smoke checks failed after ${max_attempts} attempts for https://staging.peal.social."
+                  exit 1
+                fi
+                echo "Staging site smoke attempt ${attempt}/${max_attempts} failed; retrying in 10s..."
+                attempt=$((attempt + 1))
+                sleep 10
+              done
+              ;;
+            telemetry)
+              echo "Telemetry staging stack deployed cleanly (no HTTP endpoint to probe)."
+              ;;
+          esac
+
+      - name: Clean up temporary SSH material
+        if: always()
+        run: rm -rf "$HOME/.ssh"
+
+  deploy-production:
+    name: Deploy Production
+    needs: [plan, deploy-staging]
+    if: >-
+      always() &&
+      github.repository == 'peal-social/peal' &&
+      needs.plan.result == 'success' &&
+      needs.plan.outputs.target == 'production' &&
+      (needs.deploy-staging.result == 'success' || (needs.deploy-staging.result == 'skipped' && needs.plan.outputs.stack == 'global'))
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.deploy_url }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            fern
+            packages
+            patches
+            scripts
+          sparse-checkout-cone-mode: true
+
+      - uses: ./.github/actions/setup-peal
+
+      - name: "Verify promoted immutable @sha256: digest"
+        id: verify_digest
+        env:
+          PLAN_IMAGE_DIGEST: ${{ needs.plan.outputs.image_digest }}
+          STACK: ${{ needs.plan.outputs.stack }}
+          STAGING_IMAGE_DIGEST: ${{ needs.deploy-staging.outputs.image_digest }}
+        run: |
+          if [ "$STACK" != "app" ]; then
+            echo "image_digest=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! printf '%s' "${STAGING_IMAGE_DIGEST:-}" | grep -Eq '^ghcr\.io/peal-social/peal@sha256:[0-9a-f]{64}$'; then
+            echo "Production app deploy requires a verified immutable @sha256: digest from staging (got: ${STAGING_IMAGE_DIGEST:-<empty>})." >&2
+            exit 1
+          fi
+
+          if [ "$STAGING_IMAGE_DIGEST" != "$PLAN_IMAGE_DIGEST" ]; then
+            echo "Promoted digest mismatch: staging=${STAGING_IMAGE_DIGEST}, plan=${PLAN_IMAGE_DIGEST}" >&2
+            exit 1
+          fi
+
+          echo "Promoting verified immutable image to production: ${STAGING_IMAGE_DIGEST}"
+          echo "image_digest=${STAGING_IMAGE_DIGEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Configure SSH for production Docker host
+        id: ssh
+        env:
+          PEAL_DOCKER_SSH_HOST: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          STACK: ${{ needs.plan.outputs.stack }}
+        run: |
+          if [ "$STACK" != "app" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ -z "${PEAL_DOCKER_SSH_HOST:-}" ] || [ -z "${SSH_PRIVATE_KEY:-}" ] || [ -z "${SSH_KNOWN_HOSTS:-}" ]; then
+            echo "::error title=Missing production SSH credentials::PEAL_DOCKER_SSH_HOST, SSH_PRIVATE_KEY, and SSH_KNOWN_HOSTS are required in the production environment for app deployments."
+            exit 1
+          fi
+
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/peal_deploy_ed25519"
+          chmod 600 "$HOME/.ssh/peal_deploy_ed25519"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 644 "$HOME/.ssh/known_hosts"
+          cat <<'SSHCFG' > "$HOME/.ssh/config"
+          Host *
+            IdentityFile ~/.ssh/peal_deploy_ed25519
+            IdentitiesOnly yes
+            BatchMode yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+            ConnectTimeout 15
+            ServerAliveInterval 30
+            ServerAliveCountMax 3
+          SSHCFG
+          chmod 600 "$HOME/.ssh/config"
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+      - name: Capture pre-deploy production image digest for rollback
+        id: previous
+        env:
+          PEAL_DOCKER_SSH_HOST: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
+          STACK: ${{ needs.plan.outputs.stack }}
+        run: |
+          if [ "$STACK" != "app" ]; then
+            echo "previous_image=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          docker_url="${PEAL_DOCKER_SSH_HOST#host=}"
+          docker_url="${docker_url%%,*}"
+          prev_image="$(docker -H "$docker_url" inspect --format '{{.Config.Image}}' peal-prod-server 2>/dev/null || true)"
+          if [ -n "$prev_image" ] && ! printf '%s' "$prev_image" | grep -q '@sha256:'; then
+            repo_digest="$(docker -H "$docker_url" image inspect --format '{{index .RepoDigests 0}}' "$prev_image" 2>/dev/null || true)"
+            if printf '%s' "$repo_digest" | grep -Eq '^ghcr\.io/peal-social/peal@sha256:[0-9a-f]{64}$'; then
+              prev_image="$repo_digest"
+            fi
+          fi
+
+          if [ -n "$prev_image" ]; then
+            echo "Recorded pre-deploy production image for rollback: ${prev_image}"
+          else
+            echo "No existing peal-prod-server container found (initial deployment)."
+          fi
+          echo "previous_image=${prev_image}" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy production stack (alchemy deploy --detect-drift --yes)
+        id: deploy
+        env:
+          AXIOM_API_TOKEN: ${{ secrets.AXIOM_API_TOKEN }}
+          AXIOM_ORG_ID: ${{ vars.AXIOM_ORG_ID }}
+          AXIOM_OTLP_ENDPOINT: ${{ vars.AXIOM_OTLP_ENDPOINT }}
+          AXIOM_TOKEN: ${{ secrets.AXIOM_TOKEN }}
+          AXIOM_TRACES_DATASET: ${{ vars.AXIOM_TRACES_DATASET }}
+          AXIOM_URL: ${{ vars.AXIOM_URL }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          BLUESKY_OAUTH_CLIENT_ID: ${{ vars.BLUESKY_OAUTH_CLIENT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
+          GITHUB_ACCESS_TOKEN: ${{ secrets.PEAL_GITHUB_TOKEN }}
+          GITHUB_CLIENT_ID: ${{ vars.PEAL_GITHUB_OAUTH_CLIENT_ID }}
+          GITHUB_CLIENT_SECRET: ${{ secrets.PEAL_GITHUB_OAUTH_CLIENT_SECRET }}
+          GOOGLE_ADS_CLIENT_ID: ${{ vars.GOOGLE_ADS_CLIENT_ID }}
+          GOOGLE_ADS_CLIENT_SECRET: ${{ secrets.GOOGLE_ADS_CLIENT_SECRET }}
+          GOOGLE_ADS_DEVELOPER_TOKEN: ${{ secrets.GOOGLE_ADS_DEVELOPER_TOKEN }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          LINKEDIN_CLIENT_ID: ${{ vars.LINKEDIN_CLIENT_ID }}
+          LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
+          META_APP_ID: ${{ vars.META_APP_ID }}
+          META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+          PEAL_DOCKER_SSH_HOST: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
+          PEAL_EMAIL_FROM: ${{ vars.PEAL_EMAIL_FROM }}
+          PEAL_ENCRYPTION_KEY: ${{ secrets.PEAL_ENCRYPTION_KEY }}
+          PEAL_POSTGRES_PASSWORD: ${{ secrets.PEAL_POSTGRES_PASSWORD }}
+          PEAL_SERVER_IMAGE: ${{ steps.verify_digest.outputs.image_digest }}
+          POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
+          POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
+          POSTHOG_PUBLIC_KEY: ${{ vars.POSTHOG_PUBLIC_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          S3_PUBLIC_BASE_URL: ${{ vars.S3_PUBLIC_BASE_URL }}
+          STACK: ${{ needs.plan.outputs.stack }}
+          STRIPE_API_BASE_URL: ${{ vars.STRIPE_API_BASE_URL }}
+          STRIPE_API_KEY: ${{ secrets.STRIPE_API_KEY }}
+          THREADS_APP_ID: ${{ vars.THREADS_APP_ID }}
+          THREADS_APP_SECRET: ${{ secrets.THREADS_APP_SECRET }}
+          TIKTOK_CLIENT_KEY: ${{ vars.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          X_CLIENT_ID: ${{ vars.X_CLIENT_ID }}
+          X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+          YOUTUBE_CLIENT_ID: ${{ vars.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+        run: |
+          missing=()
+          [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] || missing+=(CLOUDFLARE_ACCOUNT_ID)
+          [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || missing+=(CLOUDFLARE_API_TOKEN)
+
+          case "$STACK" in
+            site)
+              deploy_url="https://peal.social"
+              ;;
+            telemetry)
+              [ -n "${AXIOM_TOKEN:-}" ] || missing+=(AXIOM_TOKEN)
+              deploy_url=""
+              ;;
+            global)
+              [ -n "${GITHUB_ACCESS_TOKEN:-}" ] || missing+=(PEAL_GITHUB_TOKEN)
+              deploy_url=""
+              ;;
+            app)
+              [ -n "${STRIPE_API_KEY:-}" ] || missing+=(STRIPE_API_KEY)
+              [ -n "${RESEND_API_KEY:-}" ] || missing+=(RESEND_API_KEY)
+              [ -n "${PEAL_DOCKER_SSH_HOST:-}" ] || missing+=(PEAL_DOCKER_SSH_HOST)
+              [ -n "${PEAL_POSTGRES_PASSWORD:-}" ] || missing+=(PEAL_POSTGRES_PASSWORD)
+              [ -n "${BETTER_AUTH_SECRET:-}" ] || missing+=(BETTER_AUTH_SECRET)
+              [ -n "${PEAL_ENCRYPTION_KEY:-}" ] || missing+=(PEAL_ENCRYPTION_KEY)
+              [ -n "${PEAL_SERVER_IMAGE:-}" ] || missing+=(PEAL_SERVER_IMAGE)
+              deploy_url="https://app.peal.social"
+              ;;
+            *)
+              echo "Unsupported production stack: $STACK" >&2
+              exit 1
+              ;;
+          esac
+
+          if [ "${#missing[@]}" -gt 0 ]; then
+            missing_list="$(IFS=', '; printf '%s' "${missing[*]}")"
+            echo "::error title=Missing production credentials::Configure the following secrets/variables in the production environment: ${missing_list}"
+            exit 1
+          fi
+
+          plan_log="$RUNNER_TEMP/prod-plan.log"
+          bun run --silent --cwd packages/stacks "plan:${STACK}" -- --stage prod --detailed --no-input \
+            | sed -E $'s/\x1b\\[[0-9;?]*[ -/]*[@-~]//g' | tee "$plan_log"
+
+          {
+            echo "### Production Deploy (\`${STACK}\` / stage \`prod\`)"
+            echo ""
+            if [ -n "${PEAL_SERVER_IMAGE:-}" ]; then
+              echo "- **Immutable image:** \`${PEAL_SERVER_IMAGE}\`"
+            fi
+            if [ -n "$deploy_url" ]; then
+              echo "- **URL:** ${deploy_url}"
+            fi
+            echo ""
+            echo "<details>"
+            echo "<summary>Pre-deploy plan (<code>${STACK}</code> / <code>prod</code>)</summary>"
+            echo ""
+            echo "\`\`\`text"
+            head -c 20000 "$plan_log"
+            echo ""
+            echo "\`\`\`"
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          bun run --silent --cwd packages/stacks "deploy:${STACK}" -- --stage prod --detect-drift --yes --no-input
+          echo "deploy_url=${deploy_url}" >> "$GITHUB_OUTPUT"
+
+      - name: Run live production HTTP smoke checks (6x10s)
+        id: smoke
+        env:
+          STACK: ${{ needs.plan.outputs.stack }}
+        run: |
+          check_app_smoke() {
+            local api_url="$1"
+            local app_url="$2"
+            local health_body ready_body openapi_body spa_body
+
+            health_body="$(curl --fail --silent --show-error --max-time 10 "${api_url}/healthz")" || return 1
+            jq -e '.ok == true' >/dev/null <<< "$health_body" || return 1
+
+            ready_body="$(curl --fail --silent --show-error --max-time 10 "${api_url}/readyz")" || return 1
+            jq -e '.ok == true' >/dev/null <<< "$ready_body" || return 1
+
+            openapi_body="$(curl --fail --silent --show-error --max-time 10 "${api_url}/openapi.json")" || return 1
+            jq -e '(.openapi // "") | startswith("3.")' >/dev/null <<< "$openapi_body" || return 1
+
+            spa_body="$(curl --fail --silent --show-error --location --max-time 10 "${app_url}/")" || return 1
+            printf '%s' "$spa_body" | grep -qiE '<!doctype html|<html' || return 1
+          }
+
+          max_attempts=6
+          attempt=1
+
+          case "$STACK" in
+            app)
+              until check_app_smoke "https://api.peal.social" "https://app.peal.social"; do
+                if [ "$attempt" -ge "$max_attempts" ]; then
+                  echo "::error title=Production smoke checks failed::App production endpoints (/healthz, /readyz, /openapi.json, SPA /) failed after ${max_attempts} attempts."
+                  exit 1
+                fi
+                echo "Production app smoke attempt ${attempt}/${max_attempts} failed; retrying in 10s..."
+                attempt=$((attempt + 1))
+                sleep 10
+              done
+              echo "Production app smoke checks passed (/healthz, /readyz, /openapi.json, SPA /)."
+              ;;
+            site)
+              until bun run site:smoke -- --base-url "https://peal.social"; do
+                if [ "$attempt" -ge "$max_attempts" ]; then
+                  echo "::error title=Production site smoke failed::Site production smoke checks failed after ${max_attempts} attempts for https://peal.social."
+                  exit 1
+                fi
+                echo "Production site smoke attempt ${attempt}/${max_attempts} failed; retrying in 10s..."
+                attempt=$((attempt + 1))
+                sleep 10
+              done
+              ;;
+            telemetry|global)
+              echo "Production ${STACK} stack deployed cleanly (no HTTP endpoint to probe)."
+              ;;
+          esac
+
+      - name: Write deterministic rollback instructions on smoke failure
+        if: failure() && steps.deploy.outcome == 'success'
+        env:
+          DEPLOYED_IMAGE: ${{ steps.verify_digest.outputs.image_digest }}
+          GIT_SHA: ${{ github.sha }}
+          PREVIOUS_IMAGE: ${{ steps.previous.outputs.previous_image }}
+          REPO: ${{ github.repository }}
+          STACK: ${{ needs.plan.outputs.stack }}
+        run: |
+          rollback_image="${PREVIOUS_IMAGE:-<previous-digest>}"
+          {
+            echo ""
+            echo "> [!CAUTION]"
+            echo "> **Production smoke checks FAILED after deploying \`${STACK}\` (\`${GIT_SHA}\`).**"
+            echo "> Execute the deterministic rollback steps below immediately."
+            echo ""
+            echo "### Deterministic Rollback Instructions"
+            echo ""
+            if [ "$STACK" = "app" ]; then
+              echo "- **Failed image digest:** \`${DEPLOYED_IMAGE}\`"
+              echo "- **Previous running digest:** \`${rollback_image}\`"
+              echo ""
+              echo "#### Option 1 — Roll back via GitHub Actions (recommended)"
+              echo "\`\`\`bash"
+              echo "gh workflow run deploy.yml --repo ${REPO} -f stack=app -f target=production -f image_digest=${rollback_image}"
+              echo "\`\`\`"
+              echo ""
+              echo "#### Option 2 — Roll back directly via Alchemy CLI"
+              echo "\`\`\`bash"
+              echo "cd packages/stacks"
+              echo "PEAL_SERVER_IMAGE=${rollback_image} bun run deploy:app -- --stage prod --detect-drift --yes --no-input"
+              echo "\`\`\`"
+            else
+              echo "#### Roll back \`${STACK}\` to the previous known-good commit"
+              echo "\`\`\`bash"
+              echo "git checkout <previous-known-good-sha>"
+              echo "bun run --cwd packages/stacks deploy:${STACK} -- --stage prod --detect-drift --yes --no-input"
+              echo "\`\`\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up temporary SSH material
+        if: always()
+        run: rm -rf "$HOME/.ssh"
