@@ -259,11 +259,15 @@ describe("smoke-test-site", () => {
       "dist"
     );
 
-    if (!existsSync(realDist)) {
+    const targetDist = [realDist, path.join(realDist, "client")].find(
+      (candidate) => existsSync(path.join(candidate, "index.html"))
+    );
+
+    if (targetDist === undefined) {
       return;
     }
 
-    const result = await runSmokeTest({ distDir: realDist });
+    const result = await runSmokeTest({ distDir: targetDist });
 
     expect(result.failures).toStrictEqual([]);
     expect(result.checkedRoutes).toBe(SMOKE_ROUTES.length);

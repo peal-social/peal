@@ -171,6 +171,7 @@
         "tailwindcss": "4.3.5",
       },
       "devDependencies": {
+        "@alchemy.run/frontend-frameworks": "2.0.0-beta.88",
         "@types/bun": "1.4.5",
         "typescript": "7.0.2",
       },
