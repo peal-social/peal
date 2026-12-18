@@ -1,5 +1,3 @@
-# Standard Linux CI jobs run on GitHub-hosted runners (`ubuntu-24.04-arm`, `ubuntu-latest`).
-# `peal-agy` is the optional self-hosted runner label for zero-PAYG headless `agy` drift audits.
+# All workflows run on standard GitHub-hosted runners (`ubuntu-24.04-arm`, `ubuntu-latest`).
 self-hosted-runner:
-  labels:
-    - peal-agy
+  labels: []

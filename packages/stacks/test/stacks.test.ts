@@ -464,7 +464,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           globalStackProgram,
         );
 
-        // Default config: SDK repos + main governance + managed least-privilege Cloudflare preview token, defaults to advisory, zero drift agent token
+        // Default config: SDK repos + main governance + managed least-privilege Cloudflare preview token
         const unsetCompiled = yield* testGlobalStack.pipe(
           Effect.provide(makeTestHarness("prod", {})),
           Effect.scoped,
@@ -479,22 +479,11 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isTrue(unsetIds.includes("PealTypeScriptSdkMainProtection"));
         assert.isTrue(unsetIds.includes("PealPythonSdkMainProtection"));
         assert.isTrue(unsetIds.includes("PealMainRuleset"));
-        assert.isTrue(unsetIds.includes("PealCiDriftEnv"));
-        assert.isTrue(unsetIds.includes("PealDriftGateMode"));
         assert.isTrue(unsetIds.includes("PealSitePreviewEnv"));
         assert.isTrue(unsetIds.includes("PealSitePreviewCloudflareToken"));
         assert.isTrue(unsetIds.includes("PealSitePreviewCloudflareApiToken"));
         assert.isTrue(unsetIds.includes("PealSitePreviewCloudflareAccountId"));
-        assert.isTrue(unsetIds.includes("PealDriftAgyRunnerEnabled"));
-        assert.isTrue(unsetIds.includes("PealDriftAgyModel"));
-        assert.equal(
-          readProp(unsetCompiled.resources, "PealDriftAgyRunnerEnabled", "value"),
-          "true",
-        );
-        assert.equal(
-          readProp(unsetCompiled.resources, "PealDriftAgyModel", "value"),
-          "gemini-4-neon-high",
-        );
+        assert.isFalse(unsetIds.includes("PealCiDriftEnv"));
         assert.equal(
           readProp(unsetCompiled.resources, "PealSitePreviewCloudflareToken", "name"),
           "peal-site-preview-ci",
@@ -536,22 +525,6 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           },
         );
 
-        // Environments + DRIFT_GATE_MODE variable defaults
-        assert.equal(readProp(unsetCompiled.resources, "PealCiDriftEnv", "owner"), "peal-social");
-        assert.equal(readProp(unsetCompiled.resources, "PealCiDriftEnv", "repository"), "peal");
-        assert.equal(readProp(unsetCompiled.resources, "PealCiDriftEnv", "name"), "ci-drift");
-
-        assert.equal(
-          readProp(unsetCompiled.resources, "PealDriftGateMode", "owner"),
-          "peal-social",
-        );
-        assert.equal(readProp(unsetCompiled.resources, "PealDriftGateMode", "repository"), "peal");
-        assert.equal(
-          readProp(unsetCompiled.resources, "PealDriftGateMode", "name"),
-          "DRIFT_GATE_MODE",
-        );
-        assert.equal(readProp(unsetCompiled.resources, "PealDriftGateMode", "value"), "advisory");
-
         assert.equal(
           readProp(unsetCompiled.resources, "PealSitePreviewEnv", "owner"),
           "peal-social",
@@ -567,76 +540,30 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isTrue(Output.isOutput(unsetCompiled.output.pythonSdkUrl));
         assert.isTrue(Output.isOutput(unsetCompiled.output.mainRulesetId));
         assert.isTrue(Output.isOutput(unsetCompiled.output.mainRulesetName));
-        assert.isTrue(Output.isOutput(unsetCompiled.output.ciDriftEnvironmentName));
         assert.isTrue(Output.isOutput(unsetCompiled.output.sitePreviewEnvironmentName));
-        assert.equal(unsetCompiled.output.driftGateMode, "advisory");
-        assert.equal(unsetCompiled.output.driftAgyRunnerEnabled, true);
-        assert.equal(unsetCompiled.output.driftAgyModel, "gemini-4-neon-high");
         assert.equal(unsetCompiled.output.sitePreviewCloudflareApiTokenConfigured, true);
         assert.equal(unsetCompiled.output.sitePreviewCloudflareAccountIdConfigured, true);
         assert.equal(unsetCompiled.output.sitePreviewCloudflareTokenManaged, true);
 
-        // Set optional config: enforce drift gate mode + disable self-hosted agy runner + explicit Cloudflare overrides
+        // Explicit Cloudflare overrides bypass managed AccountApiToken provisioning
         const setCompiled = yield* testGlobalStack.pipe(
           Effect.provide(
             makeTestHarness("prod", {
               CLOUDFLARE_ACCOUNT_ID: "synthetic-cf-account-id-01",
               CLOUDFLARE_API_TOKEN: "synthetic-cf-preview-token-01",
-              PEAL_DRIFT_AGY_MODEL: "gemini-4-neon-medium",
-              PEAL_DRIFT_AGY_RUNNER_ENABLED: "false",
-              PEAL_DRIFT_GATE_MODE: "enforce",
             }),
           ),
           Effect.scoped,
         );
 
         const setIds = Object.keys(setCompiled.resources);
-        assert.isTrue(setIds.includes("PealDriftAgyRunnerEnabled"));
-        assert.isTrue(setIds.includes("PealDriftAgyModel"));
         assert.isFalse(setIds.includes("PealSitePreviewCloudflareToken"));
         assert.isTrue(setIds.includes("PealSitePreviewCloudflareApiToken"));
         assert.isTrue(setIds.includes("PealSitePreviewCloudflareAccountId"));
 
-        assert.equal(readProp(setCompiled.resources, "PealDriftGateMode", "value"), "enforce");
-        assert.equal(setCompiled.output.driftGateMode, "enforce");
-        assert.equal(setCompiled.output.driftAgyRunnerEnabled, false);
-        assert.equal(setCompiled.output.driftAgyModel, "gemini-4-neon-medium");
         assert.equal(setCompiled.output.sitePreviewCloudflareApiTokenConfigured, true);
         assert.equal(setCompiled.output.sitePreviewCloudflareAccountIdConfigured, true);
         assert.equal(setCompiled.output.sitePreviewCloudflareTokenManaged, false);
-
-        assert.equal(
-          readProp(setCompiled.resources, "PealDriftAgyRunnerEnabled", "owner"),
-          "peal-social",
-        );
-        assert.equal(
-          readProp(setCompiled.resources, "PealDriftAgyRunnerEnabled", "repository"),
-          "peal",
-        );
-        assert.equal(
-          readProp(setCompiled.resources, "PealDriftAgyRunnerEnabled", "name"),
-          "DRIFT_AGY_RUNNER_ENABLED",
-        );
-        assert.equal(
-          readProp(setCompiled.resources, "PealDriftAgyRunnerEnabled", "value"),
-          "false",
-        );
-
-        assert.equal(readProp(setCompiled.resources, "PealDriftAgyModel", "owner"), "peal-social");
-        assert.equal(readProp(setCompiled.resources, "PealDriftAgyModel", "repository"), "peal");
-        assert.equal(
-          readProp(setCompiled.resources, "PealDriftAgyModel", "name"),
-          "DRIFT_AGY_MODEL",
-        );
-        assert.equal(
-          readProp(setCompiled.resources, "PealDriftAgyModel", "value"),
-          "gemini-4-neon-medium",
-        );
-        const agyModelEnvRef = readProp(setCompiled.resources, "PealDriftAgyModel", "environment");
-        assert.isTrue(Predicate.isObject(agyModelEnvRef));
-        if (Predicate.isObject(agyModelEnvRef)) {
-          assert.equal(agyModelEnvRef["LogicalId"], "PealCiDriftEnv");
-        }
 
         const assertEnvSecret = (
           logicalId: string,
@@ -676,35 +603,20 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           "synthetic-cf-account-id-01",
         );
 
-        // Whitespace-only model and Cloudflare config fall back cleanly to defaults
+        // Whitespace-only Cloudflare overrides fall back cleanly to managed token provisioning
         const blankSecretsCompiled = yield* testGlobalStack.pipe(
           Effect.provide(
             makeTestHarness("prod", {
               CLOUDFLARE_ACCOUNT_ID: "",
               CLOUDFLARE_API_TOKEN: "  ",
-              PEAL_DRIFT_AGY_MODEL: "   ",
             }),
           ),
           Effect.scoped,
         );
         const blankIds = Object.keys(blankSecretsCompiled.resources);
-        assert.equal(blankSecretsCompiled.output.driftAgyModel, "gemini-4-neon-high");
-        assert.equal(blankSecretsCompiled.output.driftAgyRunnerEnabled, true);
         assert.isTrue(blankIds.includes("PealSitePreviewCloudflareToken"));
         assert.isTrue(blankIds.includes("PealSitePreviewCloudflareApiToken"));
         assert.isTrue(blankIds.includes("PealSitePreviewCloudflareAccountId"));
-
-        // Invalid PEAL_DRIFT_GATE_MODE fails closed with ConfigError
-        const invalidGateModeExit = yield* testGlobalStack.pipe(
-          Effect.provide(
-            makeTestHarness("prod", {
-              PEAL_DRIFT_GATE_MODE: "strict",
-            }),
-          ),
-          Effect.scoped,
-          Effect.exit,
-        );
-        assert.isTrue(Exit.isFailure(invalidGateModeExit));
       }).pipe(Effect.asVoid),
   );
 });

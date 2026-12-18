@@ -1,10 +1,11 @@
-name: Docs & Skills Drift Check
+name: Docs & Skills Drift Scope
 
-# Scopes pull requests via deterministic change-mapping (`scripts/drift-scope.ts`)
-# on GitHub-hosted `ubuntu-24.04-arm`, then runs a strictly read-only headless
-# `agy --mode plan` audit on the isolated self-hosted `peal-agy` runner signed
-# into the maintainer's subscription (zero pay-as-you-go API spend) for trusted
-# same-repo PRs whenever DRIFT_AGY_RUNNER_ENABLED == 'true'.
+# Runs strictly on GitHub-hosted `ubuntu-24.04-arm` runners (zero self-hosted
+# runners, zero pay-as-you-go AI spend). Maps changed source paths against
+# `scripts/drift-scope.ts`, writes a candidate checklist to the job summary,
+# and upserts a sticky PR checklist comment when mapped code changes without
+# touching every mapped doc/skill file. Semantic AI drift enforcement runs
+# locally on pre-push (`scripts/local-pre-push.ts` -> `bun run drift:audit`).
 on:
   pull_request:
     branches: [main]
@@ -25,6 +26,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      pull-requests: write # Upserts deterministic sticky scope checklist on same-repo non-bot PRs
     outputs:
       should_run: ${{ steps.scope.outputs.should_run }}
       changed_areas: ${{ steps.scope.outputs.changed_areas }}
@@ -53,94 +55,35 @@ jobs:
         run: |
           bun run drift:scope -- --base-ref "origin/${BASE_REF}" --github-output "$GITHUB_OUTPUT"
 
-  drift-check:
-    name: AI Docs & Skills Drift Audit
-    needs: [scope]
-    if: >-
-      vars.DRIFT_AGY_RUNNER_ENABLED == 'true' &&
-      needs.scope.outputs.should_run == 'true' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      (github.event.pull_request.author_association == 'OWNER' || github.event.pull_request.author_association == 'MEMBER') &&
-      github.event.pull_request.user.type != 'Bot'
-    environment: ci-drift
-    runs-on: [self-hosted, peal-agy]
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      pull-requests: write # Deterministic post-step upserts sticky drift table comment when drift is found
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Fetch pull request base branch
+      - name: Render docs & skills drift checklist
+        id: checklist
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
         run: |
-          git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
-          no-cache: true
-
-      - name: Install workspace dependencies without lifecycle scripts
-        run: |
-          bun install --frozen-lockfile --ignore-scripts
-
-      - name: Run read-only agy headless docs & skills drift audit
-        id: report
-        env:
-          BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
-          DRIFT_AGY_MODEL: ${{ vars.DRIFT_AGY_MODEL || 'gemini-4-neon-high' }}
-        run: |
-          bun run drift:audit -- \
+          bun scripts/drift-checklist.ts \
             --base-ref "origin/${BASE_REF}" \
-            --model "$DRIFT_AGY_MODEL" \
-            --no-cache \
-            --comment-out "$RUNNER_TEMP/drift-comment.md" \
+            --comment-out "$RUNNER_TEMP/drift-checklist.md" \
+            --summary-out "$GITHUB_STEP_SUMMARY" \
             --github-output "$GITHUB_OUTPUT"
 
-      - name: Upsert sticky PR drift comment when drift is detected
-        if: steps.report.outputs.has_drift == 'true'
+      - name: Upsert sticky PR checklist when mapped docs/skills are untouched
+        if: >-
+          steps.scope.outputs.should_run == 'true' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.user.type != 'Bot'
         env:
           GH_TOKEN: ${{ github.token }}
+          HAS_UNTOUCHED: ${{ steps.checklist.outputs.has_untouched_candidates }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
-          body="$(cat "$RUNNER_TEMP/drift-comment.md")"
+          body="$(cat "$RUNNER_TEMP/drift-checklist.md")"
           comment_id="$(
             gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" \
               --jq '[.[] | select(.body | contains("<!-- peal-docs-drift -->"))] | last | .id // empty'
           )"
           if [ -n "$comment_id" ]; then
             gh api --method PATCH "repos/${REPO}/issues/comments/${comment_id}" -f body="$body" >/dev/null
-          else
+          elif [ "$HAS_UNTOUCHED" = "true" ]; then
             gh api --method POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="$body" >/dev/null
           fi
-
-      - name: Evaluate drift gate
-        env:
-          DRIFT_GATE_MODE: ${{ vars.DRIFT_GATE_MODE || 'advisory' }}
-          HAS_DRIFT: ${{ steps.report.outputs.has_drift }}
-          PARSED: ${{ steps.report.outputs.parsed }}
-          SUMMARY: ${{ steps.report.outputs.summary }}
-        run: |
-          if [ "$PARSED" != "true" ]; then
-            echo "::warning title=Docs drift output unparseable::${SUMMARY}"
-            exit 0
-          fi
-
-          if [ "$HAS_DRIFT" != "true" ]; then
-            echo "No documentation or skills drift detected: ${SUMMARY}"
-            exit 0
-          fi
-
-          if [ "$DRIFT_GATE_MODE" = "enforce" ]; then
-            echo "::error title=Documentation & skills drift detected::${SUMMARY}"
-            exit 1
-          fi
-
-          echo "::warning title=Documentation & skills drift detected (advisory)::${SUMMARY}"
-          exit 0

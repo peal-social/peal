@@ -3,41 +3,24 @@ import * as GitHub from "@alchemy.run/github";
 import * as Alchemy from "alchemy";
 import { adopt } from "alchemy/AdoptPolicy";
 import * as Output from "alchemy/Output";
-import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import { optionalConfigRedacted, optionalConfigString, pealCloudState } from "./eu-config.ts";
+import { optionalConfigRedacted, pealCloudState } from "./eu-config.ts";
 
 const githubOwner = "peal-social";
 const mainRepository = "peal";
-const defaultDriftAgyModel = "gemini-4-neon-high";
-
-const driftGateModeConfig = Config.Literals(["advisory", "enforce"], "PEAL_DRIFT_GATE_MODE").pipe(
-  Config.withDefault("advisory"),
-);
-
-const driftAgyRunnerEnabledConfig = Config.Literals(
-  ["false", "true"],
-  "PEAL_DRIFT_AGY_RUNNER_ENABLED",
-).pipe(Config.withDefault("true"));
 
 /**
  * Global GitHub governance stack persisted in remote Cloudflare state:
  * - External Apache-2.0 Fern SDK repositories (`peal-social/peal-typescript-sdk`
  *   and `peal-social/peal-python-sdk`) outside the AGPL-3.0-only monorepo
  * - Main repository (`peal-social/peal`) branch protection ruleset (`refs/heads/main`),
- *   `ci-drift` and `site-preview` deployment environments, `DRIFT_GATE_MODE` variable,
- *   zero-PAYG `agy` headless runner configuration (`DRIFT_AGY_RUNNER_ENABLED` + `DRIFT_AGY_MODEL`),
- *   and least-privilege Cloudflare preview token wiring for `site-preview`.
+ *   `site-preview` deployment environment, and least-privilege Cloudflare preview
+ *   token wiring for ephemeral PR site previews (`pr-<N>.peal.social`).
  */
 export const globalStackProgram = Effect.gen(function* () {
-  const driftGateMode = yield* driftGateModeConfig;
-  const driftAgyRunnerEnabled = yield* driftAgyRunnerEnabledConfig;
-  const driftAgyModel = yield* optionalConfigString("PEAL_DRIFT_AGY_MODEL").pipe(
-    Config.map(Option.getOrElse(() => defaultDriftAgyModel)),
-  );
   const sitePreviewCloudflareApiToken = yield* optionalConfigRedacted("CLOUDFLARE_API_TOKEN");
   const sitePreviewCloudflareAccountId = yield* optionalConfigRedacted("CLOUDFLARE_ACCOUNT_ID");
 
@@ -120,34 +103,6 @@ export const globalStackProgram = Effect.gen(function* () {
     target: "branch",
   }).pipe(adopt(true));
 
-  const ciDriftEnv = yield* GitHub.Environment("PealCiDriftEnv", {
-    name: "ci-drift",
-    owner: githubOwner,
-    repository: mainRepository,
-  });
-
-  const driftGateModeVar = yield* GitHub.Variable("PealDriftGateMode", {
-    name: "DRIFT_GATE_MODE",
-    owner: githubOwner,
-    repository: mainRepository,
-    value: driftGateMode,
-  });
-
-  yield* GitHub.Variable("PealDriftAgyRunnerEnabled", {
-    name: "DRIFT_AGY_RUNNER_ENABLED",
-    owner: githubOwner,
-    repository: mainRepository,
-    value: driftAgyRunnerEnabled,
-  });
-
-  yield* GitHub.Variable("PealDriftAgyModel", {
-    environment: ciDriftEnv,
-    name: "DRIFT_AGY_MODEL",
-    owner: githubOwner,
-    repository: mainRepository,
-    value: driftAgyModel,
-  });
-
   const sitePreviewEnv = yield* GitHub.Environment("PealSitePreviewEnv", {
     name: "site-preview",
     owner: githubOwner,
@@ -223,12 +178,6 @@ export const globalStackProgram = Effect.gen(function* () {
       : undefined;
 
   return {
-    ciDriftEnvironmentName: ciDriftEnv.name,
-    ciDriftEnvironmentUrl: ciDriftEnv.htmlUrl,
-    driftAgyModel,
-    driftAgyRunnerEnabled: driftAgyRunnerEnabled === "true",
-    driftGateMode,
-    driftGateModeUpdatedAt: driftGateModeVar.updatedAt,
     mainRulesetId: mainRuleset.rulesetId,
     mainRulesetName: mainRuleset.name,
     pythonSdkUrl: pythonSdkRepo.htmlUrl,
