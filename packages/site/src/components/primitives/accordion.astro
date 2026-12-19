@@ -34,19 +34,19 @@ const {
 } = Astro.props;
 
 const summaryClasses = cn(
-  "text-foreground hover:bg-surface-subtle/60 flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium transition-colors duration-150",
-  "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none focus-visible:ring-inset dark:focus-visible:ring-[#6c83f3]",
+  "text-foreground hover:bg-surface-subtle/50 flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium tracking-[-0.02em] transition-colors duration-150",
+  "focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
   "[&::-webkit-details-marker]:hidden"
 );
 
 const bodyClasses =
-  "peal-accordion-body border-t border-border px-4 py-4 text-sm leading-relaxed text-muted-foreground [&>p:last-child]:mb-0";
+  "peal-accordion-body border-t border-border px-4 py-4 text-sm leading-relaxed tracking-[-0.02em] text-muted-foreground [&>p:last-child]:mb-0";
 ---
 
 {items !== undefined && items.length > 0 ? (
   <div
     class={cn(
-      "divide-border border-border bg-background divide-y overflow-hidden border",
+      "divide-border border-border bg-background divide-y overflow-hidden rounded-none border",
       className
     )}
   >
@@ -55,7 +55,7 @@ const bodyClasses =
         id={item.id}
         name={name}
         open={item.defaultOpen ? true : undefined}
-        class="group"
+        class="peal-accordion-item group"
       >
         <summary data-slot="button" class={summaryClasses}>
           <span class="min-w-0 flex-1 leading-snug">{item.summary}</span>
@@ -70,11 +70,14 @@ const bodyClasses =
                 {item.count}
               </span>
             )}
-            <Icon
-              name="chevronDown"
-              size={16}
-              class="text-muted-foreground shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
-            />
+            <span class="inline-flex size-5 shrink-0 items-center justify-center">
+              <Icon
+                name="chevronDown"
+                size={14}
+                strokeWidth={2.25}
+                class="text-muted-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-open:rotate-180 motion-reduce:transition-none"
+              />
+            </span>
           </span>
         </summary>
         {item.body !== undefined && <div class={bodyClasses}>{item.body}</div>}
@@ -86,7 +89,7 @@ const bodyClasses =
     name={name}
     open={defaultOpen ? true : undefined}
     class={cn(
-      "group border-border bg-background overflow-hidden border",
+      "peal-accordion-item group border-border bg-background overflow-hidden rounded-none border",
       className
     )}
   >
@@ -103,11 +106,14 @@ const bodyClasses =
             {count}
           </span>
         )}
-        <Icon
-          name="chevronDown"
-          size={16}
-          class="text-muted-foreground shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
-        />
+        <span class="inline-flex size-5 shrink-0 items-center justify-center">
+          <Icon
+            name="chevronDown"
+            size={14}
+            strokeWidth={2.25}
+            class="text-muted-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-open:rotate-180 motion-reduce:transition-none"
+          />
+        </span>
       </span>
     </summary>
     <div class={bodyClasses}>
@@ -119,5 +125,28 @@ const bodyClasses =
 <style>
   .peal-accordion-body :global(p:last-child) {
     margin-bottom: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (interpolate-size: allow-keywords) {
+      .peal-accordion-item {
+        interpolate-size: allow-keywords;
+      }
+
+      .peal-accordion-item::details-content {
+        block-size: 0;
+        overflow: hidden;
+        opacity: 0;
+        transition:
+          block-size 220ms var(--ease-peal),
+          opacity 180ms var(--ease-peal),
+          content-visibility 220ms allow-discrete;
+      }
+
+      .peal-accordion-item[open]::details-content {
+        block-size: auto;
+        opacity: 1;
+      }
+    }
   }
 </style>

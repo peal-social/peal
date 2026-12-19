@@ -1,0 +1,25 @@
+---
+import Icon from "../primitives/icon.astro";
+
+export interface Props {
+  value: boolean | string;
+}
+
+const { value } = Astro.props;
+---
+
+{
+  value === true ? (
+    <span class="text-foreground inline-flex items-center justify-center">
+      <Icon name="check" size={17} strokeWidth={2.5} />
+      <span class="sr-only">Included</span>
+    </span>
+  ) : value === false ? (
+    <span class="text-foreground inline-flex items-center justify-center">
+      <Icon name="x" size={17} strokeWidth={2.5} />
+      <span class="sr-only">Not included</span>
+    </span>
+  ) : (
+    <span>{value}</span>
+  )
+}

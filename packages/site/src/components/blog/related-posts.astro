@@ -66,12 +66,12 @@ const gridCols = posts.length === 2 ? 2 : 3;
             <a
               href={`/blog/${post.slug}`}
               data-slot="sidebar-link"
-              class="peal-related-rail-link group block py-3 first:pt-1 last:pb-0 focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+              class="peal-related-rail-link group focus-visible:ring-peal-blue-accent block py-3 first:pt-1 last:pb-0 focus-visible:ring-2 focus-visible:outline-none"
             >
-              <span class="text-foreground group-hover:text-peal-blue-accent block text-sm leading-snug font-medium transition-colors duration-150">
+              <span class="text-foreground group-hover:text-peal-blue-accent block text-[15.04px] leading-[1.3] font-normal tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]">
                 {post.title}
               </span>
-              <span class="text-muted-foreground mt-1 flex items-center gap-2 font-mono text-xs tabular-nums">
+              <span class="text-muted-foreground mt-1 flex items-center gap-2 font-mono text-xs tracking-[-0.02em] tabular-nums">
                 <span>{formatCategory(post.category)}</span>
                 <span aria-hidden="true">·</span>
                 <span>{String(post.readingMinutes)} min read</span>
@@ -93,14 +93,14 @@ const gridCols = posts.length === 2 ? 2 : 3;
           </p>
           <h2
             id="peal-related-posts-heading"
-            class="text-foreground mt-1 text-[24px] font-medium tracking-[-0.02em]"
+            class="text-foreground mt-1 text-[24px] leading-[1.2] font-medium tracking-[-0.02em]"
           >
             {gridHeading}
           </h2>
         </div>
         <a
           href="/blog"
-          class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+          class="text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex items-center gap-1 rounded-sm text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
         >
           <span>All articles</span>
           <Icon name="chevronRight" size={14} />

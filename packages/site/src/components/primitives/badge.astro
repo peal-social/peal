@@ -4,13 +4,15 @@ import type { HTMLAttributes } from "astro/types";
 
 export type BadgeTone =
   | "neutral"
+  | "outline"
+  | "glass"
   | "blue"
   | "lavender"
   | "yellow"
   | "green"
   | "red";
 
-type BadgeSize = "sm" | "md";
+type BadgeSize = "chip" | "sm" | "md" | "eyebrow";
 
 export interface Props extends Omit<HTMLAttributes<"span">, "class"> {
   class?: string;
@@ -21,30 +23,33 @@ export interface Props extends Omit<HTMLAttributes<"span">, "class"> {
 }
 
 const toneClasses: Readonly<Record<BadgeTone, string>> = {
-  blue: "border-[#415eee]/20 bg-[#eef1fe] text-[#2840bd] dark:border-[#6c83f3]/30 dark:bg-[#415eee]/20 dark:text-[#c3cffc]",
-  green:
-    "border-emerald-500/20 bg-emerald-500/10 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300",
-  lavender:
-    "border-[#9278f5]/25 bg-[#f5f2ff] text-[#5b21b6] dark:border-[#b9a6ff]/30 dark:bg-[#9278f5]/20 dark:text-[#dcd2ff]",
-  neutral:
-    "border-border bg-surface-subtle text-muted-foreground",
-  red: "border-red-500/20 bg-red-500/10 text-red-700 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300",
-  yellow:
-    "border-amber-500/25 bg-[#fffbeb] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300",
+  blue: "peal-pill-blue",
+  glass: "border-transparent bg-surface-glass text-foreground",
+  green: "peal-pill-green",
+  lavender: "peal-pill-lavender",
+  neutral: "border-border bg-surface-subtle text-muted-foreground",
+  outline: "border-border bg-transparent text-foreground",
+  red: "peal-pill-red",
+  yellow: "peal-pill-yellow",
 };
 
 const dotClasses: Readonly<Record<BadgeTone, string>> = {
-  blue: "bg-[#415eee] dark:bg-[#6c83f3]",
-  green: "bg-emerald-600 dark:bg-emerald-400",
-  lavender: "bg-[#9278f5] dark:bg-[#b9a6ff]",
-  neutral: "bg-zinc-500 dark:bg-zinc-400",
-  red: "bg-red-600 dark:bg-red-400",
-  yellow: "bg-[#e3a800] dark:bg-[#ffca00]",
+  blue: "peal-dot-blue",
+  glass: "peal-dot-neutral",
+  green: "peal-dot-green",
+  lavender: "peal-dot-lavender",
+  neutral: "peal-dot-neutral",
+  outline: "peal-dot-neutral",
+  red: "peal-dot-red",
+  yellow: "peal-dot-yellow",
 };
 
 const sizeClasses: Readonly<Record<BadgeSize, string>> = {
-  md: "h-6 gap-2 px-3 text-xs",
-  sm: "h-6 gap-1.5 px-2 text-xs",
+  chip: "h-[21px] gap-1 px-1.5 text-[13px] leading-none font-medium tracking-[-0.02em]",
+  eyebrow:
+    "h-[30px] gap-2.5 px-3 text-[14.08px] leading-[1.4] font-normal tracking-[-0.02em]",
+  md: "h-6 gap-2 px-3 text-xs leading-none font-medium",
+  sm: "h-6 gap-1.5 px-2 text-xs leading-none font-medium",
 };
 
 const {
@@ -59,10 +64,10 @@ const {
 
 <span
   class={cn(
-    "inline-flex items-center rounded-full border leading-none font-medium whitespace-nowrap tabular-nums",
+    "inline-flex items-center rounded-full border whitespace-nowrap tabular-nums",
     toneClasses[tone],
     sizeClasses[size],
-    mono && "font-mono",
+    mono && "font-mono tracking-normal",
     className
   )}
   {...rest}

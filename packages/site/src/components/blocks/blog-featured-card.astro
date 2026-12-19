@@ -32,14 +32,14 @@ const visual = post.visual ?? "publishing";
 const categoryLabel = formatBlogCategory(post.category);
 ---
 
-<SectionFrame borderTop corners>
+<SectionFrame borderTop borderBottom={false} corners>
   <a
     href={`/blog/${post.slug}`}
     data-iso-hover-target
-    class="group grid grid-cols-1 lg:grid-cols-2"
+    class="group focus-visible:ring-peal-blue-accent grid grid-cols-1 transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset min-[75rem]:grid-cols-[550px_1fr]"
   >
-    <!-- Left Visual Cell (1:1 Monitor Blog Featured Card) -->
-    <div class="border-border bg-surface-subtle relative flex min-h-[280px] items-center justify-center overflow-hidden border-b p-8 sm:min-h-[360px] lg:border-r lg:border-b-0">
+    <!-- Left Visual Cell (Monitor 550x440 / 5:4 exact aspect ratio) -->
+    <div class="border-border bg-surface-subtle relative flex aspect-[5/4] w-full items-center justify-center overflow-hidden border-b p-8 min-[75rem]:h-[440px] min-[75rem]:w-[550px] min-[75rem]:border-r min-[75rem]:border-b-0">
       <div
         aria-hidden="true"
         class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-60 transition-opacity duration-150 group-hover:opacity-85"
@@ -50,41 +50,57 @@ const categoryLabel = formatBlogCategory(post.category);
       </div>
     </div>
 
-    <!-- Right Editorial Details -->
-    <div class="flex flex-col justify-center gap-4 p-8 sm:p-12">
-      <div class="flex items-center gap-2 text-sm tabular-nums">
+    <!-- Right Editorial Details (Monitor p-10 / gap-10 vertically centered) -->
+    <div class="flex flex-col justify-center gap-8 p-8 sm:gap-10 sm:p-10">
+      <div class="flex flex-wrap items-center gap-2.5 text-[16px] leading-[1.5] font-normal tracking-[-0.02em] tabular-nums">
         <time
           datetime={post.publishedAt.toISOString().slice(0, 10)}
           class="text-muted-foreground"
         >
           {formattedDate}
         </time>
-        <span class="text-muted-foreground/50">/</span>
-        <span class="text-foreground font-medium">
+        <span aria-hidden="true" class="text-muted-foreground">/</span>
+        <span class="text-foreground font-normal">
           {categoryLabel}
+        </span>
+        <span aria-hidden="true" class="text-muted-foreground/50">·</span>
+        <span class="text-muted-foreground">
+          {post.readingMinutes} min read
         </span>
       </div>
 
-      <h2 class="text-foreground group-hover:text-peal-blue-accent text-[28px] leading-[1.16] font-medium tracking-[-0.02em] transition-colors duration-150 sm:text-[36px]">
-        {post.title}
-      </h2>
+      <div class="flex flex-col gap-4">
+        <h2 class="text-foreground group-hover:text-peal-blue-accent text-[30px] leading-[1.2] font-medium tracking-[-0.02em] text-balance transition-colors duration-150 sm:text-[35.2px]">
+          {post.title}
+        </h2>
 
-      <p class="text-muted-foreground text-[15px] leading-[1.6]">
-        {post.description}
-      </p>
+        <p class="text-muted-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
+          {post.description}
+        </p>
+      </div>
 
-      <div class="flex flex-wrap items-center gap-4 pt-2">
+      <div class="flex flex-wrap items-center gap-2.5">
         {post.authors.map((author) => (
-          <span class="inline-flex items-center gap-2 text-sm">
-            <span class="border-border bg-surface-pill text-foreground inline-flex size-6 items-center justify-center rounded-full border font-mono text-[11px] font-medium">
-              {initialsOf(author.name)}
+          <span class="inline-flex items-center gap-2.5 rounded-full py-1 pr-3 pl-1">
+            {author.avatar !== undefined ? (
+              <img
+                src={author.avatar}
+                alt=""
+                width="20"
+                height="20"
+                decoding="async"
+                class="size-5 rounded-full object-cover"
+              />
+            ) : (
+              <span class="bg-surface-pill text-foreground inline-flex size-5 items-center justify-center rounded-full font-mono text-[10px] leading-none font-medium">
+                {initialsOf(author.name)}
+              </span>
+            )}
+            <span class="text-foreground text-[15px] leading-none font-medium tracking-[-0.02em]">
+              {author.name}
             </span>
-            <span class="text-foreground font-medium">{author.name}</span>
           </span>
         ))}
-        <span class="text-muted-foreground text-xs tabular-nums">
-          {post.readingMinutes} min read
-        </span>
       </div>
     </div>
   </a>

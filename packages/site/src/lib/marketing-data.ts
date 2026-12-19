@@ -4,6 +4,7 @@ import type { PealIconName } from "@peal/ui/tokens";
 type ComparisonCellValue = boolean | string;
 
 export interface ComparisonRow {
+  readonly category?: "workspace" | "publishing" | "ads" | "automation";
   readonly feature: string;
   readonly values: readonly ComparisonCellValue[];
 }
@@ -30,6 +31,7 @@ export const planComparisonColumns = [
 
 export const planComparisonRows: readonly ComparisonRow[] = [
   {
+    category: "workspace",
     feature: "Connected social accounts",
     values: [
       String(planRateCard.free.maxSocialAccounts ?? 0),
@@ -40,6 +42,7 @@ export const planComparisonRows: readonly ComparisonRow[] = [
     ],
   },
   {
+    category: "workspace",
     feature: "Team members (per-seat fee)",
     values: [
       "Unlimited ($0)",
@@ -50,10 +53,12 @@ export const planComparisonRows: readonly ComparisonRow[] = [
     ],
   },
   {
+    category: "publishing",
     feature: "8-network pre-flight validator",
     values: [true, true, true, true, true],
   },
   {
+    category: "publishing",
     feature: "Included monthly standard X posts",
     values: [
       String(planRateCard.free.includedMonthlyStandardXPosts ?? 0),
@@ -64,10 +69,12 @@ export const planComparisonRows: readonly ComparisonRow[] = [
     ],
   },
   {
+    category: "ads",
     feature: "Read-only Meta & Google Ads telemetry",
     values: [true, true, true, true, true],
   },
   {
+    category: "ads",
     feature: "Human-approved Ads Change Sheets & rollback",
     values: [
       planRateCard.free.adsWriteApprovalEnabled,
@@ -78,6 +85,7 @@ export const planComparisonRows: readonly ComparisonRow[] = [
     ],
   },
   {
+    category: "workspace",
     feature: "Zero-login /review/:token & /connect/:token links",
     values: [
       planRateCard.free.unlimitedWeeklyReviewLinks,
@@ -88,14 +96,17 @@ export const planComparisonRows: readonly ComparisonRow[] = [
     ],
   },
   {
+    category: "automation",
     feature: "Remote MCP server (17 tools) & Agent Skill",
     values: [true, true, true, true, true],
   },
   {
+    category: "automation",
     feature: "HTTP OpenAPI + Apache-2.0 TypeScript & Python SDKs",
     values: [true, true, true, true, true],
   },
   {
+    category: "publishing",
     feature: "Zero-recompression media uploads",
     values: [
       `${String(pealMediaUploadLimits.imageMb)} MB / ${String(pealMediaUploadLimits.pdfMb)} MB / ${String(pealMediaUploadLimits.videoGb)} GB`,

@@ -12,10 +12,13 @@ export interface BlogCategoryTab {
   active?: boolean;
   href: string;
   label: string;
+  slug?: string;
 }
 
 export interface Props {
+  borderTop?: boolean;
   categories?: readonly BlogCategoryTab[];
+  clientFilter?: boolean;
   cols?: 2 | 3;
   heading?: string;
   posts: readonly BlogPostSummary[];
@@ -23,7 +26,9 @@ export interface Props {
 }
 
 const {
+  borderTop = true,
   categories = [],
+  clientFilter = false,
   cols = 3,
   heading = "All Posts",
   posts,
@@ -47,103 +52,350 @@ const MONTHS = [
 
 const formatShortDate = (date: Date): string =>
   `${MONTHS[date.getUTCMonth()] ?? "Dec"} ${String(date.getUTCDate())}, ${String(date.getUTCFullYear())}`;
+
+const deriveCategorySlug = (tab: BlogCategoryTab): string => {
+  if (tab.slug !== undefined && tab.slug.length > 0) {
+    return tab.slug;
+  }
+
+  const prefix = "/blog/category/";
+
+  if (tab.href.startsWith(prefix)) {
+    return tab.href.slice(prefix.length).replace(/\/+$/u, "");
+  }
+
+  return "all";
+};
+
+const isCompactHeader = cols === 2;
 ---
 
-<SectionFrame innerClass="pt-16 pb-20 sm:pt-20 sm:pb-24">
-  <div class="flex flex-col gap-5 px-6 pb-10 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-    <h2 class="text-foreground text-[28px] leading-[1.2] font-medium tracking-[-0.02em] sm:text-[32px]">
-      {heading}
-    </h2>
-
-    {categories.length > 0 && (
-      <nav
-        aria-label="Blog categories"
-        class="flex flex-wrap items-center gap-1"
-      >
-        {categories.map((cat) => (
-          <a
-            href={cat.href}
-            aria-current={cat.active === true ? "page" : undefined}
-            data-slot="tab"
-            class={cn(
-              "inline-flex h-8 items-center rounded-full px-3 text-sm font-medium transition-colors duration-150",
-              cat.active === true
-                ? "bg-surface-pill text-foreground"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            {cat.label}
-          </a>
-        ))}
-      </nav>
-    )}
-
-    {categories.length === 0 && viewAllHref !== undefined && (
-      <a
-        href={viewAllHref}
-        class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm font-medium transition-colors duration-150"
-      >
-        <span>View all</span>
-        <Icon name="chevronRight" size={14} />
-      </a>
-    )}
-  </div>
-
-  <div class="border-border relative border-y">
-    <CornerNodes />
+<SectionFrame
+  borderTop={borderTop}
+  borderBottom={true}
+  innerClass="pt-16 pb-0 sm:pt-20"
+>
+  <peal-blog-grid
+    data-client-filter={clientFilter ? "true" : "false"}
+    data-total-posts={String(posts.length)}
+    class="block"
+  >
     <div
       class={cn(
-        "divide-border grid grid-cols-1 divide-y md:divide-y-0",
-        cols === 3
-          ? "md:grid-cols-2 lg:grid-cols-3"
-          : "md:grid-cols-2"
+        "mb-[60px] px-[30px] py-5",
+        isCompactHeader
+          ? "flex min-h-[70px] flex-wrap items-center justify-between gap-6"
+          : "grid grid-cols-1 items-center gap-10 min-[75rem]:grid-cols-2"
       )}
     >
-      {posts.map((post) => {
-        const visual = post.visual ?? "publishing";
-        const categoryLabel = formatBlogCategory(post.category);
+      <h2
+        class={cn(
+          "text-foreground font-medium tracking-[-0.02em]",
+          isCompactHeader
+            ? "text-[24px] leading-[1.2]"
+            : "text-center text-[30px] leading-[1.2] sm:text-[35.2px] min-[75rem]:text-left"
+        )}
+      >
+        {heading}
+      </h2>
 
-        return (
-          <a
-            href={`/blog/${post.slug}`}
-            data-iso-hover-target
-            class={cn(
-              "group border-border flex flex-col justify-between transition-colors duration-150",
-              cols === 3
-                ? "md:border-r lg:[&:nth-child(3n)]:border-r-0"
-                : "md:border-r md:[&:nth-child(2n)]:border-r-0"
-            )}
-          >
-            <div class="border-border bg-surface-subtle relative flex h-[224px] items-center justify-center overflow-hidden border-b p-6">
-              <div
-                aria-hidden="true"
-                class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-60 transition-opacity duration-150 group-hover:opacity-85"
-              ></div>
-              <div class="relative z-[1] w-full max-w-[300px]">
-                <IsoVisual visual={visual} compact />
-              </div>
-            </div>
+      {categories.length > 0 && (
+        <nav
+          aria-label="Blog categories"
+          class="flex max-w-full flex-wrap items-center justify-center gap-2 min-[75rem]:justify-start"
+        >
+          {categories.map((cat) => {
+            const catSlug = deriveCategorySlug(cat);
+            const isActive = cat.active === true;
 
-            <div class="flex flex-1 flex-col justify-between gap-5 p-6 sm:p-8">
-              <h3 class="text-foreground group-hover:text-peal-blue-accent text-base leading-snug font-medium transition-colors duration-150">
-                {post.title}
-              </h3>
+            return (
+              <a
+                href={cat.href}
+                aria-current={isActive ? "page" : undefined}
+                data-slot="tab"
+                data-blog-category-tab={catSlug}
+                class={cn(
+                  "focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background inline-flex h-[31px] shrink-0 items-center rounded-full px-3 py-2 text-[15px] leading-none font-medium tracking-[-0.02em] whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
+                  isActive
+                    ? "bg-surface-pill text-foreground"
+                    : "text-muted-foreground hover:text-foreground bg-transparent"
+                )}
+              >
+                {cat.label}
+              </a>
+            );
+          })}
+        </nav>
+      )}
 
-              <div class="space-y-1 text-xs tabular-nums">
-                <p class="text-muted-foreground">
-                  {categoryLabel}
-                </p>
-                <time
-                  datetime={post.publishedAt.toISOString().slice(0, 10)}
-                  class="text-foreground-soft block font-medium"
-                >
-                  {formatShortDate(post.publishedAt)}
-                </time>
-              </div>
-            </div>
-          </a>
-        );
-      })}
+      {categories.length === 0 && viewAllHref !== undefined && (
+        <a
+          href={viewAllHref}
+          class="text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background inline-flex items-center gap-1 rounded-full text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+        >
+          <span>View all</span>
+          <Icon name="chevronRight" size={14} />
+        </a>
+      )}
     </div>
-  </div>
+
+    <p aria-live="polite" data-blog-status class="sr-only"></p>
+
+    <div class="border-border relative -mb-px border-t">
+      <div
+        data-blog-card-list
+        class={cn(
+          "-mr-px grid grid-cols-1",
+          cols === 3
+            ? "md:grid-cols-2 min-[75rem]:grid-cols-3"
+            : "md:grid-cols-2"
+        )}
+      >
+        {posts.map((post) => {
+          const visual = post.visual ?? "publishing";
+          const categoryLabel = formatBlogCategory(post.category);
+
+          return (
+            <a
+              href={`/blog/${post.slug}`}
+              data-iso-hover-target
+              data-blog-card
+              data-post-category={post.category}
+              class="group border-border bg-background hover:bg-surface-subtle/40 focus-visible:ring-peal-blue-accent relative flex h-full flex-col justify-between border-r border-b transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+            >
+              <CornerNodes />
+
+              <div class="border-border bg-surface-subtle relative flex aspect-[100/68] w-full items-center justify-center overflow-hidden border-b p-6">
+                <div
+                  aria-hidden="true"
+                  class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-60 transition-opacity duration-150 group-hover:opacity-85"
+                ></div>
+                <div class="relative z-[1] w-full max-w-[300px]">
+                  <IsoVisual visual={visual} compact />
+                </div>
+              </div>
+
+              <div class="flex min-h-[190px] flex-1 flex-col justify-start gap-5 p-[30px]">
+                <h3 class="text-foreground group-hover:text-peal-blue-accent text-[18px] leading-[1.3] font-normal tracking-[-0.02em] transition-colors duration-150">
+                  {post.title}
+                </h3>
+
+                <div class="flex flex-col gap-1.5 text-[16px] leading-[1.5] font-normal tracking-[-0.02em] tabular-nums">
+                  <p class="text-muted-foreground">{categoryLabel}</p>
+                  <time
+                    datetime={post.publishedAt.toISOString().slice(0, 10)}
+                    class="text-foreground block"
+                  >
+                    {formatShortDate(post.publishedAt)}
+                  </time>
+                </div>
+              </div>
+            </a>
+          );
+        })}
+      </div>
+
+      <div
+        data-blog-empty
+        hidden={posts.length > 0}
+        role="status"
+        class="border-border bg-background relative flex min-h-[300px] flex-col items-center justify-center gap-3 border-b px-[30px] py-20 text-center"
+      >
+        <CornerNodes />
+        <p class="text-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
+          No results found
+        </p>
+        <p class="text-muted-foreground text-[16px] leading-[1.5] font-normal tracking-[-0.02em]">
+          Try adjusting your filters
+        </p>
+        <a
+          href="/blog"
+          data-blog-reset
+          class="bg-surface-pill text-foreground hover:bg-accent focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background mt-2 inline-flex h-[31px] items-center rounded-full px-4 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+        >
+          Reset filters
+        </a>
+      </div>
+    </div>
+  </peal-blog-grid>
 </SectionFrame>
+
+<script>
+  const ACTIVE_TAB_CLASSES = ["bg-surface-pill", "text-foreground"] as const;
+
+  const INACTIVE_TAB_CLASSES = [
+    "text-muted-foreground",
+    "hover:text-foreground",
+    "bg-transparent",
+  ] as const;
+
+  const setTabActiveState = (tab: HTMLAnchorElement, isActive: boolean): void => {
+    if (isActive) {
+      tab.setAttribute("aria-current", "page");
+      tab.classList.remove(...INACTIVE_TAB_CLASSES);
+      tab.classList.add(...ACTIVE_TAB_CLASSES);
+    } else {
+      tab.removeAttribute("aria-current");
+      tab.classList.remove(...ACTIVE_TAB_CLASSES);
+      tab.classList.add(...INACTIVE_TAB_CLASSES);
+    }
+  };
+
+  class PealBlogGrid extends HTMLElement {
+    private controller: AbortController | null = null;
+
+    connectedCallback(): void {
+      if (this.dataset["clientFilter"] !== "true") {
+        return;
+      }
+
+      this.controller?.abort();
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+
+      this.addEventListener(
+        "click",
+        (event) => {
+          this.handleClick(event);
+        },
+        { signal }
+      );
+
+      window.addEventListener(
+        "popstate",
+        () => {
+          const params = new URLSearchParams(window.location.search);
+          this.applyCategory(params.get("category") ?? "all", false);
+        },
+        { signal }
+      );
+
+      const initialParams = new URLSearchParams(window.location.search);
+      const initialCategory = initialParams.get("category");
+
+      if (initialCategory !== null && initialCategory.length > 0) {
+        this.applyCategory(initialCategory, false);
+      }
+    }
+
+    disconnectedCallback(): void {
+      this.controller?.abort();
+      this.controller = null;
+    }
+
+    private handleClick(event: MouseEvent): void {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        !(event.target instanceof Element)
+      ) {
+        return;
+      }
+
+      const resetLink =
+        event.target.closest<HTMLAnchorElement>("[data-blog-reset]");
+
+      if (resetLink !== null && this.contains(resetLink)) {
+        event.preventDefault();
+        this.applyCategory("all", true);
+
+        return;
+      }
+
+      const tab = event.target.closest<HTMLAnchorElement>(
+        "[data-blog-category-tab]"
+      );
+
+      if (tab === null || !this.contains(tab)) {
+        return;
+      }
+
+      const slug = tab.dataset["blogCategoryTab"] ?? "all";
+      event.preventDefault();
+      this.applyCategory(slug, true);
+    }
+
+    private applyCategory(rawSlug: string, shouldSyncUrl: boolean): void {
+      const slug = rawSlug.length > 0 ? rawSlug : "all";
+      this.syncCategoryTabs(slug);
+      const visibleCount = this.filterCategoryCards(slug);
+      this.updateCategoryStatus(slug, visibleCount);
+
+      if (shouldSyncUrl) {
+        PealBlogGrid.syncCategoryUrl(slug);
+      }
+    }
+
+    private static syncCategoryUrl(slug: string): void {
+      const nextUrl = new URL(window.location.href);
+
+      if (slug === "all") {
+        nextUrl.searchParams.delete("category");
+      } else {
+        nextUrl.searchParams.set("category", slug);
+      }
+
+      const nextRelative = `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
+      const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+
+      if (nextRelative !== currentRelative) {
+        window.history.replaceState(null, "", nextRelative);
+      }
+    }
+
+    private syncCategoryTabs(slug: string): void {
+      const tabs = this.querySelectorAll<HTMLAnchorElement>(
+        "[data-blog-category-tab]"
+      );
+
+      for (const tab of tabs) {
+        const tabSlug = tab.dataset["blogCategoryTab"] ?? "all";
+        setTabActiveState(tab, tabSlug === slug);
+      }
+    }
+
+    private filterCategoryCards(slug: string): number {
+      const cards = this.querySelectorAll<HTMLElement>("[data-blog-card]");
+      let visibleCount = 0;
+
+      for (const card of cards) {
+        const cardCategory = card.dataset["postCategory"] ?? "";
+        const isMatch = slug === "all" || cardCategory === slug;
+        card.hidden = !isMatch;
+
+        if (isMatch) {
+          visibleCount += 1;
+        }
+      }
+
+      return visibleCount;
+    }
+
+    private updateCategoryStatus(slug: string, visibleCount: number): void {
+      const emptyState = this.querySelector<HTMLElement>("[data-blog-empty]");
+
+      if (emptyState !== null) {
+        emptyState.hidden = visibleCount > 0;
+      }
+
+      const status = this.querySelector<HTMLElement>("[data-blog-status]");
+
+      if (status !== null) {
+        const noun = visibleCount === 1 ? "post" : "posts";
+
+        status.textContent =
+          slug === "all"
+            ? `Showing ${String(visibleCount)} ${noun}`
+            : `Showing ${String(visibleCount)} ${noun} in ${slug}`;
+      }
+    }
+  }
+
+  if (customElements.get("peal-blog-grid") === undefined) {
+    customElements.define("peal-blog-grid", PealBlogGrid);
+  }
+</script>

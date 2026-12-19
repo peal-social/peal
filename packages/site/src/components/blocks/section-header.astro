@@ -28,11 +28,11 @@ const {
   )}
 >
   {eyebrow !== undefined && (
-    <span class="border-border bg-surface-subtle text-foreground-soft inline-flex items-center rounded-full border px-3 py-1 text-xs leading-none font-medium">
+    <span class="border-border text-foreground inline-flex h-[30px] items-center rounded-full border bg-transparent px-3 text-[14.08px] leading-[1.4] font-normal tracking-[-0.02em]">
       {eyebrow}
     </span>
   )}
-  <h2 class="text-[28px] leading-[1.16] font-medium tracking-[-0.02em] text-balance sm:text-[36px]">
+  <h2 class="text-[28px] leading-[1.2] font-medium tracking-[-0.02em] text-balance sm:text-[35.2px]">
     <span class="text-foreground">{title}</span>
     {mutedTitle !== undefined && (
       <>
@@ -42,7 +42,7 @@ const {
     )}
   </h2>
   {subtitle !== undefined && (
-    <p class="text-muted-foreground text-[15px] leading-[1.6]">
+    <p class="text-muted-foreground text-[16px] leading-[1.5] font-normal tracking-[-0.02em]">
       {subtitle}
     </p>
   )}

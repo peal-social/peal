@@ -101,7 +101,9 @@ const discCheck = isoPolyline(origin, [
 <svg
   data-iso-scene
   viewBox="0 0 375 180"
+  preserveAspectRatio="xMidYMid meet"
   aria-hidden="true"
+  focusable="false"
   stroke-linecap="round"
   stroke-linejoin="round"
   class={cn(
@@ -124,15 +126,31 @@ const discCheck = isoPolyline(origin, [
         <path data-iso-draw d={d} />
       ))}
     </g>
-    <path d={baseSlab.rightWall} stroke-width="1" />
-    <path d={baseSlab.leftWall} stroke-width="1" />
+    <path
+      d={baseSlab.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.03]"
+    />
+    <path
+      d={baseSlab.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.015]"
+    />
     <path d={baseSlab.topFace} stroke-width="1" />
   </g>
 
   <!-- Layer 1: Pre-flight validation slab + Yellow X $0.20 guardrail tick -->
   <g data-iso-layer data-iso-lift="-6">
-    <path d={midSlab.rightWall} stroke-width="1" />
-    <path d={midSlab.leftWall} stroke-width="1" />
+    <path
+      d={midSlab.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.03]"
+    />
+    <path
+      d={midSlab.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.015]"
+    />
     <path d={midSlab.topFace} stroke-width="1" />
     <g class="stroke-foreground/18 fill-none" stroke-width="0.9">
       {midGridLines.map((d) => (
@@ -158,8 +176,8 @@ const discCheck = isoPolyline(origin, [
     data-iso-pulse-delay="0"
     d={publishConduit}
     pathLength="1"
-    stroke-dasharray="0.24 0.76"
-    stroke-dashoffset="0.35"
+    stroke-dasharray="0.22 0.78"
+    stroke-dashoffset="0"
     fill="none"
     stroke-width="1.5"
     class="stroke-[#415eee] dark:stroke-[#6c83f3]"
@@ -167,8 +185,16 @@ const discCheck = isoPolyline(origin, [
 
   <!-- Layer 2: Active Peal Blue publishing deck -->
   <g data-iso-layer data-iso-lift="-11">
-    <path d={topSlab.rightWall} stroke-width="1" />
-    <path d={topSlab.leftWall} stroke-width="1" />
+    <path
+      d={topSlab.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.03]"
+    />
+    <path
+      d={topSlab.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.015]"
+    />
     <path d={topSlab.topFace} stroke-width="1" />
     <path
       d={topSlab.topFace}

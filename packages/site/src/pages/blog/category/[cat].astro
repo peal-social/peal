@@ -2,6 +2,7 @@
 import type { BlogCategoryTab } from "../../../components/blocks/blog-post-grid.astro";
 import BlogPostGrid from "../../../components/blocks/blog-post-grid.astro";
 import PageHero from "../../../components/blocks/page-hero.astro";
+import BlogRssPill from "../../../components/blog/blog-rss-pill.astro";
 import BaseLayout from "../../../layouts/base-layout.astro";
 import {
   formatBlogCategory,
@@ -30,13 +31,14 @@ const { allSummaries, category, posts } = Astro.props;
 const categorySet = new Set<string>(allSummaries.map((post) => post.category));
 
 const categoryTabs: readonly BlogCategoryTab[] = [
-  { active: false, href: "/blog", label: "All" },
+  { active: false, href: "/blog", label: "All", slug: "all" },
   ...[...categorySet]
     .toSorted((left, right) => left.localeCompare(right))
     .map((slug) => ({
       active: slug === category,
       href: `/blog/category/${slug}`,
       label: formatBlogCategory(slug),
+      slug,
     })),
 ];
 
@@ -60,7 +62,10 @@ const categoryLabel = formatBlogCategory(category);
     eyebrow="Category"
     title={categoryLabel}
     subtitle={`${String(posts.length)} ${posts.length === 1 ? "article" : "articles"} in ${categoryLabel}`}
-  />
+    class="pt-20 pb-24 sm:pt-[90px] sm:pb-[140px]"
+  >
+    <BlogRssPill />
+  </PageHero>
 
   <BlogPostGrid
     heading={categoryLabel}

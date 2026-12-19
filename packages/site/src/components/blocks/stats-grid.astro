@@ -1,6 +1,8 @@
 ---
 import type { PealIconName } from "@peal/ui/tokens";
 
+import Icon from "../primitives/icon.astro";
+import CornerNodes from "./corner-nodes.astro";
 import SectionFrame from "./section-frame.astro";
 
 export interface StatItem {
@@ -16,20 +18,30 @@ export interface Props {
 const { items } = Astro.props;
 ---
 
-<SectionFrame corners>
+<SectionFrame>
   <div
     data-motion-stagger
-    class="divide-border grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4"
+    class="grid grid-cols-2 xl:grid-cols-4"
   >
     {items.map((item) => (
       <div
         data-motion-item
-        class="border-border relative flex min-h-[160px] flex-col justify-center gap-2 border-b p-8 sm:min-h-[176px] lg:border-b-0"
+        class="border-border relative flex min-h-[180px] flex-col justify-center gap-1.5 border-r border-b p-[30px] [&:nth-child(2n)]:border-r-0 [&:nth-last-child(-n+2)]:border-b-0 xl:border-b-0 xl:[&:nth-child(2n)]:border-r xl:[&:nth-child(4n)]:border-r-0 xl:last:border-r-0"
       >
-        <span class="text-foreground text-[36px] leading-none font-medium tracking-[-0.02em] tabular-nums">
-          {item.value}
-        </span>
-        <p class="text-muted-foreground text-sm leading-relaxed">
+        <CornerNodes />
+        <div class="inline-flex items-start gap-[10px] p-1">
+          <span class="text-foreground text-[35.2px] leading-[1.2] font-medium tracking-[-0.02em] tabular-nums">
+            {item.value}
+          </span>
+          {item.icon !== undefined && (
+            <Icon
+              name={item.icon}
+              size={15}
+              class="text-foreground/80 mt-0.5 shrink-0"
+            />
+          )}
+        </div>
+        <p class="text-muted-foreground text-[16px] leading-6 font-normal tracking-[-0.02em]">
           {item.label}
         </p>
       </div>

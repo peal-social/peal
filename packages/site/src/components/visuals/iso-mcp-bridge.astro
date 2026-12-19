@@ -12,6 +12,14 @@ const { class: className, compact = false } = Astro.props;
 
 const origin = { x: 187.5, y: 102 } as const;
 
+// Subtle architectural guide hairlines anchoring control plane & agent deck
+const guideLines = [
+  isoLine(origin, [-46, -104, 0], [-30, -104, 0]),
+  isoLine(origin, [-30, -118, 0], [-30, -104, 0]),
+  isoLine(origin, [30, 98, 0], [46, 98, 0]),
+  isoLine(origin, [30, 98, 0], [30, 112, 0]),
+] as const;
+
 // Back-right: Peal Control Plane slab (Blue)
 const controlPlaneSlab = isoSlab(origin, {
   du: 60,
@@ -87,7 +95,9 @@ const agentPrismFront = isoSlab(origin, {
 <svg
   data-iso-scene
   viewBox="0 0 375 180"
+  preserveAspectRatio="xMidYMid meet"
   aria-hidden="true"
+  focusable="false"
   stroke-linecap="round"
   stroke-linejoin="round"
   class={cn(
@@ -96,10 +106,25 @@ const agentPrismFront = isoSlab(origin, {
     className
   )}
 >
+  <!-- Background architectural guide hairlines -->
+  <g class="stroke-foreground/10 fill-none" stroke-width="0.85">
+    {guideLines.map((d) => (
+      <path d={d} />
+    ))}
+  </g>
+
   <!-- Layer 0 (back-right): Peal Control Plane slab -->
   <g data-iso-layer data-iso-lift="-8">
-    <path d={controlPlaneSlab.rightWall} stroke-width="1" />
-    <path d={controlPlaneSlab.leftWall} stroke-width="1" />
+    <path
+      d={controlPlaneSlab.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.03]"
+    />
+    <path
+      d={controlPlaneSlab.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.015]"
+    />
     <path d={controlPlaneSlab.topFace} stroke-width="1" />
     <path
       d={controlPlaneSlab.topFace}
@@ -159,8 +184,8 @@ const agentPrismFront = isoSlab(origin, {
     data-iso-pulse-delay="0"
     d={allowedRailA}
     pathLength="1"
-    stroke-dasharray="0.24 0.76"
-    stroke-dashoffset="0.3"
+    stroke-dasharray="0.22 0.78"
+    stroke-dashoffset="0"
     fill="none"
     stroke-width="1.5"
     class="stroke-[#9278f5] dark:stroke-[#b9a6ff]"
@@ -170,8 +195,8 @@ const agentPrismFront = isoSlab(origin, {
     data-iso-pulse-delay="1"
     d={allowedRailB}
     pathLength="1"
-    stroke-dasharray="0.24 0.76"
-    stroke-dashoffset="0.6"
+    stroke-dasharray="0.22 0.78"
+    stroke-dashoffset="0"
     fill="none"
     stroke-width="1.5"
     class="stroke-[#415eee] dark:stroke-[#6c83f3]"
@@ -229,8 +254,16 @@ const agentPrismFront = isoSlab(origin, {
 
   <!-- Layer 1 (front-left): AI Agent Deck + Twin Lavender Client Prisms -->
   <g data-iso-layer data-iso-lift="-4">
-    <path d={agentDeck.rightWall} stroke-width="1" />
-    <path d={agentDeck.leftWall} stroke-width="1" />
+    <path
+      d={agentDeck.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.03]"
+    />
+    <path
+      d={agentDeck.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.015]"
+    />
     <path d={agentDeck.topFace} stroke-width="1" />
     <path
       d={agentDeck.topFace}
@@ -239,8 +272,16 @@ const agentPrismFront = isoSlab(origin, {
     />
 
     <!-- Back Agent Prism (Claude) -->
-    <path d={agentPrismBack.rightWall} stroke-width="1" />
-    <path d={agentPrismBack.leftWall} stroke-width="1" />
+    <path
+      d={agentPrismBack.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.035]"
+    />
+    <path
+      d={agentPrismBack.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.018]"
+    />
     <path d={agentPrismBack.topFace} stroke-width="1" />
     <path
       d={agentPrismBack.topFace}
@@ -249,8 +290,16 @@ const agentPrismFront = isoSlab(origin, {
     />
 
     <!-- Front Agent Prism (Cursor) -->
-    <path d={agentPrismFront.rightWall} stroke-width="1" />
-    <path d={agentPrismFront.leftWall} stroke-width="1" />
+    <path
+      d={agentPrismFront.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.035]"
+    />
+    <path
+      d={agentPrismFront.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.018]"
+    />
     <path d={agentPrismFront.topFace} stroke-width="1" />
     <path
       d={agentPrismFront.topFace}

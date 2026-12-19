@@ -4,6 +4,7 @@ import { cn } from "@peal/ui/tokens";
 export interface Props {
   align?: "right" | "left";
   class?: string;
+  flush?: boolean;
   url: string;
   workspaceTag?: string;
 }
@@ -11,6 +12,7 @@ export interface Props {
 const {
   align = "right",
   class: className,
+  flush = false,
   url,
   workspaceTag = "ws_northstar · pro",
 } = Astro.props;
@@ -18,30 +20,30 @@ const {
 
 <div
   class={cn(
-    "border-border/90 bg-[#050507] text-white shadow-[0_24px_60px_rgba(0,0,0,0.6)]",
+    "border-[#1c1c1c] bg-black text-white",
     align === "right"
-      ? "rounded-tl-2xl border-t border-l"
-      : "rounded-tr-2xl border-t border-r",
+      ? "rounded-tl-[16px] border-t border-l"
+      : "rounded-tr-[16px] border-t border-r",
     className
   )}
 >
-  <div class="flex h-10 items-center justify-between border-b border-[#1c1c1c] px-4">
-    <div class="flex items-center gap-1.5" aria-hidden="true">
-      <span class="size-2 rounded-full bg-[#2e2e2e]"></span>
-      <span class="size-2 rounded-full bg-[#2e2e2e]"></span>
-      <span class="size-2 rounded-full bg-[#2e2e2e]"></span>
+  <div class="flex h-9 items-center justify-between gap-3 border-b border-[#1c1c1c] px-[13px]">
+    <div class="flex shrink-0 items-center gap-1" aria-hidden="true">
+      <span class="size-1.5 rounded-full bg-[#1f1f1f]"></span>
+      <span class="size-1.5 rounded-full bg-[#1f1f1f]"></span>
+      <span class="size-1.5 rounded-full bg-[#1f1f1f]"></span>
     </div>
 
-    <span class="truncate font-mono text-xs text-[#8a8a8a]">
+    <span class="min-w-0 truncate text-center font-mono text-[10px] leading-[15px] tracking-[-0.02em] text-[#8a8a8a]">
       {url}
     </span>
 
-    <span class="hidden font-mono text-xs text-[#8a8a8a] sm:inline">
+    <span class="hidden shrink-0 font-mono text-[10px] leading-[15px] tracking-[-0.02em] text-[#8a8a8a] sm:inline">
       {workspaceTag}
     </span>
   </div>
 
-  <div class="p-4 sm:p-5">
+  <div class={cn(!flush && "p-4 sm:p-5")}>
     <slot />
   </div>
 </div>

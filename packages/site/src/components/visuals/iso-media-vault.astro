@@ -107,7 +107,9 @@ const integrityDisc = isoDisc(origin, {
 <svg
   data-iso-scene
   viewBox="0 0 375 180"
+  preserveAspectRatio="xMidYMid meet"
   aria-hidden="true"
+  focusable="false"
   stroke-linecap="round"
   stroke-linejoin="round"
   class={cn(
@@ -123,8 +125,16 @@ const integrityDisc = isoDisc(origin, {
         <path data-iso-draw d={d} />
       ))}
     </g>
-    <path d={chamberBase.rightWall} stroke-width="1" />
-    <path d={chamberBase.leftWall} stroke-width="1" />
+    <path
+      d={chamberBase.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.03]"
+    />
+    <path
+      d={chamberBase.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.015]"
+    />
     <path d={chamberBase.topFace} stroke-width="1" />
   </g>
 
@@ -139,8 +149,8 @@ const integrityDisc = isoDisc(origin, {
     data-iso-pulse-delay="0.2"
     d={passThroughLine}
     pathLength="1"
-    stroke-dasharray="0.26 0.74"
-    stroke-dashoffset="0.3"
+    stroke-dasharray="0.24 0.76"
+    stroke-dashoffset="0"
     fill="none"
     stroke-width="1.6"
     class="stroke-[#415eee] dark:stroke-[#6c83f3]"
@@ -148,8 +158,16 @@ const integrityDisc = isoDisc(origin, {
 
   <!-- Layer 1: Video 1 GB plate -->
   <g data-iso-layer data-iso-lift="-5">
-    <path d={videoPlate.rightWall} stroke-width="1" />
-    <path d={videoPlate.leftWall} stroke-width="1" />
+    <path
+      d={videoPlate.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.03]"
+    />
+    <path
+      d={videoPlate.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.015]"
+    />
     <path d={videoPlate.topFace} stroke-width="1" />
     <path
       data-iso-draw
@@ -168,8 +186,16 @@ const integrityDisc = isoDisc(origin, {
 
   <!-- Layer 2: PDF 100 MB plate -->
   <g data-iso-layer data-iso-lift="-9">
-    <path d={pdfPlate.rightWall} stroke-width="1" />
-    <path d={pdfPlate.leftWall} stroke-width="1" />
+    <path
+      d={pdfPlate.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.03]"
+    />
+    <path
+      d={pdfPlate.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.015]"
+    />
     <path d={pdfPlate.topFace} stroke-width="1" />
     <g class="stroke-foreground/25 fill-none" stroke-width="0.95">
       {pdfLines.map((d) => (
@@ -180,8 +206,16 @@ const integrityDisc = isoDisc(origin, {
 
   <!-- Layer 3: Image 50 MB top plate (Peal Blue active frame) -->
   <g data-iso-layer data-iso-lift="-13">
-    <path d={imagePlate.rightWall} stroke-width="1" />
-    <path d={imagePlate.leftWall} stroke-width="1" />
+    <path
+      d={imagePlate.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.03]"
+    />
+    <path
+      d={imagePlate.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.015]"
+    />
     <path d={imagePlate.topFace} stroke-width="1" />
     <path
       d={imagePlate.topFace}

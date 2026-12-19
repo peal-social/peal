@@ -64,8 +64,8 @@ const hasFooter = Astro.slots.has("footer");
         <summary
           data-slot="button"
           class={cn(
-            "text-foreground hover:bg-surface-pill/60 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium transition-colors duration-150",
-            "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none focus-visible:ring-inset dark:focus-visible:ring-[#6c83f3]",
+            "text-foreground hover:bg-surface-pill/60 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
+            "focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
             "[&::-webkit-details-marker]:hidden"
           )}
         >
@@ -91,9 +91,9 @@ const hasFooter = Astro.slots.has("footer");
                   data-slot="sidebar-link"
                   data-toc-link={item.slug}
                   class={cn(
-                    "peal-toc-link text-muted-foreground hover:bg-surface-pill/60 hover:text-foreground flex items-baseline gap-2 px-3 py-1.5 text-sm leading-snug transition-colors duration-150",
+                    "peal-toc-link text-muted-foreground hover:bg-surface-pill/60 hover:text-foreground flex items-baseline gap-2 px-3 py-1.5 text-[14.08px] leading-snug tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
                     "data-[active=true]:bg-surface-pill data-[active=true]:font-medium data-[active=true]:text-foreground",
-                    "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
+                    "focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:outline-none",
                     item.depth >= 3 && "pl-6 text-xs"
                   )}
                 >
@@ -111,10 +111,10 @@ const hasFooter = Astro.slots.has("footer");
       </details>
     )}
 
-    <div class="hidden lg:sticky lg:top-24 lg:block">
+    <div class="hidden lg:sticky lg:top-[94px] lg:block">
       {tocItems.length > 0 && (
         <>
-          <p class="peal-toc-heading text-foreground mb-3 text-sm font-medium">
+          <p class="peal-toc-heading text-foreground mb-3 text-[15.04px] leading-none font-medium tracking-[-0.02em]">
             {title}
           </p>
           <nav aria-label={title} class="peal-toc-nav">
@@ -126,9 +126,9 @@ const hasFooter = Astro.slots.has("footer");
                     data-slot="sidebar-link"
                     data-toc-link={item.slug}
                     class={cn(
-                      "peal-toc-link text-muted-foreground hover:text-foreground hover:border-border-node -ml-px flex items-baseline gap-2 border-l-2 border-transparent py-1.5 pr-2 text-sm leading-snug transition-colors duration-150",
+                      "peal-toc-link text-muted-foreground hover:text-foreground hover:border-border-node -ml-px flex items-baseline gap-2 border-l-2 border-transparent py-1.5 pr-2 text-[14.08px] leading-snug tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
                       "data-[active=true]:border-foreground data-[active=true]:text-foreground data-[active=true]:font-medium",
-                      "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
+                      "focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:outline-none",
                       item.depth >= 3 ? "pl-6 text-xs" : "pl-4"
                     )}
                   >
@@ -214,7 +214,7 @@ const hasFooter = Astro.slots.has("footer");
           const isMatch = slug !== null && link.dataset["tocLink"] === slug;
 
           if (isMatch) {
-            link.setAttribute("aria-current", "true");
+            link.setAttribute("aria-current", "location");
             link.dataset["active"] = "true";
           } else {
             link.removeAttribute("aria-current");
@@ -271,6 +271,10 @@ const hasFooter = Astro.slots.has("footer");
       if ("IntersectionObserver" in window) {
         this.observer = new IntersectionObserver(
           (entries) => {
+            if (!this.isConnected) {
+              return;
+            }
+
             for (const entry of entries) {
               const { id } = entry.target;
 

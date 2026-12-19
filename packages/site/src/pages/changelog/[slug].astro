@@ -2,10 +2,11 @@
 import { getCollection, render } from "astro:content";
 
 import ChangelogFeedRow from "../../components/blocks/changelog-feed-row.astro";
+import CornerNodes from "../../components/blocks/corner-nodes.astro";
+import PageHero from "../../components/blocks/page-hero.astro";
 import SectionFrame from "../../components/blocks/section-frame.astro";
 import Icon from "../../components/primitives/icon.astro";
 import PageActions from "../../components/primitives/page-actions.astro";
-import PaginationLinks from "../../components/primitives/pagination-links.astro";
 import BaseLayout from "../../layouts/base-layout.astro";
 import { SITE_ORIGIN } from "../../lib/site-content.ts";
 
@@ -74,13 +75,23 @@ const editUrl = `https://github.com/peal-social/peal/blob/main/packages/site/src
     />
   </Fragment>
 
-  <SectionFrame innerClass="flex flex-wrap items-center justify-between gap-3 px-6 py-4 sm:px-8">
+  <PageHero
+    title="Updates"
+    subtitle="Product announcements, changes, and feature updates across Peal Cloud and self-hosted deployments."
+    class="pt-[110px] pb-[120px] sm:pt-[110px] sm:pb-[160px]"
+  />
+
+  <SectionFrame
+    borderTop
+    borderBottom={false}
+    innerClass="flex flex-wrap items-center justify-between gap-3 px-[30px] py-4"
+  >
     <a
       href="/changelog"
-      class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-[14px] font-medium transition-colors"
+      class="text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[30px] items-center gap-1 rounded-xs text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
     >
-      <Icon name="chevronLeft" size={14} />
-      <span>Updates</span>
+      <Icon name="chevronLeft" size={16} />
+      <span>All updates</span>
     </a>
 
     <PageActions
@@ -91,7 +102,7 @@ const editUrl = `https://github.com/peal-social/peal/blob/main/packages/site/src
     />
   </SectionFrame>
 
-  <SectionFrame>
+  <SectionFrame borderTop={false} borderBottom>
     <ChangelogFeedRow
       slug={slug}
       title={entry.data.title}
@@ -110,9 +121,49 @@ const editUrl = `https://github.com/peal-social/peal/blob/main/packages/site/src
     </ChangelogFeedRow>
 
     {(prev !== undefined || next !== undefined) && (
-      <div class="border-border border-t px-6 py-8 sm:px-8">
-        <PaginationLinks prev={prev} next={next} />
-      </div>
+      <nav
+        aria-label="Release navigation"
+        class="border-border relative grid min-h-[130px] grid-cols-1 border-t sm:grid-cols-2"
+      >
+        <CornerNodes />
+
+        {prev !== undefined ? (
+          <a
+            href={prev.href}
+            rel="prev"
+            class="border-border hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex flex-col items-start justify-center gap-2.5 border-b px-[30px] py-6 text-left transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset sm:border-r sm:border-b-0"
+          >
+            <span class="text-muted-foreground inline-flex items-center gap-1 text-[15px] leading-none font-medium tracking-[-0.02em]">
+              <Icon name="chevronLeft" size={16} class="shrink-0" />
+              <span>Previous</span>
+            </span>
+            <span class="text-foreground max-w-[420px] text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
+              {prev.label}
+            </span>
+          </a>
+        ) : (
+          <div
+            aria-hidden="true"
+            class="border-border hidden sm:block sm:border-r"
+          ></div>
+        )}
+
+        {next !== undefined && (
+          <a
+            href={next.href}
+            rel="next"
+            class="hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex flex-col items-end justify-center gap-2.5 px-[30px] py-6 text-right transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+          >
+            <span class="text-muted-foreground inline-flex items-center gap-1 text-[15px] leading-none font-medium tracking-[-0.02em]">
+              <span>Next</span>
+              <Icon name="chevronRight" size={16} class="shrink-0" />
+            </span>
+            <span class="text-foreground max-w-[420px] text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
+              {next.label}
+            </span>
+          </a>
+        )}
+      </nav>
     )}
   </SectionFrame>
 </BaseLayout>

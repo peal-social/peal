@@ -105,7 +105,7 @@ const fullTitle =
   <body class="bg-background text-foreground min-h-screen antialiased">
     <a
       href="#main-content"
-      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-[#415eee] focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-white"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-[#415eee] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
     >
       Skip to content
     </a>
@@ -118,17 +118,32 @@ const fullTitle =
     <script>
       import { initPealIsometricMotion } from "../lib/motion.ts";
 
+      let domReadyController: AbortController | null = null;
+
       const bootPealMotion = (): void => {
         initPealIsometricMotion();
       };
 
+      const teardownDomReady = (): void => {
+        domReadyController?.abort();
+        domReadyController = null;
+      };
+
       if (document.readyState === "loading") {
+        domReadyController = new AbortController();
         document.addEventListener("DOMContentLoaded", bootPealMotion, {
           once: true,
+          signal: domReadyController.signal,
         });
       } else {
         bootPealMotion();
       }
+
+      document.addEventListener("astro:page-load", bootPealMotion);
+
+      document.addEventListener("astro:before-swap", teardownDomReady);
+
+      window.addEventListener("pagehide", teardownDomReady);
     </script>
   </body>
 </html>

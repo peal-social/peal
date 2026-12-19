@@ -18,6 +18,14 @@ const { class: className, compact = false } = Astro.props;
 
 const origin = { x: 187.5, y: 100 } as const;
 
+// Subtle architectural guide hairlines anchoring the audit ledger
+const guideLines = [
+  isoLine(origin, [-88, -42, 0], [-70, -42, 0]),
+  isoLine(origin, [-70, -56, 0], [-70, -42, 0]),
+  isoLine(origin, [70, 42, 0], [88, 42, 0]),
+  isoLine(origin, [70, 42, 0], [70, 56, 0]),
+] as const;
+
 // Layer 0: Extruded immutable audit ledger base slab
 const auditLedger = isoSlab(origin, {
   du: 140,
@@ -107,7 +115,9 @@ const checkGlyph = isoPolyline(origin, [
 <svg
   data-iso-scene
   viewBox="0 0 375 180"
+  preserveAspectRatio="xMidYMid meet"
   aria-hidden="true"
+  focusable="false"
   stroke-linecap="round"
   stroke-linejoin="round"
   class={cn(
@@ -116,10 +126,25 @@ const checkGlyph = isoPolyline(origin, [
     className
   )}
 >
+  <!-- Background architectural guide hairlines -->
+  <g class="stroke-foreground/10 fill-none" stroke-width="0.85">
+    {guideLines.map((d) => (
+      <path d={d} />
+    ))}
+  </g>
+
   <!-- Layer 0: Immutable audit ledger slab -->
   <g data-iso-layer data-iso-lift="-2">
-    <path d={auditLedger.rightWall} stroke-width="1" />
-    <path d={auditLedger.leftWall} stroke-width="1" />
+    <path
+      d={auditLedger.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.03]"
+    />
+    <path
+      d={auditLedger.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.015]"
+    />
     <path d={auditLedger.topFace} stroke-width="1" />
     <g class="stroke-foreground/18 fill-none" stroke-width="0.9">
       {ledgerRows.map((d) => (
@@ -143,8 +168,8 @@ const checkGlyph = isoPolyline(origin, [
     data-iso-pulse-delay="0.3"
     d={dropWorkspace}
     pathLength="1"
-    stroke-dasharray="0.32 0.68"
-    stroke-dashoffset="0.3"
+    stroke-dasharray="0.28 0.72"
+    stroke-dashoffset="0"
     fill="none"
     stroke-width="1.4"
     class="stroke-[#415eee] dark:stroke-[#6c83f3]"
@@ -154,8 +179,8 @@ const checkGlyph = isoPolyline(origin, [
     data-iso-pulse-delay="1.2"
     d={dropReview}
     pathLength="1"
-    stroke-dasharray="0.32 0.68"
-    stroke-dashoffset="0.55"
+    stroke-dasharray="0.28 0.72"
+    stroke-dashoffset="0"
     fill="none"
     stroke-width="1.4"
     class="stroke-[#9278f5] dark:stroke-[#b9a6ff]"
@@ -163,8 +188,16 @@ const checkGlyph = isoPolyline(origin, [
 
   <!-- Layer 1 (left-back): Workspace draft card -->
   <g data-iso-layer data-iso-lift="-7">
-    <path d={workspaceCard.rightWall} stroke-width="1" />
-    <path d={workspaceCard.leftWall} stroke-width="1" />
+    <path
+      d={workspaceCard.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.03]"
+    />
+    <path
+      d={workspaceCard.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.015]"
+    />
     <path d={workspaceCard.topFace} stroke-width="1" />
     <path
       d={workspaceCard.topFace}
@@ -199,8 +232,8 @@ const checkGlyph = isoPolyline(origin, [
     data-iso-pulse-delay="0"
     d={tokenBridge}
     pathLength="1"
-    stroke-dasharray="0.38 0.62"
-    stroke-dashoffset="0.3"
+    stroke-dasharray="0.34 0.66"
+    stroke-dashoffset="0"
     fill="none"
     stroke-width="1.5"
     class="stroke-[#9278f5] dark:stroke-[#b9a6ff]"
@@ -208,8 +241,16 @@ const checkGlyph = isoPolyline(origin, [
 
   <!-- Layer 2 (right-front): Zero-login /review/:token approval card -->
   <g data-iso-layer data-iso-lift="-11">
-    <path d={reviewCard.rightWall} stroke-width="1" />
-    <path d={reviewCard.leftWall} stroke-width="1" />
+    <path
+      d={reviewCard.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.03]"
+    />
+    <path
+      d={reviewCard.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.015]"
+    />
     <path d={reviewCard.topFace} stroke-width="1" />
     <path
       d={reviewCard.topFace}

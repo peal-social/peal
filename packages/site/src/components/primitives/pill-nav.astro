@@ -27,8 +27,8 @@ const { ariaLabel, class: className, items } = Astro.props;
           data-slot="tab"
           aria-current={item.active ? "page" : undefined}
           class={cn(
-            "peal-pill-nav-link inline-flex h-8 items-center gap-2 rounded-full px-3 text-sm font-medium whitespace-nowrap transition-colors duration-150",
-            "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-1 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
+            "peal-pill-nav-link inline-flex h-[34px] items-center gap-2 rounded-full px-3.5 text-[14.08px] leading-none font-medium tracking-[-0.02em] whitespace-nowrap transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
+            "focus-visible:ring-offset-background focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none",
             item.active
               ? "bg-surface-pill text-foreground"
               : "text-muted-foreground hover:text-foreground"
@@ -36,7 +36,7 @@ const { ariaLabel, class: className, items } = Astro.props;
         >
           <span>{item.label}</span>
           {item.count !== undefined && (
-            <span class="text-muted-foreground font-mono text-xs tabular-nums">
+            <span class="text-muted-foreground font-mono text-xs tracking-[-0.02em] tabular-nums">
               {item.count}
             </span>
           )}

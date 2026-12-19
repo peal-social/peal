@@ -21,21 +21,21 @@ export interface Props extends Omit<HTMLAttributes<"a">, "class" | "href"> {
 
 const variantClasses: Readonly<Record<ButtonLinkVariant, string>> = {
   brand:
-    "border-[#415eee] bg-[#415eee] text-white hover:border-[#2840bd] hover:bg-[#2840bd]",
+    "border-transparent bg-[#415eee] text-white hover:bg-[#2840bd]",
   ghost:
     "border-transparent bg-transparent text-muted-foreground hover:bg-surface-pill hover:text-foreground",
   outline:
-    "border-border bg-surface-subtle text-foreground hover:border-border-node hover:bg-surface-pill",
+    "border-border bg-transparent text-foreground hover:border-border-hover hover:bg-surface-subtle",
   primary:
-    "border-foreground bg-foreground text-background hover:opacity-90",
+    "border-transparent bg-foreground text-background hover:opacity-90",
   secondary:
-    "border-border bg-surface-pill text-foreground hover:border-border-node hover:bg-accent dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]",
+    "border-transparent bg-surface-pill text-foreground hover:bg-accent",
 };
 
 const sizeClasses: Readonly<Record<ButtonLinkSize, string>> = {
-  lg: "h-11 gap-2 px-5 text-[15px]",
-  md: "h-10 gap-2 px-4 text-sm",
-  sm: "h-9 gap-2 px-4 text-sm",
+  lg: "h-[40px] gap-[6px] px-4 text-[15.04px] leading-none tracking-[-0.02em]",
+  md: "h-[40px] gap-[6px] px-4 text-[15.04px] leading-none tracking-[-0.02em]",
+  sm: "h-[34px] gap-[6px] px-4 text-[15.04px] leading-none tracking-[-0.02em]",
 };
 
 const {
@@ -61,8 +61,8 @@ const resolvedRel = rel ?? (external ? "noopener noreferrer" : undefined);
   data-size={size}
   class={cn(
     "inline-flex shrink-0 items-center justify-center rounded-full border font-medium whitespace-nowrap select-none",
-    "transition-[background-color,border-color,color,opacity,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]",
-    "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
+    "transition-[background-color,border-color,color,opacity,transform] duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] active:scale-[0.98]",
+    "focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
     variantClasses[variant],
     sizeClasses[size],
     className
