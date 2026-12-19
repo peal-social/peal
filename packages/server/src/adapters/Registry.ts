@@ -1,9 +1,4 @@
-import {
-  AdExecutionError,
-  AdExecutor,
-  PublishDispatchFailed,
-  PublishDispatcher,
-} from "@peal/domain";
+import { AdExecutionError, AdExecutor, PublishDispatchFailed } from "@peal/domain";
 import type { AdNetwork } from "@peal/shared/Ads";
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import * as Clock from "effect/Clock";
@@ -14,7 +9,6 @@ import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
@@ -308,62 +302,3 @@ export const syncWorkspaceNativeAnalytics = (
 
     return batches.flat();
   });
-
-/**
- * Live `PublishDispatcher` ExternalSystem layer queueing live-verification checks and
- * delivering Standard Webhooks over `PublicHttp`.
- */
-export const makePublishDispatcherLive = (
-  resolveWebhooks: (workspaceId: string) => Effect.Effect<readonly WebhookTarget[]>,
-) => {
-  const verificationQueueRef = Ref.makeUnsafe<
-    readonly { readonly postId: string; readonly targetId: string; readonly workspaceId: string }[]
-  >([]);
-
-  const layer = PublishDispatcher.toLayer(
-    Effect.gen(function* () {
-      const publicHttp = yield* PublicHttp;
-
-      return {
-        cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
-        emitWebhook: Effect.fn(function* (args) {
-          const targets = yield* resolveWebhooks(args.workspaceId);
-          yield* Effect.forEach(
-            targets,
-            (target) =>
-              deliverStandardWebhook({
-                eventId: `evt_${args.postId}_${args.eventType}`,
-                eventType: args.eventType,
-                payload: {
-                  postId: args.postId,
-                  workspaceId: args.workspaceId,
-                },
-                target,
-              }).pipe(Effect.provideService(PublicHttp, publicHttp)),
-            { concurrency: 4 },
-          );
-
-          return { queued: true };
-        }),
-        enqueueLiveVerification: Effect.fn(function* (args) {
-          yield* Ref.update(verificationQueueRef, (items) => [
-            ...items,
-            {
-              postId: args.postId,
-              targetId: args.targetId,
-              workspaceId: args.workspaceId,
-            },
-          ]);
-
-          return { queued: true };
-        }),
-        enqueueScheduledPublish: () => Effect.succeed({ queued: true }),
-      };
-    }),
-  );
-
-  return {
-    getVerificationQueue: Ref.get(verificationQueueRef),
-    layer,
-  };
-};

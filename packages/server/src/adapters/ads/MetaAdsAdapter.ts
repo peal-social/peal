@@ -73,6 +73,16 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
     });
 
     if (input.kind === "createPausedCampaign" || input.kind === "boostOrganicPost") {
+      // Parse and validate daily budget BEFORE creating any Meta campaign/adset/creative/ad.
+      const boostDailyBudgetCents =
+        input.kind === "boostOrganicPost"
+          ? yield* parseProposedDailyBudgetCents(
+              "meta",
+              input.proposedDailyBudgetCents,
+              input.proposedValue,
+            )
+          : undefined;
+
       const created = yield* createAdAccountCampaigns({
         ad_account_id: input.credentials.externalAccountId,
         name: input.proposedValue,
@@ -93,19 +103,14 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
         });
       }
 
-      if (input.kind === "boostOrganicPost") {
-        const boostDailyBudgetCents = yield* parseProposedDailyBudgetCents(
-          "meta",
-          input.proposedDailyBudgetCents,
-          input.proposedValue,
+      const cleanupCampaign = () =>
+        updateCampaign({ campaign_id: newId, status: "DELETED" }).pipe(
+          Effect.provide(creds),
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+          Effect.ignore,
         );
-        const cleanupCampaign = () =>
-          updateCampaign({ campaign_id: newId, status: "DELETED" }).pipe(
-            Effect.provide(creds),
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.ignore,
-          );
 
+      if (input.kind === "boostOrganicPost" && boostDailyBudgetCents !== undefined) {
         const adSetRes = yield* createAdAccountAdsets({
           ad_account_id: input.credentials.externalAccountId,
           billing_event: "IMPRESSIONS",
@@ -177,6 +182,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
         Effect.provide(creds),
         Effect.provideService(HttpClient.HttpClient, httpClient),
         Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
+        Effect.tapError(cleanupCampaign),
       );
 
       return {
@@ -211,7 +217,13 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
     let expectedValue: string;
 
     if (input.kind === "updateBudget") {
-      previousValueSnapshot = before.daily_budget ?? "0";
+      if (before.daily_budget === undefined || !/^\d+$/u.test(before.daily_budget)) {
+        return yield* new AdAdapterError({
+          network: "meta",
+          reason: `Could not resolve live Meta campaign daily_budget for ${input.targetRef}`,
+        });
+      }
+      previousValueSnapshot = before.daily_budget;
       const safeCents = yield* parseProposedDailyBudgetCents(
         "meta",
         input.proposedDailyBudgetCents,

@@ -6,10 +6,10 @@ import {
   listVideos,
 } from "@distilled.cloud/gcp/youtube_v3";
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClient from "effect/http/HttpClient";
 import { fetchMediaBytes } from "./MediaFetch.ts";
 import type { SocialPlatformAdapter } from "./SocialAdapter.ts";
-import { SocialAdapterError, classifyDistilledError } from "./SocialAdapter.ts";
+import { SocialAdapterError, runDistilled } from "./SocialAdapter.ts";
 
 /**
  * YouTube adapter powered by `@distilled.cloud/gcp/youtube_v3`:
@@ -18,72 +18,84 @@ import { SocialAdapterError, classifyDistilledError } from "./SocialAdapter.ts";
  * - Fetches Day-1 video statistics (`views`, `likes`, `comments` via `youtube.readonly` — zero unverified Analytics claims)
  */
 export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
-  fetchNativePosts: Effect.fn(
-    function* (credentials, limit = 20) {
-      const creds = GcpCredentials.fromAccessToken({
-        accessToken: credentials.accessToken,
-      });
+  fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
+    const creds = GcpCredentials.fromAccessToken({
+      accessToken: credentials.accessToken,
+    });
 
-      const channels = yield* listChannels({
+    const channels = yield* runDistilled(
+      "youtube",
+      creds,
+      httpClient,
+      listChannels({
         ...(credentials.externalAccountId.startsWith("UC")
           ? { id: [credentials.externalAccountId] }
           : { mine: true }),
         part: ["contentDetails"],
-      }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+      }),
+    );
 
-      const uploadsPlaylistId = channels.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+    const uploadsPlaylistId = channels.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
 
-      if (uploadsPlaylistId === undefined || uploadsPlaylistId.length === 0) {
-        return [];
-      }
+    if (uploadsPlaylistId === undefined || uploadsPlaylistId.length === 0) {
+      return [];
+    }
 
-      const playlistItems = yield* listPlaylistItems({
+    const playlistItems = yield* runDistilled(
+      "youtube",
+      creds,
+      httpClient,
+      listPlaylistItems({
         maxResults: limit,
         part: ["contentDetails"],
         playlistId: uploadsPlaylistId,
-      }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+      }),
+    );
 
-      const videoIds = (playlistItems.items ?? [])
-        .map((item) => item.contentDetails?.videoId)
-        .filter((id): id is string => id !== undefined && id.length > 0);
+    const videoIds = (playlistItems.items ?? [])
+      .map((item) => item.contentDetails?.videoId)
+      .filter((id): id is string => id !== undefined && id.length > 0);
 
-      if (videoIds.length === 0) {
-        return [];
-      }
+    if (videoIds.length === 0) {
+      return [];
+    }
 
-      const response = yield* listVideos({
+    const response = yield* runDistilled(
+      "youtube",
+      creds,
+      httpClient,
+      listVideos({
         id: videoIds,
         maxResults: limit,
         part: ["snippet", "statistics"],
-      }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+      }),
+    );
 
-      const items = response.items ?? [];
+    const items = response.items ?? [];
 
-      return items.flatMap((video) => {
-        const id = video.id;
+    return items.flatMap((video) => {
+      const id = video.id;
 
-        if (id === undefined || id.length === 0) {
-          return [];
-        }
+      if (id === undefined || id.length === 0) {
+        return [];
+      }
 
-        return [
-          {
-            clicks: 0,
-            comments: Number.parseInt(video.statistics?.commentCount ?? "0", 10) || 0,
-            externalPostId: id,
-            impressions: Number.parseInt(video.statistics?.viewCount ?? "0", 10) || 0,
-            likes: Number.parseInt(video.statistics?.likeCount ?? "0", 10) || 0,
-            permalink: `https://www.youtube.com/watch?v=${id}`,
-            platform: "youtube" as const,
-            publishedAtIso: video.snippet?.publishedAt ?? "2026-12-15T00:00:00.000Z",
-            shares: 0,
-            source: "native" as const,
-          },
-        ];
-      });
-    },
-    Effect.mapError((err) => classifyDistilledError("youtube", String(err))),
-  ),
+      return [
+        {
+          clicks: 0,
+          comments: Number.parseInt(video.statistics?.commentCount ?? "0", 10) || 0,
+          externalPostId: id,
+          impressions: Number.parseInt(video.statistics?.viewCount ?? "0", 10) || 0,
+          likes: Number.parseInt(video.statistics?.likeCount ?? "0", 10) || 0,
+          permalink: `https://www.youtube.com/watch?v=${id}`,
+          platform: "youtube" as const,
+          publishedAtIso: video.snippet?.publishedAt ?? "2026-12-15T00:00:00.000Z",
+          shares: 0,
+          source: "native" as const,
+        },
+      ];
+    });
+  }),
 
   platform: "youtube",
 
@@ -131,26 +143,27 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       input.workspaceId !== undefined ? { expectedWorkspaceId: input.workspaceId } : undefined,
     );
 
-    const inserted = yield* insertVideos({
-      media: videoBytes,
-      mediaContentType: firstVideo.mimeType,
-      part: ["snippet", "status"],
-      snippet: {
-        description,
-        ...(tags.length > 0 ? { tags: [...tags] } : {}),
-        title,
-      },
-      status: {
-        privacyStatus,
-        selfDeclaredMadeForKids:
-          input.targetOptions.platform === "youtube"
-            ? (input.targetOptions.madeForKids ?? false)
-            : false,
-      },
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("youtube", String(err))),
+    const inserted = yield* runDistilled(
+      "youtube",
+      creds,
+      httpClient,
+      insertVideos({
+        media: videoBytes,
+        mediaContentType: firstVideo.mimeType,
+        part: ["snippet", "status"],
+        snippet: {
+          description,
+          ...(tags.length > 0 ? { tags: [...tags] } : {}),
+          title,
+        },
+        status: {
+          privacyStatus,
+          selfDeclaredMadeForKids:
+            input.targetOptions.platform === "youtube"
+              ? (input.targetOptions.madeForKids ?? false)
+              : false,
+        },
+      }),
     );
 
     const videoId = inserted.id;
@@ -180,13 +193,14 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       accessToken: credentials.accessToken,
     });
 
-    const listed = yield* listVideos({
-      id: [externalPostId],
-      part: ["status"],
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("youtube", String(err))),
+    const listed = yield* runDistilled(
+      "youtube",
+      creds,
+      httpClient,
+      listVideos({
+        id: [externalPostId],
+        part: ["status"],
+      }),
     );
 
     const video = listed.items?.[0];

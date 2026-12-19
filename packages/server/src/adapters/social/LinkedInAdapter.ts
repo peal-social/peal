@@ -12,11 +12,11 @@ import {
 } from "@distilled.cloud/linkedin/linkedin";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClient from "effect/http/HttpClient";
 import * as Redacted from "effect/Redacted";
 import { fetchMediaBytes, uploadBinaryPut } from "./MediaFetch.ts";
 import type { SocialMediaAttachment, SocialPlatformAdapter } from "./SocialAdapter.ts";
-import { SocialAdapterError, classifyDistilledError } from "./SocialAdapter.ts";
+import { SocialAdapterError, runDistilled } from "./SocialAdapter.ts";
 
 /**
  * LinkedIn adapter powered by `@distilled.cloud/linkedin`:
@@ -31,13 +31,14 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
       accessToken: credentials.accessToken,
     });
 
-    const response = yield* findPostsByAuthor({
-      author: credentials.externalAccountId,
-      count: limit,
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+    const response = yield* runDistilled(
+      "linkedin",
+      creds,
+      httpClient,
+      findPostsByAuthor({
+        author: credentials.externalAccountId,
+        count: limit,
+      }),
     );
 
     const elements = response.elements ?? [];
@@ -89,12 +90,13 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
                 ? { expectedWorkspaceId: input.workspaceId }
                 : undefined,
             ),
-            initializeUploadImage({
-              initializeUploadRequest: { owner: ownerUrn },
-            }).pipe(
-              Effect.provide(creds),
-              Effect.provideService(HttpClient.HttpClient, httpClient),
-              Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+            runDistilled(
+              "linkedin",
+              creds,
+              httpClient,
+              initializeUploadImage({
+                initializeUploadRequest: { owner: ownerUrn },
+              }),
             ),
           ],
           { concurrency: 2 },
@@ -132,12 +134,13 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
                 ? { expectedWorkspaceId: input.workspaceId }
                 : undefined,
             ),
-            initializeUploadDocument({
-              initializeUploadRequest: { owner: ownerUrn },
-            }).pipe(
-              Effect.provide(creds),
-              Effect.provideService(HttpClient.HttpClient, httpClient),
-              Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+            runDistilled(
+              "linkedin",
+              creds,
+              httpClient,
+              initializeUploadDocument({
+                initializeUploadRequest: { owner: ownerUrn },
+              }),
             ),
           ],
           { concurrency: 2 },
@@ -174,17 +177,18 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
           asset.url,
           input.workspaceId !== undefined ? { expectedWorkspaceId: input.workspaceId } : undefined,
         );
-        const init = yield* initializeUploadVideo({
-          initializeUploadRequest: {
-            fileSizeBytes: bytes.byteLength,
-            owner: ownerUrn,
-            uploadCaptions: false,
-            uploadThumbnail: false,
-          },
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+        const init = yield* runDistilled(
+          "linkedin",
+          creds,
+          httpClient,
+          initializeUploadVideo({
+            initializeUploadRequest: {
+              fileSizeBytes: bytes.byteLength,
+              owner: ownerUrn,
+              uploadCaptions: false,
+              uploadThumbnail: false,
+            },
+          }),
         );
 
         const videoUrn = init.value?.video;
@@ -230,18 +234,19 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
           }
         }
 
-        yield* finalizeUploadVideo({
-          finalizeUploadRequest: {
-            ...(init.value?.uploadToken !== undefined
-              ? { uploadToken: init.value.uploadToken }
-              : {}),
-            uploadedPartIds,
-            video: videoUrn,
-          },
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+        yield* runDistilled(
+          "linkedin",
+          creds,
+          httpClient,
+          finalizeUploadVideo({
+            finalizeUploadRequest: {
+              ...(init.value?.uploadToken !== undefined
+                ? { uploadToken: init.value.uploadToken }
+                : {}),
+              uploadedPartIds,
+              video: videoUrn,
+            },
+          }),
         );
 
         return {
@@ -277,21 +282,22 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
         ? "CONNECTIONS"
         : "PUBLIC";
 
-    const created = yield* createPost({
-      author: ownerUrn,
-      commentary: input.text,
-      ...(content !== undefined ? { content } : {}),
-      distribution: {
-        feedDistribution: "MAIN_FEED",
-        targetEntities: [],
-        thirdPartyDistributionChannels: [],
-      },
-      lifecycleState: "PUBLISHED",
-      visibility,
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+    const created = yield* runDistilled(
+      "linkedin",
+      creds,
+      httpClient,
+      createPost({
+        author: ownerUrn,
+        commentary: input.text,
+        ...(content !== undefined ? { content } : {}),
+        distribution: {
+          feedDistribution: "MAIN_FEED",
+          targetEntities: [],
+          thirdPartyDistributionChannels: [],
+        },
+        lifecycleState: "PUBLISHED",
+        visibility,
+      }),
     );
 
     const externalPostId = created.xRestliId ?? "";
@@ -308,17 +314,17 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
     const firstCommentText = input.firstComment;
 
     if (firstCommentText !== undefined && firstCommentText.trim().length > 0) {
-      const commentExit = yield* createSocialActionComment({
-        actor: ownerUrn,
-        message: { text: firstCommentText.trim() },
-        object: externalPostId,
-        socialActionId: externalPostId,
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
-        Effect.result,
-      );
+      const commentExit = yield* runDistilled(
+        "linkedin",
+        creds,
+        httpClient,
+        createSocialActionComment({
+          actor: ownerUrn,
+          message: { text: firstCommentText.trim() },
+          object: externalPostId,
+          socialActionId: externalPostId,
+        }),
+      ).pipe(Effect.result);
 
       if (commentExit._tag === "Success") {
         firstCommentId = commentExit.success.id ?? commentExit.success.commentUrn;
@@ -346,10 +352,11 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
       accessToken: credentials.accessToken,
     });
 
-    const post = yield* getPost({ postId: externalPostId }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("linkedin", String(err))),
+    const post = yield* runDistilled(
+      "linkedin",
+      creds,
+      httpClient,
+      getPost({ postId: externalPostId }),
     );
 
     const publiclyVisible = post.lifecycleState === "PUBLISHED" && post.visibility === "PUBLIC";

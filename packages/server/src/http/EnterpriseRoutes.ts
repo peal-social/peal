@@ -1299,13 +1299,23 @@ export const EnterpriseRoutes = HttpRouter.use(
           workspaceId,
         };
 
-        yield* store
-          .createOAuthApp(app)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+        yield* store.createOAuthApp(app).pipe(
+          Effect.tapError(() =>
+            betterAuth
+              .revokeOAuthClient(registered.clientId)
+              .pipe(
+                Effect.catchCause((cause) =>
+                  Effect.logError(
+                    `Failed to revoke orphaned OAuth client "${registered.clientId}" after store.createOAuthApp failure`,
+                    cause,
+                  ),
+                ),
+              ),
+          ),
+          Effect.mapError((err) =>
+            HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+          ),
+        );
 
         yield* recordOwnerAudit({
           action: "oauth_app.created",

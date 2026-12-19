@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
 import { encryptSecret, TokenVault } from "../auth/TokenVault.ts";
@@ -236,10 +237,25 @@ export const syncDomainCommandPayload = (input: {
           if (Option.isNone(parsed) || Option.isNone(maybeStore)) return;
           const data = parsed.value;
           const sysHeaders = yield* auth.internalSystemHeaders("domain-sync");
-          const membersView = yield* peal.WorkspaceMembers.get(WorkspaceId.make(data.workspaceId), {
-            headers: sysHeaders,
-          }).pipe(Effect.orElseSucceed(() => null));
-          const memberRole = membersView?.members[data.userId] ?? "editor";
+          const membersResult = yield* peal.WorkspaceMembers.get(
+            WorkspaceId.make(data.workspaceId),
+            {
+              headers: sysHeaders,
+            },
+          ).pipe(Effect.result);
+          if (Result.isFailure(membersResult)) {
+            yield* Effect.logError(
+              `DomainSync AcceptInvitation failed to load WorkspaceMembers for workspace "${data.workspaceId}" and user "${data.userId}": ${String(membersResult.failure)}`,
+            );
+            return;
+          }
+          const memberRole = membersResult.success?.members[data.userId];
+          if (memberRole === undefined) {
+            yield* Effect.logWarning(
+              `DomainSync AcceptInvitation skipped membership sync: user "${data.userId}" missing from WorkspaceMembers view for workspace "${data.workspaceId}"`,
+            );
+            return;
+          }
           yield* maybeStore.value
             .upsertMembership({
               email: input.actorEmail ?? data.email,
@@ -257,14 +273,27 @@ export const syncDomainCommandPayload = (input: {
           const parsed = decodeInput(payload, ChangeMemberRoleInputSchema);
           if (Option.isNone(parsed) || Option.isNone(maybeStore)) return;
           const data = parsed.value;
-          const existing = yield* maybeStore.value
+          const existingResult = yield* maybeStore.value
             .getMembership(data.workspaceId, data.userId)
-            .pipe(Effect.orElseSucceed(() => null));
+            .pipe(Effect.result);
+          if (Result.isFailure(existingResult)) {
+            yield* Effect.logError(
+              `DomainSync ChangeMemberRole failed to load membership for workspace "${data.workspaceId}" and user "${data.userId}": ${String(existingResult.failure)}`,
+            );
+            return;
+          }
+          const existing = existingResult.success;
+          if (existing === null) {
+            yield* Effect.logWarning(
+              `DomainSync ChangeMemberRole skipped role sync: membership not found for workspace "${data.workspaceId}" and user "${data.userId}"`,
+            );
+            return;
+          }
           yield* maybeStore.value
             .upsertMembership({
-              email: existing?.email ?? `${data.userId}@peal.local`,
-              mfaEnabled: existing?.mfaEnabled ?? false,
-              name: existing?.name ?? data.userId,
+              email: existing.email,
+              mfaEnabled: existing.mfaEnabled,
+              name: existing.name,
               role: data.role,
               userId: data.userId,
               workspaceId: data.workspaceId,
@@ -344,21 +373,34 @@ export const syncDomainCommandPayload = (input: {
           const parsed = decodeInput(payload, RegisterWebhookEndpointInputSchema);
           if (Option.isNone(parsed) || Option.isNone(maybeStore)) return;
           const data = parsed.value;
-          const secretCiphertext = yield* encryptSecret(
+          const encryptedResult = yield* encryptSecret(
             Redacted.value(config.encryptionKey),
             data.secret,
-          ).pipe(Effect.orElseSucceed(() => data.secret));
+          ).pipe(Effect.result);
+          if (Result.isFailure(encryptedResult)) {
+            yield* Effect.logError(
+              `DomainSync RegisterWebhookEndpoint aborted for endpoint "${data.endpointId}" in workspace "${data.workspaceId}": failed to encrypt webhook secret (${String(encryptedResult.failure)})`,
+            );
+            return;
+          }
           yield* maybeStore.value
             .saveWebhookEndpoint({
               createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
               events: [...data.events],
               id: data.endpointId,
               revoked: false,
-              secretCiphertext,
+              secretCiphertext: encryptedResult.success,
               url: data.url,
               workspaceId: data.workspaceId,
             })
-            .pipe(Effect.ignore);
+            .pipe(
+              Effect.tapError((err) =>
+                Effect.logError(
+                  `DomainSync RegisterWebhookEndpoint failed to persist endpoint "${data.endpointId}" in workspace "${data.workspaceId}": ${err.reason}`,
+                ),
+              ),
+              Effect.ignore,
+            );
         }),
       ),
       Match.when("RevokeWebhookEndpoint", () =>
