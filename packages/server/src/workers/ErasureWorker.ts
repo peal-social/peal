@@ -116,30 +116,87 @@ const cancelWorkspaceStripeBilling = (
 const escapeLikePattern = (value: string): string =>
   value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
 
+const collectUnseenIds = (
+  items: readonly string[],
+  seen: ReadonlySet<string>,
+): readonly string[] => {
+  const unseen: string[] = [];
+  for (const id of items) {
+    if (!seen.has(id)) {
+      unseen.push(id);
+    }
+  }
+
+  return unseen;
+};
+
 /**
- * Full GDPR cascade erasure across:
- * 1. Snapshot all workspace member user IDs BEFORE deleting operational rows
- * 2. Active Stripe subscription cancellation + payment method detachment
- * 3. S3/R2 workspace media prefix deletion (`workspaces/${workspaceId}/`)
- * 4. Better Auth workspace SSO providers & OAuth 2.1 clients/tokens
- * 5. `alchemy_domain_objects` workspace event/snapshot rows (when Postgres SqlClient is active)
- * 6. PostHog person bulk deletion for all snapshotted workspace members
- * 7. All 18 `OperationalStore` tables (`deleteWorkspaceData`)
- *
- * Failures in S3 deletion (including truncated pagination), Better Auth cleanup,
- * `DELETE FROM alchemy_domain_objects`, PostHog erasure, or `OperationalStore`
- * propagate so durable retry jobs trigger instead of silently completing partial erasure.
+ * Atomically transitions a leased job from `(running, expectedAttempts)` to `completed`
+ * and verifies that this worker won the CAS before irreversible workspace deletion or
+ * completion accounting.
  */
-export const eraseWorkspaceCascade = (input: {
+const claimFencedCompletion = (
+  store: OperationalStore["Service"],
+  jobId: string,
+  expectedAttempts: number,
+): Effect.Effect<boolean, OperationalStoreError> =>
+  Effect.gen(function* () {
+    yield* store.completeJob(jobId, expectedAttempts);
+    const current = yield* store.getJob(jobId);
+
+    return (
+      current !== null && current.status === "completed" && current.attempts === expectedAttempts
+    );
+  });
+
+const enqueuePostPurgeRetryJob = (
+  store: OperationalStore["Service"],
+  input: {
+    readonly actorUserId?: string;
+    readonly jobId: string;
+    readonly memberUserIds: readonly string[];
+    readonly workspaceId: string;
+  },
+): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const nowMs = yield* Clock.currentTimeMillis;
+    const payloadJson = yield* Schema.encodeEffect(ErasureJobPayloadSchema)({
+      ...(input.actorUserId !== undefined ? { actorUserId: input.actorUserId } : {}),
+      memberUserIds: [...input.memberUserIds],
+      workspaceId: input.workspaceId,
+    }).pipe(Effect.orElseSucceed(() => "{}"));
+    yield* store
+      .enqueueJob({
+        fingerprint: null,
+        id: input.jobId,
+        kind: "erasure",
+        maxAttempts: 5,
+        payloadJson,
+        runAtMs: nowMs + 60_000,
+        targetRef: input.workspaceId,
+        workspaceId: input.workspaceId,
+      })
+      .pipe(Effect.ignore);
+  });
+
+type CascadeExecutionResult =
+  | {
+      readonly erasedMembers: number;
+      readonly leaseLost: false;
+      readonly purgedMediaObjects: number;
+      readonly purgedTables: number;
+    }
+  | {
+      readonly leaseLost: true;
+    };
+
+const executeWorkspaceCascade = (input: {
   readonly actorUserId?: string;
+  readonly leaseFence?: { readonly expectedAttempts: number; readonly jobId: string };
   readonly memberUserIds?: readonly string[];
   readonly workspaceId: string;
 }): Effect.Effect<
-  {
-    readonly erasedMembers: number;
-    readonly purgedMediaObjects: number;
-    readonly purgedTables: number;
-  },
+  CascadeExecutionResult,
   ErasureDeliveryFailed | OperationalStoreError,
   OperationalStore | PostHogService
 > =>
@@ -152,9 +209,40 @@ export const eraseWorkspaceCascade = (input: {
     const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
     const maybeSql = yield* Effect.serviceOption(SqlClient);
 
-    // 1. Snapshot all member user IDs BEFORE deleting operational tables so every
+    const deleteMedia = () =>
+      Option.isSome(maybeMediaStorage)
+        ? maybeMediaStorage.value
+            .deleteWorkspaceMedia(
+              WorkspaceId.make(input.workspaceId),
+              Option.isSome(maybePublicHttp) ? maybePublicHttp.value.client : undefined,
+            )
+            .pipe(
+              Effect.mapError(
+                (err) =>
+                  new ErasureDeliveryFailed({
+                    reason: `S3 media erasure failed: ${err.reason}`,
+                  }),
+              ),
+            )
+        : Effect.succeed(0);
+
+    const deleteBetterAuth = () =>
+      Option.isSome(maybeBetterAuth)
+        ? maybeBetterAuth.value.deleteWorkspaceAuthDataStrict(input.workspaceId).pipe(
+            Effect.mapError(
+              (err) =>
+                new ErasureDeliveryFailed({
+                  reason: `Better Auth workspace erasure failed: ${err.reason}`,
+                }),
+            ),
+          )
+        : Effect.void;
+
+    // 1. Snapshot all member user IDs and OAuth apps BEFORE deleting operational tables so every
     //    workspace member is erased in PostHog (including across retries).
     const members = yield* store.listWorkspaceMembers(input.workspaceId);
+    const initialApps = yield* store.listOAuthApps(input.workspaceId);
+    const revokedClientIds = new Set<string>(initialApps.map((app) => app.clientId));
     const memberUserIds = new Set<string>(input.memberUserIds ?? []);
     for (const member of members) {
       memberUserIds.add(member.userId);
@@ -164,34 +252,11 @@ export const eraseWorkspaceCascade = (input: {
     }
 
     // 2-4. Cancel Stripe billing, delete S3/R2 workspace media, and purge Better Auth workspace data concurrently.
-    const [, purgedMediaObjects] = yield* Effect.all(
+    const [, firstPassMedia] = yield* Effect.all(
       [
         cancelWorkspaceStripeBilling(input.workspaceId, store, maybeConfig, maybePublicHttp),
-        Option.isSome(maybeMediaStorage)
-          ? maybeMediaStorage.value
-              .deleteWorkspaceMedia(
-                WorkspaceId.make(input.workspaceId),
-                Option.isSome(maybePublicHttp) ? maybePublicHttp.value.client : undefined,
-              )
-              .pipe(
-                Effect.mapError(
-                  (err) =>
-                    new ErasureDeliveryFailed({
-                      reason: `S3 media erasure failed: ${err.reason}`,
-                    }),
-                ),
-              )
-          : Effect.succeed(0),
-        Option.isSome(maybeBetterAuth)
-          ? maybeBetterAuth.value.deleteWorkspaceAuthDataStrict(input.workspaceId).pipe(
-              Effect.mapError(
-                (err) =>
-                  new ErasureDeliveryFailed({
-                    reason: `Better Auth workspace erasure failed: ${err.reason}`,
-                  }),
-              ),
-            )
-          : Effect.void,
+        deleteMedia(),
+        deleteBetterAuth(),
       ],
       { concurrency: 3 },
     );
@@ -239,15 +304,127 @@ export const eraseWorkspaceCascade = (input: {
     // 6. Bulk-erase every snapshotted workspace member + initiating actor in PostHog.
     yield* posthog.erasePersons([...memberUserIds]);
 
-    // 7. Delete all operational tables for this workspace once external/domain purges succeed.
-    const result = yield* store.deleteWorkspaceData(input.workspaceId);
+    // 6b. Catch any members or OAuth apps written by in-flight requests during external I/O
+    //     (Steps 2-6) before deleting operational rows.
+    const latestMembers = yield* store.listWorkspaceMembers(input.workspaceId);
+    const lateMemberIds = collectUnseenIds(
+      latestMembers.map((member) => member.userId),
+      memberUserIds,
+    );
+    if (lateMemberIds.length > 0) {
+      for (const userId of lateMemberIds) {
+        memberUserIds.add(userId);
+      }
+      yield* posthog.erasePersons(lateMemberIds);
+    }
+
+    const latestApps = yield* store.listOAuthApps(input.workspaceId);
+    const lateClientIds = collectUnseenIds(
+      latestApps.map((app) => app.clientId),
+      revokedClientIds,
+    );
+    if (lateClientIds.length > 0) {
+      yield* deleteBetterAuth();
+      for (const clientId of lateClientIds) {
+        revokedClientIds.add(clientId);
+      }
+    }
+
+    // 7. When running under a leased worker job, atomically claim completion with `expectedAttempts`
+    //    BEFORE calling `deleteWorkspaceData` so a stale worker whose lease expired can never
+    //    delete a reclaimed attempt's active/pending retry job or double-report completion.
+    if (input.leaseFence !== undefined) {
+      const wonLease = yield* claimFencedCompletion(
+        store,
+        input.leaseFence.jobId,
+        input.leaseFence.expectedAttempts,
+      );
+      if (!wonLease) {
+        return { leaseLost: true };
+      }
+    }
+
+    // 8. Delete all operational tables for this workspace once external/domain purges succeed.
+    const deleteOutcome = yield* store.deleteWorkspaceData(input.workspaceId).pipe(Effect.result);
+    if (Result.isFailure(deleteOutcome)) {
+      if (input.leaseFence !== undefined) {
+        yield* enqueuePostPurgeRetryJob(store, {
+          ...(input.actorUserId !== undefined ? { actorUserId: input.actorUserId } : {}),
+          jobId: `${input.leaseFence.jobId}_r${String(input.leaseFence.expectedAttempts)}`,
+          memberUserIds: [...memberUserIds],
+          workspaceId: input.workspaceId,
+        });
+      }
+
+      return yield* deleteOutcome.failure;
+    }
+
+    // 9. Post-purge external catch-up sweep: delete any S3 media objects or Better Auth SSO
+    //    providers written by in-flight requests between Steps 2-4 and `deleteWorkspaceData`.
+    const secondPassOutcome = yield* Effect.all([deleteMedia(), deleteBetterAuth()], {
+      concurrency: 2,
+    }).pipe(Effect.result);
+    if (Result.isFailure(secondPassOutcome)) {
+      if (input.leaseFence !== undefined) {
+        yield* enqueuePostPurgeRetryJob(store, {
+          ...(input.actorUserId !== undefined ? { actorUserId: input.actorUserId } : {}),
+          jobId: `erase_${input.workspaceId}`,
+          memberUserIds: [...memberUserIds],
+          workspaceId: input.workspaceId,
+        });
+      }
+
+      return yield* secondPassOutcome.failure;
+    }
+
+    const [secondPassMedia] = secondPassOutcome.success;
 
     return {
       erasedMembers: memberUserIds.size,
-      purgedMediaObjects,
-      purgedTables: result.purgedTables,
+      leaseLost: false,
+      purgedMediaObjects: firstPassMedia + secondPassMedia,
+      purgedTables: deleteOutcome.success.purgedTables,
     };
   });
+
+/**
+ * Full GDPR cascade erasure across:
+ * 1. Snapshot all workspace member user IDs BEFORE deleting operational rows
+ * 2. Active Stripe subscription cancellation + payment method detachment
+ * 3. S3/R2 workspace media prefix deletion (`workspaces/${workspaceId}/`)
+ * 4. Better Auth workspace SSO providers & OAuth 2.1 clients/tokens
+ * 5. `alchemy_domain_objects` workspace event/snapshot rows (when Postgres SqlClient is active)
+ * 6. PostHog person bulk deletion for all snapshotted workspace members
+ * 7. All 18 `OperationalStore` tables (`deleteWorkspaceData`) + post-purge external catch-up sweep
+ *
+ * Failures in S3 deletion (including truncated pagination), Better Auth cleanup,
+ * `DELETE FROM alchemy_domain_objects`, PostHog erasure, or `OperationalStore`
+ * propagate so durable retry jobs trigger instead of silently completing partial erasure.
+ */
+export const eraseWorkspaceCascade = (input: {
+  readonly actorUserId?: string;
+  readonly memberUserIds?: readonly string[];
+  readonly workspaceId: string;
+}): Effect.Effect<
+  {
+    readonly erasedMembers: number;
+    readonly purgedMediaObjects: number;
+    readonly purgedTables: number;
+  },
+  ErasureDeliveryFailed | OperationalStoreError,
+  OperationalStore | PostHogService
+> =>
+  executeWorkspaceCascade(input).pipe(
+    Effect.map((result) =>
+      result.leaseLost
+        ? { erasedMembers: 0, purgedMediaObjects: 0, purgedTables: 0 }
+        : {
+            erasedMembers: result.erasedMembers,
+            purgedMediaObjects: result.purgedMediaObjects,
+            purgedTables: result.purgedTables,
+          },
+    ),
+  );
 
 /**
  * Claims pending `erasure` jobs and runs full GDPR operational cascade erasure.
@@ -279,8 +456,9 @@ export const runErasureOnce = (
             return;
           }
 
-          const outcome = yield* eraseWorkspaceCascade({
+          const outcome = yield* executeWorkspaceCascade({
             ...(parsed.actorUserId !== undefined ? { actorUserId: parsed.actorUserId } : {}),
+            leaseFence: { expectedAttempts: job.attempts, jobId: job.id },
             ...(parsed.memberUserIds !== undefined ? { memberUserIds: parsed.memberUserIds } : {}),
             workspaceId: parsed.workspaceId,
           }).pipe(Effect.result);
@@ -304,9 +482,12 @@ export const runErasureOnce = (
             return;
           }
 
+          if (outcome.success.leaseLost) {
+            return;
+          }
+
           erasedWorkspaces += 1;
           purgedTablesTotal += outcome.success.purgedTables;
-          yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
         }),
       { concurrency: 4, discard: true },
     );
@@ -366,8 +547,14 @@ export const runUserCleanupOnce = (
             return;
           }
 
+          const wonLease = yield* claimFencedCompletion(store, job.id, job.attempts).pipe(
+            Effect.orElseSucceed(() => false),
+          );
+          if (!wonLease) {
+            return;
+          }
+
           cleanedUsers += 1;
-          yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
         }),
       { concurrency: 4, discard: true },
     );
