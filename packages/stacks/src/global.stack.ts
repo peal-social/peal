@@ -254,13 +254,16 @@ export const globalStackProgram = Effect.gen(function* () {
     zonePermissionGroups: ["DNS Read", "Workers Routes Read", "Zone Read"],
   });
 
-  // Dedicated read-only token for `main`-restricted daily `alchemy drift` runs.
+  // Dedicated `main`-restricted token for daily `alchemy drift` runs.
+  // `Cloudflare Tunnel Write` is required because Alchemy's `Tunnel.read` calls
+  // `GET /accounts/{account_id}/cfd_tunnel/{tunnel_id}/token` (which Cloudflare
+  // gates on tunnel Write permission) and swallows 403s as missing (`create`).
   yield* provisionCloudflareEnvironmentToken({
     accountIdSecretLogicalId: "PealStacksDriftCloudflareAccountId",
     accountPermissionGroups: [
       "Account API Tokens Read",
       "Account Settings Read",
-      "Cloudflare Tunnel Read",
+      "Cloudflare Tunnel Write",
       "Secrets Store Write",
       "Workers R2 Storage Read",
       "Workers Scripts Write",
