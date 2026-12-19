@@ -53,9 +53,9 @@
     "vite-plus": "1.9.0"
   },
   "overrides": {
-    "@posthog/browser-common": "0.12.0",
-    "@posthog/core": "1.68.0",
-    "@posthog/types": "1.425.1"
+    "@posthog/browser-common": "0.16.6",
+    "@posthog/core": "1.73.3",
+    "@posthog/types": "1.429.0"
   },
   "engines": {
     "bun": "1.4.5",
