@@ -66,7 +66,7 @@ const validateOwnedResource = (
 
 /**
  * Google Ads v26 adapter powered by `@distilled.cloud/gcp/googleads_v26`:
- * - Injects mandatory `developer-token` header on every Google Ads API call
+ * - Injects optional legacy `developer-token` header when configured (Google Ads API access levels are managed per Google Cloud project since September 2026)
  * - Verifies `targetRef` customer ID matches `credentials.externalAccountId` (blocks MCC cross-account IDOR)
  * - GAQL month-to-date (`THIS_MONTH`) campaign metrics sync with `conversionAction` filtering
  * - Change Sheet execution (`mutateCustomersCampaigns`, `mutateCustomersCampaignBudgets`, `mutateCustomersCampaignCriteria`)
