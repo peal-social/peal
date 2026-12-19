@@ -840,6 +840,11 @@ describe("Phase 0C operability signals", () => {
             ),
           );
           expect(rpcRes.status).toBeGreaterThanOrEqual(200);
+
+          const notFoundRes = yield* Effect.promise(() =>
+            handler(new Request(`${apiUrl}/api/ready`), reqContext),
+          );
+          expect(notFoundRes.status).toBe(404);
         } finally {
           yield* Effect.promise(dispose);
         }
@@ -886,6 +891,34 @@ describe("Phase 0C operability signals", () => {
             route: "/rpc",
           });
           expect(rpcReqCount).toBe(1);
+          const notFoundReqCount = yield* getCounterValue("peal.http.requests", {
+            method: "GET",
+            route: "/other",
+            status_class: "4xx",
+            status_code: "404",
+          });
+          expect(notFoundReqCount).toBe(1);
+          const notFoundErrCount = yield* getCounterValue("peal.http.errors", {
+            method: "GET",
+            route: "/other",
+            status_class: "4xx",
+            status_code: "404",
+          });
+          expect(notFoundErrCount).toBe(1);
+          const false500ReqCount = yield* getCounterValue("peal.http.requests", {
+            method: "GET",
+            route: "/other",
+            status_class: "5xx",
+            status_code: "500",
+          });
+          expect(false500ReqCount).toBe(0);
+          const false500ErrCount = yield* getCounterValue("peal.http.errors", {
+            method: "GET",
+            route: "/other",
+            status_class: "5xx",
+            status_code: "500",
+          });
+          expect(false500ErrCount).toBe(0);
         }).pipe(Effect.provideService(Metric.MetricRegistry, registry));
       }),
   );

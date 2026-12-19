@@ -11,6 +11,7 @@ import * as HttpBody from "effect/http/HttpBody";
 import * as HttpMiddleware from "effect/http/HttpMiddleware";
 import * as HttpPlatform from "effect/http/HttpPlatform";
 import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerError from "effect/http/HttpServerError";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
@@ -593,14 +594,15 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           }
 
           let response = yield* app.pipe(
-            Effect.onError(() =>
+            Effect.onError((cause) =>
               Effect.gen(function* () {
+                const [errorResponse] = yield* HttpServerError.causeResponse(cause);
                 const endedAtMs = yield* Clock.currentTimeMillis;
                 yield* recordHttpMetrics({
                   durationMs: endedAtMs - requestStartedAtMs,
                   method,
                   route: metricRoute,
-                  status: 500,
+                  status: errorResponse.status,
                 });
               }),
             ),
