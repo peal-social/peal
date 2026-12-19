@@ -42,8 +42,10 @@ const MAX_SCRUBBED_FILENAME_LENGTH = 160;
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/giu;
 const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/=-]+/giu;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/gu;
+const DISCORD_WEBHOOK_URL_RE =
+  /https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/[^\s"'<>)]+/giu;
 const SECRET_PREFIX_RE =
-  /\b(?:peal_sk|sk_live|sk_test|rk_live|rk_test|whsec|ghp|github_pat|AKIA)[A-Za-z0-9_-]{6,}\b/gu;
+  /\b(?:(?:peal_sk|peal_mcp|peal_dev|sk_live|sk_test|rk_live|rk_test|whsec|re|phx|phc|github_pat|AKIA|ASIA)[A-Za-z0-9_-]{6,}|(?:sk-ant-|sk-proj-|xaat-|xapt-|xox[baprs]-)[A-Za-z0-9_-]{6,}|gh[pousr]_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|EAA[A-Za-z0-9]{20,})\b/gu;
 const URL_WITH_QUERY_OR_HASH_RE = /(https?:\/\/[^\s?#]+)[?#][^\s]*/giu;
 const LONG_TOKEN_BLOB_RE = /\b[A-Za-z0-9_-]{32,}\b/gu;
 const SENSITIVE_ROUTE_RE = /^\/(review|connect|invite)\/[^/]+/u;
@@ -77,6 +79,7 @@ let detachErrorListeners: (() => void) | null = null;
 /** Scrubs secrets, emails, query strings, and dynamic token blobs from client error messages. */
 export const scrubClientErrorText = (raw: string): string => {
   const scrubbed = raw
+    .replaceAll(DISCORD_WEBHOOK_URL_RE, "[redacted-secret]")
     .replaceAll(URL_WITH_QUERY_OR_HASH_RE, "$1")
     .replaceAll(BEARER_RE, "Bearer [redacted]")
     .replaceAll(JWT_RE, "[redacted-jwt]")

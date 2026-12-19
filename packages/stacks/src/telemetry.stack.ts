@@ -2,10 +2,53 @@ import * as Axiom from "@alchemy.run/axiom";
 import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
 import { Stage } from "alchemy/Stage";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import { optionalConfigRedacted, PEAL_EU_RESIDENCY, pealCloudState } from "./eu-config.ts";
+
+const HttpsAlertWebhookUrlSchema = Schema.String.pipe(
+  Schema.check(
+    Schema.makeFilter((value) => {
+      const trimmed = value.trim();
+
+      try {
+        const parsed = new URL(trimmed);
+
+        if (
+          parsed.protocol !== "https:" ||
+          parsed.username.length > 0 ||
+          parsed.password.length > 0
+        ) {
+          return "AXIOM_ALERT_WEBHOOK_URL must use https:// without embedded credentials.";
+        }
+
+        return undefined;
+      } catch {
+        return "AXIOM_ALERT_WEBHOOK_URL must be a valid https:// URL.";
+      }
+    }),
+  ),
+);
+
+const resolveAlertWebhookUrl = (): Config.Config<Option.Option<string>> =>
+  Config.option(Config.Redacted("AXIOM_ALERT_WEBHOOK_URL")).pipe(
+    Config.flatMap((maybeRaw) => {
+      const trimmed = Option.map(maybeRaw, (raw) => Redacted.value(raw).trim()).pipe(
+        Option.filter((value) => value.length > 0),
+      );
+
+      if (Option.isNone(trimmed)) {
+        return Config.succeed(Option.none<string>());
+      }
+
+      return Config.schema(HttpsAlertWebhookUrlSchema, "AXIOM_ALERT_WEBHOOK_URL").pipe(
+        Config.map((value) => Option.some(new URL(value.trim()).toString())),
+      );
+    }),
+  );
 
 /**
  * EU-resident Axiom OpenTelemetry datasets (`edgeDeployment: "cloud.eu-central-1.aws"`, Frankfurt),
@@ -18,7 +61,8 @@ import { optionalConfigRedacted, PEAL_EU_RESIDENCY, pealCloudState } from "./eu-
  */
 export const telemetryStackProgram = Effect.gen(function* () {
   const stage = yield* Stage;
-  const alertWebhookUrl = yield* optionalConfigRedacted("AXIOM_ALERT_WEBHOOK_URL");
+  const alertWebhookUrl = yield* resolveAlertWebhookUrl();
+  const alertWebhookSecret = yield* optionalConfigRedacted("AXIOM_ALERT_WEBHOOK_SECRET");
 
   const traces = yield* Axiom.Dataset("TracesDataset", {
     description: `Peal ${stage} Effect OpenTelemetry spans (EU Frankfurt)`,
@@ -65,11 +109,24 @@ export const telemetryStackProgram = Effect.gen(function* () {
   const opsNotifier = Option.isSome(alertWebhookUrl)
     ? yield* Axiom.Notifier("OpsAlertWebhookNotifier", {
         name: `peal-${stage}-ops-webhook`,
-        properties: {
-          webhook: {
-            url: Redacted.value(alertWebhookUrl.value),
-          },
-        },
+        properties: Option.isSome(alertWebhookSecret)
+          ? {
+              customWebhook: {
+                body: '{"title": "{{.Monitor.Name}}", "status": "{{.Action}}"}',
+                headers: { "Content-Type": "application/json" },
+                secretHeaders: {
+                  Authorization: Redacted.make(
+                    `Bearer ${Redacted.value(alertWebhookSecret.value)}`,
+                  ),
+                },
+                url: alertWebhookUrl.value,
+              },
+            }
+          : {
+              webhook: {
+                url: alertWebhookUrl.value,
+              },
+            },
       })
     : undefined;
 

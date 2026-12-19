@@ -1004,6 +1004,8 @@ export const OAuthConnectRoutes = HttpRouter.use(
         });
 
         if (Option.isSome(maybePostHog)) {
+          // Use workspaceId as distinctId across OAuth and Bluesky connect paths because OAuth
+          // callbacks do not carry a userId (and can run via visitor Connect Links).
           yield* maybePostHog.value.capture({
             distinctId: oauthState.workspaceId,
             event: "connection_connected",
@@ -1162,8 +1164,10 @@ export const OAuthConnectRoutes = HttpRouter.use(
 
         if (Option.isSome(maybePostHog)) {
           const posthogSessionId = extractPostHogSessionId(request.headers);
+          // Match the OAuth callback's workspaceId distinctId so connection_connected funnel
+          // counts stay consistent across OAuth, Connect Link, and Bluesky App Password flows.
           yield* maybePostHog.value.capture({
-            distinctId: owner.userId,
+            distinctId: workspaceId,
             event: "connection_connected",
             ...(posthogSessionId !== undefined ? { posthogSessionId } : {}),
             properties: {

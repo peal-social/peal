@@ -136,6 +136,12 @@ export const appStackProgram = Effect.gen(function* () {
     isProd,
     name: "RESEND_API_KEY",
   });
+  // Optional in all stages so deploys without a Resend webhook endpoint keep working;
+  // POST /api/webhooks/resend fails closed with 503 whenever unset.
+  const resendWebhookSecret = yield* resolveStageProviderSecret({
+    isProd: false,
+    name: "RESEND_WEBHOOK_SECRET",
+  });
   const emailFrom = yield* Config.String("PEAL_EMAIL_FROM").pipe(
     Config.withDefault("Peal <no-reply@peal.social>"),
   );
@@ -372,6 +378,9 @@ export const appStackProgram = Effect.gen(function* () {
     STRIPE_WEBHOOK_SECRET: stripeWebhookSecret,
     ...(Option.isSome(stripeApiKey) ? { STRIPE_API_KEY: stripeApiKey.value } : {}),
     ...(Option.isSome(resendApiKey) ? { RESEND_API_KEY: resendApiKey.value } : {}),
+    ...(Option.isSome(resendWebhookSecret)
+      ? { RESEND_WEBHOOK_SECRET: resendWebhookSecret.value }
+      : {}),
     ...optionalEnvironment,
   } satisfies Record<string, Input<string | Redacted.Redacted<string>>>;
 

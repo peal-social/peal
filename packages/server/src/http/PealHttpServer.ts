@@ -23,6 +23,7 @@ import * as Stream from "effect/Stream";
 import { AuthService, RequestAuthMemo } from "../auth/AuthService.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+import { processResendWebhook } from "../mail/ResendWebhook.ts";
 import { buildOAuthProtectedResourceMetadata, PealMcpHttpLayer } from "../mcp/PealMcpServer.ts";
 import { handleHealthCheck, handleReadinessCheck } from "../runtime/PealRuntime.ts";
 import { BillingRoutes } from "./BillingRoutes.ts";
@@ -36,13 +37,14 @@ import {
   syncDomainCommandSideEffects,
 } from "./DomainSync.ts";
 import { EnterpriseRoutes } from "./EnterpriseRoutes.ts";
-import { randomTokenHex } from "./HttpHelpers.ts";
+import { randomTokenHex, readBoundedRequestText } from "./HttpHelpers.ts";
 import { OAuthConnectRoutes } from "./OAuthConnectRoutes.ts";
 import { PublicVisitorRoutes } from "./PublicVisitorRoutes.ts";
 
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const MAX_DOMAIN_BODY_BYTES = 2 * 1024 * 1024;
 const MAX_DOMAIN_BODY_SIZE = ByteSize.mebibytes(2);
+const MAX_RESEND_WEBHOOK_BYTES = 256 * 1024;
 const SAFE_V1_SEGMENT_RE = /^[A-Z][A-Za-z0-9]{1,63}$/u;
 const EXACT_METRIC_ROUTES = new Set([
   "/.well-known/oauth-authorization-server",
@@ -53,6 +55,7 @@ const EXACT_METRIC_ROUTES = new Set([
   "/api/media/presign",
   "/api/oauth/providers",
   "/api/session",
+  "/api/webhooks/resend",
   "/api/workspaces/bootstrap",
   "/healthz",
   "/llms.txt",
@@ -285,6 +288,7 @@ const safeOrigin = (rawUrl: string): string | null => {
 
 const isCsrfExemptPath = (pathname: string): boolean =>
   pathname.startsWith("/api/auth/") ||
+  pathname === "/api/webhooks/resend" ||
   pathname === "/webhooks/stripe" ||
   pathname.startsWith("/pulse/site/e") ||
   pathname.startsWith("/api/public/");
@@ -823,12 +827,38 @@ export const PealServerRoutes = Layer.mergeAll(
   Layer.provide([FileSystem.layerNoop({}), Path.layer]),
 );
 
+const ResendWebhookRoute = HttpRouter.use(
+  Effect.fn(function* (router) {
+    const config = yield* ServerConfig;
+
+    yield* router.add("POST", "/api/webhooks/resend", (request) =>
+      Effect.gen(function* () {
+        const rawBody = yield* readBoundedRequestText(request, MAX_RESEND_WEBHOOK_BYTES);
+
+        return yield* processResendWebhook({
+          headers: request.headers,
+          rawBody,
+        }).pipe(
+          Effect.provideService(ServerConfig, config),
+          Effect.map((outcome) => HttpServerResponse.jsonUnsafe(outcome)),
+          Effect.catchTag("ResendWebhookError", (err) =>
+            Effect.succeed(
+              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: err.status }),
+            ),
+          ),
+        );
+      }).pipe(Effect.catch((res) => Effect.succeed(res))),
+    );
+  }),
+);
+
 /**
  * Complete production Peal V2 HTTP router combining domain API/MCP/RPC routes
  * with Better Auth Enterprise (`/api/auth/*`, SAML/SCIM/OAuth 2.1 discovery),
  * Day-1 Social & Ads OAuth onboarding (`/api/oauth/*`), Stripe Checkout/Portal (`/api/billing/*`),
  * Durable Public Visitor routes (`/api/public/review/:token`, `/api/public/connect/:token`),
- * Stripe webhooks (`/webhooks/stripe`), EU PostHog relay (`/pulse/site/e/*`),
+ * Stripe webhooks (`/webhooks/stripe`), Resend webhooks (`/api/webhooks/resend`),
+ * EU PostHog relay (`/pulse/site/e/*`),
  * zero-recompression media presigning, and Enterprise Settings endpoints.
  */
 export const PealFullServerRoutes = Layer.mergeAll(
@@ -837,6 +867,7 @@ export const PealFullServerRoutes = Layer.mergeAll(
   OAuthConnectRoutes,
   BillingRoutes,
   PublicVisitorRoutes,
+  ResendWebhookRoute,
 ).pipe(
   Layer.provide([HttpPlatform.layer, Etag.layer]),
   Layer.provide([FileSystem.layerNoop({}), Path.layer]),

@@ -10,7 +10,7 @@ badge: Reference
 
 # Environment Variables
 
-Peal keeps self-hosting clean with zero root `.env.example` clutter. Every environment variable below (54 server, 4 CLI/SDK, 5 Docker Compose, and 4 Alchemy stack variables) is extracted directly from source (`ServerConfig.ts`, `packages/cli`, `fern/custom`, `docker-compose.yaml`, and `packages/stacks`) and enforced against drift in CI.
+Peal keeps self-hosting clean with zero root `.env.example` clutter. Every environment variable below (55 server, 4 CLI/SDK, 5 Docker Compose, and 5 Alchemy stack variables) is extracted directly from source (`ServerConfig.ts`, `packages/cli`, `fern/custom`, `docker-compose.yaml`, and `packages/stacks`) and enforced against drift in CI.
 
 ## Core Runtime & Security
 
@@ -84,7 +84,8 @@ Peal keeps self-hosting clean with zero root `.env.example` clutter. Every envir
 | `POSTHOG_HOST` | No | `https://eu.i.posthog.com` | Upstream PostHog EU ingest host (browser traffic uses the first-party `/pulse/site/e/` relay). |
 | `POSTHOG_PROJECT_ID` | No | — | PostHog project ID targeted during 1-click GDPR person erasure. |
 | `POSTHOG_PUBLIC_KEY` | No | — | Public PostHog browser token injected when product analytics is enabled. |
-| `RESEND_API_KEY` | No | — | Resend API key used by `@distilled.cloud/resend` for invites and proactive 7-day/3-day OAuth expiry alerts (redacted). |
+| `RESEND_API_KEY` | No (required for email in production) | — | Resend API key used by `@distilled.cloud/resend` for invites and proactive 7-day/3-day OAuth expiry alerts (redacted). When `NODE_ENV=production`, omitting this variable fails closed with `MailDeliveryError` instead of silently capturing emails into RAM (development/test capture locally). |
+| `RESEND_WEBHOOK_SECRET` | No | — | Optional Resend Standard Webhooks (Svix) signing secret (`whsec_...`) verifying `POST /api/webhooks/resend` bounce, complaint, delivery-delay, and failure events (redacted; endpoint fails closed with `503` when unset). |
 | `STRIPE_API_KEY` | Only if `PEAL_BILLING_ENABLED=true` | — | Stripe secret key for flat USD plans (`$29 / $49 / $99`), 1-click cancel, and card removal (redacted). |
 | `STRIPE_PRICE_AGENCY` | Only if `PEAL_BILLING_ENABLED=true` | — | Stripe recurring USD Price ID for the Agency plan (`$49/mo`). |
 | `STRIPE_PRICE_PRO` | Only if `PEAL_BILLING_ENABLED=true` | — | Stripe recurring USD Price ID for the Pro plan (`$29/mo`). |
@@ -114,7 +115,8 @@ Peal keeps self-hosting clean with zero root `.env.example` clutter. Every envir
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `AXIOM_ALERT_WEBHOOK_URL` | — | Optional webhook URL used by `packages/stacks/src/telemetry.stack.ts` to create an Axiom `OpsAlertWebhookNotifier` attached to baseline EU alert monitors (redacted; omit to deploy monitors without a notifier). |
+| `AXIOM_ALERT_WEBHOOK_SECRET` | — | Optional bearer token attached as `secretHeaders.Authorization` on the Axiom `customWebhook` notifier in `packages/stacks/src/telemetry.stack.ts` when `AXIOM_ALERT_WEBHOOK_URL` is configured (redacted; omit to send unsigned webhook notifications). |
+| `AXIOM_ALERT_WEBHOOK_URL` | — | Optional `https://` webhook URL (no embedded credentials) used by `packages/stacks/src/telemetry.stack.ts` to create an Axiom `OpsAlertWebhookNotifier` attached to baseline EU alert monitors (redacted; omit to deploy monitors without a notifier). |
 | `PEAL_DOCKER_SSH_HOST` | — | Remote Scaleway Start-2-L Docker host endpoint (`ssh://deploy@host`, no embedded password; required fail-closed in `prod`) passed to `Docker.Context` in `packages/stacks/src/app.stack.ts`. |
 | `PEAL_POSTGRES_PASSWORD` | _(local dev fallback)_ | PostgreSQL 18 password provisioned by `packages/stacks/src/app.stack.ts` (required >= 16 chars in `prod` or remote SSH deploys). |
 | `PEAL_SERVER_IMAGE` | `ghcr.io/peal-social/peal:latest` _(non-`prod` only)_ | Container image deployed to `PealServer` by `packages/stacks/src/app.stack.ts` (required fail-closed in `prod` with an immutable `@sha256:` digest or explicit non-`latest` tag). |

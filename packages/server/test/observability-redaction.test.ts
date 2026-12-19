@@ -96,6 +96,27 @@ describe("Observability telemetry redaction", () => {
     expect(scrubbed).toContain("/[REDACTED_HOME]/app/src/auth.ts:42:9");
   });
 
+  it("scrubs aligned LLM, Google, GitHub, and Discord webhook secret patterns", () => {
+    const secrets = [
+      "sk-ant-api03-synthetic0123456789abcdef",
+      "sk-proj-synthetic0123456789abcdef",
+      "AIzaSySynthetic0123456789abcdefGHIJKLMN",
+      "gho_synthetic0123456789abcd",
+      "ghu_synthetic0123456789abcd",
+      "ghs_synthetic0123456789abcd",
+      "ghr_synthetic0123456789abcd",
+      "https://canary.discord.com/api/webhooks/1234567890/synthetic-webhook-token?wait=true",
+      "https://discordapp.com/api/webhooks/9876543210/other-synthetic-token",
+    ];
+    const scrubbed = redactTelemetryText(secrets.join(" "));
+
+    for (const secret of secrets) {
+      expect(scrubbed).not.toContain(secret);
+    }
+    expect(scrubbed).not.toContain("synthetic-webhook-token");
+    expect(scrubbed).not.toContain("other-synthetic-token");
+  });
+
   it("redacts sensitive attribute keys recursively while preserving non-sensitive metadata", () => {
     const scrubbed = redactTelemetryAttributes({
       "http.request.header.authorization": `Bearer ${SYNTHETIC_PEAL_KEY}`,

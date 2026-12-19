@@ -62,8 +62,10 @@ const QUERY_SECRET_RE =
   /([?&](?:access_token|refresh_token|id_token|token|code|client_secret|api_key|apikey|key|secret|sig|signature)=)[^&\s"'<>]+/giu;
 const KEY_VALUE_SECRET_RE =
   /\b(authorization|access_token|refresh_token|client_secret|api_key|apikey|password|secret|token)\s*[:=]\s*["']?[^\s"',;}]+/giu;
+const DISCORD_WEBHOOK_URL_RE =
+  /https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/[^\s"'<>)]+/giu;
 const KNOWN_SECRET_PREFIX_RE =
-  /\b(?:peal_sk|whsec|sk_live|sk_test|rk_live|rk_test|phx|phc|re)_[A-Za-z0-9_-]{8,}/gu;
+  /\b(?:peal_sk_[A-Za-z0-9_-]{8,}|peal_mcp_[A-Za-z0-9_-]{8,}|peal_dev_[A-Za-z0-9_-]{8,}|whsec_[A-Za-z0-9_-]{8,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9_-]{8,}|sk-ant-[A-Za-z0-9_-]{8,}|sk-proj-[A-Za-z0-9_-]{8,}|re_[A-Za-z0-9_-]{8,}|ph[xc]_[A-Za-z0-9_-]{8,}|xa[ap]t-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|EAA[A-Za-z0-9]{20,})\b/gu;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/gu;
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/gu;
 
@@ -74,6 +76,7 @@ const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/gu;
 export const redactWorkerReason = (raw: string): string => {
   const scrubbed = raw
     .replace(AUTH_SCHEME_RE, "$1 [redacted]")
+    .replace(DISCORD_WEBHOOK_URL_RE, "[redacted-secret]")
     .replace(QUERY_SECRET_RE, "$1[redacted]")
     .replace(KEY_VALUE_SECRET_RE, "$1=[redacted]")
     .replace(KNOWN_SECRET_PREFIX_RE, "[redacted-secret]")

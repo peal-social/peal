@@ -372,7 +372,17 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "Resend API key used by `@distilled.cloud/resend` for invites and proactive 7-day/3-day OAuth expiry alerts (redacted).",
+        "Resend API key used by `@distilled.cloud/resend` for invites and proactive 7-day/3-day OAuth expiry alerts (redacted). When `NODE_ENV=production`, omitting this variable fails closed with `MailDeliveryError` instead of silently capturing emails into RAM (development/test capture locally).",
+      requiredDisplay: "No (required for email in production)",
+      section: "integrations",
+    },
+  ],
+  [
+    "RESEND_WEBHOOK_SECRET",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "Optional Resend Standard Webhooks (Svix) signing secret (`whsec_...`) verifying `POST /api/webhooks/resend` bounce, complaint, delivery-delay, and failure events (redacted; endpoint fails closed with `503` when unset).",
       requiredDisplay: "No",
       section: "integrations",
     },
@@ -647,11 +657,19 @@ const composeEnvCatalog = new Map<string, SimpleEnvVarMeta>([
 
 const stackEnvCatalog = new Map<string, SimpleEnvVarMeta>([
   [
+    "AXIOM_ALERT_WEBHOOK_SECRET",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "Optional bearer token attached as `secretHeaders.Authorization` on the Axiom `customWebhook` notifier in `packages/stacks/src/telemetry.stack.ts` when `AXIOM_ALERT_WEBHOOK_URL` is configured (redacted; omit to send unsigned webhook notifications).",
+    },
+  ],
+  [
     "AXIOM_ALERT_WEBHOOK_URL",
     {
       defaultDisplay: "—",
       purpose:
-        "Optional webhook URL used by `packages/stacks/src/telemetry.stack.ts` to create an Axiom `OpsAlertWebhookNotifier` attached to baseline EU alert monitors (redacted; omit to deploy monitors without a notifier).",
+        "Optional `https://` webhook URL (no embedded credentials) used by `packages/stacks/src/telemetry.stack.ts` to create an Axiom `OpsAlertWebhookNotifier` attached to baseline EU alert monitors (redacted; omit to deploy monitors without a notifier).",
     },
   ],
   [

@@ -144,8 +144,10 @@ const URL_QUERY_BLOCK_PATTERN =
 const STANDALONE_SECRET_PARAM_PATTERN =
   /([?&#](?:access_token|refresh_token|id_token|oauth_token|oauth_verifier|session_token|x-amz-signature|x-amz-security-token|x-amz-credential|client_secret|api_key|apikey|code_verifier|code|state|token|secret|password|signature|sig|auth|session|jwt|key)=)[^&#\s"'<>)]*/giu;
 const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/gu;
+const DISCORD_WEBHOOK_URL_PATTERN =
+  /https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/[^\s"'<>)]+/giu;
 const KNOWN_SECRET_TOKEN_PATTERN =
-  /\b(?:peal_sk_[A-Za-z0-9._-]+|peal_mcp_[A-Za-z0-9._-]+|peal_dev_[A-Za-z0-9._-]+|whsec_[A-Za-z0-9._-]+|(?:sk|rk)_(?:live|test)_[A-Za-z0-9._-]+|re_(?:live|test)_[A-Za-z0-9_-]+|re_[A-Za-z0-9]{16,}|phx_[A-Za-z0-9_-]{12,}|phc_[A-Za-z0-9_-]{12,}|xaat-[A-Za-z0-9_-]{12,}|xapt-[A-Za-z0-9_-]{12,}|gh[po]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{20,}|EAA[A-Za-z0-9]{20,})\b/gu;
+  /\b(?:peal_sk_[A-Za-z0-9._-]+|peal_mcp_[A-Za-z0-9._-]+|peal_dev_[A-Za-z0-9._-]+|whsec_[A-Za-z0-9._-]+|(?:sk|rk)_(?:live|test)_[A-Za-z0-9._-]+|sk-ant-[A-Za-z0-9_-]{8,}|sk-proj-[A-Za-z0-9_-]{8,}|re_(?:live|test)_[A-Za-z0-9_-]+|re_[A-Za-z0-9]{16,}|phx_[A-Za-z0-9_-]{12,}|phc_[A-Za-z0-9_-]{12,}|xaat-[A-Za-z0-9_-]{12,}|xapt-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|AIza[0-9A-Za-z_-]{20,}|EAA[A-Za-z0-9]{20,})\b/gu;
 const INLINE_SECRET_KV_PATTERN =
   /\b((?:client_secret|access_token|refresh_token|id_token|session_token|csrf_token|oauth_code|auth_code|code_verifier|api_key|apikey|webhook_secret|signing_secret|encryption_key|developer_token|private_key|password|passwd|secret|token|state|code)\s*[:=]\s*["']?)[^\s"',;}\])&]+/giu;
 const EMAIL_PATTERN = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/gu;
@@ -191,6 +193,7 @@ export const redactTelemetryText = (input: string): string => {
     .replace(COOKIE_HEADER_PATTERN, `$1${REDACTED}`)
     .replace(BEARER_OR_BASIC_PATTERN, `$1${REDACTED}`)
     .replace(URL_USERINFO_PATTERN, `$1${REDACTED}:${REDACTED}@`)
+    .replace(DISCORD_WEBHOOK_URL_PATTERN, REDACTED)
     .replace(
       URL_QUERY_BLOCK_PATTERN,
       (_match, prefix: string, query: string) => `${prefix}${redactQueryPairs(query)}`,

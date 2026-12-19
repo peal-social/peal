@@ -60,6 +60,7 @@ export interface ServerConfigValues {
   readonly posthogProjectId: Option.Option<string>;
   readonly posthogPublicKey: Option.Option<string>;
   readonly resendApiKey: Option.Option<Redacted.Redacted<string>>;
+  readonly resendWebhookSecret: Option.Option<Redacted.Redacted<string>>;
   readonly s3AccessKeyId: Option.Option<Redacted.Redacted<string>>;
   readonly s3Bucket: string;
   readonly s3Endpoint: Option.Option<string>;
@@ -232,6 +233,7 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
   posthogProjectId: optionalNonEmptyString("POSTHOG_PROJECT_ID"),
   posthogPublicKey: optionalNonEmptyString("POSTHOG_PUBLIC_KEY"),
   resendApiKey: optionalNonEmptyRedacted("RESEND_API_KEY"),
+  resendWebhookSecret: optionalNonEmptyRedacted("RESEND_WEBHOOK_SECRET"),
   s3AccessKeyId: optionalNonEmptyRedacted("S3_ACCESS_KEY_ID"),
   s3Bucket: Config.String("S3_BUCKET").pipe(Config.withDefault("peal-media")),
   s3Endpoint: optionalNonEmptyString("S3_ENDPOINT"),
@@ -371,6 +373,7 @@ export const makeTestServerConfig = (
   posthogProjectId: Option.none(),
   posthogPublicKey: Option.none(),
   resendApiKey: Option.none(),
+  resendWebhookSecret: Option.none(),
   s3AccessKeyId: Option.some(Redacted.make("AKIAIOSFODNN7EXAMPLE")),
   s3Bucket: "peal-test-media",
   s3Endpoint: Option.some("https://s3.us-east-1.amazonaws.com"),
