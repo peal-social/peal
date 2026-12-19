@@ -8,10 +8,15 @@ import type { Component } from "effect/ui";
 import { Command, UiSchema } from "effect/ui";
 import { HtmlSubscription } from "effect/ui/html";
 import type {
+  OAuthProvidersStatus,
   PublicConnectLinkPayload,
   PublicReviewBatchPayload,
 } from "../../api/PealBackendClient.ts";
-import { isLiveBrowserSession, setActiveBackendWorkspaceId } from "../../api/PealBackendClient.ts";
+import {
+  isLiveBrowserSession,
+  LinkedInLoginKind,
+  setActiveBackendWorkspaceId,
+} from "../../api/PealBackendClient.ts";
 import { ComposerDraft, makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
 import {
   readWorkspaceLocalMeta,
@@ -92,6 +97,8 @@ export const ToastItemSchema = Schema.Struct({
 const OAuthProviderEntrySchema = Schema.Struct({
   configured: Schema.Boolean,
   mode: Schema.String,
+  pagesConfigured: Schema.optional(Schema.Boolean),
+  profileConfigured: Schema.optional(Schema.Boolean),
 });
 
 const AdProviderEntrySchema = Schema.Struct({
@@ -310,7 +317,10 @@ export const AppMessage = UiSchema.TaggedEnum({
   CommittedXMonthlyCap: {},
   ConfirmedTwoFactorSetup: {},
   ConnectedClientAdNetwork: { network: AdNetwork },
-  ConnectedClientPlatform: { platform: SocialPlatform },
+  ConnectedClientPlatform: {
+    loginKind: Schema.optional(LinkedInLoginKind),
+    platform: SocialPlatform,
+  },
   CopiedValue: { fieldId: Schema.String, label: Schema.String, value: Schema.String },
   CreatedApiKey: {},
   CreatedBoostProposal: { postId: Schema.String },
@@ -427,6 +437,7 @@ export const AppMessage = UiSchema.TaggedEnum({
     allowedPlatforms: Schema.Array(SocialPlatform),
     error: Schema.NullOr(Schema.String),
     label: Schema.String,
+    oauthProviders: Schema.optional(Schema.NullOr(OAuthProvidersModelSchema)),
     ok: Schema.Boolean,
     token: Schema.String,
   },
@@ -1269,11 +1280,16 @@ export const mapPublicReviewPayload = (token: string, payload: PublicReviewBatch
   token,
 });
 
-export const mapPublicConnectPayload = (token: string, payload: PublicConnectLinkPayload) => ({
+export const mapPublicConnectPayload = (
+  token: string,
+  payload: PublicConnectLinkPayload,
+  oauthProviders?: OAuthProvidersStatus | null,
+) => ({
   allowedAdNetworks: [...payload.allowedAdNetworks],
   allowedPlatforms: [...payload.allowedPlatforms],
   error: null as string | null,
   label: payload.label,
+  ...(oauthProviders !== undefined ? { oauthProviders } : {}),
   ok: true,
   token,
 });

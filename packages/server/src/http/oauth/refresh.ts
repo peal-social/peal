@@ -12,6 +12,7 @@ import {
   AD_OAUTH_DESCRIPTORS,
   BLUESKY_DEFAULT_SESSION_TTL_MS,
   BlueskySessionResponseSchema,
+  META_GRAPH_API_VERSION,
   ProfileDataListSchema,
   ProfileLookupSchema,
   SOCIAL_OAUTH_DESCRIPTORS,
@@ -20,6 +21,7 @@ import {
   decodeJsonResponse,
   decodeJwtExpiryMs,
   encodeBasicAuth,
+  inferLinkedInLoginKind,
   parseOAuthTokenResponse,
   resolveAdAppCredentials,
   resolveSocialAppCredentials,
@@ -41,6 +43,7 @@ export class OAuthTokenRefreshError extends Schema.TaggedError<
 export interface RefreshedOAuthToken {
   readonly accessToken: Redacted.Redacted<string>;
   readonly expiresAtMs: number | null;
+  readonly providerUserId?: string | null;
   readonly refreshToken: Redacted.Redacted<string> | null;
   readonly scopes?: string;
 }
@@ -80,6 +83,7 @@ const executeTokenRefreshRequest = (
   });
 
 const parseOAuthRefreshResponse = (input: {
+  readonly existingProviderUserId?: string | null;
   readonly existingRefreshToken: Redacted.Redacted<string> | null;
   readonly nowMs: number;
   readonly providerLabel: string;
@@ -108,6 +112,7 @@ const parseOAuthRefreshResponse = (input: {
         return {
           accessToken: Redacted.make(parsed.accessToken),
           expiresAtMs: parsed.expiresAtMs,
+          providerUserId: input.existingProviderUserId ?? null,
           refreshToken: nextRefreshToken,
           ...(parsed.scope !== undefined ? { scopes: parsed.scope } : {}),
         };
@@ -138,6 +143,7 @@ const refreshMetaLongLivedToken = (input: {
   readonly accessToken: Redacted.Redacted<string>;
   readonly clientId: string;
   readonly clientSecret: string;
+  readonly existingProviderUserId?: string | null;
   readonly existingRefreshToken: Redacted.Redacted<string> | null;
   readonly expiresAtMs: number | null;
   readonly nowMs: number;
@@ -177,6 +183,7 @@ const refreshMetaLongLivedToken = (input: {
     );
 
     return yield* parseOAuthRefreshResponse({
+      existingProviderUserId: input.existingProviderUserId ?? null,
       existingRefreshToken: input.existingRefreshToken,
       nowMs: input.nowMs,
       providerLabel: input.providerLabel,
@@ -194,8 +201,8 @@ const resolveMetaPageAccessToken = (input: {
   Effect.gen(function* () {
     const lookupUrl =
       input.platform === "instagram"
-        ? "https://graph.facebook.com/v22.0/me/accounts?fields=id,name,access_token,instagram_business_account{id,username,name}"
-        : "https://graph.facebook.com/v22.0/me/accounts?fields=id,name,access_token";
+        ? `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=id,name,access_token,instagram_business_account{id,username,name}`
+        : `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=id,name,access_token`;
     const request = HttpClientRequest.get(lookupUrl).pipe(
       HttpClientRequest.setHeader("authorization", `Bearer ${input.userAccessToken}`),
       HttpClientRequest.setHeader("accept", "application/json"),
@@ -368,6 +375,7 @@ const refreshBlueskyAppSession = (
     return {
       accessToken: Redacted.make(session.accessJwt),
       expiresAtMs: decodeJwtExpiryMs(session.accessJwt) ?? nowMs + BLUESKY_DEFAULT_SESSION_TTL_MS,
+      providerUserId: stored.providerUserId ?? null,
       refreshToken:
         session.refreshJwt !== undefined && session.refreshJwt.trim().length > 0
           ? Redacted.make(session.refreshJwt)
@@ -399,12 +407,20 @@ export const canAutoRefreshSocialToken = (
             .getByoXAppCredentials(stored.workspaceId)
             .pipe(Effect.orElseSucceed(() => null))
         : null;
+    const loginKind =
+      stored.platform === "linkedin"
+        ? inferLinkedInLoginKind({
+            externalAccountId: stored.credentials.externalAccountId,
+            scopes: stored.scopes,
+          })
+        : null;
     const creds = resolveSocialAppCredentials(
       config,
       stored.platform,
       byoXApp !== null
         ? { clientId: byoXApp.clientId, clientSecret: Redacted.value(byoXApp.clientSecret) }
         : null,
+      loginKind,
     );
     if (creds === null) {
       return false;
@@ -489,12 +505,20 @@ export const refreshSocialOAuthToken = (
             .getByoXAppCredentials(stored.workspaceId)
             .pipe(Effect.orElseSucceed(() => null))
         : null;
+    const loginKind =
+      stored.platform === "linkedin"
+        ? inferLinkedInLoginKind({
+            externalAccountId: stored.credentials.externalAccountId,
+            scopes: stored.scopes,
+          })
+        : null;
     const creds = resolveSocialAppCredentials(
       config,
       stored.platform,
       byoXApp !== null
         ? { clientId: byoXApp.clientId, clientSecret: Redacted.value(byoXApp.clientSecret) }
         : null,
+      loginKind,
     );
     if (creds === null) {
       return yield* new OAuthTokenRefreshError({
@@ -526,6 +550,7 @@ export const refreshSocialOAuthToken = (
       const rawText = yield* executeTokenRefreshRequest(publicHttp, "threads", request);
 
       return yield* parseOAuthRefreshResponse({
+        existingProviderUserId: stored.providerUserId ?? stored.credentials.externalAccountId,
         existingRefreshToken: stored.refreshToken,
         nowMs,
         providerLabel: "threads",
@@ -540,6 +565,7 @@ export const refreshSocialOAuthToken = (
         accessToken: stored.credentials.accessToken,
         clientId: creds.clientId,
         clientSecret: creds.clientSecret,
+        existingProviderUserId: stored.providerUserId ?? null,
         existingRefreshToken: stored.refreshToken,
         expiresAtMs: stored.expiresAtMs,
         nowMs,
@@ -562,6 +588,7 @@ export const refreshSocialOAuthToken = (
         return {
           accessToken: Redacted.make(pageAccessToken),
           expiresAtMs: rotated.expiresAtMs,
+          providerUserId: rotated.providerUserId ?? stored.providerUserId ?? null,
           refreshToken: rotated.accessToken,
           ...(rotated.scopes !== undefined ? { scopes: rotated.scopes } : {}),
         };
@@ -602,6 +629,7 @@ export const refreshSocialOAuthToken = (
     const rawText = yield* executeTokenRefreshRequest(publicHttp, stored.platform, request);
 
     return yield* parseOAuthRefreshResponse({
+      existingProviderUserId: stored.providerUserId ?? null,
       existingRefreshToken: stored.refreshToken,
       nowMs,
       providerLabel: stored.platform,
@@ -640,6 +668,7 @@ export const refreshAdOAuthToken = (
         accessToken: stored.credentials.accessToken,
         clientId: creds.clientId,
         clientSecret: creds.clientSecret,
+        existingProviderUserId: stored.providerUserId ?? null,
         existingRefreshToken: stored.refreshToken,
         expiresAtMs: stored.expiresAtMs,
         nowMs,
@@ -670,6 +699,7 @@ export const refreshAdOAuthToken = (
     const rawText = yield* executeTokenRefreshRequest(publicHttp, providerLabel, request);
 
     return yield* parseOAuthRefreshResponse({
+      existingProviderUserId: stored.providerUserId ?? null,
       existingRefreshToken: stored.refreshToken,
       nowMs,
       providerLabel,

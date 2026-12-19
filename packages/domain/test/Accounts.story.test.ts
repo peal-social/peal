@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { ConnectLinkId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as DateTime from "effect/DateTime";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import { Accounts, AccountsHandlers } from "../src/accounts/Accounts.model.ts";
 import { ConnectLink } from "../src/accounts/ConnectLink.aggregate.ts";
 import {
@@ -31,7 +32,10 @@ import {
   XAnalyticsOptInUpdated,
   XPlatformOnly,
 } from "../src/accounts/SocialAccount.command.ts";
-import { WorkspaceConnections } from "../src/accounts/WorkspaceConnections.view.ts";
+import {
+  WorkspaceConnections,
+  WorkspaceConnectionsViewState,
+} from "../src/accounts/WorkspaceConnections.view.ts";
 import { humanMember, system, visitor } from "../src/shared/Actor.ts";
 import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
 import { Forbidden } from "../src/shared/Rejections.ts";
@@ -189,7 +193,12 @@ describe("Accounts model", () => {
         const li = view.connections[liId];
         const x = view.connections[xId];
 
-        return li?.status === "needsReconnect" && x?.xAnalyticsOptIn === true;
+        return (
+          li?.status === "needsReconnect" &&
+          li.loginKind === "linkedinPage" &&
+          x?.xAnalyticsOptIn === true &&
+          x.loginKind === null
+        );
       }),
       Story.when(new DisconnectSocialAccount({ socialAccountId: liId, workspaceId: wsId })),
       Story.then(
@@ -617,5 +626,49 @@ describe("Accounts model", () => {
       }),
       Story.succeed(ReconnectAlerts.notifyReconnectRequired, { delivered: true }),
     );
+  });
+
+  it("decodes legacy WorkspaceConnectionsViewState snapshots without loginKind and preserves loginKind when present", () => {
+    const legacyDecoded = Schema.decodeSync(WorkspaceConnectionsViewState)({
+      connectLinks: {},
+      connections: {
+        sa_legacy_li: {
+          displayName: "Legacy LinkedIn",
+          handle: "legacy-li",
+          platform: "linkedin",
+          status: "active",
+          tokenExpiresAt: null,
+          xAnalyticsOptIn: false,
+        },
+      },
+    });
+    expect(legacyDecoded.connections["sa_legacy_li"]?.platform).toBe("linkedin");
+    expect(legacyDecoded.connections["sa_legacy_li"]?.loginKind).toBeUndefined();
+
+    const modernDecoded = Schema.decodeSync(WorkspaceConnectionsViewState)({
+      connectLinks: {},
+      connections: {
+        sa_li_page: {
+          displayName: "Acme Corp",
+          handle: "acme-corp",
+          loginKind: "linkedinPage",
+          platform: "linkedin",
+          status: "active",
+          tokenExpiresAt: null,
+          xAnalyticsOptIn: false,
+        },
+        sa_li_profile: {
+          displayName: "Alex Rivera",
+          handle: "alex-rivera",
+          loginKind: "linkedinProfile",
+          platform: "linkedin",
+          status: "active",
+          tokenExpiresAt: null,
+          xAnalyticsOptIn: false,
+        },
+      },
+    });
+    expect(modernDecoded.connections["sa_li_page"]?.loginKind).toBe("linkedinPage");
+    expect(modernDecoded.connections["sa_li_profile"]?.loginKind).toBe("linkedinProfile");
   });
 });

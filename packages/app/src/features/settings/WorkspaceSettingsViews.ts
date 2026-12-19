@@ -159,6 +159,20 @@ const expiryScore = (connection: SampleConnection): number => {
   return connection.expiresInDays ?? 9999;
 };
 
+const connectionPlatformLabel = (connection: SampleConnection): string => {
+  if (connection.platform === "linkedin") {
+    if (connection.loginKind === "linkedinPage") {
+      return "LinkedIn Page";
+    }
+
+    if (connection.loginKind === "linkedinProfile") {
+      return "LinkedIn Profile";
+    }
+  }
+
+  return socialPlatformMeta[connection.platform].label;
+};
+
 const connectionBadgeLabel = (connection: SampleConnection): string => {
   if (connection.health === "connected") {
     return "Connected";
@@ -487,7 +501,7 @@ export const WorkspaceConnectionsSettingsView = <M>(
     }
 
     if (query.length > 0) {
-      const haystack = `${connection.name} ${connection.handle} ${socialPlatformMeta[connection.platform].label}`;
+      const haystack = `${connection.name} ${connection.handle} ${connectionPlatformLabel(connection)}`;
 
       if (!haystack.toLowerCase().includes(query)) {
         return false;
@@ -668,7 +682,7 @@ export const WorkspaceConnectionsSettingsView = <M>(
                 .children(
                   h.span
                     .class("text-[13px] text-foreground")
-                    .children(socialPlatformMeta[connection.platform].label),
+                    .children(connectionPlatformLabel(connection)),
                 ),
               h.div.class("flex flex-wrap items-center gap-2 md:col-span-3").children(
                 PealBadge(h, {

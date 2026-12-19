@@ -276,11 +276,25 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
       content = { multiImage: { images: uploadedImages } };
     }
 
-    const visibility =
-      input.targetOptions.platform === "linkedin" &&
-      input.targetOptions.visibility === "connections"
-        ? "CONNECTIONS"
-        : "PUBLIC";
+    const warnings: string[] = [];
+    const requestedVisibility =
+      input.targetOptions.platform === "linkedin" ? input.targetOptions.visibility : undefined;
+    const isOrganizationAuthor = ownerUrn.startsWith("urn:li:organization:");
+    let visibility: "CONNECTIONS" | "LOGGED_IN" | "PUBLIC" = "PUBLIC";
+    if (requestedVisibility === "loggedIn") {
+      visibility = "LOGGED_IN";
+    } else if (requestedVisibility === "connections") {
+      if (isOrganizationAuthor) {
+        warnings.push(
+          "LinkedIn organization pages do not support connections-only visibility; published as PUBLIC.",
+        );
+      } else {
+        visibility = "CONNECTIONS";
+      }
+    }
+
+    const disableReshare =
+      input.targetOptions.platform === "linkedin" && input.targetOptions.disableReshare === true;
 
     const created = yield* runDistilled(
       "linkedin",
@@ -295,6 +309,7 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
           targetEntities: [],
           thirdPartyDistributionChannels: [],
         },
+        ...(disableReshare ? { isReshareDisabledByAuthor: true } : {}),
         lifecycleState: "PUBLISHED",
         visibility,
       }),
@@ -310,7 +325,6 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
     }
 
     let firstCommentId: string | undefined;
-    const warnings: string[] = [];
     const firstCommentText = input.firstComment;
 
     if (firstCommentText !== undefined && firstCommentText.trim().length > 0) {

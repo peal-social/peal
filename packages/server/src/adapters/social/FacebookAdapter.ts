@@ -14,7 +14,7 @@ import { SocialAdapterError, runDistilled } from "./SocialAdapter.ts";
 
 /**
  * Facebook Pages adapter powered by `@distilled.cloud/meta-business` (Graph API v27.0):
- * - Publishes native photos (`createPagePhotos`), native videos (`createPageVideos`), and feed/link posts (`createPageFeed`)
+ * - Publishes native photos (`createPagePhotos`), multi-photo posts (`createPagePhotos` with `published: false` -> `createPageFeed` with `attached_media`), native videos (`createPageVideos`), and feed/link posts (`createPageFeed`)
  * - Verifies live post availability (`getPagePost`)
  */
 export const makeFacebookAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
@@ -29,34 +29,89 @@ export const makeFacebookAdapter = (httpClient: HttpClient.HttpClient): SocialPl
       accessToken: input.credentials.accessToken,
     });
     const pageId = input.credentials.externalAccountId;
-    const firstMedia = input.media[0];
+    const videoAsset = input.media.find((item) => item.mimeType.startsWith("video/"));
+    const imageAssets = input.media.filter((item) => item.mimeType.startsWith("image/"));
     let postId = "";
 
-    if (firstMedia !== undefined && firstMedia.mimeType.startsWith("video/")) {
+    if (videoAsset !== undefined) {
+      const videoTitle =
+        input.targetOptions.platform === "facebook"
+          ? input.targetOptions.videoTitle?.trim()
+          : undefined;
       const createdVideo = yield* runDistilled(
         "facebook",
         creds,
         httpClient,
         createPageVideos({
           description: input.text,
-          file_url: firstMedia.url,
+          file_url: videoAsset.url,
+          page_id: pageId,
+          published: true,
+          ...(videoTitle !== undefined && videoTitle.length > 0 ? { title: videoTitle } : {}),
+        }),
+      );
+
+      postId = createdVideo.id ?? "";
+    } else if (imageAssets.length > 1) {
+      const stagedPhotoIds = yield* Effect.forEach(
+        imageAssets,
+        (image) =>
+          runDistilled(
+            "facebook",
+            creds,
+            httpClient,
+            createPagePhotos({
+              ...(image.altText !== undefined ? { alt_text_custom: image.altText } : {}),
+              page_id: pageId,
+              published: false,
+              url: image.url,
+            }),
+          ).pipe(
+            Effect.flatMap((photo) => {
+              const photoId = photo.id;
+              if (photoId === undefined || photoId.length === 0) {
+                return Effect.fail(
+                  new SocialAdapterError({
+                    kind: "media_rejected",
+                    platform: "facebook",
+                    reason: "Facebook unpublished photo upload returned no photo id",
+                  }),
+                );
+              }
+              return Effect.succeed(photoId);
+            }),
+          ),
+        { concurrency: 3 },
+      );
+
+      const created = yield* runDistilled(
+        "facebook",
+        creds,
+        httpClient,
+        createPageFeed({
+          attached_media: stagedPhotoIds.map((mediaFbid) => ({ media_fbid: mediaFbid })),
+          message: input.text,
           page_id: pageId,
           published: true,
         }),
       );
 
-      postId = createdVideo.id ?? "";
-    } else if (firstMedia !== undefined && firstMedia.mimeType.startsWith("image/")) {
+      postId = Option.getOrElse(
+        Schema.decodeUnknownOption(Schema.NonEmptyString)(created["id"]),
+        () => "",
+      );
+    } else if (imageAssets.length === 1 && imageAssets[0] !== undefined) {
+      const firstPhoto = imageAssets[0];
       const createdPhoto = yield* runDistilled(
         "facebook",
         creds,
         httpClient,
         createPagePhotos({
-          ...(firstMedia.altText !== undefined ? { alt_text_custom: firstMedia.altText } : {}),
+          ...(firstPhoto.altText !== undefined ? { alt_text_custom: firstPhoto.altText } : {}),
           caption: input.text,
           page_id: pageId,
           published: true,
-          url: firstMedia.url,
+          url: firstPhoto.url,
         }),
       );
 

@@ -128,6 +128,7 @@ export interface StoredSocialCredential {
   readonly credentials: SocialCredentials;
   readonly expiresAtMs: number | null;
   readonly platform: SocialPlatform;
+  readonly providerUserId?: string | null;
   readonly refreshToken: Redacted.Redacted<string> | null;
   readonly scopes: string;
   readonly workspaceId: string;
@@ -139,6 +140,7 @@ export interface StoredAdCredential {
   readonly credentials: AdCredentials;
   readonly expiresAtMs: number | null;
   readonly network: AdNetwork;
+  readonly providerUserId?: string | null;
   readonly refreshToken: Redacted.Redacted<string> | null;
   readonly workspaceId: string;
 }
@@ -223,6 +225,7 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
           },
           expiresAtMs: row.expiresAtMs,
           platform: row.platform,
+          providerUserId: row.providerUserId ?? null,
           refreshToken,
           scopes: row.scopes,
           workspaceId: row.workspaceId,
@@ -253,6 +256,7 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
           },
           expiresAtMs: row.expiresAtMs,
           network: row.platform,
+          providerUserId: row.providerUserId ?? null,
           refreshToken,
           workspaceId: row.workspaceId,
         } satisfies StoredAdCredential;
@@ -376,6 +380,7 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
               handle: input.credentials.externalAccountId,
               loginCustomerId: input.credentials.loginCustomerId ?? null,
               platform: input.network,
+              providerUserId: input.providerUserId ?? null,
               refreshTokenCiphertext,
               scopes: "ads_management",
               serviceUrl: null,
@@ -422,6 +427,7 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
               handle: input.credentials.handle,
               loginCustomerId: null,
               platform: input.platform,
+              providerUserId: input.providerUserId ?? null,
               refreshTokenCiphertext,
               scopes: input.scopes,
               serviceUrl: input.credentials.serviceUrl ?? null,

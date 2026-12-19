@@ -50,6 +50,8 @@ export interface ServerConfigValues {
   readonly host: string;
   readonly linkedinClientId: Option.Option<string>;
   readonly linkedinClientSecret: Option.Option<Redacted.Redacted<string>>;
+  readonly linkedinPagesClientId: Option.Option<string>;
+  readonly linkedinPagesClientSecret: Option.Option<Redacted.Redacted<string>>;
   readonly metaAppId: Option.Option<string>;
   readonly metaAppSecret: Option.Option<Redacted.Redacted<string>>;
   readonly nodeEnv: string;
@@ -240,6 +242,8 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
   host: Config.String("HOST").pipe(Config.withDefault("127.0.0.1")),
   linkedinClientId: optionalNonEmptyString("LINKEDIN_CLIENT_ID"),
   linkedinClientSecret: optionalNonEmptyRedacted("LINKEDIN_CLIENT_SECRET"),
+  linkedinPagesClientId: optionalNonEmptyString("LINKEDIN_PAGES_CLIENT_ID"),
+  linkedinPagesClientSecret: optionalNonEmptyRedacted("LINKEDIN_PAGES_CLIENT_SECRET"),
   metaAppId: optionalNonEmptyString("META_APP_ID"),
   metaAppSecret: optionalNonEmptyRedacted("META_APP_SECRET"),
   nodeEnv: Config.String("NODE_ENV").pipe(Config.withDefault("development")),
@@ -380,6 +384,8 @@ export const makeTestServerConfig = (
   host: "127.0.0.1",
   linkedinClientId: Option.none(),
   linkedinClientSecret: Option.none(),
+  linkedinPagesClientId: Option.none(),
+  linkedinPagesClientSecret: Option.none(),
   metaAppId: Option.none(),
   metaAppSecret: Option.none(),
   nodeEnv: "test",

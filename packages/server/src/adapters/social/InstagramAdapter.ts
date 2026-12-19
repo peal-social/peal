@@ -1,5 +1,6 @@
 import * as MetaCredentials from "@distilled.cloud/meta-business/Credentials";
 import {
+  createIGMediaComments,
   createIGUserMedia,
   createIGUserMediaPublish,
   getIGMedia,
@@ -17,6 +18,7 @@ import { SocialAdapterError, pollUntilReady, runDistilled } from "./SocialAdapte
  * - Multi-item Carousels (`is_carousel_item` -> `CAROUSEL`)
  * - Reels (`media_type: "REELS"`)
  * - Stories — BOTH photo AND video (`media_type: "STORIES"`)
+ * - Optional scheduled first comment (`createIGMediaComments`, non-fatal on permission/upstream error)
  * - Live post verification (`getIGMedia`)
  */
 export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
@@ -219,14 +221,51 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
       });
     }
 
+    let firstCommentId: string | undefined;
+    const warnings: string[] = [];
+    const trimmedFirstComment = input.firstComment?.trim();
+
+    if (trimmedFirstComment !== undefined && trimmedFirstComment.length > 0) {
+      if (format === "story") {
+        warnings.push(
+          "Instagram Stories do not support scheduled first comments; skipped first comment.",
+        );
+      } else {
+        const commentExit = yield* runDistilled(
+          "instagram",
+          creds,
+          httpClient,
+          createIGMediaComments({
+            ig_media_id: mediaId,
+            message: trimmedFirstComment,
+          }),
+        ).pipe(Effect.result);
+
+        if (commentExit._tag === "Success") {
+          if (commentExit.success.id !== undefined && commentExit.success.id.length > 0) {
+            firstCommentId = commentExit.success.id;
+          } else {
+            warnings.push(
+              "Post published to Instagram, but optional first comment response did not include a comment id.",
+            );
+          }
+        } else {
+          warnings.push(
+            `Post published to Instagram, but optional first comment failed: ${commentExit.failure.reason}`,
+          );
+        }
+      }
+    }
+
     return {
       externalPostId: mediaId,
+      ...(firstCommentId !== undefined ? { firstCommentId } : {}),
       liveVerified: true,
       mode: "direct" as const,
       permalink: `https://www.instagram.com/p/${mediaId}/`,
       platform: "instagram" as const,
       threadIds: [mediaId],
-      warnings: [],
+      warnings,
     };
   }),
 

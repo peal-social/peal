@@ -191,6 +191,7 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(existsSync(path.join(siteRoot, "src/pages/404.astro"))).toBe(true);
     expect(existsSync(path.join(siteRoot, "public/robots.txt"))).toBe(true);
     expect(existsSync(path.join(siteRoot, "public/_headers"))).toBe(true);
+    expect(existsSync(path.join(siteRoot, "public/_redirects"))).toBe(true);
     expect(existsSync(path.join(siteRoot, "src/pages/llms.txt.ts"))).toBe(true);
     expect(existsSync(path.join(siteRoot, "src/pages/llms-full.txt.ts"))).toBe(
       true
@@ -290,11 +291,89 @@ describe("@peal/site documentation and marketing invariants", () => {
       existsSync(path.join(siteRoot, "dist/legal/terms-of-service/index.html"))
     ).toBe(true);
     expect(
+      existsSync(path.join(siteRoot, "dist/legal/data-deletion/index.html"))
+    ).toBe(true);
+    expect(
       existsSync(path.join(siteRoot, "dist/legal/cookie-policy/index.html"))
     ).toBe(true);
     expect(
       existsSync(path.join(siteRoot, "dist/legal/security/index.html"))
     ).toBe(true);
+
+    // Cloudflare Workers Static Assets _redirects copied into dist/ without shadowing HTML files
+    const builtRedirects = readFileSync(
+      path.join(siteRoot, "dist/_redirects"),
+      "utf-8"
+    );
+
+    expect(builtRedirects).toContain("/privacy /legal/privacy-policy/ 301");
+    expect(builtRedirects).toContain("/privacy/ /legal/privacy-policy/ 301");
+    expect(builtRedirects).toContain("/terms /legal/terms-of-service/ 301");
+    expect(builtRedirects).toContain("/terms/ /legal/terms-of-service/ 301");
+    expect(builtRedirects).toContain(
+      "/data-deletion /legal/data-deletion/ 301"
+    );
+    expect(builtRedirects).toContain(
+      "/data-deletion/ /legal/data-deletion/ 301"
+    );
+    expect(existsSync(path.join(siteRoot, "dist/privacy/index.html"))).toBe(
+      false
+    );
+    expect(existsSync(path.join(siteRoot, "dist/terms/index.html"))).toBe(
+      false
+    );
+    expect(
+      existsSync(path.join(siteRoot, "dist/data-deletion/index.html"))
+    ).toBe(false);
+
+    // Legal hub & Meta/Threads Data Deletion instructions page invariants
+    const legalHubHtml = readFileSync(
+      path.join(siteRoot, "dist/legal/index.html"),
+      "utf-8"
+    );
+
+    const dataDeletionHtml = readFileSync(
+      path.join(siteRoot, "dist/legal/data-deletion/index.html"),
+      "utf-8"
+    );
+
+    expect(legalHubHtml).toContain('href="/legal/data-deletion"');
+    expect(dataDeletionHtml).toContain("Facebook");
+    expect(dataDeletionHtml).toContain("Instagram");
+    expect(dataDeletionHtml).toContain("Threads");
+    expect(dataDeletionHtml).toContain("Meta Ads");
+    expect(dataDeletionHtml).toContain("privacy@peal.social");
+    expect(dataDeletionHtml).toContain("peal-deletion-status");
+
+    // Google & YouTube OAuth Verification disclosures on both homepage and Privacy Policy
+    const privacyHtml = readFileSync(
+      path.join(siteRoot, "dist/legal/privacy-policy/index.html"),
+      "utf-8"
+    );
+
+    const termsHtml = readFileSync(
+      path.join(siteRoot, "dist/legal/terms-of-service/index.html"),
+      "utf-8"
+    );
+
+    const requiredGoogleUrls = [
+      "https://developers.google.com/terms/api-services-user-data-policy",
+      "https://www.googleapis.com/auth/youtube.upload",
+      "https://www.googleapis.com/auth/youtube.readonly",
+      "https://www.googleapis.com/auth/adwords",
+      "https://www.youtube.com/t/terms",
+      "https://policies.google.com/privacy",
+      "https://myaccount.google.com/permissions",
+    ];
+
+    for (const token of requiredGoogleUrls) {
+      expect(builtIndexHtml).toContain(token);
+      expect(privacyHtml).toContain(token);
+    }
+
+    expect(builtIndexHtml).not.toContain("youtubeAnalytics_v2");
+    expect(privacyHtml).not.toContain("youtubeAnalytics_v2");
+    expect(termsHtml).toContain("https://www.youtube.com/t/terms");
 
     // 404 keeps noindex and omits canonical & og:url
     const notFoundHtml = readFileSync(

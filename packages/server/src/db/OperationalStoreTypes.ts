@@ -48,6 +48,7 @@ export interface EncryptedOAuthTokenRecord {
   readonly handle: string;
   readonly loginCustomerId: string | null;
   readonly platform: string;
+  readonly providerUserId?: string | null;
   readonly refreshTokenCiphertext: string | null;
   readonly scopes: string;
   readonly serviceUrl: string | null;

@@ -94,16 +94,45 @@ const platformIcons = new Map<string, PealIconName>([
   ["youtube", "appWindow"],
 ]);
 
+const formatPlatformDescription = (
+  spec: (typeof marketingPlatformSpecs)[number]
+): string => {
+  if (spec.id === "youtube") {
+    return "Shorts & standard video · Explicit human approval required";
+  }
+
+  if (spec.maxMedia === "Platform default") {
+    return `${spec.followUps} · Native media rules`;
+  }
+
+  return `${spec.followUps} · Max ${spec.maxMedia} media`;
+};
+
 const platformMatrixItems: readonly PlatformMatrixItem[] =
   marketingPlatformSpecs.map((spec) => ({
     badge: spec.textLimit,
-    description:
-      spec.maxMedia === "Platform default"
-        ? `${spec.followUps} · Native media rules`
-        : `${spec.followUps} · Max ${spec.maxMedia} media`,
+    description: formatPlatformDescription(spec),
     icon: platformIcons.get(spec.id) ?? "globe",
     title: spec.label,
   }));
+
+const googleScopes = [
+  {
+    purpose:
+      "Upload standard videos and YouTube Shorts with the title, description, tags, and visibility chosen by a human workspace member.",
+    scope: "https://www.googleapis.com/auth/youtube.upload",
+  },
+  {
+    purpose:
+      "Read connected channel details, verify live video status, and display basic public view, like, and comment counts (no watch-time analytics scopes).",
+    scope: "https://www.googleapis.com/auth/youtube.readonly",
+  },
+  {
+    purpose:
+      "Read Google Ads API v26 campaign metrics (read-only by default) and execute explicitly human-approved Change Sheets with 1-click rollback.",
+    scope: "https://www.googleapis.com/auth/adwords",
+  },
+] as const;
 
 const steps: readonly StepCardItem[] = [
   {
@@ -462,7 +491,7 @@ const agentAuditRows = [
       align="window-right"
       prism={3}
       title="Peal Agents & API"
-      description="Connect Claude, Cursor, or custom pipelines over Streamable HTTP Remote MCP. Live spend mutations stay structurally omitted from agent tokens."
+      description="Connect Claude, Cursor, or custom pipelines over Streamable HTTP Remote MCP. Live ad spend mutations and YouTube publishes always require explicit human approval."
       ctaLabel="Read MCP & API docs"
       ctaHref="/docs/mcp"
     >
@@ -522,6 +551,109 @@ const agentAuditRows = [
     items={platformMatrixItems}
     footnote={`Plus Meta Ads & Google Ads API v26 · Zero-recompression uploads up to ${String(pealMediaUploadLimits.imageMb)} MB images, ${String(pealMediaUploadLimits.pdfMb)} MB LinkedIn PDFs, and ${String(pealMediaUploadLimits.videoGb)} GB video.`}
   />
+
+  <!-- 6b. Google & YouTube API Services Compliance & Limited Use Disclosures -->
+  <SectionFrame id="google-api-compliance" innerClass="py-16 sm:py-20">
+    <div class="px-6 pb-10 sm:px-8 sm:pb-12">
+      <SectionHeader
+        eyebrow="Platform Compliance & Data Use"
+        title="Google & YouTube API transparency"
+        subtitle="Peal's use and transfer to any other app of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements."
+      />
+    </div>
+
+    <div class="border-border relative border-y">
+      <CornerNodes />
+      <div class="divide-border grid grid-cols-1 divide-y lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+        <div class="space-y-4 p-6 sm:p-8">
+          <h3 class="text-foreground text-base font-medium">
+            Exact Google, YouTube &amp; Google Ads scopes requested
+          </h3>
+          <ul class="space-y-3 text-sm leading-relaxed">
+            {googleScopes.map((entry) => (
+              <li class="space-y-1">
+                <code class="border-border bg-surface-subtle text-foreground inline-block break-all rounded border px-1.5 py-0.5 font-mono text-xs">
+                  {entry.scope}
+                </code>
+                <p class="text-muted-foreground">{entry.purpose}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div class="flex flex-col justify-between gap-6 p-6 sm:p-8">
+          <div class="space-y-3 text-sm leading-relaxed">
+            <h3 class="text-foreground text-base font-medium">
+              Explicit human-in-the-loop control on YouTube
+            </h3>
+            <p class="text-muted-foreground">
+              Every YouTube video upload, scheduled publish, or edit requires
+              explicit prior human approval in a signed-in Peal session (
+              <code class="text-foreground font-mono text-xs">
+                HumanSessionRequired
+              </code>
+              ). Unattended agent, API key, or Remote MCP auto-publishing to
+              YouTube and automated YouTube comment workflows are disabled.
+            </p>
+            <p class="text-muted-foreground">
+              Peal never sells Google or YouTube user data and never uses it to
+              train AI or machine learning models. By connecting a YouTube
+              channel, you agree to the{" "}
+              <a
+                href="https://www.youtube.com/t/terms"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-foreground underline underline-offset-4"
+              >
+                YouTube Terms of Service
+              </a>{" "}
+              and{" "}
+              <a
+                href="https://policies.google.com/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-foreground underline underline-offset-4"
+              >
+                Google Privacy Policy
+              </a>
+              .
+            </p>
+          </div>
+
+          <div class="border-border flex flex-wrap gap-x-5 gap-y-2 border-t pt-4 text-xs">
+            <a
+              href="/legal/privacy-policy"
+              class="text-foreground hover:text-peal-blue-accent underline underline-offset-4 transition-colors"
+            >
+              Privacy Policy
+            </a>
+            <a
+              href="/legal/data-deletion"
+              class="text-foreground hover:text-peal-blue-accent underline underline-offset-4 transition-colors"
+            >
+              User Data Deletion
+            </a>
+            <a
+              href="https://developers.google.com/terms/api-services-user-data-policy"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-foreground hover:text-peal-blue-accent underline underline-offset-4 transition-colors"
+            >
+              Google API Limited Use Policy
+            </a>
+            <a
+              href="https://myaccount.google.com/permissions"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-foreground hover:text-peal-blue-accent underline underline-offset-4 transition-colors"
+            >
+              Revoke Google Access
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </SectionFrame>
 
   <!-- 7. Monitor 3-Col How It Works Steps -->
   <StepsGrid

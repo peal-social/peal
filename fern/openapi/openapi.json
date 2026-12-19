@@ -4439,6 +4439,16 @@
                               "handle": {
                                 "type": "string"
                               },
+                              "loginKind": {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/components/schemas/SocialLoginKind"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "platform": {
                                 "$ref": "#/components/schemas/SocialPlatform"
                               },
@@ -4621,6 +4631,16 @@
                                         },
                                         "handle": {
                                           "type": "string"
+                                        },
+                                        "loginKind": {
+                                          "anyOf": [
+                                            {
+                                              "$ref": "#/components/schemas/SocialLoginKind"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         },
                                         "platform": {
                                           "$ref": "#/components/schemas/SocialPlatform"
@@ -6967,6 +6987,17 @@
         ],
         "description": "Peal billing tier: free, pro ($29), agency ($49), scale ($99), or selfHosted ($0)."
       },
+      "SocialLoginKind": {
+        "type": "string",
+        "enum": [
+          "instagramLogin",
+          "facebookLogin",
+          "unifiedLogin",
+          "linkedinProfile",
+          "linkedinPage"
+        ],
+        "description": "OAuth flow variant when platform permissions differ (for example LinkedIn personal profile vs. company page)."
+      },
       "ApiScope": {
         "type": "string",
         "enum": [
@@ -7580,17 +7611,6 @@
           "_tag"
         ],
         "additionalProperties": false
-      },
-      "SocialLoginKind": {
-        "type": "string",
-        "enum": [
-          "instagramLogin",
-          "facebookLogin",
-          "unifiedLogin",
-          "linkedinProfile",
-          "linkedinPage"
-        ],
-        "description": "OAuth flow variant when platform permissions differ (for example LinkedIn personal profile vs. company page)."
       },
       "ApiKeyNotFoundEncoded": {
         "type": "object",

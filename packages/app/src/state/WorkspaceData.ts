@@ -6,7 +6,7 @@ import {
   AdProposalActorKind,
   AttributionWindow,
 } from "@peal/shared/Ads";
-import { MediaType, SocialPlatform } from "@peal/shared/Platforms";
+import { MediaType, SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import { PlanTier, XBillingMode } from "@peal/shared/Pricing";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -20,6 +20,7 @@ export const SampleConnection = Schema.Struct({
   handle: Schema.String,
   health: ConnectionHealth,
   id: Schema.String,
+  loginKind: Schema.optional(Schema.NullOr(SocialLoginKind)),
   name: Schema.String,
   platform: SocialPlatform,
   xAnalyticsOptIn: Schema.Boolean,
@@ -550,6 +551,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           handle: "@northstar-robotics",
           health: "connected",
           id: "conn_linkedin",
+          loginKind: "linkedinPage",
           name: "Northstar Robotics (Page)",
           platform: "linkedin",
           xAnalyticsOptIn: false,
@@ -1012,6 +1014,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           handle: "@maya-chen",
           health: "connected",
           id: "conn_creator_li",
+          loginKind: "linkedinProfile",
           name: "Maya Chen (Personal)",
           platform: "linkedin",
           xAnalyticsOptIn: false,

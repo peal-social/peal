@@ -8,6 +8,10 @@ import { App, AppMessage } from "../src/App.ts";
 import {
   CreateApiKeyCommand,
   HydrateWorkspaceCommand,
+  LoadBrowserSessionCommand,
+  LoadPublicConnectCommand,
+  StartPublicConnectSocialCommand,
+  StartSocialOAuthCommand,
   VerifySamlDomainCommand,
 } from "../src/app/AppCommands.ts";
 import {
@@ -1169,6 +1173,244 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
         assert.equal(s.model.pendingMfaTotpUri, "");
         assert.equal(s.model.twoFactorSetupCode, "");
         assert.isNull(s.model.twoFactorSetupError);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "forwards LinkedIn loginKind on workspace OAuth start, reconnect, Pages-only guard, and public connect",
+    () =>
+      Effect.gen(function* () {
+        const ws = makeEmptyWorkspaceRecord({
+          id: "ws_li_live",
+          name: "Acme Studio",
+          slug: "acme",
+        });
+        const wsWithLinkedIn = {
+          ...ws,
+          connections: [
+            {
+              expiresInDays: 5,
+              handle: "@acme-corp",
+              health: "expiringSoon" as const,
+              id: "sa_li_page",
+              loginKind: "linkedinPage" as const,
+              name: "Acme Corp",
+              platform: "linkedin" as const,
+              xAnalyticsOptIn: false,
+            },
+            {
+              expiresInDays: 2,
+              handle: "@alex-rivera",
+              health: "reconnectRequired" as const,
+              id: "sa_li_profile",
+              loginKind: "linkedinProfile" as const,
+              name: "Alex Rivera",
+              platform: "linkedin" as const,
+              xAnalyticsOptIn: false,
+            },
+          ],
+        };
+
+        const pagesOnlyProviders = {
+          ads: {
+            google: { configured: false, developerTokenConfigured: false },
+            meta: { configured: false, developerTokenConfigured: true },
+          },
+          social: {
+            bluesky: { configured: true, mode: "app_password" },
+            facebook: { configured: false, mode: "oauth2" },
+            instagram: { configured: false, mode: "oauth2" },
+            linkedin: {
+              configured: true,
+              mode: "oauth2",
+              pagesConfigured: true,
+              profileConfigured: false,
+            },
+            threads: { configured: false, mode: "oauth2" },
+            tiktok: { configured: false, mode: "oauth2" },
+            x: { configured: false, mode: "oauth2" },
+            youtube: { configured: false, mode: "oauth2" },
+          },
+        };
+
+        const bothLinkedInProviders = {
+          ...pagesOnlyProviders,
+          social: {
+            ...pagesOnlyProviders.social,
+            linkedin: {
+              configured: true,
+              mode: "oauth2",
+              pagesConfigured: true,
+              profileConfigured: true,
+            },
+          },
+        };
+
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const previousWindow = globalThis.window;
+            Object.defineProperty(globalThis, "window", {
+              configurable: true,
+              value: {
+                location: {
+                  assign: () => undefined,
+                  origin: "https://app.peal.social",
+                  pathname: "/acme/settings/connections",
+                  protocol: "https:",
+                  search: "",
+                },
+              },
+            });
+            return previousWindow;
+          }),
+          (previousWindow) =>
+            Effect.sync(() => {
+              Object.defineProperty(globalThis, "window", {
+                configurable: true,
+                value: previousWindow,
+              });
+            }),
+        );
+
+        const s = yield* Story.make(App, {
+          route: AppRoute.SettingsConnections({ params: { workspace: "acme" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/acme/settings/connections")));
+
+        s.resolve(LoadBrowserSessionCommand.make({}), {
+          billingEnabled: true,
+          oauthProviders: pagesOnlyProviders,
+          runtimeConfig: null,
+          session: {
+            authenticated: true,
+            user: {
+              email: "alex@acme.example",
+              id: "usr_alex",
+              name: "Alex Rivera",
+              twoFactorEnabled: false,
+            },
+            workspaces: [{ id: wsWithLinkedIn.id, role: "owner" }],
+          },
+          sessions: [],
+          workspaces: [wsWithLinkedIn],
+        });
+        s.loaded("persistedWorkspace", s.model.snapshot);
+
+        // 1. On Pages-only server, requesting linkedinProfile is blocked cleanly (no 503 command)
+        const toastsBefore = s.model.toasts.length;
+        s.send(
+          AppMessage.ConnectedClientPlatform({
+            loginKind: "linkedinProfile",
+            platform: "linkedin",
+          }),
+        );
+        assert.equal(s.model.toasts.length, toastsBefore + 1);
+        assert.equal(s.model.toasts.at(-1)?.tone, "warning");
+
+        const hydrateCmd = HydrateWorkspaceCommand.make({
+          billingEnabled: true,
+          userEmail: "alex@acme.example",
+          userId: "usr_alex",
+          userName: "Alex Rivera",
+          userTwoFactorEnabled: false,
+          workspaceId: wsWithLinkedIn.id,
+          workspaceName: wsWithLinkedIn.name,
+          workspaceSlug: wsWithLinkedIn.slug,
+        });
+
+        // 2. On Pages-only server, omitting loginKind defaults to linkedinPage
+        s.send(AppMessage.ConnectedClientPlatform({ platform: "linkedin" }));
+        s.resolve(
+          StartSocialOAuthCommand.make({
+            loginKind: "linkedinPage",
+            platform: "linkedin",
+            returnTo: "https://app.peal.social/acme/settings/connections?connected=linkedin",
+            workspaceId: wsWithLinkedIn.id,
+          }),
+          { error: null, ok: true },
+        );
+        s.resolve(hydrateCmd, { workspace: wsWithLinkedIn });
+
+        // 3. Reconnecting a LinkedIn Company Page forwards its stored loginKind: "linkedinPage"
+        s.send(AppMessage.ReconnectedConnection({ connectionId: "sa_li_page" }));
+        s.resolve(
+          StartSocialOAuthCommand.make({
+            loginKind: "linkedinPage",
+            platform: "linkedin",
+            returnTo: "https://app.peal.social/acme/settings/connections?connected=linkedin",
+            workspaceId: wsWithLinkedIn.id,
+          }),
+          { error: null, ok: true },
+        );
+        s.resolve(hydrateCmd, { workspace: wsWithLinkedIn });
+
+        // 4. When both Profile & Pages are configured, reconnecting a LinkedIn Profile forwards "linkedinProfile"
+        s.send(
+          AppMessage.BrowserSessionHydrated({
+            authenticated: true,
+            billingEnabled: true,
+            email: "alex@acme.example",
+            githubEnabled: false,
+            googleEnabled: false,
+            name: "Alex Rivera",
+            oauthProviders: bothLinkedInProviders,
+            sessionEpoch: s.model.sessionEpoch,
+            sessions: [],
+            twoFactorEnabled: false,
+            userId: "usr_alex",
+            workspaces: [wsWithLinkedIn],
+          }),
+        );
+        s.loaded("persistedWorkspace", s.model.snapshot);
+        s.send(AppMessage.ReconnectedConnection({ connectionId: "sa_li_profile" }));
+        s.resolve(
+          StartSocialOAuthCommand.make({
+            loginKind: "linkedinProfile",
+            platform: "linkedin",
+            returnTo: "https://app.peal.social/acme/settings/connections?connected=linkedin",
+            workspaceId: wsWithLinkedIn.id,
+          }),
+          { error: null, ok: true },
+        );
+        s.resolve(hydrateCmd, { workspace: wsWithLinkedIn });
+
+        // 5. Public connect link loads oauthProviders and forwards loginKind: "linkedinPage"
+        const pub = yield* Story.make(App, {
+          route: AppRoute.Connect({ params: { token: "tok_li_pub" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/connect/tok_li_pub")));
+
+        pub.resolve(LoadPublicConnectCommand.make({ token: "tok_li_pub" }), {
+          link: {
+            data: {
+              allowedAdNetworks: [],
+              allowedPlatforms: ["linkedin"],
+              connectLinkId: "cl_1",
+              expiresAtIso: "2026-12-30T00:00:00Z",
+              label: "Acme Onboarding",
+              maxUses: 5,
+              workspaceId: wsWithLinkedIn.id,
+            },
+            ok: true,
+          },
+          oauthProviders: pagesOnlyProviders,
+        });
+        assert.isTrue(pub.model.oauthProviders?.social.linkedin.pagesConfigured);
+        assert.isFalse(pub.model.oauthProviders?.social.linkedin.profileConfigured);
+        pub.loaded("persistedWorkspace", pub.model.snapshot);
+
+        pub.send(
+          AppMessage.ConnectedClientPlatform({
+            loginKind: "linkedinPage",
+            platform: "linkedin",
+          }),
+        );
+        pub.resolve(
+          StartPublicConnectSocialCommand.make({
+            loginKind: "linkedinPage",
+            platform: "linkedin",
+            token: "tok_li_pub",
+          }),
+          { error: null, ok: true },
+        );
       }).pipe(Effect.scoped),
   );
 });

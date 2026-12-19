@@ -470,6 +470,7 @@ export const hydrateLiveWorkspace = async (
           handle: conn.handle,
           health: mapConnectionHealth(conn.status),
           id,
+          ...(conn.loginKind !== undefined ? { loginKind: conn.loginKind } : {}),
           name: conn.displayName,
           platform: conn.platform,
           xAnalyticsOptIn: conn.xAnalyticsOptIn,

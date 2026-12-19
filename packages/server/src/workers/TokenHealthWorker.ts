@@ -390,6 +390,7 @@ const attemptAdTokenRefresh = (
         ...preWriteRow,
         accessTokenCiphertext: accessCiphertextRes.success,
         expiresAtMs: rotated.expiresAtMs,
+        providerUserId: rotated.providerUserId ?? preWriteRow.providerUserId ?? null,
         refreshTokenCiphertext: refreshCiphertextRes.success,
       })
       .pipe(Effect.result);
@@ -583,6 +584,7 @@ const attemptSocialTokenRefresh = (
         ...preWriteRow,
         accessTokenCiphertext: accessCiphertextRes.success,
         expiresAtMs: rotated.expiresAtMs,
+        providerUserId: rotated.providerUserId ?? preWriteRow.providerUserId ?? null,
         refreshTokenCiphertext: refreshCiphertextRes.success,
         scopes: rotated.scopes ?? preWriteRow.scopes,
       })

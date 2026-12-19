@@ -10,7 +10,7 @@ badge: Reference
 
 # Environment Variables
 
-Peal keeps self-hosting clean with zero root `.env.example` clutter. Every environment variable below (55 server, 4 CLI/SDK, 5 Docker Compose, and 5 Alchemy stack variables) is extracted directly from source (`ServerConfig.ts`, `packages/cli`, `fern/custom`, `docker-compose.yaml`, and `packages/stacks`) and enforced against drift in CI.
+Peal keeps self-hosting clean with zero root `.env.example` clutter. Every environment variable below (57 server, 4 CLI/SDK, 5 Docker Compose, and 5 Alchemy stack variables) is extracted directly from source (`ServerConfig.ts`, `packages/cli`, `fern/custom`, `docker-compose.yaml`, and `packages/stacks`) and enforced against drift in CI.
 
 ## Core Runtime & Security
 
@@ -46,8 +46,10 @@ Peal keeps self-hosting clean with zero root `.env.example` clutter. Every envir
 | `GOOGLE_ADS_CLIENT_ID` | No | — | Dedicated Google OAuth client ID for Google Ads v26 OAuth (falls back to `GOOGLE_CLIENT_ID` if unset). |
 | `GOOGLE_ADS_CLIENT_SECRET` | No | — | Dedicated Google OAuth client secret for Google Ads v26 OAuth (redacted; falls back to `GOOGLE_CLIENT_SECRET` if unset). |
 | `GOOGLE_ADS_DEVELOPER_TOKEN` | No (required for Google Ads) | — | Google Ads API developer token sent as the `developer-token` header (redacted; required for Google Ads OAuth and live API calls). |
-| `LINKEDIN_CLIENT_ID` | No | — | LinkedIn OAuth 2.0 app client ID for personal profile and organization page connections. |
-| `LINKEDIN_CLIENT_SECRET` | No | — | LinkedIn OAuth 2.0 app client secret (redacted). |
+| `LINKEDIN_CLIENT_ID` | No | — | LinkedIn OAuth 2.0 app client ID for personal profile connections (`openid profile w_member_social`; also used as fallback for company pages if `LINKEDIN_PAGES_CLIENT_ID` is unset). |
+| `LINKEDIN_CLIENT_SECRET` | No | — | LinkedIn OAuth 2.0 app client secret for personal profile connections (redacted; also used as fallback for company pages if `LINKEDIN_PAGES_CLIENT_SECRET` is unset). |
+| `LINKEDIN_PAGES_CLIENT_ID` | No | — | Dedicated LinkedIn Community Management API OAuth 2.0 app client ID for company/organization page connections (`rw_organization_admin r_organization_social w_organization_social`; falls back to `LINKEDIN_CLIENT_ID` if unset). |
+| `LINKEDIN_PAGES_CLIENT_SECRET` | No | — | Dedicated LinkedIn Community Management API OAuth 2.0 app client secret for company/organization page connections (redacted; falls back to `LINKEDIN_CLIENT_SECRET` if unset). |
 | `META_APP_ID` | No | — | Meta Graph API app ID shared by Instagram (Reels & Stories), Facebook Pages, Meta Ads, and Threads fallback. |
 | `META_APP_SECRET` | No | — | Meta Graph API app secret (redacted). |
 | `THREADS_APP_ID` | No | — | Dedicated Threads API app ID (falls back to `META_APP_ID` if unset). |

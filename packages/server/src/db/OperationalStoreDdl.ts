@@ -62,6 +62,13 @@ export const ensureOperationalTables = (
               AND table_name = 'peal_publish_fingerprints'
               AND column_name = 'confirmed'
           )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'peal_oauth_tokens'
+              AND column_name = 'provider_user_id'
+          )
         ) AS ready
       `,
     });
@@ -109,6 +116,7 @@ export const ensureOperationalTables = (
         account_kind TEXT NOT NULL,
         platform TEXT NOT NULL,
         external_account_id TEXT NOT NULL,
+        provider_user_id TEXT,
         handle TEXT NOT NULL,
         access_token_ciphertext TEXT NOT NULL,
         refresh_token_ciphertext TEXT,
@@ -120,6 +128,11 @@ export const ensureOperationalTables = (
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
+    `;
+
+    yield* sql`
+      ALTER TABLE peal_oauth_tokens
+      ADD COLUMN IF NOT EXISTS provider_user_id TEXT
     `;
 
     yield* sql`
@@ -370,6 +383,7 @@ export const ensureOperationalTables = (
     yield* sql`DROP INDEX IF EXISTS idx_peal_scheduled_jobs_lease`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_oauth_tokens_ws_kind ON peal_oauth_tokens (workspace_id, account_kind)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_oauth_tokens_expires ON peal_oauth_tokens (expires_at)`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_oauth_tokens_provider_user ON peal_oauth_tokens (provider_user_id) WHERE provider_user_id IS NOT NULL`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_api_keys_ws_revoked ON peal_api_keys (workspace_id, revoked)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_api_keys_user ON peal_api_keys (user_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_audit_events_ws_created ON peal_audit_events (workspace_id, created_at DESC)`;

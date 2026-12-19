@@ -212,14 +212,17 @@ export const chromeHandlers = {
       const token = route.params.token;
       commands.push(
         LoadPublicConnectCommand.make({ token }).pipe(
-          Command.map((res) =>
-            res.ok
-              ? AppMessage.PublicConnectLoaded(mapPublicConnectPayload(token, res.data))
+          Command.map(({ link, oauthProviders }) =>
+            link.ok
+              ? AppMessage.PublicConnectLoaded(
+                  mapPublicConnectPayload(token, link.data, oauthProviders),
+                )
               : AppMessage.PublicConnectLoaded({
                   allowedAdNetworks: [],
                   allowedPlatforms: [],
-                  error: res.error,
+                  error: link.error,
                   label: "Client Connect",
+                  oauthProviders,
                   ok: false,
                   token,
                 }),

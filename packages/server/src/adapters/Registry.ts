@@ -23,7 +23,7 @@ import { MAX_SOCIAL_MEDIA_BYTES } from "./social/MediaFetch.ts";
 import type { NativePostMetricRow, SocialCredentials } from "./social/SocialAdapter.ts";
 import { SocialAdapterRegistry } from "./social/SocialAdapter.ts";
 import { makeThreadsAdapter } from "./social/ThreadsAdapter.ts";
-import { makeTikTokAdapter } from "./social/TikTokAdapter.ts";
+import { isUnverifiedTikTokPullUrl, makeTikTokAdapter } from "./social/TikTokAdapter.ts";
 import { makeXAdapter } from "./social/XAdapter.ts";
 import { makeYouTubeAdapter } from "./social/YouTubeAdapter.ts";
 
@@ -39,17 +39,33 @@ export const SocialAdapterRegistryLive: Layer.Layer<
   Effect.gen(function* () {
     const publicHttp = yield* PublicHttp;
     const httpClient = yield* HttpClient.HttpClient;
+    const maybeConfig = yield* Effect.serviceOption(ServerConfig);
     // Large-payload SSRF-guarded client for binary media downloads/uploads (videos, PDFs > 5 MiB)
     const mediaHttpClient = publicHttp.clientWithPolicy({
       maxBytes: MAX_SOCIAL_MEDIA_BYTES,
       timeoutMs: 120_000,
     });
 
+    let verifiedTikTokPullOrigins: readonly string[] | undefined;
+    if (Option.isSome(maybeConfig)) {
+      const publicBaseUrl = maybeConfig.value.s3PublicBaseUrl;
+      verifiedTikTokPullOrigins =
+        Option.isSome(publicBaseUrl) && !isUnverifiedTikTokPullUrl(publicBaseUrl.value)
+          ? [publicBaseUrl.value]
+          : [];
+    }
+
     const linkedin = makeLinkedInAdapter(mediaHttpClient);
     const x = makeXAdapter(mediaHttpClient);
     const instagram = makeInstagramAdapter(httpClient);
     const facebook = makeFacebookAdapter(httpClient);
-    const tiktok = makeTikTokAdapter(publicHttp, mediaHttpClient);
+    const tiktok = makeTikTokAdapter(
+      publicHttp,
+      mediaHttpClient,
+      verifiedTikTokPullOrigins !== undefined
+        ? { verifiedPullOrigins: verifiedTikTokPullOrigins }
+        : undefined,
+    );
     const youtube = makeYouTubeAdapter(mediaHttpClient);
     const threads = makeThreadsAdapter(httpClient);
     const bluesky = makeBlueskyAdapter(mediaHttpClient);

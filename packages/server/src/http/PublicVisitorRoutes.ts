@@ -8,7 +8,7 @@ import {
 } from "@peal/domain";
 import { AdNetwork } from "@peal/shared/Ads";
 import { ConnectLinkId, PostId, ReviewBatchId, UserId, WorkspaceId } from "@peal/shared/Ids";
-import { SocialPlatform } from "@peal/shared/Platforms";
+import { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import { entitlementsFor } from "@peal/shared/Pricing";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
@@ -28,6 +28,7 @@ import { Mailer } from "../mail/Mailer.ts";
 import {
   randomTokenHex,
   readBoundedJsonBody,
+  readBoundedRequestText,
   recordOwnerAudit,
   requireHumanOwnerActor,
   requireSignedInHumanActor,
@@ -84,6 +85,10 @@ const BootstrapWorkspaceBodySchema = Schema.Struct({
   slug: Schema.NonEmptyString,
   timeZone: Schema.optional(TimeZone),
   workspaceId: Schema.optional(WorkspaceId),
+});
+
+const StartPublicConnectSocialBodySchema = Schema.Struct({
+  loginKind: Schema.optional(SocialLoginKind),
 });
 
 /**
@@ -578,7 +583,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
     );
 
     // 7. Public visitor social OAuth start through a valid Connect Link
-    yield* router.add("POST", "/api/public/connect/:token/social/:platform/start", () =>
+    yield* router.add("POST", "/api/public/connect/:token/social/:platform/start", (request) =>
       Effect.gen(function* () {
         const params = yield* HttpRouter.params;
         const rawToken = params["token"] ?? "";
@@ -638,8 +643,24 @@ export const PublicVisitorRoutes = HttpRouter.use(
           }
         }
 
+        const rawStartBody = yield* readBoundedRequestText(request, 64 * 1024);
+        const body: typeof StartPublicConnectSocialBodySchema.Type =
+          rawStartBody.trim().length === 0
+            ? {}
+            : yield* Schema.decodeEffect(Schema.fromJsonString(StartPublicConnectSocialBodySchema))(
+                rawStartBody,
+              ).pipe(
+                Effect.mapError((err) =>
+                  HttpServerResponse.jsonUnsafe(
+                    { error: `Invalid OAuth start payload: ${String(err)}` },
+                    { status: 400 },
+                  ),
+                ),
+              );
+
         const started = yield* startSocialOAuthFlow({
           connectTokenHash: tokenHash,
+          ...(body.loginKind !== undefined ? { loginKind: body.loginKind } : {}),
           platform: platformOpt.value,
           returnTo: `${config.appUrl.replace(/\/+$/u, "")}/connect/${encodeURIComponent(rawToken)}?connected=${encodeURIComponent(platformOpt.value)}`,
           userId: `visitor:${record.resourceId}`,

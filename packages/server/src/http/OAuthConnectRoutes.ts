@@ -7,7 +7,7 @@ import {
 } from "@peal/domain";
 import { AdNetwork } from "@peal/shared/Ads";
 import { AdAccountId, ConnectLinkId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
-import { SocialPlatform } from "@peal/shared/Platforms";
+import { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import { entitlementsFor } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -30,6 +30,7 @@ import {
   randomBase64Url,
   randomTokenHex,
   readBoundedJsonBody,
+  readBoundedRequestText,
   recordOwnerAudit,
   requireHumanOwnerActor,
   resolveSafeAppRedirectUrl,
@@ -39,18 +40,25 @@ import {
   AD_OAUTH_DESCRIPTORS,
   BlueskySessionRequestJson,
   BlueskySessionResponseSchema,
+  LINKEDIN_API_VERSION,
+  LINKEDIN_PAGE_SCOPES,
+  LINKEDIN_PROFILE_SCOPES,
+  META_GRAPH_API_VERSION,
   OAUTH_STATE_TTL_MS,
   SOCIAL_OAUTH_DESCRIPTORS,
   decodeJsonResponse,
   decodeJwtExpiryMs,
   encodeBasicAuth,
+  inferLinkedInLoginKind,
   parseOAuthTokenResponse,
   resolveAdAppCredentials,
   resolveSocialAppCredentials,
+  resolveSocialOAuthScopes,
 } from "./oauth/descriptors.ts";
 import {
   OAuthProfileLookupError,
   resolveAdAccountProfile,
+  resolveMetaAppScopedUserId,
   resolveSocialProfile,
 } from "./oauth/profiles.ts";
 import {
@@ -65,14 +73,21 @@ import {
 import type { RefreshedOAuthToken } from "./oauth/refresh.ts";
 
 export {
+  LINKEDIN_API_VERSION,
+  LINKEDIN_PAGE_SCOPES,
+  LINKEDIN_PROFILE_SCOPES,
+  META_GRAPH_API_VERSION,
   OAuthProfileLookupError,
   OAuthTokenRefreshError,
   canAutoRefreshAdToken,
   canAutoRefreshSocialToken,
+  inferLinkedInLoginKind,
   parseOAuthTokenResponse,
   refreshAdOAuthToken,
   refreshSocialOAuthToken,
   resolveAdAccountProfile,
+  resolveMetaAppScopedUserId,
+  resolveSocialOAuthScopes,
   resolveSocialProfile,
 };
 export type { RefreshedOAuthToken };
@@ -232,8 +247,59 @@ const clearOAuthStateCookie = (
   );
 
 const StartOAuthBodySchema = Schema.Struct({
+  loginKind: Schema.optional(SocialLoginKind),
   returnTo: Schema.optional(Schema.String),
 });
+
+const LINKEDIN_PAGE_STATE_PREFIX = "ost_linkedinPage_";
+
+const resolveEffectiveSocialLoginKind = (
+  config: ServerConfig["Service"],
+  platform: SocialPlatform,
+  requested: SocialLoginKind | null | undefined,
+): Option.Option<SocialLoginKind | null> => {
+  if (platform === "linkedin") {
+    if (requested === undefined || requested === null) {
+      const hasProfileCreds =
+        resolveSocialAppCredentials(config, "linkedin", null, "linkedinProfile") !== null;
+      const hasPagesCreds =
+        resolveSocialAppCredentials(config, "linkedin", null, "linkedinPage") !== null;
+      if (!hasProfileCreds && hasPagesCreds) {
+        return Option.some("linkedinPage");
+      }
+
+      return Option.some("linkedinProfile");
+    }
+    if (requested === "linkedinProfile") {
+      return Option.some("linkedinProfile");
+    }
+    if (requested === "linkedinPage") {
+      return Option.some("linkedinPage");
+    }
+    return Option.none();
+  }
+
+  if (requested === undefined || requested === null) {
+    return Option.some(null);
+  }
+
+  if ((platform === "facebook" || platform === "instagram") && requested === "facebookLogin") {
+    return Option.some("facebookLogin");
+  }
+
+  return Option.none();
+};
+
+const extractLoginKindFromState = (
+  platform: SocialPlatform,
+  state: string,
+): SocialLoginKind | null => {
+  if (platform === "linkedin") {
+    return state.startsWith(LINKEDIN_PAGE_STATE_PREFIX) ? "linkedinPage" : "linkedinProfile";
+  }
+
+  return null;
+};
 
 const BlueskyConnectBodySchema = Schema.Struct({
   appPassword: Schema.NonEmptyString,
@@ -266,6 +332,7 @@ const appendRedirectQuery = (
  */
 export const startSocialOAuthFlow = (input: {
   readonly connectTokenHash?: string | null;
+  readonly loginKind?: SocialLoginKind | null;
   readonly platform: SocialPlatform;
   readonly returnTo?: string;
   readonly userId: string;
@@ -280,6 +347,23 @@ export const startSocialOAuthFlow = (input: {
     const store = yield* OperationalStore;
     const vault = yield* TokenVault;
 
+    const effectiveLoginKindOpt = resolveEffectiveSocialLoginKind(
+      config,
+      input.platform,
+      input.loginKind,
+    );
+    if (Option.isNone(effectiveLoginKindOpt)) {
+      return yield* Effect.fail(
+        HttpServerResponse.jsonUnsafe(
+          {
+            error: `Unsupported loginKind "${String(input.loginKind)}" for platform "${input.platform}"`,
+          },
+          { status: 400 },
+        ),
+      );
+    }
+    const effectiveLoginKind = effectiveLoginKindOpt.value;
+
     const byoXApp =
       input.platform === "x"
         ? yield* vault
@@ -292,6 +376,7 @@ export const startSocialOAuthFlow = (input: {
       byoXApp !== null
         ? { clientId: byoXApp.clientId, clientSecret: Redacted.value(byoXApp.clientSecret) }
         : null,
+      effectiveLoginKind,
     );
     if (creds === null) {
       return yield* Effect.fail(
@@ -318,7 +403,10 @@ export const startSocialOAuthFlow = (input: {
       );
     }
 
-    const state = `ost_${randomTokenHex(24)}`;
+    const state =
+      effectiveLoginKind === "linkedinPage"
+        ? `${LINKEDIN_PAGE_STATE_PREFIX}${randomTokenHex(24)}`
+        : `ost_${randomTokenHex(24)}`;
     const codeVerifier = randomBase64Url(48);
     const codeChallenge = yield* sha256Base64Url(codeVerifier);
     const nowMs = yield* Clock.currentTimeMillis;
@@ -343,6 +431,7 @@ export const startSocialOAuthFlow = (input: {
     const apiBase = config.apiUrl.replace(/\/+$/u, "");
     const callbackUrl = `${apiBase}/api/oauth/social/${input.platform}/callback`;
     const desc = SOCIAL_OAUTH_DESCRIPTORS[input.platform];
+    const scopes = resolveSocialOAuthScopes(input.platform, effectiveLoginKind);
     const url = new URL(desc.authUrl);
 
     if (input.platform === "tiktok") {
@@ -352,7 +441,7 @@ export const startSocialOAuthFlow = (input: {
     }
     url.searchParams.set("redirect_uri", callbackUrl);
     url.searchParams.set("response_type", "code");
-    url.searchParams.set("scope", desc.defaultScopes);
+    url.searchParams.set("scope", scopes);
     url.searchParams.set("state", state);
 
     if (input.platform === "x" || input.platform === "tiktok" || input.platform === "bluesky") {
@@ -517,8 +606,14 @@ export const OAuthConnectRoutes = HttpRouter.use(
           mode: "oauth2",
         },
         linkedin: {
-          configured: resolveSocialAppCredentials(config, "linkedin", null) !== null,
+          configured:
+            resolveSocialAppCredentials(config, "linkedin", null, "linkedinProfile") !== null ||
+            resolveSocialAppCredentials(config, "linkedin", null, "linkedinPage") !== null,
           mode: "oauth2",
+          pagesConfigured:
+            resolveSocialAppCredentials(config, "linkedin", null, "linkedinPage") !== null,
+          profileConfigured:
+            resolveSocialAppCredentials(config, "linkedin", null, "linkedinProfile") !== null,
         },
         threads: {
           configured: resolveSocialAppCredentials(config, "threads", null) !== null,
@@ -572,11 +667,23 @@ export const OAuthConnectRoutes = HttpRouter.use(
           );
         }
 
-        const body = yield* readBoundedJsonBody(request, StartOAuthBodySchema).pipe(
-          Effect.orElseSucceed(() => ({ returnTo: undefined })),
-        );
+        const rawStartBody = yield* readBoundedRequestText(request, 64 * 1024);
+        const body: typeof StartOAuthBodySchema.Type =
+          rawStartBody.trim().length === 0
+            ? {}
+            : yield* Schema.decodeEffect(Schema.fromJsonString(StartOAuthBodySchema))(
+                rawStartBody,
+              ).pipe(
+                Effect.mapError((err) =>
+                  HttpServerResponse.jsonUnsafe(
+                    { error: `Invalid OAuth start payload: ${String(err)}` },
+                    { status: 400 },
+                  ),
+                ),
+              );
 
         const started = yield* startSocialOAuthFlow({
+          ...(body.loginKind !== undefined ? { loginKind: body.loginKind } : {}),
           platform: platformResult.value,
           ...(body.returnTo !== undefined ? { returnTo: body.returnTo } : {}),
           userId: owner.userId,
@@ -687,6 +794,8 @@ export const OAuthConnectRoutes = HttpRouter.use(
         const respond = (res: HttpServerResponse.HttpServerResponse) =>
           clearOAuthStateCookie(res, config.appUrl, config.apiUrl);
 
+        const loginKind = extractLoginKindFromState(platform, oauthState.state);
+
         const byoXApp =
           platform === "x"
             ? yield* vault
@@ -699,6 +808,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           byoXApp !== null
             ? { clientId: byoXApp.clientId, clientSecret: Redacted.value(byoXApp.clientSecret) }
             : null,
+          loginKind,
         );
         if (creds === null) {
           return respond(
@@ -798,7 +908,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           }
         }
 
-        const scopes = parsedToken.scope ?? desc.defaultScopes;
+        const scopes = parsedToken.scope ?? resolveSocialOAuthScopes(platform, loginKind);
 
         // Enforce plan social account limit atomically at callback time (covers concurrent
         // owner OAuth starts and public visitor Connect Link flows).
@@ -833,6 +943,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           platform,
           accessToken,
           parsedToken.data,
+          loginKind,
         ).pipe(Effect.result);
         if (Result.isFailure(profileOutcome)) {
           yield* recordOAuthFailure({
@@ -949,6 +1060,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
             },
             expiresAtMs: storedExpiresAtMs,
             platform,
+            providerUserId: profile.providerUserId ?? null,
             refreshToken: refreshToken !== null ? Redacted.make(refreshToken) : null,
             scopes,
             workspaceId: oauthState.workspaceId,
@@ -966,7 +1078,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
               displayName: profile.displayName,
               externalAccountId: profile.externalAccountId,
               handle: profile.handle,
-              loginKind: null,
+              loginKind,
               platform,
               socialAccountId,
               tokenExpiresAt:
@@ -1623,6 +1735,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
             },
             expiresAtMs,
             network,
+            providerUserId: profile.providerUserId ?? null,
             refreshToken: refreshToken !== null ? Redacted.make(refreshToken) : null,
             workspaceId: oauthState.workspaceId,
           })

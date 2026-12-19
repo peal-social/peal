@@ -1178,7 +1178,10 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               }
 
               const next = new Map(state.tokens);
-              next.set(record.accountRefId, record);
+              next.set(record.accountRefId, {
+                ...record,
+                providerUserId: record.providerUserId ?? existing?.providerUserId ?? null,
+              });
 
               return [Effect.void, { ...state, tokens: next }];
             },

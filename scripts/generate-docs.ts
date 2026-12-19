@@ -192,7 +192,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "LinkedIn OAuth 2.0 app client ID for personal profile and organization page connections.",
+        "LinkedIn OAuth 2.0 app client ID for personal profile connections (`openid profile w_member_social`; also used as fallback for company pages if `LINKEDIN_PAGES_CLIENT_ID` is unset).",
       requiredDisplay: "No",
       section: "socialAndAds",
     },
@@ -201,7 +201,28 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     "LINKEDIN_CLIENT_SECRET",
     {
       defaultDisplay: "—",
-      purpose: "LinkedIn OAuth 2.0 app client secret (redacted).",
+      purpose:
+        "LinkedIn OAuth 2.0 app client secret for personal profile connections (redacted; also used as fallback for company pages if `LINKEDIN_PAGES_CLIENT_SECRET` is unset).",
+      requiredDisplay: "No",
+      section: "socialAndAds",
+    },
+  ],
+  [
+    "LINKEDIN_PAGES_CLIENT_ID",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "Dedicated LinkedIn Community Management API OAuth 2.0 app client ID for company/organization page connections (`rw_organization_admin r_organization_social w_organization_social`; falls back to `LINKEDIN_CLIENT_ID` if unset).",
+      requiredDisplay: "No",
+      section: "socialAndAds",
+    },
+  ],
+  [
+    "LINKEDIN_PAGES_CLIENT_SECRET",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "Dedicated LinkedIn Community Management API OAuth 2.0 app client secret for company/organization page connections (redacted; falls back to `LINKEDIN_CLIENT_SECRET` if unset).",
       requiredDisplay: "No",
       section: "socialAndAds",
     },

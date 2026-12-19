@@ -10,7 +10,7 @@ import {
   socialPlatformMeta,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
-import type { OAuthProvidersStatus } from "../../api/PealBackendClient.ts";
+import type { LinkedInLoginKind, OAuthProvidersStatus } from "../../api/PealBackendClient.ts";
 import { isMemberRole } from "../../app/AppHelpers.ts";
 import type { SampleTeamMember, SampleWorkspace } from "../../state/WorkspaceData.ts";
 
@@ -99,7 +99,7 @@ export interface AppModalsOptions<M> {
   readonly onConfirmDeleteAccount: M;
   readonly onConfirmDeleteWorkspace: M;
   readonly onConfirmTwoFactorSetup?: M;
-  readonly onConnectPlatform: (platform: SocialPlatform) => M;
+  readonly onConnectPlatform: (platform: SocialPlatform, loginKind?: LinkedInLoginKind) => M;
   readonly onCopyValue: (fieldId: string, label: string, value: string) => M;
   readonly onOpenClientConnectPreview: M;
   readonly onPickUploadFile?: M;
@@ -321,41 +321,102 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
       (options.blueskyIdentifier ?? "").trim().length > 0 &&
       (options.blueskyAppPassword ?? "").trim().length > 0;
 
+    interface ModalConnectionOption {
+      readonly configured: boolean;
+      readonly key: string;
+      readonly label: string;
+      readonly loginKind?: LinkedInLoginKind;
+      readonly platform: SocialPlatform;
+      readonly subtitle: string;
+    }
+
+    const connectionOptions: ModalConnectionOption[] = [];
+    for (const platform of allSocialPlatforms) {
+      if (platform === "linkedin") {
+        const linkedinInfo = providers?.linkedin;
+        const profileConfigured =
+          linkedinInfo !== undefined
+            ? (linkedinInfo.profileConfigured ?? linkedinInfo.configured)
+            : true;
+        const pagesConfigured =
+          linkedinInfo !== undefined
+            ? (linkedinInfo.pagesConfigured ?? linkedinInfo.configured)
+            : true;
+
+        connectionOptions.push(
+          {
+            configured: profileConfigured,
+            key: "modal-conn-linkedin-profile",
+            label: "LinkedIn Profile",
+            loginKind: "linkedinProfile",
+            platform: "linkedin",
+            subtitle: profileConfigured ? "Personal profile · OAuth" : "Not configured on server",
+          },
+          {
+            configured: pagesConfigured,
+            key: "modal-conn-linkedin-page",
+            label: "LinkedIn Company Page",
+            loginKind: "linkedinPage",
+            platform: "linkedin",
+            subtitle: pagesConfigured ? "Organization page · OAuth" : "Not configured on server",
+          },
+        );
+      } else {
+        const meta = socialPlatformMeta[platform];
+        const providerInfo = providers?.[platform];
+        const configured = providerInfo !== undefined ? providerInfo.configured : true;
+        let subtitle = "Official OAuth";
+        if (!configured) {
+          subtitle = "Not configured on server";
+        } else if (platform === "bluesky") {
+          subtitle = "App Password / OAuth";
+        }
+
+        connectionOptions.push({
+          configured,
+          key: `modal-conn-${platform}`,
+          label: meta.label,
+          platform,
+          subtitle,
+        });
+      }
+    }
+
     return PealModal(h, {
       children: [
         h.div.class("grid grid-cols-2 gap-2").children(
-          allSocialPlatforms.map((platform) => {
-            const meta = socialPlatformMeta[platform];
-            const providerInfo = providers?.[platform];
-            let subtitle = "Official OAuth";
-            if (providerInfo !== undefined) {
-              if (!providerInfo.configured) {
-                subtitle = "Not configured on server";
-              } else if (platform === "bluesky") {
-                subtitle = "App Password / OAuth";
-              }
-            }
-
-            return h.button
-              .key(`modal-conn-${platform}`)
-              .attrs({ type: "button" })
-              .class(
-                "flex items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition-colors hover:border-zinc-400 hover:bg-background dark:hover:border-zinc-600 cursor-pointer",
+          connectionOptions.map((option) => {
+            const meta = socialPlatformMeta[option.platform];
+            const buttonBase = h.button
+              .key(option.key)
+              .attrs(
+                option.configured
+                  ? { type: "button" }
+                  : { "aria-disabled": "true", disabled: "", type: "button" },
               )
-              .on("click", options.onConnectPlatform(platform))
-              .children(
-                h.span
-                  .class(
-                    `inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-[10px] font-semibold ${meta.badgeClass}`,
-                  )
-                  .children(meta.shortLabel),
-                h.div
-                  .class("min-w-0")
-                  .children(
-                    h.p.class("truncate text-xs font-medium text-foreground").children(meta.label),
-                    h.p.class("truncate text-[11px] text-muted-foreground").children(subtitle),
-                  ),
+              .class(
+                option.configured
+                  ? "flex items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition-colors hover:border-zinc-400 hover:bg-background dark:hover:border-zinc-600 cursor-pointer"
+                  : "flex items-center gap-2.5 rounded-xl border border-border bg-card/60 px-3 py-2.5 text-left opacity-60 cursor-not-allowed",
               );
+
+            const button = option.configured
+              ? buttonBase.on("click", options.onConnectPlatform(option.platform, option.loginKind))
+              : buttonBase;
+
+            return button.children(
+              h.span
+                .class(
+                  `inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-[10px] font-semibold ${meta.badgeClass}`,
+                )
+                .children(meta.shortLabel),
+              h.div
+                .class("min-w-0")
+                .children(
+                  h.p.class("truncate text-xs font-medium text-foreground").children(option.label),
+                  h.p.class("truncate text-[11px] text-muted-foreground").children(option.subtitle),
+                ),
+            );
           }),
         ),
         options.onChangeBlueskyIdentifier !== undefined &&
