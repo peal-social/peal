@@ -160,10 +160,15 @@ const StructuredDistilledErrorSchema = Schema.Struct({
 });
 
 const DISTILLED_TAG_KINDS: ReadonlyMap<string, SocialAdapterErrorKind> = new Map([
+  ["BadGateway", "network_error"],
   ["BadRequest", "content_rejected"],
   ["Conflict", "content_rejected"],
   ["Forbidden", "auth_expired"],
+  ["GatewayTimeout", "network_error"],
+  ["InternalServerError", "network_error"],
+  ["Locked", "network_error"],
   ["NotFound", "content_rejected"],
+  ["ServiceUnavailable", "network_error"],
   ["TooManyRequests", "rate_limited"],
   ["Unauthorized", "auth_expired"],
   ["UnprocessableEntity", "content_rejected"],
@@ -189,6 +194,15 @@ const classifyByMessage = (message: string): SocialAdapterErrorKind => {
   const lower = message.toLowerCase();
 
   if (
+    STATUS_429_RE.test(lower) ||
+    lower.includes("rate limit") ||
+    lower.includes("too many requests") ||
+    lower.includes("toomanyrequests")
+  ) {
+    return "rate_limited";
+  }
+
+  if (
     STATUS_401_OR_403_RE.test(lower) ||
     lower.includes("unauthorized") ||
     lower.includes("forbidden") ||
@@ -203,15 +217,6 @@ const classifyByMessage = (message: string): SocialAdapterErrorKind => {
     lower.includes("oauth")
   ) {
     return "auth_expired";
-  }
-
-  if (
-    STATUS_429_RE.test(lower) ||
-    lower.includes("rate limit") ||
-    lower.includes("too many requests") ||
-    lower.includes("toomanyrequests")
-  ) {
-    return "rate_limited";
   }
 
   if (
