@@ -40,7 +40,8 @@
           "@effect/ui-devtools/DevTools",
           "@effect/ui-devtools/node/DevToolsVite",
           "effect/ai/McpClient",
-          "effect/net/Dns"
+          "effect/net/Dns",
+          "effect/ui"
         ],
         "allowedDuplicatedPackages": ["@distilled.cloud/core"]
       }

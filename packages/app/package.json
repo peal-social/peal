@@ -29,13 +29,13 @@
     "@peal/domain": "workspace:*",
     "@peal/shared": "workspace:*",
     "@peal/ui": "workspace:*",
-    "effect": "4.2.0",
+    "effect": "4.2.1",
     "posthog-js": "1.461.0"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.2.0",
-    "@effect/ui-devtools": "4.2.0",
-    "@effect/vitest": "4.2.0",
+    "@effect/platform-node": "4.2.1",
+    "@effect/ui-devtools": "4.2.1",
+    "@effect/vitest": "4.2.1",
     "@tailwindcss/vite": "4.3.5",
     "@types/bun": "1.4.5",
     "tailwindcss": "4.3.5",
