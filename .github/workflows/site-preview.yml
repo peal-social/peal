@@ -62,11 +62,7 @@ jobs:
             .github
             .varlock
             .vscode
-            fern
-            oxlint
             packages
-            patches
-            scripts
           sparse-checkout-cone-mode: true
 
       - if: steps.creds.outputs.configured == 'true'
@@ -170,11 +166,7 @@ jobs:
             .github
             .varlock
             .vscode
-            fern
-            oxlint
             packages
-            patches
-            scripts
           sparse-checkout-cone-mode: true
 
       - if: steps.creds.outputs.configured == 'true'

@@ -45,7 +45,7 @@ Closes #
 - [ ] I read the [contributing guide](https://github.com/peal-social/peal/blob/main/.github/CONTRIBUTING.md) and the `AGENTS.md` of the code I changed
 - [ ] `bun run check`, `bun run typecheck`, `bun run test`, `bun run build`, and `bun run docs:check` pass locally
 - [ ] I added or updated tests that prove the fix works or the feature does what it says
-- [ ] For contract changes, I ran `bun run openapi:export` and `bun test ./scripts/fern-sdk-contract.test.ts`
+- [ ] For contract changes, I ran `bun run openapi:export`, `bun run fern:check`, and `bun --cwd packages/sdk test`
 - [ ] For web/site changes, I verified live with both `@effect/ui-devtools` MCP and `chrome-devtools-cli` (desktop + 390px mobile)
 - [ ] No secrets, real accounts, personal data, or other products' names in the code, tests, or screenshots
 

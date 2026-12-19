@@ -291,10 +291,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github
-            fern
             packages
-            patches
-            scripts
           sparse-checkout-cone-mode: true
 
       - uses: ./.github/actions/setup-peal
@@ -479,10 +476,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github
-            fern
             packages
-            patches
-            scripts
           sparse-checkout-cone-mode: true
 
       - uses: ./.github/actions/setup-peal
@@ -728,10 +722,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github
-            fern
             packages
-            patches
-            scripts
           sparse-checkout-cone-mode: true
 
       - uses: ./.github/actions/setup-peal

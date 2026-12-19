@@ -35,11 +35,7 @@ jobs:
             .github
             .varlock
             .vscode
-            fern
-            oxlint
             packages
-            patches
-            scripts
           sparse-checkout-cone-mode: true
 
       - name: Fetch base branch for accurate diff stats
@@ -75,7 +71,7 @@ jobs:
           if bun run typecheck; then typecheck_status="pass"; fi
           if bun run test; then test_status="pass"; fi
           if bun run build; then build_status="pass"; fi
-          if bun test ./scripts/fern-sdk-contract.test.ts; then fern_status="pass"; fi
+          if bun --cwd packages/sdk test; then fern_status="pass"; fi
           compose_services="$(
             BETTER_AUTH_SECRET="ci-compose-config-validation-placeholder-not-used" \
               PEAL_ENCRYPTION_KEY="ci-compose-config-validation-placeholder-not-used" \
@@ -89,14 +85,14 @@ jobs:
             { "name": "TypeScript 7 / tsrs Workspace Check", "command": "bun run typecheck", "status": "${typecheck_status}" },
             { "name": "Root & Workspace Test Suites", "command": "bun run test", "status": "${test_status}" },
             { "name": "Full Workspace Build (app, site, cli, server)", "command": "bun run build", "status": "${build_status}" },
-            { "name": "OpenAPI 3.1.0 & Fern SDK Contract", "command": "bun test ./scripts/fern-sdk-contract.test.ts", "status": "${fern_status}" },
+            { "name": "OpenAPI 3.1.0 & Fern SDK Contract", "command": "bun --cwd packages/sdk test", "status": "${fern_status}" },
             { "name": "2-Container Self-Host Compose", "command": "docker compose config --services", "status": "${compose_status}" }
           ]
           EOF
 
       - name: Generate PR artifacts
         run: |
-          bun scripts/generate-pr-artifacts.ts \
+          bun packages/utils/src/generate-pr-artifacts.ts \
             --base-ref "origin/main" \
             --gates-json .local/pr-artifacts/gates.json
 

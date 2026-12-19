@@ -19,7 +19,7 @@
   "scripts": {
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
     "build": "tsrs --noEmit --fast -p tsconfig.json",
-    "test": "bun test --preload ../../scripts/test-preload.ts ./test",
+    "test": "bun test --preload ../../packages/utils/src/test-preload.ts ./test",
     "test:prove": "vitest run --dir prove"
   },
   "dependencies": {

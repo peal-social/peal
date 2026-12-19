@@ -115,11 +115,7 @@ jobs:
             .github
             .varlock
             .vscode
-            fern
-            oxlint
             packages
-            patches
-            scripts
           sparse-checkout-cone-mode: true
 
       - id: setup
@@ -143,9 +139,9 @@ jobs:
         name: Verify zero OpenAPI drift & OpenAPI 3.1.0 + Fern SDK contract
         run: |
           bun run openapi:export
-          git diff --exit-code fern/openapi/openapi.json
-          npx --yes fern-api@5.250.0 check
-          bun test ./scripts/fern-sdk-contract.test.ts
+          git diff --exit-code packages/sdk/fern/openapi/openapi.json
+          bun run fern:check
+          bun --cwd packages/sdk test
 
       - id: openapi_breaking
         name: Check OpenAPI 3.1.0 breaking changes (oasdiff)
@@ -169,17 +165,17 @@ jobs:
             base_ref="origin/${base_branch}"
           fi
 
-          if git diff --quiet "$base_ref" HEAD -- fern/openapi/openapi.json; then
-            echo "fern/openapi/openapi.json unchanged; skipping oasdiff breaking-change check."
+          if git diff --quiet "$base_ref" HEAD -- packages/sdk/fern/openapi/openapi.json; then
+            echo "packages/sdk/fern/openapi/openapi.json unchanged; skipping oasdiff breaking-change check."
             exit 0
           fi
 
-          if ! git cat-file -e "${base_ref}:fern/openapi/openapi.json" 2>/dev/null; then
-            echo "No base fern/openapi/openapi.json at ${base_ref}; skipping breaking-change check."
+          if ! git cat-file -e "${base_ref}:packages/sdk/fern/openapi/openapi.json" 2>/dev/null; then
+            echo "No base packages/sdk/fern/openapi/openapi.json at ${base_ref}; skipping breaking-change check."
             exit 0
           fi
 
-          git show "${base_ref}:fern/openapi/openapi.json" > "$RUNNER_TEMP/openapi-base.json"
+          git show "${base_ref}:packages/sdk/fern/openapi/openapi.json" > "$RUNNER_TEMP/openapi-base.json"
 
           mkdir -p "$RUNNER_TEMP/oasdiff"
           if [ "$RUNNER_ARCH" = "ARM64" ]; then
@@ -194,13 +190,13 @@ jobs:
           echo "${expected_sha}  ${RUNNER_TEMP}/${archive}" | sha256sum --check --strict
           tar --extract --gzip --file "$RUNNER_TEMP/$archive" --directory "$RUNNER_TEMP/oasdiff" oasdiff
 
-          if ! "$RUNNER_TEMP/oasdiff/oasdiff" breaking "$RUNNER_TEMP/openapi-base.json" fern/openapi/openapi.json --fail-on ERR; then
+          if ! "$RUNNER_TEMP/oasdiff/oasdiff" breaking "$RUNNER_TEMP/openapi-base.json" packages/sdk/fern/openapi/openapi.json --fail-on ERR; then
             case "$PR_TITLE" in
               *"[BREAKING_CHANGE]"*)
                 echo "::warning title=Breaking OpenAPI change acknowledged::PR title includes [BREAKING_CHANGE]; allowing breaking OpenAPI diff."
                 ;;
               *)
-                echo "::error title=Breaking OpenAPI change detected::fern/openapi/openapi.json introduces breaking API changes. Revert them or include [BREAKING_CHANGE] in the PR title." >&2
+                echo "::error title=Breaking OpenAPI change detected::packages/sdk/fern/openapi/openapi.json introduces breaking API changes. Revert them or include [BREAKING_CHANGE] in the PR title." >&2
                 exit 1
                 ;;
             esac
@@ -255,11 +251,7 @@ jobs:
             .github
             .varlock
             .vscode
-            fern
-            oxlint
             packages
-            patches
-            scripts
           sparse-checkout-cone-mode: true
 
       - id: setup
@@ -296,7 +288,6 @@ jobs:
           sparse-checkout: |
             .github
             packages
-            scripts
           sparse-checkout-cone-mode: true
 
       - id: setup
@@ -343,9 +334,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github
-            fern
             packages
-            scripts
           sparse-checkout-cone-mode: true
 
       - uses: ./.github/actions/setup-peal
@@ -356,7 +345,7 @@ jobs:
       - name: Run PostgreSQL 18 persistence E2E suite
         env:
           PEAL_TEST_POSTGRES_URL: postgres://peal:peal@127.0.0.1:5432/peal
-        run: bun test --preload ./scripts/test-preload.ts packages/e2e/test/postgres-persistence.test.ts
+        run: bun test --preload ./packages/utils/src/test-preload.ts packages/e2e/test/postgres-persistence.test.ts
 
   docker-build:
     name: Docker Image Build & 2-Container Compose Smoke
@@ -587,9 +576,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github
-            fern
             packages
-            scripts
           sparse-checkout-cone-mode: true
 
       - name: Fetch pull request base branch for accurate diff stats
@@ -601,7 +588,7 @@ jobs:
       - uses: ./.github/actions/setup-peal
         with:
           node: "false"
-          install-args: "--frozen-lockfile --filter peal --filter @peal/domain --ignore-scripts"
+          install-args: "--frozen-lockfile --filter peal --filter @peal/domain --filter @peal/utils --ignore-scripts"
 
       - name: Capture CI gate outcomes into gates.json
         env:
@@ -633,7 +620,7 @@ jobs:
             { "name": "Formal SMT Proofs (Z3 via Node Vitest)", "command": "bun run test:prove", "status": "$(to_status "$PROVE_RESULT")" },
             { "name": "Concurrent Effect Model Tests (Tear)", "command": "bun run test:tear", "status": "$(to_status "$TEAR_OUTCOME")" },
             { "name": "Full Workspace Build (app, site, cli, server)", "command": "bun run build", "status": "$(to_status "$BUILD_OUTCOME")" },
-            { "name": "OpenAPI 3.1.0 & Fern SDK Contract", "command": "bun test ./scripts/fern-sdk-contract.test.ts", "status": "$(to_status "$FERN_OUTCOME")" },
+            { "name": "OpenAPI 3.1.0 & Fern SDK Contract", "command": "bun --cwd packages/sdk test", "status": "$(to_status "$FERN_OUTCOME")" },
             { "name": "Zero Documentation Drift", "command": "bun run docs:check", "status": "$(to_status "$DOCS_OUTCOME")" },
             { "name": "2-Container Self-Host Compose", "command": "docker compose config --services", "status": "$(to_status "$COMPOSE_OUTCOME")" },
             { "name": "PostgreSQL 18 Persistence E2E", "command": "bun test packages/e2e/test/postgres-persistence.test.ts", "status": "$(to_status "$POSTGRES_RESULT")" },
@@ -652,7 +639,7 @@ jobs:
           SHOULD_PUBLISH: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           if [ "${SHOULD_PUBLISH}" = "true" ]; then
-            bun scripts/generate-pr-artifacts.ts \
+            bun packages/utils/src/generate-pr-artifacts.ts \
               --base-ref "origin/${BASE_REF}" \
               --gates-json .local/pr-artifacts/gates.json \
               --pr-title="${PR_TITLE}" \
@@ -661,7 +648,7 @@ jobs:
               --pr "${PR_NUMBER}" \
               --sha "${HEAD_SHA}"
           else
-            bun scripts/generate-pr-artifacts.ts \
+            bun packages/utils/src/generate-pr-artifacts.ts \
               --base-ref "origin/${BASE_REF}" \
               --gates-json .local/pr-artifacts/gates.json \
               --pr-title="${PR_TITLE}"

@@ -1,0 +1,32 @@
+{
+  "name": "@peal/sdk",
+  "private": true,
+  "description": "OpenAPI 3.1 exporter, Fern SDK configuration, custom TypeScript/Python wrappers, and SDK contract tests.",
+  "homepage": "https://peal.social/docs/sdk-and-api",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/sdk"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsrs --noEmit --fast -p tsconfig.json",
+    "fern:check": "npx --yes fern-api@5.250.0 check",
+    "openapi:export": "bun src/export-openapi.ts",
+    "test": "bun test",
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json"
+  },
+  "dependencies": {
+    "@peal/domain": "workspace:*",
+    "@peal/shared": "workspace:*",
+    "effect": "4.2.1"
+  },
+  "devDependencies": {
+    "@peal/server": "workspace:*",
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}

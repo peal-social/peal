@@ -4,4 +4,4 @@
 minimumReleaseAge = 259200
 
 [test]
-preload = ["./scripts/test-preload.ts"]
+preload = ["./packages/utils/src/test-preload.ts"]

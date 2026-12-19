@@ -29,7 +29,7 @@
     "plan:global": "alchemy plan --config src/global.stack.ts",
     "plan:site": "alchemy plan --config src/site.stack.ts",
     "plan:telemetry": "alchemy plan --config src/telemetry.stack.ts",
-    "test": "bun test --preload ../../scripts/test-preload.ts",
+    "test": "bun test --preload ../../packages/utils/src/test-preload.ts",
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json"
   },
   "dependencies": {

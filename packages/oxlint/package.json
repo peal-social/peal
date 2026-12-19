@@ -1,0 +1,19 @@
+{
+  "name": "@peal/oxlint",
+  "private": true,
+  "description": "Custom Effect and Effect UI Oxlint JS plugins for Peal V2.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/oxlint"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./effect": "./src/effect.ts",
+    "./effect-ui": "./src/effect-ui.ts"
+  }
+}

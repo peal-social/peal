@@ -4,5 +4,5 @@
     "lib": ["esnext", "dom", "dom.iterable"],
     "types": ["bun"]
   },
-  "include": [".astro/types.d.ts", "src/**/*.ts", "test/**/*.ts"]
+  "include": [".astro/types.d.ts", "scripts/**/*.ts", "src/**/*.ts", "test/**/*.ts"]
 }

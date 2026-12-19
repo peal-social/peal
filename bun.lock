@@ -103,6 +103,22 @@
         "typescript": "7.0.2",
       },
     },
+    "packages/oxlint": {
+      "name": "@peal/oxlint",
+    },
+    "packages/sdk": {
+      "name": "@peal/sdk",
+      "dependencies": {
+        "@peal/domain": "workspace:*",
+        "@peal/shared": "workspace:*",
+        "effect": "4.2.1",
+      },
+      "devDependencies": {
+        "@peal/server": "workspace:*",
+        "@types/bun": "1.4.5",
+        "typescript": "7.0.2",
+      },
+    },
     "packages/server": {
       "name": "@peal/server",
       "dependencies": {
@@ -172,7 +188,9 @@
       },
       "devDependencies": {
         "@alchemy.run/frontend-frameworks": "2.0.0-beta.88",
+        "@peal/utils": "workspace:*",
         "@types/bun": "1.4.5",
+        "effect": "4.2.1",
         "typescript": "7.0.2",
       },
     },
@@ -221,6 +239,19 @@
       },
       "peerDependencies": {
         "tailwindcss": "4.3.5",
+      },
+    },
+    "packages/utils": {
+      "name": "@peal/utils",
+      "dependencies": {
+        "@peal/domain": "workspace:*",
+        "@peal/shared": "workspace:*",
+        "effect": "4.2.1",
+      },
+      "devDependencies": {
+        "@types/bun": "1.4.5",
+        "@types/node": "26.6.12",
+        "typescript": "7.0.2",
       },
     },
   },
@@ -766,6 +797,10 @@
 
     "@peal/emails": ["@peal/emails@workspace:packages/emails"],
 
+    "@peal/oxlint": ["@peal/oxlint@workspace:packages/oxlint"],
+
+    "@peal/sdk": ["@peal/sdk@workspace:packages/sdk"],
+
     "@peal/server": ["@peal/server@workspace:packages/server"],
 
     "@peal/shared": ["@peal/shared@workspace:packages/shared"],
@@ -775,6 +810,8 @@
     "@peal/stacks": ["@peal/stacks@workspace:packages/stacks"],
 
     "@peal/ui": ["@peal/ui@workspace:packages/ui"],
+
+    "@peal/utils": ["@peal/utils@workspace:packages/utils"],
 
     "@polka/url": ["@polka/url@1.0.0-next.29", "", {}, "sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww=="],
 

@@ -381,7 +381,7 @@ export interface OpenApiIndexSummary {
 
 export const loadOpenApiSummary = (): OpenApiIndexSummary => {
   const raw = readFileSync(
-    resolveRepoFile("fern/openapi/openapi.json"),
+    resolveRepoFile("packages/sdk/fern/openapi/openapi.json"),
     "utf-8"
   );
 

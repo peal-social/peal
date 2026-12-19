@@ -19,10 +19,13 @@ import { effectPackages, generated } from "./oxfmt.config.ts";
 
 const nonEffectPackages = [
   "*.config.ts",
-  "scripts/**",
+  "packages/oxlint/**",
+  "packages/sdk/**",
+  "packages/utils/**",
   "packages/skills/**",
   "packages/emails/**",
   "packages/site/**",
+  "packages/site/scripts/**",
   "packages/e2e/**",
 ];
 
@@ -220,8 +223,8 @@ export default defineConfig({
   jsPlugins: [
     ...(antiSlop.jsPlugins ?? []),
     ...noOnlyTestsPlugins,
-    fileURLToPath(new URL("oxlint/effect.ts", import.meta.url)),
-    fileURLToPath(new URL("oxlint/effect-ui.ts", import.meta.url)),
+    fileURLToPath(new URL("packages/oxlint/src/effect.ts", import.meta.url)),
+    fileURLToPath(new URL("packages/oxlint/src/effect-ui.ts", import.meta.url)),
   ],
   options: {
     reportUnusedDisableDirectives: "error",
@@ -230,7 +233,7 @@ export default defineConfig({
   },
   overrides: [
     // =========================================================================
-    // 1. Non-Effect packages & root scripts
+    // 1. Non-Effect packages & workspace tooling
     // =========================================================================
     {
       excludeFiles: effectPackages,
@@ -250,8 +253,8 @@ export default defineConfig({
       excludeFiles: effectPackages,
     })),
     {
-      // `scripts/test-preload.ts` implements Chai's untyped `assert` bridge for bun test.
-      files: ["scripts/test-preload.ts"],
+      // `packages/utils/src/test-preload.ts` implements Chai's untyped `assert` bridge for bun test.
+      files: ["packages/utils/src/test-preload.ts"],
       rules: {
         "anti-slop/no-runtime-typeof": "off",
         "anti-slop/no-unknown-parameters": "off",
