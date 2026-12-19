@@ -56,6 +56,8 @@ const OPTIONAL_STRING_ENV_VARS = [
   "GOOGLE_ADS_CLIENT_ID",
   "AXIOM_OTLP_ENDPOINT",
   "AXIOM_TRACES_DATASET",
+  "AXIOM_LOGS_DATASET",
+  "AXIOM_METRICS_DATASET",
 ] as const;
 
 const OPTIONAL_SECRET_ENV_VARS = [
@@ -266,6 +268,10 @@ export const appStackProgram = Effect.gen(function* () {
       "customer.subscription.updated",
       "customer.subscription.deleted",
       "invoice.paid",
+      "invoice.payment_failed",
+      "invoice.payment_action_required",
+      "charge.dispute.created",
+      "charge.refunded",
       "payment_method.detached",
     ],
     url: `${apiUrl}/webhooks/stripe`,

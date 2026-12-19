@@ -10,7 +10,7 @@ badge: Reference
 
 # Environment Variables
 
-Peal keeps self-hosting clean with zero root `.env.example` clutter. Every environment variable below (49 server, 4 CLI/SDK, 5 Docker Compose, and 6 Alchemy stack variables) is extracted directly from source (`ServerConfig.ts`, `packages/cli`, `fern/custom`, `docker-compose.yaml`, and `packages/stacks`) and enforced against drift in CI.
+Peal keeps self-hosting clean with zero root `.env.example` clutter. Every environment variable below (54 server, 4 CLI/SDK, 5 Docker Compose, and 4 Alchemy stack variables) is extracted directly from source (`ServerConfig.ts`, `packages/cli`, `fern/custom`, `docker-compose.yaml`, and `packages/stacks`) and enforced against drift in CI.
 
 ## Core Runtime & Security
 
@@ -74,6 +74,11 @@ Peal keeps self-hosting clean with zero root `.env.example` clutter. Every envir
 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
+| `AXIOM_API_TOKEN` | No | — | Optional Axiom EU OpenTelemetry ingest token sent as `Authorization: Bearer ...` when exporting OTLP traces, logs, and metrics (redacted; omit for zero-telemetry self-hosting). |
+| `AXIOM_LOGS_DATASET` | No | `peal-<stage>-logs` _(when Axiom enabled)_ | Optional Axiom EU dataset name sent in `X-Axiom-Dataset` for OTLP `/v1/logs` exports (defaults to `peal-prod-logs`, `peal-staging-logs`, or `peal-dev-logs` based on `NODE_ENV`). |
+| `AXIOM_METRICS_DATASET` | No | `peal-<stage>-metrics` _(when Axiom enabled)_ | Optional Axiom EU dataset name sent in `X-Axiom-Metrics-Dataset` for OTLP `/v1/metrics` exports (defaults to `peal-prod-metrics`, `peal-staging-metrics`, or `peal-dev-metrics` based on `NODE_ENV`). |
+| `AXIOM_OTLP_ENDPOINT` | No | — | Optional Axiom EU OTLP base URL (or signal-suffixed `/v1/traces` URL); export activates only when both `AXIOM_OTLP_ENDPOINT` and `AXIOM_API_TOKEN` are set. Omit for zero-telemetry self-hosting. |
+| `AXIOM_TRACES_DATASET` | No | `peal-<stage>-traces` _(when Axiom enabled)_ | Optional Axiom EU dataset name sent in `X-Axiom-Dataset` for OTLP `/v1/traces` exports (defaults to `peal-prod-traces`, `peal-staging-traces`, or `peal-dev-traces` based on `NODE_ENV`). |
 | `POSTHOG_API_HOST` | No | _(derived from `POSTHOG_HOST`, e.g. `https://eu.posthog.com`)_ | PostHog REST API base URL used for GDPR person bulk deletion on workspace erasure (automatically derived from `POSTHOG_HOST` when unset). |
 | `POSTHOG_API_KEY` | No | — | Server-side PostHog API key for funnel events and GDPR person erasure on workspace deletion (redacted). |
 | `POSTHOG_HOST` | No | `https://eu.i.posthog.com` | Upstream PostHog EU ingest host (browser traffic uses the first-party `/pulse/site/e/` relay). |
@@ -109,9 +114,7 @@ Peal keeps self-hosting clean with zero root `.env.example` clutter. Every envir
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `AXIOM_API_TOKEN` | — | Optional Axiom EU OpenTelemetry ingest token forwarded to `PealServer` by `packages/stacks/src/app.stack.ts` (redacted). |
-| `AXIOM_OTLP_ENDPOINT` | — | Optional Axiom EU OTLP traces endpoint forwarded to `PealServer` by `packages/stacks/src/app.stack.ts`. |
-| `AXIOM_TRACES_DATASET` | — | Optional Axiom traces dataset name forwarded to `PealServer` by `packages/stacks/src/app.stack.ts`. |
+| `AXIOM_ALERT_WEBHOOK_URL` | — | Optional webhook URL used by `packages/stacks/src/telemetry.stack.ts` to create an Axiom `OpsAlertWebhookNotifier` attached to baseline EU alert monitors (redacted; omit to deploy monitors without a notifier). |
 | `PEAL_DOCKER_SSH_HOST` | — | Remote Scaleway Start-2-L Docker host endpoint (`ssh://deploy@host`, no embedded password; required fail-closed in `prod`) passed to `Docker.Context` in `packages/stacks/src/app.stack.ts`. |
 | `PEAL_POSTGRES_PASSWORD` | _(local dev fallback)_ | PostgreSQL 18 password provisioned by `packages/stacks/src/app.stack.ts` (required >= 16 chars in `prod` or remote SSH deploys). |
 | `PEAL_SERVER_IMAGE` | `ghcr.io/peal-social/peal:latest` _(non-`prod` only)_ | Container image deployed to `PealServer` by `packages/stacks/src/app.stack.ts` (required fail-closed in `prod` with an immutable `@sha256:` digest or explicit non-`latest` tag). |

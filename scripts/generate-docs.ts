@@ -30,6 +30,56 @@ interface EnvVarMeta {
 
 const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
   [
+    "AXIOM_API_TOKEN",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "Optional Axiom EU OpenTelemetry ingest token sent as `Authorization: Bearer ...` when exporting OTLP traces, logs, and metrics (redacted; omit for zero-telemetry self-hosting).",
+      requiredDisplay: "No",
+      section: "integrations",
+    },
+  ],
+  [
+    "AXIOM_LOGS_DATASET",
+    {
+      defaultDisplay: "`peal-<stage>-logs` _(when Axiom enabled)_",
+      purpose:
+        "Optional Axiom EU dataset name sent in `X-Axiom-Dataset` for OTLP `/v1/logs` exports (defaults to `peal-prod-logs`, `peal-staging-logs`, or `peal-dev-logs` based on `NODE_ENV`).",
+      requiredDisplay: "No",
+      section: "integrations",
+    },
+  ],
+  [
+    "AXIOM_METRICS_DATASET",
+    {
+      defaultDisplay: "`peal-<stage>-metrics` _(when Axiom enabled)_",
+      purpose:
+        "Optional Axiom EU dataset name sent in `X-Axiom-Metrics-Dataset` for OTLP `/v1/metrics` exports (defaults to `peal-prod-metrics`, `peal-staging-metrics`, or `peal-dev-metrics` based on `NODE_ENV`).",
+      requiredDisplay: "No",
+      section: "integrations",
+    },
+  ],
+  [
+    "AXIOM_OTLP_ENDPOINT",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "Optional Axiom EU OTLP base URL (or signal-suffixed `/v1/traces` URL); export activates only when both `AXIOM_OTLP_ENDPOINT` and `AXIOM_API_TOKEN` are set. Omit for zero-telemetry self-hosting.",
+      requiredDisplay: "No",
+      section: "integrations",
+    },
+  ],
+  [
+    "AXIOM_TRACES_DATASET",
+    {
+      defaultDisplay: "`peal-<stage>-traces` _(when Axiom enabled)_",
+      purpose:
+        "Optional Axiom EU dataset name sent in `X-Axiom-Dataset` for OTLP `/v1/traces` exports (defaults to `peal-prod-traces`, `peal-staging-traces`, or `peal-dev-traces` based on `NODE_ENV`).",
+      requiredDisplay: "No",
+      section: "integrations",
+    },
+  ],
+  [
     "BETTER_AUTH_SECRET",
     {
       defaultDisplay: "_(dev-only fallback)_",
@@ -597,27 +647,11 @@ const composeEnvCatalog = new Map<string, SimpleEnvVarMeta>([
 
 const stackEnvCatalog = new Map<string, SimpleEnvVarMeta>([
   [
-    "AXIOM_API_TOKEN",
+    "AXIOM_ALERT_WEBHOOK_URL",
     {
       defaultDisplay: "—",
       purpose:
-        "Optional Axiom EU OpenTelemetry ingest token forwarded to `PealServer` by `packages/stacks/src/app.stack.ts` (redacted).",
-    },
-  ],
-  [
-    "AXIOM_OTLP_ENDPOINT",
-    {
-      defaultDisplay: "—",
-      purpose:
-        "Optional Axiom EU OTLP traces endpoint forwarded to `PealServer` by `packages/stacks/src/app.stack.ts`.",
-    },
-  ],
-  [
-    "AXIOM_TRACES_DATASET",
-    {
-      defaultDisplay: "—",
-      purpose:
-        "Optional Axiom traces dataset name forwarded to `PealServer` by `packages/stacks/src/app.stack.ts`.",
+        "Optional webhook URL used by `packages/stacks/src/telemetry.stack.ts` to create an Axiom `OpsAlertWebhookNotifier` attached to baseline EU alert monitors (redacted; omit to deploy monitors without a notifier).",
     },
   ],
   [
@@ -820,7 +854,12 @@ const extractStackOnlyEnvVars = (
     "utf-8"
   );
 
-  const combined = `${appStackSource}\n${euConfigSource}`;
+  const telemetryStackSource = readFileSync(
+    path.join(rootDir, "packages/stacks/src/telemetry.stack.ts"),
+    "utf-8"
+  );
+
+  const combined = `${appStackSource}\n${euConfigSource}\n${telemetryStackSource}`;
 
   const passthroughVars = [
     ...appStackSource.matchAll(
@@ -837,7 +876,7 @@ const extractStackOnlyEnvVars = (
   const directVars = [
     ...[
       ...combined.matchAll(
-        /Config\.(?:String|Int|Number|Boolean|Redacted)\("(?<varName>[A-Z][A-Z0-9_]+)"\)/gu
+        /(?:Config\.(?:String|Int|Number|Boolean|Redacted)|optionalConfig(?:String|Redacted))\("(?<varName>[A-Z][A-Z0-9_]+)"\)/gu
       ),
     ].map((match) => match.groups?.["varName"] ?? ""),
     ...[

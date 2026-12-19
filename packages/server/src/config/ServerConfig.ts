@@ -16,11 +16,24 @@ export class ServerConfigValidationError extends Schema.TaggedError<
   reason: Schema.String,
 }) {}
 
+export interface AxiomOtlpConfig {
+  readonly apiToken: Redacted.Redacted<string>;
+  readonly baseUrl: string;
+  readonly logsDataset: string;
+  readonly metricsDataset: string;
+  readonly tracesDataset: string;
+}
+
 export interface ServerConfigValues {
   readonly apiUrl: string;
   readonly appDistDir: Option.Option<string>;
   readonly appUrl: string;
   readonly authSecret: Redacted.Redacted<string>;
+  readonly axiomApiToken: Option.Option<Redacted.Redacted<string>>;
+  readonly axiomLogsDataset: Option.Option<string>;
+  readonly axiomMetricsDataset: Option.Option<string>;
+  readonly axiomOtlpEndpoint: Option.Option<string>;
+  readonly axiomTracesDataset: Option.Option<string>;
   readonly billingEnabled: boolean;
   readonly blueskyOAuthClientId: Option.Option<string>;
   readonly databaseUrl: Option.Option<Redacted.Redacted<string>>;
@@ -86,6 +99,69 @@ export const resolvePostHogApiHost = (
     .replace("://us.i.posthog.com", "://us.posthog.com");
 };
 
+const defaultAxiomStage = (nodeEnv: string): string => {
+  const normalized = nodeEnv.trim().toLowerCase();
+
+  if (normalized === "production") {
+    return "prod";
+  }
+
+  if (normalized === "staging") {
+    return "staging";
+  }
+
+  return "dev";
+};
+
+/**
+ * Resolves optional EU Axiom OTLP export settings when both `AXIOM_OTLP_ENDPOINT` and
+ * `AXIOM_API_TOKEN` are set. Returns `Option.none()` when either is unset (zero-telemetry
+ * self-host default) or when the endpoint is not a valid `https:` URL.
+ *
+ * Accepts either a root OTLP base URL (`https://eu-central-1.aws.edge.axiom.co`) or a
+ * signal-suffixed endpoint (`.../v1/traces`, `.../v1/logs`, `.../v1/metrics`).
+ */
+export const resolveAxiomOtlpConfig = (
+  config: Pick<
+    ServerConfigValues,
+    | "axiomApiToken"
+    | "axiomLogsDataset"
+    | "axiomMetricsDataset"
+    | "axiomOtlpEndpoint"
+    | "axiomTracesDataset"
+    | "nodeEnv"
+  >,
+): Option.Option<AxiomOtlpConfig> => {
+  if (Option.isNone(config.axiomOtlpEndpoint) || Option.isNone(config.axiomApiToken)) {
+    return Option.none();
+  }
+
+  const normalizedEndpoint = config.axiomOtlpEndpoint.value
+    .trim()
+    .replace(/\/+$/u, "")
+    .replace(/\/v1\/(?:traces|logs|metrics)$/iu, "");
+
+  try {
+    const parsed = new URL(normalizedEndpoint);
+
+    if (parsed.protocol !== "https:" || parsed.username.length > 0 || parsed.password.length > 0) {
+      return Option.none();
+    }
+  } catch {
+    return Option.none();
+  }
+
+  const stage = defaultAxiomStage(config.nodeEnv);
+
+  return Option.some({
+    apiToken: config.axiomApiToken.value,
+    baseUrl: normalizedEndpoint,
+    logsDataset: Option.getOrElse(config.axiomLogsDataset, () => `peal-${stage}-logs`),
+    metricsDataset: Option.getOrElse(config.axiomMetricsDataset, () => `peal-${stage}-metrics`),
+    tracesDataset: Option.getOrElse(config.axiomTracesDataset, () => `peal-${stage}-traces`),
+  });
+};
+
 const optionalNonEmptyString = (name: string): Config.Config<Option.Option<string>> =>
   Config.option(Config.String(name)).pipe(
     Config.map((value) =>
@@ -121,6 +197,11 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
   authSecret: Config.Redacted("BETTER_AUTH_SECRET").pipe(
     Config.withDefault(Redacted.make(DEV_AUTH_SECRET_PLACEHOLDER)),
   ),
+  axiomApiToken: optionalNonEmptyRedacted("AXIOM_API_TOKEN"),
+  axiomLogsDataset: optionalNonEmptyString("AXIOM_LOGS_DATASET"),
+  axiomMetricsDataset: optionalNonEmptyString("AXIOM_METRICS_DATASET"),
+  axiomOtlpEndpoint: optionalNonEmptyString("AXIOM_OTLP_ENDPOINT"),
+  axiomTracesDataset: optionalNonEmptyString("AXIOM_TRACES_DATASET"),
   billingEnabled: Config.Boolean("PEAL_BILLING_ENABLED").pipe(Config.withDefault(false)),
   blueskyOAuthClientId: optionalNonEmptyString("BLUESKY_OAUTH_CLIENT_ID"),
   databaseUrl: optionalNonEmptyRedacted("DATABASE_URL"),
@@ -259,6 +340,11 @@ export const makeTestServerConfig = (
   appDistDir: Option.none(),
   appUrl: "https://app.peal.example",
   authSecret: Redacted.make("test-better-auth-secret-32-characters-long"),
+  axiomApiToken: Option.none(),
+  axiomLogsDataset: Option.none(),
+  axiomMetricsDataset: Option.none(),
+  axiomOtlpEndpoint: Option.none(),
+  axiomTracesDataset: Option.none(),
   billingEnabled: false,
   blueskyOAuthClientId: Option.none(),
   databaseUrl: Option.none(),
