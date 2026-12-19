@@ -77,20 +77,25 @@ describe("Platform adapters production readiness", () => {
         const fakeHttp = PublicHttpFake((req) =>
           Effect.gen(function* () {
             yield* Ref.update(requestsRef, (items) => [...items, recordRequest(req)]);
+            const parsedUrl = new URL(req.url);
 
-            if (req.url.includes("/media_publish")) {
+            if (parsedUrl.pathname.includes("/media_publish")) {
               return { body: JSON.stringify({ id: "ig_v27_post_1" }), status: 200 };
             }
-            if (req.url.includes("/media") && req.method === "POST") {
+            if (parsedUrl.pathname.includes("/media") && req.method === "POST") {
               return { body: JSON.stringify({ id: "ig_v27_container_1" }), status: 200 };
             }
-            if (req.url.includes("/feed") && req.method === "POST") {
+            if (parsedUrl.pathname.includes("/feed") && req.method === "POST") {
               return { body: JSON.stringify({ id: "page_v27_post_1" }), status: 200 };
             }
-            if (req.url.includes("/insights")) {
+            if (parsedUrl.pathname.includes("/insights")) {
               return { body: JSON.stringify({ data: [] }), status: 200 };
             }
-            if (req.url.includes("googleads.googleapis.com/v26/") && req.url.includes("search")) {
+            if (
+              parsedUrl.hostname === "googleads.googleapis.com" &&
+              parsedUrl.pathname.startsWith("/v26/") &&
+              parsedUrl.pathname.includes("search")
+            ) {
               return { body: JSON.stringify({ results: [] }), status: 200 };
             }
 
@@ -151,16 +156,23 @@ describe("Platform adapters production readiness", () => {
 
         const recorded = yield* Ref.get(requestsRef);
         const metaUrls = recorded
-          .filter((item) => item.url.includes("graph.facebook.com"))
-          .map((item) => item.url);
+          .map((item) => new URL(item.url))
+          .filter((parsed) => parsed.hostname === "graph.facebook.com");
         expect(metaUrls.length).toBeGreaterThanOrEqual(4);
-        for (const url of metaUrls) {
-          expect(url).toContain("https://graph.facebook.com/v27.0/");
+        for (const parsed of metaUrls) {
+          expect(parsed.protocol).toBe("https:");
+          expect(parsed.hostname).toBe("graph.facebook.com");
+          expect(parsed.pathname.startsWith("/v27.0/")).toBe(true);
         }
 
-        const googleReq = recorded.find((item) => item.url.includes("googleads.googleapis.com"));
+        const googleReq = recorded.find(
+          (item) => new URL(item.url).hostname === "googleads.googleapis.com",
+        );
         expect(googleReq).toBeDefined();
-        expect(googleReq?.url).toContain("https://googleads.googleapis.com/v26/");
+        const googleUrl = googleReq === undefined ? undefined : new URL(googleReq.url);
+        expect(googleUrl?.protocol).toBe("https:");
+        expect(googleUrl?.hostname).toBe("googleads.googleapis.com");
+        expect(googleUrl?.pathname.startsWith("/v26/")).toBe(true);
         expect(googleReq?.headers["developer-token"]).toBe("dev_tok_v26");
       }),
   );
@@ -580,7 +592,12 @@ describe("Platform adapters production readiness", () => {
                 status: 200,
               };
             }
-            if (req.url.startsWith("https://open-upload.tiktokapis.com/") && req.method === "PUT") {
+            const parsedUrl = new URL(req.url);
+            if (
+              parsedUrl.protocol === "https:" &&
+              parsedUrl.hostname === "open-upload.tiktokapis.com" &&
+              req.method === "PUT"
+            ) {
               const range = req.headers["content-range"] ?? "";
               const isFinal = range.includes("9/10");
               return { body: "", status: isFinal ? 201 : 206 };
@@ -723,10 +740,14 @@ describe("Platform adapters production readiness", () => {
           video_size: 10,
         });
 
-        const chunkPuts = inboxRequests.filter(
-          (item) =>
-            item.url.startsWith("https://open-upload.tiktokapis.com/") && item.method === "PUT",
-        );
+        const chunkPuts = inboxRequests.filter((item) => {
+          const parsed = new URL(item.url);
+          return (
+            parsed.protocol === "https:" &&
+            parsed.hostname === "open-upload.tiktokapis.com" &&
+            item.method === "PUT"
+          );
+        });
         expect(chunkPuts.length).toBe(2);
         expect(chunkPuts[0]?.headers["content-range"]).toBe("bytes 0-3/10");
         expect(chunkPuts[0]?.headers["content-length"]).toBe("4");
@@ -888,8 +909,13 @@ describe("Platform adapters production readiness", () => {
         const fakeHttp = PublicHttpFake((req) =>
           Effect.gen(function* () {
             yield* Ref.update(requestsRef, (items) => [...items, recordRequest(req)]);
+            const parsedUrl = new URL(req.url);
 
-            if (req.method === "GET" && req.url.startsWith("https://cdn.peal.example/")) {
+            if (
+              req.method === "GET" &&
+              parsedUrl.protocol === "https:" &&
+              parsedUrl.hostname === "cdn.peal.example"
+            ) {
               return {
                 body: "BINARY_MEDIA_BYTES",
                 headers: { "content-type": "application/octet-stream" },
@@ -897,8 +923,9 @@ describe("Platform adapters production readiness", () => {
               };
             }
             if (
-              req.url.includes("api.linkedin.com/rest/images") &&
-              req.url.includes("initializeUpload")
+              parsedUrl.hostname === "api.linkedin.com" &&
+              parsedUrl.pathname.startsWith("/rest/images") &&
+              parsedUrl.searchParams.get("action") === "initializeUpload"
             ) {
               return {
                 body: JSON.stringify({
@@ -911,10 +938,18 @@ describe("Platform adapters production readiness", () => {
                 status: 200,
               };
             }
-            if (req.url.startsWith("https://upload.linkedin.example/") && req.method === "PUT") {
+            if (
+              parsedUrl.protocol === "https:" &&
+              parsedUrl.hostname === "upload.linkedin.example" &&
+              req.method === "PUT"
+            ) {
               return { body: "", status: 201 };
             }
-            if (req.url.includes("api.linkedin.com/rest/posts") && req.method === "POST") {
+            if (
+              parsedUrl.hostname === "api.linkedin.com" &&
+              parsedUrl.pathname.startsWith("/rest/posts") &&
+              req.method === "POST"
+            ) {
               liCounter += 1;
               return {
                 body: "{}",
@@ -925,19 +960,34 @@ describe("Platform adapters production readiness", () => {
                 status: 201,
               };
             }
-            if (req.url.includes("api.linkedin.com/rest/socialActions/") && req.method === "POST") {
+            if (
+              parsedUrl.hostname === "api.linkedin.com" &&
+              parsedUrl.pathname.startsWith("/rest/socialActions/") &&
+              req.method === "POST"
+            ) {
               return { body: JSON.stringify({ id: "li_comment_1" }), status: 201 };
             }
-            if (req.url.includes("api.x.com/2/media/upload/initialize")) {
+            if (
+              parsedUrl.hostname === "api.x.com" &&
+              parsedUrl.pathname.startsWith("/2/media/upload/initialize")
+            ) {
               return {
                 body: JSON.stringify({ data: { id: "x_vid_1", media_key: "7_x_vid_1" } }),
                 status: 200,
               };
             }
-            if (req.url.includes("/append") && req.url.includes("api.x.com/2/media/upload/")) {
+            if (
+              parsedUrl.hostname === "api.x.com" &&
+              parsedUrl.pathname.startsWith("/2/media/upload/") &&
+              parsedUrl.pathname.includes("/append")
+            ) {
               return { body: JSON.stringify({ data: { expires_at: 3600 } }), status: 200 };
             }
-            if (req.url.includes("/finalize") && req.url.includes("api.x.com/2/media/upload/")) {
+            if (
+              parsedUrl.hostname === "api.x.com" &&
+              parsedUrl.pathname.startsWith("/2/media/upload/") &&
+              parsedUrl.pathname.includes("/finalize")
+            ) {
               return {
                 body: JSON.stringify({
                   data: {
@@ -949,16 +999,28 @@ describe("Platform adapters production readiness", () => {
                 status: 200,
               };
             }
-            if (req.url.includes("api.x.com/2/media/upload") && req.method === "POST") {
+            if (
+              parsedUrl.hostname === "api.x.com" &&
+              parsedUrl.pathname.startsWith("/2/media/upload") &&
+              req.method === "POST"
+            ) {
               return {
                 body: JSON.stringify({ data: { id: "x_img_1", media_key: "3_x_img_1" } }),
                 status: 200,
               };
             }
-            if (req.url.includes("api.x.com/2/media/metadata") && req.method === "POST") {
+            if (
+              parsedUrl.hostname === "api.x.com" &&
+              parsedUrl.pathname.startsWith("/2/media/metadata") &&
+              req.method === "POST"
+            ) {
               return { body: JSON.stringify({ data: { id: "x_img_1" } }), status: 200 };
             }
-            if (req.url.includes("api.x.com/2/tweets") && req.method === "POST") {
+            if (
+              parsedUrl.hostname === "api.x.com" &&
+              parsedUrl.pathname.startsWith("/2/tweets") &&
+              req.method === "POST"
+            ) {
               return {
                 body: JSON.stringify({ data: { id: "x_post_1", text: "ok" } }),
                 status: 201,
@@ -1046,9 +1108,14 @@ describe("Platform adapters production readiness", () => {
         }).pipe(Effect.provide(layer));
 
         const recorded = yield* Ref.get(requestsRef);
-        const liPosts = recorded.filter(
-          (item) => item.url.includes("api.linkedin.com/rest/posts") && item.method === "POST",
-        );
+        const liPosts = recorded.filter((item) => {
+          const parsed = new URL(item.url);
+          return (
+            parsed.hostname === "api.linkedin.com" &&
+            parsed.pathname.startsWith("/rest/posts") &&
+            item.method === "POST"
+          );
+        });
         expect(liPosts.length).toBe(2);
         expect(liPosts[0]?.bodyText).toContain('"author":"urn:li:person:abc123"');
         expect(liPosts[0]?.bodyText).toContain('"visibility":"CONNECTIONS"');
@@ -1056,9 +1123,10 @@ describe("Platform adapters production readiness", () => {
         expect(liPosts[1]?.bodyText).toContain('"author":"urn:li:organization:998877"');
         expect(liPosts[1]?.bodyText).toContain('"visibility":"PUBLIC"');
 
-        const xMediaUploads = recorded.filter((item) =>
-          item.url.includes("api.x.com/2/media/upload"),
-        );
+        const xMediaUploads = recorded.filter((item) => {
+          const parsed = new URL(item.url);
+          return parsed.hostname === "api.x.com" && parsed.pathname.startsWith("/2/media/upload");
+        });
         // 1 direct image + 3 chunked video calls (initialize, append, finalize)
         expect(xMediaUploads.length).toBe(4);
         for (const uploadReq of xMediaUploads) {

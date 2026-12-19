@@ -260,12 +260,12 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
               });
               expect(res.status).toBe(200);
               const started = yield* readJsonAs(res, StartRespSchema);
-              expect(started.authorizationUrl).toContain(
-                `https://www.facebook.com/${DISTILLED_META_VERSION}/dialog/oauth`,
-              );
+              const authUrl = new URL(started.authorizationUrl);
+              expect(authUrl.protocol).toBe("https:");
+              expect(authUrl.hostname).toBe("www.facebook.com");
+              expect(authUrl.pathname).toBe(`/${DISTILLED_META_VERSION}/dialog/oauth`);
               if (path.includes("/social/instagram/")) {
-                const igUrl = new URL(started.authorizationUrl);
-                expect(igUrl.searchParams.get("scope")).toBe(
+                expect(authUrl.searchParams.get("scope")).toBe(
                   "instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_insights,pages_show_list",
                 );
               }
