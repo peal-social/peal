@@ -305,6 +305,7 @@ jobs:
         with:
           cf_access_client_id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           cf_access_client_secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          docker-context-stage: ${{ steps.resolve.outputs.plan_stage }}
           docker-ssh-host: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
           mode: optional
           ssh-known-hosts: ${{ secrets.SSH_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
@@ -524,6 +525,7 @@ jobs:
         with:
           cf_access_client_id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           cf_access_client_secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          docker-context-stage: staging
           docker-ssh-host: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
           enabled: ${{ needs.plan.outputs.stack == 'app' }}
           missing-message: Remote PEAL_DOCKER_SSH_HOST requires SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS in the staging environment.
@@ -761,6 +763,7 @@ jobs:
         with:
           cf_access_client_id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           cf_access_client_secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          docker-context-stage: prod
           docker-ssh-host: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
           enabled: ${{ needs.plan.outputs.stack == 'app' }}
           missing-message: PEAL_DOCKER_SSH_HOST, SSH_PRIVATE_KEY, and SSH_KNOWN_HOSTS are required in the production environment for app deployments.
