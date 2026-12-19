@@ -5,6 +5,7 @@ export type PostHogClientEvent =
   | "ad_change_approved"
   | "ad_change_proposed"
   | "ad_change_rolled_back"
+  | "client_error"
   | "connection_connected"
   | "mcp_snippet_copied"
   | "post_published"
@@ -32,10 +33,219 @@ type PendingPostHogAction =
   | { readonly _tag: "identify"; readonly distinctId: string; readonly properties?: PostHogProps };
 
 const MAX_PENDING_ACTIONS = 40;
+const ERROR_DEDUP_WINDOW_MS = 60_000;
+const MAX_ERROR_REPORTS_PER_WINDOW = 20;
+const MAX_DEDUP_ENTRIES = 128;
+const MAX_SCRUBBED_MESSAGE_LENGTH = 200;
+const MAX_SCRUBBED_FILENAME_LENGTH = 160;
+
+const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/giu;
+const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/=-]+/giu;
+const JWT_RE = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/gu;
+const SECRET_PREFIX_RE =
+  /\b(?:peal_sk|sk_live|sk_test|rk_live|rk_test|whsec|ghp|github_pat|AKIA)[A-Za-z0-9_-]{6,}\b/gu;
+const URL_WITH_QUERY_OR_HASH_RE = /(https?:\/\/[^\s?#]+)[?#][^\s]*/giu;
+const LONG_TOKEN_BLOB_RE = /\b[A-Za-z0-9_-]{32,}\b/gu;
+const SENSITIVE_ROUTE_RE = /^\/(review|connect|invite)\/[^/]+/u;
+
+export interface ScrubbedClientError {
+  readonly colno?: number;
+  readonly error_kind: "error" | "unhandledrejection";
+  readonly filename?: string;
+  readonly lineno?: number;
+  readonly message: string;
+  readonly route: string;
+}
+
+export interface GlobalErrorEventTarget {
+  readonly addEventListener: {
+    (type: "error", listener: (event: ErrorEvent) => void): void;
+    (type: "unhandledrejection", listener: (event: PromiseRejectionEvent) => void): void;
+  };
+  readonly location?: { readonly pathname: string };
+  readonly removeEventListener: {
+    (type: "error", listener: (event: ErrorEvent) => void): void;
+    (type: "unhandledrejection", listener: (event: PromiseRejectionEvent) => void): void;
+  };
+}
 
 let posthogClient: PostHog | null = null;
 let posthogLoading: Promise<boolean> | null = null;
 let pendingActions: PendingPostHogAction[] = [];
+let detachErrorListeners: (() => void) | null = null;
+
+/** Scrubs secrets, emails, query strings, and dynamic token blobs from client error messages. */
+export const scrubClientErrorText = (raw: string): string => {
+  const scrubbed = raw
+    .replaceAll(URL_WITH_QUERY_OR_HASH_RE, "$1")
+    .replaceAll(BEARER_RE, "Bearer [redacted]")
+    .replaceAll(JWT_RE, "[redacted-jwt]")
+    .replaceAll(SECRET_PREFIX_RE, "[redacted-secret]")
+    .replaceAll(EMAIL_RE, "[redacted-email]")
+    .replaceAll(LONG_TOKEN_BLOB_RE, "[redacted-token]")
+    .replaceAll(/\s+/gu, " ")
+    .trim();
+
+  if (scrubbed.length === 0) {
+    return "Unknown client error";
+  }
+
+  return scrubbed.length > MAX_SCRUBBED_MESSAGE_LENGTH
+    ? `${scrubbed.slice(0, MAX_SCRUBBED_MESSAGE_LENGTH)}…`
+    : scrubbed;
+};
+
+/** Scrubs script filenames to drop query strings and hashes. */
+export const scrubClientFilename = (raw: string | undefined): string | undefined => {
+  if (raw === undefined) {
+    return undefined;
+  }
+
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return undefined;
+  }
+
+  const withoutQuery = trimmed.split("?")[0]?.split("#")[0] ?? "";
+  if (withoutQuery.length === 0) {
+    return undefined;
+  }
+
+  return withoutQuery.length > MAX_SCRUBBED_FILENAME_LENGTH
+    ? withoutQuery.slice(-MAX_SCRUBBED_FILENAME_LENGTH)
+    : withoutQuery;
+};
+
+/** Normalizes browser pathname for error telemetry (no query string, no capability tokens). */
+export const scrubClientRoute = (rawPathname: string | undefined): string => {
+  const clean = (rawPathname ?? "/").split("?")[0]?.split("#")[0]?.trim() ?? "/";
+  if (clean.length === 0) {
+    return "/";
+  }
+
+  return clean.replace(SENSITIVE_ROUTE_RE, "/$1/:token");
+};
+
+const isStringRejectionReason = (value: PromiseRejectionEvent["reason"]): value is string =>
+  typeof value === "string";
+
+const extractRejectionMessage = (event: PromiseRejectionEvent): string => {
+  if (event.reason instanceof Error) {
+    return event.reason.message.length > 0 ? event.reason.message : event.reason.name;
+  }
+
+  if (isStringRejectionReason(event.reason)) {
+    return event.reason;
+  }
+
+  return "Unhandled promise rejection";
+};
+
+const defaultNowMs = (): number => Math.trunc(performance.timeOrigin + performance.now());
+
+/**
+ * Installs idempotent, deduplicated, rate-limited global `error` and `unhandledrejection`
+ * listeners that forward strictly scrubbed metadata (zero stack locals, form inputs, secrets, or PII).
+ */
+export const attachGlobalErrorListeners = (
+  target: GlobalErrorEventTarget,
+  onError: (payload: ScrubbedClientError) => void,
+  nowMs: () => number = defaultNowMs,
+): (() => void) => {
+  const recentFingerprints = new Map<string, number>();
+  let windowStartedAt = nowMs();
+  let windowCount = 0;
+
+  const shouldEmit = (fingerprint: string): boolean => {
+    const now = nowMs();
+    if (now - windowStartedAt >= ERROR_DEDUP_WINDOW_MS) {
+      windowStartedAt = now;
+      windowCount = 0;
+    }
+
+    if (windowCount >= MAX_ERROR_REPORTS_PER_WINDOW) {
+      return false;
+    }
+
+    const lastSeen = recentFingerprints.get(fingerprint);
+    if (lastSeen !== undefined && now - lastSeen < ERROR_DEDUP_WINDOW_MS) {
+      return false;
+    }
+
+    if (recentFingerprints.size >= MAX_DEDUP_ENTRIES) {
+      const oldestKey = recentFingerprints.keys().next().value;
+      if (oldestKey !== undefined) {
+        recentFingerprints.delete(oldestKey);
+      }
+    }
+
+    recentFingerprints.set(fingerprint, now);
+    windowCount += 1;
+    return true;
+  };
+
+  const handleError = (event: ErrorEvent): void => {
+    const message = scrubClientErrorText(event.message);
+    const filename = scrubClientFilename(event.filename);
+    const route = scrubClientRoute(target.location?.pathname);
+    const fingerprint = `error:${message}:${filename ?? ""}`;
+
+    if (!shouldEmit(fingerprint)) {
+      return;
+    }
+
+    onError({
+      error_kind: "error",
+      ...(filename !== undefined ? { filename } : {}),
+      ...(Number.isFinite(event.lineno) && event.lineno > 0 ? { lineno: event.lineno } : {}),
+      ...(Number.isFinite(event.colno) && event.colno > 0 ? { colno: event.colno } : {}),
+      message,
+      route,
+    });
+  };
+
+  const handleRejection = (event: PromiseRejectionEvent): void => {
+    const message = scrubClientErrorText(extractRejectionMessage(event));
+    const route = scrubClientRoute(target.location?.pathname);
+    const fingerprint = `unhandledrejection:${message}`;
+
+    if (!shouldEmit(fingerprint)) {
+      return;
+    }
+
+    onError({
+      error_kind: "unhandledrejection",
+      message,
+      route,
+    });
+  };
+
+  target.addEventListener("error", handleError);
+  target.addEventListener("unhandledrejection", handleRejection);
+
+  return () => {
+    target.removeEventListener("error", handleError);
+    target.removeEventListener("unhandledrejection", handleRejection);
+  };
+};
+
+/** Removes global PostHog error listeners cleanly (idempotent). */
+export const detachPostHogErrorListeners = (): void => {
+  if (detachErrorListeners !== null) {
+    detachErrorListeners();
+    detachErrorListeners = null;
+  }
+};
+
+const installWindowErrorListeners = (client: PostHog): void => {
+  if (detachErrorListeners !== null || !("window" in globalThis)) {
+    return;
+  }
+
+  detachErrorListeners = attachGlobalErrorListeners(globalThis.window, (payload) => {
+    client.capture("client_error", payload);
+  });
+};
 
 const enqueueAction = (action: PendingPostHogAction): void => {
   if (pendingActions.length >= MAX_PENDING_ACTIONS) {
@@ -95,6 +305,7 @@ export const initPostHog = (config: PostHogClientConfig): Promise<boolean> => {
         ui_host: "https://eu.posthog.com",
       });
       posthogClient = posthog;
+      installWindowErrorListeners(posthog);
       flushPendingActions(posthog);
 
       return true;

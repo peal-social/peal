@@ -12,7 +12,12 @@ import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Schema from "effect/Schema";
 import type { AdNetworkAdapter } from "./AdAdapter.ts";
-import { AdAdapterError, parseProposedDailyBudgetCents } from "./AdAdapter.ts";
+import {
+  AdAdapterError,
+  classifyAdAdapterError,
+  parseProposedDailyBudgetCents,
+  recordAdAdapterErrorMetric,
+} from "./AdAdapter.ts";
 
 const toMetaAttributionWindows = (window: string): string[] => {
   if (window === "7d_click") {
@@ -49,6 +54,7 @@ const verifyMetaCampaignOwnership = (
   ) {
     return Effect.fail(
       new AdAdapterError({
+        kind: "permission_denied",
         network: "meta",
         reason: `Cross-account mutation blocked: campaign "${campaignId}" belongs to account "${campaignAccountId ?? "unknown"}", not "${expectedAccountId}"`,
       }),
@@ -92,12 +98,13 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
       }).pipe(
         Effect.provide(creds),
         Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
+        Effect.mapError((err) => classifyAdAdapterError("meta", err)),
       );
 
       const newId = created.id;
       if (newId === undefined || newId.length === 0) {
         return yield* new AdAdapterError({
+          kind: "unknown",
           network: "meta",
           reason: "Meta createAdAccountCampaigns returned no campaign id",
         });
@@ -125,7 +132,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
         }).pipe(
           Effect.provide(creds),
           Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
+          Effect.mapError((err) => classifyAdAdapterError("meta", err)),
           Effect.tapError(cleanupCampaign),
         );
 
@@ -135,6 +142,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
           yield* cleanupCampaign();
 
           return yield* new AdAdapterError({
+            kind: "unknown",
             network: "meta",
             reason: "Meta createAdAccountAdsets returned no adset id for boost",
           });
@@ -147,7 +155,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
         }).pipe(
           Effect.provide(creds),
           Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
+          Effect.mapError((err) => classifyAdAdapterError("meta", err)),
           Effect.tapError(cleanupCampaign),
         );
 
@@ -156,6 +164,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
           yield* cleanupCampaign();
 
           return yield* new AdAdapterError({
+            kind: "unknown",
             network: "meta",
             reason: "Meta createAdAccountAdcreatives returned no creative id for boost",
           });
@@ -170,7 +179,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
         }).pipe(
           Effect.provide(creds),
           Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
+          Effect.mapError((err) => classifyAdAdapterError("meta", err)),
           Effect.tapError(cleanupCampaign),
         );
       }
@@ -181,7 +190,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
       }).pipe(
         Effect.provide(creds),
         Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
+        Effect.mapError((err) => classifyAdAdapterError("meta", err)),
         Effect.tapError(cleanupCampaign),
       );
 
@@ -193,6 +202,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
 
     if (input.kind === "addNegativeKeyword") {
       return yield* new AdAdapterError({
+        kind: "invalid_request",
         network: "meta",
         reason: 'Meta Ads adapter does not support kind "addNegativeKeyword"',
       });
@@ -204,7 +214,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
     }).pipe(
       Effect.provide(creds),
       Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
+      Effect.mapError((err) => classifyAdAdapterError("meta", err)),
     );
 
     yield* verifyMetaCampaignOwnership(
@@ -219,6 +229,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
     if (input.kind === "updateBudget") {
       if (before.daily_budget === undefined || !/^\d+$/u.test(before.daily_budget)) {
         return yield* new AdAdapterError({
+          kind: "invalid_request",
           network: "meta",
           reason: `Could not resolve live Meta campaign daily_budget for ${input.targetRef}`,
         });
@@ -237,7 +248,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
       }).pipe(
         Effect.provide(creds),
         Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
+        Effect.mapError((err) => classifyAdAdapterError("meta", err)),
       );
     } else {
       // Verify live daily budget before resuming so hidden high-budget campaigns cannot bypass caps.
@@ -252,6 +263,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
           liveDailyBudgetCents > input.proposedDailyBudgetCents
         ) {
           return yield* new AdAdapterError({
+            kind: "invalid_request",
             network: "meta",
             reason: `Refusing to resume Meta campaign: live daily budget ($${(liveDailyBudgetCents / 100).toFixed(2)}) exceeds approved budget ($${(input.proposedDailyBudgetCents / 100).toFixed(2)})`,
           });
@@ -267,7 +279,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
       }).pipe(
         Effect.provide(creds),
         Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
+        Effect.mapError((err) => classifyAdAdapterError("meta", err)),
       );
     }
 
@@ -277,7 +289,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
     }).pipe(
       Effect.provide(creds),
       Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
+      Effect.mapError((err) => classifyAdAdapterError("meta", err)),
     );
 
     const liveVerifiedValue =
@@ -285,6 +297,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
 
     if (liveVerifiedValue !== expectedValue) {
       return yield* new AdAdapterError({
+        kind: "unknown",
         network: "meta",
         reason: `Post-write live verification mismatch: expected "${expectedValue}", got "${liveVerifiedValue}"`,
       });
@@ -294,7 +307,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
       liveVerifiedValue,
       previousValueSnapshot,
     };
-  }),
+  }, Effect.tapError(recordAdAdapterErrorMetric)),
 
   fetchCampaignSnapshots: Effect.fn(function* ({
     attributionWindow,
@@ -314,7 +327,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
     }).pipe(
       Effect.provide(creds),
       Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => new AdAdapterError({ network: "meta", reason: String(err) })),
+      Effect.mapError((err) => classifyAdAdapterError("meta", err)),
     );
 
     const rows = insights.data ?? [];
@@ -345,7 +358,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
         },
       ];
     });
-  }),
+  }, Effect.tapError(recordAdAdapterErrorMetric)),
 
   network: "meta",
 
@@ -359,6 +372,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
         const createdCampaignId = input.previousValueSnapshot.slice("delete:".length);
         if (createdCampaignId.length === 0) {
           return yield* new AdAdapterError({
+            kind: "invalid_request",
             network: "meta",
             reason: "Missing created campaign id in delete rollback snapshot",
           });
@@ -414,14 +428,12 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
       }
 
       return yield* new AdAdapterError({
+        kind: "invalid_request",
         network: "meta",
         reason: `Unsupported rollback snapshot "${input.previousValueSnapshot}"`,
       });
     },
-    Effect.mapError((err) =>
-      Schema.is(AdAdapterError)(err)
-        ? err
-        : new AdAdapterError({ network: "meta", reason: String(err) }),
-    ),
+    Effect.mapError((err) => classifyAdAdapterError("meta", err)),
+    Effect.tapError(recordAdAdapterErrorMetric),
   ),
 });

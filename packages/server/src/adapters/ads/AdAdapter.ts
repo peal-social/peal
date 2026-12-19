@@ -1,11 +1,33 @@
 import type { AdChangeKind, AdNetwork, AttributionWindow } from "@peal/shared/Ads";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Metric from "effect/Metric";
+import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 const DOLLAR_BUDGET_RE = /^\$\s*(\d+(?:\.\d{1,2})?)(?:\s*(?:\/\s*day|per\s+day|usd))?$/iu;
 const INTEGER_CENTS_RE = /^\d+$/u;
+const STATUS_401_RE = /\b401\b/u;
+const STATUS_403_RE = /\b403\b/u;
+const STATUS_429_RE = /\b429\b/u;
+const STATUS_4XX_RE = /\b(?:400|404|409|422)\b/u;
+const STATUS_5XX_RE = /\b(?:500|502|503|504)\b/u;
+
+export const AdAdapterErrorKind = Schema.Literals([
+  "auth_expired",
+  "rate_limited",
+  "invalid_request",
+  "permission_denied",
+  "network_error",
+  "unknown",
+]);
+export type AdAdapterErrorKind = typeof AdAdapterErrorKind.Type;
+
+export const adAdapterErrorCounter = Metric.counter("peal.ads.adapter_errors", {
+  description: "Total Meta/Google Ads adapter errors by network and error kind",
+  incremental: true,
+});
 
 /**
  * Parses a daily ad budget in USD cents from either an explicit `proposedDailyBudgetCents`
@@ -21,6 +43,7 @@ export const parseProposedDailyBudgetCents = (
     if (!Number.isFinite(proposedDailyBudgetCents) || proposedDailyBudgetCents < 0) {
       return Effect.fail(
         new AdAdapterError({
+          kind: "invalid_request",
           network,
           reason: `Invalid proposedDailyBudgetCents: ${String(proposedDailyBudgetCents)}`,
         }),
@@ -48,6 +71,7 @@ export const parseProposedDailyBudgetCents = (
 
   return Effect.fail(
     new AdAdapterError({
+      kind: "invalid_request",
       network,
       reason: `Ambiguous or invalid daily budget value "${proposedValue}"; provide proposedDailyBudgetCents or "$<amount>[/day]"`,
     }),
@@ -58,9 +82,247 @@ export class AdAdapterError extends Schema.TaggedError<
   AdAdapterError,
   { readonly brand: unique symbol }
 >()("AdAdapterError", {
+  kind: AdAdapterErrorKind,
   network: Schema.String,
   reason: Schema.String,
 }) {}
+
+export interface DistilledAdErrorLike {
+  readonly _tag?: string;
+  readonly message?: string;
+  readonly reason?: string;
+  readonly status?: number;
+  readonly statusCode?: number;
+}
+
+export type DistilledAdErrorInput =
+  | string
+  | number
+  | boolean
+  | bigint
+  | symbol
+  | Error
+  | AdAdapterError
+  | DistilledAdErrorLike
+  | null
+  | undefined;
+
+const StructuredAdErrorSchema = Schema.Struct({
+  _tag: Schema.optional(Schema.String),
+  message: Schema.optional(Schema.String),
+  reason: Schema.optional(Schema.String),
+  status: Schema.optional(Schema.Finite),
+  statusCode: Schema.optional(Schema.Finite),
+});
+
+const AD_ERROR_TAG_KINDS: ReadonlyMap<string, AdAdapterErrorKind> = new Map([
+  ["BadGateway", "network_error"],
+  ["BadRequest", "invalid_request"],
+  ["Conflict", "invalid_request"],
+  ["DeadlineExceeded", "network_error"],
+  ["Forbidden", "permission_denied"],
+  ["GatewayTimeout", "network_error"],
+  ["InternalServerError", "network_error"],
+  ["InvalidArgument", "invalid_request"],
+  ["Locked", "network_error"],
+  ["NotFound", "invalid_request"],
+  ["PermissionDenied", "permission_denied"],
+  ["ResourceExhausted", "rate_limited"],
+  ["ServiceUnavailable", "network_error"],
+  ["TooManyRequests", "rate_limited"],
+  ["Unauthenticated", "auth_expired"],
+  ["Unauthorized", "auth_expired"],
+  ["Unavailable", "network_error"],
+  ["UnprocessableEntity", "invalid_request"],
+]);
+
+const classifyAdErrorByStatus = (status: number): AdAdapterErrorKind | null => {
+  if (status === 401) {
+    return "auth_expired";
+  }
+  if (status === 403) {
+    return "permission_denied";
+  }
+  if (status === 429) {
+    return "rate_limited";
+  }
+  if (status === 400 || status === 404 || status === 409 || status === 422) {
+    return "invalid_request";
+  }
+  if (status >= 500) {
+    return "network_error";
+  }
+  return null;
+};
+
+const classifyAdErrorByMessage = (message: string): AdAdapterErrorKind => {
+  const lower = message.toLowerCase();
+
+  if (
+    STATUS_429_RE.test(lower) ||
+    lower.includes("rate limit") ||
+    lower.includes("too many requests") ||
+    lower.includes("toomanyrequests") ||
+    lower.includes("quota exceeded") ||
+    lower.includes("resource_exhausted")
+  ) {
+    return "rate_limited";
+  }
+
+  if (
+    STATUS_401_RE.test(lower) ||
+    lower.includes("unauthenticated") ||
+    lower.includes("unauthorized") ||
+    lower.includes("access token") ||
+    lower.includes("refresh token") ||
+    lower.includes("token expired") ||
+    lower.includes("token_expired") ||
+    lower.includes("expired token") ||
+    lower.includes("invalid token") ||
+    lower.includes("invalid_token") ||
+    lower.includes("token revoked") ||
+    lower.includes("oauth") ||
+    lower.includes("session has expired")
+  ) {
+    return "auth_expired";
+  }
+
+  if (
+    STATUS_403_RE.test(lower) ||
+    lower.includes("forbidden") ||
+    lower.includes("permission_denied") ||
+    lower.includes("permission denied") ||
+    lower.includes("insufficient permission") ||
+    lower.includes("not authorized") ||
+    lower.includes("cross-account")
+  ) {
+    return "permission_denied";
+  }
+
+  if (
+    STATUS_4XX_RE.test(lower) ||
+    lower.includes("badrequest") ||
+    lower.includes("bad request") ||
+    lower.includes("invalid") ||
+    lower.includes("ambiguous") ||
+    lower.includes("unsupported") ||
+    lower.includes("unprocessable") ||
+    lower.includes("malformed")
+  ) {
+    return "invalid_request";
+  }
+
+  if (
+    STATUS_5XX_RE.test(lower) ||
+    lower.includes("timeout") ||
+    lower.includes("timed out") ||
+    lower.includes("econnreset") ||
+    lower.includes("econnrefused") ||
+    lower.includes("enotfound") ||
+    lower.includes("fetch failed") ||
+    lower.includes("network") ||
+    lower.includes("socket") ||
+    lower.includes("bad gateway") ||
+    lower.includes("service unavailable") ||
+    lower.includes("unavailable")
+  ) {
+    return "network_error";
+  }
+
+  return "unknown";
+};
+
+const formatAdFallbackValue = (err: DistilledAdErrorInput): string => {
+  try {
+    const serialized = JSON.stringify(err);
+    if (serialized !== undefined && serialized.length > 0 && serialized !== "{}") {
+      return serialized;
+    }
+  } catch {
+    // Circular or non-JSON-serializable value; fall back below.
+  }
+
+  return "Unknown upstream ad adapter error";
+};
+
+const formatAdErrorReason = (
+  err: DistilledAdErrorInput,
+  structured: typeof StructuredAdErrorSchema.Type | undefined,
+): string => {
+  if (Schema.is(Schema.String)(err)) {
+    return err;
+  }
+
+  if (structured !== undefined) {
+    const tag = structured._tag;
+    const detail = structured.message ?? structured.reason;
+    if (tag !== undefined && detail !== undefined && detail.length > 0) {
+      return `${tag}: ${detail}`;
+    }
+    if (detail !== undefined && detail.length > 0) {
+      return detail;
+    }
+    if (tag !== undefined) {
+      return tag;
+    }
+  }
+
+  if (err instanceof Error) {
+    return err.message;
+  }
+
+  return formatAdFallbackValue(err);
+};
+
+/**
+ * Classifies an upstream Meta/Google Ads SDK error into a structured `AdAdapterError`
+ * matching `SocialAdapter.ts`'s tag -> HTTP status -> message classification pipeline.
+ */
+export const classifyAdAdapterError = (
+  network: AdNetwork,
+  err: DistilledAdErrorInput,
+): AdAdapterError => {
+  if (Schema.is(AdAdapterError)(err)) {
+    return err;
+  }
+
+  const structured = Option.getOrUndefined(
+    Schema.decodeUnknownOption(StructuredAdErrorSchema)(err),
+  );
+  const reason = formatAdErrorReason(err, structured);
+
+  const tagKind =
+    structured?._tag !== undefined ? (AD_ERROR_TAG_KINDS.get(structured._tag) ?? null) : null;
+  if (tagKind !== null) {
+    return new AdAdapterError({ kind: tagKind, network, reason });
+  }
+
+  const statusCode = structured?.status ?? structured?.statusCode;
+  const statusKind = statusCode !== undefined ? classifyAdErrorByStatus(statusCode) : null;
+  if (statusKind !== null) {
+    return new AdAdapterError({ kind: statusKind, network, reason });
+  }
+
+  return new AdAdapterError({
+    kind: classifyAdErrorByMessage(reason),
+    network,
+    reason,
+  });
+};
+
+/**
+ * Increments `peal.ads.adapter_errors` tagged by `network` and `kind`.
+ */
+export const recordAdAdapterErrorMetric = (error: AdAdapterError): Effect.Effect<void> =>
+  Metric.update(
+    adAdapterErrorCounter.pipe(
+      Metric.withAttributes({
+        kind: error.kind,
+        network: error.network,
+      }),
+    ),
+    1,
+  );
 
 export interface AdCredentials {
   readonly accessToken: Redacted.Redacted<string>;

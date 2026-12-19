@@ -139,6 +139,8 @@ export const PostHogServiceLive: Layer.Layer<
         return;
       }
 
+      // Never set `$process_person_profile: false` when attaching `$groups`:
+      // PostHog drops `$groupidentify` and skips `$groups` linkage in personless mode.
       const payload = {
         api_key: config.posthogPublicKey.value,
         distinct_id: input.distinctId,
@@ -146,7 +148,12 @@ export const PostHogServiceLive: Layer.Layer<
         properties: {
           ...input.properties,
           ...(input.posthogSessionId !== undefined ? { $session_id: input.posthogSessionId } : {}),
-          ...(input.workspaceId !== undefined ? { workspace_id: input.workspaceId } : {}),
+          ...(input.workspaceId !== undefined
+            ? {
+                $groups: { workspace: input.workspaceId },
+                workspace_id: input.workspaceId,
+              }
+            : {}),
         },
       };
 

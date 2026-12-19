@@ -10,6 +10,7 @@ import type { PlanTier } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -18,6 +19,55 @@ import { AuthService } from "../auth/AuthService.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { timingSafeEqualHex } from "../shared/ServerHelpers.ts";
+import { PostHogService } from "../telemetry/PostHogService.ts";
+
+export const stripeWebhookAlertsCounter = Metric.counter("peal.billing.webhook_alerts", {
+  description: "Total Stripe webhook billing alerts (payment failures, disputes, refunds)",
+  incremental: true,
+});
+
+export const stripeWebhookErrorsCounter = Metric.counter("peal.billing.webhook_errors", {
+  description: "Total Stripe webhook verification and processing errors by stage and HTTP status",
+  incremental: true,
+});
+
+const STRIPE_ALERT_EVENT_TYPES = new Set([
+  "invoice.payment_failed",
+  "invoice.payment_action_required",
+  "charge.dispute.created",
+  "charge.refunded",
+]);
+
+const failStripeWebhook = (
+  status: number,
+  stage: "billing_store" | "config" | "dedupe" | "domain_sync" | "payload" | "signature",
+  reason: string,
+): Effect.Effect<never, StripeWebhookError> => {
+  const logEffect =
+    status >= 500
+      ? Effect.logError("Stripe webhook processing failed")
+      : Effect.logWarning("Stripe webhook rejected");
+
+  return Metric.update(
+    stripeWebhookErrorsCounter.pipe(
+      Metric.withAttributes({
+        stage,
+        status_code: String(status),
+      }),
+    ),
+    1,
+  ).pipe(
+    Effect.andThen(
+      logEffect.pipe(
+        Effect.annotateLogs({
+          stage,
+          status_code: status,
+        }),
+      ),
+    ),
+    Effect.andThen(Effect.fail(new StripeWebhookError({ reason, status }))),
+  );
+};
 
 export class StripeWebhookError extends Schema.TaggedError<
   StripeWebhookError,
@@ -162,12 +212,18 @@ const StripeMetadataSchema = Schema.Struct({
 });
 
 const StripeWebhookObjectSchema = Schema.Struct({
+  amount: Schema.optional(Schema.NullOr(Schema.Finite)),
+  amount_due: Schema.optional(Schema.NullOr(Schema.Finite)),
+  amount_refunded: Schema.optional(Schema.NullOr(Schema.Finite)),
+  attempt_count: Schema.optional(Schema.NullOr(Schema.Finite)),
   cancel_at_period_end: Schema.optional(Schema.NullOr(Schema.Boolean)),
   client_reference_id: Schema.optional(Schema.NullOr(Schema.String)),
+  currency: Schema.optional(Schema.NullOr(Schema.String)),
   customer: Schema.optional(Schema.NullOr(Schema.String)),
   id: Schema.optional(Schema.NullOr(Schema.String)),
   metadata: Schema.optional(Schema.NullOr(StripeMetadataSchema)),
   payment_status: Schema.optional(Schema.NullOr(Schema.String)),
+  reason: Schema.optional(Schema.NullOr(Schema.String)),
   status: Schema.optional(Schema.NullOr(Schema.String)),
   subscription: Schema.optional(Schema.NullOr(Schema.String)),
 });
@@ -187,6 +243,12 @@ const StripeWebhookEventSchema = Schema.fromJsonString(
 
 const StripeAuditMetadataSchema = Schema.fromJsonString(
   Schema.Struct({
+    amount: Schema.optional(Schema.Finite),
+    amountDue: Schema.optional(Schema.Finite),
+    amountRefunded: Schema.optional(Schema.Finite),
+    attemptCount: Schema.optional(Schema.Finite),
+    currency: Schema.optional(Schema.String),
+    disputeReason: Schema.optional(Schema.String),
     eventId: Schema.String,
     eventType: Schema.String,
   }),
@@ -244,20 +306,19 @@ export const processStripeWebhook = (input: {
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
     const store = yield* OperationalStore;
+    const maybePostHog = yield* Effect.serviceOption(PostHogService);
     const nowMs = yield* Clock.currentTimeMillis;
 
     if (Option.isNone(config.stripeWebhookSecret)) {
-      return yield* new StripeWebhookError({
-        reason: "STRIPE_WEBHOOK_SECRET is not configured on this server",
-        status: 503,
-      });
+      return yield* failStripeWebhook(
+        503,
+        "config",
+        "STRIPE_WEBHOOK_SECRET is not configured on this server",
+      );
     }
 
     if (input.signatureHeader === undefined || input.signatureHeader.trim().length === 0) {
-      return yield* new StripeWebhookError({
-        reason: "Missing Stripe-Signature header",
-        status: 400,
-      });
+      return yield* failStripeWebhook(400, "signature", "Missing Stripe-Signature header");
     }
 
     const verification = yield* verifyStripeWebhookSignature(
@@ -268,32 +329,29 @@ export const processStripeWebhook = (input: {
     );
 
     if (!verification.valid) {
-      return yield* new StripeWebhookError({
-        reason: verification.reason ?? "Invalid Stripe signature",
-        status: 400,
-      });
+      return yield* failStripeWebhook(
+        400,
+        "signature",
+        verification.reason ?? "Invalid Stripe signature",
+      );
     }
 
     const event = yield* Schema.decodeEffect(StripeWebhookEventSchema)(input.rawBody).pipe(
-      Effect.mapError(
-        () =>
-          new StripeWebhookError({
-            reason: "Malformed Stripe event JSON payload",
-            status: 400,
-          }),
-      ),
+      Effect.catch(() => failStripeWebhook(400, "payload", "Malformed Stripe event JSON payload")),
     );
 
     // Atomic Stripe event.id deduplication so duplicate deliveries never double-reset or double-log.
-    const isNewEvent = yield* store.recordStripeEventIfNew(event.id).pipe(
-      Effect.mapError(
-        (err) =>
-          new StripeWebhookError({
-            reason: `Failed to record Stripe event deduplication lock: ${err.reason}`,
-            status: 500,
-          }),
-      ),
-    );
+    const isNewEvent = yield* store
+      .recordStripeEventIfNew(event.id)
+      .pipe(
+        Effect.catch((err) =>
+          failStripeWebhook(
+            500,
+            "dedupe",
+            `Failed to record Stripe event deduplication lock: ${err.reason}`,
+          ),
+        ),
+      );
 
     if (!isNewEvent) {
       return {
@@ -305,11 +363,48 @@ export const processStripeWebhook = (input: {
       };
     }
 
+    const isAlertEvent = STRIPE_ALERT_EVENT_TYPES.has(event.type);
+
+    const recordAlertSignal = (resolvedWorkspaceId: string | null, obj: StripeWebhookObject) =>
+      Metric.update(
+        stripeWebhookAlertsCounter.pipe(
+          Metric.withAttributes({
+            event_type: event.type,
+            workspace_resolved: resolvedWorkspaceId !== null ? "true" : "false",
+          }),
+        ),
+        1,
+      ).pipe(
+        Effect.andThen(
+          Effect.logWarning("Stripe billing alert webhook received").pipe(
+            Effect.annotateLogs({
+              ...(obj.attempt_count !== null && obj.attempt_count !== undefined
+                ? { attempt_count: obj.attempt_count }
+                : {}),
+              ...(nonEmpty(obj.reason) !== null ? { dispute_reason: nonEmpty(obj.reason) } : {}),
+              event_id: event.id,
+              event_type: event.type,
+              workspace_resolved: resolvedWorkspaceId !== null,
+            }),
+          ),
+        ),
+      );
+
     const processEventBody = Effect.gen(function* () {
       const obj = event.data.object;
       const workspaceIdRaw = extractWorkspaceId(obj);
 
       if (workspaceIdRaw === null) {
+        if (isAlertEvent) {
+          yield* recordAlertSignal(null, obj);
+          return {
+            eventId: event.id,
+            eventType: event.type,
+            handled: true,
+            workspaceId: null,
+          };
+        }
+
         return {
           eventId: event.id,
           eventType: event.type,
@@ -323,18 +418,22 @@ export const processStripeWebhook = (input: {
       return yield* withWorkspaceStripeLock(
         workspaceId,
         Effect.gen(function* () {
-          const existingBilling = yield* store.getWorkspaceBilling(workspaceId).pipe(
-            Effect.mapError(
-              (err) =>
-                new StripeWebhookError({
-                  reason: `Failed to read workspace billing snapshot: ${err.reason}`,
-                  status: 500,
-                }),
-            ),
-          );
+          const existingBilling = yield* store
+            .getWorkspaceBilling(workspaceId)
+            .pipe(
+              Effect.catch((err) =>
+                failStripeWebhook(
+                  500,
+                  "billing_store",
+                  `Failed to read workspace billing snapshot: ${err.reason}`,
+                ),
+              ),
+            );
 
-          // Ignore out-of-order Stripe events older than the workspace's persisted event watermark.
+          // Ignore out-of-order Stripe lifecycle events older than the workspace's persisted event
+          // watermark. Never suppress alert events (failed payments, disputes, refunds).
           if (
+            !isAlertEvent &&
             event.created !== undefined &&
             existingBilling?.lastStripeEventCreated !== null &&
             existingBilling?.lastStripeEventCreated !== undefined &&
@@ -360,6 +459,7 @@ export const processStripeWebhook = (input: {
 
           let handled = false;
           let syncedTier: PlanTier | null = null;
+          let emittedFunnelEvent: "plan_upgraded" | "plan_canceled" | null = null;
 
           if (
             event.type === "checkout.session.completed" ||
@@ -412,15 +512,25 @@ export const processStripeWebhook = (input: {
                 { headers },
               )
               .pipe(
-                Effect.mapError(
-                  (err) =>
-                    new StripeWebhookError({
-                      reason: `Failed to apply Stripe tier update: ${String(err)}`,
-                      status: 500,
-                    }),
+                Effect.catch((err) =>
+                  failStripeWebhook(
+                    500,
+                    "domain_sync",
+                    `Failed to apply Stripe tier update: ${String(err)}`,
+                  ),
                 ),
               );
             syncedTier = config.billingEnabled ? tier : "selfHosted";
+            if (tier !== "free" && existingBilling?.tier !== syncedTier) {
+              emittedFunnelEvent = "plan_upgraded";
+            } else if (
+              tier === "free" &&
+              existingBilling !== null &&
+              existingBilling.tier !== "free" &&
+              existingBilling.tier !== "selfHosted"
+            ) {
+              emittedFunnelEvent = "plan_canceled";
+            }
             handled = true;
           } else if (event.type === "customer.subscription.deleted") {
             // Ignore deletion webhooks for superseded subscriptions so cancelling an old subscription
@@ -466,20 +576,24 @@ export const processStripeWebhook = (input: {
               )
               .pipe(
                 Effect.catchTag("BillingNotActive", () => Effect.void),
-                Effect.mapError(
-                  (err) =>
-                    new StripeWebhookError({
-                      reason: `Failed to apply Stripe subscription deletion: ${String(err)}`,
-                      status: 500,
-                    }),
+                Effect.catch((err) =>
+                  failStripeWebhook(
+                    500,
+                    "domain_sync",
+                    `Failed to apply Stripe subscription deletion: ${String(err)}`,
+                  ),
                 ),
               );
             syncedTier = config.billingEnabled ? "free" : "selfHosted";
+            emittedFunnelEvent = "plan_canceled";
             handled = true;
           } else if (event.type === "invoice.paid") {
             yield* peal
               .ResetBillingPeriod(new ResetBillingPeriod({ workspaceId }), { headers })
               .pipe(Effect.ignore);
+            handled = true;
+          } else if (isAlertEvent) {
+            yield* recordAlertSignal(workspaceId, obj);
             handled = true;
           } else if (event.type === "payment_method.detached") {
             // Detaching an old/expired card while a paid subscription is active must NOT silently downgrade
@@ -488,12 +602,12 @@ export const processStripeWebhook = (input: {
             const currentEntitlements = yield* peal.WorkspaceEntitlements.get(workspaceId, {
               headers,
             }).pipe(
-              Effect.mapError(
-                (err) =>
-                  new StripeWebhookError({
-                    reason: `Failed to read workspace entitlements for payment_method.detached: ${String(err)}`,
-                    status: 500,
-                  }),
+              Effect.catch((err) =>
+                failStripeWebhook(
+                  500,
+                  "domain_sync",
+                  `Failed to read workspace entitlements for payment_method.detached: ${String(err)}`,
+                ),
               ),
             );
 
@@ -512,12 +626,12 @@ export const processStripeWebhook = (input: {
                 )
                 .pipe(
                   Effect.catchTag("BillingNotActive", () => Effect.void),
-                  Effect.mapError(
-                    (err) =>
-                      new StripeWebhookError({
-                        reason: `Failed to clear payment method on free workspace: ${String(err)}`,
-                        status: 500,
-                      }),
+                  Effect.catch((err) =>
+                    failStripeWebhook(
+                      500,
+                      "domain_sync",
+                      `Failed to clear payment method on free workspace: ${String(err)}`,
+                    ),
                   ),
                 );
             }
@@ -539,19 +653,33 @@ export const processStripeWebhook = (input: {
                 workspaceId,
               })
               .pipe(
-                Effect.mapError(
-                  (err) =>
-                    new StripeWebhookError({
-                      reason: `Failed to persist workspace billing snapshot: ${err.reason}`,
-                      status: 500,
-                    }),
+                Effect.catch((err) =>
+                  failStripeWebhook(
+                    500,
+                    "billing_store",
+                    `Failed to persist workspace billing snapshot: ${err.reason}`,
+                  ),
                 ),
               );
           }
 
           if (handled) {
             const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+            const currency = nonEmpty(obj.currency);
+            const disputeReason = nonEmpty(obj.reason);
             const metadataJson = yield* Schema.encodeEffect(StripeAuditMetadataSchema)({
+              ...(obj.amount !== null && obj.amount !== undefined ? { amount: obj.amount } : {}),
+              ...(obj.amount_due !== null && obj.amount_due !== undefined
+                ? { amountDue: obj.amount_due }
+                : {}),
+              ...(obj.amount_refunded !== null && obj.amount_refunded !== undefined
+                ? { amountRefunded: obj.amount_refunded }
+                : {}),
+              ...(obj.attempt_count !== null && obj.attempt_count !== undefined
+                ? { attemptCount: obj.attempt_count }
+                : {}),
+              ...(currency !== null ? { currency } : {}),
+              ...(disputeReason !== null ? { disputeReason } : {}),
               eventId: event.id,
               eventType: event.type,
             }).pipe(Effect.orElseSucceed(() => "{}"));
@@ -580,11 +708,25 @@ export const processStripeWebhook = (input: {
                 latencyMs: 12,
                 method: "POST",
                 requestSummary: `${event.type} (${event.id})`,
-                responseSummary: "200 OK — billing aggregate synchronized",
+                responseSummary: isAlertEvent
+                  ? "200 OK — billing alert recorded"
+                  : "200 OK — billing aggregate synchronized",
                 statusCode: 200,
                 workspaceId,
               })
               .pipe(Effect.ignore);
+
+            if (emittedFunnelEvent !== null && Option.isSome(maybePostHog)) {
+              yield* maybePostHog.value.capture({
+                distinctId: workspaceId,
+                event: emittedFunnelEvent,
+                properties: {
+                  event_type: event.type,
+                  ...(syncedTier !== null ? { tier: syncedTier } : {}),
+                },
+                workspaceId,
+              });
+            }
           }
 
           return {
