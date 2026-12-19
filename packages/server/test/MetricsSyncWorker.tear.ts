@@ -397,7 +397,13 @@ const makeFakeSocialRegistryLayer = (
 const makeFakeAdRegistryLayer = (state: ExternalPlatformState): Layer.Layer<AdAdapterRegistry> => {
   const makeAdapter = (network: "google" | "meta"): AdNetworkAdapter => ({
     applyAndVerify: () =>
-      Effect.fail(new AdAdapterError({ network, reason: "Not used by MetricsSyncWorker" })),
+      Effect.fail(
+        new AdAdapterError({
+          kind: "unknown",
+          network,
+          reason: "Not used by MetricsSyncWorker",
+        }),
+      ),
     fetchCampaignSnapshots: ({ attributionWindow, conversionAction }) =>
       Effect.gen(function* () {
         if (network === "meta") {
@@ -423,6 +429,7 @@ const makeFakeAdRegistryLayer = (state: ExternalPlatformState): Layer.Layer<AdAd
 
             if (capturedFault !== "ok") {
               return yield* new AdAdapterError({
+                kind: capturedFault === "rate_limited" ? "rate_limited" : "network_error",
                 network,
                 reason:
                   capturedFault === "rate_limited"
@@ -457,7 +464,13 @@ const makeFakeAdRegistryLayer = (state: ExternalPlatformState): Layer.Layer<AdAd
       }),
     network,
     rollbackChange: () =>
-      Effect.fail(new AdAdapterError({ network, reason: "Not used by MetricsSyncWorker" })),
+      Effect.fail(
+        new AdAdapterError({
+          kind: "unknown",
+          network,
+          reason: "Not used by MetricsSyncWorker",
+        }),
+      ),
   });
 
   const meta = makeAdapter("meta");

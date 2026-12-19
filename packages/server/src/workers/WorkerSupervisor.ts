@@ -114,13 +114,15 @@ const recordPositiveCounter = (
 
 /**
  * Runs a single worker cycle, always recording cycle duration and cycle count metrics,
- * surfacing unhandled causes as redacted warnings + error counters (ignoring pure
- * shutdown interruption), and logging structured summaries when work or failures occur.
+ * surfacing unhandled causes (including unexpected self-interruption while running) as
+ * redacted warnings + error counters, ignoring pure shutdown interruption when
+ * `isShuttingDown()` returns true, and logging structured summaries when work or failures occur.
  */
 export const runSupervisedCycle = <Summary, R>(
   name: PealWorkerName,
   task: Effect.Effect<Summary, never, R>,
   summarize: (summary: Summary) => WorkerCycleMetrics,
+  isShuttingDown: () => boolean = () => false,
 ): Effect.Effect<void, never, R> =>
   Effect.gen(function* () {
     const startedAt = yield* Clock.currentTimeMillis;
@@ -129,8 +131,8 @@ export const runSupervisedCycle = <Summary, R>(
     const durationMs = Math.max(0, finishedAt - startedAt);
 
     if (Exit.isFailure(exit)) {
-      if (Cause.hasInterruptsOnly(exit.cause)) {
-        return;
+      if (Cause.hasInterruptsOnly(exit.cause) && isShuttingDown()) {
+        return yield* Effect.interrupt;
       }
 
       yield* Effect.all(
@@ -183,8 +185,9 @@ const spawnSupervisedLoop = <Summary, R>(
   interval: Duration.Input,
   task: Effect.Effect<Summary, never, R>,
   summarize: (summary: Summary) => WorkerCycleMetrics,
+  isShuttingDown: () => boolean,
 ) =>
-  runSupervisedCycle(name, task, summarize).pipe(
+  runSupervisedCycle(name, task, summarize, isShuttingDown).pipe(
     Effect.repeat(Schedule.spaced(Duration.fromInputUnsafe(interval))),
     Effect.forkDetach,
   );
@@ -220,7 +223,15 @@ export const makePealWorkersLive = (
     Effect.uninterruptible(
       Effect.gen(function* () {
         const fibers: Fiber.Fiber<number, never>[] = [];
-        yield* Effect.addFinalizer(() => Fiber.interruptAll(fibers));
+        let shuttingDown = false;
+        const isShuttingDown = () => shuttingDown;
+        yield* Effect.addFinalizer(() =>
+          Effect.suspend(() => {
+            shuttingDown = true;
+
+            return Fiber.interruptAll(fibers);
+          }),
+        );
 
         const register = <Summary, R>(
           name: PealWorkerName,
@@ -228,7 +239,7 @@ export const makePealWorkersLive = (
           task: Effect.Effect<Summary, never, R>,
           summarize: (summary: Summary) => WorkerCycleMetrics,
         ) =>
-          spawnSupervisedLoop(name, interval, task, summarize).pipe(
+          spawnSupervisedLoop(name, interval, task, summarize, isShuttingDown).pipe(
             Effect.tap((fiber) =>
               Effect.sync(() => {
                 fibers.push(fiber);

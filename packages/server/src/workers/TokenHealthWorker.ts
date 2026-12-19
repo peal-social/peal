@@ -1024,15 +1024,15 @@ export const runTokenHealthOnce = (
                         }),
                         { headers },
                       )
-                    .pipe(
-                      catchAndWarnWorkerFailure({
-                        entityId: beforeRow.accountRefId,
-                        message: `Failed to heal domain expiry after concurrent ${socialPlatform} token rotation`,
-                        operation: "refresh_social_account_domain",
-                        worker: "token-health",
-                        workspaceId: beforeRow.workspaceId,
-                      }),
-                    );
+                      .pipe(
+                        catchAndWarnWorkerFailure({
+                          entityId: beforeRow.accountRefId,
+                          message: `Failed to heal domain expiry after concurrent ${socialPlatform} token rotation`,
+                          operation: "refresh_social_account_domain",
+                          worker: "token-health",
+                          workspaceId: beforeRow.workspaceId,
+                        }),
+                      );
                   }
 
                   return true;
