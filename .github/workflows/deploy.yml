@@ -6,7 +6,7 @@ name: Deploy
 # - `push` of `tags: ["v*"]`: resolves the immutable multi-arch GHCR `@sha256:`
 #   digest for the release, deploys + smoke-checks `app` on `staging`, and
 #   promotes the exact same `@sha256:` digest to `production` upon approval.
-# - `workflow_dispatch`: targets any stack (`app|site|telemetry|global`) and
+# - `workflow_dispatch`: targets any stack (`app|site|telemetry|global|uptime`) and
 #   target (`staging|production`) with optional explicit `@sha256:` or version tag.
 on:
   push:
@@ -30,6 +30,7 @@ on:
           - site
           - telemetry
           - global
+          - uptime
       target:
         description: "Target deployment environment"
         type: choice
@@ -96,7 +97,7 @@ jobs:
           fi
 
           case "$stack" in
-            app|site|telemetry|global) ;;
+            app|site|telemetry|global|uptime) ;;
             *)
               echo "Invalid stack: $stack" >&2
               exit 1
@@ -112,8 +113,8 @@ jobs:
               ;;
           esac
 
-          if [ "$stack" = "global" ] && [ "$target" != "production" ]; then
-            echo "The global stack is account-wide and must target production (got: $target)." >&2
+          if { [ "$stack" = "global" ] || [ "$stack" = "uptime" ]; } && [ "$target" != "production" ]; then
+            echo "The ${stack} stack is account-wide and must target production (got: $target)." >&2
             exit 1
           fi
 
@@ -377,6 +378,10 @@ jobs:
             global)
               [ -n "${GITHUB_ACCESS_TOKEN:-}" ] || missing+=(PEAL_GITHUB_TOKEN)
               ;;
+            uptime)
+              # Hetzner peal-sandbox SSH secrets live exclusively on the `production` environment.
+              missing+=(UPTIME_DOCKER_SSH_HOST UPTIME_SSH_PRIVATE_KEY UPTIME_SSH_KNOWN_HOSTS)
+              ;;
             app)
               [ -n "${STRIPE_API_KEY:-}" ] || missing+=(STRIPE_API_KEY)
               if [ "$PLAN_STAGE" = "prod" ] || [ -n "${PEAL_DOCKER_SSH_HOST:-}" ]; then
@@ -458,7 +463,7 @@ jobs:
   deploy-staging:
     name: Deploy Staging
     needs: [plan]
-    if: github.repository == 'peal-social/peal' && needs.plan.outputs.stack != 'global'
+    if: github.repository == 'peal-social/peal' && needs.plan.outputs.stack != 'global' && needs.plan.outputs.stack != 'uptime'
     concurrency:
       group: deploy-${{ needs.plan.outputs.stack }}-staging
       cancel-in-progress: false
@@ -715,7 +720,7 @@ jobs:
       github.repository == 'peal-social/peal' &&
       needs.plan.result == 'success' &&
       needs.plan.outputs.target == 'production' &&
-      (needs.deploy-staging.result == 'success' || (needs.deploy-staging.result == 'skipped' && needs.plan.outputs.stack == 'global'))
+      (needs.deploy-staging.result == 'success' || (needs.deploy-staging.result == 'skipped' && (needs.plan.outputs.stack == 'global' || needs.plan.outputs.stack == 'uptime')))
     concurrency:
       group: deploy-${{ needs.plan.outputs.stack }}-production
       cancel-in-progress: false
@@ -769,13 +774,14 @@ jobs:
         with:
           cf_access_client_id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           cf_access_client_secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-          docker-context-stage: prod
-          docker-ssh-host: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
-          enabled: ${{ needs.plan.outputs.stack == 'app' }}
-          missing-message: PEAL_DOCKER_SSH_HOST, SSH_PRIVATE_KEY, and SSH_KNOWN_HOSTS are required in the production environment for app deployments.
+          docker-context-stage: ${{ needs.plan.outputs.stack == 'uptime' && 'uptime' || 'prod' }}
+          docker-ssh-host: ${{ needs.plan.outputs.stack == 'uptime' && (secrets.UPTIME_DOCKER_SSH_HOST || vars.UPTIME_DOCKER_SSH_HOST) || (secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST) }}
+          enabled: ${{ needs.plan.outputs.stack == 'app' || needs.plan.outputs.stack == 'uptime' }}
+          missing-message: >-
+            ${{ needs.plan.outputs.stack == 'uptime' && 'UPTIME_DOCKER_SSH_HOST, UPTIME_SSH_PRIVATE_KEY, and UPTIME_SSH_KNOWN_HOSTS are required in the production environment for uptime deployments.' || 'PEAL_DOCKER_SSH_HOST, SSH_PRIVATE_KEY, and SSH_KNOWN_HOSTS are required in the production environment for app deployments.' }}
           mode: required
-          ssh-known-hosts: ${{ secrets.SSH_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
-          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+          ssh-known-hosts: ${{ needs.plan.outputs.stack == 'uptime' && (secrets.UPTIME_SSH_KNOWN_HOSTS || vars.UPTIME_SSH_KNOWN_HOSTS) || (secrets.SSH_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS) }}
+          ssh-private-key: ${{ needs.plan.outputs.stack == 'uptime' && secrets.UPTIME_SSH_PRIVATE_KEY || secrets.SSH_PRIVATE_KEY }}
 
       - name: Capture pre-deploy production image digest for rollback
         id: previous
@@ -849,12 +855,15 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           S3_PUBLIC_BASE_URL: ${{ vars.S3_PUBLIC_BASE_URL }}
           STACK: ${{ needs.plan.outputs.stack }}
+          STAGING_AXIOM_TELEGRAM_BOT_TOKEN: ${{ secrets.STAGING_AXIOM_TELEGRAM_BOT_TOKEN }}
+          STAGING_AXIOM_TELEGRAM_CHAT_ID: ${{ secrets.STAGING_AXIOM_TELEGRAM_CHAT_ID }}
           STRIPE_API_BASE_URL: ${{ vars.STRIPE_API_BASE_URL }}
           STRIPE_API_KEY: ${{ secrets.STRIPE_API_KEY }}
           THREADS_APP_ID: ${{ vars.THREADS_APP_ID }}
           THREADS_APP_SECRET: ${{ secrets.THREADS_APP_SECRET }}
           TIKTOK_CLIENT_KEY: ${{ vars.TIKTOK_CLIENT_KEY }}
           TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          UPTIME_DOCKER_SSH_HOST: ${{ secrets.UPTIME_DOCKER_SSH_HOST || vars.UPTIME_DOCKER_SSH_HOST }}
           X_CLIENT_ID: ${{ vars.X_CLIENT_ID }}
           X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
           YOUTUBE_CLIENT_ID: ${{ vars.YOUTUBE_CLIENT_ID }}
@@ -879,6 +888,10 @@ jobs:
             global)
               [ -n "${GITHUB_ACCESS_TOKEN:-}" ] || missing+=(PEAL_GITHUB_TOKEN)
               deploy_url=""
+              ;;
+            uptime)
+              [ -n "${UPTIME_DOCKER_SSH_HOST:-}" ] || missing+=(UPTIME_DOCKER_SSH_HOST)
+              deploy_url="https://status.peal.social"
               ;;
             app)
               [ -n "${STRIPE_API_KEY:-}" ] || missing+=(STRIPE_API_KEY)
@@ -984,6 +997,28 @@ jobs:
               ;;
             telemetry|global)
               echo "Production ${STACK} stack deployed cleanly (no HTTP endpoint to probe)."
+              ;;
+            uptime)
+              check_uptime_smoke() {
+                local status_html statuses_json
+
+                status_html="$(curl --fail --silent --show-error --max-time 10 "https://status.peal.social/")" || return 1
+                printf '%s' "$status_html" | grep -qiE '<!doctype html|<html' || return 1
+
+                statuses_json="$(curl --fail --silent --show-error --max-time 10 "https://status.peal.social/api/v1/endpoints/statuses")" || return 1
+                jq -e 'type == "array" and length > 0' >/dev/null <<< "$statuses_json" || return 1
+              }
+
+              until check_uptime_smoke; do
+                if [ "$attempt" -ge "$max_attempts" ]; then
+                  echo "::error title=Production uptime smoke failed::status.peal.social failed smoke checks after ${max_attempts} attempts."
+                  exit 1
+                fi
+                echo "Production uptime smoke attempt ${attempt}/${max_attempts} failed; retrying in 10s..."
+                attempt=$((attempt + 1))
+                sleep 10
+              done
+              echo "Production uptime smoke checks passed (https://status.peal.social/ and /api/v1/endpoints/statuses)."
               ;;
           esac
 

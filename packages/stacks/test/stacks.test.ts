@@ -41,6 +41,19 @@ import TelemetryStackDefault, {
   TelemetryStack,
   telemetryStackProgram,
 } from "../src/telemetry.stack.ts";
+import UptimeStackDefault, {
+  buildMonitorConfig,
+  buildStatusConfig,
+  buildUptimeCaddyfile,
+  CADDY_BASE_IMAGE,
+  encodeLogoDataUri,
+  GATUS_BASE_IMAGE,
+  SITE_FAVICON_PATH,
+  UPTIME_STATUS_BUTTONS,
+  UPTIME_STATUS_CSS,
+  UptimeStack,
+  uptimeStackProgram,
+} from "../src/uptime.stack.ts";
 
 const makeTestHarness = (stage: string, env: Record<string, string>) => {
   const base = Layer.mergeAll(
@@ -69,18 +82,20 @@ const readProp = (
 };
 
 describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
-  it("exports default and named Alchemy stacks for all 4 entrypoints with EU residency defaults", () => {
-    assert.deepEqual([...stackNames], ["app", "site", "telemetry", "global"]);
+  it("exports default and named Alchemy stacks for all 5 entrypoints with EU residency defaults", () => {
+    assert.deepEqual([...stackNames], ["app", "site", "telemetry", "global", "uptime"]);
 
     assert.strictEqual(AppStackDefault, AppStack);
     assert.strictEqual(SiteStackDefault, SiteStack);
     assert.strictEqual(TelemetryStackDefault, TelemetryStack);
     assert.strictEqual(GlobalStackDefault, GlobalStack);
+    assert.strictEqual(UptimeStackDefault, UptimeStack);
 
     assert.equal(AppStack.stackName, "PealApp");
     assert.equal(SiteStack.stackName, "PealSite");
     assert.equal(TelemetryStack.stackName, "PealTelemetry");
     assert.equal(GlobalStack.stackName, "PealGlobal");
+    assert.equal(UptimeStack.stackName, "PealUptime");
 
     assert.equal(PEAL_EU_RESIDENCY.cloudflareJurisdiction, "eu");
     assert.equal(PEAL_EU_RESIDENCY.cloudflareLocationHint, "weur");
@@ -99,6 +114,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         ["site.stack.ts", "PealSite"],
         ["telemetry.stack.ts", "PealTelemetry"],
         ["global.stack.ts", "PealGlobal"],
+        ["uptime.stack.ts", "PealUptime"],
       ] as const;
 
       for (const [file, expectedName] of entrypoints) {
@@ -109,7 +125,13 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
   );
 
   it("uses remote Cloudflare state across all stacks with zero Alchemy.localState() calls", () => {
-    const stackFiles = ["app.stack.ts", "site.stack.ts", "telemetry.stack.ts", "global.stack.ts"];
+    const stackFiles = [
+      "app.stack.ts",
+      "site.stack.ts",
+      "telemetry.stack.ts",
+      "global.stack.ts",
+      "uptime.stack.ts",
+    ];
 
     for (const file of stackFiles) {
       const content = readFileSync(resolve(import.meta.dirname, "../src", file), "utf8");
@@ -281,7 +303,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
     }
   });
 
-  it("declares drift scripts for all 4 stacks and pins base images + /readyz healthchecks", () => {
+  it("declares drift scripts for all 5 stacks and pins base images + /readyz healthchecks", () => {
     const pkgRaw: unknown = JSON.parse(
       readFileSync(resolve(import.meta.dirname, "../package.json"), "utf8"),
     );
@@ -296,6 +318,9 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.equal(scripts["drift:global"], "alchemy drift --config src/global.stack.ts");
         assert.equal(scripts["drift:site"], "alchemy drift --config src/site.stack.ts");
         assert.equal(scripts["drift:telemetry"], "alchemy drift --config src/telemetry.stack.ts");
+        assert.equal(scripts["drift:uptime"], "alchemy drift --config src/uptime.stack.ts");
+        assert.equal(scripts["plan:uptime"], "alchemy plan --config src/uptime.stack.ts");
+        assert.equal(scripts["deploy:uptime"], "alchemy deploy --config src/uptime.stack.ts");
       }
     }
 
@@ -1328,6 +1353,241 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           Effect.scoped,
         );
         assert.deepEqual(Object.keys(ciEnvCompiled.resources).sort(), unsetIds.toSorted());
+      }).pipe(Effect.asVoid),
+  );
+
+  it("builds PealUptime monitor, status, and Caddy configs with /readyz, 1.1.1.1 DNS, Telegram routing, and Obsidian styling", () => {
+    assert.isTrue(/@sha256:[a-f0-9]{64}\b/u.test(GATUS_BASE_IMAGE));
+    assert.isTrue(/@sha256:[a-f0-9]{64}\b/u.test(CADDY_BASE_IMAGE));
+
+    const monitorJson = buildMonitorConfig({ hasProdTelegram: true, hasStagingTelegram: true });
+    assert.isFalse(monitorJson.includes("/api/ready"));
+    assert.isFalse(monitorJson.includes("9.9.9.9"));
+
+    const monitor: unknown = JSON.parse(monitorJson);
+    assert.isTrue(Predicate.isObject(monitor));
+    if (!Predicate.isObject(monitor)) {
+      return;
+    }
+
+    const alerting = monitor["alerting"];
+    assert.isTrue(Predicate.isObject(alerting));
+    if (Predicate.isObject(alerting)) {
+      const telegram = alerting["telegram"];
+      assert.isTrue(Predicate.isObject(telegram));
+      if (Predicate.isObject(telegram)) {
+        assert.equal(telegram["token"], "${AXIOM_TELEGRAM_BOT_TOKEN}");
+        assert.equal(telegram["id"], "${AXIOM_TELEGRAM_CHAT_ID}");
+        const overrides = telegram["overrides"];
+        assert.isTrue(Array.isArray(overrides));
+        if (Array.isArray(overrides)) {
+          assert.deepEqual(overrides, [
+            {
+              group: "staging",
+              id: "${STAGING_AXIOM_TELEGRAM_CHAT_ID}",
+              token: "${STAGING_AXIOM_TELEGRAM_BOT_TOKEN}",
+            },
+          ]);
+        }
+      }
+    }
+
+    const rawEndpoints = monitor["endpoints"];
+    assert.isTrue(Array.isArray(rawEndpoints));
+    if (Array.isArray(rawEndpoints)) {
+      const endpoints = rawEndpoints.filter(Predicate.isObject);
+      const findByName = (name: string) => endpoints.find((entry) => entry["name"] === name);
+
+      const api = findByName("API");
+      assert.isDefined(api);
+      assert.equal(api?.["url"], "https://api.peal.social/readyz");
+      assert.equal(api?.["group"], "production");
+      assert.deepEqual(api?.["conditions"], [
+        "[STATUS] == 200",
+        "[BODY].ok == true",
+        "[RESPONSE_TIME] < 1000",
+      ]);
+
+      const website = findByName("Website");
+      assert.equal(website?.["url"], "https://peal.social/");
+      assert.deepEqual(website?.["conditions"], ["[STATUS] == 200", "[RESPONSE_TIME] < 2000"]);
+
+      const webApp = findByName("Web App");
+      assert.equal(webApp?.["url"], "https://app.peal.social/login");
+      assert.deepEqual(webApp?.["conditions"], ["[STATUS] == 200", "[RESPONSE_TIME] < 2000"]);
+
+      const stagingApi = findByName("Staging API");
+      assert.equal(stagingApi?.["url"], "https://staging-api.peal.social/readyz");
+      assert.equal(stagingApi?.["group"], "staging");
+      assert.deepEqual(stagingApi?.["conditions"], [
+        "[STATUS] == 200",
+        "[BODY].ok == true",
+        "[RESPONSE_TIME] < 1000",
+      ]);
+      assert.isDefined(findByName("Staging Website"));
+      assert.isDefined(findByName("Staging Web App"));
+
+      for (const host of ["peal.social", "app.peal.social", "api.peal.social"]) {
+        const dns = findByName(`DNS ${host}`);
+        assert.isDefined(dns, `Missing DNS check for ${host}`);
+        assert.equal(dns?.["url"], "1.1.1.1");
+        assert.deepEqual(dns?.["dns"], { "query-name": host, "query-type": "A" });
+      }
+    }
+
+    // Prod-only alerting keeps staging silent; unset alerting omits the alerting block entirely
+    const prodOnly: unknown = JSON.parse(
+      buildMonitorConfig({ hasProdTelegram: true, hasStagingTelegram: false }),
+    );
+    if (Predicate.isObject(prodOnly) && Array.isArray(prodOnly["endpoints"])) {
+      const stagingEntry = prodOnly["endpoints"]
+        .filter(Predicate.isObject)
+        .find((entry) => entry["name"] === "Staging API");
+      assert.deepEqual(stagingEntry?.["alerts"], []);
+    }
+
+    const noAlerts: unknown = JSON.parse(
+      buildMonitorConfig({ hasProdTelegram: false, hasStagingTelegram: false }),
+    );
+    if (Predicate.isObject(noAlerts)) {
+      assert.isUndefined(noAlerts["alerting"]);
+    }
+
+    // Public status page exposes only production HTTP checks and Obsidian styling
+    const logoDataUri = encodeLogoDataUri(readFileSync(SITE_FAVICON_PATH, "utf8"));
+    const statusRaw = buildStatusConfig(UPTIME_STATUS_CSS, logoDataUri);
+    assert.isFalse(statusRaw.includes("/api/ready"));
+    assert.isFalse(statusRaw.includes("9.9.9.9"));
+    assert.isFalse(statusRaw.includes("staging.peal.social"));
+    assert.isFalse(statusRaw.includes("AXIOM_TELEGRAM"));
+
+    const statusConfig: unknown = JSON.parse(statusRaw);
+    assert.isTrue(Predicate.isObject(statusConfig));
+    if (Predicate.isObject(statusConfig)) {
+      assert.isUndefined(statusConfig["alerting"]);
+      const ui = statusConfig["ui"];
+      assert.isTrue(Predicate.isObject(ui));
+      if (Predicate.isObject(ui)) {
+        assert.equal(ui["title"], "Peal Status");
+        assert.equal(ui["header"], "Peal Status");
+        assert.equal(ui["link"], "https://peal.social");
+        assert.equal(ui["dark-mode"], true);
+        assert.equal(ui["logo"], logoDataUri);
+        assert.isTrue(logoDataUri.startsWith("data:image/svg+xml;base64,"));
+        assert.deepEqual(ui["buttons"], [...UPTIME_STATUS_BUTTONS]);
+      }
+
+      const statusEndpoints = statusConfig["endpoints"];
+      assert.isTrue(Array.isArray(statusEndpoints));
+      if (Array.isArray(statusEndpoints)) {
+        assert.equal(statusEndpoints.length, 3);
+        const names = statusEndpoints.filter(Predicate.isObject).map((entry) => entry["name"]);
+        assert.deepEqual(names, ["Website", "Web App", "API"]);
+        for (const entry of statusEndpoints.filter(Predicate.isObject)) {
+          assert.deepEqual(entry["ui"], {
+            "hide-conditions": true,
+            "hide-errors": true,
+            "hide-hostname": true,
+            "hide-port": true,
+            "hide-url": true,
+          });
+        }
+      }
+    }
+
+    // Obsidian theme CSS has zero external asset URLs, zero unescaped $, and mobile rules
+    assert.isFalse(UPTIME_STATUS_CSS.includes("$"));
+    assert.isFalse(UPTIME_STATUS_CSS.includes("fonts.googleapis"));
+    assert.isFalse(UPTIME_STATUS_CSS.includes("/peal/geist"));
+    assert.isTrue(UPTIME_STATUS_CSS.includes("#000000"));
+    assert.isTrue(UPTIME_STATUS_CSS.includes("#08080a"));
+    assert.isTrue(UPTIME_STATUS_CSS.includes("#1c1c1c"));
+    assert.isTrue(UPTIME_STATUS_CSS.includes("#6c83f3"));
+    assert.isTrue(UPTIME_STATUS_CSS.includes("1180px"));
+    assert.isTrue(UPTIME_STATUS_CSS.includes("overflow-x: clip"));
+    assert.isTrue(UPTIME_STATUS_CSS.includes("max-width: 640px"));
+    assert.isTrue(UPTIME_STATUS_CSS.includes("prefers-reduced-motion"));
+
+    const caddy = buildUptimeCaddyfile();
+    assert.isTrue(caddy.includes("protocols tls1.3"));
+    assert.isTrue(caddy.includes("disable_http_challenge"));
+    assert.isTrue(caddy.includes("theme=dark"));
+    assert.isTrue(caddy.includes("status.peal.social"));
+    assert.isTrue(caddy.includes("uptime.peal.social"));
+  });
+
+  it.live(
+    "compiles UptimeStack with retained data volumes, fail-closed prod SSH, and fail-closed Telegram pairs",
+    () =>
+      Effect.gen(function* () {
+        const testUptimeStack = Alchemy.Stack(
+          "PealUptime",
+          {
+            providers: Layer.mergeAll(Cloudflare.providers(), Docker.providers()),
+            state: Alchemy.inMemoryState(),
+          },
+          uptimeStackProgram,
+        );
+
+        // Prod fails closed when neither UPTIME_DOCKER_SSH_HOST nor PEAL_DOCKER_SSH_HOST is set
+        const missingHostExit = yield* testUptimeStack.pipe(
+          Effect.provide(makeTestHarness("prod", {})),
+          Effect.scoped,
+          Effect.exit,
+        );
+        assert.isTrue(Exit.isFailure(missingHostExit));
+
+        // Partial Telegram pairs fail closed
+        for (const partialEnv of [
+          {
+            AXIOM_TELEGRAM_BOT_TOKEN: "synthetic-prod-bot-credential",
+            UPTIME_DOCKER_SSH_HOST: "ssh://ops@sandbox-ssh.peal.example",
+          },
+          {
+            STAGING_AXIOM_TELEGRAM_CHAT_ID: "-1000000000002",
+            UPTIME_DOCKER_SSH_HOST: "ssh://ops@sandbox-ssh.peal.example",
+          },
+        ]) {
+          const partialExit = yield* testUptimeStack.pipe(
+            Effect.provide(makeTestHarness("prod", partialEnv)),
+            Effect.scoped,
+            Effect.exit,
+          );
+          assert.isTrue(Exit.isFailure(partialExit));
+        }
+
+        // Valid prod compilation prioritizes UPTIME_DOCKER_SSH_HOST and retains data volumes
+        const compiled = yield* testUptimeStack.pipe(
+          Effect.provide(
+            makeTestHarness("prod", {
+              AXIOM_TELEGRAM_BOT_TOKEN: "synthetic-prod-bot-credential",
+              AXIOM_TELEGRAM_CHAT_ID: "-1000000000001",
+              PEAL_DOCKER_SSH_HOST: "ssh://deploy@wrong-scaleway.peal.example",
+              STAGING_AXIOM_TELEGRAM_BOT_TOKEN: "synthetic-staging-bot-credential",
+              STAGING_AXIOM_TELEGRAM_CHAT_ID: "-1000000000002",
+              UPTIME_DOCKER_SSH_HOST: "ssh://ops@sandbox-ssh.peal.example",
+            }),
+          ),
+          Effect.scoped,
+        );
+
+        assert.equal(
+          readProp(compiled.resources, "PealUptimeDockerHost", "docker"),
+          "host=ssh://ops@sandbox-ssh.peal.example",
+        );
+        assert.equal(
+          readProp(compiled.resources, "PealUptimeDockerHost", "name"),
+          "peal-uptime-host",
+        );
+        assert.equal(readProp(compiled.resources, "MonitorData", "name"), "peal-uptime-monitor");
+        assert.equal(compiled.resources["MonitorData"]?.RemovalPolicy, "retain");
+        assert.equal(readProp(compiled.resources, "StatusData", "name"), "peal-uptime-status");
+        assert.equal(compiled.resources["StatusData"]?.RemovalPolicy, "retain");
+        assert.equal(readProp(compiled.resources, "CaddyData", "name"), "peal-uptime-caddy-data");
+        assert.equal(compiled.resources["CaddyData"]?.RemovalPolicy, "retain");
+        assert.equal(compiled.output.dnsResolver, "1.1.1.1");
+        assert.equal(compiled.output.prodAlerting, "telegram");
+        assert.equal(compiled.output.stagingAlerting, "telegram");
       }).pipe(Effect.asVoid),
   );
 });

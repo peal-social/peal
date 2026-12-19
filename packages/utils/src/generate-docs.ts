@@ -734,6 +734,30 @@ const stackEnvCatalog = new Map<string, SimpleEnvVarMeta>([
         "PostgreSQL 18 password provisioned by `packages/stacks/src/app.stack.ts` (required >= 16 chars in `prod` or remote SSH deploys).",
     },
   ],
+  [
+    "STAGING_AXIOM_TELEGRAM_BOT_TOKEN",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "Optional Telegram bot token used by `packages/stacks/src/uptime.stack.ts` together with `STAGING_AXIOM_TELEGRAM_CHAT_ID` to route staging uptime monitor alerts to a separate Telegram chat (redacted; fails closed if only one of the pair is set).",
+    },
+  ],
+  [
+    "STAGING_AXIOM_TELEGRAM_CHAT_ID",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "Optional numeric Telegram chat ID or `@channel` username used by `packages/stacks/src/uptime.stack.ts` together with `STAGING_AXIOM_TELEGRAM_BOT_TOKEN` to deliver staging uptime monitor alerts (redacted; fails closed if only one of the pair is set).",
+    },
+  ],
+  [
+    "UPTIME_DOCKER_SSH_HOST",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "Remote Hetzner `peal-sandbox` Docker SSH host endpoint (`ssh://ops@sandbox-ssh.peal.social`, no embedded password) passed to `Docker.Context` in `packages/stacks/src/uptime.stack.ts` (falls back to `PEAL_DOCKER_SSH_HOST` when unset; required fail-closed in `prod`).",
+    },
+  ],
 ]);
 
 const humanOnlyCommands = [
@@ -918,7 +942,12 @@ const extractStackOnlyEnvVars = (
     "utf-8"
   );
 
-  const combined = `${appStackSource}\n${euConfigSource}\n${telemetryStackSource}`;
+  const uptimeStackSource = readFileSync(
+    path.join(rootDir, "packages/stacks/src/uptime.stack.ts"),
+    "utf-8"
+  );
+
+  const combined = `${appStackSource}\n${euConfigSource}\n${telemetryStackSource}\n${uptimeStackSource}`;
 
   const passthroughVars = [
     ...appStackSource.matchAll(
@@ -945,6 +974,19 @@ const extractStackOnlyEnvVars = (
     ].map((match) => match.groups?.["varName"] ?? ""),
     ...[
       ...combined.matchAll(
+        /resolveDockerSshEndpointFor\(\s*"(?<varName>[A-Z][A-Z0-9_]+)"/gu
+      ),
+    ].map((match) => match.groups?.["varName"] ?? ""),
+    ...[
+      ...combined.matchAll(
+        /resolveTelegramAlertPair\(\s*"(?<tokenVar>[A-Z][A-Z0-9_]+)",\s*"(?<chatVar>[A-Z][A-Z0-9_]+)"/gu
+      ),
+    ].flatMap((match) => [
+      match.groups?.["tokenVar"] ?? "",
+      match.groups?.["chatVar"] ?? "",
+    ]),
+    ...[
+      ...combined.matchAll(
         /resolveStage(?:Provider)?Secret\(\{[\s\S]*?name:\s*"(?<varName>[A-Z][A-Z0-9_]+)"/gu
       ),
     ].map((match) => match.groups?.["varName"] ?? ""),
@@ -955,7 +997,7 @@ const extractStackOnlyEnvVars = (
     .toSorted((left, right) => left.localeCompare(right));
 
   assertCatalogParity(
-    "packages/stacks/src/{app.stack,eu-config}.ts",
+    "packages/stacks/src/{app.stack,eu-config,telemetry.stack,uptime.stack}.ts",
     "stackEnvCatalog",
     stackOnlyVars,
     stackEnvCatalog

@@ -10,7 +10,7 @@ badge: Reference
 
 # Environment Variables
 
-Peal keeps self-hosting clean with zero root `.env.example` clutter. Every environment variable below (58 server, 4 CLI/SDK, 5 Docker Compose, and 6 Alchemy stack variables) is extracted directly from source (`ServerConfig.ts`, `packages/cli`, `packages/sdk/fern/custom`, `docker-compose.yaml`, and `packages/stacks`) and enforced against drift in CI.
+Peal keeps self-hosting clean with zero root `.env.example` clutter. Every environment variable below (58 server, 4 CLI/SDK, 5 Docker Compose, and 9 Alchemy stack variables) is extracted directly from source (`ServerConfig.ts`, `packages/cli`, `packages/sdk/fern/custom`, `docker-compose.yaml`, and `packages/stacks`) and enforced against drift in CI.
 
 ## Core Runtime & Security
 
@@ -124,3 +124,6 @@ Peal keeps self-hosting clean with zero root `.env.example` clutter. Every envir
 | `AXIOM_TELEGRAM_CHAT_ID` | — | Optional numeric Telegram chat ID or `@channel` username used by `packages/stacks/src/telemetry.stack.ts` together with `AXIOM_TELEGRAM_BOT_TOKEN` to deliver Axiom alert notifications to Telegram (redacted; fails closed if only one of the pair is set). |
 | `PEAL_DOCKER_SSH_HOST` | — | Remote Scaleway Start-2-L Docker host endpoint (`ssh://deploy@host`, no embedded password; required fail-closed in `prod`) passed to `Docker.Context` in `packages/stacks/src/app.stack.ts`. |
 | `PEAL_POSTGRES_PASSWORD` | _(local dev fallback)_ | PostgreSQL 18 password provisioned by `packages/stacks/src/app.stack.ts` (required >= 16 chars in `prod` or remote SSH deploys). |
+| `STAGING_AXIOM_TELEGRAM_BOT_TOKEN` | — | Optional Telegram bot token used by `packages/stacks/src/uptime.stack.ts` together with `STAGING_AXIOM_TELEGRAM_CHAT_ID` to route staging uptime monitor alerts to a separate Telegram chat (redacted; fails closed if only one of the pair is set). |
+| `STAGING_AXIOM_TELEGRAM_CHAT_ID` | — | Optional numeric Telegram chat ID or `@channel` username used by `packages/stacks/src/uptime.stack.ts` together with `STAGING_AXIOM_TELEGRAM_BOT_TOKEN` to deliver staging uptime monitor alerts (redacted; fails closed if only one of the pair is set). |
+| `UPTIME_DOCKER_SSH_HOST` | — | Remote Hetzner `peal-sandbox` Docker SSH host endpoint (`ssh://ops@sandbox-ssh.peal.social`, no embedded password) passed to `Docker.Context` in `packages/stacks/src/uptime.stack.ts` (falls back to `PEAL_DOCKER_SSH_HOST` when unset; required fail-closed in `prod`). |
