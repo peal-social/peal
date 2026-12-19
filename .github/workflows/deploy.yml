@@ -56,7 +56,7 @@ jobs:
     if: github.repository == 'peal-social/peal'
     environment: stacks-plan
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
       checks: read # Verify Trivy CVE scan check run before v* app deploys
       contents: read
@@ -245,16 +245,21 @@ jobs:
                 trivy_attempt=1
                 trivy_conclusion=""
                 while [ "$trivy_attempt" -le "$trivy_max_attempts" ]; do
-                  check_state="$(
-                    gh api --paginate --slurp "repos/${REPO}/commits/${GIT_SHA}/check-runs?per_page=100" \
-                      | jq -r --arg name "$trivy_check_name" '
+                  if check_json="$(gh api --paginate --slurp "repos/${REPO}/commits/${GIT_SHA}/check-runs?per_page=100")"; then
+                    if ! check_state="$(
+                      jq -r --arg name "$trivy_check_name" '
                         [.[].check_runs[] | select(.name == $name)]
                         | sort_by(.id)
                         | last
                         | if . == null then "missing:"
                           else "\(.status):\(.conclusion // "")" end
-                      '
-                  )"
+                      ' <<< "$check_json"
+                    )"; then
+                      check_state="error:"
+                    fi
+                  else
+                    check_state="error:"
+                  fi
                   check_status="${check_state%%:*}"
                   check_conclusion="${check_state#*:}"
                   if [ "$check_status" = "completed" ]; then

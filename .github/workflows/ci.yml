@@ -655,7 +655,7 @@ jobs:
             bun scripts/generate-pr-artifacts.ts \
               --base-ref "origin/${BASE_REF}" \
               --gates-json .local/pr-artifacts/gates.json \
-              --pr-title "${PR_TITLE}" \
+              --pr-title="${PR_TITLE}" \
               --publish \
               --repo "${REPO}" \
               --pr "${PR_NUMBER}" \
@@ -664,7 +664,7 @@ jobs:
             bun scripts/generate-pr-artifacts.ts \
               --base-ref "origin/${BASE_REF}" \
               --gates-json .local/pr-artifacts/gates.json \
-              --pr-title "${PR_TITLE}"
+              --pr-title="${PR_TITLE}"
           fi
 
       - name: Upload workflow backup artifacts
