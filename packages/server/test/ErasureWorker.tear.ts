@@ -298,9 +298,7 @@ const makeFakeDomainSqlLayer = (
 
         const exactParam = readSqlStringParam(params, 0)
           .replace(/^%\//u, "")
-          .replace(/\\\\/gu, "\\")
-          .replace(/\\_/gu, "_")
-          .replace(/\\%/gu, "%");
+          .replace(/\\([\\_%])/gu, "$1");
         const needle = `"workspaceId":"${exactParam}"`;
         for (const [obj, kv] of boundaries.domainRows) {
           const matches =
