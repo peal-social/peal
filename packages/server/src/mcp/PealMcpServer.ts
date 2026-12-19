@@ -4,9 +4,26 @@ import { PealApi, pealMcpExpose } from "@peal/domain";
 import { McpProtocol, McpServer } from "effect/ai";
 import * as Layer from "effect/Layer";
 
+/** Path of the Remote MCP protected resource. */
+export const MCP_RESOURCE_PATH = "/api/mcp";
+
+/** Root RFC 9728 metadata path, kept for clients that only probe the host-level URL. */
+export const OAUTH_PROTECTED_RESOURCE_ROOT_PATH = "/.well-known/oauth-protected-resource";
+
 /**
- * RFC 9728 OAuth 2.1 Protected Resource Metadata served at
- * `/.well-known/oauth-protected-resource` for Claude/Cursor MCP discovery.
+ * RFC 9728 §3.1 path-scoped metadata path for the `/api/mcp` resource: the well-known suffix is
+ * inserted between the host and the resource path.
+ */
+export const OAUTH_PROTECTED_RESOURCE_MCP_PATH = `${OAUTH_PROTECTED_RESOURCE_ROOT_PATH}${MCP_RESOURCE_PATH}`;
+
+/** Absolute metadata URL advertised in the `/api/mcp` 401 `WWW-Authenticate` challenge. */
+export const buildOAuthProtectedResourceMetadataUrl = (apiBaseUrl: string): string =>
+  `${apiBaseUrl.replace(/\/+$/u, "")}${OAUTH_PROTECTED_RESOURCE_MCP_PATH}`;
+
+/**
+ * RFC 9728 OAuth 2.1 Protected Resource Metadata served at both
+ * `/.well-known/oauth-protected-resource/api/mcp` and `/.well-known/oauth-protected-resource`
+ * for Claude/Cursor MCP discovery.
  */
 export interface OAuthProtectedResourceMetadata {
   readonly authorization_servers: readonly string[];
@@ -23,7 +40,7 @@ export const buildOAuthProtectedResourceMetadata = (
   return {
     authorization_servers: [base],
     bearer_methods_supported: ["header"],
-    resource: `${base}/api/mcp`,
+    resource: `${base}${MCP_RESOURCE_PATH}`,
     scopes_supported: [
       "workspace:read",
       "workspace:write",
@@ -50,7 +67,7 @@ export const PealMcpHttpLayer = PealMcpToolsLayer.pipe(
   Layer.provide(
     McpServer.layerHttp({
       name: "peal",
-      path: "/api/mcp",
+      path: MCP_RESOURCE_PATH,
       protocols: [McpProtocol.v2025_11_25],
       version: "2.0.0",
     }),

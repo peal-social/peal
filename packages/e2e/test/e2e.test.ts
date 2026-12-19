@@ -208,7 +208,7 @@ describe("Peal V2 End-to-End Journeys", () => {
 
         expect(unauthMcpRes.status).toBe(401);
         expect(unauthMcpRes.headers.get("www-authenticate")).toContain(
-          'resource_metadata="https://api.peal.example/.well-known/oauth-protected-resource"'
+          'resource_metadata="https://api.peal.example/.well-known/oauth-protected-resource/api/mcp"'
         );
 
         yield* sendMcp(

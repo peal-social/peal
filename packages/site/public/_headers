@@ -1,16 +1,7 @@
+# Cloudflare splats match greedily across `/`, and every matching rule applies (values for a
+# repeated header are comma-joined). `/*.md` already covers `/docs/*.md`, `/blog/*.md`, and
+# `/changelog/*.md`, so never add a narrower rule that repeats the same header.
 /*.md
-  Content-Type: text/markdown; charset=utf-8
-  X-Robots-Tag: noindex
-
-/docs/*.md
-  Content-Type: text/markdown; charset=utf-8
-  X-Robots-Tag: noindex
-
-/blog/*.md
-  Content-Type: text/markdown; charset=utf-8
-  X-Robots-Tag: noindex
-
-/changelog/*.md
   Content-Type: text/markdown; charset=utf-8
   X-Robots-Tag: noindex
 

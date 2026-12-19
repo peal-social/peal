@@ -1122,7 +1122,7 @@ Add Peal to your MCP client configuration:
 }
 \`\`\`
 
-Peal publishes RFC 9728 Protected Resource Metadata at \`https://api.peal.social/.well-known/oauth-protected-resource\` (and \`/.well-known/oauth-protected-resource\` on self-hosted instances) so OAuth 2.1 MCP clients discover authorization endpoints and scopes (${scopeList}) automatically. You can also authenticate with a scoped \`Authorization: Bearer <PEAL_API_KEY>\` header (\`peal_sk_...\`).
+Peal publishes RFC 9728 Protected Resource Metadata for the \`/api/mcp\` resource at \`https://api.peal.social/.well-known/oauth-protected-resource/api/mcp\` (also served at \`/.well-known/oauth-protected-resource\`, on self-hosted instances too) so OAuth 2.1 MCP clients discover authorization endpoints and scopes (${scopeList}) automatically. You can also authenticate with a scoped \`Authorization: Bearer <PEAL_API_KEY>\` header (\`peal_sk_...\`).
 
 ## Curated ${String(total)}-Tool Surface
 
@@ -1195,7 +1195,7 @@ Connect your MCP client (Claude Desktop, Cursor, or custom agent) to:
 }
 \`\`\`
 
-OAuth 2.1 Protected Resource Metadata is published at \`https://api.peal.social/.well-known/oauth-protected-resource\` (\`/.well-known/oauth-protected-resource\` on self-hosted servers). All ${String(total)} curated MCP tools are included on every plan (including Free \`$0/mo\` and AGPL self-hosted \`$0\`).
+OAuth 2.1 Protected Resource Metadata is published at \`https://api.peal.social/.well-known/oauth-protected-resource/api/mcp\` (also \`/.well-known/oauth-protected-resource\`, on self-hosted servers too). All ${String(total)} curated MCP tools are included on every plan (including Free \`$0/mo\` and AGPL self-hosted \`$0\`).
 
 ### Exposed MCP Tools (\`Peal_<Call>_<op>\`)
 
