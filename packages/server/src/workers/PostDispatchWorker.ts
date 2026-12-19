@@ -406,14 +406,20 @@ export const runPostDispatchOnce = (
           const settledTargetStatuses = extractSettledTargetStatuses(postSummary);
 
           // Never publish cancelled, draft, or in-review posts (e.g., cancelled or edited after scheduling).
-          if (
-            postSummary !== undefined &&
-            (postSummary.status === "cancelled" ||
-              postSummary.status === "draft" ||
-              postSummary.status === "inReview")
-          ) {
+          if (postSummary !== undefined && postSummary.status === "cancelled") {
             yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
             completedJobs += 1;
+            return;
+          }
+
+          if (
+            postSummary !== undefined &&
+            (postSummary.status === "draft" || postSummary.status === "inReview")
+          ) {
+            // Mark failed (not completed) so a later SchedulePost can re-arm the deterministic job ID.
+            yield* store
+              .failJob(job.id, `Skipped publish: post is ${postSummary.status}`, null, job.attempts)
+              .pipe(Effect.ignore);
             return;
           }
 
@@ -593,11 +599,12 @@ export const runPostDispatchOnce = (
             .pipe(Effect.result);
 
           if (Result.isFailure(startResult)) {
-            // Respect domain rejections such as YouTube human-approval requirement or post cancellation.
+            // Respect domain rejections such as YouTube human-approval requirement, edit-to-draft, or cancellation.
             const errTag = startResult.failure._tag;
             if (errTag === "HumanSessionRequired") {
-              yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
-              completedJobs += 1;
+              yield* store
+                .failJob(job.id, "Publish requires explicit human approval", null, job.attempts)
+                .pipe(Effect.ignore);
               return;
             }
             if (
@@ -605,14 +612,27 @@ export const runPostDispatchOnce = (
               postSummary.status !== "published" &&
               postSummary.status !== "publishing"
             ) {
-              yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
-              completedJobs += 1;
+              yield* store
+                .failJob(job.id, `StartPostPublishing rejected: ${errTag}`, null, job.attempts)
+                .pipe(Effect.ignore);
               return;
             }
           }
 
+          interface DeferredTargetFailure {
+            readonly countInSummary: boolean;
+            readonly failureReason: string;
+            readonly platform: SocialPlatform;
+            readonly postPreview: string;
+            readonly status: "failed" | "unconfirmed";
+            readonly targetId: PostTargetId;
+            readonly targetIdRaw: string;
+            readonly unconfirmed: boolean;
+          }
+
           let hadTransientError = false;
           let lastTransientReason = "";
+          const deferredFailures: DeferredTargetFailure[] = [];
 
           yield* Effect.forEach(
             resolvedTargets,
@@ -657,31 +677,16 @@ export const runPostDispatchOnce = (
                     return;
                   }
 
-                  failedTargets += 1;
                   const reason = `Publish dedupe store unavailable after retries: ${dedupeResult.failure.reason}`;
-                  yield* peal
-                    .RecordTargetOutcome(
-                      new RecordTargetOutcome({
-                        failureReason: reason,
-                        liveVerification: "unknown",
-                        permalink: null,
-                        platformPostId: null,
-                        postId,
-                        status: "failed",
-                        targetId,
-                        workspaceId,
-                      }),
-                      { headers },
-                    )
-                    .pipe(Effect.ignore);
-                  yield* notifyPublishFailure({
+                  deferredFailures.push({
+                    countInSummary: true,
                     failureReason: reason,
                     platform: target.platform,
-                    postId: parsed.postId,
                     postPreview: target.text,
-                    targetId: target.targetId,
+                    status: "failed",
+                    targetId,
+                    targetIdRaw: target.targetId,
                     unconfirmed: false,
-                    workspaceId: parsed.workspaceId,
                   });
                   return;
                 }
@@ -693,29 +698,15 @@ export const runPostDispatchOnce = (
                   if (dedupe.existingPostId !== parsed.postId) {
                     const reason =
                       "Skipped duplicate publish: identical content already published to this connection within the last 23 hours";
-                    yield* peal
-                      .RecordTargetOutcome(
-                        new RecordTargetOutcome({
-                          failureReason: reason,
-                          liveVerification: "unknown",
-                          permalink: null,
-                          platformPostId: null,
-                          postId,
-                          status: "failed",
-                          targetId,
-                          workspaceId,
-                        }),
-                        { headers },
-                      )
-                      .pipe(Effect.ignore);
-                    yield* notifyPublishFailure({
+                    deferredFailures.push({
+                      countInSummary: false,
                       failureReason: reason,
                       platform: target.platform,
-                      postId: parsed.postId,
                       postPreview: target.text,
-                      targetId: target.targetId,
+                      status: "failed",
+                      targetId,
+                      targetIdRaw: target.targetId,
                       unconfirmed: false,
-                      workspaceId: parsed.workspaceId,
                     });
                   } else if (job.attempts > 1) {
                     if (dedupe.confirmed) {
@@ -727,30 +718,15 @@ export const runPostDispatchOnce = (
                     // settle as "unconfirmed" rather than leaving the post permanently stuck in "publishing".
                     const reason =
                       "Previous publish attempt encountered an ambiguous network error; verify on platform before republishing";
-                    failedTargets += 1;
-                    yield* peal
-                      .RecordTargetOutcome(
-                        new RecordTargetOutcome({
-                          failureReason: reason,
-                          liveVerification: "unknown",
-                          permalink: null,
-                          platformPostId: null,
-                          postId,
-                          status: "unconfirmed",
-                          targetId,
-                          workspaceId,
-                        }),
-                        { headers },
-                      )
-                      .pipe(Effect.ignore);
-                    yield* notifyPublishFailure({
+                    deferredFailures.push({
+                      countInSummary: true,
                       failureReason: reason,
                       platform: target.platform,
-                      postId: parsed.postId,
                       postPreview: target.text,
-                      targetId: target.targetId,
+                      status: "unconfirmed",
+                      targetId,
+                      targetIdRaw: target.targetId,
                       unconfirmed: true,
-                      workspaceId: parsed.workspaceId,
                     });
                   }
                   return;
@@ -765,7 +741,6 @@ export const runPostDispatchOnce = (
 
                 if (storedCred === null) {
                   yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(Effect.ignore);
-                  failedTargets += 1;
                   const reason = "Connection credentials missing — reconnect required";
                   yield* peal
                     .MarkNeedsReconnect(
@@ -778,29 +753,15 @@ export const runPostDispatchOnce = (
                     )
                     .pipe(Effect.ignore);
 
-                  yield* peal
-                    .RecordTargetOutcome(
-                      new RecordTargetOutcome({
-                        failureReason: reason,
-                        liveVerification: "unknown",
-                        permalink: null,
-                        platformPostId: null,
-                        postId,
-                        status: "failed",
-                        targetId,
-                        workspaceId,
-                      }),
-                      { headers },
-                    )
-                    .pipe(Effect.ignore);
-                  yield* notifyPublishFailure({
+                  deferredFailures.push({
+                    countInSummary: true,
                     failureReason: reason,
                     platform: target.platform,
-                    postId: parsed.postId,
                     postPreview: target.text,
-                    targetId: target.targetId,
+                    status: "failed",
+                    targetId,
+                    targetIdRaw: target.targetId,
                     unconfirmed: false,
-                    workspaceId: parsed.workspaceId,
                   });
                   return;
                 }
@@ -836,32 +797,17 @@ export const runPostDispatchOnce = (
                     entitlements.xMonthSpendCents + projectedCharge > effectiveCap
                   ) {
                     yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(Effect.ignore);
-                    failedTargets += 1;
                     const reason =
                       "X monthly standard-post allowance / spend cap exceeded. Upgrade plan, raise cap, or connect a BYO X Developer App.";
-                    yield* peal
-                      .RecordTargetOutcome(
-                        new RecordTargetOutcome({
-                          failureReason: reason,
-                          liveVerification: "unknown",
-                          permalink: null,
-                          platformPostId: null,
-                          postId,
-                          status: "failed",
-                          targetId,
-                          workspaceId,
-                        }),
-                        { headers },
-                      )
-                      .pipe(Effect.ignore);
-                    yield* notifyPublishFailure({
+                    deferredFailures.push({
+                      countInSummary: true,
                       failureReason: reason,
                       platform: target.platform,
-                      postId: parsed.postId,
                       postPreview: target.text,
-                      targetId: target.targetId,
+                      status: "failed",
+                      targetId,
+                      targetIdRaw: target.targetId,
                       unconfirmed: false,
-                      workspaceId: parsed.workspaceId,
                     });
                     return;
                   }
@@ -1011,37 +957,25 @@ export const runPostDispatchOnce = (
                   return;
                 }
 
-                failedTargets += 1;
                 const unconfirmed = err.kind === "network_error";
-                yield* peal
-                  .RecordTargetOutcome(
-                    new RecordTargetOutcome({
-                      failureReason: err.reason,
-                      liveVerification: "unknown",
-                      permalink: null,
-                      platformPostId: null,
-                      postId,
-                      status: unconfirmed ? "unconfirmed" : "failed",
-                      targetId,
-                      workspaceId,
-                    }),
-                    { headers },
-                  )
-                  .pipe(Effect.ignore);
-                yield* notifyPublishFailure({
+                deferredFailures.push({
+                  countInSummary: true,
                   failureReason: err.reason,
                   platform: target.platform,
-                  postId: parsed.postId,
                   postPreview: target.text,
-                  targetId: target.targetId,
+                  status: unconfirmed ? "unconfirmed" : "failed",
+                  targetId,
+                  targetIdRaw: target.targetId,
                   unconfirmed,
-                  workspaceId: parsed.workspaceId,
                 });
               }),
             { concurrency: 4 },
           );
 
           if (hadTransientError) {
+            // Defer non-published target failure settlement while sibling targets still have
+            // retries remaining so a retrying target finishing first cannot prematurely settle the
+            // aggregate to `partialFailure` and drop a recovered sibling's `RecordTargetOutcome`.
             const nowMs = yield* Clock.currentTimeMillis;
             const backoffMs = computePostDispatchBackoffMs(job.attempts);
             yield* store
@@ -1049,8 +983,55 @@ export const runPostDispatchOnce = (
               .pipe(Effect.ignore);
             retriedJobs += 1;
           } else {
-            yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
-            completedJobs += 1;
+            let jobFailureReason: string | null = null;
+            yield* Effect.forEach(
+              deferredFailures,
+              (failure) =>
+                Effect.gen(function* () {
+                  if (failure.countInSummary) {
+                    failedTargets += 1;
+                  }
+                  if (failure.status === "failed") {
+                    jobFailureReason = failure.failureReason;
+                  }
+                  yield* peal
+                    .RecordTargetOutcome(
+                      new RecordTargetOutcome({
+                        failureReason: failure.failureReason,
+                        liveVerification: "unknown",
+                        permalink: null,
+                        platformPostId: null,
+                        postId,
+                        status: failure.status,
+                        targetId: failure.targetId,
+                        workspaceId,
+                      }),
+                      { headers },
+                    )
+                    .pipe(Effect.ignore);
+                  yield* notifyPublishFailure({
+                    failureReason: failure.failureReason,
+                    platform: failure.platform,
+                    postId: parsed.postId,
+                    postPreview: failure.postPreview,
+                    targetId: failure.targetIdRaw,
+                    unconfirmed: failure.unconfirmed,
+                    workspaceId: parsed.workspaceId,
+                  });
+                }),
+              { concurrency: 4, discard: true },
+            );
+
+            if (jobFailureReason !== null) {
+              // Leave job in terminal `failed` status (not `completed`) so fixing and re-scheduling
+              // the post can re-arm `pub_${workspaceId}_${postId}` instead of being silently ignored.
+              yield* store
+                .failJob(job.id, jobFailureReason, null, job.attempts)
+                .pipe(Effect.ignore);
+            } else {
+              yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
+              completedJobs += 1;
+            }
           }
         }),
       { concurrency: 4, discard: true },

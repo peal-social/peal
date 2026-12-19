@@ -28,25 +28,85 @@ export interface AllWorkspacesMetricsSyncSummary extends MetricsSyncSummary {
   readonly workspacesScanned: number;
 }
 
-/**
- * Day-1 organic & paid ads analytics polling worker:
- * - Syncs native organic posts into `OrganicPostMetric` (respecting authoritative X `xAnalyticsOptIn` from domain `WorkspaceConnections`)
- * - Syncs Meta & Google Ads campaign snapshots with explicit attribution windows into workspace-scoped `AdCampaignSnapshot`
- * - Sums month-to-date spend per ad account and updates authoritative `AdAccount.currentMonthSpendCents`
- */
-export const syncWorkspaceMetricsOnce = (input: {
+export interface WorkspaceMetricsSyncInput {
   readonly attributionWindow?: AttributionWindow;
   readonly conversionAction?: string;
   readonly workspaceId: string;
-}): Effect.Effect<
-  MetricsSyncSummary,
-  never,
+}
+
+type WorkspaceMetricsSyncServices =
   | TokenVault
   | SocialAdapterRegistry
   | AdAdapterRegistry
   | AuthService
-  | typeof PealApi.Client.Identifier
-> =>
+  | typeof PealApi.Client.Identifier;
+
+const EMPTY_METRICS_SYNC_SUMMARY: MetricsSyncSummary = {
+  adAccountsSpendSynced: 0,
+  organicPostsSynced: 0,
+  paidCampaignRowsSynced: 0,
+  xAccountsSkippedOptOut: 0,
+};
+
+/**
+ * Workspaces with a metrics sweep in flight, scoped per `TokenVault` runtime instance.
+ * Single-process only: it does not coordinate across replicas (unlike `TokenHealthWorker`'s
+ * Postgres advisory lock), and scoping by runtime prevents stale entries from leaking across
+ * isolated test/server runtimes.
+ */
+const workspaceMetricsSyncsByVault = new WeakMap<TokenVault["Service"], Set<string>>();
+
+const getInFlightSetForVault = (vault: TokenVault["Service"]): Set<string> => {
+  let set = workspaceMetricsSyncsByVault.get(vault);
+  if (set === undefined) {
+    set = new Set<string>();
+    workspaceMetricsSyncsByVault.set(vault, set);
+  }
+
+  return set;
+};
+
+/**
+ * Runs `effect` only if no other sweep of `workspaceId` is in flight on this runtime; otherwise
+ * returns `onBusy` at once. Skipping (instead of queueing) means a hung upstream fetch never piles
+ * up a backlog of 30-minute sweeps behind it.
+ */
+const withWorkspaceMetricsSyncSlot = <A, E, R>(
+  vault: TokenVault["Service"],
+  workspaceId: string,
+  effect: Effect.Effect<A, E, R>,
+  onBusy: Effect.Effect<A>,
+): Effect.Effect<A, E, R> => {
+  const inFlight = getInFlightSetForVault(vault);
+
+  return Effect.acquireUseRelease(
+    Effect.sync(() => {
+      if (inFlight.has(workspaceId)) {
+        return false;
+      }
+      inFlight.add(workspaceId);
+
+      return true;
+    }),
+    (acquired) => (acquired ? effect : onBusy),
+    (acquired) =>
+      acquired
+        ? Effect.sync(() => {
+            inFlight.delete(workspaceId);
+          })
+        : Effect.void,
+  );
+};
+
+/**
+ * One metrics sweep of a workspace WITHOUT the per-workspace in-flight guard.
+ *
+ * @internal Production callers use {@link syncWorkspaceMetricsOnce}. Exported only so the
+ * concurrency model test can run the real sweep un-serialized as its planted bug.
+ */
+export const syncWorkspaceMetricsUnserialized = (
+  input: WorkspaceMetricsSyncInput,
+): Effect.Effect<MetricsSyncSummary, never, WorkspaceMetricsSyncServices> =>
   Effect.gen(function* () {
     const vault = yield* TokenVault;
     const socialRegistry = yield* SocialAdapterRegistry;
@@ -66,19 +126,20 @@ export const syncWorkspaceMetricsOnce = (input: {
     let paidCampaignRowsSynced = 0;
     let adAccountsSpendSynced = 0;
 
-    // Read authoritative `xAnalyticsOptIn` flags from domain `WorkspaceConnections` view and
-    // decrypt workspace social & ad credentials concurrently.
-    const [connectionsView, socialCreds, adCreds] = yield* Effect.all(
+    // Read authoritative domain views (`WorkspaceConnections` & `WorkspaceAds`) and decrypt
+    // workspace social & ad credentials concurrently.
+    const [connectionsView, adsView, socialCreds, adCreds] = yield* Effect.all(
       [
         peal.WorkspaceConnections.get(workspaceId, { headers }).pipe(
           Effect.orElseSucceed(() => null),
         ),
+        peal.WorkspaceAds.get(workspaceId, { headers }).pipe(Effect.orElseSucceed(() => null)),
         vault
           .listWorkspaceSocialCredentials(input.workspaceId)
           .pipe(Effect.orElseSucceed(() => [])),
         vault.listWorkspaceAdCredentials(input.workspaceId).pipe(Effect.orElseSucceed(() => [])),
       ],
-      { concurrency: 3 },
+      { concurrency: 4 },
     );
 
     const syncSocial = Effect.forEach(
@@ -86,6 +147,10 @@ export const syncWorkspaceMetricsOnce = (input: {
       (stored) =>
         Effect.gen(function* () {
           const domainConnection = connectionsView?.connections[stored.accountRefId];
+          if (connectionsView !== null && domainConnection === undefined) {
+            return;
+          }
+
           const effectiveXOptIn =
             domainConnection !== undefined
               ? domainConnection.xAnalyticsOptIn
@@ -111,6 +176,43 @@ export const syncWorkspaceMetricsOnce = (input: {
             .fetchNativePosts(stored.credentials, 25)
             .pipe(Effect.orElseSucceed(() => []));
 
+          if (posts.length === 0) {
+            return;
+          }
+
+          // Re-verify after the upstream fetch, since `RecordOrganicPostMetrics` itself never
+          // checks the account: the vault row catches a disconnect whose `WorkspaceConnections`
+          // view update has not landed yet (credentials are deleted right after the domain
+          // command), and the fresh view catches an X analytics opt-out made mid-fetch.
+          const [stillStored, latestConnections] = yield* Effect.all(
+            [
+              vault
+                .getSocialCredential(stored.accountRefId, {
+                  platform: stored.platform,
+                  workspaceId: input.workspaceId,
+                })
+                .pipe(Effect.result),
+              peal.WorkspaceConnections.get(workspaceId, { headers }).pipe(
+                Effect.orElseSucceed(() => null),
+              ),
+            ],
+            { concurrency: 2 },
+          );
+
+          if (Result.isFailure(stillStored)) {
+            return;
+          }
+
+          if (latestConnections !== null) {
+            const latestConn = latestConnections.connections[stored.accountRefId];
+            if (latestConn === undefined) {
+              return;
+            }
+            if (stored.platform === "x" && !latestConn.xAnalyticsOptIn) {
+              return;
+            }
+          }
+
           yield* Effect.forEach(
             posts,
             (post) =>
@@ -122,7 +224,7 @@ export const syncWorkspaceMetricsOnce = (input: {
                     : syncedAt;
                 const impressions = Math.max(0, Math.trunc(post.impressions));
 
-                yield* peal
+                const recorded = yield* peal
                   .RecordOrganicPostMetrics(
                     new RecordOrganicPostMetrics({
                       clicks: Math.max(0, Math.trunc(post.clicks)),
@@ -146,9 +248,11 @@ export const syncWorkspaceMetricsOnce = (input: {
                     }),
                     { headers },
                   )
-                  .pipe(Effect.ignore);
+                  .pipe(Effect.result);
 
-                organicPostsSynced += 1;
+                if (Result.isSuccess(recorded)) {
+                  organicPostsSynced += 1;
+                }
               }),
             { concurrency: 8, discard: true },
           );
@@ -160,6 +264,11 @@ export const syncWorkspaceMetricsOnce = (input: {
       adCreds,
       (storedAd) =>
         Effect.gen(function* () {
+          const domainAd = adsView?.accounts[storedAd.accountRefId];
+          if (domainAd !== undefined && domainAd.status === "disconnected") {
+            return;
+          }
+
           const adapter = adRegistry.get(storedAd.network);
           const rowsResult = yield* adapter
             .fetchCampaignSnapshots({
@@ -182,6 +291,26 @@ export const syncWorkspaceMetricsOnce = (input: {
           for (const row of rows) {
             monthSpendCents += Math.max(0, Math.trunc(row.spendUsdCents));
           }
+
+          // `SyncAdAccountMonthSpend` runs FIRST: the `AdAccount` aggregate rejects it for a
+          // disconnected or removed account, so a disconnect racing the upstream fetch stops
+          // here before any paid campaign row is written (no separate vault re-check needed).
+          const spendSynced = yield* peal
+            .SyncAdAccountMonthSpend(
+              new SyncAdAccountMonthSpend({
+                adAccountId,
+                currentMonthSpendCents: monthSpendCents,
+                workspaceId,
+              }),
+              { headers },
+            )
+            .pipe(Effect.result);
+
+          if (Result.isFailure(spendSynced)) {
+            return;
+          }
+
+          adAccountsSpendSynced += 1;
 
           yield* Effect.forEach(
             rows,
@@ -210,29 +339,18 @@ export const syncWorkspaceMetricsOnce = (input: {
                   { headers },
                 )
                 .pipe(
-                  Effect.ignore,
-                  Effect.andThen(
-                    Effect.sync(() => {
-                      paidCampaignRowsSynced += 1;
-                    }),
+                  Effect.result,
+                  Effect.andThen((recorded) =>
+                    Result.isSuccess(recorded)
+                      ? Effect.sync(() => {
+                          paidCampaignRowsSynced += 1;
+                        })
+                      : Effect.void,
                   ),
                 );
             },
             { concurrency: 8, discard: true },
           );
-
-          yield* peal
-            .SyncAdAccountMonthSpend(
-              new SyncAdAccountMonthSpend({
-                adAccountId,
-                currentMonthSpendCents: monthSpendCents,
-                workspaceId,
-              }),
-              { headers },
-            )
-            .pipe(Effect.ignore);
-
-          adAccountsSpendSynced += 1;
         }),
       { concurrency: 4, discard: true },
     );
@@ -246,6 +364,27 @@ export const syncWorkspaceMetricsOnce = (input: {
       xAccountsSkippedOptOut,
     };
   });
+
+/**
+ * Day-1 organic & paid ads analytics polling worker:
+ * - Runs at most one sweep per workspace at a time in this process; an overlapping tick skips
+ *   (returns an empty summary) so sweeps never stampede upstream quotas or overwrite newer
+ *   snapshots / month-to-date spend with stale in-flight fetches
+ * - Syncs native organic posts into `OrganicPostMetric` (respecting authoritative X `xAnalyticsOptIn` from domain `WorkspaceConnections`)
+ * - Syncs Meta & Google Ads campaign snapshots with explicit attribution windows into workspace-scoped `AdCampaignSnapshot`
+ * - Sums month-to-date spend per ad account and updates authoritative `AdAccount.currentMonthSpendCents`
+ */
+export const syncWorkspaceMetricsOnce = (
+  input: WorkspaceMetricsSyncInput,
+): Effect.Effect<MetricsSyncSummary, never, WorkspaceMetricsSyncServices> =>
+  Effect.flatMap(TokenVault, (vault) =>
+    withWorkspaceMetricsSyncSlot(
+      vault,
+      input.workspaceId,
+      syncWorkspaceMetricsUnserialized(input),
+      Effect.succeed(EMPTY_METRICS_SYNC_SUMMARY),
+    ),
+  );
 
 /**
  * Polls organic post analytics and paid ads MTD spend across EVERY workspace
