@@ -16,9 +16,17 @@ export const OAUTH_PROTECTED_RESOURCE_ROOT_PATH = "/.well-known/oauth-protected-
  */
 export const OAUTH_PROTECTED_RESOURCE_MCP_PATH = `${OAUTH_PROTECTED_RESOURCE_ROOT_PATH}${MCP_RESOURCE_PATH}`;
 
+const stripTrailingSlashes = (value: string): string => {
+  let end = value.length;
+  while (end > 0 && value.endsWith("/", end)) {
+    end -= 1;
+  }
+  return end === value.length ? value : value.slice(0, end);
+};
+
 /** Absolute metadata URL advertised in the `/api/mcp` 401 `WWW-Authenticate` challenge. */
 export const buildOAuthProtectedResourceMetadataUrl = (apiBaseUrl: string): string =>
-  `${apiBaseUrl.replace(/\/+$/u, "")}${OAUTH_PROTECTED_RESOURCE_MCP_PATH}`;
+  `${stripTrailingSlashes(apiBaseUrl)}${OAUTH_PROTECTED_RESOURCE_MCP_PATH}`;
 
 /**
  * RFC 9728 OAuth 2.1 Protected Resource Metadata served at both
@@ -35,7 +43,7 @@ export interface OAuthProtectedResourceMetadata {
 export const buildOAuthProtectedResourceMetadata = (
   apiBaseUrl: string,
 ): OAuthProtectedResourceMetadata => {
-  const base = apiBaseUrl.replace(/\/+$/u, "");
+  const base = stripTrailingSlashes(apiBaseUrl);
 
   return {
     authorization_servers: [base],
