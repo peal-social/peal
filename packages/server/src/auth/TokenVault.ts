@@ -14,6 +14,7 @@ import { SocialAdapterError } from "../adapters/social/SocialAdapter.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { EncryptedOAuthTokenRecord } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+import { isAdNetwork, isSocialPlatform } from "../shared/ServerHelpers.ts";
 
 export class TokenVaultError extends Schema.TaggedError<
   TokenVaultError,
@@ -186,18 +187,6 @@ export interface TokenVaultShape {
 }
 
 export class TokenVault extends Context.Service<TokenVault, TokenVaultShape>()("Peal/TokenVault") {}
-
-const isSocialPlatform = (value: string): value is SocialPlatform =>
-  value === "linkedin" ||
-  value === "x" ||
-  value === "instagram" ||
-  value === "facebook" ||
-  value === "tiktok" ||
-  value === "youtube" ||
-  value === "threads" ||
-  value === "bluesky";
-
-const isAdNetwork = (value: string): value is AdNetwork => value === "meta" || value === "google";
 
 /**
  * Live AES-256-GCM encrypted OAuth credential vault persisted via `OperationalStore`.

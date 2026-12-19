@@ -1,0 +1,23 @@
+---
+import type { EditorialVisual } from "../blog/related-posts.astro";
+import IsoAdsChangeSheet from "./iso-ads-change-sheet.astro";
+import IsoAgencyReview from "./iso-agency-review.astro";
+import IsoMcpBridge from "./iso-mcp-bridge.astro";
+import IsoMediaVault from "./iso-media-vault.astro";
+import IsoPublishingStack from "./iso-publishing-stack.astro";
+import IsoSelfHostContainers from "./iso-self-host-containers.astro";
+
+export interface Props {
+  compact?: boolean;
+  visual?: EditorialVisual | undefined;
+}
+
+const { compact = false, visual = "publishing" } = Astro.props;
+---
+
+{visual === "publishing" && <IsoPublishingStack compact={compact} />}
+{visual === "ads" && <IsoAdsChangeSheet compact={compact} />}
+{visual === "mcp" && <IsoMcpBridge compact={compact} />}
+{visual === "media" && <IsoMediaVault compact={compact} />}
+{visual === "self-host" && <IsoSelfHostContainers compact={compact} />}
+{visual === "agency" && <IsoAgencyReview compact={compact} />}

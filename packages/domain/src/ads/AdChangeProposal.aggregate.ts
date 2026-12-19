@@ -24,6 +24,7 @@ import {
   AdAccountNotFound,
   AdCents,
   computeOtherTargetsCommittedDailyBudget,
+  lookupCommittedTargetBudget,
 } from "./AdAccount.aggregate.ts";
 
 export class ProposalAlreadyExists extends Domain.Rejection("ProposalAlreadyExists") {}
@@ -66,6 +67,7 @@ export class AdChangeApproved extends Domain.Event("AdChangeApproved", {
   field: Schema.NonEmptyString,
   kind: AdChangeKind,
   network: AdNetwork,
+  previousTargetDailyBudgetCents: Schema.optionalKey(AdCents),
   proposalId: AdChangeProposalId,
   proposedDailyBudgetCents: AdCents,
   proposedValue: Schema.String,
@@ -88,15 +90,23 @@ export class AdChangeVerified extends Domain.Event("AdChangeVerified", {
 }) {}
 
 export class AdChangeExecutionFailed extends Domain.Event("AdChangeExecutionFailed", {
+  adAccountId: Schema.optionalKey(AdAccountId),
   errorMessage: Schema.NonEmptyString,
+  expectedTargetDailyBudgetCents: Schema.optionalKey(AdCents),
+  kind: Schema.optionalKey(AdChangeKind),
+  previousTargetDailyBudgetCents: Schema.optionalKey(AdCents),
   proposalId: AdChangeProposalId,
+  targetRef: Schema.optionalKey(Schema.NonEmptyString),
   workspaceId: WorkspaceId,
 }) {}
 
 export class AdChangeRollbackRequested extends Domain.Event("AdChangeRollbackRequested", {
   adAccountId: AdAccountId,
+  expectedTargetDailyBudgetCents: Schema.optionalKey(AdCents),
   field: Schema.NonEmptyString,
+  kind: Schema.optionalKey(AdChangeKind),
   network: AdNetwork,
+  previousTargetDailyBudgetCents: Schema.optionalKey(AdCents),
   previousValueSnapshot: Schema.String,
   proposalId: AdChangeProposalId,
   requestedBy: UserId,
@@ -201,12 +211,14 @@ export const AdChangeProposalState = Schema.Union([
     approvedDailyCapCents: AdCents,
     campaignId: Schema.NullOr(AdCampaignId),
     currentValue: Schema.String,
+    emergencyCapExempt: Schema.optionalKey(Schema.Literal(true)),
     estimatedDailySpendDeltaCents: Schema.Int,
     field: Schema.NonEmptyString,
     kind: AdChangeKind,
     linkedPostId: Schema.NullOr(PostId),
     liveVerifiedValue: Schema.NullOr(Schema.String),
     network: AdNetwork,
+    previousTargetDailyBudgetCents: Schema.optionalKey(AdCents),
     previousValueSnapshot: Schema.NullOr(Schema.String),
     proposalId: AdChangeProposalId,
     proposedByKind: AdProposalActorKind,
@@ -242,8 +254,16 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
 
       return [
         new AdChangeExecutionFailed({
+          adAccountId: state.adAccountId,
           errorMessage: cmd.errorMessage,
+          expectedTargetDailyBudgetCents:
+            state.kind === "pauseCampaign" ? 0 : state.proposedDailyBudgetCents,
+          kind: state.kind,
+          ...(state.previousTargetDailyBudgetCents !== undefined
+            ? { previousTargetDailyBudgetCents: state.previousTargetDailyBudgetCents }
+            : {}),
           proposalId: cmd.proposalId,
+          targetRef: state.targetRef,
           workspaceId: cmd.workspaceId,
         }),
       ];
@@ -336,8 +356,14 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
       return [
         new AdChangeRollbackRequested({
           adAccountId: state.adAccountId,
+          expectedTargetDailyBudgetCents:
+            state.kind === "pauseCampaign" ? 0 : state.proposedDailyBudgetCents,
           field: state.field,
+          kind: state.kind,
           network: state.network,
+          ...(state.previousTargetDailyBudgetCents !== undefined
+            ? { previousTargetDailyBudgetCents: state.previousTargetDailyBudgetCents }
+            : {}),
           previousValueSnapshot: state.previousValueSnapshot,
           proposalId: cmd.proposalId,
           requestedBy,
@@ -355,6 +381,12 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
             ...state,
             approvedBy: event.approvedBy,
             approvedDailyCapCents: event.ceilingDailyBudgetCapCents,
+            ...(event.kind === "pauseCampaign" || event.kind === "addNegativeKeyword"
+              ? { emergencyCapExempt: true as const }
+              : {}),
+            ...(event.previousTargetDailyBudgetCents !== undefined
+              ? { previousTargetDailyBudgetCents: event.previousTargetDailyBudgetCents }
+              : {}),
             status: "approved" as const,
           }
         : state,
@@ -405,7 +437,9 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
       (state.status !== "approved" &&
         state.status !== "executing" &&
         state.status !== "verified") ||
-      (state.approvedBy !== null && state.proposedDailyBudgetCents <= state.approvedDailyCapCents),
+      (state.approvedBy !== null &&
+        (state.emergencyCapExempt === true ||
+          state.proposedDailyBudgetCents <= state.approvedDailyCapCents)),
   },
   keyOf: (cmd) => cmd.proposalId,
   reply: {
@@ -460,18 +494,14 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
         return yield* new AdAccountNotApprovedForWrites();
       }
 
-      if (proposal.state.proposedDailyBudgetCents > account.state.ceiling.dailyBudgetCapCents) {
-        return yield* new AdSpendCeilingExceeded({
-          dailyBudgetCapCents: account.state.ceiling.dailyBudgetCapCents,
-          monthlySpendCeilingCents: account.state.ceiling.monthlySpendCeilingCents,
-          proposedDailyBudgetCents: proposal.state.proposedDailyBudgetCents,
-        });
-      }
-
       const existingProposal = proposal.state;
       const connectedAccount = account.state;
+      const previousTargetDailyBudgetCents = lookupCommittedTargetBudget(
+        connectedAccount.committedTargetBudgets,
+        existingProposal.targetRef,
+      );
 
-      const makeApprovedEvent = () =>
+      const makeApprovedEvent = (recordPreviousTargetBudget: boolean) =>
         proposal.record(
           new AdChangeApproved({
             adAccountId: existingProposal.adAccountId,
@@ -482,6 +512,7 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
             field: existingProposal.field,
             kind: existingProposal.kind,
             network: existingProposal.network,
+            ...(recordPreviousTargetBudget ? { previousTargetDailyBudgetCents } : {}),
             proposalId: cmd.proposalId,
             proposedDailyBudgetCents: existingProposal.proposedDailyBudgetCents,
             proposedValue: existingProposal.proposedValue,
@@ -491,14 +522,41 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
         );
 
       // Adding a negative keyword never increases or changes committed campaign spend, so it
-      // stays approvable even at/above monthly ceiling and emits no account spend mutation.
-      if (proposal.state.kind === "addNegativeKeyword") {
-        return [makeApprovedEvent()];
+      // stays approvable even when daily/monthly spend ceilings are $0 or exceeded.
+      if (existingProposal.kind === "addNegativeKeyword") {
+        return [makeApprovedEvent(false)];
+      }
+
+      // Subtract this target's prior committed daily budget once so updating, lowering, or
+      // pausing the SAME campaign replaces its slot rather than double-counting it, while
+      // separate campaigns still accumulate against the account's monthly spend ceiling.
+      const otherTargetsCommitted = computeOtherTargetsCommittedDailyBudget(
+        connectedAccount.committedDailyBudgetCents,
+        connectedAccount.committedTargetBudgets,
+        existingProposal.targetRef,
+      );
+
+      // Emergency stop: pausing a runaway campaign must ALWAYS be approvable even when the owner
+      // dropped dailyBudgetCapCents to $0 or MTD spend already exceeded the monthly ceiling.
+      if (existingProposal.kind === "pauseCampaign") {
+        return [
+          makeApprovedEvent(true),
+          account.record(
+            new AdAccountCommittedSpendUpdated({
+              adAccountId: existingProposal.adAccountId,
+              committedDailyBudgetCents: otherTargetsCommitted,
+              targetDailyBudgetCents: 0,
+              targetRef: existingProposal.targetRef,
+              workspaceId: cmd.workspaceId,
+            }),
+          ),
+        ];
       }
 
       if (
-        (proposal.state.kind === "resumeCampaign" || proposal.state.kind === "boostOrganicPost") &&
-        proposal.state.proposedDailyBudgetCents <= 0
+        (existingProposal.kind === "resumeCampaign" ||
+          existingProposal.kind === "boostOrganicPost") &&
+        existingProposal.proposedDailyBudgetCents <= 0
       ) {
         return yield* new Forbidden({
           reason:
@@ -506,30 +564,14 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
         });
       }
 
-      // Subtract this target's prior committed daily budget once so updating, lowering, or
-      // pausing the SAME campaign replaces its slot rather than double-counting it, while
-      // separate campaigns still accumulate against the account's monthly spend ceiling.
-      const otherTargetsCommitted = computeOtherTargetsCommittedDailyBudget(
-        account.state.committedDailyBudgetCents,
-        account.state.committedTargetBudgets,
-        proposal.state.targetRef,
-      );
-
-      // Pausing a runaway campaign must ALWAYS be approvable even when currentMonthSpendCents
-      // has already reached or exceeded the monthly ceiling, and clears this target's slot.
-      if (proposal.state.kind === "pauseCampaign") {
-        return [
-          makeApprovedEvent(),
-          account.record(
-            new AdAccountCommittedSpendUpdated({
-              adAccountId: proposal.state.adAccountId,
-              committedDailyBudgetCents: otherTargetsCommitted,
-              targetDailyBudgetCents: 0,
-              targetRef: proposal.state.targetRef,
-              workspaceId: cmd.workspaceId,
-            }),
-          ),
-        ];
+      if (
+        existingProposal.proposedDailyBudgetCents > connectedAccount.ceiling.dailyBudgetCapCents
+      ) {
+        return yield* new AdSpendCeilingExceeded({
+          dailyBudgetCapCents: connectedAccount.ceiling.dailyBudgetCapCents,
+          monthlySpendCeilingCents: connectedAccount.ceiling.monthlySpendCeilingCents,
+          proposedDailyBudgetCents: existingProposal.proposedDailyBudgetCents,
+        });
       }
 
       // Always use server-computed remaining UTC days attached to CurrentActor by Session
@@ -540,26 +582,26 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
       // Daily cap (`proposedDailyBudgetCents <= dailyBudgetCapCents`) is already verified above,
       // and all three spend inputs are non-negative (`AdCents` / `1..31` days).
       const projectedMonthSpendCents =
-        account.state.currentMonthSpendCents +
-        (otherTargetsCommitted + proposal.state.proposedDailyBudgetCents) * serverRemainingDays;
+        connectedAccount.currentMonthSpendCents +
+        (otherTargetsCommitted + existingProposal.proposedDailyBudgetCents) * serverRemainingDays;
 
-      if (projectedMonthSpendCents > account.state.ceiling.monthlySpendCeilingCents) {
+      if (projectedMonthSpendCents > connectedAccount.ceiling.monthlySpendCeilingCents) {
         return yield* new AdSpendCeilingExceeded({
-          dailyBudgetCapCents: account.state.ceiling.dailyBudgetCapCents,
-          monthlySpendCeilingCents: account.state.ceiling.monthlySpendCeilingCents,
-          proposedDailyBudgetCents: proposal.state.proposedDailyBudgetCents,
+          dailyBudgetCapCents: connectedAccount.ceiling.dailyBudgetCapCents,
+          monthlySpendCeilingCents: connectedAccount.ceiling.monthlySpendCeilingCents,
+          proposedDailyBudgetCents: existingProposal.proposedDailyBudgetCents,
         });
       }
 
       return [
-        makeApprovedEvent(),
+        makeApprovedEvent(true),
         account.record(
           new AdAccountCommittedSpendUpdated({
-            adAccountId: proposal.state.adAccountId,
+            adAccountId: existingProposal.adAccountId,
             committedDailyBudgetCents:
-              otherTargetsCommitted + proposal.state.proposedDailyBudgetCents,
-            targetDailyBudgetCents: proposal.state.proposedDailyBudgetCents,
-            targetRef: proposal.state.targetRef,
+              otherTargetsCommitted + existingProposal.proposedDailyBudgetCents,
+            targetDailyBudgetCents: existingProposal.proposedDailyBudgetCents,
+            targetRef: existingProposal.targetRef,
             workspaceId: cmd.workspaceId,
           }),
         ),

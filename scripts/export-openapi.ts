@@ -5,6 +5,7 @@ import type * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
 
 import { buildPealOpenApiDocument } from "../packages/domain/src/Apis.api.ts";
+import { allSocialPlatforms } from "../packages/shared/src/Platforms.ts";
 
 interface FernEndpointSpec {
   readonly description: string;
@@ -1337,16 +1338,7 @@ const cleanFernDoc = {
       SocialPlatform: {
         description:
           "One of the 8 social publishing networks natively supported by Peal.",
-        enum: [
-          "linkedin",
-          "x",
-          "instagram",
-          "facebook",
-          "tiktok",
-          "youtube",
-          "threads",
-          "bluesky",
-        ],
+        enum: [...allSocialPlatforms],
         type: "string",
       },
       StreamCommit: {

@@ -1,0 +1,233 @@
+name: Configure SSH for remote Docker host
+description: >-
+  Writes the deployment SSH private key, known_hosts, and hardened SSH config
+  for Alchemy Docker host connections, with optional Cloudflare Access SSH
+  ProxyCommand support via `cloudflared`. Pass all secret inputs via this
+  action and remove `$HOME/.ssh` in an `if: always()` cleanup step.
+
+inputs:
+  enabled:
+    description: "Whether SSH setup should run for this job."
+    required: false
+    default: "true"
+  mode:
+    description: >-
+      Requirement mode: 'optional' skips when secrets are absent,
+      'if-remote-host' fails when docker-ssh-host uses ssh:// without keys,
+      and 'required' fails when host, key, or known_hosts is missing.
+    required: false
+    default: "optional"
+  docker-ssh-host:
+    description: "Optional Docker SSH endpoint (e.g. ssh://user@host or host=ssh://user@host)."
+    required: false
+    default: ""
+  ssh-private-key:
+    description: "SSH private key material."
+    required: false
+    default: ""
+  ssh-known-hosts:
+    description: "Verified SSH known_hosts entries."
+    required: false
+    default: ""
+  cf_access_client_id:
+    description: "Optional Cloudflare Zero Trust Access Service Token Client ID for cloudflared access ssh."
+    required: false
+    default: ""
+  cf_access_client_secret:
+    description: "Optional Cloudflare Zero Trust Access Service Token Client Secret for cloudflared access ssh."
+    required: false
+    default: ""
+  missing-message:
+    description: "Optional error message emitted when required SSH credentials are absent."
+    required: false
+    default: ""
+
+outputs:
+  configured:
+    description: "Whether SSH configuration was written ('true' or 'false')."
+    value: ${{ steps.ssh.outputs.configured }}
+
+runs:
+  using: composite
+  steps:
+    - id: ssh
+      name: Write hardened SSH config for Docker host
+      shell: bash
+      env:
+        CF_ACCESS_CLIENT_ID: ${{ inputs.cf_access_client_id }}
+        CF_ACCESS_CLIENT_SECRET: ${{ inputs.cf_access_client_secret }}
+        CLOUDFLARED_SHA256_AMD64: 758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2
+        CLOUDFLARED_SHA256_ARM64: 4dcab96c353485a9b7f3919c2762f2875560553469460c821a696b6f16e2d947
+        CLOUDFLARED_VERSION: 2026.12.2
+        DOCKER_SSH_HOST: ${{ inputs.docker-ssh-host }}
+        ENABLED: ${{ inputs.enabled }}
+        MISSING_MESSAGE: ${{ inputs.missing-message }}
+        MODE: ${{ inputs.mode }}
+        RUNNER_ARCH: ${{ runner.arch }}
+        SSH_KNOWN_HOSTS: ${{ inputs.ssh-known-hosts }}
+        SSH_PRIVATE_KEY: ${{ inputs.ssh-private-key }}
+      run: |
+        set -euo pipefail
+
+        if [ "$ENABLED" != "true" ]; then
+          echo "configured=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        posix_quote() {
+          printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+        }
+
+        extract_ssh_hostname() {
+          local raw="${1:-}"
+          raw="${raw#host=}"
+          raw="${raw%%,*}"
+          case "$raw" in
+            ssh://*)
+              raw="${raw#ssh://}"
+              raw="${raw#*@}"
+              raw="${raw%%/*}"
+              raw="${raw%%:*}"
+              if [[ "$raw" =~ ^[A-Za-z0-9.-]+$ ]]; then
+                printf '%s' "$raw"
+              fi
+              ;;
+          esac
+        }
+
+        install_cloudflared() {
+          local bin_dir="$HOME/.local/bin"
+          local bin_path="$bin_dir/cloudflared"
+          mkdir -p "$bin_dir"
+          if [ -x "$bin_path" ] && "$bin_path" --version 2>/dev/null | grep -q "cloudflared version ${CLOUDFLARED_VERSION}"; then
+            return 0
+          fi
+
+          local asset expected_sha arch
+          arch="${RUNNER_ARCH:-$(uname -m)}"
+          case "$arch" in
+            ARM64|aarch64|arm64)
+              asset="cloudflared-linux-arm64"
+              expected_sha="$CLOUDFLARED_SHA256_ARM64"
+              ;;
+            X64|x86_64|amd64)
+              asset="cloudflared-linux-amd64"
+              expected_sha="$CLOUDFLARED_SHA256_AMD64"
+              ;;
+            *)
+              echo "::error title=Unsupported architecture::Unsupported architecture for cloudflared: ${arch}"
+              exit 1
+              ;;
+          esac
+
+          local tmp_bin
+          tmp_bin="$(mktemp)"
+          trap 'rm -f "${tmp_bin:-}"' RETURN
+          curl --fail --silent --show-error --location --output "$tmp_bin" \
+            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/${asset}"
+          echo "${expected_sha}  ${tmp_bin}" | sha256sum --check --strict
+          chmod 755 "$tmp_bin"
+          mv "$tmp_bin" "$bin_path"
+          trap - RETURN
+        }
+
+        write_ssh_config() {
+          if { [ -n "${CF_ACCESS_CLIENT_ID:-}" ] && [ -z "${CF_ACCESS_CLIENT_SECRET:-}" ]; } || \
+             { [ -z "${CF_ACCESS_CLIENT_ID:-}" ] && [ -n "${CF_ACCESS_CLIENT_SECRET:-}" ]; }; then
+            echo "::error title=Incomplete Cloudflare Access credentials::Both cf_access_client_id and cf_access_client_secret must be set together."
+            exit 1
+          fi
+
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/peal_deploy_ed25519"
+          chmod 600 "$HOME/.ssh/peal_deploy_ed25519"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 644 "$HOME/.ssh/known_hosts"
+
+          local proxy_block=""
+          if [ -n "${CF_ACCESS_CLIENT_ID:-}" ] && [ -n "${CF_ACCESS_CLIENT_SECRET:-}" ]; then
+            if [[ "$CF_ACCESS_CLIENT_ID" == *$'\n'* || "$CF_ACCESS_CLIENT_ID" == *$'\r'* || \
+                  "$CF_ACCESS_CLIENT_SECRET" == *$'\n'* || "$CF_ACCESS_CLIENT_SECRET" == *$'\r'* ]]; then
+              echo "::error title=Invalid Cloudflare Access credentials::cf_access_client_id and cf_access_client_secret must be single-line values."
+              exit 1
+            fi
+
+            local cf_host
+            cf_host="$(extract_ssh_hostname "${DOCKER_SSH_HOST:-}")"
+            if [ -n "$cf_host" ]; then
+              install_cloudflared
+              {
+                printf 'export TUNNEL_SERVICE_TOKEN_ID=%s\n' "$(posix_quote "$CF_ACCESS_CLIENT_ID")"
+                printf 'export TUNNEL_SERVICE_TOKEN_SECRET=%s\n' "$(posix_quote "$CF_ACCESS_CLIENT_SECRET")"
+              } > "$HOME/.ssh/cf-access.env"
+              chmod 600 "$HOME/.ssh/cf-access.env"
+
+              cat <<'PROXYSH' > "$HOME/.ssh/cf-access-proxy.sh"
+        #!/bin/sh
+        set -eu
+        . "$HOME/.ssh/cf-access.env"
+        exec "$HOME/.local/bin/cloudflared" access ssh --hostname "$1"
+        PROXYSH
+              chmod 700 "$HOME/.ssh/cf-access-proxy.sh"
+
+              proxy_block="$(printf 'Host %s\n  ProxyCommand "%s/.ssh/cf-access-proxy.sh" %%h\n\n' "$cf_host" "$HOME")"
+            else
+              echo "::warning title=Cloudflare Access SSH skipped::cf_access_client_id and cf_access_client_secret are set, but docker-ssh-host did not contain a valid ssh:// hostname."
+            fi
+          fi
+
+          {
+            if [ -n "$proxy_block" ]; then
+              printf '%s' "$proxy_block"
+            fi
+            cat <<'SSHCFG'
+        Host *
+          IdentityFile ~/.ssh/peal_deploy_ed25519
+          IdentitiesOnly yes
+          BatchMode yes
+          StrictHostKeyChecking yes
+          UserKnownHostsFile ~/.ssh/known_hosts
+          ConnectTimeout 15
+          ServerAliveInterval 30
+          ServerAliveCountMax 3
+        SSHCFG
+          } > "$HOME/.ssh/config"
+          chmod 600 "$HOME/.ssh/config"
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+        }
+
+        case "$MODE" in
+          optional)
+            if [ -n "${SSH_PRIVATE_KEY:-}" ] && [ -n "${SSH_KNOWN_HOSTS:-}" ]; then
+              write_ssh_config
+            else
+              echo "configured=false" >> "$GITHUB_OUTPUT"
+            fi
+            ;;
+          if-remote-host)
+            case "${DOCKER_SSH_HOST:-}" in
+              ssh://*|host=ssh://*)
+                if [ -z "${SSH_PRIVATE_KEY:-}" ] || [ -z "${SSH_KNOWN_HOSTS:-}" ]; then
+                  echo "${MISSING_MESSAGE:-Remote PEAL_DOCKER_SSH_HOST requires SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS.}" >&2
+                  exit 1
+                fi
+                write_ssh_config
+                ;;
+              *)
+                echo "configured=false" >> "$GITHUB_OUTPUT"
+                ;;
+            esac
+            ;;
+          required)
+            if [ -z "${DOCKER_SSH_HOST:-}" ] || [ -z "${SSH_PRIVATE_KEY:-}" ] || [ -z "${SSH_KNOWN_HOSTS:-}" ]; then
+              echo "::error title=Missing SSH credentials::${MISSING_MESSAGE:-PEAL_DOCKER_SSH_HOST, SSH_PRIVATE_KEY, and SSH_KNOWN_HOSTS are required.}"
+              exit 1
+            fi
+            write_ssh_config
+            ;;
+          *)
+            echo "Invalid setup-ssh mode: $MODE" >&2
+            exit 1
+            ;;
+        esac

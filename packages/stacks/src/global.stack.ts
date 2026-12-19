@@ -16,9 +16,9 @@ const mainRepository = "peal";
  * - External Apache-2.0 Fern SDK repositories (`peal-social/peal-typescript-sdk`
  *   and `peal-social/peal-python-sdk`) outside the AGPL-3.0-only monorepo
  * - Main repository (`peal-social/peal`) branch protection ruleset (`refs/heads/main`),
- *   deployment environments (`site-preview`, `stacks-plan`, `staging`, `production`,
- *   `npm-release`), and least-privilege account-owned Cloudflare API tokens wired
- *   into `site-preview`, `stacks-plan`, `staging`, and `production`.
+ *   deployment environments (`site-preview`, `stacks-plan`, `stacks-drift`, `staging`,
+ *   `production`, `npm-release`), and least-privilege account-owned Cloudflare API tokens
+ *   wired into `site-preview`, `stacks-plan`, `stacks-drift`, `staging`, and `production`.
  */
 export const globalStackProgram = Effect.gen(function* () {
   const typescriptSdkRepo = yield* GitHub.Repository("PealTypeScriptSdkRepo", {
@@ -107,10 +107,21 @@ export const globalStackProgram = Effect.gen(function* () {
   });
 
   // Matches `PealSitePreviewEnv`: deploymentBranchPolicy is omitted so same-repo PR
-  // branches and `main` can run read-only `alchemy plan` / `alchemy drift` checks
+  // branches and `main` can run read-only `alchemy plan` checks
   // (GitHub blocks fork PRs from environment secrets and workflows gate to same-repo PRs).
   const stacksPlanEnv = yield* GitHub.Environment("PealStacksPlanEnv", {
     name: "stacks-plan",
+    owner: githubOwner,
+    repository: mainRepository,
+  });
+
+  // Dedicated `main`-only environment for daily scheduled `alchemy drift` runs so
+  // PR-accessible `stacks-plan` stays separated from drift-check credentials.
+  const stacksDriftEnv = yield* GitHub.Environment("PealStacksDriftEnv", {
+    deploymentBranchPolicy: {
+      customBranchPolicies: ["main"],
+    },
+    name: "stacks-drift",
     owner: githubOwner,
     repository: mainRepository,
   });
@@ -223,10 +234,10 @@ export const globalStackProgram = Effect.gen(function* () {
     zonePermissionGroups: ["DNS Write", "Workers Routes Write", "Zone Read"],
   });
 
-  // Read-only PR `alchemy plan` and daily `alchemy drift` checks across `site`,
-  // `telemetry`, and `app` Cloudflare resources. `Secrets Store Write` +
-  // `Workers Scripts Write` are required by Alchemy's remote Cloudflare state
-  // bootstrap/auth probe (`loginWithCloudflare`) on fresh CI runners.
+  // Read-only PR `alchemy plan` checks across `site`, `telemetry`, and `app`
+  // Cloudflare resources. `Secrets Store Write` + `Workers Scripts Write` are
+  // required by Alchemy's remote Cloudflare state bootstrap/auth probe
+  // (`loginWithCloudflare`) on fresh CI runners.
   yield* provisionCloudflareEnvironmentToken({
     accountIdSecretLogicalId: "PealStacksPlanCloudflareAccountId",
     accountPermissionGroups: [
@@ -240,6 +251,23 @@ export const globalStackProgram = Effect.gen(function* () {
     environment: stacksPlanEnv,
     tokenLogicalId: "PealStacksPlanCloudflareToken",
     tokenName: "peal-stacks-plan-ci",
+    zonePermissionGroups: ["DNS Read", "Workers Routes Read", "Zone Read"],
+  });
+
+  // Dedicated read-only token for `main`-restricted daily `alchemy drift` runs.
+  yield* provisionCloudflareEnvironmentToken({
+    accountIdSecretLogicalId: "PealStacksDriftCloudflareAccountId",
+    accountPermissionGroups: [
+      "Account Settings Read",
+      "Cloudflare Tunnel Read",
+      "Secrets Store Write",
+      "Workers R2 Storage Read",
+      "Workers Scripts Write",
+    ],
+    apiTokenSecretLogicalId: "PealStacksDriftCloudflareApiToken",
+    environment: stacksDriftEnv,
+    tokenLogicalId: "PealStacksDriftCloudflareToken",
+    tokenName: "peal-stacks-drift-ci",
     zonePermissionGroups: ["DNS Read", "Workers Routes Read", "Zone Read"],
   });
 
@@ -291,6 +319,9 @@ export const globalStackProgram = Effect.gen(function* () {
     sitePreviewCloudflareTokenManaged: true,
     sitePreviewEnvironmentName: sitePreviewEnv.name,
     sitePreviewEnvironmentUrl: sitePreviewEnv.htmlUrl,
+    stacksDriftCloudflareTokenManaged: true,
+    stacksDriftEnvironmentName: stacksDriftEnv.name,
+    stacksDriftEnvironmentUrl: stacksDriftEnv.htmlUrl,
     stacksPlanCloudflareTokenManaged: true,
     stacksPlanEnvironmentName: stacksPlanEnv.name,
     stacksPlanEnvironmentUrl: stacksPlanEnv.htmlUrl,

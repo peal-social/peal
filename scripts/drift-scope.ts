@@ -6,6 +6,9 @@ import path from "node:path";
 
 import { Glob } from "bun";
 
+import { parseStrictFlags, readStringFlag } from "./lib/cli.ts";
+import { runGit } from "./lib/git.ts";
+
 export interface DriftRule {
   readonly area: string;
   readonly candidates: readonly string[];
@@ -175,80 +178,23 @@ export const computeDriftScope = (
 const parseCsvPaths = (rawValue: string): readonly string[] =>
   normalizeRepoPaths(rawValue.split(","));
 
-const readFlagValue = (
-  argv: readonly string[],
-  index: number,
-  flag: string
-): string => {
-  const value = argv[index + 1];
-
-  if (value === undefined) {
-    throw new Error(`Missing value for CLI flag ${flag}`);
-  }
-
-  return value;
-};
-
 export const parseCliArgs = (argv: readonly string[]): DriftScopeCliArgs => {
-  let baseRef = DEFAULT_BASE_REF;
-  let files: readonly string[] | undefined;
-  let githubOutputPath: string | undefined;
-
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index];
-
-    if (token === undefined || token === "--") {
-      continue;
-    }
-
-    if (token === "--base-ref") {
-      baseRef = readFlagValue(argv, index, "--base-ref");
-      index += 1;
-    } else if (token.startsWith("--base-ref=")) {
-      baseRef = token.slice("--base-ref=".length);
-    } else if (token === "--files") {
-      files = parseCsvPaths(readFlagValue(argv, index, "--files"));
-      index += 1;
-    } else if (token.startsWith("--files=")) {
-      files = parseCsvPaths(token.slice("--files=".length));
-    } else if (token === "--github-output") {
-      const value = readFlagValue(argv, index, "--github-output").trim();
-
-      githubOutputPath = value.length > 0 ? value : undefined;
-      index += 1;
-    } else if (token.startsWith("--github-output=")) {
-      const value = token.slice("--github-output=".length).trim();
-
-      githubOutputPath = value.length > 0 ? value : undefined;
-    } else {
-      throw new Error(`Unknown CLI argument: ${token}`);
-    }
-  }
-
-  return {
-    baseRef,
-    files,
-    githubOutputPath,
-  };
-};
-
-interface GitExecResult {
-  readonly exitCode: number;
-  readonly stderr: string;
-  readonly stdout: string;
-}
-
-const runGit = (rootDir: string, args: readonly string[]): GitExecResult => {
-  const proc = Bun.spawnSync(["git", ...args], {
-    cwd: rootDir,
-    stderr: "pipe",
-    stdout: "pipe",
+  const flags = parseStrictFlags(argv, {
+    "base-ref": { type: "string" },
+    files: { type: "string" },
+    "github-output": { type: "string" },
   });
 
+  const rawFiles = readStringFlag(flags, "files");
+  const rawGithubOutput = readStringFlag(flags, "github-output")?.trim();
+
   return {
-    exitCode: proc.exitCode,
-    stderr: new TextDecoder().decode(proc.stderr).trim(),
-    stdout: new TextDecoder().decode(proc.stdout).trim(),
+    baseRef: readStringFlag(flags, "base-ref") ?? DEFAULT_BASE_REF,
+    files: rawFiles === undefined ? undefined : parseCsvPaths(rawFiles),
+    githubOutputPath:
+      rawGithubOutput !== undefined && rawGithubOutput.length > 0
+        ? rawGithubOutput
+        : undefined,
   };
 };
 

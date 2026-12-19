@@ -26,6 +26,18 @@ import {
   RevokeConnectLink,
 } from "./ConnectLink.command.ts";
 
+export const matchesConnectToken = (
+  expectedDigest: Redacted.Redacted<string>,
+  cmdTokenDigest: string,
+  visitorTokenDigest: string | null,
+): boolean => {
+  const expected = Redacted.value(expectedDigest);
+
+  return (
+    cmdTokenDigest === expected && (visitorTokenDigest === null || visitorTokenDigest === expected)
+  );
+};
+
 export const ConnectLinkState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Open", {
@@ -95,11 +107,12 @@ export class ConnectLink extends Domain.Aggregate("ConnectLink", {
         return yield* new ConnectLinkRevokedError();
       }
 
-      const expected = Redacted.value(state.tokenDigest);
-
       if (
-        cmd.tokenDigest !== expected ||
-        (actor._tag === "Visitor" && actor.tokenDigest !== expected)
+        !matchesConnectToken(
+          state.tokenDigest,
+          cmd.tokenDigest,
+          actor._tag === "Visitor" ? actor.tokenDigest : null,
+        )
       ) {
         return yield* new InvalidConnectToken();
       }

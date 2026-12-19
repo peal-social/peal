@@ -8,7 +8,6 @@ import {
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { AdNetworkAdapter } from "./AdAdapter.ts";
 import { AdAdapterError, parseProposedDailyBudgetCents } from "./AdAdapter.ts";
@@ -30,32 +29,6 @@ const GOOGLE_BUDGET_RESOURCE_RE = /^customers\/(\d+)\/campaignBudgets\/\d+$/u;
 const GOOGLE_CRITERION_RESOURCE_RE = /^customers\/(\d+)\/campaignCriteria\/\d+~\d+$/u;
 const DIGITS_ONLY_RE = /^\d+$/u;
 const SAFE_CONVERSION_ACTION_RE = /^[A-Za-z0-9_.\s-]{1,120}$/u;
-
-const validateCampaignResourceName = (
-  targetRef: string,
-  expectedCustomerId: string,
-): Effect.Effect<string, AdAdapterError> => {
-  const match = GOOGLE_CAMPAIGN_RESOURCE_RE.exec(targetRef);
-  if (match === null) {
-    return Effect.fail(
-      new AdAdapterError({
-        network: "google",
-        reason: `Invalid Google Ads campaign resource name: ${targetRef}`,
-      }),
-    );
-  }
-
-  if (match[1] !== expectedCustomerId) {
-    return Effect.fail(
-      new AdAdapterError({
-        network: "google",
-        reason: `Cross-account mutation blocked: campaign "${targetRef}" does not belong to customer "${expectedCustomerId}"`,
-      }),
-    );
-  }
-
-  return Effect.succeed(targetRef);
-};
 
 const validateOwnedResource = (
   pattern: RegExp,
@@ -135,7 +108,12 @@ export const makeGoogleAdsAdapter = (
 
         const httpClient = yield* resolveHttpClient();
         const customerId = input.credentials.externalAccountId.replaceAll("-", "");
-        const campaignRef = yield* validateCampaignResourceName(input.targetRef, customerId);
+        const campaignRef = yield* validateOwnedResource(
+          GOOGLE_CAMPAIGN_RESOURCE_RE,
+          input.targetRef,
+          customerId,
+          "campaign",
+        );
         const creds = GcpCredentials.fromAccessToken({
           accessToken: input.credentials.accessToken,
         });
@@ -150,6 +128,7 @@ export const makeGoogleAdsAdapter = (
         const beforeRow = beforeRes.results?.[0];
         let previousValueSnapshot = beforeRow?.campaign?.status ?? "PAUSED";
         let expectedValue: string | undefined;
+        let createdCriterionResourceName: string | undefined;
 
         if (input.kind === "addNegativeKeyword") {
           const created = yield* mutateCustomersCampaignCriteria({
@@ -183,6 +162,7 @@ export const makeGoogleAdsAdapter = (
             customerId,
             "criterion",
           );
+          createdCriterionResourceName = criterionResourceName;
           previousValueSnapshot = `removeCriterion:${criterionResourceName}`;
         } else if (input.kind === "updateBudget") {
           const budgetResourceName = beforeRow?.campaignBudget?.resourceName;
@@ -200,7 +180,13 @@ export const makeGoogleAdsAdapter = (
             "campaignBudget",
           );
 
-          const prevMicros = beforeRow?.campaignBudget?.amountMicros ?? "0";
+          const prevMicros = beforeRow?.campaignBudget?.amountMicros;
+          if (prevMicros === undefined || !DIGITS_ONLY_RE.test(prevMicros)) {
+            return yield* new AdAdapterError({
+              network: "google",
+              reason: `Could not resolve live Google Ads campaign_budget amountMicros for ${campaignRef}`,
+            });
+          }
           previousValueSnapshot = `${budgetResourceName}|${prevMicros}`;
           const cents = yield* parseProposedDailyBudgetCents(
             "google",
@@ -258,6 +244,33 @@ export const makeGoogleAdsAdapter = (
           }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
         }
 
+        if (input.kind === "addNegativeKeyword" && createdCriterionResourceName !== undefined) {
+          const afterCriterionRes = yield* searchCustomersGoogleAds({
+            customerId,
+            ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
+            query: `SELECT campaign_criterion.resource_name, campaign_criterion.keyword.text, campaign_criterion.negative FROM campaign_criterion WHERE campaign_criterion.resource_name = '${createdCriterionResourceName}'`,
+          }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+
+          const criterionRow = afterCriterionRes.results?.[0]?.campaignCriterion;
+          const verifiedText = criterionRow?.keyword?.text;
+          const isNegative = criterionRow?.negative === true;
+          if (
+            criterionRow?.resourceName !== createdCriterionResourceName ||
+            !isNegative ||
+            verifiedText !== input.proposedValue
+          ) {
+            return yield* new AdAdapterError({
+              network: "google",
+              reason: `Post-write live verification mismatch for negative keyword: expected negative="${input.proposedValue}", got resource="${criterionRow?.resourceName ?? ""}" negative=${String(criterionRow?.negative)} text="${verifiedText ?? ""}"`,
+            });
+          }
+
+          return {
+            liveVerifiedValue: verifiedText,
+            previousValueSnapshot,
+          };
+        }
+
         const afterRes = yield* searchCustomersGoogleAds({
           customerId,
           ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
@@ -265,7 +278,7 @@ export const makeGoogleAdsAdapter = (
         }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
 
         const afterRow = afterRes.results?.[0];
-        let liveVerifiedValue = input.proposedValue;
+        let liveVerifiedValue = "";
         if (input.kind === "updateBudget") {
           liveVerifiedValue = afterRow?.campaignBudget?.amountMicros ?? "";
         } else if (input.kind === "pauseCampaign" || input.kind === "resumeCampaign") {
@@ -304,10 +317,13 @@ export const makeGoogleAdsAdapter = (
       const loginCustomerId = credentials.loginCustomerId?.replaceAll("-", "");
 
       const trimmedAction = conversionAction.trim();
-      const shouldQueryConversionFilter =
-        trimmedAction.length > 0 &&
-        trimmedAction !== "all" &&
-        SAFE_CONVERSION_ACTION_RE.test(trimmedAction);
+      const shouldQueryConversionFilter = trimmedAction.length > 0 && trimmedAction !== "all";
+      if (shouldQueryConversionFilter && !SAFE_CONVERSION_ACTION_RE.test(trimmedAction)) {
+        return yield* new AdAdapterError({
+          network: "google",
+          reason: `Invalid Google Ads conversionAction filter "${conversionAction}"`,
+        });
+      }
 
       // Run true month-to-date (`THIS_MONTH`) traffic/cost query and optional conversion-action
       // query concurrently (GAQL prohibits combining both in one SELECT).
@@ -326,11 +342,17 @@ export const makeGoogleAdsAdapter = (
         ? searchCustomersGoogleAds({
             customerId,
             ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
-            query: `SELECT campaign.id, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date DURING THIS_MONTH AND segments.conversion_action_name = '${trimmedAction.replaceAll("'", "")}'`,
+            query: `SELECT campaign.id, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date DURING THIS_MONTH AND segments.conversion_action_name = '${trimmedAction}'`,
           }).pipe(
             Effect.provide(creds),
             Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.result,
+            Effect.mapError(
+              (err) =>
+                new AdAdapterError({
+                  network: "google",
+                  reason: `Google Ads conversion_action filter query failed for "${trimmedAction}": ${String(err)}`,
+                }),
+            ),
           )
         : Effect.succeed(null);
 
@@ -342,10 +364,9 @@ export const makeGoogleAdsAdapter = (
         string,
         { readonly conversions: number; readonly conversionsValue: number }
       >();
-      let appliedConversionFilter = false;
-      if (convOutcome !== null && Result.isSuccess(convOutcome)) {
-        appliedConversionFilter = true;
-        for (const row of convOutcome.success.results ?? []) {
+      const appliedConversionFilter = shouldQueryConversionFilter;
+      if (convOutcome !== null) {
+        for (const row of convOutcome.results ?? []) {
           const cid = row.campaign?.id;
           if (cid !== undefined && cid.length > 0) {
             conversionsByCampaign.set(cid, {
@@ -458,7 +479,12 @@ export const makeGoogleAdsAdapter = (
         }
 
         if (input.previousValueSnapshot === "ENABLED" || input.previousValueSnapshot === "PAUSED") {
-          const campaignRef = yield* validateCampaignResourceName(input.targetRef, customerId);
+          const campaignRef = yield* validateOwnedResource(
+            GOOGLE_CAMPAIGN_RESOURCE_RE,
+            input.targetRef,
+            customerId,
+            "campaign",
+          );
 
           yield* mutateCustomersCampaigns({
             customerId,

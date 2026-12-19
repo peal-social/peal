@@ -1,16 +1,10 @@
 ---
 import { cn, initialsOf } from "@peal/ui/tokens";
 
+import type { BlogAuthor } from "../../lib/site-content.ts";
 import Icon from "../primitives/icon.astro";
 
-export interface BlogAuthor {
-  readonly avatar?: string;
-  readonly bio: string;
-  readonly id: string;
-  readonly name: string;
-  readonly role: string;
-  readonly url?: string;
-}
+export type { BlogAuthor } from "../../lib/site-content.ts";
 
 export type AuthorBylineVariant = "compact" | "bio-card";
 

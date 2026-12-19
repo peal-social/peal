@@ -6,10 +6,11 @@ import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { requireWorkspaceAccess } from "../shared/Authorization.ts";
+import { retryPolicyDelivery } from "../shared/PolicyRetry.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 import { MediaAsset } from "./MediaAsset.aggregate.ts";
-import { Post } from "./Post.aggregate.ts";
+import { Post, resetStatusOnPostUpdate } from "./Post.aggregate.ts";
 import {
   PostCancelled,
   PostPart,
@@ -37,23 +38,26 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
       yield* Match.value(event).pipe(
         Match.tagsExhaustive({
           PostCancelled: (cancelled) =>
-            dispatcher
-              .cancelScheduledPublish({
+            retryPolicyDelivery(
+              "PublishNotifications.cancelScheduledPublish",
+              { postId: cancelled.postId, workspaceId: cancelled.workspaceId },
+              dispatcher.cancelScheduledPublish({
                 postId: cancelled.postId,
                 workspaceId: cancelled.workspaceId,
-              })
-              .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void)),
+              }),
+            ),
           PostScheduled: Effect.fn(function* (scheduled) {
-            const enqueueEffect = dispatcher
-              .enqueueScheduledPublish({
+            const enqueueEffect = retryPolicyDelivery(
+              "PublishNotifications.enqueueScheduledPublish",
+              { postId: scheduled.postId, workspaceId: scheduled.workspaceId },
+              dispatcher.enqueueScheduledPublish({
                 postId: scheduled.postId,
                 scheduledAt: scheduled.scheduledAt,
                 workspaceId: scheduled.workspaceId,
-              })
-              .pipe(
-                Effect.asVoid,
-                Effect.catchTag("PublishDispatchFailed", () => Effect.void),
-              );
+              }),
+            );
+            // Single attempt: webhook emission fans out audit + per-endpoint jobs, so retrying
+            // here on partial failure can duplicate already-enqueued webhook deliveries.
             const webhookEffect = dispatcher
               .emitWebhook({
                 eventType: "post.scheduled",
@@ -62,18 +66,30 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
               })
               .pipe(
                 Effect.asVoid,
-                Effect.catchTag("PublishDispatchFailed", () => Effect.void),
+                Effect.catchTag("PublishDispatchFailed", (error) =>
+                  Effect.logWarning("PublishNotifications.emitWebhook failed").pipe(
+                    Effect.annotateLogs({
+                      errorTag: error._tag,
+                      eventType: "post.scheduled",
+                      postId: scheduled.postId,
+                      reason: error.reason,
+                      workspaceId: scheduled.workspaceId,
+                    }),
+                  ),
+                ),
               );
 
             yield* Effect.all([enqueueEffect, webhookEffect], { concurrency: 2, discard: true });
           }),
           PostUpdated: (updated) =>
-            dispatcher
-              .cancelScheduledPublish({
+            retryPolicyDelivery(
+              "PublishNotifications.cancelScheduledPublish",
+              { postId: updated.postId, workspaceId: updated.workspaceId },
+              dispatcher.cancelScheduledPublish({
                 postId: updated.postId,
                 workspaceId: updated.workspaceId,
-              })
-              .pipe(Effect.catchTag("PublishDispatchFailed", () => Effect.void)),
+              }),
+            ),
           TargetOutcomeRecorded: Effect.fn(function* (outcome) {
             // Post-level lifecycle webhooks fire once the post settles out of "publishing".
             let webhookEventType: "post.published" | "post.failed" | "post.unconfirmed" | null =
@@ -100,15 +116,31 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
                     })
                     .pipe(
                       Effect.asVoid,
-                      Effect.catchTag("PublishDispatchFailed", () => Effect.void),
+                      Effect.catchTag("PublishDispatchFailed", (error) =>
+                        Effect.logWarning("PublishNotifications.emitWebhook failed").pipe(
+                          Effect.annotateLogs({
+                            errorTag: error._tag,
+                            eventType: webhookEventType,
+                            postId: outcome.postId,
+                            reason: error.reason,
+                            workspaceId: outcome.workspaceId,
+                          }),
+                        ),
+                      ),
                     )
                 : Effect.void;
 
             // Live visibility verification is scheduled per published target (TikTok/YouTube).
             const verifyEffect =
               outcome.status === "published" && outcome.liveVerification === "pending"
-                ? dispatcher
-                    .enqueueLiveVerification({
+                ? retryPolicyDelivery(
+                    "PublishNotifications.enqueueLiveVerification",
+                    {
+                      postId: outcome.postId,
+                      targetId: outcome.targetId,
+                      workspaceId: outcome.workspaceId,
+                    },
+                    dispatcher.enqueueLiveVerification({
                       ...(outcome.platformPostId !== null
                         ? { externalPostId: outcome.platformPostId }
                         : {}),
@@ -119,11 +151,8 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
                         : {}),
                       targetId: outcome.targetId,
                       workspaceId: outcome.workspaceId,
-                    })
-                    .pipe(
-                      Effect.asVoid,
-                      Effect.catchTag("PublishDispatchFailed", () => Effect.void),
-                    )
+                    }),
+                  )
                 : Effect.void;
 
             yield* Effect.all([webhookEffect, verifyEffect], { concurrency: 2, discard: true });
@@ -240,33 +269,12 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
             posts: {
               ...view.posts,
               [event.postId]: {
-                ...existing,
+                ...resetStatusOnPostUpdate(existing),
                 partCount: event.parts.length,
                 parts: event.parts,
                 previewText: (event.parts[0]?.text ?? "").slice(0, 140),
-                scheduledAt:
-                  existing.status === "scheduled" ||
-                  existing.status === "approved" ||
-                  existing.status === "failed" ||
-                  existing.status === "partialFailure"
-                    ? null
-                    : existing.scheduledAt,
-                status:
-                  existing.status === "failed" ||
-                  existing.status === "partialFailure" ||
-                  existing.status === "approved" ||
-                  existing.status === "scheduled"
-                    ? ("draft" as const)
-                    : existing.status,
                 targetCount: event.targets.length,
                 targets: event.targets,
-                timeZone:
-                  existing.status === "scheduled" ||
-                  existing.status === "approved" ||
-                  existing.status === "failed" ||
-                  existing.status === "partialFailure"
-                    ? null
-                    : (existing.timeZone ?? null),
               },
             },
           };

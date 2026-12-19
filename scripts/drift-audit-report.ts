@@ -5,6 +5,9 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { parseStrictFlags, readStringFlag } from "./lib/cli.ts";
+import { escapeTableCell } from "./lib/markdown.ts";
+
 export const DRIFT_COMMENT_MARKER = "<!-- peal-docs-drift -->";
 
 export const DRIFT_AUDIT_JSON_SCHEMA = JSON.stringify({
@@ -221,12 +224,6 @@ export const parseDriftAuditOutput = (
   return decodeAuditFromText(trimmed);
 };
 
-const escapeTableCell = (value: string): string =>
-  value
-    .replaceAll("|", "\\|")
-    .replaceAll(/\r?\n+/gu, " ")
-    .trim();
-
 /**
  * Renders the deterministic sticky PR comment body for detected drift.
  * Line 1 is always `<!-- peal-docs-drift -->`, followed by the required
@@ -283,27 +280,17 @@ export const writeGithubOutputs = (
 };
 
 const parseCliArgs = (argv: readonly string[]) => {
-  let inputPath = "";
-  let commentOutPath = "";
-  let githubOutputPath = "";
+  const flags = parseStrictFlags(argv, {
+    "comment-out": { type: "string" },
+    "github-output": { type: "string" },
+    input: { type: "string" },
+  });
 
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
-    const next = argv[index + 1];
-
-    if (arg === "--input" && next !== undefined) {
-      inputPath = next;
-      index += 1;
-    } else if (arg === "--comment-out" && next !== undefined) {
-      commentOutPath = next;
-      index += 1;
-    } else if (arg === "--github-output" && next !== undefined) {
-      githubOutputPath = next;
-      index += 1;
-    }
-  }
-
-  return { commentOutPath, githubOutputPath, inputPath };
+  return {
+    commentOutPath: readStringFlag(flags, "comment-out") ?? "",
+    githubOutputPath: readStringFlag(flags, "github-output") ?? "",
+    inputPath: readStringFlag(flags, "input") ?? "",
+  };
 };
 
 if (import.meta.main) {

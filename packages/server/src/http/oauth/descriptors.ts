@@ -1,0 +1,423 @@
+import type { AdNetwork } from "@peal/shared/Ads";
+import type { SocialPlatform } from "@peal/shared/Platforms";
+import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import type { ServerConfig } from "../../config/ServerConfig.ts";
+
+export const OAUTH_STATE_TTL_MS = 15 * 60 * 1000;
+export const THREADS_EXCHANGE_URL = "https://graph.threads.net/access_token";
+export const THREADS_REFRESH_URL = "https://graph.threads.net/refresh_access_token";
+export const BLUESKY_DEFAULT_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
+export const LONG_LIVED_TOKEN_THRESHOLD_SEC = 24 * 60 * 60;
+
+export interface SocialOAuthDescriptor {
+  readonly authUrl: string;
+  readonly defaultScopes: string;
+  readonly mode: "app_password_or_oauth" | "oauth2";
+  readonly tokenUrl: string;
+}
+
+export const SOCIAL_OAUTH_DESCRIPTORS: Readonly<Record<SocialPlatform, SocialOAuthDescriptor>> = {
+  bluesky: {
+    authUrl: "https://bsky.social/oauth/authorize",
+    defaultScopes: "atproto transition:generic",
+    mode: "app_password_or_oauth",
+    tokenUrl: "https://bsky.social/oauth/token",
+  },
+  facebook: {
+    authUrl: "https://www.facebook.com/v22.0/dialog/oauth",
+    defaultScopes: "pages_show_list,pages_read_engagement,pages_manage_posts",
+    mode: "oauth2",
+    tokenUrl: "https://graph.facebook.com/v22.0/oauth/access_token",
+  },
+  instagram: {
+    authUrl: "https://www.facebook.com/v22.0/dialog/oauth",
+    defaultScopes:
+      "instagram_basic,instagram_content_publish,instagram_manage_insights,pages_show_list",
+    mode: "oauth2",
+    tokenUrl: "https://graph.facebook.com/v22.0/oauth/access_token",
+  },
+  linkedin: {
+    authUrl: "https://www.linkedin.com/oauth/v2/authorization",
+    defaultScopes: "openid profile w_member_social r_organization_social w_organization_social",
+    mode: "oauth2",
+    tokenUrl: "https://www.linkedin.com/oauth/v2/accessToken",
+  },
+  threads: {
+    authUrl: "https://threads.net/oauth/authorize",
+    defaultScopes: "threads_basic,threads_content_publish,threads_manage_insights",
+    mode: "oauth2",
+    tokenUrl: "https://graph.threads.net/oauth/access_token",
+  },
+  tiktok: {
+    authUrl: "https://www.tiktok.com/v2/auth/authorize/",
+    defaultScopes: "user.info.basic,video.publish,video.list",
+    mode: "oauth2",
+    tokenUrl: "https://open.tiktokapis.com/v2/oauth/token/",
+  },
+  x: {
+    authUrl: "https://x.com/i/oauth2/authorize",
+    defaultScopes: "tweet.read tweet.write users.read offline.access",
+    mode: "oauth2",
+    tokenUrl: "https://api.x.com/2/oauth2/token",
+  },
+  youtube: {
+    authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+    defaultScopes:
+      "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
+    mode: "oauth2",
+    tokenUrl: "https://oauth2.googleapis.com/token",
+  },
+};
+
+export const AD_OAUTH_DESCRIPTORS: Readonly<
+  Record<
+    AdNetwork,
+    { readonly authUrl: string; readonly scopes: string; readonly tokenUrl: string }
+  >
+> = {
+  google: {
+    authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+    scopes: "https://www.googleapis.com/auth/adwords",
+    tokenUrl: "https://oauth2.googleapis.com/token",
+  },
+  meta: {
+    authUrl: "https://www.facebook.com/v22.0/dialog/oauth",
+    scopes: "ads_read,ads_management,business_management",
+    tokenUrl: "https://graph.facebook.com/v22.0/oauth/access_token",
+  },
+};
+
+const pairCreds = (
+  idOpt: Option.Option<string>,
+  secretOpt: Option.Option<Redacted.Redacted<string>>,
+): { readonly clientId: string; readonly clientSecret: string } | null =>
+  Option.isSome(idOpt) && Option.isSome(secretOpt)
+    ? { clientId: idOpt.value, clientSecret: Redacted.value(secretOpt.value) }
+    : null;
+
+export const resolveSocialAppCredentials = (
+  config: ServerConfig["Service"],
+  platform: SocialPlatform,
+  byoXApp: { readonly clientId: string; readonly clientSecret: string } | null,
+): { readonly clientId: string; readonly clientSecret: string } | null =>
+  Match.value(platform).pipe(
+    Match.when("linkedin", () => pairCreds(config.linkedinClientId, config.linkedinClientSecret)),
+    Match.when("x", () => byoXApp ?? pairCreds(config.xClientId, config.xClientSecret)),
+    Match.when("instagram", () => pairCreds(config.metaAppId, config.metaAppSecret)),
+    Match.when("facebook", () => pairCreds(config.metaAppId, config.metaAppSecret)),
+    Match.when(
+      "threads",
+      () =>
+        pairCreds(config.threadsAppId, config.threadsAppSecret) ??
+        pairCreds(config.metaAppId, config.metaAppSecret),
+    ),
+    Match.when("tiktok", () => pairCreds(config.tiktokClientKey, config.tiktokClientSecret)),
+    Match.when(
+      "youtube",
+      () =>
+        pairCreds(config.youtubeClientId, config.youtubeClientSecret) ??
+        pairCreds(config.googleClientId, config.googleClientSecret),
+    ),
+    Match.when("bluesky", () =>
+      Option.isSome(config.blueskyOAuthClientId)
+        ? { clientId: config.blueskyOAuthClientId.value, clientSecret: "" }
+        : null,
+    ),
+    Match.exhaustive,
+  );
+
+export const resolveAdAppCredentials = (
+  config: ServerConfig["Service"],
+  network: AdNetwork,
+): { readonly clientId: string; readonly clientSecret: string } | null => {
+  if (network === "meta") {
+    return pairCreds(config.metaAppId, config.metaAppSecret);
+  }
+
+  return (
+    pairCreds(config.googleAdsClientId, config.googleAdsClientSecret) ??
+    pairCreds(config.googleClientId, config.googleClientSecret)
+  );
+};
+
+export const OAuthTokenErrorObjectSchema = Schema.Struct({
+  code: Schema.optional(Schema.String),
+  message: Schema.optional(Schema.String),
+});
+
+export const OAuthTokenResponseSchema = Schema.Struct({
+  access_token: Schema.optional(Schema.String),
+  data: Schema.optional(
+    Schema.Struct({
+      access_token: Schema.optional(Schema.String),
+      error: Schema.optional(Schema.Union([Schema.String, OAuthTokenErrorObjectSchema])),
+      expires_in: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),
+      open_id: Schema.optional(Schema.String),
+      refresh_token: Schema.optional(Schema.String),
+      scope: Schema.optional(Schema.String),
+    }),
+  ),
+  error: Schema.optional(Schema.Union([Schema.String, OAuthTokenErrorObjectSchema])),
+  expires_in: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),
+  open_id: Schema.optional(Schema.String),
+  refresh_token: Schema.optional(Schema.String),
+  scope: Schema.optional(Schema.String),
+  sub: Schema.optional(Schema.String),
+  user_id: Schema.optional(Schema.Union([Schema.String, Schema.Finite])),
+});
+
+const JwtPayloadExpirySchema = Schema.Struct({
+  exp: Schema.Finite,
+});
+
+export const BlueskySessionResponseSchema = Schema.Struct({
+  accessJwt: Schema.NonEmptyString,
+  did: Schema.NonEmptyString,
+  handle: Schema.NonEmptyString,
+  refreshJwt: Schema.optional(Schema.String),
+});
+
+export const BlueskySessionRequestJson = Schema.fromJsonString(
+  Schema.Struct({
+    identifier: Schema.String,
+    password: Schema.String,
+  }),
+);
+
+export const ProfileDataItemSchema = Schema.Struct({
+  access_token: Schema.optional(Schema.String),
+  account_id: Schema.optional(Schema.String),
+  id: Schema.optional(Schema.String),
+  instagram_business_account: Schema.optional(
+    Schema.Struct({
+      id: Schema.optional(Schema.String),
+      name: Schema.optional(Schema.String),
+      username: Schema.optional(Schema.String),
+    }),
+  ),
+  name: Schema.optional(Schema.String),
+  username: Schema.optional(Schema.String),
+});
+
+export const ProfileDataListSchema = Schema.Array(ProfileDataItemSchema);
+
+export const ProfileLookupSchema = Schema.Struct({
+  data: Schema.optional(
+    Schema.Union([
+      Schema.Struct({
+        id: Schema.optional(Schema.String),
+        name: Schema.optional(Schema.String),
+        user: Schema.optional(
+          Schema.Struct({
+            display_name: Schema.optional(Schema.String),
+            open_id: Schema.optional(Schema.String),
+            username: Schema.optional(Schema.String),
+          }),
+        ),
+        username: Schema.optional(Schema.String),
+      }),
+      ProfileDataListSchema,
+    ]),
+  ),
+  id: Schema.optional(Schema.String),
+  items: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        id: Schema.optional(Schema.String),
+        snippet: Schema.optional(
+          Schema.Struct({
+            customUrl: Schema.optional(Schema.String),
+            title: Schema.optional(Schema.String),
+          }),
+        ),
+      }),
+    ),
+  ),
+  name: Schema.optional(Schema.String),
+  resourceNames: Schema.optional(Schema.Array(Schema.String)),
+  sub: Schema.optional(Schema.String),
+  username: Schema.optional(Schema.String),
+});
+
+export const decodeJsonResponse = <S extends Schema.Decoder<unknown, never>>(
+  text: string,
+  schema: S,
+): Effect.Effect<S["Type"] | null> =>
+  Schema.decodeEffect(Schema.fromJsonString(schema))(text).pipe(Effect.orElseSucceed(() => null));
+
+export const encodeBasicAuth = (clientId: string, clientSecret: string): string =>
+  Buffer.from(`${clientId}:${clientSecret}`, "utf8").toString("base64");
+
+export const decodeJwtExpiryMs = (token: string): number | null => {
+  const parts = token.trim().split(".");
+  if (parts.length !== 3) {
+    return null;
+  }
+
+  const payloadPart = parts[1];
+  if (payloadPart === undefined || payloadPart.length === 0) {
+    return null;
+  }
+
+  try {
+    const normalized = payloadPart.replaceAll("-", "+").replaceAll("_", "/");
+    const padLen = (4 - (normalized.length % 4)) % 4;
+    const binary = globalThis.atob(`${normalized}${"=".repeat(padLen)}`);
+    const bytes = new Uint8Array(binary.length);
+    for (let idx = 0; idx < binary.length; idx += 1) {
+      bytes[idx] = binary.codePointAt(idx) ?? 0;
+    }
+
+    const decoded = Schema.decodeOption(Schema.fromJsonString(JwtPayloadExpirySchema))(
+      new TextDecoder().decode(bytes),
+    );
+    if (Option.isNone(decoded) || !Number.isFinite(decoded.value.exp) || decoded.value.exp <= 0) {
+      return null;
+    }
+
+    return Math.round(decoded.value.exp * 1000);
+  } catch {
+    return null;
+  }
+};
+
+export type ParsedExpiresIn =
+  | { readonly kind: "absent" }
+  | { readonly kind: "invalid" }
+  | { readonly kind: "valid"; readonly seconds: number };
+
+export const parseExpiresInSec = (raw: number | string | undefined): ParsedExpiresIn => {
+  if (raw === undefined) {
+    return { kind: "absent" };
+  }
+
+  const numOpt = Schema.decodeUnknownOption(Schema.Finite)(raw);
+  if (Option.isSome(numOpt)) {
+    return numOpt.value > 0 ? { kind: "valid", seconds: numOpt.value } : { kind: "invalid" };
+  }
+
+  const strOpt = Schema.decodeUnknownOption(Schema.String)(raw);
+  if (Option.isNone(strOpt)) {
+    return { kind: "invalid" };
+  }
+
+  const trimmed = strOpt.value.trim();
+  if (!/^\d+(?:\.\d+)?$/u.test(trimmed)) {
+    return { kind: "invalid" };
+  }
+
+  const parsed = Number(trimmed);
+
+  return Number.isFinite(parsed) && parsed > 0
+    ? { kind: "valid", seconds: parsed }
+    : { kind: "invalid" };
+};
+
+export const hasOAuthTokenError = (
+  tokenData: typeof OAuthTokenResponseSchema.Type | null,
+): boolean => {
+  if (tokenData === null) {
+    return false;
+  }
+
+  for (const candidate of [tokenData.error, tokenData.data?.error]) {
+    if (candidate === undefined) {
+      continue;
+    }
+
+    const strOpt = Schema.decodeUnknownOption(Schema.String)(candidate);
+    if (Option.isSome(strOpt)) {
+      const normalized = strOpt.value.trim().toLowerCase();
+      if (normalized.length > 0 && normalized !== "ok") {
+        return true;
+      }
+      continue;
+    }
+
+    const objOpt = Schema.decodeUnknownOption(OAuthTokenErrorObjectSchema)(candidate);
+    if (Option.isSome(objOpt)) {
+      const code = objOpt.value.code?.trim().toLowerCase() ?? "";
+      if (code.length > 0 && code !== "ok") {
+        return true;
+      }
+      if ((objOpt.value.message?.trim().length ?? 0) > 0 && code !== "ok") {
+        return true;
+      }
+    }
+  }
+
+  return false;
+};
+
+export class OAuthTokenParseError extends Schema.TaggedError<
+  OAuthTokenParseError,
+  { readonly brand: unique symbol }
+>()("OAuthTokenParseError", {
+  code: Schema.Literals(["invalid_expires_in", "missing_access_token", "provider_rejected"]),
+  reason: Schema.String,
+}) {}
+
+export interface ParsedOAuthTokenResponse {
+  readonly accessToken: string;
+  readonly data: typeof OAuthTokenResponseSchema.Type;
+  readonly expiresAtMs: number | null;
+  readonly isLongLived: boolean;
+  readonly refreshToken: string | null;
+  readonly scope: string | undefined;
+}
+
+/**
+ * Shared parser for OAuth token exchange, short-to-long-lived token upgrade (Meta & Threads),
+ * and token refresh JSON responses.
+ */
+export const parseOAuthTokenResponse = (input: {
+  readonly nowMs: number;
+  readonly providerLabel: string;
+  readonly rawText: string;
+}): Effect.Effect<ParsedOAuthTokenResponse, OAuthTokenParseError> =>
+  Effect.gen(function* () {
+    const tokenData = yield* decodeJsonResponse(input.rawText, OAuthTokenResponseSchema);
+    if (hasOAuthTokenError(tokenData)) {
+      return yield* new OAuthTokenParseError({
+        code: "provider_rejected",
+        reason: `OAuth provider "${input.providerLabel}" rejected token response`,
+      });
+    }
+
+    const accessToken = tokenData?.access_token?.trim() ?? tokenData?.data?.access_token?.trim();
+    if (tokenData === null || accessToken === undefined || accessToken.length === 0) {
+      return yield* new OAuthTokenParseError({
+        code: "missing_access_token",
+        reason: `OAuth provider "${input.providerLabel}" returned no access_token`,
+      });
+    }
+
+    const expiresInParsed = parseExpiresInSec(tokenData.expires_in ?? tokenData.data?.expires_in);
+    if (expiresInParsed.kind === "invalid") {
+      return yield* new OAuthTokenParseError({
+        code: "invalid_expires_in",
+        reason: `OAuth provider "${input.providerLabel}" returned invalid expires_in`,
+      });
+    }
+
+    const rawRefresh = tokenData.refresh_token?.trim() ?? tokenData.data?.refresh_token?.trim();
+    const scope = tokenData.scope ?? tokenData.data?.scope;
+
+    return {
+      accessToken,
+      data: tokenData,
+      expiresAtMs:
+        expiresInParsed.kind === "valid"
+          ? input.nowMs + Math.round(expiresInParsed.seconds * 1000)
+          : null,
+      isLongLived:
+        expiresInParsed.kind === "absent" ||
+        expiresInParsed.seconds >= LONG_LIVED_TOKEN_THRESHOLD_SEC,
+      refreshToken: rawRefresh !== undefined && rawRefresh.length > 0 ? rawRefresh : null,
+      scope: scope !== undefined && scope.trim().length > 0 ? scope : undefined,
+    };
+  });

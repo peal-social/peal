@@ -1,0 +1,679 @@
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import type { StoredAdCredential, StoredSocialCredential } from "../../auth/TokenVault.ts";
+import { TokenVault } from "../../auth/TokenVault.ts";
+import { ServerConfig } from "../../config/ServerConfig.ts";
+import { PublicHttp, validateOutboundUrl } from "../../outbound/PublicHttp.ts";
+import {
+  AD_OAUTH_DESCRIPTORS,
+  BLUESKY_DEFAULT_SESSION_TTL_MS,
+  BlueskySessionResponseSchema,
+  ProfileDataListSchema,
+  ProfileLookupSchema,
+  SOCIAL_OAUTH_DESCRIPTORS,
+  THREADS_EXCHANGE_URL,
+  THREADS_REFRESH_URL,
+  decodeJsonResponse,
+  decodeJwtExpiryMs,
+  encodeBasicAuth,
+  parseOAuthTokenResponse,
+  resolveAdAppCredentials,
+  resolveSocialAppCredentials,
+} from "./descriptors.ts";
+
+export class OAuthTokenRefreshError extends Schema.TaggedError<
+  OAuthTokenRefreshError,
+  { readonly brand: unique symbol }
+>()("OAuthTokenRefreshError", {
+  code: Schema.Literals([
+    "http_error",
+    "invalid_response",
+    "no_refresh_token",
+    "unconfigured_credentials",
+  ]),
+  reason: Schema.String,
+}) {}
+
+export interface RefreshedOAuthToken {
+  readonly accessToken: Redacted.Redacted<string>;
+  readonly expiresAtMs: number | null;
+  readonly refreshToken: Redacted.Redacted<string> | null;
+  readonly scopes?: string;
+}
+
+const executeTokenRefreshRequest = (
+  publicHttp: PublicHttp["Service"],
+  providerLabel: string,
+  request: HttpClientRequest.HttpClientRequest,
+): Effect.Effect<string, OAuthTokenRefreshError> =>
+  Effect.gen(function* () {
+    const response = yield* publicHttp.execute(request).pipe(
+      Effect.mapError(
+        (err) =>
+          new OAuthTokenRefreshError({
+            code: "http_error",
+            reason: `OAuth token refresh request failed for "${providerLabel}" (${err._tag})`,
+          }),
+      ),
+    );
+
+    if (response.status < 200 || response.status >= 300) {
+      return yield* new OAuthTokenRefreshError({
+        code: "http_error",
+        reason: `OAuth token refresh for "${providerLabel}" failed with HTTP ${String(response.status)}`,
+      });
+    }
+
+    return yield* response.text.pipe(
+      Effect.mapError(
+        () =>
+          new OAuthTokenRefreshError({
+            code: "invalid_response",
+            reason: `Failed to read OAuth token refresh body for "${providerLabel}"`,
+          }),
+      ),
+    );
+  });
+
+const parseOAuthRefreshResponse = (input: {
+  readonly existingRefreshToken: Redacted.Redacted<string> | null;
+  readonly nowMs: number;
+  readonly providerLabel: string;
+  readonly rawText: string;
+  readonly selfExtendingToken: boolean;
+}): Effect.Effect<RefreshedOAuthToken, OAuthTokenRefreshError> =>
+  parseOAuthTokenResponse({
+    nowMs: input.nowMs,
+    providerLabel: input.providerLabel,
+    rawText: input.rawText,
+  }).pipe(
+    Effect.mapBoth({
+      onFailure: (err) =>
+        new OAuthTokenRefreshError({
+          code: err.code === "provider_rejected" ? "http_error" : "invalid_response",
+          reason: err.reason,
+        }),
+      onSuccess: (parsed) => {
+        let nextRefreshToken = input.existingRefreshToken;
+        if (parsed.refreshToken !== null) {
+          nextRefreshToken = Redacted.make(parsed.refreshToken);
+        } else if (input.selfExtendingToken && input.existingRefreshToken !== null) {
+          nextRefreshToken = Redacted.make(parsed.accessToken);
+        }
+
+        return {
+          accessToken: Redacted.make(parsed.accessToken),
+          expiresAtMs: parsed.expiresAtMs,
+          refreshToken: nextRefreshToken,
+          ...(parsed.scope !== undefined ? { scopes: parsed.scope } : {}),
+        };
+      },
+    }),
+  );
+
+const resolveSelfExchangeToken = (input: {
+  readonly accessToken: Redacted.Redacted<string>;
+  readonly expiresAtMs: number | null;
+  readonly nowMs: number;
+  readonly rawRefresh: string;
+}): string | null => {
+  if (input.expiresAtMs !== null && input.expiresAtMs <= input.nowMs) {
+    return null;
+  }
+
+  if (input.rawRefresh.length > 0) {
+    return input.rawRefresh;
+  }
+
+  const rawAccess = Redacted.value(input.accessToken).trim();
+
+  return rawAccess.length > 0 ? rawAccess : null;
+};
+
+const refreshMetaLongLivedToken = (input: {
+  readonly accessToken: Redacted.Redacted<string>;
+  readonly clientId: string;
+  readonly clientSecret: string;
+  readonly existingRefreshToken: Redacted.Redacted<string> | null;
+  readonly expiresAtMs: number | null;
+  readonly nowMs: number;
+  readonly providerLabel: string;
+  readonly publicHttp: PublicHttp["Service"];
+  readonly rawRefresh: string;
+  readonly tokenUrl: string;
+}): Effect.Effect<RefreshedOAuthToken, OAuthTokenRefreshError> =>
+  Effect.gen(function* () {
+    const exchangeToken = resolveSelfExchangeToken({
+      accessToken: input.accessToken,
+      expiresAtMs: input.expiresAtMs,
+      nowMs: input.nowMs,
+      rawRefresh: input.rawRefresh,
+    });
+    if (exchangeToken === null) {
+      return yield* new OAuthTokenRefreshError({
+        code: "no_refresh_token",
+        reason: `No valid refreshable token stored for "${input.providerLabel}"`,
+      });
+    }
+
+    const form = new URLSearchParams();
+    form.set("grant_type", "fb_exchange_token");
+    form.set("client_id", input.clientId);
+    form.set("client_secret", input.clientSecret);
+    form.set("fb_exchange_token", exchangeToken);
+
+    const request = HttpClientRequest.post(input.tokenUrl).pipe(
+      HttpClientRequest.setHeader("accept", "application/json"),
+      HttpClientRequest.bodyText(form.toString(), "application/x-www-form-urlencoded"),
+    );
+    const rawText = yield* executeTokenRefreshRequest(
+      input.publicHttp,
+      input.providerLabel,
+      request,
+    );
+
+    return yield* parseOAuthRefreshResponse({
+      existingRefreshToken: input.existingRefreshToken,
+      nowMs: input.nowMs,
+      providerLabel: input.providerLabel,
+      rawText,
+      selfExtendingToken: true,
+    });
+  });
+
+const resolveMetaPageAccessToken = (input: {
+  readonly externalAccountId: string;
+  readonly platform: "facebook" | "instagram";
+  readonly publicHttp: PublicHttp["Service"];
+  readonly userAccessToken: string;
+}): Effect.Effect<string, OAuthTokenRefreshError> =>
+  Effect.gen(function* () {
+    const lookupUrl =
+      input.platform === "instagram"
+        ? "https://graph.facebook.com/v22.0/me/accounts?fields=id,name,access_token,instagram_business_account{id,username,name}"
+        : "https://graph.facebook.com/v22.0/me/accounts?fields=id,name,access_token";
+    const request = HttpClientRequest.get(lookupUrl).pipe(
+      HttpClientRequest.setHeader("authorization", `Bearer ${input.userAccessToken}`),
+      HttpClientRequest.setHeader("accept", "application/json"),
+    );
+    const rawText = yield* executeTokenRefreshRequest(input.publicHttp, input.platform, request);
+    const parsed = yield* decodeJsonResponse(rawText, ProfileLookupSchema);
+    const dataList = Schema.decodeUnknownOption(ProfileDataListSchema)(parsed?.data);
+    if (Option.isNone(dataList)) {
+      return yield* new OAuthTokenRefreshError({
+        code: "invalid_response",
+        reason: `Meta /me/accounts lookup for "${input.platform}" returned an unexpected payload`,
+      });
+    }
+
+    const matchingPage =
+      input.platform === "instagram"
+        ? dataList.value.find(
+            (page) => page.instagram_business_account?.id === input.externalAccountId,
+          )
+        : dataList.value.find((page) => page.id === input.externalAccountId);
+    const pageToken = matchingPage?.access_token?.trim();
+
+    if (pageToken === undefined || pageToken.length === 0) {
+      return yield* new OAuthTokenRefreshError({
+        code: "invalid_response",
+        reason: `Meta /me/accounts refresh for "${input.platform}" did not return a matching Page access_token`,
+      });
+    }
+
+    return pageToken;
+  });
+
+const executeTokenUpgradeRequest = (input: {
+  readonly nowMs: number;
+  readonly providerLabel: string;
+  readonly publicHttp: PublicHttp["Service"];
+  readonly request: HttpClientRequest.HttpClientRequest;
+}) =>
+  Effect.gen(function* () {
+    const res = yield* input.publicHttp
+      .execute(input.request)
+      .pipe(Effect.orElseSucceed(() => null));
+    if (res === null || res.status < 200 || res.status >= 300) {
+      return null;
+    }
+
+    const rawText = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
+
+    return yield* parseOAuthTokenResponse({
+      nowMs: input.nowMs,
+      providerLabel: input.providerLabel,
+      rawText,
+    }).pipe(Effect.orElseSucceed(() => null));
+  });
+
+export const upgradeMetaShortLivedToken = (input: {
+  readonly accessToken: string;
+  readonly clientId: string;
+  readonly clientSecret: string;
+  readonly nowMs: number;
+  readonly publicHttp: PublicHttp["Service"];
+  readonly tokenUrl: string;
+}): Effect.Effect<{
+  readonly accessToken: string;
+  readonly expiresAtMs: number | null;
+  readonly isLongLived: boolean;
+} | null> => {
+  const form = new URLSearchParams();
+  form.set("grant_type", "fb_exchange_token");
+  form.set("client_id", input.clientId);
+  form.set("client_secret", input.clientSecret);
+  form.set("fb_exchange_token", input.accessToken);
+
+  const request = HttpClientRequest.post(input.tokenUrl).pipe(
+    HttpClientRequest.setHeader("accept", "application/json"),
+    HttpClientRequest.bodyText(form.toString(), "application/x-www-form-urlencoded"),
+  );
+
+  return executeTokenUpgradeRequest({
+    nowMs: input.nowMs,
+    providerLabel: "meta",
+    publicHttp: input.publicHttp,
+    request,
+  }).pipe(
+    Effect.map((parsed) =>
+      parsed === null
+        ? null
+        : {
+            accessToken: parsed.accessToken,
+            expiresAtMs: parsed.expiresAtMs,
+            isLongLived: parsed.isLongLived,
+          },
+    ),
+  );
+};
+
+export const upgradeThreadsShortLivedToken = (input: {
+  readonly accessToken: string;
+  readonly clientSecret: string;
+  readonly nowMs: number;
+  readonly publicHttp: PublicHttp["Service"];
+}): Effect.Effect<{ readonly accessToken: string; readonly expiresAtMs: number | null } | null> => {
+  const exchangeUrl = new URL(THREADS_EXCHANGE_URL);
+  exchangeUrl.searchParams.set("grant_type", "th_exchange_token");
+  exchangeUrl.searchParams.set("client_secret", input.clientSecret);
+  exchangeUrl.searchParams.set("access_token", input.accessToken);
+
+  const request = HttpClientRequest.get(exchangeUrl.toString()).pipe(
+    HttpClientRequest.setHeader("accept", "application/json"),
+  );
+
+  return executeTokenUpgradeRequest({
+    nowMs: input.nowMs,
+    providerLabel: "threads",
+    publicHttp: input.publicHttp,
+    request,
+  }).pipe(
+    Effect.map((parsed) =>
+      parsed === null
+        ? null
+        : {
+            accessToken: parsed.accessToken,
+            expiresAtMs: parsed.expiresAtMs,
+          },
+    ),
+  );
+};
+
+const refreshBlueskyAppSession = (
+  stored: StoredSocialCredential,
+  rawRefresh: string,
+  nowMs: number,
+  publicHttp: PublicHttp["Service"],
+): Effect.Effect<RefreshedOAuthToken, OAuthTokenRefreshError> =>
+  Effect.gen(function* () {
+    if (rawRefresh.length === 0) {
+      return yield* new OAuthTokenRefreshError({
+        code: "no_refresh_token",
+        reason: 'No refreshJwt stored for "bluesky" App Password session',
+      });
+    }
+
+    const rawService = (stored.credentials.serviceUrl ?? "https://bsky.social")
+      .trim()
+      .replace(/\/+$/u, "");
+    const validated = yield* validateOutboundUrl(rawService).pipe(
+      Effect.mapError(
+        () =>
+          new OAuthTokenRefreshError({
+            code: "http_error",
+            reason: "Blocked unsafe Bluesky PDS service URL during token refresh",
+          }),
+      ),
+    );
+    const request = HttpClientRequest.post(
+      `${validated.origin}/xrpc/com.atproto.server.refreshSession`,
+    ).pipe(
+      HttpClientRequest.setHeader("accept", "application/json"),
+      HttpClientRequest.setHeader("authorization", `Bearer ${rawRefresh}`),
+    );
+    const rawText = yield* executeTokenRefreshRequest(publicHttp, "bluesky", request);
+    const session = yield* decodeJsonResponse(rawText, BlueskySessionResponseSchema);
+    if (session === null) {
+      return yield* new OAuthTokenRefreshError({
+        code: "invalid_response",
+        reason: "Bluesky refreshSession returned an unexpected payload",
+      });
+    }
+
+    return {
+      accessToken: Redacted.make(session.accessJwt),
+      expiresAtMs: decodeJwtExpiryMs(session.accessJwt) ?? nowMs + BLUESKY_DEFAULT_SESSION_TTL_MS,
+      refreshToken:
+        session.refreshJwt !== undefined && session.refreshJwt.trim().length > 0
+          ? Redacted.make(session.refreshJwt)
+          : stored.refreshToken,
+    };
+  });
+
+/**
+ * Pure capability check (zero outbound HTTP) determining whether a stored social credential
+ * has both configured platform OAuth credentials and a usable refresh/exchange token.
+ */
+export const canAutoRefreshSocialToken = (
+  stored: StoredSocialCredential,
+  nowMs: number,
+): Effect.Effect<boolean, never, ServerConfig | TokenVault> =>
+  Effect.gen(function* () {
+    const config = yield* ServerConfig;
+    const vault = yield* TokenVault;
+    const rawRefresh =
+      stored.refreshToken !== null ? Redacted.value(stored.refreshToken).trim() : "";
+
+    if (stored.platform === "bluesky" && stored.scopes === "atproto.app-password") {
+      return rawRefresh.length > 0;
+    }
+
+    const byoXApp =
+      stored.platform === "x"
+        ? yield* vault
+            .getByoXAppCredentials(stored.workspaceId)
+            .pipe(Effect.orElseSucceed(() => null))
+        : null;
+    const creds = resolveSocialAppCredentials(
+      config,
+      stored.platform,
+      byoXApp !== null
+        ? { clientId: byoXApp.clientId, clientSecret: Redacted.value(byoXApp.clientSecret) }
+        : null,
+    );
+    if (creds === null) {
+      return false;
+    }
+
+    if (
+      stored.platform === "threads" ||
+      stored.platform === "facebook" ||
+      stored.platform === "instagram"
+    ) {
+      return (
+        resolveSelfExchangeToken({
+          accessToken: stored.credentials.accessToken,
+          expiresAtMs: stored.expiresAtMs,
+          nowMs,
+          rawRefresh,
+        }) !== null
+      );
+    }
+
+    return rawRefresh.length > 0;
+  });
+
+/**
+ * Pure capability check (zero outbound HTTP) determining whether a stored ad credential
+ * has both configured ad network OAuth credentials and a usable refresh/exchange token.
+ */
+export const canAutoRefreshAdToken = (
+  stored: StoredAdCredential,
+  nowMs: number,
+): Effect.Effect<boolean, never, ServerConfig> =>
+  Effect.gen(function* () {
+    const config = yield* ServerConfig;
+    const creds = resolveAdAppCredentials(config, stored.network);
+    if (creds === null) {
+      return false;
+    }
+
+    const rawRefresh =
+      stored.refreshToken !== null ? Redacted.value(stored.refreshToken).trim() : "";
+
+    if (stored.network === "meta") {
+      return (
+        resolveSelfExchangeToken({
+          accessToken: stored.credentials.accessToken,
+          expiresAtMs: stored.expiresAtMs,
+          nowMs,
+          rawRefresh,
+        }) !== null
+      );
+    }
+
+    return rawRefresh.length > 0;
+  });
+
+/**
+ * SSRF-guarded OAuth token refresh helper supporting all 8 social platforms.
+ */
+export const refreshSocialOAuthToken = (
+  stored: StoredSocialCredential,
+): Effect.Effect<
+  RefreshedOAuthToken,
+  OAuthTokenRefreshError,
+  ServerConfig | TokenVault | PublicHttp
+> =>
+  Effect.gen(function* () {
+    const config = yield* ServerConfig;
+    const vault = yield* TokenVault;
+    const publicHttp = yield* PublicHttp;
+    const nowMs = yield* Clock.currentTimeMillis;
+
+    const rawRefresh =
+      stored.refreshToken !== null ? Redacted.value(stored.refreshToken).trim() : "";
+
+    if (stored.platform === "bluesky" && stored.scopes === "atproto.app-password") {
+      return yield* refreshBlueskyAppSession(stored, rawRefresh, nowMs, publicHttp);
+    }
+
+    const byoXApp =
+      stored.platform === "x"
+        ? yield* vault
+            .getByoXAppCredentials(stored.workspaceId)
+            .pipe(Effect.orElseSucceed(() => null))
+        : null;
+    const creds = resolveSocialAppCredentials(
+      config,
+      stored.platform,
+      byoXApp !== null
+        ? { clientId: byoXApp.clientId, clientSecret: Redacted.value(byoXApp.clientSecret) }
+        : null,
+    );
+    if (creds === null) {
+      return yield* new OAuthTokenRefreshError({
+        code: "unconfigured_credentials",
+        reason: `OAuth client credentials for "${stored.platform}" are not configured`,
+      });
+    }
+
+    if (stored.platform === "threads") {
+      const exchangeToken = resolveSelfExchangeToken({
+        accessToken: stored.credentials.accessToken,
+        expiresAtMs: stored.expiresAtMs,
+        nowMs,
+        rawRefresh,
+      });
+      if (exchangeToken === null) {
+        return yield* new OAuthTokenRefreshError({
+          code: "no_refresh_token",
+          reason: 'No valid refreshable token stored for "threads"',
+        });
+      }
+
+      const refreshUrl = new URL(THREADS_REFRESH_URL);
+      refreshUrl.searchParams.set("grant_type", "th_refresh_token");
+      refreshUrl.searchParams.set("access_token", exchangeToken);
+      const request = HttpClientRequest.get(refreshUrl.toString()).pipe(
+        HttpClientRequest.setHeader("accept", "application/json"),
+      );
+      const rawText = yield* executeTokenRefreshRequest(publicHttp, "threads", request);
+
+      return yield* parseOAuthRefreshResponse({
+        existingRefreshToken: stored.refreshToken,
+        nowMs,
+        providerLabel: "threads",
+        rawText,
+        selfExtendingToken: true,
+      });
+    }
+
+    const desc = SOCIAL_OAUTH_DESCRIPTORS[stored.platform];
+    if (stored.platform === "facebook" || stored.platform === "instagram") {
+      const rotated = yield* refreshMetaLongLivedToken({
+        accessToken: stored.credentials.accessToken,
+        clientId: creds.clientId,
+        clientSecret: creds.clientSecret,
+        existingRefreshToken: stored.refreshToken,
+        expiresAtMs: stored.expiresAtMs,
+        nowMs,
+        providerLabel: stored.platform,
+        publicHttp,
+        rawRefresh,
+        tokenUrl: desc.tokenUrl,
+      });
+
+      const rawAccess = Redacted.value(stored.credentials.accessToken).trim();
+      const hasDistinctUserRefreshToken = rawRefresh.length > 0 && rawRefresh !== rawAccess;
+      if (hasDistinctUserRefreshToken) {
+        const pageAccessToken = yield* resolveMetaPageAccessToken({
+          externalAccountId: stored.credentials.externalAccountId,
+          platform: stored.platform,
+          publicHttp,
+          userAccessToken: Redacted.value(rotated.accessToken),
+        });
+
+        return {
+          accessToken: Redacted.make(pageAccessToken),
+          expiresAtMs: rotated.expiresAtMs,
+          refreshToken: rotated.accessToken,
+          ...(rotated.scopes !== undefined ? { scopes: rotated.scopes } : {}),
+        };
+      }
+
+      return rotated;
+    }
+
+    if (rawRefresh.length === 0) {
+      return yield* new OAuthTokenRefreshError({
+        code: "no_refresh_token",
+        reason: `No refresh_token stored for "${stored.platform}"`,
+      });
+    }
+
+    const form = new URLSearchParams();
+    form.set("grant_type", "refresh_token");
+    form.set("refresh_token", rawRefresh);
+    if (stored.platform === "tiktok") {
+      form.set("client_key", creds.clientId);
+      form.set("client_secret", creds.clientSecret);
+    } else {
+      form.set("client_id", creds.clientId);
+      if (creds.clientSecret.length > 0 && stored.platform !== "x") {
+        form.set("client_secret", creds.clientSecret);
+      }
+    }
+
+    let request = HttpClientRequest.post(desc.tokenUrl).pipe(
+      HttpClientRequest.setHeader("accept", "application/json"),
+      HttpClientRequest.bodyText(form.toString(), "application/x-www-form-urlencoded"),
+    );
+    if (stored.platform === "x" && creds.clientSecret.length > 0) {
+      const basic = encodeBasicAuth(creds.clientId, creds.clientSecret);
+      request = HttpClientRequest.setHeader(request, "authorization", `Basic ${basic}`);
+    }
+
+    const rawText = yield* executeTokenRefreshRequest(publicHttp, stored.platform, request);
+
+    return yield* parseOAuthRefreshResponse({
+      existingRefreshToken: stored.refreshToken,
+      nowMs,
+      providerLabel: stored.platform,
+      rawText,
+      selfExtendingToken: false,
+    });
+  });
+
+/**
+ * SSRF-guarded OAuth token refresh helper for Meta Ads (`fb_exchange_token`)
+ * and Google Ads (`grant_type=refresh_token`).
+ */
+export const refreshAdOAuthToken = (
+  stored: StoredAdCredential,
+): Effect.Effect<RefreshedOAuthToken, OAuthTokenRefreshError, ServerConfig | PublicHttp> =>
+  Effect.gen(function* () {
+    const config = yield* ServerConfig;
+    const publicHttp = yield* PublicHttp;
+    const nowMs = yield* Clock.currentTimeMillis;
+
+    const creds = resolveAdAppCredentials(config, stored.network);
+    if (creds === null) {
+      return yield* new OAuthTokenRefreshError({
+        code: "unconfigured_credentials",
+        reason: `OAuth client credentials for "${stored.network}" Ads are not configured`,
+      });
+    }
+
+    const rawRefresh =
+      stored.refreshToken !== null ? Redacted.value(stored.refreshToken).trim() : "";
+    const desc = AD_OAUTH_DESCRIPTORS[stored.network];
+    const providerLabel = `${stored.network} ads`;
+
+    if (stored.network === "meta") {
+      return yield* refreshMetaLongLivedToken({
+        accessToken: stored.credentials.accessToken,
+        clientId: creds.clientId,
+        clientSecret: creds.clientSecret,
+        existingRefreshToken: stored.refreshToken,
+        expiresAtMs: stored.expiresAtMs,
+        nowMs,
+        providerLabel,
+        publicHttp,
+        rawRefresh,
+        tokenUrl: desc.tokenUrl,
+      });
+    }
+
+    if (rawRefresh.length === 0) {
+      return yield* new OAuthTokenRefreshError({
+        code: "no_refresh_token",
+        reason: 'No refresh_token stored for "google" Ads',
+      });
+    }
+
+    const form = new URLSearchParams();
+    form.set("grant_type", "refresh_token");
+    form.set("refresh_token", rawRefresh);
+    form.set("client_id", creds.clientId);
+    form.set("client_secret", creds.clientSecret);
+
+    const request = HttpClientRequest.post(desc.tokenUrl).pipe(
+      HttpClientRequest.setHeader("accept", "application/json"),
+      HttpClientRequest.bodyText(form.toString(), "application/x-www-form-urlencoded"),
+    );
+    const rawText = yield* executeTokenRefreshRequest(publicHttp, providerLabel, request);
+
+    return yield* parseOAuthRefreshResponse({
+      existingRefreshToken: stored.refreshToken,
+      nowMs,
+      providerLabel,
+      rawText,
+      selfExtendingToken: false,
+    });
+  });

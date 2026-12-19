@@ -1,4 +1,12 @@
-import { boolean, integer, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  boolean,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
 
 /**
  * Operational PostgreSQL 18 Drizzle schema for Peal V2.
@@ -66,7 +74,7 @@ export const pealScheduledJobs = pgTable("peal_scheduled_jobs", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   fingerprint: text("fingerprint"),
   id: text("id").primaryKey(),
-  kind: text("kind").notNull(), // "publishPost" | "liveVerification" | "webhookDelivery" | "erasure"
+  kind: text("kind").notNull(), // "publishPost" | "liveVerification" | "webhookDelivery" | "erasure" | "userCleanup"
   lastError: text("last_error"),
   leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
   maxAttempts: integer("max_attempts").default(3).notNull(),
@@ -80,6 +88,7 @@ export const pealScheduledJobs = pgTable("peal_scheduled_jobs", {
 
 /** 23-hour idempotency fingerprint table preventing accidental duplicate publishes across retries/restarts. */
 export const pealPublishFingerprints = pgTable("peal_publish_fingerprints", {
+  confirmed: boolean("confirmed").default(false).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   fingerprint: text("fingerprint").primaryKey(),
@@ -231,6 +240,7 @@ export const pealOAuthStates = pgTable("peal_oauth_states", {
 export const pealWorkspaceBilling = pgTable("peal_workspace_billing", {
   billingEnabled: boolean("billing_enabled").default(false).notNull(),
   byoXAppConfigured: boolean("byo_x_app_configured").default(false).notNull(),
+  lastStripeEventCreated: bigint("last_stripe_event_created", { mode: "number" }),
   stripeCustomerId: text("stripe_customer_id"),
   stripeSubscriptionId: text("stripe_subscription_id"),
   tier: text("tier").default("free").notNull(),

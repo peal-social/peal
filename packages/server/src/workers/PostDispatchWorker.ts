@@ -34,6 +34,46 @@ export const PUBLISH_DEDUPE_WINDOW_MS = 23 * 60 * 60 * 1000;
 const LIVE_VERIFICATION_DELAY_MS = 5 * 60 * 1000;
 const PRIVATE_MEDIA_PRESIGN_TTL_SECONDS = 900;
 const LOCAL_MEDIA_URL_PREFIX = "/api/media/local/";
+const MAX_POST_DISPATCH_BACKOFF_MS = 30 * 60 * 1000;
+
+const computePostDispatchBackoffMs = (attempts: number): number =>
+  Math.min(30_000 * 2 ** Math.max(0, attempts - 1), MAX_POST_DISPATCH_BACKOFF_MS);
+
+interface PostSummarySnapshot {
+  readonly status: string;
+  readonly targetCount: number;
+  readonly targets?: readonly {
+    readonly status?: string;
+    readonly targetId: string;
+  }[];
+}
+
+const extractSettledTargetStatuses = (
+  postSummary: PostSummarySnapshot | undefined,
+): ReadonlyMap<string, string> => {
+  const statuses = new Map<string, string>();
+  if (postSummary === undefined) {
+    return statuses;
+  }
+
+  if (
+    postSummary.status === "published" ||
+    (postSummary.status === "unconfirmed" &&
+      (postSummary.targets?.length ?? postSummary.targetCount) <= 1)
+  ) {
+    for (const target of postSummary.targets ?? []) {
+      statuses.set(target.targetId, postSummary.status);
+    }
+  }
+
+  for (const target of postSummary.targets ?? []) {
+    if (target.status !== undefined) {
+      statuses.set(target.targetId, target.status);
+    }
+  }
+
+  return statuses;
+};
 
 const PublishMediaPayloadSchema = Schema.Struct({
   altText: Schema.optionalKey(Schema.String),
@@ -312,17 +352,58 @@ export const runPostDispatchOnce = (
           );
 
           if (parsed === null) {
-            yield* store.failJob(job.id, "Malformed publishPost payload", null).pipe(Effect.ignore);
+            yield* store
+              .failJob(job.id, "Malformed publishPost payload", null, job.attempts)
+              .pipe(Effect.ignore);
             return;
           }
 
           const workspaceId = WorkspaceId.make(parsed.workspaceId);
           const postId = PostId.make(parsed.postId);
 
-          const postsView = yield* peal.WorkspacePosts.get(workspaceId, { headers }).pipe(
-            Effect.orElseSucceed(() => null),
+          const postsViewResult = yield* peal.WorkspacePosts.get(workspaceId, { headers }).pipe(
+            Effect.result,
           );
+
+          if (Result.isFailure(postsViewResult)) {
+            const nowMs = yield* Clock.currentTimeMillis;
+            const canRetry = job.attempts < job.maxAttempts;
+            const backoffMs = computePostDispatchBackoffMs(job.attempts);
+            yield* store
+              .failJob(
+                job.id,
+                `Transient WorkspacePosts.get error: ${String(postsViewResult.failure)}`,
+                canRetry ? nowMs + backoffMs : null,
+                job.attempts,
+              )
+              .pipe(Effect.ignore);
+            if (canRetry) {
+              retriedJobs += 1;
+            }
+            return;
+          }
+
+          const postsView = postsViewResult.success;
+          if (postsView === null && parsed.targets === undefined) {
+            const nowMs = yield* Clock.currentTimeMillis;
+            const canRetry = job.attempts < job.maxAttempts;
+            const backoffMs = computePostDispatchBackoffMs(job.attempts);
+            yield* store
+              .failJob(
+                job.id,
+                "WorkspacePosts view unavailable for scheduled post",
+                canRetry ? nowMs + backoffMs : null,
+                job.attempts,
+              )
+              .pipe(Effect.ignore);
+            if (canRetry) {
+              retriedJobs += 1;
+            }
+            return;
+          }
+
           const postSummary = postsView?.posts[parsed.postId];
+          const settledTargetStatuses = extractSettledTargetStatuses(postSummary);
 
           // Never publish cancelled, draft, or in-review posts (e.g., cancelled or edited after scheduling).
           if (
@@ -331,7 +412,7 @@ export const runPostDispatchOnce = (
               postSummary.status === "draft" ||
               postSummary.status === "inReview")
           ) {
-            yield* store.completeJob(job.id).pipe(Effect.ignore);
+            yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
             completedJobs += 1;
             return;
           }
@@ -342,7 +423,7 @@ export const runPostDispatchOnce = (
             postSummary !== undefined &&
             postSummary.status === "published"
           ) {
-            yield* store.completeJob(job.id).pipe(Effect.ignore);
+            yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
             completedJobs += 1;
             return;
           }
@@ -446,8 +527,27 @@ export const runPostDispatchOnce = (
           }
 
           if (resolvedTargets.length === 0) {
+            if (
+              parsed.targets === undefined &&
+              postSummary === undefined &&
+              job.attempts < job.maxAttempts
+            ) {
+              const nowMs = yield* Clock.currentTimeMillis;
+              const backoffMs = computePostDispatchBackoffMs(job.attempts);
+              yield* store
+                .failJob(
+                  job.id,
+                  "Post projection not yet visible in WorkspacePosts",
+                  nowMs + backoffMs,
+                  job.attempts,
+                )
+                .pipe(Effect.ignore);
+              retriedJobs += 1;
+              return;
+            }
+
             yield* store
-              .failJob(job.id, "No publish targets available for post", null)
+              .failJob(job.id, "No publish targets available for post", null, job.attempts)
               .pipe(Effect.ignore);
             return;
           }
@@ -496,7 +596,7 @@ export const runPostDispatchOnce = (
             // Respect domain rejections such as YouTube human-approval requirement or post cancellation.
             const errTag = startResult.failure._tag;
             if (errTag === "HumanSessionRequired") {
-              yield* store.completeJob(job.id).pipe(Effect.ignore);
+              yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
               completedJobs += 1;
               return;
             }
@@ -505,7 +605,7 @@ export const runPostDispatchOnce = (
               postSummary.status !== "published" &&
               postSummary.status !== "publishing"
             ) {
-              yield* store.completeJob(job.id).pipe(Effect.ignore);
+              yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
               completedJobs += 1;
               return;
             }
@@ -521,6 +621,17 @@ export const runPostDispatchOnce = (
                 const targetId = PostTargetId.make(target.targetId);
                 const socialAccountId = SocialAccountId.make(target.socialAccountId);
 
+                // Skip targets that already settled as published or unconfirmed on an earlier
+                // attempt before touching fingerprint dedupe or calling the platform adapter.
+                const existingTargetStatus = settledTargetStatuses.get(target.targetId);
+                if (
+                  existingTargetStatus === "published" ||
+                  existingTargetStatus === "unconfirmed"
+                ) {
+                  deduplicatedTargets += 1;
+                  return;
+                }
+
                 const fingerprint = yield* computePublishFingerprint({
                   mediaUrls: target.media.map((m) => m.fingerprintUrl),
                   platform: target.platform,
@@ -529,7 +640,7 @@ export const runPostDispatchOnce = (
                   workspaceId: parsed.workspaceId,
                 });
 
-                const dedupe = yield* store
+                const dedupeResult = yield* store
                   .checkAndRecordFingerprint({
                     fingerprint,
                     postId: parsed.postId,
@@ -537,7 +648,45 @@ export const runPostDispatchOnce = (
                     ttlMs: PUBLISH_DEDUPE_WINDOW_MS,
                     workspaceId: parsed.workspaceId,
                   })
-                  .pipe(Effect.orElseSucceed(() => ({ duplicate: false, existingPostId: null })));
+                  .pipe(Effect.result);
+
+                if (Result.isFailure(dedupeResult)) {
+                  if (job.attempts < job.maxAttempts) {
+                    hadTransientError = true;
+                    lastTransientReason = `Fingerprint dedupe check failed: ${dedupeResult.failure.reason}`;
+                    return;
+                  }
+
+                  failedTargets += 1;
+                  const reason = `Publish dedupe store unavailable after retries: ${dedupeResult.failure.reason}`;
+                  yield* peal
+                    .RecordTargetOutcome(
+                      new RecordTargetOutcome({
+                        failureReason: reason,
+                        liveVerification: "unknown",
+                        permalink: null,
+                        platformPostId: null,
+                        postId,
+                        status: "failed",
+                        targetId,
+                        workspaceId,
+                      }),
+                      { headers },
+                    )
+                    .pipe(Effect.ignore);
+                  yield* notifyPublishFailure({
+                    failureReason: reason,
+                    platform: target.platform,
+                    postId: parsed.postId,
+                    postPreview: target.text,
+                    targetId: target.targetId,
+                    unconfirmed: false,
+                    workspaceId: parsed.workspaceId,
+                  });
+                  return;
+                }
+
+                const dedupe = dedupeResult.success;
 
                 if (dedupe.duplicate) {
                   deduplicatedTargets += 1;
@@ -569,6 +718,11 @@ export const runPostDispatchOnce = (
                       workspaceId: parsed.workspaceId,
                     });
                   } else if (job.attempts > 1) {
+                    if (dedupe.confirmed) {
+                      // Target already published on an earlier attempt and confirmed atomically on
+                      // peal_publish_fingerprints; skip cleanly without marking "unconfirmed" or alerting.
+                      return;
+                    }
                     // Retry of the same post after an ambiguous network_error where fingerprint lock was retained:
                     // settle as "unconfirmed" rather than leaving the post permanently stuck in "publishing".
                     const reason =
@@ -747,6 +901,26 @@ export const runPostDispatchOnce = (
                 if (Result.isSuccess(publishResult)) {
                   const outcome = publishResult.success;
                   publishedTargets += 1;
+                  yield* store
+                    .confirmPublishFingerprint(
+                      parsed.workspaceId,
+                      target.socialAccountId,
+                      fingerprint,
+                    )
+                    .pipe(
+                      Effect.catch((error) =>
+                        Effect.logWarning("Failed to confirm publish fingerprint").pipe(
+                          Effect.annotateLogs({
+                            errorTag: error._tag,
+                            fingerprint,
+                            postId: parsed.postId,
+                            reason: error.reason,
+                            socialAccountId: target.socialAccountId,
+                            workspaceId: parsed.workspaceId,
+                          }),
+                        ),
+                      ),
+                    );
                   const needsDelayedVerify =
                     target.platform === "tiktok" || target.platform === "youtube";
 
@@ -869,13 +1043,13 @@ export const runPostDispatchOnce = (
 
           if (hadTransientError) {
             const nowMs = yield* Clock.currentTimeMillis;
-            const backoffMs = 30_000 * 2 ** Math.max(0, job.attempts - 1);
+            const backoffMs = computePostDispatchBackoffMs(job.attempts);
             yield* store
-              .failJob(job.id, lastTransientReason, nowMs + backoffMs)
+              .failJob(job.id, lastTransientReason, nowMs + backoffMs, job.attempts)
               .pipe(Effect.ignore);
             retriedJobs += 1;
           } else {
-            yield* store.completeJob(job.id).pipe(Effect.ignore);
+            yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
             completedJobs += 1;
           }
         }),
@@ -925,7 +1099,7 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
                 actorLabel: "Publish Dispatcher",
                 category: "workspace",
                 createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
-                id: `aud_wh_${args.postId}_${String(nowMs)}`,
+                id: `aud_wh_${args.workspaceId}_${args.postId}_${args.eventType}`,
                 ipAddress: "internal-worker",
                 metadataJson,
                 targetId: args.postId,
@@ -943,7 +1117,7 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
           endpoints,
           (endpoint) =>
             Effect.gen(function* () {
-              const eventId = `evt_${endpoint.id}_${args.postId}_${args.eventType}_${String(nowMs)}`;
+              const eventId = `evt_${endpoint.id}_${args.postId}_${args.eventType}`;
               const envelopeJson = yield* Schema.encodeEffect(WebhookEnvelopePayloadSchema)({
                 data: {
                   postId: args.postId,
@@ -966,7 +1140,7 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
               yield* store
                 .enqueueJob({
                   fingerprint: null,
-                  id: `wh_${endpoint.id}_${args.postId}_${args.eventType}_${String(nowMs)}`,
+                  id: `wh_${endpoint.id}_${args.postId}_${args.eventType}`,
                   kind: "webhookDelivery",
                   maxAttempts: 3,
                   payloadJson: deliveryPayloadJson,

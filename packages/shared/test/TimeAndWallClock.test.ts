@@ -60,6 +60,17 @@ describe("CalendarDay & pageCursor", () => {
     expect(calendarDayOf(midnight)).toBe(day);
   });
 
+  it("rejects impossible calendar dates in CalendarDay while accepting valid leap days", () => {
+    expect(Schema.decodeOption(CalendarDay)("2026-02-31")).toEqual(Option.none());
+    expect(Schema.decodeOption(CalendarDay)("2026-02-29")).toEqual(Option.none());
+    expect(Schema.decodeOption(CalendarDay)("2026-04-31")).toEqual(Option.none());
+    expect(Schema.decodeOption(CalendarDay)("2026-13-01")).toEqual(Option.none());
+    expect(Schema.decodeOption(CalendarDay)("2026-00-10")).toEqual(Option.none());
+    expect(Schema.decodeOption(CalendarDay)("2024-02-29")).toEqual(
+      Option.some(CalendarDay.make("2024-02-29")),
+    );
+  });
+
   it("encodes and decodes opaque keyset cursors and rejects corrupt tokens", () => {
     const cursor = pageCursor(Schema.Struct({ id: Schema.String, rank: Schema.Int }));
     const encoded = cursor.encode({ id: "post_123", rank: 42 });

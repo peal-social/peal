@@ -6,11 +6,11 @@ import {
   getPagePost,
 } from "@distilled.cloud/meta-business/meta-business";
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { SocialPlatformAdapter } from "./SocialAdapter.ts";
-import { SocialAdapterError, classifyDistilledError } from "./SocialAdapter.ts";
+import { SocialAdapterError, runDistilled } from "./SocialAdapter.ts";
 
 /**
  * Facebook Pages adapter powered by `@distilled.cloud/meta-business` (Graph API v27.0):
@@ -33,43 +33,46 @@ export const makeFacebookAdapter = (httpClient: HttpClient.HttpClient): SocialPl
     let postId = "";
 
     if (firstMedia !== undefined && firstMedia.mimeType.startsWith("video/")) {
-      const createdVideo = yield* createPageVideos({
-        description: input.text,
-        file_url: firstMedia.url,
-        page_id: pageId,
-        published: true,
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyDistilledError("facebook", String(err))),
+      const createdVideo = yield* runDistilled(
+        "facebook",
+        creds,
+        httpClient,
+        createPageVideos({
+          description: input.text,
+          file_url: firstMedia.url,
+          page_id: pageId,
+          published: true,
+        }),
       );
 
       postId = createdVideo.id ?? "";
     } else if (firstMedia !== undefined && firstMedia.mimeType.startsWith("image/")) {
-      const createdPhoto = yield* createPagePhotos({
-        ...(firstMedia.altText !== undefined ? { alt_text_custom: firstMedia.altText } : {}),
-        caption: input.text,
-        page_id: pageId,
-        published: true,
-        url: firstMedia.url,
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyDistilledError("facebook", String(err))),
+      const createdPhoto = yield* runDistilled(
+        "facebook",
+        creds,
+        httpClient,
+        createPagePhotos({
+          ...(firstMedia.altText !== undefined ? { alt_text_custom: firstMedia.altText } : {}),
+          caption: input.text,
+          page_id: pageId,
+          published: true,
+          url: firstMedia.url,
+        }),
       );
 
       postId = createdPhoto.id ?? "";
     } else {
       const linkUrl = input.linkCard?.url;
-      const created = yield* createPageFeed({
-        ...(linkUrl !== undefined ? { link: linkUrl } : {}),
-        message: input.text,
-        page_id: pageId,
-        published: true,
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyDistilledError("facebook", String(err))),
+      const created = yield* runDistilled(
+        "facebook",
+        creds,
+        httpClient,
+        createPageFeed({
+          ...(linkUrl !== undefined ? { link: linkUrl } : {}),
+          message: input.text,
+          page_id: pageId,
+          published: true,
+        }),
       );
 
       postId = Option.getOrElse(
@@ -102,13 +105,14 @@ export const makeFacebookAdapter = (httpClient: HttpClient.HttpClient): SocialPl
       accessToken: credentials.accessToken,
     });
 
-    const post = yield* getPagePost({
-      fields: ["id", "permalink_url"],
-      page_post_id: externalPostId,
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("facebook", String(err))),
+    const post = yield* runDistilled(
+      "facebook",
+      creds,
+      httpClient,
+      getPagePost({
+        fields: ["id", "permalink_url"],
+        page_post_id: externalPostId,
+      }),
     );
 
     const ok = post.id === externalPostId;

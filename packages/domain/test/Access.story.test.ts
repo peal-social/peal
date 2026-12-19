@@ -35,8 +35,11 @@ import {
   MemberInvited,
   MemberRoleChanged,
   RemoveMember,
+  RenameWorkspace,
+  RevokeInvitation,
   WorkspaceCreated,
   WorkspaceErased,
+  WorkspaceNotActive,
 } from "../src/access/Workspace.command.ts";
 import { WorkspaceKeys } from "../src/access/WorkspaceKeys.view.ts";
 import { WorkspaceMembers } from "../src/access/WorkspaceMembers.view.ts";
@@ -165,12 +168,32 @@ describe("Access model", () => {
       Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
       Story.when(new RemoveMember({ userId: ownerId, workspaceId: wsId })),
       Story.rejected(new LastOwnerRequired()),
+      Story.when(new ChangeMemberRole({ role: "editor", userId: ownerId, workspaceId: wsId })),
+      Story.rejected(new LastOwnerRequired()),
       Story.when(new ChangeMemberRole({ role: "approver", userId: editorId, workspaceId: wsId })),
       Story.then(wsRef, new MemberRoleChanged({ role: "approver", userId: editorId })),
       Story.view(WorkspaceMembers, wsRef, {
         erased: false,
         members: { [editorId]: "approver", [ownerId]: "owner" },
       }),
+      // Leave a pending invitation so we can verify AcceptInvitation rejects post-erasure.
+      Story.when(
+        new InviteMember({
+          email: "late@example.com",
+          invitationId: InvitationId.make("inv_late"),
+          role: "editor",
+          workspaceId: wsId,
+        }),
+      ),
+      Story.then(
+        wsRef,
+        new MemberInvited({
+          email: "late@example.com",
+          invitationId: InvitationId.make("inv_late"),
+          invitedBy: ownerId,
+          role: "editor",
+        }),
+      ),
       Story.provide(
         CurrentActor,
         apiKeyMember(wsId, ownerId, "owner", ApiKeyId.make("key_1"), ["workspace:write"]),
@@ -183,6 +206,52 @@ describe("Access model", () => {
       Story.call(ErasureNotifier.purgeWorkspace, { erasedBy: ownerId, workspaceId: wsId }),
       Story.succeed(ErasureNotifier.purgeWorkspace, { purged: true }),
       Story.view(WorkspaceMembers, wsRef, { erased: true }),
+      // Erased workspace is terminal: mutating commands and AcceptInvitation reject with WorkspaceNotActive.
+      Story.provide(
+        CurrentActor,
+        person(UserId.make("usr_late"), false, { email: "late@example.com", emailVerified: true }),
+      ),
+      Story.when(
+        new AcceptInvitation({
+          email: "late@example.com",
+          invitationId: InvitationId.make("inv_late"),
+          userId: UserId.make("usr_late"),
+          workspaceId: wsId,
+        }),
+      ),
+      Story.rejected(new WorkspaceNotActive()),
+      Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+      Story.when(
+        new RenameWorkspace({
+          name: "Resurrected",
+          timeZone: TimeZone.make("UTC"),
+          workspaceId: wsId,
+        }),
+      ),
+      Story.rejected(new WorkspaceNotActive()),
+      Story.when(
+        new InviteMember({
+          email: "post-erase@example.com",
+          invitationId: InvitationId.make("inv_after"),
+          role: "editor",
+          workspaceId: wsId,
+        }),
+      ),
+      Story.rejected(new WorkspaceNotActive()),
+      Story.when(
+        new RevokeInvitation({
+          invitationId: InvitationId.make("inv_late"),
+          workspaceId: wsId,
+        }),
+      ),
+      Story.rejected(new WorkspaceNotActive()),
+      Story.when(new ChangeMemberRole({ role: "owner", userId: editorId, workspaceId: wsId })),
+      Story.rejected(new WorkspaceNotActive()),
+      Story.when(new RemoveMember({ userId: editorId, workspaceId: wsId })),
+      Story.rejected(new WorkspaceNotActive()),
+      // Repeating EraseWorkspace is an idempotent no-op.
+      Story.when(new EraseWorkspace({ workspaceId: wsId })),
+      Story.then(wsRef),
     ),
   );
 

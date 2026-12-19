@@ -14,11 +14,13 @@ import * as Schema from "effect/Schema";
 import { system } from "../shared/Actor.ts";
 import { requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { CurrentActor } from "../shared/CurrentActor.context.ts";
+import { policyRetrySchedule } from "../shared/PolicyRetry.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
-import { AdAccount, AdCents } from "./AdAccount.aggregate.ts";
+import { AdAccount, AdCents, ReleaseAdAccountCommittedSpend } from "./AdAccount.aggregate.ts";
 import {
   AdChangeApproved,
+  AdChangeExecutionFailed,
   AdChangeProposal,
   AdChangeRollbackRequested,
   ApproveAdChangeDecision,
@@ -31,13 +33,47 @@ export { AdExecutionError, AdExecutor } from "./AdExecutor.external.ts";
 
 export class AdChangeExecution extends Domain.Policy("AdChangeExecution", {
   from: AdChangeProposal,
-  on: [AdChangeApproved, AdChangeRollbackRequested],
+  on: [AdChangeApproved, AdChangeExecutionFailed, AdChangeRollbackRequested],
 }) {}
 
 export const AdChangeExecutionLive = AdChangeExecution.toLayer(
   Effect.gen(function* () {
+    const accounts = yield* AdAccount;
     const executor = yield* AdExecutor;
     const proposals = yield* AdChangeProposal;
+
+    const releaseCommittedSpend = (args: {
+      readonly adAccountId: AdAccountId;
+      readonly expectedTargetDailyBudgetCents: number;
+      readonly restoredTargetDailyBudgetCents: number;
+      readonly targetRef: string;
+      readonly workspaceId: WorkspaceId;
+    }) =>
+      accounts
+        .send(
+          new ReleaseAdAccountCommittedSpend({
+            adAccountId: args.adAccountId,
+            expectedTargetDailyBudgetCents: args.expectedTargetDailyBudgetCents,
+            restoredTargetDailyBudgetCents: args.restoredTargetDailyBudgetCents,
+            targetRef: args.targetRef,
+            workspaceId: args.workspaceId,
+          }),
+        )
+        .pipe(
+          Effect.asVoid,
+          Effect.provideService(CurrentActor, system("ads-executor")),
+          Effect.catchTags({
+            AdAccountNotFound: () => Effect.void,
+            Forbidden: (error) =>
+              Effect.logWarning("AdChangeExecution.releaseCommittedSpend rejected").pipe(
+                Effect.annotateLogs({
+                  adAccountId: args.adAccountId,
+                  reason: error.reason,
+                  workspaceId: args.workspaceId,
+                }),
+              ),
+          }),
+        );
 
     return Effect.fn(function* ({ event }) {
       yield* Match.value(event).pipe(
@@ -70,7 +106,14 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                 .pipe(
                   Effect.provideService(CurrentActor, system("ads-executor")),
                   Effect.catchTags({
-                    Forbidden: () => Effect.void,
+                    Forbidden: (error) =>
+                      Effect.logWarning("AdChangeExecution.markVerified rejected").pipe(
+                        Effect.annotateLogs({
+                          proposalId: approved.proposalId,
+                          reason: error.reason,
+                          workspaceId: approved.workspaceId,
+                        }),
+                      ),
                     ProposalNotFound: () => Effect.void,
                   }),
                 );
@@ -86,14 +129,52 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                 .pipe(
                   Effect.provideService(CurrentActor, system("ads-executor")),
                   Effect.catchTags({
-                    Forbidden: () => Effect.void,
+                    Forbidden: (error) =>
+                      Effect.logWarning("AdChangeExecution.markFailed rejected").pipe(
+                        Effect.annotateLogs({
+                          proposalId: approved.proposalId,
+                          reason: error.reason,
+                          workspaceId: approved.workspaceId,
+                        }),
+                      ),
                     ProposalNotFound: () => Effect.void,
                   }),
                 );
             }
           }),
-          AdChangeRollbackRequested: (rollback) =>
-            executor
+          AdChangeExecutionFailed: Effect.fn(function* (failed) {
+            if (
+              failed.kind === "addNegativeKeyword" ||
+              failed.adAccountId === undefined ||
+              failed.targetRef === undefined ||
+              failed.expectedTargetDailyBudgetCents === undefined
+            ) {
+              return;
+            }
+
+            if (failed.previousTargetDailyBudgetCents === undefined) {
+              yield* Effect.logWarning(
+                "AdChangeExecution.releaseCommittedSpend skipped: missing previousTargetDailyBudgetCents on pre-upgrade proposal",
+              ).pipe(
+                Effect.annotateLogs({
+                  adAccountId: failed.adAccountId,
+                  proposalId: failed.proposalId,
+                  workspaceId: failed.workspaceId,
+                }),
+              );
+              return;
+            }
+
+            yield* releaseCommittedSpend({
+              adAccountId: failed.adAccountId,
+              expectedTargetDailyBudgetCents: failed.expectedTargetDailyBudgetCents,
+              restoredTargetDailyBudgetCents: failed.previousTargetDailyBudgetCents,
+              targetRef: failed.targetRef,
+              workspaceId: failed.workspaceId,
+            });
+          }),
+          AdChangeRollbackRequested: Effect.fn(function* (rollback) {
+            const outcome = yield* executor
               .rollbackChange({
                 adAccountId: rollback.adAccountId,
                 field: rollback.field,
@@ -103,7 +184,49 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                 targetRef: rollback.targetRef,
                 workspaceId: rollback.workspaceId,
               })
-              .pipe(Effect.catchTag("AdExecutionError", () => Effect.void)),
+              .pipe(Effect.retry(policyRetrySchedule), Effect.result);
+
+            if (outcome._tag === "Failure") {
+              yield* Effect.logWarning(
+                "AdChangeExecution.rollbackChange failed after bounded retries",
+              ).pipe(
+                Effect.annotateLogs({
+                  adAccountId: rollback.adAccountId,
+                  errorTag: outcome.failure._tag,
+                  proposalId: rollback.proposalId,
+                  reason: outcome.failure.reason,
+                  workspaceId: rollback.workspaceId,
+                }),
+              );
+              return;
+            }
+
+            if (
+              rollback.kind !== "addNegativeKeyword" &&
+              rollback.expectedTargetDailyBudgetCents !== undefined
+            ) {
+              if (rollback.previousTargetDailyBudgetCents === undefined) {
+                yield* Effect.logWarning(
+                  "AdChangeExecution.releaseCommittedSpend skipped: missing previousTargetDailyBudgetCents on pre-upgrade proposal",
+                ).pipe(
+                  Effect.annotateLogs({
+                    adAccountId: rollback.adAccountId,
+                    proposalId: rollback.proposalId,
+                    workspaceId: rollback.workspaceId,
+                  }),
+                );
+                return;
+              }
+
+              yield* releaseCommittedSpend({
+                adAccountId: rollback.adAccountId,
+                expectedTargetDailyBudgetCents: rollback.expectedTargetDailyBudgetCents,
+                restoredTargetDailyBudgetCents: rollback.previousTargetDailyBudgetCents,
+                targetRef: rollback.targetRef,
+                workspaceId: rollback.workspaceId,
+              });
+            }
+          }),
         }),
       );
     });

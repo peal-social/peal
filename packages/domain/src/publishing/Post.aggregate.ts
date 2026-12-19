@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import { PostId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
 import { LiveVerificationState } from "@peal/shared/WebhookEvents";
+import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
@@ -10,7 +11,7 @@ import {
   requireSystem,
   requireWorkspaceAccess,
 } from "../shared/Authorization.ts";
-import { HumanSessionRequired } from "../shared/Rejections.ts";
+import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import {
   CancelPost,
   CreatePost,
@@ -89,7 +90,7 @@ const editableStatuses: ReadonlySet<PostStatus> = new Set([
   "partialFailure",
 ]);
 
-const buildTargetMap = (
+export const buildTargetMap = (
   specs: readonly PostTargetSpec[],
 ): Readonly<Record<string, TargetDeliveryState>> =>
   Object.fromEntries(
@@ -105,6 +106,65 @@ const buildTargetMap = (
       },
     ]),
   );
+
+export const hasTarget = (
+  targets: Readonly<Record<string, TargetDeliveryState>>,
+  targetId: string,
+): boolean => targets[targetId] !== undefined;
+
+export const cancelPendingTargets = (
+  targets: Readonly<Record<string, TargetDeliveryState>>,
+): Readonly<Record<string, TargetDeliveryState>> =>
+  Record.map(targets, (target) =>
+    target.status === "pending" ? { ...target, status: "cancelled" as const } : target,
+  );
+
+export const resetFailedTargetsToPending = (
+  targets: Readonly<Record<string, TargetDeliveryState>>,
+): Readonly<Record<string, TargetDeliveryState>> =>
+  hasFailedTarget(targets)
+    ? Record.map(targets, (target) =>
+        target.status === "failed"
+          ? { ...target, failureReason: null, status: "pending" as const }
+          : target,
+      )
+    : targets;
+
+export const setTargetLiveVerification = (
+  targets: Readonly<Record<string, TargetDeliveryState>>,
+  targetId: string,
+  liveVerification: LiveVerificationState,
+): Readonly<Record<string, TargetDeliveryState>> => {
+  const existing = targets[targetId];
+
+  return existing === undefined
+    ? targets
+    : {
+        ...targets,
+        [targetId]: { ...existing, liveVerification },
+      };
+};
+
+export const setTargetOutcome = (
+  targets: Readonly<Record<string, TargetDeliveryState>>,
+  event: TargetOutcomeRecorded,
+): Readonly<Record<string, TargetDeliveryState>> => {
+  const existing = targets[event.targetId];
+
+  return existing === undefined
+    ? targets
+    : {
+        ...targets,
+        [event.targetId]: {
+          ...existing,
+          failureReason: event.failureReason,
+          liveVerification: event.liveVerification,
+          permalink: event.permalink,
+          platformPostId: event.platformPostId,
+          status: event.status,
+        },
+      };
+};
 
 const derivePostStatus = (
   targets: Readonly<Record<string, TargetDeliveryState>>,
@@ -155,7 +215,9 @@ const derivePostStatus = (
   return allCancelled ? "cancelled" : "failed";
 };
 
-const hasYouTubeTarget = (targets: Readonly<Record<string, TargetDeliveryState>>): boolean => {
+export const hasYouTubeTarget = (
+  targets: Readonly<Record<string, TargetDeliveryState>>,
+): boolean => {
   for (const id of Object.keys(targets)) {
     if (targets[id]?.spec.platform === "youtube") {
       return true;
@@ -174,6 +236,31 @@ const hasFailedTarget = (targets: Readonly<Record<string, TargetDeliveryState>>)
 
   return false;
 };
+
+/**
+ * Resets approved, scheduled, failed, or partially failed posts back to `"draft"`
+ * (clearing schedule window and time zone) whenever post content or targets change.
+ */
+export const resetStatusOnPostUpdate = <
+  T extends {
+    readonly scheduledAt: DateTime.Utc | null;
+    readonly status: PostStatus;
+    readonly timeZone?: TimeZone | null | undefined;
+  },
+>(
+  current: T,
+): T =>
+  current.status === "scheduled" ||
+  current.status === "approved" ||
+  current.status === "failed" ||
+  current.status === "partialFailure"
+    ? {
+        ...current,
+        scheduledAt: null,
+        status: "draft" as const,
+        timeZone: null,
+      }
+    : current;
 
 export class Post extends Domain.Aggregate("Post", {
   commands: [
@@ -194,6 +281,12 @@ export class Post extends Domain.Aggregate("Post", {
 
       if (post.status === "cancelled" || post.status === "published") {
         return [];
+      }
+
+      if (post.status === "publishing") {
+        return yield* new Forbidden({
+          reason: "Cannot cancel a post while publishing is in progress.",
+        });
       }
 
       return [new PostCancelled({ postId: cmd.postId, workspaceId: cmd.workspaceId })];
@@ -227,7 +320,7 @@ export class Post extends Domain.Aggregate("Post", {
       yield* requireSystem("record live verification results");
       const post = yield* existingPost(state, cmd.workspaceId);
 
-      if (post.targets[cmd.targetId] === undefined) {
+      if (!hasTarget(post.targets, cmd.targetId)) {
         return yield* new TargetNotFound();
       }
 
@@ -248,6 +341,15 @@ export class Post extends Domain.Aggregate("Post", {
 
       if (target === undefined) {
         return yield* new TargetNotFound();
+      }
+
+      // Guard terminal posts and already-terminal targets from stale or out-of-order outcomes.
+      if (
+        post.status !== "publishing" ||
+        target.status === "published" ||
+        target.status === "cancelled"
+      ) {
+        return [];
       }
 
       const nextPostStatus = derivePostStatus(post.targets, cmd.targetId, cmd.status);
@@ -302,27 +404,24 @@ export class Post extends Domain.Aggregate("Post", {
       if (
         post.status === "published" ||
         post.status === "publishing" ||
-        post.status === "unconfirmed"
+        post.status === "unconfirmed" ||
+        post.status === "cancelled"
       ) {
         return yield* new PostCannotSchedule();
       }
 
       const targetsYouTube = hasYouTubeTarget(post.targets);
+      const isHumanSession = actor._tag === "Member" && actor.via._tag === "Session";
 
-      // Google YouTube OAuth compliance: application-initiated (API key / MCP) YouTube writes require explicit human approval.
-      if (
-        targetsYouTube &&
-        actor._tag === "Member" &&
-        actor.via._tag !== "Session" &&
-        !post.approvedByHuman
-      ) {
+      // Google YouTube OAuth compliance: any non-human-session schedule request (including System
+      // workers and API/MCP agents) MUST have prior explicit human approval.
+      if (targetsYouTube && !isHumanSession && !post.approvedByHuman) {
         return yield* new HumanSessionRequired({
           action: "schedule a YouTube post without explicit human approval",
         });
       }
 
-      const approvedByHuman =
-        (actor._tag === "Member" && actor.via._tag === "Session") || post.approvedByHuman;
+      const approvedByHuman = isHumanSession || post.approvedByHuman;
 
       return [
         new PostScheduled({
@@ -413,7 +512,13 @@ export class Post extends Domain.Aggregate("Post", {
   },
   evolve: {
     PostCancelled: (state) =>
-      state._tag === "Existing" ? { ...state, status: "cancelled" as const } : state,
+      state._tag === "Existing"
+        ? {
+            ...state,
+            status: "cancelled" as const,
+            targets: cancelPendingTargets(state.targets),
+          }
+        : state,
     PostCreated: (_, event) => ({
       _tag: "Existing" as const,
       approvedByHuman: false,
@@ -435,13 +540,7 @@ export class Post extends Domain.Aggregate("Post", {
             status: "publishing" as const,
             // Reset failed targets back to pending so retry rounds do not prematurely settle
             // derivePostStatus before remaining failed targets finish executing.
-            targets: hasFailedTarget(state.targets)
-              ? Record.map(state.targets, (target) =>
-                  target.status === "failed"
-                    ? { ...target, failureReason: null, status: "pending" as const }
-                    : target,
-                )
-              : state.targets,
+            targets: resetFailedTargetsToPending(state.targets),
           }
         : state,
     PostReviewed: (state, event) =>
@@ -467,77 +566,31 @@ export class Post extends Domain.Aggregate("Post", {
     PostUpdated: (state, event) =>
       state._tag === "Existing"
         ? {
-            ...state,
+            ...resetStatusOnPostUpdate(state),
             approvedByHuman: false,
             parts: event.parts,
-            // Preserve draft recoverability when editing a failed post, and clear "approved"
-            // or "scheduled" status (along with schedule window) whenever content or targets change.
-            scheduledAt:
-              state.status === "scheduled" ||
-              state.status === "approved" ||
-              state.status === "failed" ||
-              state.status === "partialFailure"
-                ? null
-                : state.scheduledAt,
-            status:
-              state.status === "failed" ||
-              state.status === "partialFailure" ||
-              state.status === "approved" ||
-              state.status === "scheduled"
-                ? ("draft" as const)
-                : state.status,
             targets: buildTargetMap(event.targets),
-            timeZone:
-              state.status === "scheduled" ||
-              state.status === "approved" ||
-              state.status === "failed" ||
-              state.status === "partialFailure"
-                ? null
-                : state.timeZone,
           }
         : state,
-    TargetLiveVerified: (state, event) => {
-      if (state._tag !== "Existing") {
-        return state;
-      }
-
-      const existing = state.targets[event.targetId];
-
-      return existing === undefined
-        ? state
-        : {
+    TargetLiveVerified: (state, event) =>
+      state._tag === "Existing"
+        ? {
             ...state,
-            targets: {
-              ...state.targets,
-              [event.targetId]: { ...existing, liveVerification: event.liveVerification },
-            },
-          };
-    },
-    TargetOutcomeRecorded: (state, event) => {
-      if (state._tag !== "Existing") {
-        return state;
-      }
-
-      const existing = state.targets[event.targetId];
-
-      return existing === undefined
-        ? state
-        : {
+            targets: setTargetLiveVerification(
+              state.targets,
+              event.targetId,
+              event.liveVerification,
+            ),
+          }
+        : state,
+    TargetOutcomeRecorded: (state, event) =>
+      state._tag === "Existing"
+        ? {
             ...state,
             status: event.nextPostStatus,
-            targets: {
-              ...state.targets,
-              [event.targetId]: {
-                ...existing,
-                failureReason: event.failureReason,
-                liveVerification: event.liveVerification,
-                permalink: event.permalink,
-                platformPostId: event.platformPostId,
-                status: event.status,
-              },
-            },
-          };
-    },
+            targets: setTargetOutcome(state.targets, event),
+          }
+        : state,
   },
   id: PostId,
   initial: { _tag: "Absent" },
@@ -552,4 +605,12 @@ export class Post extends Domain.Aggregate("Post", {
     }),
   },
   state: PostState,
+  transitions: {
+    CancelledPostStaysCancelled: ({ after, before }) =>
+      !(before._tag === "Existing" && before.status === "cancelled") ||
+      (after._tag === "Existing" && after.status === "cancelled"),
+    PublishedPostStaysPublished: ({ after, before }) =>
+      !(before._tag === "Existing" && before.status === "published") ||
+      (after._tag === "Existing" && after.status === "published"),
+  },
 }) {}

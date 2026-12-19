@@ -108,6 +108,39 @@ export class RevokeReviewBatch extends Domain.Command("RevokeReviewBatch", {
   rejects: [Forbidden, ReviewBatchNotFound],
 }) {}
 
+export const matchesReviewToken = (
+  expectedDigest: Redacted.Redacted<string>,
+  cmdTokenDigest: string | null,
+  visitorTokenDigest: string,
+): boolean => {
+  const expected = Redacted.value(expectedDigest);
+
+  return cmdTokenDigest === expected && visitorTokenDigest === expected;
+};
+
+export const isFirstReviewDecision = (
+  decisions: Readonly<Record<string, ReviewAuditEntry>>,
+  postId: PostId,
+): boolean => decisions[postId] === undefined;
+
+export const isReviewBatchCompletedAfterDecision = (
+  decisions: Readonly<Record<string, ReviewAuditEntry>>,
+  postId: PostId,
+  totalPosts: number,
+): boolean => {
+  const decidedCount = Object.keys(decisions).length + (decisions[postId] === undefined ? 1 : 0);
+
+  return decidedCount >= totalPosts;
+};
+
+export const putReviewDecision = (
+  decisions: Readonly<Record<string, ReviewAuditEntry>>,
+  entry: ReviewAuditEntry,
+) => ({
+  ...decisions,
+  [entry.postId]: entry,
+});
+
 export const ReviewBatchState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Active", {
@@ -157,14 +190,12 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
         return yield* new ReviewBatchNotFound();
       }
 
-      if (state.status === "revoked") {
+      if (state.status === "revoked" || state.status === "completed") {
         return yield* new ReviewBatchClosed();
       }
 
       if (actor._tag === "Visitor") {
-        const expected = Redacted.value(state.tokenDigest);
-
-        if (cmd.tokenDigest !== expected || actor.tokenDigest !== expected) {
+        if (!matchesReviewToken(state.tokenDigest, cmd.tokenDigest, actor.tokenDigest)) {
           return yield* new InvalidReviewToken();
         }
       } else {
@@ -181,9 +212,12 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
         return yield* new PostNotInReviewBatch();
       }
 
-      const isFirstDecisionForPost = state.decisions[cmd.postId] === undefined;
-      const decidedCount = Object.keys(state.decisions).length + (isFirstDecisionForPost ? 1 : 0);
-      const completedBatch = decidedCount >= state.postIds.length;
+      const isFirstDecisionForPost = isFirstReviewDecision(state.decisions, cmd.postId);
+      const completedBatch = isReviewBatchCompletedAfterDecision(
+        state.decisions,
+        cmd.postId,
+        state.postIds.length,
+      );
 
       return [
         new ReviewDecisionRecorded({
@@ -206,7 +240,7 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
         return yield* new ReviewBatchNotFound();
       }
 
-      if (state.status === "revoked") {
+      if (state.status === "revoked" || state.status === "completed") {
         return [];
       }
 
@@ -231,21 +265,20 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
       workspaceId: event.workspaceId,
     }),
     ReviewBatchRevoked: (state) =>
-      state._tag === "Active" ? { ...state, status: "revoked" as const } : state,
+      state._tag === "Active" && state.status !== "completed"
+        ? { ...state, status: "revoked" as const }
+        : state,
     ReviewDecisionRecorded: (state, event) =>
-      state._tag === "Active"
+      state._tag === "Active" && state.status !== "completed" && state.status !== "revoked"
         ? {
             ...state,
-            decisions: {
-              ...state.decisions,
-              [event.postId]: {
-                comment: event.comment,
-                decidedAt: event.decidedAt,
-                decision: event.decision,
-                postId: event.postId,
-                reviewerName: event.reviewerName,
-              },
-            },
+            decisions: putReviewDecision(state.decisions, {
+              comment: event.comment,
+              decidedAt: event.decidedAt,
+              decision: event.decision,
+              postId: event.postId,
+              reviewerName: event.reviewerName,
+            }),
             status: event.completedBatch ? ("completed" as const) : ("open" as const),
           }
         : state,
@@ -263,6 +296,9 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
   },
   state: ReviewBatchState,
   transitions: {
+    CompletedBatchStaysCompleted: ({ after, before }) =>
+      !(before._tag === "Active" && before.status === "completed") ||
+      (after._tag === "Active" && after.status === "completed"),
     RevokedBatchStaysRevoked: ({ after, before }) =>
       !(before._tag === "Active" && before.status === "revoked") ||
       (after._tag === "Active" && after.status === "revoked"),
@@ -308,7 +344,7 @@ export class WorkspaceReviews extends Domain.View("WorkspaceReviews", {
     ReviewDecisionRecorded: (view, event) => {
       const existing = view.batches[event.reviewBatchId];
 
-      return existing === undefined
+      return existing === undefined || existing.status !== "open"
         ? view
         : {
             ...view,

@@ -1,5 +1,5 @@
 /** Brand palette facets derived from `peal-b2-tight.svg` with light reusable tints. */
-export const pealBrandColors = {
+const pealBrandColors = {
   blue: {
     50: "#eef1fe",
     100: "#dbe2fd",

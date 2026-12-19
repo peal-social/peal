@@ -760,6 +760,25 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
             req.url.includes("googleads.googleapis.com") &&
             req.url.includes("googleAds:search")
           ) {
+            const bodyText =
+              req.body._tag === "Uint8Array" ? new TextDecoder().decode(req.body.body) : "";
+            if (bodyText.includes("FROM campaign_criterion")) {
+              return {
+                body: JSON.stringify({
+                  results: [
+                    {
+                      campaignCriterion: {
+                        keyword: { text: "free trial" },
+                        negative: true,
+                        resourceName: "customers/1234567890/campaignCriteria/998877~777",
+                      },
+                    },
+                  ],
+                }),
+                status: 200,
+              };
+            }
+
             return {
               body: JSON.stringify({
                 results: [

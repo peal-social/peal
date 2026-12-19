@@ -8,6 +8,8 @@ import {
   DEFAULT_BASE_REF,
 } from "./drift-scope.ts";
 import type { DriftScopeResult } from "./drift-scope.ts";
+import { parseStrictFlags, readStringFlag } from "./lib/cli.ts";
+import { escapeTableCell } from "./lib/markdown.ts";
 
 export const DRIFT_CHECKLIST_MARKER = "<!-- peal-docs-drift -->";
 
@@ -15,12 +17,6 @@ export interface ScopeChecklistRender {
   readonly body: string;
   readonly untouchedCount: number;
 }
-
-const escapeTableCell = (value: string): string =>
-  value
-    .replaceAll("|", "\\|")
-    .replaceAll(/\r?\n+/gu, " ")
-    .trim();
 
 export const formatScopeChecklistComment = (
   scope: DriftScopeResult
@@ -66,31 +62,19 @@ export const formatScopeChecklistComment = (
 };
 
 const parseCliArgs = (argv: readonly string[]) => {
-  let baseRef = DEFAULT_BASE_REF;
-  let commentOutPath = "";
-  let githubOutputPath = "";
-  let summaryOutPath = "";
+  const flags = parseStrictFlags(argv, {
+    "base-ref": { type: "string" },
+    "comment-out": { type: "string" },
+    "github-output": { type: "string" },
+    "summary-out": { type: "string" },
+  });
 
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
-    const next = argv[index + 1];
-
-    if (arg === "--base-ref" && next !== undefined) {
-      baseRef = next;
-      index += 1;
-    } else if (arg === "--comment-out" && next !== undefined) {
-      commentOutPath = next;
-      index += 1;
-    } else if (arg === "--github-output" && next !== undefined) {
-      githubOutputPath = next;
-      index += 1;
-    } else if (arg === "--summary-out" && next !== undefined) {
-      summaryOutPath = next;
-      index += 1;
-    }
-  }
-
-  return { baseRef, commentOutPath, githubOutputPath, summaryOutPath };
+  return {
+    baseRef: readStringFlag(flags, "base-ref") ?? DEFAULT_BASE_REF,
+    commentOutPath: readStringFlag(flags, "comment-out") ?? "",
+    githubOutputPath: readStringFlag(flags, "github-output") ?? "",
+    summaryOutPath: readStringFlag(flags, "summary-out") ?? "",
+  };
 };
 
 const writeOutputs = (

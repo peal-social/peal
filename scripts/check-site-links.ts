@@ -11,6 +11,8 @@ import path from "node:path";
 import { Glob } from "bun";
 import { Schema } from "effect";
 
+import { parseStrictFlags, readStringFlag } from "./lib/cli.ts";
+
 export type SiteLinkViolationKind =
   | "missing-dist"
   | "dev-artifact"
@@ -650,28 +652,21 @@ interface MutableSiteLinkOptions {
 }
 
 const parseCliArgs = (argv: readonly string[]): SiteLinkCheckOptions => {
+  const flags = parseStrictFlags(argv, {
+    dist: { type: "string" },
+    "site-origin": { type: "string" },
+  });
+
   const parsed: MutableSiteLinkOptions = {};
+  const distDir = readStringFlag(flags, "dist");
+  const siteOrigin = readStringFlag(flags, "site-origin");
 
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
+  if (distDir !== undefined) {
+    parsed.distDir = distDir;
+  }
 
-    if (arg === "--dist") {
-      const value = argv[index + 1];
-
-      if (value !== undefined) {
-        parsed.distDir = value;
-      }
-
-      index += 1;
-    } else if (arg === "--site-origin") {
-      const value = argv[index + 1];
-
-      if (value !== undefined) {
-        parsed.siteOrigin = value;
-      }
-
-      index += 1;
-    }
+  if (siteOrigin !== undefined) {
+    parsed.siteOrigin = siteOrigin;
   }
 
   return parsed;

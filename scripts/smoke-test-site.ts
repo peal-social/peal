@@ -10,6 +10,8 @@ import path from "node:path";
 
 import { Schema } from "effect";
 
+import { parseStrictFlags, readStringFlag } from "./lib/cli.ts";
+
 export type SmokeEndpointKind =
   | "html"
   | "text"
@@ -673,28 +675,21 @@ interface MutableSmokeTestOptions {
 }
 
 const parseCliArgs = (argv: readonly string[]): SmokeTestOptions => {
+  const flags = parseStrictFlags(argv, {
+    "base-url": { type: "string" },
+    dist: { type: "string" },
+  });
+
   const parsed: MutableSmokeTestOptions = {};
+  const baseUrl = readStringFlag(flags, "base-url");
+  const distDir = readStringFlag(flags, "dist");
 
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
+  if (baseUrl !== undefined) {
+    parsed.baseUrl = baseUrl;
+  }
 
-    if (arg === "--base-url") {
-      const value = argv[index + 1];
-
-      if (value !== undefined) {
-        parsed.baseUrl = value;
-      }
-
-      index += 1;
-    } else if (arg === "--dist") {
-      const value = argv[index + 1];
-
-      if (value !== undefined) {
-        parsed.distDir = value;
-      }
-
-      index += 1;
-    }
+  if (distDir !== undefined) {
+    parsed.distDir = distDir;
   }
 
   return parsed;

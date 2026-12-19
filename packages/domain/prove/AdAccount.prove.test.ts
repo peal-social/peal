@@ -19,11 +19,16 @@ describe("AdAccount formal SMT proofs (Prove)", () => {
         expect(
           holdsFor(
             report,
-            ["DailyCapNeverExceedsMonthlyCeiling", "DisconnectedAccountDropsVaultAndCaps"],
+            [
+              "CommittedSpendCoversTrackedTargets",
+              "DailyCapNeverExceedsMonthlyCeiling",
+              "DisconnectedAccountDropsVaultAndCaps",
+            ],
             [
               "ConnectAdAccount",
               "ConfigureAdAccountWrites",
               "SyncAdAccountMonthSpend",
+              "ReleaseAdAccountCommittedSpend",
               "DisconnectAdAccount",
             ],
           ),

@@ -367,6 +367,10 @@ export const validateOutboundUrl = (
       return Effect.succeed(parsed);
     }
 
+    if (host.length === 0) {
+      return Effect.fail(new SsrfBlockedError({ reason: "Empty hostname", url: rawUrl }));
+    }
+
     if (!allowLocal) {
       if (
         BLOCKED_HOSTNAMES.has(host) ||
@@ -379,10 +383,20 @@ export const validateOutboundUrl = (
         );
       }
 
-      // Reject integer / octal / hex IP shorthand such as http://2130706433 or http://0x7f000001
+      // Reject integer / octal / hex IP shorthand such as https://2130706433 or https://0x7f000001
       if (/^(?:0x[0-9a-f]+|\d+)$/i.test(host)) {
         return Effect.fail(
           new SsrfBlockedError({ reason: `Ambiguous numeric IP host "${host}"`, url: rawUrl }),
+        );
+      }
+
+      // Reject single-label non-IPv6 hostnames (e.g. internal Docker/Kubernetes service names).
+      if (!host.includes(".") && !stripIpv6Brackets(host).includes(":")) {
+        return Effect.fail(
+          new SsrfBlockedError({
+            reason: `Blocked single-label internal hostname "${host}"`,
+            url: rawUrl,
+          }),
         );
       }
 
@@ -405,14 +419,24 @@ export const validateOutboundUrl = (
 
 /**
  * Checks a resolved IPv4 or IPv6 address string against every blocked private/reserved range.
+ * Fails closed on malformed or empty addresses.
  */
 export const checkResolvedIpAddress = (address: string): string | null => {
-  const ipv4 = parseIpv4Octets(address);
+  const trimmed = address.trim();
+  if (trimmed.length === 0) {
+    return "Malformed empty resolved IP address";
+  }
+
+  const ipv4 = parseIpv4Octets(trimmed);
   if (ipv4 !== null) {
     return isBlockedIpv4(ipv4);
   }
 
-  return isBlockedIpv6(address);
+  if (trimmed.includes(":")) {
+    return isBlockedIpv6(trimmed);
+  }
+
+  return `Malformed resolved IP address "${trimmed}"`;
 };
 
 /**
@@ -550,89 +574,106 @@ const buildGuardedClient = (
 ): HttpClient.HttpClient => {
   const maxBytes = policy.maxBytes ?? DEFAULT_MAX_BYTES;
   const timeoutMs = policy.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const scopedBase = HttpClient.withScope(base);
+
+  const mapSsrfError =
+    (request: HttpClientRequest.HttpClientRequest, prefix: string) =>
+    (err: SsrfBlockedError): HttpClientError.HttpClientError =>
+      new HttpClientError.HttpClientError({
+        reason: new HttpClientError.InvalidUrlError({
+          cause: err,
+          description: `${prefix}: ${err.reason}`,
+          request,
+        }),
+      });
 
   return HttpClient.make(
     Effect.fn(function* (request) {
-      const checked = yield* resolveAndValidateOutboundUrl(request.url, policy).pipe(
-        Effect.mapError(
-          (err) =>
-            new HttpClientError.HttpClientError({
-              reason: new HttpClientError.InvalidUrlError({
-                cause: err,
-                description: `SSRF blocked: ${err.reason}`,
-                request,
-              }),
-            }),
-        ),
-      );
+      const executeAndRead = Effect.scoped(
+        Effect.gen(function* () {
+          // Bind a local HttpClient scope so interrupting on timeout, size cap, or DNS rebinding
+          // immediately triggers FetchHttpClient's AbortController and tears down the socket.
+          const checked = yield* resolveAndValidateOutboundUrl(request.url, policy).pipe(
+            Effect.mapError(mapSsrfError(request, "SSRF blocked")),
+          );
 
-      const response = yield* base.execute(request).pipe(
-        Effect.timeoutOption(Duration.millis(timeoutMs)),
-        Effect.flatMap((maybeResponse) => {
-          if (maybeResponse._tag === "None") {
-            return Effect.fail(
-              new HttpClientError.HttpClientError({
-                reason: new HttpClientError.TransportError({
-                  description: `Outbound request timed out after ${String(timeoutMs)}ms`,
-                  request,
-                }),
-              }),
+          const response = yield* scopedBase.execute(request);
+
+          // Re-verify DNS after transport completion to catch TTL=0 DNS rebinding attacks
+          // before returning any response body to the caller.
+          if (policy.allowInsecureLocalhost !== true && policy.resolveDns !== false) {
+            yield* resolveAndValidateOutboundUrl(request.url, policy).pipe(
+              Effect.mapError(mapSsrfError(request, "SSRF blocked (post-flight DNS check)")),
             );
           }
 
-          return Effect.succeed(maybeResponse.value);
+          // Refuse redirects automatically so redirect targets cannot bypass SSRF checks.
+          if (response.status >= 300 && response.status < 400) {
+            const location = response.headers["location"];
+            if (location !== undefined) {
+              const resolvedLocation = yield* Effect.try({
+                catch: () =>
+                  new HttpClientError.HttpClientError({
+                    reason: new HttpClientError.InvalidUrlError({
+                      description: `SSRF blocked malformed redirect target: ${location}`,
+                      request,
+                    }),
+                  }),
+                try: () => new URL(location, checked).toString(),
+              });
+
+              yield* resolveAndValidateOutboundUrl(resolvedLocation, policy).pipe(
+                Effect.mapError(mapSsrfError(request, "SSRF blocked redirect target")),
+              );
+            }
+          }
+
+          const contentLengthHeader = response.headers["content-length"];
+          if (contentLengthHeader !== undefined) {
+            const declaredLength = Number.parseInt(contentLengthHeader, 10);
+            if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+              return yield* new HttpClientError.HttpClientError({
+                reason: new HttpClientError.TransportError({
+                  description: `Response declared ${String(declaredLength)} bytes, exceeding ${String(maxBytes)} byte limit`,
+                  request,
+                }),
+              });
+            }
+          }
+
+          // Enforce streaming byte ceiling even when Content-Length is omitted or spoofed.
+          if (request.method === "HEAD" || response.status === 204 || response.status === 304) {
+            const headersInit: Record<string, string> = {};
+            for (const [key, value] of Object.entries(response.headers)) {
+              headersInit[key] = value;
+            }
+
+            return HttpClientResponse.fromWeb(
+              request,
+              new Response(null, { headers: headersInit, status: response.status }),
+            );
+          }
+
+          return yield* readBoundedResponse(request, response, maxBytes);
         }),
       );
 
-      // Refuse redirects automatically so redirect targets cannot bypass SSRF checks.
-      if (response.status >= 300 && response.status < 400) {
-        const location = response.headers["location"];
-        if (location !== undefined) {
-          const resolvedLocation = yield* Effect.try({
-            catch: () =>
-              new HttpClientError.HttpClientError({
-                reason: new HttpClientError.InvalidUrlError({
-                  description: `SSRF blocked malformed redirect target: ${location}`,
-                  request,
-                }),
-              }),
-            try: () => new URL(location, checked).toString(),
-          });
+      // Single unified deadline spanning DNS resolution, transport headers, and full body read
+      // so slowloris responses cannot hang worker slots indefinitely.
+      const maybeResponse = yield* executeAndRead.pipe(
+        Effect.timeoutOption(Duration.millis(timeoutMs)),
+      );
 
-          yield* resolveAndValidateOutboundUrl(resolvedLocation, policy).pipe(
-            Effect.mapError(
-              (err) =>
-                new HttpClientError.HttpClientError({
-                  reason: new HttpClientError.InvalidUrlError({
-                    cause: err,
-                    description: `SSRF blocked redirect target: ${err.reason}`,
-                    request,
-                  }),
-                }),
-            ),
-          );
-        }
+      if (maybeResponse._tag === "None") {
+        return yield* new HttpClientError.HttpClientError({
+          reason: new HttpClientError.TransportError({
+            description: `Outbound request timed out after ${String(timeoutMs)}ms`,
+            request,
+          }),
+        });
       }
 
-      const contentLengthHeader = response.headers["content-length"];
-      if (contentLengthHeader !== undefined) {
-        const declaredLength = Number.parseInt(contentLengthHeader, 10);
-        if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-          return yield* new HttpClientError.HttpClientError({
-            reason: new HttpClientError.TransportError({
-              description: `Response declared ${String(declaredLength)} bytes, exceeding ${String(maxBytes)} byte limit`,
-              request,
-            }),
-          });
-        }
-      }
-
-      // Enforce streaming byte ceiling even when Content-Length is omitted or spoofed.
-      if (request.method === "HEAD" || response.status === 204 || response.status === 304) {
-        return response;
-      }
-
-      return yield* readBoundedResponse(request, response, maxBytes);
+      return maybeResponse.value;
     }),
   );
 };
@@ -744,11 +785,6 @@ export const PublicHttpLive = (
       ),
     ),
   );
-
-export interface FakeHttpExchange {
-  readonly method: string;
-  readonly url: string;
-}
 
 export interface FakeHttpReply {
   readonly body?: string;

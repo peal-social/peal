@@ -95,7 +95,14 @@ interface BackgroundTaskItem {
 interface RunningObjectInstance {
   readonly call: (method: string, args: readonly unknown[]) => Effect.Effect<unknown>;
   readonly dispose: () => Effect.Effect<void>;
+  readonly isActive: () => boolean;
+  readonly isDisposed: () => boolean;
+  readonly isInvalidated: () => boolean;
+  readonly markDisposed: () => void;
+  readonly markInvalidated: () => void;
   readonly matchesWorkspace: (workspaceId: string) => boolean;
+  readonly release: () => void;
+  readonly retain: () => void;
 }
 
 interface TxOverlay {
@@ -103,6 +110,10 @@ interface TxOverlay {
 }
 
 interface CachedStorageHandle {
+  readonly isDisposed: () => boolean;
+  readonly isInvalidated: () => boolean;
+  readonly markDisposed: () => void;
+  readonly markInvalidated: () => void;
   readonly matchesWorkspace: (workspaceId: string) => boolean;
   readonly storage: ObjectStorage;
 }
@@ -230,8 +241,13 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         object: string,
         overlay: ReadonlyMap<string, string | null>,
         currentCache: ReadonlyMap<string, string>,
+        isInvalidated: () => boolean,
       ) =>
         Effect.gen(function* () {
+          if (isInvalidated()) {
+            return;
+          }
+
           const puts: Array<readonly [string, string]> = [];
           const deletes: string[] = [];
 
@@ -250,6 +266,9 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           }
 
           const at = yield* Clock.currentTimeMillis;
+          if (isInvalidated()) {
+            return;
+          }
 
           if (puts.length > 0 && puts.length <= SQL_BATCH_CHUNK_SIZE && deletes.length === 0) {
             yield* upsertObjectRows(object, puts, at);
@@ -263,6 +282,9 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
 
           yield* sql.withTransaction(
             Effect.gen(function* () {
+              if (isInvalidated()) {
+                return;
+              }
               if (puts.length > 0) {
                 yield* upsertObjectRows(object, puts, at);
               }
@@ -278,20 +300,36 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         gate: InputGateShape,
       ): CachedStorageHandle => {
         let loaded = false;
+        let invalidated = false;
+        let disposed = false;
         let activeTx: TxOverlay | undefined;
         const cache = new Map<string, string>();
+
+        const isDisposed = (): boolean => disposed;
+        const isInvalidated = (): boolean => invalidated || disposed;
+        const markInvalidated = (): void => {
+          invalidated = true;
+        };
+        const markDisposed = (): void => {
+          invalidated = true;
+          disposed = true;
+          cache.clear();
+        };
 
         const run = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A> =>
           gate.storage(Effect.orDie(effect));
 
         const ensureLoaded: Effect.Effect<void> = Effect.suspend(() => {
-          if (loaded) {
+          if (loaded || disposed) {
             return Effect.void;
           }
 
           return loadObjectRowsQuery(fullId).pipe(
             Effect.orDie,
             Effect.map((rows) => {
+              if (disposed) {
+                return;
+              }
               for (const row of rows) {
                 cache.set(row.key, row.value);
               }
@@ -328,6 +366,9 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           return run(
             Effect.gen(function* () {
               yield* ensureLoaded;
+              if (isInvalidated()) {
+                return;
+              }
               const encodedEntries: Array<readonly [string, string]> = [];
 
               if (isPropertyKeyString(keyOrEntries)) {
@@ -340,7 +381,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                 }
               }
 
-              if (encodedEntries.length === 0) {
+              if (encodedEntries.length === 0 || isInvalidated()) {
                 return;
               }
 
@@ -352,7 +393,10 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               }
 
               const batch = new Map<string, string | null>(encodedEntries);
-              yield* flushStorageOverlay(fullId, batch, cache);
+              yield* flushStorageOverlay(fullId, batch, cache, isInvalidated);
+              if (isInvalidated()) {
+                return;
+              }
               for (const [entryKey, encoded] of encodedEntries) {
                 cache.set(entryKey, encoded);
               }
@@ -369,7 +413,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           return run(
             Effect.gen(function* () {
               yield* ensureLoaded;
-              if (keys.length === 0) {
+              if (keys.length === 0 || isInvalidated()) {
                 return isSingle ? false : 0;
               }
 
@@ -393,7 +437,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                 }
               }
 
-              if (existingKeys.length === 0) {
+              if (existingKeys.length === 0 || isInvalidated()) {
                 return isSingle ? false : 0;
               }
 
@@ -401,7 +445,10 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               for (const key of existingKeys) {
                 batch.set(key, null);
               }
-              yield* flushStorageOverlay(fullId, batch, cache);
+              yield* flushStorageOverlay(fullId, batch, cache, isInvalidated);
+              if (isInvalidated()) {
+                return isSingle ? false : 0;
+              }
               for (const key of existingKeys) {
                 cache.delete(key);
               }
@@ -498,13 +545,17 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                   return result;
                 }
 
-                if (overlay.size > 0) {
-                  yield* flushStorageOverlay(fullId, overlay, cache).pipe(Effect.orDie);
-                  for (const [key, val] of overlay) {
-                    if (val === null) {
-                      cache.delete(key);
-                    } else {
-                      cache.set(key, val);
+                if (!isInvalidated() && overlay.size > 0) {
+                  yield* flushStorageOverlay(fullId, overlay, cache, isInvalidated).pipe(
+                    Effect.orDie,
+                  );
+                  if (!isInvalidated()) {
+                    for (const [key, val] of overlay) {
+                      if (val === null) {
+                        cache.delete(key);
+                      } else {
+                        cache.set(key, val);
+                      }
                     }
                   }
                 }
@@ -534,6 +585,10 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         };
 
         return {
+          isDisposed,
+          isInvalidated,
+          markDisposed,
+          markInvalidated,
           matchesWorkspace,
           storage: {
             delete: del,
@@ -545,12 +600,49 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         };
       };
 
+      const MAX_TRACKED_INVALIDATIONS = 1024;
+      const MAX_HYDRATION_RETRIES = 3;
       const classes = new Map<string, ObjectImpl>();
       const instances = new Map<string, RunningObjectInstance>();
       const inFlight = new Map<
         string,
         Deferred.Deferred<RunningObjectInstance, ClusterObjectNotFoundError>
       >();
+      let invalidationEpoch = 0;
+      let minTrackedEpoch = 0;
+      const workspaceInvalidationGen = new Map<string, number>();
+
+      const recordWorkspaceInvalidation = (workspaceId: string): void => {
+        invalidationEpoch += 1;
+        if (workspaceInvalidationGen.has(workspaceId)) {
+          workspaceInvalidationGen.delete(workspaceId);
+        } else if (workspaceInvalidationGen.size >= MAX_TRACKED_INVALIDATIONS) {
+          const oldest = workspaceInvalidationGen.entries().next().value;
+          if (oldest !== undefined) {
+            workspaceInvalidationGen.delete(oldest[0]);
+            minTrackedEpoch = Math.max(minTrackedEpoch, oldest[1]);
+          }
+        }
+        workspaceInvalidationGen.set(workspaceId, invalidationEpoch);
+      };
+
+      const wasInvalidatedSince = (
+        sinceEpoch: number,
+        matchesWorkspace: (workspaceId: string) => boolean,
+      ): boolean => {
+        if (invalidationEpoch === sinceEpoch) {
+          return false;
+        }
+        if (sinceEpoch < minTrackedEpoch) {
+          return true;
+        }
+        for (const [wsId, gen] of workspaceInvalidationGen) {
+          if (gen > sinceEpoch && matchesWorkspace(wsId)) {
+            return true;
+          }
+        }
+        return false;
+      };
 
       // Single startup alarm discovery query across all declared classes (replaces 38 per-class LIKE scans).
       const pendingAlarmsByClass = new Map<string, string[]>();
@@ -570,9 +662,14 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
 
       const invalidateWorkspace = (workspaceId: string): Effect.Effect<void> =>
         Effect.gen(function* () {
+          recordWorkspaceInvalidation(workspaceId);
           const toDispose: RunningObjectInstance[] = [];
           for (const [fullId, instance] of instances) {
             if (instance.matchesWorkspace(workspaceId)) {
+              // Mark invalidated synchronously BEFORE awaiting gate.exclusive so any in-flight
+              // transaction refuses to flush pre-erasure state back to Postgres WITHOUT clearing
+              // cached reads mid-transaction; cache.clear() happens inside dispose() under gate.exclusive.
+              instance.markInvalidated();
               instances.delete(fullId);
               toDispose.push(instance);
             }
@@ -593,18 +690,40 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         }),
       );
 
-      const cacheInstance = (fullId: string, instance: RunningObjectInstance): void => {
-        if (instances.has(fullId)) {
-          instances.delete(fullId);
-        } else if (instances.size >= MAX_CACHED_INSTANCES) {
-          const oldestKey = instances.keys().next().value;
-          if (oldestKey !== undefined) {
-            instances.delete(oldestKey);
+      const cacheInstance = (
+        fullId: string,
+        instance: RunningObjectInstance,
+      ): Effect.Effect<void> =>
+        Effect.gen(function* () {
+          if (instances.has(fullId)) {
+            instances.delete(fullId);
+            instances.set(fullId, instance);
+            return;
           }
-        }
 
-        instances.set(fullId, instance);
-      };
+          const evicted: RunningObjectInstance[] = [];
+          if (instances.size >= MAX_CACHED_INSTANCES) {
+            for (const [candidateKey, candidate] of instances) {
+              if (instances.size < MAX_CACHED_INSTANCES) {
+                break;
+              }
+              if (!candidate.isActive()) {
+                candidate.markInvalidated();
+                instances.delete(candidateKey);
+                evicted.push(candidate);
+              }
+            }
+          }
+
+          instances.set(fullId, instance);
+
+          if (evicted.length > 0) {
+            yield* Effect.forEach(evicted, (item) => item.dispose(), {
+              concurrency: "unbounded",
+              discard: true,
+            });
+          }
+        });
 
       // Background tasks (alarms and waitUntil) are dispatched by a top-level fiber
       // created outside any SQL transaction so they never inherit an ended SqlClient transaction.
@@ -627,25 +746,27 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         ),
       ).pipe(Effect.forkIn(runtimeScope));
 
-      const createInstanceInner = (
-        classKey: string,
+      const hydrateInstance = (
+        impl: ObjectImpl,
         fullId: string,
-      ): Effect.Effect<RunningObjectInstance, ClusterObjectNotFoundError> =>
+      ): Effect.Effect<{
+        readonly cachedStorage: CachedStorageHandle;
+        readonly running: RunningObjectInstance;
+      }> =>
         Effect.gen(function* () {
-          const impl = classes.get(classKey);
-
-          if (impl === undefined) {
-            return yield* new ClusterObjectNotFoundError({ classKey });
-          }
-
           const gate = yield* makeInputGate;
           const cachedStorage = makeCachedObjectStorage(fullId, gate);
           const storage = cachedStorage.storage;
           let alarmSeq = 0;
+          let activeCalls = 0;
+          let pendingAlarmOffers = 0;
           let activeAlarmFiber: Fiber.Fiber<void, never> | undefined;
 
           const scheduleAlarm = (at: number, fire: Effect.Effect<void>, persist = true) =>
             Effect.gen(function* () {
+              if (cachedStorage.isInvalidated()) {
+                return;
+              }
               if (persist) {
                 yield* storage.put("~alarm", at);
               }
@@ -658,6 +779,8 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                 yield* Effect.forkIn(Fiber.interrupt(previous), runtimeScope);
               }
 
+              pendingAlarmOffers += 1;
+              let alarmFinished = false;
               yield* Queue.offer(backgroundQueue, {
                 effect: Effect.gen(function* () {
                   const now = yield* Clock.currentTimeMillis;
@@ -667,35 +790,67 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                     yield* Effect.sleep(Duration.millis(delayMs));
                   }
 
-                  if (currentSeq !== alarmSeq) {
+                  if (currentSeq !== alarmSeq || cachedStorage.isInvalidated()) {
                     return;
                   }
 
-                  yield* gate.call(
-                    Effect.gen(function* () {
-                      const storedAt = yield* storage.get<number>("~alarm");
-
-                      if (storedAt !== undefined && storedAt <= at) {
-                        yield* storage.delete("~alarm");
-                      }
-
-                      yield* fire;
+                  yield* Effect.acquireUseRelease(
+                    Effect.sync(() => {
+                      activeCalls += 1;
                     }),
+                    () =>
+                      gate.call(
+                        Effect.gen(function* () {
+                          if (currentSeq !== alarmSeq || cachedStorage.isInvalidated()) {
+                            return;
+                          }
+                          const storedAt = yield* storage.get<number>("~alarm");
+
+                          if (storedAt !== undefined && storedAt <= at) {
+                            yield* storage.delete("~alarm");
+                          }
+
+                          yield* fire;
+                        }),
+                      ),
+                    () =>
+                      Effect.sync(() => {
+                        activeCalls = Math.max(0, activeCalls - 1);
+                      }),
                   );
                 }).pipe(
+                  Effect.ensuring(
+                    Effect.sync(() => {
+                      alarmFinished = true;
+                      if (currentSeq === alarmSeq) {
+                        activeAlarmFiber = undefined;
+                      }
+                    }),
+                  ),
                   Effect.catchCause((cause) =>
                     Effect.logWarning(`Postgres object alarm failed for ${fullId}`, cause),
                   ),
                 ),
                 onForked: (fiber) =>
                   Effect.gen(function* () {
-                    if (currentSeq === alarmSeq) {
+                    pendingAlarmOffers = Math.max(0, pendingAlarmOffers - 1);
+                    if (
+                      currentSeq === alarmSeq &&
+                      !cachedStorage.isInvalidated() &&
+                      !alarmFinished
+                    ) {
                       activeAlarmFiber = fiber;
-                    } else {
+                    } else if (!alarmFinished) {
                       yield* Effect.forkIn(Fiber.interrupt(fiber), runtimeScope);
                     }
                   }),
-              });
+              }).pipe(
+                Effect.onError(() =>
+                  Effect.sync(() => {
+                    pendingAlarmOffers = Math.max(0, pendingAlarmOffers - 1);
+                  }),
+                ),
+              );
             });
 
           const callbacksRef: AlarmCallbackRef = { fire: Effect.void };
@@ -708,7 +863,26 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           const state: ObjectStateShape = {
             exclusive: (effect) => gate.exclusive(effect),
             storage,
-            waitUntil: (effect) => Effect.asVoid(Queue.offer(backgroundQueue, { effect })),
+            waitUntil: (effect) =>
+              Effect.suspend(() => {
+                activeCalls += 1;
+                return Queue.offer(backgroundQueue, {
+                  effect: effect.pipe(
+                    Effect.ensuring(
+                      Effect.sync(() => {
+                        activeCalls = Math.max(0, activeCalls - 1);
+                      }),
+                    ),
+                  ),
+                }).pipe(
+                  Effect.onError(() =>
+                    Effect.sync(() => {
+                      activeCalls = Math.max(0, activeCalls - 1);
+                    }),
+                  ),
+                  Effect.asVoid,
+                );
+              }),
           };
 
           const record = yield* impl.pipe(
@@ -719,74 +893,157 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           );
 
           const pendingAlarm = yield* storage.get<number>("~alarm");
-          if (pendingAlarm !== undefined) {
+          if (pendingAlarm !== undefined && !cachedStorage.isInvalidated()) {
             yield* scheduleAlarm(pendingAlarm, callbacks.fire, false);
           }
 
           const running: RunningObjectInstance = {
             call: (method, args) =>
-              gate.call(
-                Effect.suspend(() => {
-                  const fn = record[method];
-
-                  if (!isCallableMethod(fn)) {
-                    return Effect.die(new Error(`${fullId} has no method "${method}"`));
-                  }
-
-                  return fn(...args);
+              Effect.acquireUseRelease(
+                Effect.sync(() => {
+                  activeCalls += 1;
                 }),
+                () =>
+                  gate.call(
+                    Effect.suspend(() => {
+                      const fn = record[method];
+
+                      if (!isCallableMethod(fn)) {
+                        return Effect.die(new Error(`${fullId} has no method "${method}"`));
+                      }
+
+                      return fn(...args);
+                    }),
+                  ),
+                () =>
+                  Effect.sync(() => {
+                    activeCalls = Math.max(0, activeCalls - 1);
+                  }),
               ),
             dispose: () =>
               Effect.gen(function* () {
+                cachedStorage.markInvalidated();
                 alarmSeq += 1;
                 if (activeAlarmFiber !== undefined) {
                   const previous = activeAlarmFiber;
                   activeAlarmFiber = undefined;
                   yield* Effect.forkIn(Fiber.interrupt(previous), runtimeScope);
                 }
+                yield* gate.exclusive(
+                  Effect.sync(() => {
+                    cachedStorage.markDisposed();
+                  }),
+                );
               }),
+            isActive: () =>
+              activeCalls > 0 || activeAlarmFiber !== undefined || pendingAlarmOffers > 0,
+            isDisposed: cachedStorage.isDisposed,
+            isInvalidated: cachedStorage.isInvalidated,
+            markDisposed: cachedStorage.markDisposed,
+            markInvalidated: cachedStorage.markInvalidated,
             matchesWorkspace: cachedStorage.matchesWorkspace,
+            release: () => {
+              activeCalls = Math.max(0, activeCalls - 1);
+            },
+            retain: () => {
+              activeCalls += 1;
+            },
           };
 
-          cacheInstance(fullId, running);
+          return { cachedStorage, running };
+        });
+
+      const createInstanceInner = (
+        classKey: string,
+        fullId: string,
+      ): Effect.Effect<RunningObjectInstance, ClusterObjectNotFoundError> =>
+        Effect.gen(function* () {
+          const impl = classes.get(classKey);
+
+          if (impl === undefined) {
+            return yield* new ClusterObjectNotFoundError({ classKey });
+          }
+
+          for (let attempt = 0; attempt < MAX_HYDRATION_RETRIES; attempt += 1) {
+            const startEpoch = invalidationEpoch;
+            const { cachedStorage, running } = yield* hydrateInstance(impl, fullId);
+
+            if (!wasInvalidatedSince(startEpoch, cachedStorage.matchesWorkspace)) {
+              // Hold an activeCalls reservation across cacheInstance's eviction yield so LRU
+              // cannot evict this handle before the caller runs; re-check invalidation afterward
+              // in case GDPR invalidation fired during the yield.
+              running.retain();
+              yield* cacheInstance(fullId, running).pipe(
+                Effect.onInterrupt(() => Effect.sync(() => running.release())),
+              );
+              if (!running.isInvalidated()) {
+                return running;
+              }
+              running.release();
+            }
+
+            // Workspace was GDPR-invalidated while this instance was hydrating or caching: dispose
+            // stale state and re-hydrate cleanly rather than caching/returning pre-erasure rows.
+            yield* running.dispose();
+          }
+
+          // Final fallback after repeated concurrent invalidations: return fresh uncached instance.
+          const { running } = yield* hydrateInstance(impl, fullId);
+          running.retain();
 
           return running;
         });
 
-      const getOrCreateInstance = (
+      // Returns an instance with a reserved `activeCalls` ref owned by the caller;
+      // callers MUST pair every successful acquisition with `instance.release()`.
+      const acquireInstance = (
         classKey: string,
         key: string,
       ): Effect.Effect<RunningObjectInstance, ClusterObjectNotFoundError> =>
         Effect.gen(function* () {
           const fullId = `${classKey}/${key}`;
-          const existing = instances.get(fullId);
 
-          if (existing !== undefined) {
-            // Refresh LRU recency
-            cacheInstance(fullId, existing);
+          while (true) {
+            const existing = instances.get(fullId);
 
-            return existing;
+            if (existing !== undefined) {
+              if (!existing.isInvalidated()) {
+                // Reserve activeCalls and refresh LRU recency synchronously before returning.
+                existing.retain();
+                instances.delete(fullId);
+                instances.set(fullId, existing);
+
+                return existing;
+              }
+              instances.delete(fullId);
+            }
+
+            // Deduplicate concurrent instantiations per fullId so two requests never spin up
+            // competing InputGate instances for the same aggregate/view.
+            const pending = inFlight.get(fullId);
+            if (pending !== undefined) {
+              const awaited = yield* Deferred.await(pending);
+              if (!awaited.isInvalidated()) {
+                awaited.retain();
+
+                return awaited;
+              }
+              continue;
+            }
+
+            const deferred = yield* Deferred.make<
+              RunningObjectInstance,
+              ClusterObjectNotFoundError
+            >();
+            inFlight.set(fullId, deferred);
+
+            return yield* createInstanceInner(classKey, fullId).pipe(
+              Effect.onExit((exit) => {
+                inFlight.delete(fullId);
+                return Deferred.done(deferred, exit);
+              }),
+            );
           }
-
-          // Deduplicate concurrent instantiations per fullId so two requests never spin up
-          // competing InputGate instances for the same aggregate/view.
-          const pending = inFlight.get(fullId);
-          if (pending !== undefined) {
-            return yield* Deferred.await(pending);
-          }
-
-          const deferred = yield* Deferred.make<
-            RunningObjectInstance,
-            ClusterObjectNotFoundError
-          >();
-          inFlight.set(fullId, deferred);
-
-          return yield* createInstanceInner(classKey, fullId).pipe(
-            Effect.onExit((exit) => {
-              inFlight.delete(fullId);
-              return Deferred.done(deferred, exit);
-            }),
-          );
         });
 
       const makeNamespaceFor = (classKey: string): Namespace => ({
@@ -800,8 +1057,10 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                 }
 
                 return (...args: readonly unknown[]) =>
-                  Effect.flatMap(getOrCreateInstance(classKey, key), (instance) =>
-                    instance.call(prop, args),
+                  Effect.acquireUseRelease(
+                    acquireInstance(classKey, key),
+                    (instance) => instance.call(prop, args),
+                    (instance) => Effect.sync(() => instance.release()),
                   );
               },
             },
@@ -822,7 +1081,12 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               yield* Queue.offer(backgroundQueue, {
                 effect: Effect.forEach(
                   pendingKeys,
-                  (objectKey) => getOrCreateInstance(classKey, objectKey).pipe(Effect.ignore),
+                  (objectKey) =>
+                    Effect.acquireUseRelease(
+                      acquireInstance(classKey, objectKey),
+                      () => Effect.void,
+                      (instance) => Effect.sync(() => instance.release()),
+                    ).pipe(Effect.ignore),
                   { concurrency: 8, discard: true },
                 ),
               });

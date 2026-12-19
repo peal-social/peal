@@ -67,33 +67,14 @@ jobs:
 
       - name: Configure SSH for remote Docker host (if provisioned)
         id: ssh
-        env:
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-        run: |
-          if [ -n "${SSH_PRIVATE_KEY:-}" ] && [ -n "${SSH_KNOWN_HOSTS:-}" ]; then
-            mkdir -p "$HOME/.ssh"
-            chmod 700 "$HOME/.ssh"
-            printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/peal_deploy_ed25519"
-            chmod 600 "$HOME/.ssh/peal_deploy_ed25519"
-            printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-            chmod 644 "$HOME/.ssh/known_hosts"
-            cat <<'SSHCFG' > "$HOME/.ssh/config"
-          Host *
-            IdentityFile ~/.ssh/peal_deploy_ed25519
-            IdentitiesOnly yes
-            BatchMode yes
-            StrictHostKeyChecking yes
-            UserKnownHostsFile ~/.ssh/known_hosts
-            ConnectTimeout 15
-            ServerAliveInterval 30
-            ServerAliveCountMax 3
-          SSHCFG
-            chmod 600 "$HOME/.ssh/config"
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-          fi
+        uses: ./.github/actions/setup-ssh
+        with:
+          cf_access_client_id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          cf_access_client_secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          docker-ssh-host: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
+          mode: optional
+          ssh-known-hosts: ${{ secrets.SSH_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
       - name: Run read-only Alchemy plans
         id: plan

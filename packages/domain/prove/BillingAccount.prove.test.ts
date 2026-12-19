@@ -30,6 +30,7 @@ describe("BillingAccount formal SMT proofs (Prove)", () => {
               "CancelSubscription",
               "RemovePaymentMethod",
               "ConfigureXGuardrail",
+              "SetByoXAppConfigured",
               "RecordXPostUsage",
               "ResetBillingPeriod",
               "CloseBillingAccount",

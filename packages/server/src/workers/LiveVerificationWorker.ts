@@ -18,6 +18,13 @@ export interface LiveVerificationRunSummary {
   readonly verifiedPublicCount: number;
 }
 
+const MAX_LIVE_VERIFICATION_BACKOFF_MS = 30 * 60 * 1000;
+
+const isPermanentVaultCredentialError = (reason: string): boolean =>
+  reason.startsWith("No encrypted social credentials found") ||
+  reason.includes("does not belong to workspace") ||
+  reason.includes(", expected ");
+
 /**
  * 5-minute post-publish live visibility verification worker.
  * Catches TikTok Direct Post silent "Self Only" / private downgrades and YouTube privacy blocks,
@@ -72,23 +79,38 @@ export const runLiveVerificationOnce = (
             payload.externalPostId === undefined ||
             payload.socialAccountId === undefined
           ) {
-            yield* store.completeJob(job.id).pipe(Effect.ignore);
+            yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
             return;
           }
 
           const platform = payload.platform;
           const externalPostId = payload.externalPostId;
-          const stored = yield* vault
+          const storedResult = yield* vault
             .getSocialCredential(payload.socialAccountId, {
               platform,
               workspaceId: payload.workspaceId,
             })
-            .pipe(Effect.orElseSucceed(() => null));
+            .pipe(Effect.result);
 
-          if (stored === null) {
-            yield* store.completeJob(job.id).pipe(Effect.ignore);
+          if (Result.isFailure(storedResult)) {
+            const reason = storedResult.failure.reason;
+            if (!isPermanentVaultCredentialError(reason) && job.attempts < job.maxAttempts) {
+              const nowMs = yield* Clock.currentTimeMillis;
+              const backoffMs = Math.min(
+                60_000 * 2 ** Math.max(0, job.attempts - 1),
+                MAX_LIVE_VERIFICATION_BACKOFF_MS,
+              );
+              yield* store
+                .failJob(job.id, reason, nowMs + backoffMs, job.attempts)
+                .pipe(Effect.ignore);
+              return;
+            }
+
+            yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
             return;
           }
+
+          const stored = storedResult.success;
 
           const adapter = registry.get(platform);
           const outcome = yield* adapter
@@ -106,8 +128,9 @@ export const runLiveVerificationOnce = (
               outcome.failure.kind === "rate_limited" || outcome.failure.kind === "network_error";
             if (isTransient && job.attempts < job.maxAttempts) {
               const nowMs = yield* Clock.currentTimeMillis;
+              const backoffMs = Math.min(60_000 * job.attempts, MAX_LIVE_VERIFICATION_BACKOFF_MS);
               yield* store
-                .failJob(job.id, outcome.failure.reason, nowMs + 60_000 * job.attempts)
+                .failJob(job.id, outcome.failure.reason, nowMs + backoffMs, job.attempts)
                 .pipe(Effect.ignore);
               return;
             }
@@ -125,7 +148,7 @@ export const runLiveVerificationOnce = (
                     { headers },
                   )
                   .pipe(Effect.ignore),
-                store.completeJob(job.id).pipe(Effect.ignore),
+                store.completeJob(job.id, job.attempts).pipe(Effect.ignore),
               ],
               { concurrency: 2, discard: true },
             );
@@ -155,7 +178,7 @@ export const runLiveVerificationOnce = (
                     { headers },
                   )
                   .pipe(Effect.ignore),
-                store.completeJob(job.id).pipe(Effect.ignore),
+                store.completeJob(job.id, job.attempts).pipe(Effect.ignore),
               ],
               { concurrency: 2, discard: true },
             );
@@ -206,7 +229,7 @@ export const runLiveVerificationOnce = (
             { concurrency: 4, discard: true },
           );
 
-          yield* store.completeJob(job.id).pipe(Effect.ignore);
+          yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
         }),
       { concurrency: 6, discard: true },
     );

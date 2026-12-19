@@ -95,7 +95,7 @@ export class ChangePlanTier extends Domain.Command("ChangePlanTier", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, HumanSessionRequired, BillingNotActive],
+  rejects: [Forbidden, BillingNotActive],
 }) {}
 
 export class CancelSubscription extends Domain.Command("CancelSubscription", {

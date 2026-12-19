@@ -22,12 +22,26 @@ import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { invalidatePostgresObjectCacheForWorkspace } from "../runtime/PostgresClusterRuntime.ts";
 import { PostHogService } from "../telemetry/PostHogService.ts";
 
+const MAX_ERASURE_BACKOFF_MS = 60 * 60 * 1000;
+
 export const ErasureJobPayloadSchema = Schema.fromJsonString(
   Schema.Struct({
     actorUserId: Schema.optional(Schema.String),
+    memberUserIds: Schema.optional(Schema.Array(Schema.String)),
     workspaceId: Schema.String,
   }),
 );
+
+export const UserCleanupJobPayloadSchema = Schema.fromJsonString(
+  Schema.Struct({
+    userId: Schema.String,
+  }),
+);
+
+export interface UserCleanupRunSummary {
+  readonly cleanedUsers: number;
+  readonly failedCleanups: number;
+}
 
 export interface ErasureRunSummary {
   readonly erasedWorkspaces: number;
@@ -40,7 +54,7 @@ const cancelWorkspaceStripeBilling = (
   store: OperationalStore["Service"],
   maybeConfig: Option.Option<ServerConfig["Service"]>,
   maybePublicHttp: Option.Option<PublicHttp["Service"]>,
-): Effect.Effect<void> =>
+): Effect.Effect<void, OperationalStoreError> =>
   Effect.gen(function* () {
     if (Option.isNone(maybeConfig) || Option.isNone(maybePublicHttp)) {
       return;
@@ -51,9 +65,7 @@ const cancelWorkspaceStripeBilling = (
       return;
     }
 
-    const billing = yield* store
-      .getWorkspaceBilling(workspaceId)
-      .pipe(Effect.orElseSucceed(() => null));
+    const billing = yield* store.getWorkspaceBilling(workspaceId);
     if (billing === null) {
       return;
     }
@@ -106,15 +118,21 @@ const escapeLikePattern = (value: string): string =>
 
 /**
  * Full GDPR cascade erasure across:
- * 1. All workspace members in PostHog (`personsBulkDeleteCreate` on EU REST host)
+ * 1. Snapshot all workspace member user IDs BEFORE deleting operational rows
  * 2. Active Stripe subscription cancellation + payment method detachment
  * 3. S3/R2 workspace media prefix deletion (`workspaces/${workspaceId}/`)
  * 4. Better Auth workspace SSO providers & OAuth 2.1 clients/tokens
  * 5. `alchemy_domain_objects` workspace event/snapshot rows (when Postgres SqlClient is active)
- * 6. All 17 `OperationalStore` tables (`deleteWorkspaceData`)
+ * 6. PostHog person bulk deletion for all snapshotted workspace members
+ * 7. All 18 `OperationalStore` tables (`deleteWorkspaceData`)
+ *
+ * Failures in S3 deletion (including truncated pagination), Better Auth cleanup,
+ * `DELETE FROM alchemy_domain_objects`, PostHog erasure, or `OperationalStore`
+ * propagate so durable retry jobs trigger instead of silently completing partial erasure.
  */
 export const eraseWorkspaceCascade = (input: {
   readonly actorUserId?: string;
+  readonly memberUserIds?: readonly string[];
   readonly workspaceId: string;
 }): Effect.Effect<
   {
@@ -122,7 +140,7 @@ export const eraseWorkspaceCascade = (input: {
     readonly purgedMediaObjects: number;
     readonly purgedTables: number;
   },
-  OperationalStoreError,
+  ErasureDeliveryFailed | OperationalStoreError,
   OperationalStore | PostHogService
 > =>
   Effect.gen(function* () {
@@ -134,11 +152,13 @@ export const eraseWorkspaceCascade = (input: {
     const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
     const maybeSql = yield* Effect.serviceOption(SqlClient);
 
-    // 1. Snapshot all member user IDs BEFORE deleting memberships so every workspace member is erased in PostHog.
-    const members = yield* store
-      .listWorkspaceMembers(input.workspaceId)
-      .pipe(Effect.orElseSucceed(() => []));
-    const memberUserIds = new Set<string>(members.map((member) => member.userId));
+    // 1. Snapshot all member user IDs BEFORE deleting operational tables so every
+    //    workspace member is erased in PostHog (including across retries).
+    const members = yield* store.listWorkspaceMembers(input.workspaceId);
+    const memberUserIds = new Set<string>(input.memberUserIds ?? []);
+    for (const member of members) {
+      memberUserIds.add(member.userId);
+    }
     if (input.actorUserId !== undefined && input.actorUserId.length > 0) {
       memberUserIds.add(input.actorUserId);
     }
@@ -153,10 +173,24 @@ export const eraseWorkspaceCascade = (input: {
                 WorkspaceId.make(input.workspaceId),
                 Option.isSome(maybePublicHttp) ? maybePublicHttp.value.client : undefined,
               )
-              .pipe(Effect.orElseSucceed(() => 0))
+              .pipe(
+                Effect.mapError(
+                  (err) =>
+                    new ErasureDeliveryFailed({
+                      reason: `S3 media erasure failed: ${err.reason}`,
+                    }),
+                ),
+              )
           : Effect.succeed(0),
         Option.isSome(maybeBetterAuth)
-          ? maybeBetterAuth.value.deleteWorkspaceAuthData(input.workspaceId).pipe(Effect.ignore)
+          ? maybeBetterAuth.value.deleteWorkspaceAuthDataStrict(input.workspaceId).pipe(
+              Effect.mapError(
+                (err) =>
+                  new ErasureDeliveryFailed({
+                    reason: `Better Auth workspace erasure failed: ${err.reason}`,
+                  }),
+              ),
+            )
           : Effect.void,
       ],
       { concurrency: 3 },
@@ -174,6 +208,10 @@ export const eraseWorkspaceCascade = (input: {
       // the Workspace aggregate so `ErasedWorkspaceStaysErased` still holds across cold restarts.
       // Escaped LIKE patterns ensure `_` in workspace IDs (e.g. `ws_1`) never match sibling
       // workspaces (`ws_10`, `wsA1`).
+      // Invalidate cached instances BEFORE deleting rows so any in-flight transaction drains or
+      // aborts instead of flushing pre-erasure state back to Postgres, then invalidate again
+      // AFTER the DELETE to discard anything hydrated concurrently during the delete.
+      yield* invalidatePostgresObjectCacheForWorkspace(input.workspaceId);
       yield* sql`
         DELETE FROM alchemy_domain_objects
         WHERE object IN (
@@ -189,20 +227,20 @@ export const eraseWorkspaceCascade = (input: {
         )
       `.pipe(
         Effect.andThen(invalidatePostgresObjectCacheForWorkspace(input.workspaceId)),
-        Effect.catchCause((cause) =>
-          Effect.logWarning(
-            `Failed to purge alchemy_domain_objects for workspace ${input.workspaceId}`,
-            cause,
-          ),
+        Effect.mapError(
+          (err) =>
+            new ErasureDeliveryFailed({
+              reason: `Domain object erasure failed for workspace ${input.workspaceId}: ${String(err)}`,
+            }),
         ),
       );
     }
 
-    // 6. Delete all operational tables for this workspace.
-    const result = yield* store.deleteWorkspaceData(input.workspaceId);
+    // 6. Bulk-erase every snapshotted workspace member + initiating actor in PostHog.
+    yield* posthog.erasePersons([...memberUserIds]);
 
-    // 7. Bulk-erase every workspace member + initiating actor in PostHog in a single request.
-    yield* posthog.erasePersons([...memberUserIds]).pipe(Effect.ignore);
+    // 7. Delete all operational tables for this workspace once external/domain purges succeed.
+    const result = yield* store.deleteWorkspaceData(input.workspaceId);
 
     return {
       erasedMembers: memberUserIds.size,
@@ -234,22 +272,33 @@ export const runErasureOnce = (
           );
 
           if (parsed === null) {
-            yield* store.failJob(job.id, "Malformed erasure job payload", null).pipe(Effect.ignore);
+            yield* store
+              .failJob(job.id, "Malformed erasure job payload", null, job.attempts)
+              .pipe(Effect.ignore);
             failedErasures += 1;
             return;
           }
 
           const outcome = yield* eraseWorkspaceCascade({
             ...(parsed.actorUserId !== undefined ? { actorUserId: parsed.actorUserId } : {}),
+            ...(parsed.memberUserIds !== undefined ? { memberUserIds: parsed.memberUserIds } : {}),
             workspaceId: parsed.workspaceId,
           }).pipe(Effect.result);
 
           if (Result.isFailure(outcome)) {
             const nowMs = yield* Clock.currentTimeMillis;
             const canRetry = job.attempts < job.maxAttempts;
-            const backoffMs = 60_000 * 2 ** Math.max(0, job.attempts - 1);
+            const backoffMs = Math.min(
+              60_000 * 2 ** Math.max(0, job.attempts - 1),
+              MAX_ERASURE_BACKOFF_MS,
+            );
             yield* store
-              .failJob(job.id, outcome.failure.reason, canRetry ? nowMs + backoffMs : null)
+              .failJob(
+                job.id,
+                outcome.failure.reason,
+                canRetry ? nowMs + backoffMs : null,
+                job.attempts,
+              )
               .pipe(Effect.ignore);
             failedErasures += 1;
             return;
@@ -257,12 +306,73 @@ export const runErasureOnce = (
 
           erasedWorkspaces += 1;
           purgedTablesTotal += outcome.success.purgedTables;
-          yield* store.completeJob(job.id).pipe(Effect.ignore);
+          yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
         }),
       { concurrency: 4, discard: true },
     );
 
     return { erasedWorkspaces, failedErasures, purgedTablesTotal };
+  });
+
+/**
+ * Claims pending `userCleanup` fallback jobs enqueued when Better Auth `afterDelete`
+ * exhausts bounded retries, ensuring ghost owner memberships and API keys are purged.
+ */
+export const runUserCleanupOnce = (
+  limit = 10,
+): Effect.Effect<UserCleanupRunSummary, never, OperationalStore> =>
+  Effect.gen(function* () {
+    const store = yield* OperationalStore;
+    const jobs = yield* store
+      .claimDueJobs("userCleanup", limit)
+      .pipe(Effect.orElseSucceed(() => []));
+
+    let cleanedUsers = 0;
+    let failedCleanups = 0;
+
+    yield* Effect.forEach(
+      jobs,
+      (job) =>
+        Effect.gen(function* () {
+          const parsed = yield* Schema.decodeEffect(UserCleanupJobPayloadSchema)(
+            job.payloadJson,
+          ).pipe(Effect.orElseSucceed(() => null));
+
+          if (parsed === null) {
+            yield* store
+              .failJob(job.id, "Malformed userCleanup job payload", null, job.attempts)
+              .pipe(Effect.ignore);
+            failedCleanups += 1;
+            return;
+          }
+
+          const outcome = yield* store.deleteUserData(parsed.userId).pipe(Effect.result);
+          if (Result.isFailure(outcome)) {
+            const nowMs = yield* Clock.currentTimeMillis;
+            const canRetry = job.attempts < job.maxAttempts;
+            const backoffMs = Math.min(
+              60_000 * 2 ** Math.max(0, job.attempts - 1),
+              MAX_ERASURE_BACKOFF_MS,
+            );
+            yield* store
+              .failJob(
+                job.id,
+                outcome.failure.reason,
+                canRetry ? nowMs + backoffMs : null,
+                job.attempts,
+              )
+              .pipe(Effect.ignore);
+            failedCleanups += 1;
+            return;
+          }
+
+          cleanedUsers += 1;
+          yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
+        }),
+      { concurrency: 4, discard: true },
+    );
+
+    return { cleanedUsers, failedCleanups };
   });
 
 /**
@@ -274,68 +384,41 @@ export const ErasureCascadeLive = ErasureNotifier.toLayer(
   Effect.gen(function* () {
     const posthog = yield* PostHogService;
     const maybeStore = yield* Effect.serviceOption(OperationalStore);
-    const maybeConfig = yield* Effect.serviceOption(ServerConfig);
-    const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
-    const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
-    const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
-    const maybeSql = yield* Effect.serviceOption(SqlClient);
+    const capturedServices = yield* Effect.context<PostHogService>();
 
     return {
       purgeWorkspace: Effect.fn(
         function* (args) {
           if (Option.isSome(maybeStore)) {
             const store = maybeStore.value;
-            let cascadeEffect: Effect.Effect<
-              {
-                readonly erasedMembers: number;
-                readonly purgedMediaObjects: number;
-                readonly purgedTables: number;
-              },
-              OperationalStoreError
-            > = eraseWorkspaceCascade({
+            const initialMembers = yield* store
+              .listWorkspaceMembers(args.workspaceId)
+              .pipe(Effect.orElseSucceed(() => []));
+            const memberUserIds = Array.from(
+              new Set<string>([...initialMembers.map((member) => member.userId), args.erasedBy]),
+            );
+
+            const outcome = yield* eraseWorkspaceCascade({
               actorUserId: args.erasedBy,
+              memberUserIds,
               workspaceId: args.workspaceId,
             }).pipe(
               Effect.provideService(OperationalStore, store),
-              Effect.provideService(PostHogService, posthog),
+              Effect.provideContext(capturedServices),
+              Effect.result,
             );
-
-            if (Option.isSome(maybeConfig)) {
-              cascadeEffect = cascadeEffect.pipe(
-                Effect.provideService(ServerConfig, maybeConfig.value),
-              );
-            }
-            if (Option.isSome(maybePublicHttp)) {
-              cascadeEffect = cascadeEffect.pipe(
-                Effect.provideService(PublicHttp, maybePublicHttp.value),
-              );
-            }
-            if (Option.isSome(maybeMediaStorage)) {
-              cascadeEffect = cascadeEffect.pipe(
-                Effect.provideService(MediaStorage, maybeMediaStorage.value),
-              );
-            }
-            if (Option.isSome(maybeBetterAuth)) {
-              cascadeEffect = cascadeEffect.pipe(
-                Effect.provideService(PealBetterAuth, maybeBetterAuth.value),
-              );
-            }
-            if (Option.isSome(maybeSql)) {
-              cascadeEffect = cascadeEffect.pipe(Effect.provideService(SqlClient, maybeSql.value));
-            }
-
-            const outcome = yield* cascadeEffect.pipe(Effect.result);
 
             if (Result.isFailure(outcome)) {
               const nowMs = yield* Clock.currentTimeMillis;
               const payloadJson = yield* Schema.encodeEffect(ErasureJobPayloadSchema)({
                 actorUserId: args.erasedBy,
+                memberUserIds,
                 workspaceId: args.workspaceId,
               }).pipe(Effect.orElseSucceed(() => "{}"));
               yield* store
                 .enqueueJob({
                   fingerprint: null,
-                  id: `erase_${args.workspaceId}_${String(nowMs)}`,
+                  id: `erase_${args.workspaceId}`,
                   kind: "erasure",
                   maxAttempts: 5,
                   payloadJson,

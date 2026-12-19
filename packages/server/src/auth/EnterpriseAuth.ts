@@ -21,8 +21,11 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import { SqlClient } from "effect/sql/SqlClient";
 import type { Connection } from "effect/sql/SqlConnection";
 import type { CompiledQuery, DatabaseConnection, Dialect, Driver, QueryResult } from "kysely";
@@ -33,6 +36,64 @@ import type { OperationalStoreShape } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
+import { toMs } from "../shared/ServerHelpers.ts";
+
+const USER_CLEANUP_RETRY_SCHEDULE = Schedule.exponential("100 millis").pipe(
+  Schedule.upTo({ times: 3 }),
+);
+export const USER_CLEANUP_JOB_WORKSPACE_ID = "__system_user_cleanup__";
+const UserCleanupJobPayloadJson = Schema.fromJsonString(
+  Schema.Struct({
+    userId: Schema.String,
+  }),
+);
+const encodeUserCleanupPayload = Schema.encodeEffect(UserCleanupJobPayloadJson);
+
+/**
+ * Deletes a deleted user's operational memberships and revokes API keys with bounded retries.
+ * If all retries fail, logs a critical error alert and enqueues a durable `userCleanup` retry job
+ * so ghost owner rows cannot survive transient database errors.
+ */
+export const cleanupDeletedUserOperationalData = (
+  store: OperationalStoreShape,
+  userId: string,
+): Effect.Effect<void> =>
+  store.deleteUserData(userId).pipe(
+    Effect.retry(USER_CLEANUP_RETRY_SCHEDULE),
+    Effect.asVoid,
+    Effect.catchCause((cause) =>
+      Effect.gen(function* () {
+        yield* Effect.logError(
+          `CRITICAL: post-delete operational cleanup exhausted retries for deleted user ${userId}; enqueueing durable userCleanup job`,
+          cause,
+        );
+        const nowMs = yield* Clock.currentTimeMillis;
+        const payloadJson = yield* encodeUserCleanupPayload({ userId }).pipe(
+          Effect.orElseSucceed(() => "{}"),
+        );
+        yield* store
+          .enqueueJob({
+            fingerprint: null,
+            id: `user_cleanup_${userId}`,
+            kind: "userCleanup",
+            maxAttempts: 5,
+            payloadJson,
+            runAtMs: nowMs + 15_000,
+            targetRef: userId,
+            workspaceId: USER_CLEANUP_JOB_WORKSPACE_ID,
+          })
+          .pipe(
+            Effect.catchCause((enqueueCause) =>
+              Effect.logError(
+                `CRITICAL: failed to enqueue durable userCleanup fallback job for deleted user ${userId}`,
+                enqueueCause,
+              ),
+            ),
+          );
+      }),
+    ),
+  );
 
 export const PEAL_OAUTH_SCOPES = [
   "openid",
@@ -172,20 +233,6 @@ export const sha256Base64UrlUnpadded = (value: string): Effect.Effect<string> =>
 
     return Buffer.from(digest).toString("base64url");
   });
-
-const parseTimestampMs = (value: Date | string | null | undefined): number | null => {
-  if (value === null || value === undefined) {
-    return null;
-  }
-
-  if (value instanceof Date) {
-    return value.getTime();
-  }
-
-  const parsed = DateTime.make(value);
-
-  return Option.isSome(parsed) ? DateTime.toEpochMillis(parsed.value) : null;
-};
 
 const isJwtFormat = (token: string): boolean => token.split(".").length === 3;
 
@@ -388,28 +435,13 @@ const buildBetterAuthInstance = (input: {
           );
         }
 
-        // Update SCIM sync counter and timestamp
-        const [scimCfg, syncedMembersCount, nowMs] = await Promise.all([
-          Effect.runPromise(
-            store.getScimConfig(workspaceId).pipe(Effect.orElseSucceed(() => null)),
-          ),
-          Effect.runPromise(
-            store.countWorkspaceMembers(workspaceId).pipe(Effect.orElseSucceed(() => 0)),
-          ),
-          Effect.runPromise(Clock.currentTimeMillis),
-        ]);
-
-        if (scimCfg !== null) {
-          await Effect.runPromise(
-            store
-              .upsertScimConfig({
-                ...scimCfg,
-                lastSyncedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
-                syncedMembersCount,
-              })
-              .pipe(Effect.ignore),
-          );
-        }
+        // Atomically update SCIM sync timestamp & member count without clobbering concurrent token/enabled edits.
+        const nowMs = await Effect.runPromise(Clock.currentTimeMillis);
+        await Effect.runPromise(
+          store
+            .updateScimSyncStatus(workspaceId, DateTime.formatIso(DateTime.makeUnsafe(nowMs)))
+            .pipe(Effect.ignore),
+        );
       },
     },
   });
@@ -557,25 +589,14 @@ const buildBetterAuthInstance = (input: {
     user: {
       deleteUser: {
         afterDelete: async (deletedUser) => {
-          await Effect.runPromise(
-            store
-              .deleteUserData(deletedUser.id)
-              .pipe(
-                Effect.catchCause((cause) =>
-                  Effect.logWarning(
-                    `Failed to run post-delete operational cleanup for deleted user ${deletedUser.id}`,
-                    cause,
-                  ),
-                ),
-              ),
-          );
+          await Effect.runPromise(cleanupDeletedUserOperationalData(store, deletedUser.id));
           if (cleanupDeletedUserPluginData !== null) {
             await cleanupDeletedUserPluginData(deletedUser.id);
           }
         },
         beforeDelete: async (targetUser) => {
-          const cleanup = await Effect.runPromise(
-            store.deleteUserDataIfNotSoleOwner(targetUser.id),
+          const safety = await Effect.runPromise(
+            store.checkUserDeletionSafety(targetUser.id),
           ).catch(() => {
             throw new APIError("INTERNAL_SERVER_ERROR", {
               code: "ACCOUNT_DELETE_PRECHECK_FAILED",
@@ -583,7 +604,7 @@ const buildBetterAuthInstance = (input: {
             });
           });
 
-          if (!cleanup.deleted) {
+          if (!safety.allowed) {
             throw new APIError("CONFLICT", {
               code: "SOLE_WORKSPACE_OWNER",
               message:
@@ -592,7 +613,7 @@ const buildBetterAuthInstance = (input: {
           }
 
           if (transferOwnedSsoProviders !== null) {
-            await transferOwnedSsoProviders(targetUser.id, cleanup.survivingOwnersByWorkspace);
+            await transferOwnedSsoProviders(targetUser.id, safety.survivingOwnersByWorkspace);
           }
         },
         enabled: true,
@@ -615,7 +636,10 @@ const buildBetterAuthInstance = (input: {
           cause,
         ),
       );
-      return;
+      throw new APIError("INTERNAL_SERVER_ERROR", {
+        code: "SSO_PROVIDER_TRANSFER_FAILED",
+        message: "Could not inspect workspace SAML providers before deleting account.",
+      });
     }
 
     for (const rawProvider of rawProviders) {
@@ -632,14 +656,25 @@ const buildBetterAuthInstance = (input: {
       let candidateOwnerIds = survivingOwnersByWorkspace[workspaceId];
       if (candidateOwnerIds === undefined) {
         const workspaceMembers = await Effect.runPromise(
-          store.listWorkspaceMembers(workspaceId).pipe(Effect.orElseSucceed(() => [])),
-        );
+          store.listWorkspaceMembers(workspaceId),
+        ).catch(() => {
+          throw new APIError("INTERNAL_SERVER_ERROR", {
+            code: "SSO_PROVIDER_TRANSFER_FAILED",
+            message: "Could not verify surviving workspace owners for SAML provider transfer.",
+          });
+        });
         candidateOwnerIds = workspaceMembers
           .filter((member) => member.userId !== userId && member.role === "owner")
           .map((member) => member.userId)
           .toSorted();
       }
 
+      // Solo workspace with no surviving co-owner: leave for post-delete cleanup / FK cascade.
+      if (candidateOwnerIds.length === 0) {
+        continue;
+      }
+
+      let transferred = false;
       for (const candidateOwnerId of candidateOwnerIds) {
         try {
           const existingOwner = await ctx.adapter.findOne<{ readonly id: string }>({
@@ -655,10 +690,18 @@ const buildBetterAuthInstance = (input: {
             update: { userId: existingOwner.id },
             where: [{ field: "id", value: decoded.value.id }],
           });
+          transferred = true;
           break;
         } catch {
           // Candidate co-owner may have been deleted concurrently; try next surviving owner.
         }
+      }
+
+      if (!transferred) {
+        throw new APIError("INTERNAL_SERVER_ERROR", {
+          code: "SSO_PROVIDER_TRANSFER_FAILED",
+          message: "Could not transfer workspace SAML provider ownership before deleting account.",
+        });
       }
     }
   };
@@ -705,6 +748,9 @@ export interface PealBetterAuthShape {
   readonly auth: PealBetterAuthInstance;
   readonly authServerMetadata: (request: Request) => Promise<Response>;
   readonly deleteWorkspaceAuthData: (workspaceId: string) => Effect.Effect<void>;
+  readonly deleteWorkspaceAuthDataStrict: (
+    workspaceId: string,
+  ) => Effect.Effect<void, EnterpriseAuthError>;
   readonly disableSamlProvider: (providerId: string) => Effect.Effect<void>;
   readonly getSession: (headers: globalThis.Headers) => Effect.Effect<{
     readonly email: string;
@@ -736,6 +782,7 @@ export interface PealBetterAuthShape {
     readonly workspaceId: string;
   }) => Effect.Effect<void, EnterpriseAuthError>;
   readonly revokeOAuthClient: (clientId: string) => Effect.Effect<void>;
+  readonly revokeOAuthClientStrict: (clientId: string) => Effect.Effect<void, EnterpriseAuthError>;
   readonly verifyOAuthBearer: (token: string) => Effect.Effect<OAuthIntrospectionOutcome>;
   readonly verifySamlDomainDns: (input: {
     readonly domain: string;
@@ -929,9 +976,12 @@ export const PealBetterAuthLive: Layer.Layer<
         },
       });
 
-    const revokeOAuthClient: PealBetterAuthShape["revokeOAuthClient"] = (clientId) =>
+    const revokeOAuthClientStrict: PealBetterAuthShape["revokeOAuthClientStrict"] = (clientId) =>
       Effect.tryPromise({
-        catch: () => undefined,
+        catch: (err) =>
+          new EnterpriseAuthError({
+            reason: `Failed to revoke OAuth client "${clientId}": ${String(err)}`,
+          }),
         try: async () => {
           const ctx = await auth.$context;
           await ctx.adapter.updateMany({
@@ -948,10 +998,10 @@ export const PealBetterAuthLive: Layer.Layer<
             where: [{ field: "clientId", value: clientId }],
           });
         },
-      }).pipe(
-        Effect.asVoid,
-        Effect.orElseSucceed(() => undefined),
-      );
+      });
+
+    const revokeOAuthClient: PealBetterAuthShape["revokeOAuthClient"] = (clientId) =>
+      revokeOAuthClientStrict(clientId).pipe(Effect.ignore);
 
     const registerSamlProvider: PealBetterAuthShape["registerSamlProvider"] = (input) =>
       Effect.gen(function* () {
@@ -1112,15 +1162,27 @@ export const PealBetterAuthLive: Layer.Layer<
         return { verified: true };
       });
 
-    const deleteWorkspaceAuthData: PealBetterAuthShape["deleteWorkspaceAuthData"] = (workspaceId) =>
+    const deleteWorkspaceAuthDataStrict: PealBetterAuthShape["deleteWorkspaceAuthDataStrict"] = (
+      workspaceId,
+    ) =>
       Effect.gen(function* () {
-        const apps = yield* store.listOAuthApps(workspaceId).pipe(Effect.orElseSucceed(() => []));
+        const apps = yield* store.listOAuthApps(workspaceId).pipe(
+          Effect.mapError(
+            (err) =>
+              new EnterpriseAuthError({
+                reason: `Failed to list OAuth apps for workspace "${workspaceId}": ${err.reason}`,
+              }),
+          ),
+        );
         for (const app of apps) {
-          yield* revokeOAuthClient(app.clientId);
+          yield* revokeOAuthClientStrict(app.clientId);
         }
 
         yield* Effect.tryPromise({
-          catch: () => undefined,
+          catch: (err) =>
+            new EnterpriseAuthError({
+              reason: `Failed to delete Better Auth SSO providers for workspace "${workspaceId}": ${String(err)}`,
+            }),
           try: async () => {
             const ctx = await auth.$context;
             await ctx.adapter.deleteMany({
@@ -1128,21 +1190,29 @@ export const PealBetterAuthLive: Layer.Layer<
               where: [{ field: "organizationId", value: workspaceId }],
             });
           },
-        }).pipe(Effect.ignore);
+        });
       });
+
+    const deleteWorkspaceAuthData: PealBetterAuthShape["deleteWorkspaceAuthData"] = (workspaceId) =>
+      deleteWorkspaceAuthDataStrict(workspaceId).pipe(Effect.ignore);
 
     const checkClientActiveAndWorkspace = (clientId: string) =>
       Effect.gen(function* () {
-        const appRow = yield* store
-          .findOAuthAppByClientId(clientId)
-          .pipe(Effect.orElseSucceed(() => null));
+        const appRowResult = yield* store.findOAuthAppByClientId(clientId).pipe(Effect.result);
+        if (Result.isFailure(appRowResult)) {
+          return { allowed: false as const };
+        }
+        const appRow = appRowResult.success;
 
         if (appRow !== null && appRow.status === "revoked") {
           return { allowed: false as const };
         }
 
-        const rawClient = yield* Effect.tryPromise({
-          catch: () => null,
+        const rawClientResult = yield* Effect.tryPromise({
+          catch: (err) =>
+            new EnterpriseAuthError({
+              reason: `Failed to inspect oauthClient "${clientId}": ${String(err)}`,
+            }),
           try: async () => {
             const ctx = await auth.$context;
 
@@ -1151,11 +1221,16 @@ export const PealBetterAuthLive: Layer.Layer<
               where: [{ field: "clientId", value: clientId }],
             });
           },
-        }).pipe(Effect.orElseSucceed(() => null));
+        }).pipe(Effect.result);
+
+        if (Result.isFailure(rawClientResult)) {
+          return { allowed: false as const };
+        }
+        const rawClient = rawClientResult.success;
 
         if (rawClient !== null) {
           const decodedClient = Schema.decodeOption(OAuthClientRowSchema)(rawClient);
-          if (Option.isSome(decodedClient) && decodedClient.value.disabled === true) {
+          if (Option.isNone(decodedClient) || decodedClient.value.disabled === true) {
             return { allowed: false as const };
           }
         }
@@ -1193,7 +1268,7 @@ export const PealBetterAuthLive: Layer.Layer<
           return false;
         }
 
-        const expMs = parseTimestampMs(decodedSession.value.expiresAt);
+        const expMs = toMs(decodedSession.value.expiresAt);
 
         return expMs === null || expMs > nowMs;
       });
@@ -1287,7 +1362,7 @@ export const PealBetterAuthLive: Layer.Layer<
           return { active: false, scopes: [] };
         }
 
-        const expiresAtMs = parseTimestampMs(row.expiresAt);
+        const expiresAtMs = toMs(row.expiresAt);
         if (expiresAtMs !== null && expiresAtMs <= nowMs) {
           return { active: false, scopes: [] };
         }
@@ -1351,17 +1426,79 @@ export const PealBetterAuthLive: Layer.Layer<
         };
       });
 
+    const deleteUserSemaphore = Semaphore.makeUnsafe(1);
+    const deleteUserServices = yield* Effect.context<never>();
+    const runDeleteUserPromise = Effect.runPromiseWith(deleteUserServices);
+
+    const isDeleteUserRequest = (request: Request): boolean => {
+      if (request.method !== "POST") {
+        return false;
+      }
+      try {
+        const pathname = new URL(request.url, config.apiUrl).pathname
+          .replace(/\/+/gu, "/")
+          .replace(/\/+$/u, "")
+          .toLowerCase();
+
+        return pathname.endsWith("/delete-user");
+      } catch {
+        return false;
+      }
+    };
+
+    const runSerializedDeleteUser = (request: Request): Promise<Response> =>
+      runDeleteUserPromise(
+        deleteUserSemaphore.withPermits(1)(
+          Option.isNone(maybeSql)
+            ? Effect.promise(() => auth.handler(request))
+            : Effect.scoped(
+                Effect.gen(function* () {
+                  const sql = maybeSql.value;
+                  const conn = yield* sql.reserve;
+                  const onConn = <A, E>(query: Effect.Effect<A, E>) =>
+                    query.pipe(Effect.provideService(sql.transactionService, [conn, 0]));
+
+                  return yield* Effect.acquireUseRelease(
+                    onConn(
+                      sql`SELECT pg_advisory_lock(hashtextextended('peal_account_delete', 0))`,
+                    ),
+                    () => Effect.promise(() => auth.handler(request)),
+                    () => releasePostgresAdvisoryLock(sql, onConn, "peal_account_delete"),
+                  );
+                }),
+              ).pipe(
+                Effect.catchTag("SqlError", () =>
+                  Effect.succeed(
+                    new Response(
+                      JSON.stringify({
+                        code: "ACCOUNT_DELETE_PRECHECK_FAILED",
+                        message: "Could not acquire account deletion lock.",
+                      }),
+                      {
+                        headers: { "content-type": "application/json" },
+                        status: 500,
+                      },
+                    ),
+                  ),
+                ),
+              ),
+        ),
+      );
+
     return {
       auth,
       authServerMetadata,
       deleteWorkspaceAuthData,
+      deleteWorkspaceAuthDataStrict,
       disableSamlProvider,
       getSession,
-      handler: (request) => auth.handler(request),
+      handler: (request) =>
+        isDeleteUserRequest(request) ? runSerializedDeleteUser(request) : auth.handler(request),
       openIdConfigMetadata,
       registerOAuthApp,
       registerSamlProvider,
       revokeOAuthClient,
+      revokeOAuthClientStrict,
       verifyOAuthBearer,
       verifySamlDomainDns,
     };

@@ -10,4 +10,4 @@ export {
   type PlatformMeta,
 } from "./format.ts";
 export { pealIcons, type PealIconName, type PealIconNode } from "./icons.ts";
-export { pealBrandColors, pealMark, type PealMarkRibbon } from "./peal-mark.ts";
+export { pealMark, type PealMarkRibbon } from "./peal-mark.ts";

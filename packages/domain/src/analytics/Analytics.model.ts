@@ -25,6 +25,9 @@ export const adCampaignSnapshotKey = (
   campaignId: string,
 ): AdCampaignKey => AdCampaignKey.make(`${workspaceId}:${adAccountId}:${campaignId}`);
 
+export const workspacePaidCampaignKey = (adAccountId: string, campaignId: string): string =>
+  `${adAccountId}:${campaignId}`;
+
 export const OrganicPostSource = Schema.Literals(["peal", "native"]);
 export type OrganicPostSource = typeof OrganicPostSource.Type;
 
@@ -290,7 +293,7 @@ export class WorkspaceAnalytics extends Domain.View("WorkspaceAnalytics", {
       ...view,
       paidCampaigns: {
         ...view.paidCampaigns,
-        [event.row.campaignId]: event.row,
+        [workspacePaidCampaignKey(event.row.adAccountId, event.row.campaignId)]: event.row,
       },
     }),
   },
@@ -308,6 +311,7 @@ export class WorkspaceAnalytics extends Domain.View("WorkspaceAnalytics", {
     organicPosts: Schema.Record(Schema.String, OrganicSummaryRow),
     paidCampaigns: Schema.Record(Schema.String, AdPerformanceRow),
   }),
+  version: 1,
 }) {}
 
 export const WorkspaceAnalyticsLive = WorkspaceAnalytics.toLayer(

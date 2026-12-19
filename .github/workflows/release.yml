@@ -172,6 +172,7 @@ jobs:
           TAG_VERSION="$tag_version" bun -e '
             import { readFileSync, writeFileSync } from "node:fs";
             const version = process.env.TAG_VERSION;
+            if (!version) throw new Error("TAG_VERSION is required");
             for (const file of [
               "packages/cli/package.json",
               "packages/skills/package.json",
@@ -182,7 +183,16 @@ jobs:
               doc.version = version;
               writeFileSync(file, JSON.stringify(doc, null, 2) + "\n", "utf-8");
             }
+            const skillPath = "packages/skills/skills/peal/SKILL.md";
+            const skillMd = readFileSync(skillPath, "utf-8");
+            const versionLineRe = /^(  version:\s*)"[^"]*"$/mu;
+            if (!versionLineRe.test(skillMd)) {
+              throw new Error("Missing metadata.version frontmatter line in " + skillPath);
+            }
+            const nextSkillMd = skillMd.replace(versionLineRe, (_, prefix) => prefix + "\"" + version + "\"");
+            writeFileSync(skillPath, nextSkillMd, "utf-8");
           '
+          bun test packages/skills/test/skill.test.ts
           (cd packages/cli && bun build src/bin.ts --target=node --format=esm --outfile=dist/bin.mjs && bun build src/index.ts --target=node --format=esm --outfile=dist/index.mjs)
           cli_version="$(node packages/cli/dist/bin.mjs --version)"
           echo "Built CLI reports: $cli_version"

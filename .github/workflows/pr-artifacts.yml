@@ -76,7 +76,11 @@ jobs:
           if bun run test; then test_status="pass"; fi
           if bun run build; then build_status="pass"; fi
           if bun test ./scripts/fern-sdk-contract.test.ts; then fern_status="pass"; fi
-          compose_services="$(docker compose config --services | sort | tr '\n' ' ' | xargs || true)"
+          compose_services="$(
+            BETTER_AUTH_SECRET="ci-compose-config-validation-placeholder-not-used" \
+              PEAL_ENCRYPTION_KEY="ci-compose-config-validation-placeholder-not-used" \
+              docker compose config --services | sort | tr '\n' ' ' | xargs || true
+          )"
           if [ "$compose_services" = "peal postgres" ]; then compose_status="pass"; fi
 
           cat <<EOF > .local/pr-artifacts/gates.json

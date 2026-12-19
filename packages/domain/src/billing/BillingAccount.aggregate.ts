@@ -69,15 +69,12 @@ const activeBilling = (
 ): Effect.Effect<ActiveBilling, BillingNotActive> =>
   state._tag === "Active" ? Effect.succeed(state) : Effect.fail(new BillingNotActive());
 
-// Compute whole-cent pass-through charge for one X post under the active guardrail.
-// Uses integer cent ceilings (Math.ceil(1.5) = 2 cents for over-allowance standard post, 20 cents for link post).
-const computeXPostChargeCents = (active: ActiveBilling, hasLink: boolean): number => {
+// Compute whole-cent pass-through charge for one standard X post under the active guardrail.
+// Uses integer cent ceilings (Math.ceil(1.5) = 2 cents for over-allowance standard posts);
+// Cloud link posts are hard-blocked via `isXLinkPostBlocked` before reaching this calculation.
+const computeXPostChargeCents = (active: ActiveBilling): number => {
   if (!active.billingEnabled || active.tier === "selfHosted" || active.xBillingMode === "byoApp") {
     return 0;
-  }
-
-  if (hasLink) {
-    return xApiCostCents.linkPost;
   }
 
   const allowance = entitlementsFor(
@@ -225,7 +222,7 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
         return yield* new XLinkPostBlockedOnCloud();
       }
 
-      const chargeCents = computeXPostChargeCents(active, cmd.hasLink);
+      const chargeCents = computeXPostChargeCents(active);
       const projectedSpendCents = active.xMonthSpendCents + chargeCents;
 
       if (chargeCents > 0) {

@@ -14,7 +14,12 @@ import type { ComposerDraft } from "../features/composer/ComposerView.ts";
 import type { ApiKeyScopePreset } from "../features/modals/AppModals.ts";
 import { allApiKeyScopes } from "../features/modals/AppModals.ts";
 import { AppRoute } from "../routes.ts";
-import type { SamplePost, SampleWorkspace, WorkspaceSnapshot } from "../state/WorkspaceData.ts";
+import type {
+  SamplePost,
+  SampleTeamMember,
+  SampleWorkspace,
+  WorkspaceSnapshot,
+} from "../state/WorkspaceData.ts";
 import { makeEmptyWorkspaceRecord } from "../state/WorkspaceData.ts";
 
 export const AppNavigation = Router.navigable(AppRoute);
@@ -93,15 +98,69 @@ export const syncSnapshotWorkspace = (
   return { ...snapshot, activeWorkspaceId: matched.id };
 };
 
-export const updateActiveWorkspace = (
+export const updateWorkspaceById = (
   snapshot: WorkspaceSnapshot,
+  workspaceId: string,
   transform: (workspace: SampleWorkspace) => SampleWorkspace,
 ): WorkspaceSnapshot => ({
   ...snapshot,
   workspaces: snapshot.workspaces.map((workspace) =>
-    workspace.id === snapshot.activeWorkspaceId ? transform(workspace) : workspace,
+    workspace.id === workspaceId ? transform(workspace) : workspace,
   ),
 });
+
+export const updateActiveWorkspace = (
+  snapshot: WorkspaceSnapshot,
+  transform: (workspace: SampleWorkspace) => SampleWorkspace,
+): WorkspaceSnapshot => updateWorkspaceById(snapshot, snapshot.activeWorkspaceId, transform);
+
+const SENTINEL_ORIGIN = "https://peal.invalid";
+
+export const isSafeRelativeRedirect = (rawUrl: string): boolean => {
+  const trimmed = rawUrl.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
+    return false;
+  }
+
+  const parsed = URL.parse(trimmed, SENTINEL_ORIGIN);
+
+  return parsed !== null && parsed.origin === SENTINEL_ORIGIN;
+};
+
+export const isSafeBrowserRedirect = (rawUrl: string): boolean => {
+  const trimmed = rawUrl.trim();
+  if (trimmed.length === 0) {
+    return false;
+  }
+
+  if (isSafeRelativeRedirect(trimmed)) {
+    return true;
+  }
+
+  const parsed = URL.parse(trimmed);
+
+  return parsed !== null && (parsed.protocol === "https:" || parsed.protocol === "http:");
+};
+
+export const isMemberRole = (value: string): value is SampleTeamMember["role"] =>
+  value === "owner" || value === "editor" || value === "approver";
+
+export const hasOpenOverlay = (model: {
+  readonly commandPaletteOpen: boolean;
+  readonly identityMediaMenuOpen: boolean;
+  readonly openFilterBarMenu: string | null;
+  readonly openRowMenuId: string | null;
+  readonly userMenuOpen: boolean;
+  readonly welcomeHelpOpen: boolean;
+  readonly workspaceMenuOpen: boolean;
+}): boolean =>
+  model.commandPaletteOpen ||
+  model.identityMediaMenuOpen ||
+  model.openFilterBarMenu !== null ||
+  model.openRowMenuId !== null ||
+  model.userMenuOpen ||
+  model.workspaceMenuOpen ||
+  model.welcomeHelpOpen;
 
 export const sanitizeSlug = (raw: string): string =>
   raw
@@ -129,11 +188,17 @@ export const isStandaloneRoute = (route: AppRoute): boolean =>
 
 export const modalClosePatch = {
   activeModal: "none" as const,
+  blueskyAppPassword: "",
   deleteAccountConfirm: "",
+  deleteAccountPassword: "",
   deleteWorkspacePhrase: "",
   deleteWorkspaceSlugConfirm: "",
+  pendingMfaBackupCodes: [],
+  pendingMfaTotpUri: "",
   revealTokenLabel: "",
   revealTokenValue: "",
+  twoFactorSetupCode: "",
+  twoFactorSetupError: null,
 };
 
 export const overlayClosePatch = {
@@ -246,7 +311,7 @@ export const parseDurationLabelMs = (durationLabel: string): number | undefined 
   return undefined;
 };
 
-const daysInUtcMonth = (year: number, monthOneBased: number): number => {
+export const daysInUtcMonth = (year: number, monthOneBased: number): number => {
   const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
   const lengths = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
 
@@ -276,7 +341,7 @@ const MONTH_INDEX_BY_ABBR = new Map<string, number>([
   ["sep", 9],
 ]);
 
-const MONTH_ABBRS = [
+export const MONTH_ABBRS = [
   "Jan",
   "Feb",
   "Mar",

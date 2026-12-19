@@ -19,6 +19,7 @@ export * from "./billing/StripePaymentProvider.ts";
 export * from "./billing/StripeWebhook.ts";
 export * from "./config/ServerConfig.ts";
 export {
+  FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
   OperationalStore,
   OperationalStoreError,
   OperationalStoreMemory,
@@ -35,9 +36,11 @@ export {
   type EnterpriseScimRecord,
   type MediaAssetRecord,
   type OAuthConnectStateRecord,
+  type OAuthStateExpectation,
   type OperationalStoreShape,
   type PersistedApiKeyRecord,
   type ScheduledJobRecord,
+  type UserDeletionSafetyResult,
   type VisitorTokenRecord as OperationalVisitorTokenRecord,
   type WebhookDeliveryRecord,
   type WebhookEndpointRecord,

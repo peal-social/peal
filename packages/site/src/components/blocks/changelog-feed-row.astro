@@ -1,22 +1,12 @@
 ---
+import type { EditorialVisual } from "../blog/related-posts.astro";
 import Accordion from "../primitives/accordion.astro";
 import CopyButton from "../primitives/copy-button.astro";
 import Icon from "../primitives/icon.astro";
-import IsoAdsChangeSheet from "../visuals/iso-ads-change-sheet.astro";
-import IsoAgencyReview from "../visuals/iso-agency-review.astro";
-import IsoMcpBridge from "../visuals/iso-mcp-bridge.astro";
-import IsoMediaVault from "../visuals/iso-media-vault.astro";
-import IsoPublishingStack from "../visuals/iso-publishing-stack.astro";
-import IsoSelfHostContainers from "../visuals/iso-self-host-containers.astro";
+import IsoVisual from "../visuals/iso-visual.astro";
 import CornerNodes from "./corner-nodes.astro";
 
-export type ChangelogVisualKind =
-  | "publishing"
-  | "ads"
-  | "mcp"
-  | "media"
-  | "self-host"
-  | "agency";
+export type ChangelogVisualKind = EditorialVisual;
 
 export interface ChangelogMinorBucket {
   items: readonly string[];
@@ -135,12 +125,7 @@ const fullUrl = new URL(permalink, Astro.site ?? "https://peal.social").href;
       ></div>
 
       <div class="relative z-[1] w-full max-w-[460px]">
-        {visual === "publishing" && <IsoPublishingStack />}
-        {visual === "ads" && <IsoAdsChangeSheet />}
-        {visual === "mcp" && <IsoMcpBridge />}
-        {visual === "media" && <IsoMediaVault />}
-        {visual === "self-host" && <IsoSelfHostContainers />}
-        {visual === "agency" && <IsoAgencyReview />}
+        <IsoVisual visual={visual} />
       </div>
     </div>
 

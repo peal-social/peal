@@ -1,5 +1,5 @@
 import { Story } from "@alchemy.run/domain/Story";
-import { describe, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import {
   MediaAssetId,
   PostId,
@@ -15,6 +15,7 @@ import * as DateTime from "effect/DateTime";
 import * as Redacted from "effect/Redacted";
 import { MediaAsset } from "../src/publishing/MediaAsset.aggregate.ts";
 import {
+  MarkMediaFailed,
   MarkMediaReady,
   MediaMarkedReady,
   MediaUploadReserved,
@@ -22,7 +23,10 @@ import {
 } from "../src/publishing/MediaAsset.command.ts";
 import { Post } from "../src/publishing/Post.aggregate.ts";
 import {
+  CancelPost,
   CreatePost,
+  PostCancelled,
+  PostCannotSchedule,
   PostCreated,
   PostPublishingStarted,
   PostReviewed,
@@ -58,10 +62,12 @@ import {
   InvalidReviewToken,
   RecordReviewDecision,
   ReviewBatch,
+  ReviewBatchClosed,
   ReviewBatchCreated,
   ReviewDecisionRecorded,
   Reviews,
   ReviewsHandlers,
+  RevokeReviewBatch,
   WorkspaceReviews,
 } from "../src/reviews/Reviews.model.ts";
 import { humanMember, mcpMember, system, visitor } from "../src/shared/Actor.ts";
@@ -421,7 +427,27 @@ describe("Publishing & Reviews models", () => {
       Story.view(WorkspaceReviews, wsId, (view) => {
         const summary = view.batches[batchId];
 
-        return summary?.status === "completed" && summary.decidedCount === 2;
+        expect(summary?.status).toBe("completed");
+        expect(summary?.decidedCount).toBe(2);
+      }),
+      // Completed batch is terminal: further review decisions reject with ReviewBatchClosed
+      Story.provide(CurrentActor, visitor("rev_digest_ok")),
+      Story.when(
+        new RecordReviewDecision({
+          comment: "Late edit after completion",
+          decision: "approved",
+          postId: p1,
+          reviewBatchId: batchId,
+          reviewerName: "Jordan Client",
+          tokenDigest: "rev_digest_ok",
+        }),
+      ),
+      Story.rejected(new ReviewBatchClosed()),
+      // Revoking a completed batch is an idempotent no-op preserving "completed"
+      Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+      Story.when(new RevokeReviewBatch({ reviewBatchId: batchId, workspaceId: wsId })),
+      Story.view(WorkspaceReviews, wsId, (view) => {
+        expect(view.batches[batchId]?.status).toBe("completed");
       }),
     );
   });
@@ -909,7 +935,339 @@ describe("Publishing & Reviews models", () => {
         }),
         Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
-        Story.view(WorkspacePosts, wsId, (view) => view.posts[retryPostId]?.status === "published"),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          expect(view.posts[retryPostId]?.status).toBe("published");
+        }),
+      );
+    },
+  );
+
+  it.effect(
+    "guards terminal posts, terminal targets, cancelled scheduling, System YouTube scheduling, and Ready media from failure",
+    () => {
+      const mediaId = MediaAssetId.make("med_ready_guard");
+      const mediaRef = MediaAsset.ref(mediaId);
+      const cancelledPostId = PostId.make("post_cancel_guard");
+      const cancelledPostRef = Post.ref(cancelledPostId);
+      const multiPostId = PostId.make("post_terminal_target_guard");
+      const multiPostRef = Post.ref(multiPostId);
+      const ytSystemPostId = PostId.make("post_yt_sys_guard");
+      const ytSystemPostRef = Post.ref(ytSystemPostId);
+      const tgtA = PostTargetId.make("tgt_guard_a");
+      const tgtB = PostTargetId.make("tgt_guard_b");
+      const tgtYt = PostTargetId.make("tgt_guard_yt");
+      const saLi = SocialAccountId.make("sa_guard_li");
+      const saX = SocialAccountId.make("sa_guard_x");
+      const saYt = SocialAccountId.make("sa_guard_yt");
+      const scheduledAt = DateTime.makeUnsafe("2026-12-18T12:00:00Z");
+
+      return publishingStory(
+        // 1. Ready MediaAsset ignores MarkMediaFailed
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new ReserveMediaUpload({
+            byteSize: 1024,
+            contentType: "image/png",
+            fileName: "banner.png",
+            mediaId,
+            storageKey: "ws_pub/banner.png",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          mediaRef,
+          new MediaUploadReserved({
+            byteSize: 1024,
+            contentType: "image/png",
+            fileName: "banner.png",
+            mediaId,
+            storageKey: "ws_pub/banner.png",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ mediaId }),
+        Story.when(
+          new MarkMediaReady({
+            byteSize: 1024,
+            durationMs: null,
+            height: 600,
+            mediaId,
+            sha256: "sha256_banner",
+            width: 1200,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          mediaRef,
+          new MediaMarkedReady({
+            byteSize: 1024,
+            durationMs: null,
+            height: 600,
+            mediaId,
+            sha256: "sha256_banner",
+            width: 1200,
+            workspaceId: wsId,
+          }),
+        ),
+        // Stale failure on already-Ready media emits no event
+        Story.when(
+          new MarkMediaFailed({
+            mediaId,
+            reason: "Stale upload timeout",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(mediaRef),
+        // 2. Cancelled post rejects SchedulePost and ignores stale RecordTargetOutcome
+        Story.when(
+          new CreatePost({
+            idempotencyKey: "idem_cancel_guard",
+            parts: [{ mediaIds: [], text: "To be cancelled" }],
+            postId: cancelledPostId,
+            targets: [{ platform: "linkedin", socialAccountId: saLi, targetId: tgtA }],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          cancelledPostRef,
+          new PostCreated({
+            idempotencyKey: "idem_cancel_guard",
+            parts: [{ mediaIds: [], text: "To be cancelled" }],
+            postId: cancelledPostId,
+            targets: [{ platform: "linkedin", socialAccountId: saLi, targetId: tgtA }],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ postId: cancelledPostId }),
+        Story.when(new CancelPost({ postId: cancelledPostId, workspaceId: wsId })),
+        Story.then(
+          cancelledPostRef,
+          new PostCancelled({ postId: cancelledPostId, workspaceId: wsId }),
+        ),
+        Story.call(PublishDispatcher.cancelScheduledPublish, {
+          postId: cancelledPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.cancelScheduledPublish, { cancelled: true }),
+        Story.when(
+          new SchedulePost({
+            postId: cancelledPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(new PostCannotSchedule()),
+        Story.provide(CurrentActor, system("publish-worker")),
+        Story.when(
+          new RecordTargetOutcome({
+            failureReason: "Late worker result",
+            liveVerification: "unknown",
+            permalink: null,
+            platformPostId: null,
+            postId: cancelledPostId,
+            status: "failed",
+            targetId: tgtA,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(cancelledPostRef),
+        // 3. System actor cannot SchedulePost for YouTube without explicit human approval
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new CreatePost({
+            idempotencyKey: "idem_yt_sys_guard",
+            parts: [{ mediaIds: [], text: "YouTube video" }],
+            postId: ytSystemPostId,
+            targets: [{ platform: "youtube", socialAccountId: saYt, targetId: tgtYt }],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ytSystemPostRef,
+          new PostCreated({
+            idempotencyKey: "idem_yt_sys_guard",
+            parts: [{ mediaIds: [], text: "YouTube video" }],
+            postId: ytSystemPostId,
+            targets: [{ platform: "youtube", socialAccountId: saYt, targetId: tgtYt }],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ postId: ytSystemPostId }),
+        Story.provide(CurrentActor, system("queue-scheduler")),
+        Story.when(
+          new SchedulePost({
+            postId: ytSystemPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(
+          new HumanSessionRequired({
+            action: "schedule a YouTube post without explicit human approval",
+          }),
+        ),
+        // 4. Published target and published post ignore stale failure outcomes
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new CreatePost({
+            idempotencyKey: "idem_terminal_target",
+            parts: [{ mediaIds: [], text: "Multi-target post" }],
+            postId: multiPostId,
+            targets: [
+              { platform: "linkedin", socialAccountId: saLi, targetId: tgtA },
+              { platform: "x", socialAccountId: saX, targetId: tgtB },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          multiPostRef,
+          new PostCreated({
+            idempotencyKey: "idem_terminal_target",
+            parts: [{ mediaIds: [], text: "Multi-target post" }],
+            postId: multiPostId,
+            targets: [
+              { platform: "linkedin", socialAccountId: saLi, targetId: tgtA },
+              { platform: "x", socialAccountId: saX, targetId: tgtB },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ postId: multiPostId }),
+        Story.when(
+          new ReviewPost({
+            comment: "Approved",
+            decision: "approved",
+            postId: multiPostId,
+            reviewerName: "Owner",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          multiPostRef,
+          new PostReviewed({
+            comment: "Approved",
+            decision: "approved",
+            postId: multiPostId,
+            reviewerName: "Owner",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.provide(CurrentActor, system("publish-worker")),
+        Story.when(new StartPostPublishing({ postId: multiPostId, workspaceId: wsId })),
+        Story.then(
+          multiPostRef,
+          new PostPublishingStarted({ postId: multiPostId, round: 1, workspaceId: wsId }),
+        ),
+        Story.when(
+          new RecordTargetOutcome({
+            failureReason: null,
+            liveVerification: "verifiedPublic",
+            permalink: "https://linkedin.com/posts/ok1",
+            platformPostId: "li_ok1",
+            postId: multiPostId,
+            status: "published",
+            targetId: tgtA,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          multiPostRef,
+          new TargetOutcomeRecorded({
+            failureReason: null,
+            liveVerification: "verifiedPublic",
+            nextPostStatus: "publishing",
+            permalink: "https://linkedin.com/posts/ok1",
+            platform: "linkedin",
+            platformPostId: "li_ok1",
+            postId: multiPostId,
+            socialAccountId: saLi,
+            status: "published",
+            targetId: tgtA,
+            workspaceId: wsId,
+          }),
+        ),
+        // Target A succeeds while Target B is still pending -> post remains "publishing"
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          expect(view.posts[multiPostId]?.status).toBe("publishing");
+        }),
+        // CancelPost must reject while publishing so in-flight published metadata is never dropped
+        Story.when(new CancelPost({ postId: multiPostId, workspaceId: wsId })),
+        Story.rejected(
+          new Forbidden({ reason: "Cannot cancel a post while publishing is in progress." }),
+        ),
+        // Stale failure on already-published target A is ignored
+        Story.provide(CurrentActor, system("publish-worker")),
+        Story.when(
+          new RecordTargetOutcome({
+            failureReason: "Stale retry error",
+            liveVerification: "unknown",
+            permalink: null,
+            platformPostId: null,
+            postId: multiPostId,
+            status: "failed",
+            targetId: tgtA,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(multiPostRef),
+        // Target B succeeds -> post becomes published
+        Story.when(
+          new RecordTargetOutcome({
+            failureReason: null,
+            liveVerification: "verifiedPublic",
+            permalink: "https://x.com/peal/status/ok1",
+            platformPostId: "x_ok1",
+            postId: multiPostId,
+            status: "published",
+            targetId: tgtB,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          multiPostRef,
+          new TargetOutcomeRecorded({
+            failureReason: null,
+            liveVerification: "verifiedPublic",
+            nextPostStatus: "published",
+            permalink: "https://x.com/peal/status/ok1",
+            platform: "x",
+            platformPostId: "x_ok1",
+            postId: multiPostId,
+            socialAccountId: saX,
+            status: "published",
+            targetId: tgtB,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventType: "post.published",
+          postId: multiPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        // Stale failure on already-published post is ignored and preserves "published"
+        Story.when(
+          new RecordTargetOutcome({
+            failureReason: "Late timeout",
+            liveVerification: "unknown",
+            permalink: null,
+            platformPostId: null,
+            postId: multiPostId,
+            status: "failed",
+            targetId: tgtB,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(multiPostRef),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          expect(view.posts[multiPostId]?.status).toBe("published");
+          expect(view.posts[cancelledPostId]?.status).toBe("cancelled");
+        }),
       );
     },
   );

@@ -11,7 +11,12 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
+import * as Option from "effect/Option";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
+import { SqlClient } from "effect/sql/SqlClient";
+import * as SqlSchema from "effect/sql/SqlSchema";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
@@ -25,6 +30,8 @@ import {
 } from "../http/OAuthConnectRoutes.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
+import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
+import { isAdNetwork, isSocialPlatform } from "../shared/ServerHelpers.ts";
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
@@ -33,17 +40,82 @@ const FORTY_FIVE_MINUTES_MS = 45 * 60 * 1000;
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
 const ALERT_COOLDOWN_MS = 72 * 60 * 60 * 1000;
 
-const isSocialPlatform = (value: string): value is SocialPlatform =>
-  value === "linkedin" ||
-  value === "x" ||
-  value === "instagram" ||
-  value === "facebook" ||
-  value === "tiktok" ||
-  value === "youtube" ||
-  value === "threads" ||
-  value === "bluesky";
+interface AccountRefreshLockEntry {
+  readonly semaphore: Semaphore.Semaphore;
+  waiters: number;
+}
 
-const isAdNetwork = (value: string): value is AdNetwork => value === "meta" || value === "google";
+const accountRefreshLocks = new Map<string, AccountRefreshLockEntry>();
+
+const withInProcessAccountLock = <A, E, R>(
+  accountKey: string,
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> =>
+  Effect.acquireUseRelease(
+    Effect.sync(() => {
+      let entry = accountRefreshLocks.get(accountKey);
+      if (entry === undefined) {
+        entry = { semaphore: Semaphore.makeUnsafe(1), waiters: 0 };
+        accountRefreshLocks.set(accountKey, entry);
+      }
+      entry.waiters += 1;
+
+      return entry;
+    }),
+    (entry) => entry.semaphore.withPermits(1)(effect),
+    (entry) =>
+      Effect.sync(() => {
+        entry.waiters = Math.max(0, entry.waiters - 1);
+        if (entry.waiters === 0 && accountRefreshLocks.get(accountKey) === entry) {
+          accountRefreshLocks.delete(accountKey);
+        }
+      }),
+  );
+
+const AdvisoryLockRowSchema = Schema.Struct({
+  locked: Schema.Boolean,
+});
+
+const withSerializedAccountRefreshLock = <R>(
+  accountRefId: string,
+  maybeSql: Option.Option<SqlClient>,
+  effect: Effect.Effect<RefreshAttemptOutcome, never, R>,
+): Effect.Effect<RefreshAttemptOutcome, never, R> =>
+  withInProcessAccountLock(
+    accountRefId,
+    Option.isNone(maybeSql)
+      ? effect
+      : Effect.scoped(
+          Effect.gen(function* () {
+            const sql = maybeSql.value;
+            const conn = yield* sql.reserve;
+            const lockKey = `peal_token_refresh:${accountRefId}`;
+            const onConn = <A, E>(query: Effect.Effect<A, E>) =>
+              query.pipe(Effect.provideService(sql.transactionService, [conn, 0]));
+            const tryAdvisoryLock = SqlSchema.findOneOption({
+              Request: Schema.String,
+              Result: AdvisoryLockRowSchema,
+              execute: (key) =>
+                sql`SELECT pg_try_advisory_lock(hashtextextended(${key}, 0)) AS locked`,
+            });
+
+            return yield* Effect.acquireUseRelease(
+              onConn(tryAdvisoryLock(lockKey)).pipe(
+                Effect.map((row) => Option.isSome(row) && row.value.locked),
+                Effect.orElseSucceed(() => false),
+              ),
+              (locked) =>
+                locked ? effect : Effect.succeed<RefreshAttemptOutcome>({ kind: "healthy_skip" }),
+              (locked) =>
+                locked ? releasePostgresAdvisoryLock(sql, onConn, lockKey) : Effect.void,
+            );
+          }).pipe(
+            Effect.catchTag("SqlError", () =>
+              Effect.succeed<RefreshAttemptOutcome>({ kind: "healthy_skip" }),
+            ),
+          ),
+        ),
+  );
 
 const socialRefreshLeadMs = (platform: SocialPlatform): number =>
   Match.value(platform).pipe(
@@ -85,6 +157,7 @@ const attemptAdTokenRefresh = (
   network: AdNetwork,
   nowMs: number,
   refreshLeadMs: number,
+  maybeSql: Option.Option<SqlClient>,
 ): Effect.Effect<RefreshAttemptOutcome, never, ServerConfig | TokenVault | PublicHttp> =>
   Effect.gen(function* () {
     // Google Ads tokens require an explicit refresh token; skip DB re-read + AES decrypt when absent.
@@ -92,50 +165,65 @@ const attemptAdTokenRefresh = (
       return { kind: "not_attempted" };
     }
 
-    const vault = yield* TokenVault;
-    const stored = yield* vault
-      .getAdCredential(token.accountRefId, {
-        network,
-        workspaceId: token.workspaceId,
-      })
-      .pipe(Effect.orElseSucceed(() => null));
-    if (stored === null) {
-      return { kind: "not_attempted" };
-    }
+    return yield* withSerializedAccountRefreshLock(
+      token.accountRefId,
+      maybeSql,
+      Effect.gen(function* () {
+        const vault = yield* TokenVault;
+        const stored = yield* vault
+          .getAdCredential(token.accountRefId, {
+            network,
+            workspaceId: token.workspaceId,
+          })
+          .pipe(Effect.orElseSucceed(() => null));
+        if (stored === null) {
+          return { kind: "not_attempted" };
+        }
 
-    if (token.expiresAtMs !== null && token.expiresAtMs > nowMs + refreshLeadMs) {
-      const canRefresh = yield* canAutoRefreshAdToken(stored, nowMs);
+        const effectiveExpiresAtMs = stored.expiresAtMs;
+        if (effectiveExpiresAtMs === null) {
+          return { kind: "healthy_skip" };
+        }
+        if (effectiveExpiresAtMs > nowMs + refreshLeadMs) {
+          // If a concurrent tick/replica already rotated this token while we waited for the lock,
+          // skip cleanly without re-evaluating or burning the rotated single-use refresh token.
+          if (effectiveExpiresAtMs !== token.expiresAtMs) {
+            return { kind: "healthy_skip" };
+          }
+          const canRefresh = yield* canAutoRefreshAdToken(stored, nowMs);
 
-      return canRefresh ? { kind: "healthy_skip" } : { kind: "not_attempted" };
-    }
+          return canRefresh ? { kind: "healthy_skip" } : { kind: "not_attempted" };
+        }
 
-    const refreshResult = yield* refreshAdOAuthToken(stored).pipe(Effect.result);
-    if (Result.isFailure(refreshResult)) {
-      const code = refreshResult.failure.code;
+        const refreshResult = yield* refreshAdOAuthToken(stored).pipe(Effect.result);
+        if (Result.isFailure(refreshResult)) {
+          const code = refreshResult.failure.code;
 
-      return code === "http_error" || code === "invalid_response"
-        ? { kind: "failed" }
-        : { kind: "not_attempted" };
-    }
+          return code === "http_error" || code === "invalid_response"
+            ? { kind: "failed" }
+            : { kind: "not_attempted" };
+        }
 
-    const rotated = refreshResult.success;
-    const persisted = yield* vault
-      .storeAdCredential({
-        ...stored,
-        credentials: {
-          ...stored.credentials,
-          accessToken: rotated.accessToken,
-        },
-        expiresAtMs: rotated.expiresAtMs,
-        refreshToken: rotated.refreshToken,
-      })
-      .pipe(Effect.result);
+        const rotated = refreshResult.success;
+        const persisted = yield* vault
+          .storeAdCredential({
+            ...stored,
+            credentials: {
+              ...stored.credentials,
+              accessToken: rotated.accessToken,
+            },
+            expiresAtMs: rotated.expiresAtMs,
+            refreshToken: rotated.refreshToken,
+          })
+          .pipe(Effect.result);
 
-    if (Result.isFailure(persisted)) {
-      return { kind: "failed" };
-    }
+        if (Result.isFailure(persisted)) {
+          return { kind: "failed" };
+        }
 
-    return { kind: "refreshed" };
+        return { kind: "refreshed" };
+      }),
+    );
   });
 
 const attemptSocialTokenRefresh = (
@@ -144,6 +232,7 @@ const attemptSocialTokenRefresh = (
   nowMs: number,
   refreshLeadMs: number,
   headers: Readonly<Record<string, string>>,
+  maybeSql: Option.Option<SqlClient>,
 ): Effect.Effect<
   RefreshAttemptOutcome,
   never,
@@ -155,71 +244,87 @@ const attemptSocialTokenRefresh = (
       return { kind: "not_attempted" };
     }
 
-    const vault = yield* TokenVault;
-    const peal = yield* PealApi.Client;
-    const stored = yield* vault
-      .getSocialCredential(token.accountRefId, {
-        platform,
-        workspaceId: token.workspaceId,
-      })
-      .pipe(Effect.orElseSucceed(() => null));
-    if (stored === null) {
-      return { kind: "not_attempted" };
-    }
+    return yield* withSerializedAccountRefreshLock(
+      token.accountRefId,
+      maybeSql,
+      Effect.gen(function* () {
+        const vault = yield* TokenVault;
+        const peal = yield* PealApi.Client;
+        const stored = yield* vault
+          .getSocialCredential(token.accountRefId, {
+            platform,
+            workspaceId: token.workspaceId,
+          })
+          .pipe(Effect.orElseSucceed(() => null));
+        if (stored === null) {
+          return { kind: "not_attempted" };
+        }
 
-    if (token.expiresAtMs !== null && token.expiresAtMs > nowMs + refreshLeadMs) {
-      const canRefresh = yield* canAutoRefreshSocialToken(stored, nowMs);
+        const effectiveExpiresAtMs = stored.expiresAtMs;
+        if (effectiveExpiresAtMs === null) {
+          return { kind: "healthy_skip" };
+        }
+        if (effectiveExpiresAtMs > nowMs + refreshLeadMs) {
+          if (effectiveExpiresAtMs !== token.expiresAtMs) {
+            return { kind: "healthy_skip" };
+          }
+          const canRefresh = yield* canAutoRefreshSocialToken(stored, nowMs);
 
-      return canRefresh ? { kind: "healthy_skip" } : { kind: "not_attempted" };
-    }
+          return canRefresh ? { kind: "healthy_skip" } : { kind: "not_attempted" };
+        }
 
-    const refreshResult = yield* refreshSocialOAuthToken(stored).pipe(Effect.result);
-    if (Result.isFailure(refreshResult)) {
-      const code = refreshResult.failure.code;
+        const refreshResult = yield* refreshSocialOAuthToken(stored).pipe(Effect.result);
+        if (Result.isFailure(refreshResult)) {
+          const code = refreshResult.failure.code;
 
-      return code === "http_error" || code === "invalid_response"
-        ? { kind: "failed" }
-        : { kind: "not_attempted" };
-    }
+          return code === "http_error" || code === "invalid_response"
+            ? { kind: "failed" }
+            : { kind: "not_attempted" };
+        }
 
-    const rotated = refreshResult.success;
-    const persisted = yield* vault
-      .storeSocialCredential({
-        ...stored,
-        credentials: {
-          ...stored.credentials,
-          accessToken: rotated.accessToken,
-        },
-        expiresAtMs: rotated.expiresAtMs,
-        refreshToken: rotated.refreshToken,
-        scopes: rotated.scopes ?? stored.scopes,
-      })
-      .pipe(Effect.result);
+        const rotated = refreshResult.success;
+        const persisted = yield* vault
+          .storeSocialCredential({
+            ...stored,
+            credentials: {
+              ...stored.credentials,
+              accessToken: rotated.accessToken,
+            },
+            expiresAtMs: rotated.expiresAtMs,
+            refreshToken: rotated.refreshToken,
+            scopes: rotated.scopes ?? stored.scopes,
+          })
+          .pipe(Effect.result);
 
-    if (Result.isFailure(persisted)) {
-      return { kind: "failed" };
-    }
+        if (Result.isFailure(persisted)) {
+          return { kind: "failed" };
+        }
 
-    const domainResult = yield* peal
-      .RefreshSocialAccountToken(
-        new RefreshSocialAccountToken({
-          socialAccountId: SocialAccountId.make(token.accountRefId),
-          tokenExpiresAt:
-            rotated.expiresAtMs !== null ? DateTime.makeUnsafe(rotated.expiresAtMs) : null,
-          vaultRef: `vault:${token.workspaceId}:${token.accountRefId}`,
-          workspaceId: WorkspaceId.make(token.workspaceId),
-        }),
-        { headers },
-      )
-      .pipe(Effect.result);
+        const domainResult = yield* peal
+          .RefreshSocialAccountToken(
+            new RefreshSocialAccountToken({
+              socialAccountId: SocialAccountId.make(token.accountRefId),
+              tokenExpiresAt:
+                rotated.expiresAtMs !== null ? DateTime.makeUnsafe(rotated.expiresAtMs) : null,
+              vaultRef: `vault:${token.workspaceId}:${token.accountRefId}`,
+              workspaceId: WorkspaceId.make(token.workspaceId),
+            }),
+            { headers },
+          )
+          .pipe(Effect.result);
 
-    if (Result.isFailure(domainResult) && domainResult.failure._tag === "ConnectionDisconnected") {
-      yield* vault.deleteCredential(token.accountRefId).pipe(Effect.ignore);
+        if (
+          Result.isFailure(domainResult) &&
+          domainResult.failure._tag === "ConnectionDisconnected"
+        ) {
+          yield* vault.deleteCredential(token.accountRefId).pipe(Effect.ignore);
 
-      return { kind: "disconnected_purged" };
-    }
+          return { kind: "disconnected_purged" };
+        }
 
-    return { kind: "refreshed" };
+        return { kind: "refreshed" };
+      }),
+    );
   });
 
 /**
@@ -250,6 +355,7 @@ export const runTokenHealthOnce = (
     const peal = yield* PealApi.Client;
     const mailer = yield* Mailer;
     const config = yield* ServerConfig;
+    const maybeSql = yield* Effect.serviceOption(SqlClient);
 
     const nowMs = yield* Clock.currentTimeMillis;
     const todayBucket = String(Math.floor(nowMs / 86_400_000));
@@ -287,7 +393,13 @@ export const runTokenHealthOnce = (
 
             const adNetwork = token.platform;
             const leadMs = Math.min(windowMs, adRefreshLeadMs(adNetwork));
-            const refreshOutcome = yield* attemptAdTokenRefresh(token, adNetwork, nowMs, leadMs);
+            const refreshOutcome = yield* attemptAdTokenRefresh(
+              token,
+              adNetwork,
+              nowMs,
+              leadMs,
+              maybeSql,
+            );
             if (refreshOutcome.kind === "healthy_skip") {
               return;
             }
@@ -368,6 +480,7 @@ export const runTokenHealthOnce = (
             nowMs,
             leadMs,
             headers,
+            maybeSql,
           );
           if (
             refreshOutcome.kind === "healthy_skip" ||

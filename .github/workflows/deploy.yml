@@ -46,10 +46,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.stack || (startsWith(github.ref, 'refs/tags/v') && 'app' || 'site') }}-${{ github.event_name == 'workflow_dispatch' && inputs.target || 'production' }}
-  cancel-in-progress: false
-
 env:
   DO_NOT_TRACK: "1"
   NO_COLOR: "1"
@@ -60,8 +56,9 @@ jobs:
     if: github.repository == 'peal-social/peal'
     environment: stacks-plan
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
+      checks: read # Verify Trivy CVE scan check run before v* app deploys
       contents: read
       packages: read # Read GHCR OCI manifest index digests
     outputs:
@@ -138,10 +135,12 @@ jobs:
         id: digest
         env:
           EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
           GIT_REF: ${{ github.ref }}
           GIT_REF_NAME: ${{ github.ref_name }}
           GIT_SHA: ${{ github.sha }}
           INPUT_IMAGE_DIGEST: ${{ inputs.image_digest }}
+          REPO: ${{ github.repository }}
           STACK: ${{ steps.resolve.outputs.stack }}
         run: |
           if [ "$STACK" != "app" ]; then
@@ -236,6 +235,53 @@ jobs:
             exit 1
           fi
 
+          # On v* tag app releases, wait for app-images.yml's Trivy CVE scan to pass
+          # before letting deploy-staging proceed with the resolved digest.
+          if [ -z "$raw_input" ]; then
+            case "$GIT_REF" in
+              refs/tags/v*)
+                trivy_check_name="Container Vulnerability Scan (Trivy)"
+                trivy_max_attempts=40
+                trivy_attempt=1
+                trivy_conclusion=""
+                while [ "$trivy_attempt" -le "$trivy_max_attempts" ]; do
+                  if check_json="$(gh api --paginate --slurp "repos/${REPO}/commits/${GIT_SHA}/check-runs?per_page=100")"; then
+                    if ! check_state="$(
+                      jq -r --arg name "$trivy_check_name" '
+                        [.[].check_runs[] | select(.name == $name)]
+                        | sort_by(.id)
+                        | last
+                        | if . == null then "missing:"
+                          else "\(.status):\(.conclusion // "")" end
+                      ' <<< "$check_json"
+                    )"; then
+                      check_state="error:"
+                    fi
+                  else
+                    check_state="error:"
+                  fi
+                  check_status="${check_state%%:*}"
+                  check_conclusion="${check_state#*:}"
+                  if [ "$check_status" = "completed" ]; then
+                    trivy_conclusion="$check_conclusion"
+                    break
+                  fi
+                  if [ "$trivy_attempt" -lt "$trivy_max_attempts" ]; then
+                    echo "Waiting for '${trivy_check_name}' check run on ${GIT_SHA} (state=${check_status:-missing}) — attempt ${trivy_attempt}/${trivy_max_attempts}..."
+                    sleep 15
+                  fi
+                  trivy_attempt=$((trivy_attempt + 1))
+                done
+
+                if [ "$trivy_conclusion" != "success" ]; then
+                  echo "::error title=Trivy CVE scan gate blocked deploy::Check run '${trivy_check_name}' on ${GIT_SHA} did not succeed (conclusion=${trivy_conclusion:-timeout})." >&2
+                  exit 1
+                fi
+                echo "Verified '${trivy_check_name}' check run succeeded for ${GIT_SHA}."
+                ;;
+            esac
+          fi
+
           echo "Resolved immutable app image: ${resolved_digest}"
           echo "image_digest=${resolved_digest}" >> "$GITHUB_OUTPUT"
 
@@ -255,33 +301,14 @@ jobs:
 
       - name: Configure SSH for remote Docker host (if provisioned)
         id: ssh
-        env:
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-        run: |
-          if [ -n "${SSH_PRIVATE_KEY:-}" ] && [ -n "${SSH_KNOWN_HOSTS:-}" ]; then
-            mkdir -p "$HOME/.ssh"
-            chmod 700 "$HOME/.ssh"
-            printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/peal_deploy_ed25519"
-            chmod 600 "$HOME/.ssh/peal_deploy_ed25519"
-            printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-            chmod 644 "$HOME/.ssh/known_hosts"
-            cat <<'SSHCFG' > "$HOME/.ssh/config"
-          Host *
-            IdentityFile ~/.ssh/peal_deploy_ed25519
-            IdentitiesOnly yes
-            BatchMode yes
-            StrictHostKeyChecking yes
-            UserKnownHostsFile ~/.ssh/known_hosts
-            ConnectTimeout 15
-            ServerAliveInterval 30
-            ServerAliveCountMax 3
-          SSHCFG
-            chmod 600 "$HOME/.ssh/config"
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-          fi
+        uses: ./.github/actions/setup-ssh
+        with:
+          cf_access_client_id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          cf_access_client_secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          docker-ssh-host: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
+          mode: optional
+          ssh-known-hosts: ${{ secrets.SSH_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
       - name: Run Alchemy plan (--detailed)
         env:
@@ -428,6 +455,9 @@ jobs:
     name: Deploy Staging
     needs: [plan]
     if: github.repository == 'peal-social/peal' && needs.plan.outputs.stack != 'global'
+    concurrency:
+      group: deploy-${{ needs.plan.outputs.stack }}-staging
+      cancel-in-progress: false
     environment:
       name: staging
       url: ${{ steps.deploy.outputs.deploy_url }}
@@ -490,47 +520,16 @@ jobs:
 
       - name: Configure SSH for staging Docker host
         id: ssh
-        env:
-          PEAL_DOCKER_SSH_HOST: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          STACK: ${{ needs.plan.outputs.stack }}
-        run: |
-          if [ "$STACK" != "app" ]; then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          case "${PEAL_DOCKER_SSH_HOST:-}" in
-            ssh://*|host=ssh://*)
-              if [ -z "${SSH_PRIVATE_KEY:-}" ] || [ -z "${SSH_KNOWN_HOSTS:-}" ]; then
-                echo "Remote PEAL_DOCKER_SSH_HOST requires SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS in the staging environment." >&2
-                exit 1
-              fi
-              mkdir -p "$HOME/.ssh"
-              chmod 700 "$HOME/.ssh"
-              printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/peal_deploy_ed25519"
-              chmod 600 "$HOME/.ssh/peal_deploy_ed25519"
-              printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-              chmod 644 "$HOME/.ssh/known_hosts"
-              cat <<'SSHCFG' > "$HOME/.ssh/config"
-          Host *
-            IdentityFile ~/.ssh/peal_deploy_ed25519
-            IdentitiesOnly yes
-            BatchMode yes
-            StrictHostKeyChecking yes
-            UserKnownHostsFile ~/.ssh/known_hosts
-            ConnectTimeout 15
-            ServerAliveInterval 30
-            ServerAliveCountMax 3
-          SSHCFG
-              chmod 600 "$HOME/.ssh/config"
-              echo "configured=true" >> "$GITHUB_OUTPUT"
-              ;;
-            *)
-              echo "configured=false" >> "$GITHUB_OUTPUT"
-              ;;
-          esac
+        uses: ./.github/actions/setup-ssh
+        with:
+          cf_access_client_id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          cf_access_client_secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          docker-ssh-host: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
+          enabled: ${{ needs.plan.outputs.stack == 'app' }}
+          missing-message: Remote PEAL_DOCKER_SSH_HOST requires SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS in the staging environment.
+          mode: if-remote-host
+          ssh-known-hosts: ${{ secrets.SSH_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
       - name: Deploy staging stack (alchemy deploy --detect-drift --yes)
         id: deploy
@@ -706,6 +705,9 @@ jobs:
       needs.plan.result == 'success' &&
       needs.plan.outputs.target == 'production' &&
       (needs.deploy-staging.result == 'success' || (needs.deploy-staging.result == 'skipped' && needs.plan.outputs.stack == 'global'))
+    concurrency:
+      group: deploy-${{ needs.plan.outputs.stack }}-production
+      cancel-in-progress: false
     environment:
       name: production
       url: ${{ steps.deploy.outputs.deploy_url }}
@@ -755,41 +757,16 @@ jobs:
 
       - name: Configure SSH for production Docker host
         id: ssh
-        env:
-          PEAL_DOCKER_SSH_HOST: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          STACK: ${{ needs.plan.outputs.stack }}
-        run: |
-          if [ "$STACK" != "app" ]; then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if [ -z "${PEAL_DOCKER_SSH_HOST:-}" ] || [ -z "${SSH_PRIVATE_KEY:-}" ] || [ -z "${SSH_KNOWN_HOSTS:-}" ]; then
-            echo "::error title=Missing production SSH credentials::PEAL_DOCKER_SSH_HOST, SSH_PRIVATE_KEY, and SSH_KNOWN_HOSTS are required in the production environment for app deployments."
-            exit 1
-          fi
-
-          mkdir -p "$HOME/.ssh"
-          chmod 700 "$HOME/.ssh"
-          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/peal_deploy_ed25519"
-          chmod 600 "$HOME/.ssh/peal_deploy_ed25519"
-          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          chmod 644 "$HOME/.ssh/known_hosts"
-          cat <<'SSHCFG' > "$HOME/.ssh/config"
-          Host *
-            IdentityFile ~/.ssh/peal_deploy_ed25519
-            IdentitiesOnly yes
-            BatchMode yes
-            StrictHostKeyChecking yes
-            UserKnownHostsFile ~/.ssh/known_hosts
-            ConnectTimeout 15
-            ServerAliveInterval 30
-            ServerAliveCountMax 3
-          SSHCFG
-          chmod 600 "$HOME/.ssh/config"
-          echo "configured=true" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/setup-ssh
+        with:
+          cf_access_client_id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          cf_access_client_secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          docker-ssh-host: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
+          enabled: ${{ needs.plan.outputs.stack == 'app' }}
+          missing-message: PEAL_DOCKER_SSH_HOST, SSH_PRIVATE_KEY, and SSH_KNOWN_HOSTS are required in the production environment for app deployments.
+          mode: required
+          ssh-known-hosts: ${{ secrets.SSH_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
       - name: Capture pre-deploy production image digest for rollback
         id: previous

@@ -13,12 +13,7 @@ import type { SeriesEntry } from "../components/blog/series-banner.astro";
 import Icon from "../components/primitives/icon.astro";
 import PageActions from "../components/primitives/page-actions.astro";
 import type { TocHeading } from "../components/primitives/table-of-contents.astro";
-import IsoAdsChangeSheet from "../components/visuals/iso-ads-change-sheet.astro";
-import IsoAgencyReview from "../components/visuals/iso-agency-review.astro";
-import IsoMcpBridge from "../components/visuals/iso-mcp-bridge.astro";
-import IsoMediaVault from "../components/visuals/iso-media-vault.astro";
-import IsoPublishingStack from "../components/visuals/iso-publishing-stack.astro";
-import IsoSelfHostContainers from "../components/visuals/iso-self-host-containers.astro";
+import IsoVisual from "../components/visuals/iso-visual.astro";
 import { formatBlogCategory } from "../lib/site-content.ts";
 import BaseLayout from "./base-layout.astro";
 
@@ -209,12 +204,7 @@ const articleJsonLd = JSON.stringify({
         class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-60"
       ></div>
       <div class="relative z-[1] w-full max-w-[480px]">
-        {visual === "publishing" && <IsoPublishingStack />}
-        {visual === "ads" && <IsoAdsChangeSheet />}
-        {visual === "mcp" && <IsoMcpBridge />}
-        {visual === "media" && <IsoMediaVault />}
-        {visual === "self-host" && <IsoSelfHostContainers />}
-        {visual === "agency" && <IsoAgencyReview />}
+        <IsoVisual visual={visual} />
       </div>
     </div>
   </SectionFrame>

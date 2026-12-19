@@ -1,57 +1,16 @@
 ---
-import { getCollection, render } from "astro:content";
+import { render } from "astro:content";
 
-import type { BlogAuthor } from "../../components/blog/author-byline.astro";
-import type { BlogPostSummary } from "../../components/blog/related-posts.astro";
 import type { BlogSeries } from "../../layouts/blog-post-layout.astro";
 import BlogPostLayout from "../../layouts/blog-post-layout.astro";
-import { estimateReadingMinutes } from "../../lib/site-content.ts";
+import {
+  FALLBACK_BLOG_AUTHOR,
+  loadPublishedBlogSummaries,
+} from "../../lib/site-content.ts";
 
 export const getStaticPaths = async () => {
-  const [rawPosts, rawAuthors] = await Promise.all([
-    getCollection("blog"),
-    getCollection("authors"),
-  ]);
-
-  const authorById = new Map<string, BlogAuthor>(
-    rawAuthors.map((author) => [author.id, author.data])
-  );
-
-  const fallbackAuthor: BlogAuthor = {
-    bio: "Building an open-source social publishing and Meta/Google Ads control plane for teams and AI agents.",
-    id: "peal-team",
-    name: "Peal Engineering",
-    role: "Core Maintainers",
-  };
-
-  const published = rawPosts
-    .filter((entry) => entry.data.draft !== true)
-    .toSorted(
-      (left, right) =>
-        right.data.publishedAt.getTime() - left.data.publishedAt.getTime()
-    );
-
-  const summaryOf = (
-    entry: (typeof published)[number]
-  ): BlogPostSummary => {
-    const resolvedAuthors = entry.data.authors
-      .map((id) => authorById.get(id))
-      .filter((author): author is BlogAuthor => author !== undefined);
-
-    return {
-      authors: resolvedAuthors.length > 0 ? resolvedAuthors : [fallbackAuthor],
-      category: entry.data.category,
-      description: entry.data.description,
-      publishedAt: entry.data.publishedAt,
-      readingMinutes: estimateReadingMinutes(entry.body ?? ""),
-      slug: entry.id,
-      tags: entry.data.tags,
-      title: entry.data.title,
-      visual: entry.data.visual,
-    };
-  };
-
-  const allSummaries = published.map((entry) => summaryOf(entry));
+  const { publishedPosts: published, summaries: allSummaries } =
+    await loadPublishedBlogSummaries();
 
   return published.map((entry, index) => {
     const currentSummary = allSummaries[index];
@@ -98,7 +57,7 @@ export const getStaticPaths = async () => {
     return {
       params: { slug: entry.id },
       props: {
-        authors: currentSummary?.authors ?? [fallbackAuthor],
+        authors: currentSummary?.authors ?? [FALLBACK_BLOG_AUTHOR],
         entry,
         next:
           newer === undefined

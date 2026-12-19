@@ -11,6 +11,9 @@ import path from "node:path";
 import { Glob } from "bun";
 import { Schema } from "effect";
 
+import { parseStrictFlags, readStringFlag } from "./lib/cli.ts";
+import { isClosingFenceLine } from "./lib/markdown.ts";
+
 export type MdxHygieneRule =
   | "raw-placeholder-tag"
   | "unknown-author"
@@ -295,13 +298,6 @@ const maskJsxTemplateLiterals = (source: string): string =>
       return `${prefix}${maskPreservingNewlines(rest)}`;
     }
   );
-
-const isClosingFenceLine = (
-  trimmed: string,
-  fenceChar: string,
-  fenceLength: number
-): boolean =>
-  trimmed.length >= fenceLength && trimmed === fenceChar.repeat(trimmed.length);
 
 /**
  * Returns body lines with fenced code blocks, MDX `{/* ... *\/}` comments,
@@ -660,14 +656,11 @@ export const checkMdxHygiene = async (
 };
 
 const parseCliArgs = (argv: readonly string[]): MdxHygieneOptions => {
-  let contentDir: string | undefined;
+  const flags = parseStrictFlags(argv, {
+    "content-dir": { type: "string" },
+  });
 
-  for (let index = 0; index < argv.length; index += 1) {
-    if (argv[index] === "--content-dir") {
-      contentDir = argv[index + 1];
-      index += 1;
-    }
-  }
+  const contentDir = readStringFlag(flags, "content-dir");
 
   return contentDir === undefined ? {} : { contentDir };
 };

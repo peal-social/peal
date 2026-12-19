@@ -19,7 +19,7 @@ describe("MediaAsset formal SMT proofs (Prove)", () => {
         expect(
           holdsFor(
             report,
-            ["DeletedMediaStaysDeleted"],
+            ["DeletedMediaStaysDeleted", "ReadyMediaNeverFails"],
             ["ReserveMediaUpload", "MarkMediaReady", "MarkMediaFailed", "DeleteMediaAsset"],
           ),
         ).toEqual([]);
