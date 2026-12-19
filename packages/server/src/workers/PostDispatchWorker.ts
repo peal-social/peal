@@ -28,6 +28,11 @@ import type { MediaAssetRecord } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { MediaStorage, isSafeMediaObjectKey } from "../media/MediaStorage.ts";
+import {
+  catchAndWarnWorkerFailure,
+  orElseWarnWorkerFailure,
+  warnWorkerFailure,
+} from "./WorkerMetrics.ts";
 
 /** 23-hour anti-duplicate fingerprint window preventing accidental double-posting across retries. */
 export const PUBLISH_DEDUPE_WINDOW_MS = 23 * 60 * 60 * 1000;
@@ -156,7 +161,16 @@ const resolveAssetDispatchUrl = (input: {
 
     return yield* maybeMediaStorage.value
       .presignDownload(asset.objectKey, PRIVATE_MEDIA_PRESIGN_TTL_SECONDS)
-      .pipe(Effect.orElseSucceed(() => asset.publicUrl));
+      .pipe(
+        orElseWarnWorkerFailure({
+          entityId: asset.mediaAssetId,
+          fallback: () => asset.publicUrl,
+          message: "Failed to presign media download URL; falling back to stored URL",
+          operation: "presign_media_download",
+          worker: "post-dispatch",
+          workspaceId,
+        }),
+      );
   });
 
 export const PublishJobPayloadSchema = Schema.fromJsonString(
@@ -270,9 +284,16 @@ const notifyPublishFailure = (input: {
       ? maybeConfig.value.appUrl.replace(/\/+$/u, "")
       : "http://127.0.0.1:4173";
     const postUrl = `${appBase}/${encodeURIComponent(input.workspaceId)}/publish/${encodeURIComponent(input.postId)}`;
-    const owners = yield* store
-      .listOwnerEmails(input.workspaceId)
-      .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
+    const owners = yield* store.listOwnerEmails(input.workspaceId).pipe(
+      orElseWarnWorkerFailure({
+        entityId: input.postId,
+        fallback: () => [] as readonly string[],
+        message: "Failed to list workspace owner emails for publish failure alert",
+        operation: "list_owner_emails",
+        worker: "post-dispatch",
+        workspaceId: input.workspaceId,
+      }),
+    );
 
     yield* Effect.forEach(
       owners,
@@ -291,7 +312,15 @@ const notifyPublishFailure = (input: {
             idempotencyKey: `post-failed-${input.postId}-${input.targetId}-${input.unconfirmed ? "u" : "f"}-${to}`,
             to,
           })
-          .pipe(Effect.ignore),
+          .pipe(
+            catchAndWarnWorkerFailure({
+              entityId: input.targetId,
+              message: "Failed to send publish failure alert email",
+              operation: "send_publish_failure_email",
+              worker: "post-dispatch",
+              workspaceId: input.workspaceId,
+            }),
+          ),
       { concurrency: 4, discard: true },
     );
   });
@@ -331,7 +360,14 @@ export const runPostDispatchOnce = (
 
     const [jobs, headers] = yield* Effect.all(
       [
-        store.claimDueJobs("publishPost", limit).pipe(Effect.orElseSucceed(() => [])),
+        store.claimDueJobs("publishPost", limit).pipe(
+          orElseWarnWorkerFailure({
+            fallback: () => [],
+            message: "Failed to claim due publishPost jobs",
+            operation: "claim_due_jobs",
+            worker: "post-dispatch",
+          }),
+        ),
         auth.internalSystemHeaders("post-dispatch-worker"),
       ],
       { concurrency: 2 },
@@ -348,13 +384,27 @@ export const runPostDispatchOnce = (
       (job) =>
         Effect.gen(function* () {
           const parsed = yield* Schema.decodeEffect(PublishJobPayloadSchema)(job.payloadJson).pipe(
-            Effect.orElseSucceed(() => null),
+            orElseWarnWorkerFailure({
+              entityId: job.id,
+              fallback: () => null,
+              message: "Failed to decode publishPost job payload",
+              operation: "decode_job_payload",
+              worker: "post-dispatch",
+              workspaceId: job.workspaceId,
+            }),
           );
 
           if (parsed === null) {
-            yield* store
-              .failJob(job.id, "Malformed publishPost payload", null, job.attempts)
-              .pipe(Effect.ignore);
+            yield* store.failJob(job.id, "Malformed publishPost payload", null, job.attempts).pipe(
+              catchAndWarnWorkerFailure({
+                entityId: job.id,
+                message: "Failed to mark malformed publishPost job as failed",
+                operation: "fail_job",
+                worker: "post-dispatch",
+                workspaceId: job.workspaceId,
+              }),
+            );
+
             return;
           }
 
@@ -369,6 +419,15 @@ export const runPostDispatchOnce = (
             const nowMs = yield* Clock.currentTimeMillis;
             const canRetry = job.attempts < job.maxAttempts;
             const backoffMs = computePostDispatchBackoffMs(job.attempts);
+            yield* warnWorkerFailure({
+              entityId: job.id,
+              errorTag: postsViewResult.failure._tag,
+              message: "Failed to load WorkspacePosts view during publish dispatch",
+              operation: "get_workspace_posts",
+              reason: String(postsViewResult.failure),
+              worker: "post-dispatch",
+              workspaceId: parsed.workspaceId,
+            });
             yield* store
               .failJob(
                 job.id,
@@ -376,10 +435,19 @@ export const runPostDispatchOnce = (
                 canRetry ? nowMs + backoffMs : null,
                 job.attempts,
               )
-              .pipe(Effect.ignore);
+              .pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: job.id,
+                  message: "Failed to update failed publishPost job after view read error",
+                  operation: "fail_job",
+                  worker: "post-dispatch",
+                  workspaceId: parsed.workspaceId,
+                }),
+              );
             if (canRetry) {
               retriedJobs += 1;
             }
+
             return;
           }
 
@@ -395,10 +463,19 @@ export const runPostDispatchOnce = (
                 canRetry ? nowMs + backoffMs : null,
                 job.attempts,
               )
-              .pipe(Effect.ignore);
+              .pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: job.id,
+                  message: "Failed to reschedule publishPost job while view is unavailable",
+                  operation: "fail_job",
+                  worker: "post-dispatch",
+                  workspaceId: parsed.workspaceId,
+                }),
+              );
             if (canRetry) {
               retriedJobs += 1;
             }
+
             return;
           }
 
@@ -407,8 +484,17 @@ export const runPostDispatchOnce = (
 
           // Never publish cancelled, draft, or in-review posts (e.g., cancelled or edited after scheduling).
           if (postSummary !== undefined && postSummary.status === "cancelled") {
-            yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
+            yield* store.completeJob(job.id, job.attempts).pipe(
+              catchAndWarnWorkerFailure({
+                entityId: job.id,
+                message: "Failed to complete skipped publishPost job",
+                operation: "complete_job",
+                worker: "post-dispatch",
+                workspaceId: parsed.workspaceId,
+              }),
+            );
             completedJobs += 1;
+
             return;
           }
 
@@ -419,7 +505,15 @@ export const runPostDispatchOnce = (
             // Mark failed (not completed) so a later SchedulePost can re-arm the deterministic job ID.
             yield* store
               .failJob(job.id, `Skipped publish: post is ${postSummary.status}`, null, job.attempts)
-              .pipe(Effect.ignore);
+              .pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: job.id,
+                  message: "Failed to mark skipped non-scheduled publishPost job as failed",
+                  operation: "fail_job",
+                  worker: "post-dispatch",
+                  workspaceId: parsed.workspaceId,
+                }),
+              );
             return;
           }
 
@@ -429,8 +523,17 @@ export const runPostDispatchOnce = (
             postSummary !== undefined &&
             postSummary.status === "published"
           ) {
-            yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
+            yield* store.completeJob(job.id, job.attempts).pipe(
+              catchAndWarnWorkerFailure({
+                entityId: job.id,
+                message: "Failed to complete already-published publishPost job",
+                operation: "complete_job",
+                worker: "post-dispatch",
+                workspaceId: parsed.workspaceId,
+              }),
+            );
             completedJobs += 1;
+
             return;
           }
 
@@ -466,9 +569,16 @@ export const runPostDispatchOnce = (
                 [...uniqueMediaIds],
                 (mediaId) =>
                   Effect.gen(function* () {
-                    const asset = yield* store
-                      .getMediaAsset(parsed.workspaceId, mediaId)
-                      .pipe(Effect.orElseSucceed(() => null));
+                    const asset = yield* store.getMediaAsset(parsed.workspaceId, mediaId).pipe(
+                      orElseWarnWorkerFailure({
+                        entityId: mediaId,
+                        fallback: () => null,
+                        message: "Failed to load media asset metadata during publish dispatch",
+                        operation: "get_media_asset",
+                        worker: "post-dispatch",
+                        workspaceId: parsed.workspaceId,
+                      }),
+                    );
                     if (asset === null) {
                       return null;
                     }
@@ -547,14 +657,32 @@ export const runPostDispatchOnce = (
                   nowMs + backoffMs,
                   job.attempts,
                 )
-                .pipe(Effect.ignore);
+                .pipe(
+                  catchAndWarnWorkerFailure({
+                    entityId: job.id,
+                    message: "Failed to reschedule publishPost job awaiting projection",
+                    operation: "fail_job",
+                    worker: "post-dispatch",
+                    workspaceId: parsed.workspaceId,
+                  }),
+                );
               retriedJobs += 1;
+
               return;
             }
 
             yield* store
               .failJob(job.id, "No publish targets available for post", null, job.attempts)
-              .pipe(Effect.ignore);
+              .pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: job.id,
+                  message: "Failed to mark targetless publishPost job as failed",
+                  operation: "fail_job",
+                  worker: "post-dispatch",
+                  workspaceId: parsed.workspaceId,
+                }),
+              );
+
             return;
           }
 
@@ -562,12 +690,24 @@ export const runPostDispatchOnce = (
           const [entitlements, byoXApp] = yield* Effect.all(
             [
               peal.WorkspaceEntitlements.get(workspaceId, { headers }).pipe(
-                Effect.orElseSucceed(() => null),
+                orElseWarnWorkerFailure({
+                  fallback: () => null,
+                  message: "Failed to load workspace entitlements during publish dispatch",
+                  operation: "get_workspace_entitlements",
+                  worker: "post-dispatch",
+                  workspaceId: parsed.workspaceId,
+                }),
               ),
               hasXTarget
-                ? vault
-                    .getByoXAppCredentials(parsed.workspaceId)
-                    .pipe(Effect.orElseSucceed(() => null))
+                ? vault.getByoXAppCredentials(parsed.workspaceId).pipe(
+                    orElseWarnWorkerFailure({
+                      fallback: () => null,
+                      message: "Failed to load BYO X app credentials during publish dispatch",
+                      operation: "get_byo_x_credentials",
+                      worker: "post-dispatch",
+                      workspaceId: parsed.workspaceId,
+                    }),
+                  )
                 : Effect.succeed(null),
             ],
             { concurrency: 2 },
@@ -604,7 +744,15 @@ export const runPostDispatchOnce = (
             if (errTag === "HumanSessionRequired") {
               yield* store
                 .failJob(job.id, "Publish requires explicit human approval", null, job.attempts)
-                .pipe(Effect.ignore);
+                .pipe(
+                  catchAndWarnWorkerFailure({
+                    entityId: job.id,
+                    message: "Failed to mark publishPost job requiring human approval as failed",
+                    operation: "fail_job",
+                    worker: "post-dispatch",
+                    workspaceId: parsed.workspaceId,
+                  }),
+                );
               return;
             }
             if (
@@ -614,9 +762,26 @@ export const runPostDispatchOnce = (
             ) {
               yield* store
                 .failJob(job.id, `StartPostPublishing rejected: ${errTag}`, null, job.attempts)
-                .pipe(Effect.ignore);
+                .pipe(
+                  catchAndWarnWorkerFailure({
+                    entityId: job.id,
+                    message: "Failed to mark rejected publishPost job as failed",
+                    operation: "fail_job",
+                    worker: "post-dispatch",
+                    workspaceId: parsed.workspaceId,
+                  }),
+                );
               return;
             }
+            yield* warnWorkerFailure({
+              entityId: parsed.postId,
+              errorTag: errTag,
+              message: "StartPostPublishing failed unexpectedly; continuing dispatch",
+              operation: "start_post_publishing",
+              reason: String(startResult.failure),
+              worker: "post-dispatch",
+              workspaceId: parsed.workspaceId,
+            });
           }
 
           interface DeferredTargetFailure {
@@ -688,6 +853,7 @@ export const runPostDispatchOnce = (
                     targetIdRaw: target.targetId,
                     unconfirmed: false,
                   });
+
                   return;
                 }
 
@@ -729,6 +895,7 @@ export const runPostDispatchOnce = (
                       unconfirmed: true,
                     });
                   }
+
                   return;
                 }
 
@@ -737,10 +904,27 @@ export const runPostDispatchOnce = (
                     platform: target.platform,
                     workspaceId: parsed.workspaceId,
                   })
-                  .pipe(Effect.orElseSucceed(() => null));
+                  .pipe(
+                    orElseWarnWorkerFailure({
+                      entityId: target.socialAccountId,
+                      fallback: () => null,
+                      message: `Failed to load ${target.platform} credential during publish dispatch`,
+                      operation: "get_social_credential",
+                      worker: "post-dispatch",
+                      workspaceId: parsed.workspaceId,
+                    }),
+                  );
 
                 if (storedCred === null) {
-                  yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(Effect.ignore);
+                  yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(
+                    catchAndWarnWorkerFailure({
+                      entityId: parsed.postId,
+                      message: "Failed to release publish fingerprint after missing credential",
+                      operation: "release_fingerprint",
+                      worker: "post-dispatch",
+                      workspaceId: parsed.workspaceId,
+                    }),
+                  );
                   const reason = "Connection credentials missing — reconnect required";
                   yield* peal
                     .MarkNeedsReconnect(
@@ -751,7 +935,16 @@ export const runPostDispatchOnce = (
                       }),
                       { headers },
                     )
-                    .pipe(Effect.ignore);
+                    .pipe(
+                      catchAndWarnWorkerFailure({
+                        entityId: target.socialAccountId,
+                        message:
+                          "Failed to mark connection needsReconnect after missing credential",
+                        operation: "mark_needs_reconnect",
+                        worker: "post-dispatch",
+                        workspaceId: parsed.workspaceId,
+                      }),
+                    );
 
                   deferredFailures.push({
                     countInSummary: true,
@@ -763,6 +956,7 @@ export const runPostDispatchOnce = (
                     targetIdRaw: target.targetId,
                     unconfirmed: false,
                   });
+
                   return;
                 }
 
@@ -796,7 +990,15 @@ export const runPostDispatchOnce = (
                     projectedCharge > 0 &&
                     entitlements.xMonthSpendCents + projectedCharge > effectiveCap
                   ) {
-                    yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(Effect.ignore);
+                    yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(
+                      catchAndWarnWorkerFailure({
+                        entityId: parsed.postId,
+                        message: "Failed to release publish fingerprint after X cap block",
+                        operation: "release_fingerprint",
+                        worker: "post-dispatch",
+                        workspaceId: parsed.workspaceId,
+                      }),
+                    );
                     const reason =
                       "X monthly standard-post allowance / spend cap exceeded. Upgrade plan, raise cap, or connect a BYO X Developer App.";
                     deferredFailures.push({
@@ -854,18 +1056,13 @@ export const runPostDispatchOnce = (
                       fingerprint,
                     )
                     .pipe(
-                      Effect.catch((error) =>
-                        Effect.logWarning("Failed to confirm publish fingerprint").pipe(
-                          Effect.annotateLogs({
-                            errorTag: error._tag,
-                            fingerprint,
-                            postId: parsed.postId,
-                            reason: error.reason,
-                            socialAccountId: target.socialAccountId,
-                            workspaceId: parsed.workspaceId,
-                          }),
-                        ),
-                      ),
+                      catchAndWarnWorkerFailure({
+                        entityId: parsed.postId,
+                        message: "Failed to confirm publish fingerprint",
+                        operation: "confirm_publish_fingerprint",
+                        worker: "post-dispatch",
+                        workspaceId: parsed.workspaceId,
+                      }),
                     );
                   const needsDelayedVerify =
                     target.platform === "tiktok" || target.platform === "youtube";
@@ -884,7 +1081,15 @@ export const runPostDispatchOnce = (
                       }),
                       { headers },
                     )
-                    .pipe(Effect.ignore);
+                    .pipe(
+                      catchAndWarnWorkerFailure({
+                        entityId: target.targetId,
+                        message: "Failed to record published target outcome",
+                        operation: "record_target_outcome",
+                        worker: "post-dispatch",
+                        workspaceId: parsed.workspaceId,
+                      }),
+                    );
 
                   if (target.platform === "x") {
                     const isLinkPost =
@@ -898,7 +1103,15 @@ export const runPostDispatchOnce = (
                         }),
                         { headers },
                       )
-                      .pipe(Effect.ignore);
+                      .pipe(
+                        catchAndWarnWorkerFailure({
+                          entityId: target.targetId,
+                          message: "Failed to record X post usage",
+                          operation: "record_x_post_usage",
+                          worker: "post-dispatch",
+                          workspaceId: parsed.workspaceId,
+                        }),
+                      );
                   }
 
                   if (needsDelayedVerify) {
@@ -912,7 +1125,16 @@ export const runPostDispatchOnce = (
                         targetId: target.targetId,
                         workspaceId: parsed.workspaceId,
                       },
-                    ).pipe(Effect.orElseSucceed(() => "{}"));
+                    ).pipe(
+                      orElseWarnWorkerFailure({
+                        entityId: target.targetId,
+                        fallback: () => "{}",
+                        message: "Failed to encode liveVerification job payload",
+                        operation: "encode_job_payload",
+                        worker: "post-dispatch",
+                        workspaceId: parsed.workspaceId,
+                      }),
+                    );
                     yield* store
                       .enqueueJob({
                         fingerprint: null,
@@ -924,18 +1146,44 @@ export const runPostDispatchOnce = (
                         targetRef: target.targetId,
                         workspaceId: parsed.workspaceId,
                       })
-                      .pipe(Effect.ignore);
+                      .pipe(
+                        catchAndWarnWorkerFailure({
+                          entityId: target.targetId,
+                          message: "Failed to enqueue delayed liveVerification job",
+                          operation: "enqueue_live_verification",
+                          worker: "post-dispatch",
+                          workspaceId: parsed.workspaceId,
+                        }),
+                      );
                   }
+
                   return;
                 }
 
                 const err = publishResult.failure;
+                yield* warnWorkerFailure({
+                  entityId: target.targetId,
+                  errorTag: err.kind,
+                  message: `Social adapter publish failed for ${target.platform}`,
+                  operation: "adapter_publish",
+                  reason: err.reason,
+                  worker: "post-dispatch",
+                  workspaceId: parsed.workspaceId,
+                });
 
                 // Release the 23h dedupe lock whenever the platform definitively rejected or rate-limited
                 // the request (nothing was published), so retries succeed and users can fix & re-publish.
                 // Keep the lock only on ambiguous `network_error` where the remote platform may have accepted it.
                 if (err.kind !== "network_error") {
-                  yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(Effect.ignore);
+                  yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(
+                    catchAndWarnWorkerFailure({
+                      entityId: parsed.postId,
+                      message: "Failed to release publish fingerprint after adapter rejection",
+                      operation: "release_fingerprint",
+                      worker: "post-dispatch",
+                      workspaceId: parsed.workspaceId,
+                    }),
+                  );
                 }
 
                 if (err.kind === "auth_expired") {
@@ -948,12 +1196,21 @@ export const runPostDispatchOnce = (
                       }),
                       { headers },
                     )
-                    .pipe(Effect.ignore);
+                    .pipe(
+                      catchAndWarnWorkerFailure({
+                        entityId: target.socialAccountId,
+                        message: "Failed to mark social account needsReconnect after auth_expired",
+                        operation: "mark_needs_reconnect",
+                        worker: "post-dispatch",
+                        workspaceId: parsed.workspaceId,
+                      }),
+                    );
                 }
 
                 if (!isPermanentAdapterError(err.kind) && job.attempts < job.maxAttempts) {
                   hadTransientError = true;
                   lastTransientReason = err.reason;
+
                   return;
                 }
 
@@ -978,9 +1235,15 @@ export const runPostDispatchOnce = (
             // aggregate to `partialFailure` and drop a recovered sibling's `RecordTargetOutcome`.
             const nowMs = yield* Clock.currentTimeMillis;
             const backoffMs = computePostDispatchBackoffMs(job.attempts);
-            yield* store
-              .failJob(job.id, lastTransientReason, nowMs + backoffMs, job.attempts)
-              .pipe(Effect.ignore);
+            yield* store.failJob(job.id, lastTransientReason, nowMs + backoffMs, job.attempts).pipe(
+              catchAndWarnWorkerFailure({
+                entityId: job.id,
+                message: "Failed to reschedule publishPost job after transient failure",
+                operation: "fail_job",
+                worker: "post-dispatch",
+                workspaceId: parsed.workspaceId,
+              }),
+            );
             retriedJobs += 1;
           } else {
             let jobFailureReason: string | null = null;
@@ -1008,7 +1271,15 @@ export const runPostDispatchOnce = (
                       }),
                       { headers },
                     )
-                    .pipe(Effect.ignore);
+                    .pipe(
+                      catchAndWarnWorkerFailure({
+                        entityId: failure.targetIdRaw,
+                        message: "Failed to record deferred target failure outcome",
+                        operation: "record_target_outcome",
+                        worker: "post-dispatch",
+                        workspaceId: parsed.workspaceId,
+                      }),
+                    );
                   yield* notifyPublishFailure({
                     failureReason: failure.failureReason,
                     platform: failure.platform,
@@ -1025,11 +1296,25 @@ export const runPostDispatchOnce = (
             if (jobFailureReason !== null) {
               // Leave job in terminal `failed` status (not `completed`) so fixing and re-scheduling
               // the post can re-arm `pub_${workspaceId}_${postId}` instead of being silently ignored.
-              yield* store
-                .failJob(job.id, jobFailureReason, null, job.attempts)
-                .pipe(Effect.ignore);
+              yield* store.failJob(job.id, jobFailureReason, null, job.attempts).pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: job.id,
+                  message: "Failed to mark publishPost job with target failure as failed",
+                  operation: "fail_job",
+                  worker: "post-dispatch",
+                  workspaceId: parsed.workspaceId,
+                }),
+              );
             } else {
-              yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
+              yield* store.completeJob(job.id, job.attempts).pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: job.id,
+                  message: "Failed to complete publishPost job",
+                  operation: "complete_job",
+                  worker: "post-dispatch",
+                  workspaceId: parsed.workspaceId,
+                }),
+              );
               completedJobs += 1;
             }
           }
@@ -1068,7 +1353,16 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
         const metadataJson = yield* Schema.encodeEffect(PublishWebhookAuditMetadataSchema)({
           eventType: args.eventType,
           postId: args.postId,
-        }).pipe(Effect.orElseSucceed(() => "{}"));
+        }).pipe(
+          orElseWarnWorkerFailure({
+            entityId: args.postId,
+            fallback: () => "{}",
+            message: "Failed to encode publish webhook audit metadata",
+            operation: "encode_audit_metadata",
+            worker: "post-dispatch",
+            workspaceId: args.workspaceId,
+          }),
+        );
 
         const [, endpoints] = yield* Effect.all(
           [
@@ -1087,9 +1381,16 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
                 workspaceId: args.workspaceId,
               })
               .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason }))),
-            store
-              .listActiveWebhookEndpoints(args.workspaceId, args.eventType)
-              .pipe(Effect.orElseSucceed(() => [])),
+            store.listActiveWebhookEndpoints(args.workspaceId, args.eventType).pipe(
+              orElseWarnWorkerFailure({
+                entityId: args.postId,
+                fallback: () => [],
+                message: "Failed to list active webhook endpoints for publish event",
+                operation: "list_webhook_endpoints",
+                worker: "post-dispatch",
+                workspaceId: args.workspaceId,
+              }),
+            ),
           ],
           { concurrency: 2 },
         );
@@ -1107,7 +1408,16 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
                 event_id: eventId,
                 timestamp: timestampSeconds,
                 type: args.eventType,
-              }).pipe(Effect.orElseSucceed(() => "{}"));
+              }).pipe(
+                orElseWarnWorkerFailure({
+                  entityId: args.postId,
+                  fallback: () => "{}",
+                  message: "Failed to encode webhook envelope payload",
+                  operation: "encode_webhook_envelope",
+                  worker: "post-dispatch",
+                  workspaceId: args.workspaceId,
+                }),
+              );
 
               const deliveryPayloadJson = yield* Schema.encodeEffect(WebhookDeliveryPayloadSchema)({
                 endpointId: endpoint.id,
@@ -1116,7 +1426,16 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
                 payloadJson: envelopeJson,
                 secret: "",
                 workspaceId: args.workspaceId,
-              }).pipe(Effect.orElseSucceed(() => "{}"));
+              }).pipe(
+                orElseWarnWorkerFailure({
+                  entityId: args.postId,
+                  fallback: () => "{}",
+                  message: "Failed to encode webhookDelivery job payload",
+                  operation: "encode_job_payload",
+                  worker: "post-dispatch",
+                  workspaceId: args.workspaceId,
+                }),
+              );
 
               yield* store
                 .enqueueJob({
@@ -1147,7 +1466,16 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
           ...(args.socialAccountId !== undefined ? { socialAccountId: args.socialAccountId } : {}),
           targetId: args.targetId,
           workspaceId: args.workspaceId,
-        }).pipe(Effect.orElseSucceed(() => "{}"));
+        }).pipe(
+          orElseWarnWorkerFailure({
+            entityId: args.targetId,
+            fallback: () => "{}",
+            message: "Failed to encode liveVerification job payload",
+            operation: "encode_job_payload",
+            worker: "post-dispatch",
+            workspaceId: args.workspaceId,
+          }),
+        );
         yield* store
           .enqueueJob({
             fingerprint: null,
@@ -1168,7 +1496,16 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
         const payloadJson = yield* Schema.encodeEffect(PublishJobPayloadSchema)({
           postId: args.postId,
           workspaceId: args.workspaceId,
-        }).pipe(Effect.orElseSucceed(() => "{}"));
+        }).pipe(
+          orElseWarnWorkerFailure({
+            entityId: args.postId,
+            fallback: () => "{}",
+            message: "Failed to encode publishPost job payload",
+            operation: "encode_job_payload",
+            worker: "post-dispatch",
+            workspaceId: args.workspaceId,
+          }),
+        );
 
         yield* store
           .enqueueJob({

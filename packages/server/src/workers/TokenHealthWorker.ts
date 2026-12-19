@@ -34,6 +34,12 @@ import { Mailer } from "../mail/Mailer.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
 import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
 import { isAdNetwork, isSocialPlatform } from "../shared/ServerHelpers.ts";
+import {
+  catchAndWarnWorkerFailure,
+  formatTaggedError,
+  orElseWarnWorkerFailure,
+  warnWorkerFailure,
+} from "./WorkerMetrics.ts";
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
@@ -120,13 +126,30 @@ const withSerializedAccountRefreshLock = <A, R>(
             return yield* Effect.acquireUseRelease(
               onConn(tryAdvisoryLock(lockKey)).pipe(
                 Effect.map((row) => Option.isSome(row) && row.value.locked),
-                Effect.orElseSucceed(() => false),
+                orElseWarnWorkerFailure({
+                  entityId: accountRefId,
+                  fallback: () => false,
+                  message: "Failed to acquire Postgres advisory lock for token refresh",
+                  operation: "acquire_advisory_lock",
+                  worker: "token-health",
+                }),
               ),
               (locked) => (locked ? effect : Effect.succeed(onLockContended)),
               (locked) =>
                 locked ? releasePostgresAdvisoryLock(sql, onConn, lockKey) : Effect.void,
             );
-          }).pipe(Effect.catchTag("SqlError", () => Effect.succeed(onLockContended))),
+          }).pipe(
+            Effect.catchTag("SqlError", (error) =>
+              warnWorkerFailure({
+                entityId: accountRefId,
+                errorTag: error._tag,
+                message: "SQL error during token refresh advisory lock lifecycle",
+                operation: "advisory_lock_sql_error",
+                reason: error.message,
+                worker: "token-health",
+              }).pipe(Effect.andThen(Effect.succeed(onLockContended))),
+            ),
+          ),
         ),
   );
 
@@ -186,7 +209,15 @@ const getCurrentEncryptedRow = (
   store: OperationalStore["Service"],
   accountRefId: string,
 ): Effect.Effect<EncryptedOAuthTokenRecord | null> =>
-  store.getEncryptedToken(accountRefId).pipe(Effect.orElseSucceed(() => null));
+  store.getEncryptedToken(accountRefId).pipe(
+    orElseWarnWorkerFailure({
+      entityId: accountRefId,
+      fallback: () => null,
+      message: "Failed to re-read encrypted OAuth token row during token health check",
+      operation: "get_encrypted_token",
+      worker: "token-health",
+    }),
+  );
 
 const attemptAdTokenRefresh = (
   token: EncryptedOAuthTokenRecord,
@@ -222,7 +253,16 @@ const attemptAdTokenRefresh = (
         network,
         workspaceId: beforeRow.workspaceId,
       })
-      .pipe(Effect.orElseSucceed(() => null));
+      .pipe(
+        orElseWarnWorkerFailure({
+          entityId: beforeRow.accountRefId,
+          fallback: () => null,
+          message: `Failed to load ${network} ad credential for token refresh`,
+          operation: "get_ad_credential",
+          worker: "token-health",
+          workspaceId: beforeRow.workspaceId,
+        }),
+      );
     if (stored === null) {
       const recheckRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
       if (recheckRow === null) {
@@ -263,6 +303,17 @@ const attemptAdTokenRefresh = (
 
     const refreshResult = yield* refreshAdOAuthToken(stored).pipe(Effect.result);
     if (Result.isFailure(refreshResult)) {
+      const code = refreshResult.failure.code;
+      yield* warnWorkerFailure({
+        entityId: beforeRow.accountRefId,
+        errorTag: code,
+        message: `Failed to refresh ${network} ad OAuth token`,
+        operation: "refresh_ad_token",
+        reason: refreshResult.failure.reason,
+        worker: "token-health",
+        workspaceId: beforeRow.workspaceId,
+      });
+
       const afterFailRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
       if (afterFailRow === null) {
         return { kind: "disconnected_purged" };
@@ -270,8 +321,6 @@ const attemptAdTokenRefresh = (
       if (!isSameEncryptedCredential(beforeRow, afterFailRow)) {
         return { kind: "healthy_skip" };
       }
-
-      const code = refreshResult.failure.code;
 
       return code === "http_error" || code === "invalid_response"
         ? { expiresAtMs: effectiveExpiresAtMs, kind: "failed" }
@@ -295,6 +344,16 @@ const attemptAdTokenRefresh = (
       Redacted.value(rotated.accessToken),
     ).pipe(Effect.result);
     if (Result.isFailure(accessCiphertextRes)) {
+      yield* warnWorkerFailure({
+        entityId: beforeRow.accountRefId,
+        errorTag: accessCiphertextRes.failure._tag,
+        message: `Failed to encrypt rotated ${network} ad access token`,
+        operation: "encrypt_rotated_ad_token",
+        reason: accessCiphertextRes.failure.reason,
+        worker: "token-health",
+        workspaceId: beforeRow.workspaceId,
+      });
+
       return { expiresAtMs: effectiveExpiresAtMs, kind: "failed" };
     }
 
@@ -305,6 +364,16 @@ const attemptAdTokenRefresh = (
           )
         : Result.succeed<string | null>(null);
     if (Result.isFailure(refreshCiphertextRes)) {
+      yield* warnWorkerFailure({
+        entityId: beforeRow.accountRefId,
+        errorTag: refreshCiphertextRes.failure._tag,
+        message: `Failed to encrypt rotated ${network} ad refresh token`,
+        operation: "encrypt_rotated_ad_token",
+        reason: refreshCiphertextRes.failure.reason,
+        worker: "token-health",
+        workspaceId: beforeRow.workspaceId,
+      });
+
       return { expiresAtMs: effectiveExpiresAtMs, kind: "failed" };
     }
 
@@ -326,6 +395,17 @@ const attemptAdTokenRefresh = (
       .pipe(Effect.result);
 
     if (Result.isFailure(persisted)) {
+      const formatted = formatTaggedError(persisted.failure);
+      yield* warnWorkerFailure({
+        entityId: beforeRow.accountRefId,
+        errorTag: formatted.errorTag,
+        message: `Failed to persist rotated ${network} ad OAuth token`,
+        operation: "persist_rotated_ad_token",
+        reason: formatted.reason,
+        worker: "token-health",
+        workspaceId: beforeRow.workspaceId,
+      });
+
       return { expiresAtMs: effectiveExpiresAtMs, kind: "failed" };
     }
 
@@ -368,7 +448,16 @@ const attemptSocialTokenRefresh = (
         platform,
         workspaceId: beforeRow.workspaceId,
       })
-      .pipe(Effect.orElseSucceed(() => null));
+      .pipe(
+        orElseWarnWorkerFailure({
+          entityId: beforeRow.accountRefId,
+          fallback: () => null,
+          message: `Failed to load ${platform} social credential for token refresh`,
+          operation: "get_social_credential",
+          worker: "token-health",
+          workspaceId: beforeRow.workspaceId,
+        }),
+      );
     if (stored === null) {
       const recheckRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
       if (recheckRow === null) {
@@ -407,6 +496,17 @@ const attemptSocialTokenRefresh = (
 
     const refreshResult = yield* refreshSocialOAuthToken(stored).pipe(Effect.result);
     if (Result.isFailure(refreshResult)) {
+      const code = refreshResult.failure.code;
+      yield* warnWorkerFailure({
+        entityId: beforeRow.accountRefId,
+        errorTag: code,
+        message: `Failed to refresh ${platform} social OAuth token`,
+        operation: "refresh_social_token",
+        reason: refreshResult.failure.reason,
+        worker: "token-health",
+        workspaceId: beforeRow.workspaceId,
+      });
+
       const afterFailRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
       if (afterFailRow === null) {
         return { kind: "disconnected_purged" };
@@ -414,8 +514,6 @@ const attemptSocialTokenRefresh = (
       if (!isSameEncryptedCredential(beforeRow, afterFailRow)) {
         return { kind: "healthy_skip" };
       }
-
-      const code = refreshResult.failure.code;
 
       return code === "http_error" || code === "invalid_response"
         ? { expiresAtMs: effectiveExpiresAtMs, kind: "failed" }
@@ -439,6 +537,16 @@ const attemptSocialTokenRefresh = (
       Redacted.value(rotated.accessToken),
     ).pipe(Effect.result);
     if (Result.isFailure(accessCiphertextRes)) {
+      yield* warnWorkerFailure({
+        entityId: beforeRow.accountRefId,
+        errorTag: accessCiphertextRes.failure._tag,
+        message: `Failed to encrypt rotated ${platform} social access token`,
+        operation: "encrypt_rotated_social_token",
+        reason: accessCiphertextRes.failure.reason,
+        worker: "token-health",
+        workspaceId: beforeRow.workspaceId,
+      });
+
       return { expiresAtMs: effectiveExpiresAtMs, kind: "failed" };
     }
 
@@ -449,6 +557,16 @@ const attemptSocialTokenRefresh = (
           )
         : Result.succeed<string | null>(null);
     if (Result.isFailure(refreshCiphertextRes)) {
+      yield* warnWorkerFailure({
+        entityId: beforeRow.accountRefId,
+        errorTag: refreshCiphertextRes.failure._tag,
+        message: `Failed to encrypt rotated ${platform} social refresh token`,
+        operation: "encrypt_rotated_social_token",
+        reason: refreshCiphertextRes.failure.reason,
+        worker: "token-health",
+        workspaceId: beforeRow.workspaceId,
+      });
+
       return { expiresAtMs: effectiveExpiresAtMs, kind: "failed" };
     }
 
@@ -471,6 +589,17 @@ const attemptSocialTokenRefresh = (
       .pipe(Effect.result);
 
     if (Result.isFailure(persisted)) {
+      const formatted = formatTaggedError(persisted.failure);
+      yield* warnWorkerFailure({
+        entityId: beforeRow.accountRefId,
+        errorTag: formatted.errorTag,
+        message: `Failed to persist rotated ${platform} social OAuth token`,
+        operation: "persist_rotated_social_token",
+        reason: formatted.reason,
+        worker: "token-health",
+        workspaceId: beforeRow.workspaceId,
+      });
+
       return { expiresAtMs: effectiveExpiresAtMs, kind: "failed" };
     }
 
@@ -493,10 +622,31 @@ const attemptSocialTokenRefresh = (
         afterDisconnectRow !== null &&
         afterDisconnectRow.accessTokenCiphertext === accessCiphertextRes.success
       ) {
-        yield* vault.deleteCredential(beforeRow.accountRefId).pipe(Effect.ignore);
+        yield* vault.deleteCredential(beforeRow.accountRefId).pipe(
+          catchAndWarnWorkerFailure({
+            entityId: beforeRow.accountRefId,
+            message: "Failed to purge disconnected social credential from vault",
+            operation: "delete_disconnected_credential",
+            worker: "token-health",
+            workspaceId: beforeRow.workspaceId,
+          }),
+        );
       }
 
       return { kind: "disconnected_purged" };
+    }
+
+    if (Result.isFailure(domainResult)) {
+      const formatted = formatTaggedError(domainResult.failure);
+      yield* warnWorkerFailure({
+        entityId: beforeRow.accountRefId,
+        errorTag: formatted.errorTag,
+        message: `Failed to update domain state after ${platform} token refresh`,
+        operation: "refresh_social_account_domain",
+        reason: formatted.reason,
+        worker: "token-health",
+        workspaceId: beforeRow.workspaceId,
+      });
     }
 
     // If a concurrent reconnect/rotation landed while RefreshSocialAccountToken was in flight
@@ -521,7 +671,15 @@ const attemptSocialTokenRefresh = (
           }),
           { headers },
         )
-        .pipe(Effect.ignore);
+        .pipe(
+          catchAndWarnWorkerFailure({
+            entityId: beforeRow.accountRefId,
+            message: `Failed to heal domain expiry after concurrent ${platform} token rotation`,
+            operation: "refresh_social_account_domain",
+            worker: "token-health",
+            workspaceId: beforeRow.workspaceId,
+          }),
+        );
     }
 
     return { kind: "refreshed" };
@@ -560,7 +718,14 @@ export const runTokenHealthOnce = (
     const appBase = config.appUrl.replace(/\/+$/u, "");
     const [tokens, headers] = yield* Effect.all(
       [
-        store.listExpiringTokens(windowMs).pipe(Effect.orElseSucceed(() => [])),
+        store.listExpiringTokens(windowMs).pipe(
+          orElseWarnWorkerFailure({
+            fallback: () => [],
+            message: "Failed to list expiring OAuth tokens",
+            operation: "list_expiring_tokens",
+            worker: "token-health",
+          }),
+        ),
         auth.internalSystemHeaders("token-health-worker"),
       ],
       { concurrency: 2 },
@@ -582,9 +747,16 @@ export const runTokenHealthOnce = (
 
     const deliverPendingOwnerAlert = (alert: PendingOwnerAlert) =>
       Effect.gen(function* () {
-        const owners = yield* store
-          .listOwnerEmails(alert.beforeRow.workspaceId)
-          .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
+        const owners = yield* store.listOwnerEmails(alert.beforeRow.workspaceId).pipe(
+          orElseWarnWorkerFailure({
+            entityId: alert.beforeRow.accountRefId,
+            fallback: () => [] as readonly string[],
+            message: "Failed to list workspace owner emails for token health alert",
+            operation: "list_owner_emails",
+            worker: "token-health",
+            workspaceId: alert.beforeRow.workspaceId,
+          }),
+        );
 
         yield* Effect.forEach(
           owners,
@@ -614,7 +786,15 @@ export const runTokenHealthOnce = (
                   idempotencyKey: alert.idempotencyKeyFor(to),
                   to,
                 })
-                .pipe(Effect.ignore);
+                .pipe(
+                  catchAndWarnWorkerFailure({
+                    entityId: alert.beforeRow.accountRefId,
+                    message: "Failed to send token reconnect alert email",
+                    operation: "send_token_alert_email",
+                    worker: "token-health",
+                    workspaceId: alert.beforeRow.workspaceId,
+                  }),
+                );
             }),
           { concurrency: 4, discard: true },
         );
@@ -704,7 +884,16 @@ export const runTokenHealthOnce = (
                       cooldownMs: ALERT_COOLDOWN_MS,
                       workspaceId: beforeRow.workspaceId,
                     })
-                    .pipe(Effect.orElseSucceed(() => false));
+                    .pipe(
+                      orElseWarnWorkerFailure({
+                        entityId: beforeRow.accountRefId,
+                        fallback: () => false,
+                        message: "Failed to record ad token health alert dedupe key",
+                        operation: "record_token_alert",
+                        worker: "token-health",
+                        workspaceId: beforeRow.workspaceId,
+                      }),
+                    );
 
                   if (shouldAlert) {
                     const postAlertRow = yield* getCurrentEncryptedRow(
@@ -835,7 +1024,15 @@ export const runTokenHealthOnce = (
                         }),
                         { headers },
                       )
-                      .pipe(Effect.ignore);
+                    .pipe(
+                      catchAndWarnWorkerFailure({
+                        entityId: beforeRow.accountRefId,
+                        message: `Failed to heal domain expiry after concurrent ${socialPlatform} token rotation`,
+                        operation: "refresh_social_account_domain",
+                        worker: "token-health",
+                        workspaceId: beforeRow.workspaceId,
+                      }),
+                    );
                   }
 
                   return true;
@@ -854,7 +1051,16 @@ export const runTokenHealthOnce = (
                     cooldownMs: ALERT_COOLDOWN_MS,
                     workspaceId: beforeRow.workspaceId,
                   })
-                  .pipe(Effect.orElseSucceed(() => true));
+                  .pipe(
+                    orElseWarnWorkerFailure({
+                      entityId: beforeRow.accountRefId,
+                      fallback: () => true,
+                      message: "Failed to record expired social token alert dedupe key",
+                      operation: "record_token_alert",
+                      worker: "token-health",
+                      workspaceId: beforeRow.workspaceId,
+                    }),
+                  );
 
                 if (shouldMark) {
                   const markCheckRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
@@ -874,7 +1080,15 @@ export const runTokenHealthOnce = (
                       }),
                       { headers },
                     )
-                    .pipe(Effect.ignore);
+                    .pipe(
+                      catchAndWarnWorkerFailure({
+                        entityId: beforeRow.accountRefId,
+                        message: "Failed to mark expired social account as needsReconnect",
+                        operation: "mark_needs_reconnect",
+                        worker: "token-health",
+                        workspaceId: beforeRow.workspaceId,
+                      }),
+                    );
                   yield* healDomainIfSuperseded;
                 }
 
@@ -891,7 +1105,15 @@ export const runTokenHealthOnce = (
                   }),
                   { headers },
                 )
-                .pipe(Effect.ignore);
+                .pipe(
+                  catchAndWarnWorkerFailure({
+                    entityId: beforeRow.accountRefId,
+                    message: "Failed to mark social account as expiringSoon",
+                    operation: "mark_token_expiring_soon",
+                    worker: "token-health",
+                    workspaceId: beforeRow.workspaceId,
+                  }),
+                );
 
               const supersededAfterMark = yield* healDomainIfSuperseded;
               if (supersededAfterMark) {
@@ -913,7 +1135,16 @@ export const runTokenHealthOnce = (
                     cooldownMs: ALERT_COOLDOWN_MS,
                     workspaceId: beforeRow.workspaceId,
                   })
-                  .pipe(Effect.orElseSucceed(() => false));
+                  .pipe(
+                    orElseWarnWorkerFailure({
+                      entityId: beforeRow.accountRefId,
+                      fallback: () => false,
+                      message: "Failed to record expiring social token alert dedupe key",
+                      operation: "record_token_alert",
+                      worker: "token-health",
+                      workspaceId: beforeRow.workspaceId,
+                    }),
+                  );
 
                 if (!shouldAlert) {
                   return null;

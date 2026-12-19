@@ -7,11 +7,17 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
+import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+
+export const mailDeliveryFailuresTotal = Metric.counter("peal.mail.failures", {
+  description: "Total transactional email delivery failures",
+  incremental: true,
+});
 
 export class MailDeliveryError extends Schema.TaggedError<
   MailDeliveryError,
@@ -74,7 +80,8 @@ export const MailerMemory: Layer.Layer<Mailer> = Layer.effect(
 
 /**
  * Live `Mailer` delivering `@peal/emails` HTML + plain text via `@distilled.cloud/resend`.
- * Falls back to local in-memory capture when `RESEND_API_KEY` is not set (self-hosted default).
+ * Captures emails in memory for tests and local dev when `RESEND_API_KEY` is unset,
+ * and fails closed in production (`NODE_ENV === "production"`) so emails never silently vanish.
  */
 export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.HttpClient> =
   Layer.effect(
@@ -83,16 +90,44 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
       const config = yield* ServerConfig;
       const httpClient = yield* HttpClient.HttpClient;
       const sentRef = yield* Ref.make<readonly SentEmailRecord[]>([]);
+      const isProduction = config.nodeEnv.toLowerCase() === "production";
       const resendCredsLayer = Option.isSome(config.resendApiKey)
         ? ResendCredentials.fromApiKey({
             apiKey: config.resendApiKey.value,
           })
         : null;
 
+      if (isProduction && resendCredsLayer === null) {
+        yield* Effect.logError(
+          "RESEND_API_KEY is not configured in production; transactional email delivery will fail closed.",
+        );
+      }
+
       const send: MailerShape["send"] = Effect.fn(function* ({ email, idempotencyKey, to }) {
         const rendered = renderEmail(email);
 
         if (resendCredsLayer === null) {
+          if (isProduction) {
+            yield* Metric.update(
+              Metric.withAttributes(mailDeliveryFailuresTotal, {
+                reason: "missing_resend_api_key",
+              }),
+              1,
+            );
+            yield* Effect.logError(
+              "Refusing to drop transactional email in production because RESEND_API_KEY is unset",
+            ).pipe(
+              Effect.annotateLogs({
+                emailKind: email.kind,
+                hasIdempotencyKey: idempotencyKey !== undefined,
+              }),
+            );
+
+            return yield* new MailDeliveryError({
+              reason: "RESEND_API_KEY is required in production to deliver transactional emails.",
+            });
+          }
+
           const current = yield* Ref.get(sentRef);
           const record: SentEmailRecord = {
             email,
@@ -102,6 +137,7 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
             to,
           };
           yield* Ref.update(sentRef, (items) => [...items.slice(-199), record]);
+
           return record;
         }
 
@@ -115,6 +151,24 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
         }).pipe(
           Effect.provide(resendCredsLayer),
           Effect.provideService(HttpClient.HttpClient, httpClient),
+          Effect.tapError((err) =>
+            Metric.update(
+              Metric.withAttributes(mailDeliveryFailuresTotal, {
+                reason: "provider_error",
+              }),
+              1,
+            ).pipe(
+              Effect.andThen(
+                Effect.logError("Transactional email delivery failed via Resend").pipe(
+                  Effect.annotateLogs({
+                    emailKind: email.kind,
+                    errorTag: err._tag,
+                    hasIdempotencyKey: idempotencyKey !== undefined,
+                  }),
+                ),
+              ),
+            ),
+          ),
           Effect.mapError((err) => new MailDeliveryError({ reason: String(err) })),
         );
 

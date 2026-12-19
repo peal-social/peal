@@ -880,6 +880,25 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const pruneOldScheduledJobsQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: Schema.Struct({ deleted_count: Schema.Finite }),
+      execute: (cutoffIso) =>
+        sql`
+          WITH deleted AS (
+            DELETE FROM peal_scheduled_jobs
+            WHERE id IN (
+              SELECT id FROM peal_scheduled_jobs
+              WHERE status IN ('completed', 'failed', 'cancelled')
+                AND updated_at < ${cutoffIso}::timestamptz
+              LIMIT 5000
+            )
+            RETURNING id
+          )
+          SELECT count(*)::int AS deleted_count FROM deleted
+        `,
+    });
+
     const upsertOAuthAppQuery = SqlSchema.findAll({
       Request: Schema.Struct({
         clientId: Schema.String,
@@ -1759,6 +1778,14 @@ export const OperationalStorePostgres: Layer.Layer<
           Effect.mapBoth({
             onFailure: mapSqlError,
             onSuccess: (rows) => rows.map(mapTokenRow),
+          }),
+        ),
+
+      pruneOldScheduledJobs: (olderThanMs) =>
+        pruneOldScheduledJobsQuery(isoFromMs(olderThanMs)).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (row) => (Option.isSome(row) ? row.value.deleted_count : 0),
           }),
         ),
 
