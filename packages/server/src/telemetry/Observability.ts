@@ -573,9 +573,52 @@ export const makeRedactingOtlpHttpClient = (
   );
 
 /**
+ * Derives OTLP `service.version` from `PEAL_SERVER_IMAGE` (preferring an immutable `@sha256:`
+ * digest, then an explicit `:tag`, then the trimmed value). Returns `undefined` when unset so
+ * deployments never emit a hardcoded bogus version.
+ */
+export const resolveServiceVersion = (
+  config: Pick<ServerConfigValues, "serverImage">,
+): string | undefined => {
+  if (Option.isNone(config.serverImage)) {
+    return undefined;
+  }
+
+  const trimmed = config.serverImage.value.trim();
+
+  if (trimmed.length === 0) {
+    return undefined;
+  }
+
+  const atIndex = trimmed.indexOf("@");
+
+  if (atIndex !== -1) {
+    const digest = trimmed.slice(atIndex + 1).trim();
+
+    if (digest.length > 0) {
+      return digest;
+    }
+  }
+
+  const lastSlash = trimmed.lastIndexOf("/");
+  const tagColon = trimmed.indexOf(":", lastSlash + 1);
+
+  if (tagColon !== -1) {
+    const tag = trimmed.slice(tagColon + 1).trim();
+
+    if (tag.length > 0) {
+      return tag;
+    }
+  }
+
+  return trimmed;
+};
+
+/**
  * Builds the EU Axiom OTLP layer (traces, logs, and metrics) from `ServerConfigValues`.
  * Returns a zero-network, zero-timer no-op flusher layer when Axiom env vars are unset so
- * self-hosted 2-container Docker Compose stays 100% zero-telemetry.
+ * self-hosted 2-container Docker Compose stays 100% zero-telemetry. Logs a single startup
+ * warning when disabled under `NODE_ENV=production` so misconfigured cloud deploys are visible.
  *
  * Per Axiom's OTLP contract, traces and logs send `X-Axiom-Dataset`, while metrics sends
  * `X-Axiom-Metrics-Dataset`.
@@ -586,17 +629,36 @@ export const makeObservabilityLayer = (
   const resolved = resolveAxiomOtlpConfig(config);
 
   if (Option.isNone(resolved)) {
+    if (config.nodeEnv.trim().toLowerCase() === "production") {
+      const hasEndpoint = Option.isSome(config.axiomOtlpEndpoint);
+      const hasToken = Option.isSome(config.axiomApiToken);
+      let reason = "AXIOM_OTLP_ENDPOINT and AXIOM_API_TOKEN are unset";
+
+      if (hasEndpoint && hasToken) {
+        reason = "AXIOM_OTLP_ENDPOINT must be a valid https:// URL without embedded credentials";
+      } else if (hasEndpoint !== hasToken) {
+        reason = "only one of AXIOM_OTLP_ENDPOINT / AXIOM_API_TOKEN is set";
+      }
+
+      return Layer.effectDiscard(
+        Effect.logWarning(
+          `Observability telemetry disabled in production (${reason}); using no-op OTLP flusher.`,
+        ),
+      ).pipe(Layer.provideMerge(OtlpExporter.layerFlusher));
+    }
+
     return OtlpExporter.layerFlusher;
   }
 
   const axiom = resolved.value;
   const authHeader = `Bearer ${Redacted.value(axiom.apiToken)}`;
+  const serviceVersion = resolveServiceVersion(config);
   const resource = {
     attributes: {
       "deployment.environment": config.nodeEnv,
     },
     serviceName: "peal-server",
-    serviceVersion: "2.0.0",
+    ...(serviceVersion !== undefined ? { serviceVersion } : {}),
   };
 
   const redactingHttpLayer = Layer.effect(

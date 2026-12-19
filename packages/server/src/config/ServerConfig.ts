@@ -69,6 +69,7 @@ export interface ServerConfigValues {
   readonly s3PublicBaseUrl: Option.Option<string>;
   readonly s3Region: string;
   readonly s3SecretAccessKey: Option.Option<Redacted.Redacted<string>>;
+  readonly serverImage: Option.Option<string>;
   readonly stripeApiKey: Option.Option<Redacted.Redacted<string>>;
   readonly stripePriceAgency: Option.Option<string>;
   readonly stripePricePro: Option.Option<string>;
@@ -261,6 +262,7 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
   s3PublicBaseUrl: optionalNonEmptyString("S3_PUBLIC_BASE_URL"),
   s3Region: Config.String("S3_REGION").pipe(Config.withDefault("auto")),
   s3SecretAccessKey: optionalNonEmptyRedacted("S3_SECRET_ACCESS_KEY"),
+  serverImage: optionalNonEmptyString("PEAL_SERVER_IMAGE"),
   stripeApiKey: optionalNonEmptyRedacted("STRIPE_API_KEY"),
   stripePriceAgency: optionalNonEmptyString("STRIPE_PRICE_AGENCY"),
   stripePricePro: optionalNonEmptyString("STRIPE_PRICE_PRO"),
@@ -403,6 +405,7 @@ export const makeTestServerConfig = (
   s3PublicBaseUrl: Option.some("https://cdn.peal.example"),
   s3Region: "us-east-1",
   s3SecretAccessKey: Option.some(Redacted.make("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY")),
+  serverImage: Option.none(),
   stripeApiKey: Option.none(),
   stripePriceAgency: Option.some("price_test_agency"),
   stripePricePro: Option.some("price_test_pro"),

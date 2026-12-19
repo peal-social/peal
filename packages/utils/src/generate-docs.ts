@@ -327,6 +327,17 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     },
   ],
   [
+    "PEAL_SERVER_IMAGE",
+    {
+      defaultDisplay:
+        "`ghcr.io/peal-social/peal:latest` _(non-`prod` stack default)_",
+      purpose:
+        "Container image deployed to `PealServer` by `packages/stacks/src/app.stack.ts` (required fail-closed in `prod` with an immutable `@sha256:` digest or explicit non-`latest` tag) and forwarded to set OTLP `service.version`.",
+      requiredDisplay: "No",
+      section: "integrations",
+    },
+  ],
+  [
     "PORT",
     {
       defaultDisplay: "`4000` (`3001` in Docker)",
@@ -705,14 +716,6 @@ const stackEnvCatalog = new Map<string, SimpleEnvVarMeta>([
       defaultDisplay: "_(local dev fallback)_",
       purpose:
         "PostgreSQL 18 password provisioned by `packages/stacks/src/app.stack.ts` (required >= 16 chars in `prod` or remote SSH deploys).",
-    },
-  ],
-  [
-    "PEAL_SERVER_IMAGE",
-    {
-      defaultDisplay: "`ghcr.io/peal-social/peal:latest` _(non-`prod` only)_",
-      purpose:
-        "Container image deployed to `PealServer` by `packages/stacks/src/app.stack.ts` (required fail-closed in `prod` with an immutable `@sha256:` digest or explicit non-`latest` tag).",
     },
   ],
 ]);

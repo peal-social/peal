@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import * as HttpBody from "effect/http/HttpBody";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as OtlpExporter from "effect/observability/OtlpExporter";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -25,6 +26,7 @@ import {
   redactTelemetryAttributes,
   redactTelemetryText,
   redactTelemetryValue,
+  resolveServiceVersion,
 } from "../src/telemetry/Observability.ts";
 
 const SYNTHETIC_PEAL_KEY = "peal_sk_synthetic_0123456789abcdef";
@@ -324,6 +326,103 @@ describe("Axiom OTLP config and layer behavior", () => {
     }),
   );
 
+  it.effect("derives OTLP service.version from PEAL_SERVER_IMAGE without hardcoded 2.0.0", () =>
+    Effect.gen(function* () {
+      expect(resolveServiceVersion({ serverImage: Option.none() })).toBeUndefined();
+      expect(
+        resolveServiceVersion({
+          serverImage: Option.some(
+            "ghcr.io/peal-social/peal@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          ),
+        }),
+      ).toBe("sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+      expect(
+        resolveServiceVersion({
+          serverImage: Option.some("ghcr.io/peal-social/peal:v2.4.1"),
+        }),
+      ).toBe("v2.4.1");
+      expect(
+        resolveServiceVersion({
+          serverImage: Option.some("localhost:5000/peal"),
+        }),
+      ).toBe("localhost:5000/peal");
+      expect(resolveServiceVersion({ serverImage: Option.some("   ") })).toBeUndefined();
+
+      const parsed = yield* ServerConfigSchema.parse(
+        ConfigProvider.fromUnknown({
+          PEAL_SERVER_IMAGE:
+            "ghcr.io/peal-social/peal@sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+        }),
+      );
+      expect(resolveServiceVersion(parsed)).toBe(
+        "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+      );
+    }),
+  );
+
+  it.effect("warns at startup when telemetry is disabled in production only", () =>
+    Effect.gen(function* () {
+      const captured: { readonly level: string; readonly message: string }[] = [];
+      const captureLogger = Logger.make<unknown, void>(({ logLevel, message }) => {
+        captured.push({
+          level: String(logLevel),
+          message: Array.isArray(message) ? message.map(String).join(" ") : String(message),
+        });
+      });
+
+      const dummyHttp = PublicHttpFake(() => Effect.succeed({ body: "{}", status: 200 }));
+      const testLayer = (config: ReturnType<typeof makeTestServerConfig>) =>
+        makeObservabilityLayer(config).pipe(
+          Layer.provide(dummyHttp),
+          Layer.provide(Logger.layer([captureLogger], { mergeWithExisting: false })),
+        );
+
+      // Non-production stays silent when unset
+      yield* Effect.void.pipe(Effect.provide(testLayer(makeTestServerConfig({ nodeEnv: "test" }))));
+      expect(captured).toHaveLength(0);
+
+      // Production logs a clear WARN when both env vars are unset
+      yield* Effect.void.pipe(
+        Effect.provide(testLayer(makeTestServerConfig({ nodeEnv: "production" }))),
+      );
+      expect(captured).toHaveLength(1);
+      expect(captured[0]?.level).toBe("Warn");
+      expect(captured[0]?.message).toContain("Observability telemetry disabled in production");
+      expect(captured[0]?.message).toContain("unset");
+
+      // Production warns about partial configuration
+      captured.length = 0;
+      yield* Effect.void.pipe(
+        Effect.provide(
+          testLayer(
+            makeTestServerConfig({
+              axiomApiToken: Option.some(Redacted.make("xaat-synthetic-token-1234567890")),
+              nodeEnv: "production",
+            }),
+          ),
+        ),
+      );
+      expect(captured).toHaveLength(1);
+      expect(captured[0]?.message).toContain("only one of");
+
+      // Production warns about invalid non-HTTPS endpoint
+      captured.length = 0;
+      yield* Effect.void.pipe(
+        Effect.provide(
+          testLayer(
+            makeTestServerConfig({
+              axiomApiToken: Option.some(Redacted.make("xaat-synthetic-token-1234567890")),
+              axiomOtlpEndpoint: Option.some("http://eu-central-1.aws.edge.axiom.co"),
+              nodeEnv: "production",
+            }),
+          ),
+        ),
+      );
+      expect(captured).toHaveLength(1);
+      expect(captured[0]?.message).toContain("https://");
+    }),
+  );
+
   it.effect(
     "exports redacted traces, logs, and metrics to EU Axiom with signal-specific dataset headers",
     () =>
@@ -337,10 +436,13 @@ describe("Axiom OTLP config and layer behavior", () => {
           }[]
         >([]);
 
+        const pinnedDigest =
+          "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         const config = makeTestServerConfig({
           axiomApiToken: Option.some(Redacted.make("xaat-synthetic-token-1234567890")),
           axiomOtlpEndpoint: Option.some("https://eu-central-1.aws.edge.axiom.co"),
           nodeEnv: "production",
+          serverImage: Option.some(`ghcr.io/peal-social/peal@${pinnedDigest}`),
         });
 
         const fakeHttp = PublicHttpFake((request: HttpClientRequest.HttpClientRequest) =>
@@ -415,6 +517,9 @@ describe("Axiom OTLP config and layer behavior", () => {
         expect(tracesReq?.body).toContain("exception.message");
         expect(tracesReq?.body).toContain("exception.stacktrace");
         expect(tracesReq?.body).toContain("/v1/posts");
+        // Verify service.version reflects PEAL_SERVER_IMAGE digest instead of hardcoded "2.0.0".
+        expect(tracesReq?.body).toContain(pinnedDigest);
+        expect(tracesReq?.body).not.toContain('"2.0.0"');
       }),
   );
 

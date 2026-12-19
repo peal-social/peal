@@ -1,3 +1,4 @@
+import * as Axiom from "@alchemy.run/axiom";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Docker from "@alchemy.run/docker";
 import * as Stripe from "@alchemy.run/stripe";
@@ -7,15 +8,20 @@ import type { Input } from "alchemy/Input";
 import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import { Stage } from "alchemy/Stage";
+import type { PersistedState } from "alchemy/State/State";
+import { State } from "alchemy/State/State";
 import * as Config from "effect/Config";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import {
   buildPostgresUrl,
+  isHttpsUrlWithoutCredentials,
   optionalConfigRedacted,
   optionalConfigString,
   PEAL_EU_RESIDENCY,
@@ -25,6 +31,7 @@ import {
   resolveStageProviderSecret,
   resolveStageSecret,
 } from "./eu-config.ts";
+import { TELEMETRY_STACK_NAME } from "./telemetry.stack.ts";
 
 // Verified multi-arch (linux/amd64 + linux/arm64) OCI / Docker manifest list digests.
 const POSTGRES_IMAGE =
@@ -55,10 +62,6 @@ const OPTIONAL_STRING_ENV_VARS = [
   "YOUTUBE_CLIENT_ID",
   "BLUESKY_OAUTH_CLIENT_ID",
   "GOOGLE_ADS_CLIENT_ID",
-  "AXIOM_OTLP_ENDPOINT",
-  "AXIOM_TRACES_DATASET",
-  "AXIOM_LOGS_DATASET",
-  "AXIOM_METRICS_DATASET",
 ] as const;
 
 const OPTIONAL_SECRET_ENV_VARS = [
@@ -74,7 +77,6 @@ const OPTIONAL_SECRET_ENV_VARS = [
   "YOUTUBE_CLIENT_SECRET",
   "GOOGLE_ADS_CLIENT_SECRET",
   "GOOGLE_ADS_DEVELOPER_TOKEN",
-  "AXIOM_API_TOKEN",
 ] as const;
 
 class MissingStripeWebhookSecretError extends Schema.TaggedError<
@@ -83,6 +85,234 @@ class MissingStripeWebhookSecretError extends Schema.TaggedError<
 >()("MissingStripeWebhookSecretError", {
   stage: Schema.String,
 }) {}
+
+const makeAxiomConfigError = (stage: string, reason: string): Config.ConfigError =>
+  new Config.ConfigError(
+    new ConfigProvider.SourceError({
+      message: `Axiom telemetry configuration error (stage "${stage}"): ${reason}`,
+    }),
+  );
+
+const DatasetStateAttrsSchema = Schema.Struct({
+  name: Schema.NonEmptyString,
+});
+
+const TracesDatasetStateAttrsSchema = Schema.Struct({
+  name: Schema.NonEmptyString,
+  otelEndpoint: Schema.NonEmptyString,
+});
+
+const decodeDatasetStateName = (entry: PersistedState | undefined): string | undefined => {
+  if (entry === undefined || !("attr" in entry) || entry.attr === undefined) {
+    return undefined;
+  }
+
+  return Option.getOrUndefined(
+    Schema.decodeUnknownOption(DatasetStateAttrsSchema)(entry.attr),
+  )?.name.trim();
+};
+
+const decodeTracesDatasetState = (
+  entry: PersistedState | undefined,
+): { readonly name: string; readonly otelEndpoint: string } | undefined => {
+  if (entry === undefined || !("attr" in entry) || entry.attr === undefined) {
+    return undefined;
+  }
+
+  const parsed = Option.getOrUndefined(
+    Schema.decodeUnknownOption(TracesDatasetStateAttrsSchema)(entry.attr),
+  );
+
+  if (parsed === undefined) {
+    return undefined;
+  }
+
+  const name = parsed.name.trim();
+  const otelEndpoint = parsed.otelEndpoint.trim();
+
+  return name.length > 0 && otelEndpoint.length > 0 ? { name, otelEndpoint } : undefined;
+};
+
+const hasNonEmptyRedactedToken = (entry: PersistedState | undefined): boolean => {
+  if (entry === undefined || !("attr" in entry) || !Predicate.isObject(entry.attr)) {
+    return false;
+  }
+
+  const value = entry.attr["token"];
+
+  if (!Redacted.isRedacted(value)) {
+    return false;
+  }
+
+  const raw: unknown = Redacted.value(value);
+
+  return Predicate.isString(raw) && raw.trim().length > 0;
+};
+
+const ensureNonProdDatasetIsolation = (
+  stage: string,
+  envName: string,
+  datasetName: string,
+): Effect.Effect<string, Config.ConfigError> =>
+  stage !== "prod" && datasetName.trim().startsWith("peal-prod-")
+    ? Effect.fail(
+        makeAxiomConfigError(
+          stage,
+          `${envName}="${datasetName}" targets a production dataset from non-prod stage "${stage}".`,
+        ),
+      )
+    : Effect.succeed(datasetName.trim());
+
+/**
+ * Wires `PealServer` to EU Axiom OTLP telemetry.
+ *
+ * Prefers persisted `PealTelemetry` stack resources for the current stage (`OtelIngestToken`,
+ * `TracesDataset`, `LogsDataset`, `MetricsDataset`). Falls back to explicit deploy env vars
+ * (`AXIOM_API_TOKEN`, `AXIOM_OTLP_ENDPOINT`, optional `AXIOM_{TRACES,LOGS,METRICS}_DATASET`)
+ * when the telemetry stack has not yet been deployed or its ingest token secret is unavailable.
+ *
+ * Always passes explicit per-stage `AXIOM_{TRACES,LOGS,METRICS}_DATASET` values because
+ * `PealServer` runs with `NODE_ENV=production` in every stage and must never default staging
+ * telemetry into `peal-prod-*`.
+ */
+const resolveAxiomServerEnvironment = (
+  stage: string,
+  requireTelemetry: boolean,
+): Effect.Effect<Record<string, Input<string | Redacted.Redacted<string>>>, Config.ConfigError> =>
+  Effect.gen(function* () {
+    const maybeStateEffect = yield* Effect.serviceOption(State);
+
+    if (Option.isSome(maybeStateEffect)) {
+      const state = yield* maybeStateEffect.value;
+      const [tokenState, tracesState, logsState, metricsState] = yield* Effect.all(
+        [
+          state.get({ fqn: "OtelIngestToken", stack: TELEMETRY_STACK_NAME, stage }),
+          state.get({ fqn: "TracesDataset", stack: TELEMETRY_STACK_NAME, stage }),
+          state.get({ fqn: "LogsDataset", stack: TELEMETRY_STACK_NAME, stage }),
+          state.get({ fqn: "MetricsDataset", stack: TELEMETRY_STACK_NAME, stage }),
+        ],
+        { concurrency: "unbounded" },
+      ).pipe(
+        Effect.mapError((cause) =>
+          makeAxiomConfigError(
+            stage,
+            `Failed to read ${TELEMETRY_STACK_NAME} state for stage "${stage}": ${String(cause.message)}`,
+          ),
+        ),
+      );
+
+      const stackTraces = decodeTracesDatasetState(tracesState);
+      const stackLogsName = decodeDatasetStateName(logsState);
+      const stackMetricsName = decodeDatasetStateName(metricsState);
+
+      if (
+        hasNonEmptyRedactedToken(tokenState) &&
+        stackTraces !== undefined &&
+        isHttpsUrlWithoutCredentials(stackTraces.otelEndpoint) &&
+        stackLogsName !== undefined &&
+        stackLogsName.length > 0 &&
+        stackMetricsName !== undefined &&
+        stackMetricsName.length > 0
+      ) {
+        yield* ensureNonProdDatasetIsolation(stage, "AXIOM_TRACES_DATASET", stackTraces.name);
+        yield* ensureNonProdDatasetIsolation(stage, "AXIOM_LOGS_DATASET", stackLogsName);
+        yield* ensureNonProdDatasetIsolation(stage, "AXIOM_METRICS_DATASET", stackMetricsName);
+
+        const tokenRef = yield* Axiom.ApiToken.ref("OtelIngestToken", {
+          stack: TELEMETRY_STACK_NAME,
+          stage,
+        });
+        const tracesRef = yield* Axiom.Dataset.ref("TracesDataset", {
+          stack: TELEMETRY_STACK_NAME,
+          stage,
+        });
+        const logsRef = yield* Axiom.Dataset.ref("LogsDataset", {
+          stack: TELEMETRY_STACK_NAME,
+          stage,
+        });
+        const metricsRef = yield* Axiom.Dataset.ref("MetricsDataset", {
+          stack: TELEMETRY_STACK_NAME,
+          stage,
+        });
+
+        return {
+          AXIOM_API_TOKEN: tokenRef.token,
+          AXIOM_LOGS_DATASET: logsRef.name,
+          AXIOM_METRICS_DATASET: metricsRef.name,
+          AXIOM_OTLP_ENDPOINT: tracesRef.otelEndpoint,
+          AXIOM_TRACES_DATASET: tracesRef.name,
+        };
+      }
+    }
+
+    const envApiToken = yield* optionalConfigRedacted("AXIOM_API_TOKEN");
+    const envOtlpEndpoint = yield* optionalConfigString("AXIOM_OTLP_ENDPOINT");
+    const envTracesDataset = yield* optionalConfigString("AXIOM_TRACES_DATASET");
+    const envLogsDataset = yield* optionalConfigString("AXIOM_LOGS_DATASET");
+    const envMetricsDataset = yield* optionalConfigString("AXIOM_METRICS_DATASET");
+
+    const tracesDataset = yield* ensureNonProdDatasetIsolation(
+      stage,
+      "AXIOM_TRACES_DATASET",
+      Option.getOrElse(envTracesDataset, () => `peal-${stage}-traces`),
+    );
+    const logsDataset = yield* ensureNonProdDatasetIsolation(
+      stage,
+      "AXIOM_LOGS_DATASET",
+      Option.getOrElse(envLogsDataset, () => `peal-${stage}-logs`),
+    );
+    const metricsDataset = yield* ensureNonProdDatasetIsolation(
+      stage,
+      "AXIOM_METRICS_DATASET",
+      Option.getOrElse(envMetricsDataset, () => `peal-${stage}-metrics`),
+    );
+
+    const hasToken = Option.isSome(envApiToken);
+    const hasEndpoint = Option.isSome(envOtlpEndpoint);
+
+    if (hasToken && hasEndpoint) {
+      if (!isHttpsUrlWithoutCredentials(envOtlpEndpoint.value)) {
+        return yield* Effect.fail(
+          makeAxiomConfigError(
+            stage,
+            "AXIOM_OTLP_ENDPOINT must be a valid https:// URL without embedded credentials.",
+          ),
+        );
+      }
+
+      return {
+        AXIOM_API_TOKEN: envApiToken.value,
+        AXIOM_LOGS_DATASET: logsDataset,
+        AXIOM_METRICS_DATASET: metricsDataset,
+        AXIOM_OTLP_ENDPOINT: envOtlpEndpoint.value,
+        AXIOM_TRACES_DATASET: tracesDataset,
+      };
+    }
+
+    if (hasToken !== hasEndpoint) {
+      return yield* Effect.fail(
+        makeAxiomConfigError(
+          stage,
+          "AXIOM_API_TOKEN and AXIOM_OTLP_ENDPOINT must either both be set or both be omitted when TelemetryStack state is unavailable.",
+        ),
+      );
+    }
+
+    if (requireTelemetry) {
+      return yield* Effect.fail(
+        makeAxiomConfigError(
+          stage,
+          `No usable ${TELEMETRY_STACK_NAME} state found for stage "${stage}" and AXIOM_API_TOKEN / AXIOM_OTLP_ENDPOINT are unset. Deploy ${TELEMETRY_STACK_NAME} for "${stage}" or supply both env vars.`,
+        ),
+      );
+    }
+
+    return {
+      AXIOM_LOGS_DATASET: logsDataset,
+      AXIOM_METRICS_DATASET: metricsDataset,
+      AXIOM_TRACES_DATASET: tracesDataset,
+    };
+  });
 
 /**
  * EU-first Peal V2 Cloud application stack on a remote Scaleway Start-2-L Docker host:
@@ -148,6 +378,7 @@ export const appStackProgram = Effect.gen(function* () {
     Config.withDefault("Peal <no-reply@peal.social>"),
   );
   const serverImage = yield* resolveServerImage(isProd);
+  const axiomEnvironment = yield* resolveAxiomServerEnvironment(stage, requireStrictSecrets);
 
   const optionalEnvironment: Record<string, Input<string | Redacted.Redacted<string>>> = {};
 
@@ -366,6 +597,7 @@ export const appStackProgram = Effect.gen(function* () {
     PEAL_BILLING_ENABLED: "true",
     PEAL_EMAIL_FROM: emailFrom,
     PEAL_ENCRYPTION_KEY: encryptionKey,
+    PEAL_SERVER_IMAGE: serverImage,
     PORT: "3001",
     POSTHOG_API_HOST: PEAL_EU_RESIDENCY.posthogApiHost,
     POSTHOG_HOST: PEAL_EU_RESIDENCY.posthogHost,
@@ -383,6 +615,7 @@ export const appStackProgram = Effect.gen(function* () {
     ...(Option.isSome(resendWebhookSecret)
       ? { RESEND_WEBHOOK_SECRET: resendWebhookSecret.value }
       : {}),
+    ...axiomEnvironment,
     ...optionalEnvironment,
   } satisfies Record<string, Input<string | Redacted.Redacted<string>>>;
 

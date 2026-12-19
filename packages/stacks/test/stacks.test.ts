@@ -439,10 +439,16 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isFalse(devIds.includes("PealPublishDlq"));
 
         // Local staging defaults must not collide with ServerConfig's rejected dev placeholders
+        // and must pin per-stage Axiom datasets so NODE_ENV=production never routes to peal-prod-*.
         const devSrvEnv = readProp(devCompiled.resources, "PealServer", "environment");
         assert.isTrue(Predicate.isObject(devSrvEnv));
 
         if (Predicate.isObject(devSrvEnv)) {
+          assert.equal(devSrvEnv["AXIOM_TRACES_DATASET"], "peal-staging-traces");
+          assert.equal(devSrvEnv["AXIOM_LOGS_DATASET"], "peal-staging-logs");
+          assert.equal(devSrvEnv["AXIOM_METRICS_DATASET"], "peal-staging-metrics");
+          assert.isUndefined(devSrvEnv["AXIOM_API_TOKEN"]);
+          assert.isUndefined(devSrvEnv["AXIOM_OTLP_ENDPOINT"]);
           const devAuth = devSrvEnv["BETTER_AUTH_SECRET"];
           const devEnc = devSrvEnv["PEAL_ENCRYPTION_KEY"];
           assert.isTrue(Redacted.isRedacted(devAuth));
@@ -490,6 +496,8 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isTrue(Exit.isFailure(prodMissingExit));
 
         const prodBaseSecrets = {
+          AXIOM_API_TOKEN: "xaat-synthetic-prod-token-0123456789",
+          AXIOM_OTLP_ENDPOINT: "https://eu-central-1.aws.edge.axiom.co",
           BETTER_AUTH_SECRET: "prod-better-auth-secret-0123456789abcdef",
           PEAL_DOCKER_SSH_HOST: "ssh://deploy@scaleway-eu.peal.example",
           PEAL_ENCRYPTION_KEY: "prod-encryption-key-0123456789abcdef",
@@ -497,6 +505,63 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           RESEND_API_KEY: "re_test_synthetic_peal_stacks_01",
           STRIPE_API_KEY: "sk_test_synthetic_peal_stacks_01",
         };
+
+        // Staging must reject any override targeting peal-prod-* datasets
+        const stagingProdDatasetExit = yield* testAppStack.pipe(
+          Effect.provide(
+            makeTestHarness("staging", {
+              AXIOM_TRACES_DATASET: "peal-prod-traces",
+            }),
+          ),
+          Effect.scoped,
+          Effect.exit,
+        );
+        assert.isTrue(Exit.isFailure(stagingProdDatasetExit));
+
+        // Prod stage fails closed when neither TelemetryStack state nor Axiom deploy env is set
+        const {
+          AXIOM_API_TOKEN: _omitToken,
+          AXIOM_OTLP_ENDPOINT: _omitEndpoint,
+          ...prodWithoutAxiom
+        } = prodBaseSecrets;
+        const prodMissingAxiomExit = yield* testAppStack.pipe(
+          Effect.provide(
+            makeTestHarness("prod", {
+              ...prodWithoutAxiom,
+              PEAL_SERVER_IMAGE: "ghcr.io/peal-social/peal:v1.2.3",
+            }),
+          ),
+          Effect.scoped,
+          Effect.exit,
+        );
+        assert.isTrue(Exit.isFailure(prodMissingAxiomExit));
+
+        // Partial Axiom deploy env (token without endpoint) or non-HTTPS endpoint fails closed
+        const prodPartialAxiomExit = yield* testAppStack.pipe(
+          Effect.provide(
+            makeTestHarness("prod", {
+              ...prodWithoutAxiom,
+              AXIOM_API_TOKEN: "xaat-synthetic-prod-token-0123456789",
+              PEAL_SERVER_IMAGE: "ghcr.io/peal-social/peal:v1.2.3",
+            }),
+          ),
+          Effect.scoped,
+          Effect.exit,
+        );
+        assert.isTrue(Exit.isFailure(prodPartialAxiomExit));
+
+        const prodHttpAxiomExit = yield* testAppStack.pipe(
+          Effect.provide(
+            makeTestHarness("prod", {
+              ...prodBaseSecrets,
+              AXIOM_OTLP_ENDPOINT: "http://eu-central-1.aws.edge.axiom.co",
+              PEAL_SERVER_IMAGE: "ghcr.io/peal-social/peal:v1.2.3",
+            }),
+          ),
+          Effect.scoped,
+          Effect.exit,
+        );
+        assert.isTrue(Exit.isFailure(prodHttpAxiomExit));
 
         // Prod stage fails closed when PEAL_SERVER_IMAGE is unset or uses :latest
         const prodUnsetImageExit = yield* testAppStack.pipe(
@@ -651,6 +716,12 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           assert.equal(srvEnv["POSTHOG_API_HOST"], "https://eu.posthog.com");
           assert.equal(srvEnv["PEAL_API_URL"], "https://api.peal.social");
           assert.equal(srvEnv["PEAL_APP_URL"], "https://app.peal.social");
+          assert.equal(srvEnv["PEAL_SERVER_IMAGE"], prodPinnedServerImage);
+          assert.equal(srvEnv["AXIOM_OTLP_ENDPOINT"], "https://eu-central-1.aws.edge.axiom.co");
+          assert.equal(srvEnv["AXIOM_TRACES_DATASET"], "peal-prod-traces");
+          assert.equal(srvEnv["AXIOM_LOGS_DATASET"], "peal-prod-logs");
+          assert.equal(srvEnv["AXIOM_METRICS_DATASET"], "peal-prod-metrics");
+          assert.isTrue(Redacted.isRedacted(srvEnv["AXIOM_API_TOKEN"]));
         }
 
         // Optional RESEND_WEBHOOK_SECRET is forwarded cleanly when set without breaking prod deploys when unset
@@ -672,6 +743,82 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isTrue(Predicate.isObject(srvEnvWithResendWebhook));
         if (Predicate.isObject(srvEnvWithResendWebhook)) {
           assert.isDefined(srvEnvWithResendWebhook["RESEND_WEBHOOK_SECRET"]);
+        }
+
+        // Prefers persisted PealTelemetry state references over deploy env vars when available
+        const makeCreatedTelemetryResource = (
+          fqn: string,
+          resourceType: string,
+          attr:
+            | { readonly name: string }
+            | { readonly name: string; readonly otelEndpoint: string }
+            | { readonly id: string; readonly token: Redacted.Redacted<string> },
+        ) => ({
+          attr,
+          bindings: [],
+          downstream: [],
+          fqn,
+          instanceId: `${fqn}-inst`,
+          logicalId: fqn,
+          namespace: undefined,
+          props: {},
+          providerVersion: 1,
+          resourceType,
+          status: "created" as const,
+        });
+
+        const stackWithTelemetryState = Alchemy.Stack(
+          "PealApp",
+          {
+            providers: Layer.mergeAll(Cloudflare.providers(), Docker.providers()).pipe(
+              Layer.provideMerge(Stripe.providers()),
+            ),
+            state: Alchemy.inMemoryState({
+              PealTelemetry: {
+                staging: {
+                  LogsDataset: makeCreatedTelemetryResource("LogsDataset", "Axiom.Dataset", {
+                    name: "peal-staging-logs",
+                  }),
+                  MetricsDataset: makeCreatedTelemetryResource("MetricsDataset", "Axiom.Dataset", {
+                    name: "peal-staging-metrics",
+                  }),
+                  OtelIngestToken: makeCreatedTelemetryResource(
+                    "OtelIngestToken",
+                    "Axiom.ApiToken",
+                    {
+                      id: "tok_staging",
+                      token: Redacted.make("xaat-from-telemetry-state"),
+                    },
+                  ),
+                  TracesDataset: makeCreatedTelemetryResource("TracesDataset", "Axiom.Dataset", {
+                    name: "peal-staging-traces",
+                    otelEndpoint: "https://eu-central-1.aws.edge.axiom.co",
+                  }),
+                },
+              },
+            }),
+          },
+          appStackProgram,
+        );
+
+        const stateWiredCompiled = yield* stackWithTelemetryState.pipe(
+          Effect.provide(
+            makeTestHarness("staging", {
+              AXIOM_API_TOKEN: "xaat-should-not-win-over-stack",
+              AXIOM_OTLP_ENDPOINT: "https://override.peal.example",
+            }),
+          ),
+          Effect.scoped,
+        );
+
+        const stateWiredEnv = readProp(stateWiredCompiled.resources, "PealServer", "environment");
+        assert.isTrue(Predicate.isObject(stateWiredEnv));
+        if (Predicate.isObject(stateWiredEnv)) {
+          assert.isTrue(Output.isOutput(stateWiredEnv["AXIOM_API_TOKEN"]));
+          assert.isTrue(Output.isOutput(stateWiredEnv["AXIOM_OTLP_ENDPOINT"]));
+          assert.isTrue(Output.isOutput(stateWiredEnv["AXIOM_TRACES_DATASET"]));
+          assert.isTrue(Output.isOutput(stateWiredEnv["AXIOM_LOGS_DATASET"]));
+          assert.isTrue(Output.isOutput(stateWiredEnv["AXIOM_METRICS_DATASET"]));
         }
       }).pipe(Effect.asVoid),
   );
@@ -695,6 +842,43 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
       assert.isTrue(
         Output.isOutput(readProp(compiled.resources, "OtelIngestToken", "datasetCapabilities")),
       );
+
+      // Verify monitor APL queries match Axiom's otel:traces:v1 / otel:logs:v1 schema
+      const serverMonitorApl = yield* Output.evaluate(
+        readProp(compiled.resources, "ServerErrorSpansMonitor", "aplQuery"),
+        { TracesDataset: { name: "peal-prod-traces" } },
+      ).pipe(Effect.provide(Alchemy.inMemoryState()));
+      const domainMonitorApl = yield* Output.evaluate(
+        readProp(compiled.resources, "DomainHandlerErrorsMonitor", "aplQuery"),
+        { TracesDataset: { name: "peal-prod-traces" } },
+      ).pipe(Effect.provide(Alchemy.inMemoryState()));
+      const logsMonitorApl = yield* Output.evaluate(
+        readProp(compiled.resources, "ErrorLogsSpikeMonitor", "aplQuery"),
+        { LogsDataset: { name: "peal-prod-logs" } },
+      ).pipe(Effect.provide(Alchemy.inMemoryState()));
+
+      assert.isTrue(Predicate.isString(serverMonitorApl));
+      if (Predicate.isString(serverMonitorApl)) {
+        assert.include(serverMonitorApl, `['status.code'] == "ERROR"`);
+        assert.notInclude(serverMonitorApl, "== 2");
+      }
+
+      assert.isTrue(Predicate.isString(domainMonitorApl));
+      if (Predicate.isString(domainMonitorApl)) {
+        assert.include(domainMonitorApl, `['attributes.custom']['domain.policy']`);
+        assert.include(domainMonitorApl, `['attributes.custom']['domain.saga']`);
+        assert.include(domainMonitorApl, `['attributes.custom']['domain.projection']`);
+        assert.include(domainMonitorApl, `['attributes.custom']['domain.view']`);
+        assert.include(domainMonitorApl, `['status.code'] == "ERROR"`);
+        assert.notInclude(domainMonitorApl, "['attributes.domain.");
+        assert.notInclude(domainMonitorApl, "== 2");
+      }
+
+      assert.isTrue(Predicate.isString(logsMonitorApl));
+      if (Predicate.isString(logsMonitorApl)) {
+        assert.include(logsMonitorApl, `['severity_number'] >= 17`);
+        assert.notInclude(logsMonitorApl, "severityText");
+      }
 
       // Non-HTTPS and credentialed alert webhook URLs must fail closed
       for (const badUrl of [
