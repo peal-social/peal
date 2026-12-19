@@ -1,5 +1,6 @@
 import { Command } from "effect/ui";
-import { appUrl } from "../../api/PealBackendClient.ts";
+import type { LinkedInLoginKind, OAuthProvidersStatus } from "../../api/PealBackendClient.ts";
+import { appUrl, isLinkedInLoginKind } from "../../api/PealBackendClient.ts";
 import { defaultConnectionsDisplayProps } from "../../features/settings/WorkspaceSettingsViews.ts";
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
 import {
@@ -34,6 +35,43 @@ import {
   parseConnectedFromLocationSearch,
   persistTargetWorkspaceIfLive,
 } from "./shared.ts";
+
+const linkedInLoginConfigured = (
+  linkedinProvider: OAuthProvidersStatus["social"]["linkedin"] | undefined,
+  loginKind: LinkedInLoginKind,
+): boolean => {
+  if (linkedinProvider === undefined) {
+    return true;
+  }
+
+  if (loginKind === "linkedinPage") {
+    return linkedinProvider.pagesConfigured ?? linkedinProvider.configured;
+  }
+
+  return linkedinProvider.profileConfigured ?? linkedinProvider.configured;
+};
+
+const resolveLinkedInLoginKind = (
+  linkedinProvider: OAuthProvidersStatus["social"]["linkedin"] | undefined,
+  requested: LinkedInLoginKind | undefined,
+): LinkedInLoginKind => {
+  if (requested !== undefined) {
+    return requested;
+  }
+
+  if (
+    linkedinProvider !== undefined &&
+    !(linkedinProvider.profileConfigured ?? linkedinProvider.configured) &&
+    (linkedinProvider.pagesConfigured ?? linkedinProvider.configured)
+  ) {
+    return "linkedinPage";
+  }
+
+  return "linkedinProfile";
+};
+
+const linkedInDisplayLabel = (loginKind: LinkedInLoginKind): string =>
+  loginKind === "linkedinPage" ? "LinkedIn Company Page" : "LinkedIn Profile";
 
 export const connectionsHandlers = {
   ByoXAppUpdatedRemote: (
@@ -233,16 +271,41 @@ export const connectionsHandlers = {
 
   ConnectedClientPlatform: (
     $: AppUpdate<"ConnectedClientPlatform">,
-    { platform }: AppMsg<"ConnectedClientPlatform">,
+    { loginKind, platform }: AppMsg<"ConnectedClientPlatform">,
   ) => {
-    captureAppEvent("connection_connected", { platform });
     const seq = $.model.nextSeq;
     const workspace = activeWorkspaceOf($.model.snapshot);
+    const linkedinProvider = $.model.oauthProviders?.social.linkedin;
+    const effectiveLoginKind =
+      platform === "linkedin" ? resolveLinkedInLoginKind(linkedinProvider, loginKind) : undefined;
+    const platformLabel =
+      effectiveLoginKind !== undefined ? linkedInDisplayLabel(effectiveLoginKind) : platform;
+
+    captureAppEvent("connection_connected", {
+      ...(effectiveLoginKind !== undefined ? { loginKind: effectiveLoginKind } : {}),
+      platform,
+    });
 
     if (isLiveMutating($.model)) {
+      if (
+        effectiveLoginKind !== undefined &&
+        !linkedInLoginConfigured(linkedinProvider, effectiveLoginKind)
+      ) {
+        return $.evolve({
+          nextSeq: seq + 1,
+          toasts: appendToast(
+            $.model.toasts,
+            seq,
+            `${platformLabel} OAuth is not configured on this server`,
+            "warning",
+          ),
+        });
+      }
+
       if ($.model.route._tag === "Connect") {
         return $.evolve({ nextSeq: seq + 1 }).run(
           StartPublicConnectSocialCommand.make({
+            ...(effectiveLoginKind !== undefined ? { loginKind: effectiveLoginKind } : {}),
             platform,
             token: $.model.route.params.token,
           }).pipe(
@@ -250,7 +313,7 @@ export const connectionsHandlers = {
               AppMessage.RemoteActionCompleted({
                 error: res.ok ? null : res.error,
                 ok: res.ok,
-                successMessage: res.ok ? `Redirecting to ${platform} OAuth…` : null,
+                successMessage: res.ok ? `Redirecting to ${platformLabel} OAuth…` : null,
               }),
             ),
           ),
@@ -275,6 +338,7 @@ export const connectionsHandlers = {
 
       return $.evolve({ activeModal: "none" as const, nextSeq: seq + 1 }).run(
         StartSocialOAuthCommand.make({
+          ...(effectiveLoginKind !== undefined ? { loginKind: effectiveLoginKind } : {}),
           platform,
           returnTo: appUrl(`/${workspace.slug}/settings/connections?connected=${platform}`),
           workspaceId: workspace.id,
@@ -283,7 +347,7 @@ export const connectionsHandlers = {
             AppMessage.RemoteActionCompleted({
               error: res.ok ? null : res.error,
               ok: res.ok,
-              successMessage: res.ok ? `Redirecting to ${platform} OAuth…` : null,
+              successMessage: res.ok ? `Redirecting to ${platformLabel} OAuth…` : null,
             }),
           ),
         ),
@@ -294,17 +358,31 @@ export const connectionsHandlers = {
       activeModal: "none" as const,
       nextSeq: seq + 1,
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) => {
-        const existing = ws.connections.find((connection) => connection.platform === platform);
+        const existing = ws.connections.find(
+          (connection) =>
+            connection.platform === platform &&
+            (effectiveLoginKind === undefined ||
+              (connection.loginKind ?? "linkedinProfile") === effectiveLoginKind),
+        );
 
         if (existing !== undefined) {
           return {
             ...ws,
             connections: ws.connections.map((connection) =>
-              connection.platform === platform
+              connection.id === existing.id
                 ? { ...connection, expiresInDays: null, health: "connected" as const }
                 : connection,
             ),
           };
+        }
+
+        let nameSuffix: string = platform;
+        let handle = `@${ws.slug}_${platform}`;
+        if (effectiveLoginKind === "linkedinPage") {
+          nameSuffix = "Company Page";
+          handle = `@${ws.slug}_linkedin_page`;
+        } else if (effectiveLoginKind === "linkedinProfile") {
+          nameSuffix = "Profile";
         }
 
         return {
@@ -313,17 +391,18 @@ export const connectionsHandlers = {
             ...ws.connections,
             {
               expiresInDays: null,
-              handle: `@${ws.slug}_${platform}`,
+              handle,
               health: "connected" as const,
-              id: `conn_${platform}_${String(seq)}`,
-              name: `${ws.name} (${platform})`,
+              id: `conn_${effectiveLoginKind ?? platform}_${String(seq)}`,
+              ...(effectiveLoginKind !== undefined ? { loginKind: effectiveLoginKind } : {}),
+              name: `${ws.name} (${nameSuffix})`,
               platform,
               xAnalyticsOptIn: false,
             },
           ],
         };
       }),
-      toasts: appendToast($.model.toasts, seq, `Connected ${platform} via OAuth`, "success"),
+      toasts: appendToast($.model.toasts, seq, `Connected ${platformLabel} via OAuth`, "success"),
     });
   },
 
@@ -386,7 +465,15 @@ export const connectionsHandlers = {
 
   PublicConnectLoaded: (
     $: AppUpdate<"PublicConnectLoaded">,
-    { allowedAdNetworks, allowedPlatforms, error, label, ok, token }: AppMsg<"PublicConnectLoaded">,
+    {
+      allowedAdNetworks,
+      allowedPlatforms,
+      error,
+      label,
+      oauthProviders,
+      ok,
+      token,
+    }: AppMsg<"PublicConnectLoaded">,
   ) => {
     if ($.model.route._tag !== "Connect" || $.model.route.params.token !== token) {
       return $.model;
@@ -395,6 +482,7 @@ export const connectionsHandlers = {
     const fromUrl = parseConnectedFromLocationSearch();
 
     return $.evolve({
+      ...(oauthProviders !== undefined ? { oauthProviders } : {}),
       publicConnect: {
         allowedAdNetworks: [...allowedAdNetworks],
         allowedPlatforms: [...allowedPlatforms],
@@ -418,8 +506,44 @@ export const connectionsHandlers = {
     const found = workspace.connections.find((item) => item.id === connectionId);
 
     if (isLiveMutating($.model) && found !== undefined) {
+      const linkedinProvider = $.model.oauthProviders?.social.linkedin;
+      let reconnectLoginKind: LinkedInLoginKind | undefined;
+      if (found.platform === "linkedin") {
+        if (isLinkedInLoginKind(found.loginKind)) {
+          reconnectLoginKind = found.loginKind;
+        } else if (
+          linkedinProvider !== undefined &&
+          !(linkedinProvider.profileConfigured ?? linkedinProvider.configured) &&
+          (linkedinProvider.pagesConfigured ?? linkedinProvider.configured)
+        ) {
+          reconnectLoginKind = "linkedinPage";
+        }
+      }
+
+      const platformLabel =
+        reconnectLoginKind !== undefined
+          ? linkedInDisplayLabel(reconnectLoginKind)
+          : found.platform;
+
+      if (
+        reconnectLoginKind !== undefined &&
+        !linkedInLoginConfigured(linkedinProvider, reconnectLoginKind)
+      ) {
+        return $.evolve({
+          nextSeq: seq + 1,
+          openRowMenuId: null,
+          toasts: appendToast(
+            $.model.toasts,
+            seq,
+            `${platformLabel} OAuth is not configured on this server`,
+            "warning",
+          ),
+        });
+      }
+
       return $.evolve({ nextSeq: seq + 1, openRowMenuId: null }).run(
         StartSocialOAuthCommand.make({
+          ...(reconnectLoginKind !== undefined ? { loginKind: reconnectLoginKind } : {}),
           platform: found.platform,
           returnTo: appUrl(`/${workspace.slug}/settings/connections?connected=${found.platform}`),
           workspaceId: workspace.id,
@@ -428,7 +552,7 @@ export const connectionsHandlers = {
             AppMessage.RemoteActionCompleted({
               error: res.ok ? null : res.error,
               ok: res.ok,
-              successMessage: res.ok ? `Redirecting to ${found.platform} OAuth…` : null,
+              successMessage: res.ok ? `Redirecting to ${platformLabel} OAuth…` : null,
             }),
           ),
         ),

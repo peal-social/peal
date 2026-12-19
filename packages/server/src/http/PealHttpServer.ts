@@ -38,6 +38,7 @@ import {
 } from "./DomainSync.ts";
 import { EnterpriseRoutes } from "./EnterpriseRoutes.ts";
 import { randomTokenHex, readBoundedRequestText } from "./HttpHelpers.ts";
+import { MetaDataDeletionRoutes } from "./MetaDataDeletionRoutes.ts";
 import { OAuthConnectRoutes } from "./OAuthConnectRoutes.ts";
 import { PublicVisitorRoutes } from "./PublicVisitorRoutes.ts";
 
@@ -298,6 +299,7 @@ const isCsrfExemptPath = (pathname: string): boolean =>
   pathname.startsWith("/api/auth/") ||
   pathname === "/api/webhooks/resend" ||
   pathname === "/webhooks/stripe" ||
+  pathname.startsWith("/api/data-deletion/") ||
   pathname.startsWith("/pulse/site/e") ||
   pathname.startsWith("/api/public/");
 
@@ -873,6 +875,7 @@ export const PealFullServerRoutes = Layer.mergeAll(
   PealServerRoutes,
   EnterpriseRoutes,
   OAuthConnectRoutes,
+  MetaDataDeletionRoutes,
   BillingRoutes,
   PublicVisitorRoutes,
   ResendWebhookRoute,

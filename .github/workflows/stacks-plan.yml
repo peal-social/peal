@@ -104,6 +104,8 @@ jobs:
           INPUT_STAGE: ${{ inputs.stage }}
           LINKEDIN_CLIENT_ID: ${{ vars.LINKEDIN_CLIENT_ID }}
           LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
+          LINKEDIN_PAGES_CLIENT_ID: ${{ vars.LINKEDIN_PAGES_CLIENT_ID }}
+          LINKEDIN_PAGES_CLIENT_SECRET: ${{ secrets.LINKEDIN_PAGES_CLIENT_SECRET }}
           META_APP_ID: ${{ vars.META_APP_ID }}
           META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
           PEAL_DOCKER_SSH_HOST: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}

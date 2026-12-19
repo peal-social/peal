@@ -139,14 +139,20 @@ export const legalHubItems: readonly LegalHubItem[] = [
   {
     href: "/legal/privacy-policy",
     icon: "shieldCheck",
-    meta: "Last Updated: December 18, 2026",
+    meta: "Last Updated: December 19, 2026",
     title: "Privacy Policy",
   },
   {
     href: "/legal/terms-of-service",
     icon: "fileText",
-    meta: "Last Updated: December 18, 2026",
+    meta: "Last Updated: December 19, 2026",
     title: "Terms of Service",
+  },
+  {
+    href: "/legal/data-deletion",
+    icon: "shield",
+    meta: "Meta, Threads & account erasure",
+    title: "Data Deletion",
   },
   {
     href: "/legal/cookie-policy",

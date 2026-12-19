@@ -2207,7 +2207,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
 
             const shouldFail = yield* Ref.get(failMode);
 
-            if (request.url === "https://graph.facebook.com/v22.0/oauth/access_token") {
+            if (request.url === "https://graph.facebook.com/v27.0/oauth/access_token") {
               if (shouldFail) {
                 const params = new URLSearchParams(body);
                 if (params.get("fb_exchange_token") === "meta_ad_5d_fail") {
@@ -2244,7 +2244,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               };
             }
 
-            if (request.url.startsWith("https://graph.facebook.com/v22.0/me/accounts")) {
+            if (request.url.startsWith("https://graph.facebook.com/v27.0/me/accounts")) {
               return {
                 body: JSON.stringify({
                   data: [
@@ -2789,7 +2789,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
 
           const metaCall = calls.find(
             (c) =>
-              c.url === "https://graph.facebook.com/v22.0/oauth/access_token" &&
+              c.url === "https://graph.facebook.com/v27.0/oauth/access_token" &&
               c.body.includes("fb_exchange_token=meta_ad_old"),
           );
           expect(metaCall?.body).toContain("grant_type=fb_exchange_token");
@@ -3061,7 +3061,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               cfg,
               TokenVaultLive.pipe(Layer.provide(Layer.mergeAll(cfg, OperationalStoreMemory))),
               PublicHttpFake((request) => {
-                if (request.url === "https://graph.facebook.com/v22.0/oauth/access_token") {
+                if (request.url === "https://graph.facebook.com/v27.0/oauth/access_token") {
                   return {
                     body: JSON.stringify({ access_token: "ig_user_new", expires_in: 5_184_000 }),
                     status: 200,
@@ -3831,7 +3831,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             request.body._tag === "Uint8Array" ? utf8Decoder.decode(request.body.body) : "";
           const params = new URLSearchParams(body);
 
-          if (request.url === "https://graph.facebook.com/v22.0/oauth/access_token") {
+          if (request.url === "https://graph.facebook.com/v27.0/oauth/access_token") {
             if (params.get("grant_type") === "fb_exchange_token") {
               return {
                 body: JSON.stringify({
@@ -3851,7 +3851,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             };
           }
 
-          if (request.url.startsWith("https://graph.facebook.com/v22.0/me/accounts")) {
+          if (request.url.startsWith("https://graph.facebook.com/v27.0/me/accounts")) {
             return {
               body: JSON.stringify({
                 data: [
@@ -3871,7 +3871,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             };
           }
 
-          if (request.url.startsWith("https://graph.facebook.com/v22.0/me/adaccounts")) {
+          if (request.url.startsWith("https://graph.facebook.com/v27.0/me/adaccounts")) {
             return {
               body: JSON.stringify({
                 data: [{ account_id: "99887766", id: "act_99887766", name: "LL Meta Ads" }],

@@ -1,0 +1,225 @@
+---
+import type { LegalTocItem } from "../../components/blocks/legal-doc-layout.astro";
+import LegalDocLayout from "../../components/blocks/legal-doc-layout.astro";
+
+const sections: readonly LegalTocItem[] = [
+  { id: "overview", label: "Overview" },
+  { id: "disconnect-in-peal", label: "Delete Data in Peal" },
+  { id: "revoke-on-meta", label: "Revoke on Facebook, Instagram & Threads" },
+  { id: "email-request", label: "Request Deletion by Email" },
+  { id: "what-is-deleted", label: "What Is Deleted & Timeline" },
+  { id: "self-hosted", label: "Self-Hosted Instances" },
+  { id: "contact", label: "Contact" },
+];
+---
+
+<LegalDocLayout
+  title="User Data Deletion Instructions"
+  description="How to disconnect Facebook, Instagram, Threads, Meta Ads, and other connected accounts or request full deletion of your data from Peal."
+  effectiveDate="December 19, 2026"
+  lastUpdated="December 19, 2026"
+  sections={sections}
+>
+  <peal-deletion-status
+    hidden
+    role="status"
+    aria-live="polite"
+    class="border-border bg-surface-subtle not-prose mb-8 block rounded-lg border p-5"
+  >
+    <p class="text-peal-blue-accent font-mono text-xs font-medium tracking-wider uppercase">
+      Deletion Request Recorded
+    </p>
+    <p class="text-foreground mt-2 text-base font-medium">
+      Meta &amp; Threads Data Deletion Status
+    </p>
+    <p class="text-muted-foreground mt-2 text-sm leading-relaxed">
+      Confirmation code:{" "}
+      <code
+        data-deletion-code
+        class="border-border bg-background text-foreground rounded border px-1.5 py-0.5 font-mono text-xs"
+      ></code>
+    </p>
+    <p class="text-muted-foreground mt-2 text-sm leading-relaxed">
+      Your automated deletion callback from Meta or Threads has been recorded.
+      Any stored Facebook Pages, Instagram, Threads, or Meta Ads OAuth
+      credentials linked to this request are revoked and disconnected
+      immediately, and associated cached records are purged within 30 days
+      (encrypted backups rotate out within 90 days). Keep this confirmation code
+      and email{" "}
+      <a
+        href="mailto:privacy@peal.social"
+        class="text-foreground underline underline-offset-4"
+      >
+        privacy@peal.social
+      </a>{" "}
+      if you need written verification of erasure.
+    </p>
+  </peal-deletion-status>
+
+  <h2 id="overview">Overview</h2>
+  <p>
+    Peal allows you to disconnect connected social media and advertising
+    accounts and permanently delete your personal and workspace data at any
+    time. This page explains how to delete data associated with{" "}
+    <strong>Facebook Pages</strong>, <strong>Instagram</strong>,{" "}
+    <strong>Threads</strong>, <strong>Meta Ads</strong>, and any other network
+    connected to Peal Cloud (<strong>app.peal.social</strong>).
+  </p>
+
+  <h2 id="disconnect-in-peal">Delete Data in Peal</h2>
+  <h3>Disconnect an individual Facebook, Instagram, Threads, or Meta Ads account</h3>
+  <ol>
+    <li>
+      Sign in to your workspace at <strong>app.peal.social</strong>.
+    </li>
+    <li>
+      Open <strong>Workspace Settings &rarr; Connections</strong> (or the{" "}
+      <strong>Channels</strong> / <strong>Ads</strong> section for the
+      workspace).
+    </li>
+    <li>
+      Locate the connected Facebook Page, Instagram Business account, Threads
+      profile, or Meta Ads account and select <strong>Disconnect</strong>.
+    </li>
+    <li>
+      Confirm disconnection. Peal immediately revokes and deletes the encrypted
+      OAuth access tokens and stops all scheduled publishing or metric sync for
+      that account.
+    </li>
+  </ol>
+
+  <h3>Delete your entire Peal workspace or account</h3>
+  <ol>
+    <li>
+      Sign in to <strong>app.peal.social</strong> in a human browser session as
+      a workspace owner.
+    </li>
+    <li>
+      Navigate to <strong>Workspace Settings &rarr; Danger Zone</strong> and
+      choose <strong>Delete Workspace</strong> (or delete your personal account
+      under <strong>Account Settings</strong>).
+    </li>
+    <li>
+      Confirm the deletion prompt. All workspace OAuth tokens are revoked
+      immediately and workspace records are permanently erased.
+    </li>
+  </ol>
+
+  <h2 id="revoke-on-meta">Revoke on Facebook, Instagram &amp; Threads</h2>
+  <p>
+    You can also revoke Peal&apos;s permissions directly inside Meta&apos;s
+    account settings at any time:
+  </p>
+  <ul>
+    <li>
+      <strong>Facebook &amp; Meta Ads</strong>: Go to{" "}
+      <strong>Settings &amp; Privacy &rarr; Settings &rarr; Business Integrations</strong>{" "}
+      (or <strong>Apps and Websites</strong>), select <strong>Peal</strong>, and
+      click <strong>Remove</strong>. Selecting data deletion triggers Meta&apos;s
+      automated data deletion callback to Peal and displays a confirmation code
+      linked directly back to this status page.
+    </li>
+    <li>
+      <strong>Instagram</strong>: Open{" "}
+      <strong>Settings &rarr; Website permissions &rarr; Apps and websites</strong>,
+      find <strong>Peal</strong>, and choose <strong>Remove</strong>.
+    </li>
+    <li>
+      <strong>Threads</strong>: Open{" "}
+      <strong>Settings &rarr; Account &rarr; Website permissions</strong>,
+      select <strong>Peal</strong>, and revoke access.
+    </li>
+  </ul>
+
+  <h2 id="email-request">Request Deletion by Email</h2>
+  <p>
+    If you cannot access your Peal account or want to submit a manual deletion
+    request under GDPR, CCPA, or Meta platform policies, email{" "}
+    <a href="mailto:privacy@peal.social">privacy@peal.social</a> with the
+    subject <code>Data Deletion Request</code> and include:
+  </p>
+  <ul>
+    <li>The email address registered on your Peal account.</li>
+    <li>
+      Your Peal workspace ID (if known) and any connected Facebook Page ID,
+      Instagram username, Threads handle, or Meta Ads account ID you want
+      deleted.
+    </li>
+    <li>
+      Any Meta data deletion confirmation code (<code>?code=...</code>) if you
+      already initiated removal through Facebook, Instagram, or Threads.
+    </li>
+  </ul>
+  <p>
+    We verify account ownership and fulfill deletion requests within{" "}
+    <strong>30 days</strong>, sending written confirmation once completed.
+  </p>
+
+  <h2 id="what-is-deleted">What Is Deleted &amp; Timeline</h2>
+  <ul>
+    <li>
+      <strong>Deleted immediately</strong>: Encrypted OAuth access tokens,
+      refresh tokens, Meta Page/Instagram/Threads credentials, and active
+      connection records upon disconnecting an account, triggering a Meta
+      deletion callback, or deleting a workspace.
+    </li>
+    <li>
+      <strong>Purged within 30 days</strong>: Draft posts, media references,
+      synced account and campaign metadata, client review links, and operational
+      audit logs linked to the deleted account or workspace.
+    </li>
+    <li>
+      <strong>Encrypted backups</strong>: Point-in-time encrypted database
+      backups rotate out automatically within <strong>90 days</strong>.
+    </li>
+    <li>
+      <strong>Billing records</strong>: Where required by tax or accounting law,
+      Stripe invoice metadata is retained only for the mandatory statutory
+      period.
+    </li>
+  </ul>
+  <p>
+    Deleting data from Peal removes Peal&apos;s copies and access tokens; it
+    does not delete posts or campaigns already published on Facebook, Instagram,
+    Threads, or Meta Ads unless you remove them directly on those platforms.
+  </p>
+
+  <h2 id="self-hosted">Self-Hosted Instances</h2>
+  <p>
+    If you use a self-hosted Peal deployment (running via our 2-container Docker
+    Compose stack under AGPL-3.0-only), all OAuth tokens, drafts, media assets,
+    and database records are stored exclusively on your own infrastructure. Peal
+    Cloud does not have access to self-hosted instances; disconnect accounts or
+    delete workspace data directly inside your self-hosted instance or contact
+    your instance administrator.
+  </p>
+
+  <h2 id="contact">Contact</h2>
+  <p>
+    For data deletion assistance or privacy inquiries, email{" "}
+    <a href="mailto:privacy@peal.social">privacy@peal.social</a>. See our{" "}
+    <a href="/legal/privacy-policy">Privacy Policy</a> for full details on how
+    Peal handles connected platform data.
+  </p>
+</LegalDocLayout>
+
+<script>
+  class PealDeletionStatus extends HTMLElement {
+    connectedCallback(): void {
+      const params = new URLSearchParams(window.location.search);
+      const rawCode = params.get("code")?.trim() ?? "";
+      const codeEl = this.querySelector<HTMLElement>("[data-deletion-code]");
+
+      if (rawCode.length === 0 || codeEl === null) {
+        return;
+      }
+
+      codeEl.textContent = rawCode.slice(0, 128);
+      this.hidden = false;
+    }
+  }
+
+  if (customElements.get("peal-deletion-status") === undefined) {
+    customElements.define("peal-deletion-status", PealDeletionStatus);
+  }
+</script>

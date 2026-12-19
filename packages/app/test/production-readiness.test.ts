@@ -7,6 +7,11 @@ import { Router, UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
+import type { LinkedInLoginKind, OAuthProvidersStatus } from "../src/api/PealBackendClient.ts";
+import {
+  LinkedInLoginKind as LinkedInLoginKindSchema,
+  OAuthProvidersResponseSchema,
+} from "../src/api/PealBackendClient.ts";
 import { App } from "../src/App.ts";
 import {
   formatUtcDateBucket,
@@ -23,6 +28,7 @@ import {
   makeDefaultComposerDraft,
 } from "../src/features/composer/ComposerView.ts";
 import { allWebhookEvents, AppModals } from "../src/features/modals/AppModals.ts";
+import { ClientConnectView } from "../src/features/review/ClientConnectView.ts";
 import { AccountSecuritySettingsView } from "../src/features/settings/AccountSettingsViews.ts";
 import {
   DeveloperMcpSettingsView,
@@ -1049,6 +1055,219 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
             ),
           )
           .toExist();
+      }),
+  );
+
+  it.effect(
+    "decodes LinkedIn profileConfigured/pagesConfigured flags and gates LinkedIn Profile vs Company Page in AppModals and ClientConnectView",
+    () =>
+      Effect.gen(function* () {
+        const makeProviders = (linkedin: {
+          readonly configured: boolean;
+          readonly pagesConfigured?: boolean;
+          readonly profileConfigured?: boolean;
+        }): OAuthProvidersStatus =>
+          Schema.decodeSync(OAuthProvidersResponseSchema)({
+            ads: {
+              google: { configured: false, developerTokenConfigured: false },
+              meta: { configured: false, developerTokenConfigured: true },
+            },
+            social: {
+              bluesky: { configured: true, mode: "app_password" },
+              facebook: { configured: true, mode: "oauth2" },
+              instagram: { configured: true, mode: "oauth2" },
+              linkedin: { mode: "oauth2", ...linkedin },
+              threads: { configured: false, mode: "oauth2" },
+              tiktok: { configured: false, mode: "oauth2" },
+              x: { configured: true, mode: "oauth2" },
+              youtube: { configured: true, mode: "oauth2" },
+            },
+          });
+
+        const pagesOnlyProviders = makeProviders({
+          configured: true,
+          pagesConfigured: true,
+          profileConfigured: false,
+        });
+        assert.isFalse(pagesOnlyProviders.social.linkedin.profileConfigured);
+        assert.isTrue(pagesOnlyProviders.social.linkedin.pagesConfigured);
+        assert.isUndefined(pagesOnlyProviders.social.x.pagesConfigured);
+
+        const profileOnlyProviders = makeProviders({
+          configured: true,
+          pagesConfigured: false,
+          profileConfigured: true,
+        });
+
+        const ConnectProbeMessage = UiSchema.TaggedEnum({
+          Connected: {
+            loginKind: Schema.optional(LinkedInLoginKindSchema),
+            platform: Schema.String,
+          },
+          Noop: {},
+        });
+
+        const ConnectProbeModel = Schema.Struct({
+          lastLoginKind: Schema.NullOr(Schema.String),
+          lastPlatform: Schema.NullOr(Schema.String),
+        });
+
+        const emptyWs = makeEmptyWorkspaceRecord({
+          id: "ws_li_test",
+          name: "Acme Studio",
+          slug: "acme-studio",
+        });
+
+        const makeModalProbe = (providers: OAuthProvidersStatus) =>
+          Html.component({
+            message: ConnectProbeMessage,
+            model: ConnectProbeModel,
+            name: "LinkedInModalProbe",
+          }).make({
+            init: ($) => $.set({ lastLoginKind: null, lastPlatform: null }),
+            update: {
+              Connected: ($, { loginKind, platform }) =>
+                $.set({ lastLoginKind: loginKind ?? null, lastPlatform: platform }),
+
+              Noop: ($) => $.model,
+            },
+            view: (h, model) =>
+              h.div.children(
+                h.output
+                  .attrs({ "data-testid": "selected-oauth" })
+                  .children(`${model.lastPlatform ?? "none"}:${model.lastLoginKind ?? "none"}`),
+                AppModals(h, {
+                  activeModal: "addConnection",
+                  apiKeyName: "",
+                  apiKeyPreset: "all",
+                  apiKeyScopes: [],
+                  copiedFieldId: null,
+                  deleteAccountConfirm: "",
+                  deleteWorkspacePhrase: "",
+                  deleteWorkspaceSlugConfirm: "",
+                  inviteEmail: "",
+                  inviteRole: "editor",
+                  newWorkspaceName: "",
+                  newWorkspaceSlug: "",
+                  oauthAppName: "",
+                  oauthProviders: providers,
+                  oauthRedirectUri: "",
+                  onChangeApiKeyName: () => ConnectProbeMessage.Noop(),
+                  onChangeDeleteAccountConfirm: () => ConnectProbeMessage.Noop(),
+                  onChangeDeleteWorkspacePhrase: () => ConnectProbeMessage.Noop(),
+                  onChangeDeleteWorkspaceSlug: () => ConnectProbeMessage.Noop(),
+                  onChangeInviteEmail: () => ConnectProbeMessage.Noop(),
+                  onChangeInviteRole: () => ConnectProbeMessage.Noop(),
+                  onChangeNewWorkspaceName: () => ConnectProbeMessage.Noop(),
+                  onChangeNewWorkspaceSlug: () => ConnectProbeMessage.Noop(),
+                  onChangeOAuthAppName: () => ConnectProbeMessage.Noop(),
+                  onChangeOAuthRedirectUri: () => ConnectProbeMessage.Noop(),
+                  onChangeUploadAltText: () => ConnectProbeMessage.Noop(),
+                  onChangeUploadFilename: () => ConnectProbeMessage.Noop(),
+                  onChangeUploadMediaType: () => ConnectProbeMessage.Noop(),
+                  onChangeWebhookUrl: () => ConnectProbeMessage.Noop(),
+                  onClose: ConnectProbeMessage.Noop(),
+                  onConfirmCancelPlan: ConnectProbeMessage.Noop(),
+                  onConfirmDeleteAccount: ConnectProbeMessage.Noop(),
+                  onConfirmDeleteWorkspace: ConnectProbeMessage.Noop(),
+                  onConnectPlatform: (platform, loginKind?: LinkedInLoginKind) =>
+                    ConnectProbeMessage.Connected({
+                      ...(loginKind !== undefined ? { loginKind } : {}),
+                      platform,
+                    }),
+                  onCopyValue: () => ConnectProbeMessage.Noop(),
+                  onOpenClientConnectPreview: ConnectProbeMessage.Noop(),
+                  onResetClientConnectLink: ConnectProbeMessage.Noop(),
+                  onSelectApiKeyPreset: () => ConnectProbeMessage.Noop(),
+                  onSubmitCreateApiKey: ConnectProbeMessage.Noop(),
+                  onSubmitCreateWebhook: ConnectProbeMessage.Noop(),
+                  onSubmitCreateWorkspace: ConnectProbeMessage.Noop(),
+                  onSubmitInviteMember: ConnectProbeMessage.Noop(),
+                  onSubmitRegisterOAuthApp: ConnectProbeMessage.Noop(),
+                  onSubmitUploadMedia: ConnectProbeMessage.Noop(),
+                  onToggleApiKeyScope: () => ConnectProbeMessage.Noop(),
+                  onToggleWebhookEvent: () => ConnectProbeMessage.Noop(),
+                  recoveryCodes: [],
+                  revealTokenLabel: "",
+                  revealTokenValue: "",
+                  uploadAltText: "",
+                  uploadFilename: "",
+                  uploadMediaType: "image/jpeg",
+                  webhookEvents: [],
+                  webhookUrl: "",
+                  workspace: emptyWs,
+                }),
+              ),
+          });
+
+        // 1. Pages-only deployment: LinkedIn Profile is disabled; LinkedIn Company Page emits linkedinPage
+        const pagesOnlyScene = yield* HtmlScene.make(makeModalProbe(pagesOnlyProviders), {});
+        pagesOnlyScene
+          .expect(HtmlLocator.role("button", { name: /LinkedIn Profile/u }))
+          .toHaveAttribute("disabled", "");
+        pagesOnlyScene
+          .expect(HtmlLocator.role("button", { name: /LinkedIn Company Page/u }))
+          .toExist();
+        pagesOnlyScene.click(HtmlLocator.role("button", { name: /LinkedIn Company Page/u }));
+        pagesOnlyScene.expect(Locator.text("linkedin:linkedinPage")).toExist();
+
+        // 2. Profile-only deployment: LinkedIn Company Page is disabled; LinkedIn Profile emits linkedinProfile
+        const profileOnlyScene = yield* HtmlScene.make(makeModalProbe(profileOnlyProviders), {});
+        profileOnlyScene
+          .expect(HtmlLocator.role("button", { name: /LinkedIn Company Page/u }))
+          .toHaveAttribute("disabled", "");
+        profileOnlyScene.click(HtmlLocator.role("button", { name: /LinkedIn Profile/u }));
+        profileOnlyScene.expect(Locator.text("linkedin:linkedinProfile")).toExist();
+
+        // 3. Public ClientConnectView splits LinkedIn and respects Pages-only gating
+        const PublicConnectProbe = Html.component({
+          message: ConnectProbeMessage,
+          model: ConnectProbeModel,
+          name: "PublicLinkedInConnectProbe",
+        }).make({
+          init: ($) => $.set({ lastLoginKind: null, lastPlatform: null }),
+          update: {
+            Connected: ($, { loginKind, platform }) =>
+              $.set({ lastLoginKind: loginKind ?? null, lastPlatform: platform }),
+
+            Noop: ($) => $.model,
+          },
+          view: (h, model) =>
+            h.div.children(
+              h.output.children(`${model.lastPlatform ?? "none"}:${model.lastLoginKind ?? "none"}`),
+              ClientConnectView(h, {
+                allowedPlatforms: ["linkedin", "x"],
+                connectedPlatforms: [],
+                oauthProviders: pagesOnlyProviders,
+                onConnectPlatform: (platform, loginKind?: LinkedInLoginKind) =>
+                  ConnectProbeMessage.Connected({
+                    ...(loginKind !== undefined ? { loginKind } : {}),
+                    platform,
+                  }),
+                token: "tok_public_li",
+                workspaceName: "Acme Studio",
+              }),
+            ),
+        });
+
+        const publicScene = yield* HtmlScene.make(PublicConnectProbe, {});
+        publicScene.expect(Locator.text("LinkedIn Profile")).toExist();
+        publicScene.expect(Locator.text("LinkedIn Company Page")).toExist();
+        const connectButtons = HtmlLocator.role("button", { name: "Connect" });
+        // Index 0: LinkedIn Profile (disabled), Index 1: LinkedIn Company Page (enabled)
+        publicScene
+          .expect(
+            Locator.make("first Connect button", (root) =>
+              Locator.all(root, connectButtons).slice(0, 1),
+            ),
+          )
+          .toHaveAttribute("disabled", "");
+        publicScene.click(
+          Locator.make("second Connect button", (root) =>
+            Locator.all(root, connectButtons).slice(1, 2),
+          ),
+        );
+        publicScene.expect(Locator.text("linkedin:linkedinPage")).toExist();
       }),
   );
 });

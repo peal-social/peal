@@ -1,5 +1,7 @@
+import { DEFAULT_API_VERSION as LINKEDIN_API_VERSION } from "@distilled.cloud/linkedin/Credentials";
+import { DEFAULT_API_VERSION as META_GRAPH_API_VERSION } from "@distilled.cloud/meta-business/Credentials";
 import type { AdNetwork } from "@peal/shared/Ads";
-import type { SocialPlatform } from "@peal/shared/Platforms";
+import type { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
@@ -7,11 +9,16 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { ServerConfig } from "../../config/ServerConfig.ts";
 
+export { LINKEDIN_API_VERSION, META_GRAPH_API_VERSION };
+
 export const OAUTH_STATE_TTL_MS = 15 * 60 * 1000;
 export const THREADS_EXCHANGE_URL = "https://graph.threads.net/access_token";
 export const THREADS_REFRESH_URL = "https://graph.threads.net/refresh_access_token";
 export const BLUESKY_DEFAULT_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 export const LONG_LIVED_TOKEN_THRESHOLD_SEC = 24 * 60 * 60;
+export const LINKEDIN_PROFILE_SCOPES = "openid profile w_member_social";
+export const LINKEDIN_PAGE_SCOPES =
+  "rw_organization_admin r_organization_social w_organization_social";
 
 export interface SocialOAuthDescriptor {
   readonly authUrl: string;
@@ -28,21 +35,21 @@ export const SOCIAL_OAUTH_DESCRIPTORS: Readonly<Record<SocialPlatform, SocialOAu
     tokenUrl: "https://bsky.social/oauth/token",
   },
   facebook: {
-    authUrl: "https://www.facebook.com/v22.0/dialog/oauth",
+    authUrl: `https://www.facebook.com/${META_GRAPH_API_VERSION}/dialog/oauth`,
     defaultScopes: "pages_show_list,pages_read_engagement,pages_manage_posts",
     mode: "oauth2",
-    tokenUrl: "https://graph.facebook.com/v22.0/oauth/access_token",
+    tokenUrl: `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token`,
   },
   instagram: {
-    authUrl: "https://www.facebook.com/v22.0/dialog/oauth",
+    authUrl: `https://www.facebook.com/${META_GRAPH_API_VERSION}/dialog/oauth`,
     defaultScopes:
-      "instagram_basic,instagram_content_publish,instagram_manage_insights,pages_show_list",
+      "instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_insights,pages_show_list",
     mode: "oauth2",
-    tokenUrl: "https://graph.facebook.com/v22.0/oauth/access_token",
+    tokenUrl: `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token`,
   },
   linkedin: {
     authUrl: "https://www.linkedin.com/oauth/v2/authorization",
-    defaultScopes: "openid profile w_member_social r_organization_social w_organization_social",
+    defaultScopes: LINKEDIN_PROFILE_SCOPES,
     mode: "oauth2",
     tokenUrl: "https://www.linkedin.com/oauth/v2/accessToken",
   },
@@ -54,13 +61,13 @@ export const SOCIAL_OAUTH_DESCRIPTORS: Readonly<Record<SocialPlatform, SocialOAu
   },
   tiktok: {
     authUrl: "https://www.tiktok.com/v2/auth/authorize/",
-    defaultScopes: "user.info.basic,video.publish,video.list",
+    defaultScopes: "user.info.basic,user.info.profile,video.publish,video.upload,video.list",
     mode: "oauth2",
     tokenUrl: "https://open.tiktokapis.com/v2/oauth/token/",
   },
   x: {
     authUrl: "https://x.com/i/oauth2/authorize",
-    defaultScopes: "tweet.read tweet.write users.read offline.access",
+    defaultScopes: "tweet.read tweet.write users.read media.write offline.access",
     mode: "oauth2",
     tokenUrl: "https://api.x.com/2/oauth2/token",
   },
@@ -85,10 +92,41 @@ export const AD_OAUTH_DESCRIPTORS: Readonly<
     tokenUrl: "https://oauth2.googleapis.com/token",
   },
   meta: {
-    authUrl: "https://www.facebook.com/v22.0/dialog/oauth",
+    authUrl: `https://www.facebook.com/${META_GRAPH_API_VERSION}/dialog/oauth`,
     scopes: "ads_read,ads_management,business_management",
-    tokenUrl: "https://graph.facebook.com/v22.0/oauth/access_token",
+    tokenUrl: `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token`,
   },
+};
+
+export const resolveSocialOAuthScopes = (
+  platform: SocialPlatform,
+  loginKind?: SocialLoginKind | null,
+): string => {
+  if (platform === "linkedin" && loginKind === "linkedinPage") {
+    return LINKEDIN_PAGE_SCOPES;
+  }
+
+  return SOCIAL_OAUTH_DESCRIPTORS[platform].defaultScopes;
+};
+
+export const inferLinkedInLoginKind = (input: {
+  readonly externalAccountId: string;
+  readonly scopes: string;
+}): "linkedinPage" | "linkedinProfile" => {
+  if (input.externalAccountId.startsWith("urn:li:organization:")) {
+    return "linkedinPage";
+  }
+
+  const scopeTokens = new Set(input.scopes.split(/[\s,]+/u).filter((token) => token.length > 0));
+  if (
+    scopeTokens.has("w_organization_social") ||
+    scopeTokens.has("rw_organization_admin") ||
+    scopeTokens.has("r_organization_social")
+  ) {
+    return "linkedinPage";
+  }
+
+  return "linkedinProfile";
 };
 
 const pairCreds = (
@@ -103,9 +141,15 @@ export const resolveSocialAppCredentials = (
   config: ServerConfig["Service"],
   platform: SocialPlatform,
   byoXApp: { readonly clientId: string; readonly clientSecret: string } | null,
+  loginKind?: SocialLoginKind | null,
 ): { readonly clientId: string; readonly clientSecret: string } | null =>
   Match.value(platform).pipe(
-    Match.when("linkedin", () => pairCreds(config.linkedinClientId, config.linkedinClientSecret)),
+    Match.when("linkedin", () =>
+      loginKind === "linkedinPage"
+        ? (pairCreds(config.linkedinPagesClientId, config.linkedinPagesClientSecret) ??
+          pairCreds(config.linkedinClientId, config.linkedinClientSecret))
+        : pairCreds(config.linkedinClientId, config.linkedinClientSecret),
+    ),
     Match.when("x", () => byoXApp ?? pairCreds(config.xClientId, config.xClientSecret)),
     Match.when("instagram", () => pairCreds(config.metaAppId, config.metaAppSecret)),
     Match.when("facebook", () => pairCreds(config.metaAppId, config.metaAppSecret)),
@@ -204,6 +248,23 @@ export const ProfileDataItemSchema = Schema.Struct({
 });
 
 export const ProfileDataListSchema = Schema.Array(ProfileDataItemSchema);
+
+export const LinkedInOrganizationAclItemSchema = Schema.Struct({
+  organization: Schema.optional(Schema.String),
+  organizationTarget: Schema.optional(Schema.String),
+  role: Schema.optional(Schema.String),
+  state: Schema.optional(Schema.String),
+});
+
+export const LinkedInOrganizationAclsResponseSchema = Schema.Struct({
+  elements: Schema.optional(Schema.Array(LinkedInOrganizationAclItemSchema)),
+});
+
+export const LinkedInOrganizationResponseSchema = Schema.Struct({
+  id: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),
+  localizedName: Schema.optional(Schema.String),
+  vanityName: Schema.optional(Schema.String),
+});
 
 export const ProfileLookupSchema = Schema.Struct({
   data: Schema.optional(

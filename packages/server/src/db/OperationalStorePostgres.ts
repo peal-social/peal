@@ -121,6 +121,7 @@ const EncryptedTokenRowSchema = Schema.Struct({
   handle: Schema.String,
   login_customer_id: Schema.NullOr(Schema.String),
   platform: Schema.String,
+  provider_user_id: Schema.NullOr(Schema.String),
   refresh_token_ciphertext: Schema.NullOr(Schema.String),
   scopes: Schema.String,
   service_url: Schema.NullOr(Schema.String),
@@ -332,6 +333,7 @@ const mapTokenRow = (row: typeof EncryptedTokenRowSchema.Type): EncryptedOAuthTo
   handle: row.handle,
   loginCustomerId: row.login_customer_id,
   platform: row.platform,
+  providerUserId: row.provider_user_id,
   refreshTokenCiphertext: row.refresh_token_ciphertext,
   scopes: row.scopes,
   serviceUrl: row.service_url,
@@ -973,6 +975,7 @@ export const OperationalStorePostgres: Layer.Layer<
         handle: Schema.String,
         loginCustomerId: Schema.NullOr(Schema.String),
         platform: Schema.String,
+        providerUserId: Schema.NullOr(Schema.String),
         refreshTokenCiphertext: Schema.NullOr(Schema.String),
         scopes: Schema.String,
         serviceUrl: Schema.NullOr(Schema.String),
@@ -983,21 +986,22 @@ export const OperationalStorePostgres: Layer.Layer<
       execute: (record) =>
         sql`
           INSERT INTO peal_oauth_tokens (
-            account_ref_id, workspace_id, account_kind, platform, external_account_id, handle,
-            access_token_ciphertext, refresh_token_ciphertext, service_url, login_customer_id,
-            scopes, x_analytics_opt_in, expires_at, updated_at
+            account_ref_id, workspace_id, account_kind, platform, external_account_id,
+            provider_user_id, handle, access_token_ciphertext, refresh_token_ciphertext,
+            service_url, login_customer_id, scopes, x_analytics_opt_in, expires_at, updated_at
           )
           VALUES (
             ${record.accountRefId}, ${record.workspaceId}, ${record.accountKind}, ${record.platform},
-            ${record.externalAccountId}, ${record.handle}, ${record.accessTokenCiphertext},
-            ${record.refreshTokenCiphertext}, ${record.serviceUrl}, ${record.loginCustomerId},
-            ${record.scopes}, ${record.xAnalyticsOptIn},
+            ${record.externalAccountId}, ${record.providerUserId}, ${record.handle},
+            ${record.accessTokenCiphertext}, ${record.refreshTokenCiphertext}, ${record.serviceUrl},
+            ${record.loginCustomerId}, ${record.scopes}, ${record.xAnalyticsOptIn},
             ${record.expiresAtIso}::timestamptz, now()
           )
           ON CONFLICT (account_ref_id) DO UPDATE SET
             account_kind = excluded.account_kind,
             platform = excluded.platform,
             external_account_id = excluded.external_account_id,
+            provider_user_id = COALESCE(excluded.provider_user_id, peal_oauth_tokens.provider_user_id),
             handle = excluded.handle,
             access_token_ciphertext = excluded.access_token_ciphertext,
             refresh_token_ciphertext = excluded.refresh_token_ciphertext,
@@ -2004,6 +2008,7 @@ export const OperationalStorePostgres: Layer.Layer<
             handle: record.handle,
             loginCustomerId: record.loginCustomerId,
             platform: record.platform,
+            providerUserId: record.providerUserId ?? null,
             refreshTokenCiphertext: record.refreshTokenCiphertext,
             scopes: record.scopes,
             serviceUrl: record.serviceUrl,

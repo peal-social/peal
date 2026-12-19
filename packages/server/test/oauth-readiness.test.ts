@@ -1,0 +1,1615 @@
+import { DEFAULT_API_VERSION as DISTILLED_LINKEDIN_VERSION } from "@distilled.cloud/linkedin/Credentials";
+import { DEFAULT_API_VERSION as DISTILLED_META_VERSION } from "@distilled.cloud/meta-business/Credentials";
+import { describe, expect, it } from "@effect/vitest";
+import { ConnectAdAccount, ConnectSocialAccount, CreateWorkspace, PealApi } from "@peal/domain";
+import { AdAccountId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import { TimeZone } from "@peal/shared/TimeZone";
+import * as Effect from "effect/Effect";
+import * as Headers from "effect/http/Headers";
+import type * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
+import {
+  AdAdapterRegistryLive,
+  AdExecutorLive,
+  SocialAdapterRegistryLive,
+} from "../src/adapters/Registry.ts";
+import { AuthService, AuthServiceLive, SessionLive } from "../src/auth/AuthService.ts";
+import { PealBetterAuthLive } from "../src/auth/EnterpriseAuth.ts";
+import { AdCredentialStoreVaultLive, TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
+import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
+import type { ServerConfigValues } from "../src/config/ServerConfig.ts";
+import { ServerConfigTest } from "../src/config/ServerConfig.ts";
+import { OperationalStore, OperationalStoreMemory, sha256Hex } from "../src/db/OperationalStore.ts";
+import {
+  resolveDataDeletionSiteOrigin,
+  signMetaSignedRequest,
+  verifyMetaSignedRequest,
+} from "../src/http/MetaDataDeletionRoutes.ts";
+import {
+  LINKEDIN_PAGE_SCOPES,
+  LINKEDIN_PROFILE_SCOPES,
+  canAutoRefreshSocialToken,
+  refreshAdOAuthToken,
+  refreshSocialOAuthToken,
+  resolveSocialProfile,
+} from "../src/http/OAuthConnectRoutes.ts";
+import { PealFullServerRoutes } from "../src/http/PealHttpServer.ts";
+import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
+import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
+import { PublicHttp, PublicHttpFake } from "../src/outbound/PublicHttp.ts";
+import { makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
+import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
+import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
+import { runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
+
+const utf8Decoder = new TextDecoder();
+
+const decodeRequestBody = (req: HttpClientRequest.HttpClientRequest): string =>
+  req.body._tag === "Uint8Array" ? utf8Decoder.decode(req.body.body) : "";
+
+const StartRespSchema = Schema.Struct({
+  authorizationUrl: Schema.String,
+  state: Schema.String,
+});
+
+const ProvidersRespSchema = Schema.Struct({
+  social: Schema.Struct({
+    linkedin: Schema.Struct({
+      configured: Schema.Boolean,
+      mode: Schema.String,
+      pagesConfigured: Schema.Boolean,
+      profileConfigured: Schema.Boolean,
+    }),
+  }),
+});
+
+const DeletionRespSchema = Schema.Struct({
+  confirmation_code: Schema.String,
+  url: Schema.String,
+});
+
+const DeauthorizeRespSchema = Schema.Struct({
+  ok: Schema.Boolean,
+});
+
+const DeletionStatusGetSchema = Schema.Struct({
+  confirmation_code: Schema.optional(Schema.String),
+  ok: Schema.Boolean,
+  provider: Schema.String,
+  status: Schema.String,
+  url: Schema.String,
+});
+
+const readJsonAs = <S extends Schema.Decoder<unknown, never>>(
+  res: Response,
+  schema: S,
+): Effect.Effect<S["Type"]> =>
+  Effect.promise(() => res.json()).pipe(Effect.map((raw) => Schema.decodeUnknownSync(schema)(raw)));
+
+const makeHarness = (input: {
+  readonly config?: Partial<ServerConfigValues>;
+  readonly onOutbound?: Parameters<typeof PublicHttpFake>[0];
+}) =>
+  Effect.gen(function* () {
+    const fakeHttp = PublicHttpFake(input.onOutbound ?? (() => ({ body: "{}", status: 200 })));
+    const cfg = ServerConfigTest({
+      apiUrl: "https://api.peal.social",
+      appUrl: "https://app.peal.social",
+      ...input.config,
+    });
+
+    const runtime = makePealRuntimeInMemory({ manual: true });
+    const payments = makePaymentProviderMemory();
+    const baseInfra = Layer.mergeAll(
+      cfg,
+      fakeHttp,
+      OperationalStoreMemory,
+      MailerMemory,
+      PostHogServiceMemory,
+      MediaStorageMemory,
+      SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
+      AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+    );
+    const authAndVault = Layer.mergeAll(
+      PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
+      TokenVaultLive.pipe(Layer.provide(baseInfra)),
+    );
+    const fullInfra = Layer.mergeAll(
+      baseInfra,
+      authAndVault,
+      AuthServiceLive.pipe(Layer.provide(Layer.mergeAll(baseInfra, authAndVault))),
+      AdCredentialStoreVaultLive.pipe(Layer.provide(authAndVault)),
+    );
+    const externals = Layer.mergeAll(
+      SessionLive,
+      ErasureCascadeLive,
+      ReconnectAlertsLive,
+      payments.layer,
+      PublishDispatcherLive,
+      AdExecutorLive,
+    ).pipe(Layer.provide(fullInfra));
+    const appLayer = Layer.mergeAll(
+      fullInfra,
+      externals,
+      runtime.layer.pipe(Layer.provide(externals)),
+    );
+
+    const sharedCtx = yield* Layer.build(appLayer);
+    const sharedLayer = Layer.succeedContext(sharedCtx);
+    const httpLayer = PealFullServerRoutes.pipe(Layer.provide(sharedLayer));
+    const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
+    yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+    const req = (path: string, init?: RequestInit) =>
+      Effect.promise(() => handler(new Request(`https://api.peal.social${path}`, init)));
+
+    return { req, runtime, sharedLayer };
+  });
+
+const seedOwnerWorkspace = (wsId: WorkspaceId, ownerId: UserId, tokenPrefix: string) =>
+  Effect.gen(function* () {
+    const auth = yield* AuthService;
+    const store = yield* OperationalStore;
+    const peal = yield* PealApi.Client;
+
+    yield* store.upsertMembership({
+      email: `${tokenPrefix}@peal.example`,
+      mfaEnabled: true,
+      name: "OAuth Readiness Owner",
+      role: "owner",
+      userId: ownerId,
+      workspaceId: wsId,
+    });
+    yield* auth.registerSession({
+      secondFactor: true,
+      token: `${tokenPrefix}_person`,
+      userId: ownerId,
+    });
+    yield* auth.registerSession({
+      role: "owner",
+      secondFactor: true,
+      token: `${tokenPrefix}_owner`,
+      userId: ownerId,
+      workspaceId: wsId,
+    });
+    yield* peal.CreateWorkspace(
+      new CreateWorkspace({
+        name: "OAuth Readiness WS",
+        ownerId,
+        slug: `ws-${tokenPrefix}`,
+        timeZone: TimeZone.make("UTC"),
+        workspaceId: wsId,
+      }),
+      { headers: Headers.fromInput({ authorization: `Bearer ${tokenPrefix}_person` }) },
+    );
+  });
+
+describe("OAuth production readiness: scopes, LinkedIn split, API versions, and Meta/Threads data deletion", () => {
+  it.live(
+    "issues production scopes for X (media.write), TikTok (user.info.profile + video.upload), and aligns Meta OAuth URLs to Graph API v27.0",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const wsId = WorkspaceId.make("ws_oauth_scopes");
+          const ownerId = UserId.make("usr_oauth_scopes");
+          const { req, runtime, sharedLayer } = yield* makeHarness({
+            config: {
+              metaAppId: Option.some("meta_app_1"),
+              metaAppSecret: Option.some(Redacted.make("meta_secret_1")),
+              tiktokClientKey: Option.some("tt_key_1"),
+              tiktokClientSecret: Option.some(Redacted.make("tt_secret_1")),
+              xClientId: Option.some("x_client_1"),
+              xClientSecret: Option.some(Redacted.make("x_secret_1")),
+            },
+          });
+
+          yield* Effect.gen(function* () {
+            yield* seedOwnerWorkspace(wsId, ownerId, "scopes");
+            yield* runtime.control.drain;
+
+            const ownerAuth = {
+              authorization: "Bearer scopes_owner",
+              "content-type": "application/json",
+            };
+
+            // X includes media.write for /2/media/upload*
+            const xRes = yield* req(`/api/oauth/${wsId}/social/x/start`, {
+              body: "{}",
+              headers: ownerAuth,
+              method: "POST",
+            });
+            expect(xRes.status).toBe(200);
+            const xStart = yield* readJsonAs(xRes, StartRespSchema);
+            const xUrl = new URL(xStart.authorizationUrl);
+            expect(xUrl.searchParams.get("scope")).toBe(
+              "tweet.read tweet.write users.read media.write offline.access",
+            );
+            expect(xUrl.searchParams.get("code_challenge_method")).toBe("S256");
+
+            // TikTok includes user.info.profile (for username) and video.upload (for Draft/Inbox)
+            const ttRes = yield* req(`/api/oauth/${wsId}/social/tiktok/start`, {
+              body: "{}",
+              headers: ownerAuth,
+              method: "POST",
+            });
+            expect(ttRes.status).toBe(200);
+            const ttStart = yield* readJsonAs(ttRes, StartRespSchema);
+            const ttUrl = new URL(ttStart.authorizationUrl);
+            expect(ttUrl.searchParams.get("client_key")).toBe("tt_key_1");
+            expect(ttUrl.searchParams.get("scope")).toBe(
+              "user.info.basic,user.info.profile,video.publish,video.upload,video.list",
+            );
+            expect(ttUrl.searchParams.get("code_challenge_method")).toBe("S256");
+
+            // Facebook, Instagram, and Meta Ads OAuth URLs match @distilled.cloud/meta-business version (v27.0)
+            for (const path of [
+              `/api/oauth/${wsId}/social/facebook/start`,
+              `/api/oauth/${wsId}/social/instagram/start`,
+              `/api/oauth/${wsId}/ads/meta/start`,
+            ]) {
+              const res = yield* req(path, {
+                body: "{}",
+                headers: ownerAuth,
+                method: "POST",
+              });
+              expect(res.status).toBe(200);
+              const started = yield* readJsonAs(res, StartRespSchema);
+              const authUrl = new URL(started.authorizationUrl);
+              expect(authUrl.protocol).toBe("https:");
+              expect(authUrl.hostname).toBe("www.facebook.com");
+              expect(authUrl.pathname).toBe(`/${DISTILLED_META_VERSION}/dialog/oauth`);
+              if (path.includes("/social/instagram/")) {
+                expect(authUrl.searchParams.get("scope")).toBe(
+                  "instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_insights,pages_show_list",
+                );
+              }
+            }
+
+            // Mismatched loginKind for another platform fails closed with 400
+            const badKindRes = yield* req(`/api/oauth/${wsId}/social/x/start`, {
+              body: JSON.stringify({ loginKind: "linkedinPage" }),
+              headers: ownerAuth,
+              method: "POST",
+            });
+            expect(badKindRes.status).toBe(400);
+          }).pipe(Effect.provide(sharedLayer));
+        }),
+      ),
+  );
+
+  it.live(
+    "splits LinkedIn Personal Profile vs Company Page OAuth scopes, dedicated app credentials, organizationAcls resolution, and token refresh",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const wsId = WorkspaceId.make("ws_li_split");
+          const ownerId = UserId.make("usr_li_split");
+          const outboundCalls = yield* Ref.make<
+            readonly {
+              readonly body: string;
+              readonly linkedinVersion: string | undefined;
+              readonly restliVersion: string | undefined;
+              readonly url: string;
+            }[]
+          >([]);
+
+          const { req, runtime, sharedLayer } = yield* makeHarness({
+            config: {
+              linkedinClientId: Option.some("li_personal_cid"),
+              linkedinClientSecret: Option.some(Redacted.make("li_personal_sec")),
+              linkedinPagesClientId: Option.some("li_pages_cid"),
+              linkedinPagesClientSecret: Option.some(Redacted.make("li_pages_sec")),
+            },
+            onOutbound: (outboundReq) =>
+              Effect.gen(function* () {
+                const body = decodeRequestBody(outboundReq);
+                yield* Ref.update(outboundCalls, (items) => [
+                  ...items,
+                  {
+                    body,
+                    linkedinVersion: outboundReq.headers["linkedin-version"],
+                    restliVersion: outboundReq.headers["x-restli-protocol-version"],
+                    url: outboundReq.url,
+                  },
+                ]);
+
+                if (outboundReq.url === "https://www.linkedin.com/oauth/v2/accessToken") {
+                  const params = new URLSearchParams(body);
+                  if (params.get("grant_type") === "refresh_token") {
+                    const clientId = params.get("client_id") ?? "";
+                    return {
+                      body: JSON.stringify({
+                        access_token: `refreshed_for_${clientId}`,
+                        expires_in: 5_184_000,
+                        refresh_token: `new_refresh_for_${clientId}`,
+                      }),
+                      status: 200,
+                    };
+                  }
+
+                  const code = params.get("code");
+                  if (code === "code_personal") {
+                    return {
+                      body: JSON.stringify({
+                        access_token: "li_personal_access",
+                        expires_in: 5_184_000,
+                        refresh_token: "li_personal_refresh",
+                        scope: LINKEDIN_PROFILE_SCOPES,
+                      }),
+                      status: 200,
+                    };
+                  }
+                  return {
+                    body: JSON.stringify({
+                      access_token: "li_page_access",
+                      expires_in: 5_184_000,
+                      refresh_token: "li_page_refresh",
+                      scope: LINKEDIN_PAGE_SCOPES,
+                    }),
+                    status: 200,
+                  };
+                }
+
+                if (outboundReq.url === "https://api.linkedin.com/v2/userinfo") {
+                  return {
+                    body: JSON.stringify({ name: "Ada Lovelace", sub: "member_42" }),
+                    status: 200,
+                  };
+                }
+
+                if (
+                  outboundReq.url.startsWith(
+                    "https://api.linkedin.com/rest/organizationAcls?q=roleAssignee",
+                  )
+                ) {
+                  return {
+                    body: JSON.stringify({
+                      elements: [
+                        {
+                          organization: "urn:li:organization:987654",
+                          role: "ADMINISTRATOR",
+                          state: "APPROVED",
+                        },
+                      ],
+                    }),
+                    status: 200,
+                  };
+                }
+
+                if (outboundReq.url === "https://api.linkedin.com/rest/organizations/987654") {
+                  return {
+                    body: JSON.stringify({
+                      id: 987654,
+                      localizedName: "Peal Labs",
+                      vanityName: "peal-labs",
+                    }),
+                    status: 200,
+                  };
+                }
+
+                return { body: "{}", status: 404 };
+              }),
+          });
+
+          yield* Effect.gen(function* () {
+            yield* seedOwnerWorkspace(wsId, ownerId, "lisplit");
+            yield* runtime.control.drain;
+
+            const providersRes = yield* req("/api/oauth/providers");
+            expect(providersRes.status).toBe(200);
+            const providers = yield* readJsonAs(providersRes, ProvidersRespSchema);
+            expect(providers.social.linkedin.configured).toBe(true);
+            expect(providers.social.linkedin.profileConfigured).toBe(true);
+            expect(providers.social.linkedin.pagesConfigured).toBe(true);
+
+            const ownerAuth = {
+              authorization: "Bearer lisplit_owner",
+              "content-type": "application/json",
+            };
+
+            // 1. Default LinkedIn flow requests ONLY personal profile scopes & personal app client_id
+            const personalStartRes = yield* req(`/api/oauth/${wsId}/social/linkedin/start`, {
+              body: "{}",
+              headers: ownerAuth,
+              method: "POST",
+            });
+            expect(personalStartRes.status).toBe(200);
+            const personalStart = yield* readJsonAs(personalStartRes, StartRespSchema);
+            const personalAuthUrl = new URL(personalStart.authorizationUrl);
+            expect(personalAuthUrl.searchParams.get("client_id")).toBe("li_personal_cid");
+            expect(personalAuthUrl.searchParams.get("scope")).toBe(
+              "openid profile w_member_social",
+            );
+            expect(personalAuthUrl.searchParams.get("scope")).not.toContain("organization");
+
+            const personalCookie =
+              (personalStartRes.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+            const personalCbRes = yield* req(
+              `/api/oauth/social/linkedin/callback?code=code_personal&state=${encodeURIComponent(personalStart.state)}`,
+              { headers: { cookie: personalCookie } },
+            );
+            expect(personalCbRes.status).toBe(302);
+            const personalLocation = new URL(
+              personalCbRes.headers.get("location") ?? "https://app.peal.social",
+            );
+            const personalAccountId = personalLocation.searchParams.get("accountId") ?? "";
+            expect(personalAccountId).toMatch(/^soc_linkedin_/u);
+
+            // 2. linkedinPage flow uses dedicated LINKEDIN_PAGES_CLIENT_ID and Community Management API scopes (no openid)
+            const pageStartRes = yield* req(`/api/oauth/${wsId}/social/linkedin/start`, {
+              body: JSON.stringify({ loginKind: "linkedinPage" }),
+              headers: ownerAuth,
+              method: "POST",
+            });
+            expect(pageStartRes.status).toBe(200);
+            const pageStart = yield* readJsonAs(pageStartRes, StartRespSchema);
+            const pageAuthUrl = new URL(pageStart.authorizationUrl);
+            expect(pageAuthUrl.searchParams.get("client_id")).toBe("li_pages_cid");
+            expect(pageAuthUrl.searchParams.get("scope")).toBe(
+              "rw_organization_admin r_organization_social w_organization_social",
+            );
+            expect(pageAuthUrl.searchParams.get("scope")).not.toContain("openid");
+
+            const pageCookie = (pageStartRes.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+            const pageCbRes = yield* req(
+              `/api/oauth/social/linkedin/callback?code=code_page&state=${encodeURIComponent(pageStart.state)}`,
+              { headers: { cookie: pageCookie } },
+            );
+            expect(pageCbRes.status).toBe(302);
+            const pageLocation = new URL(
+              pageCbRes.headers.get("location") ?? "https://app.peal.social",
+            );
+            const pageAccountId = pageLocation.searchParams.get("accountId") ?? "";
+            expect(pageAccountId).toMatch(/^soc_linkedin_/u);
+
+            yield* runtime.control.drain;
+
+            const vault = yield* TokenVault;
+            const peal = yield* PealApi.Client;
+            const connectionsView = yield* peal.WorkspaceConnections.get(wsId, {
+              headers: Headers.fromInput({ authorization: "Bearer lisplit_owner" }),
+            });
+
+            const personalDomain = connectionsView?.connections[personalAccountId];
+            expect(personalDomain?.displayName).toBe("Ada Lovelace");
+            expect(personalDomain?.platform).toBe("linkedin");
+            expect(personalDomain?.status).toBe("active");
+
+            const pageDomain = connectionsView?.connections[pageAccountId];
+            expect(pageDomain?.displayName).toBe("Peal Labs");
+            expect(pageDomain?.handle).toBe("@peal-labs");
+            expect(pageDomain?.platform).toBe("linkedin");
+            expect(pageDomain?.status).toBe("active");
+
+            // Verify token exchange & LinkedIn REST version headers
+            const callsAfterConnect = yield* Ref.get(outboundCalls);
+            const tokenExchangeCalls = callsAfterConnect.filter(
+              (c) => c.url === "https://www.linkedin.com/oauth/v2/accessToken",
+            );
+            expect(tokenExchangeCalls[0]?.body).toContain("client_id=li_personal_cid");
+            expect(tokenExchangeCalls[0]?.body).toContain("client_secret=li_personal_sec");
+            expect(tokenExchangeCalls[1]?.body).toContain("client_id=li_pages_cid");
+            expect(tokenExchangeCalls[1]?.body).toContain("client_secret=li_pages_sec");
+
+            const aclCall = callsAfterConnect.find((c) =>
+              c.url.includes("/rest/organizationAcls?q=roleAssignee"),
+            );
+            expect(aclCall?.linkedinVersion).toBe(DISTILLED_LINKEDIN_VERSION);
+            expect(aclCall?.restliVersion).toBe("2.0.0");
+
+            // 3. Vault stores urn:li:person:... vs urn:li:organization:... and token refresh routes each to its own app
+            const storedPersonal = yield* vault.getSocialCredential(personalAccountId);
+            const storedPage = yield* vault.getSocialCredential(pageAccountId);
+            expect(storedPersonal.credentials.externalAccountId).toBe("urn:li:person:member_42");
+            expect(storedPersonal.scopes).toBe(LINKEDIN_PROFILE_SCOPES);
+            expect(storedPage.credentials.externalAccountId).toBe("urn:li:organization:987654");
+            expect(storedPage.scopes).toBe(LINKEDIN_PAGE_SCOPES);
+
+            const canRefreshPersonal = yield* canAutoRefreshSocialToken(storedPersonal, Date.now());
+            const canRefreshPage = yield* canAutoRefreshSocialToken(storedPage, Date.now());
+            expect(canRefreshPersonal).toBe(true);
+            expect(canRefreshPage).toBe(true);
+
+            const refreshedPersonal = yield* refreshSocialOAuthToken(storedPersonal);
+            expect(Redacted.value(refreshedPersonal.accessToken)).toBe(
+              "refreshed_for_li_personal_cid",
+            );
+
+            const refreshedPage = yield* refreshSocialOAuthToken(storedPage);
+            expect(Redacted.value(refreshedPage.accessToken)).toBe("refreshed_for_li_pages_cid");
+          }).pipe(Effect.provide(sharedLayer));
+        }),
+      ),
+  );
+
+  it.effect(
+    "falls back to LINKEDIN_CLIENT_ID/SECRET for linkedinPage when LINKEDIN_PAGES_* is unset and fails closed when no administered org is returned",
+    () =>
+      Effect.gen(function* () {
+        const fakeEmptyOrgHttp = PublicHttpFake((req) => {
+          if (req.url.includes("/rest/organizationAcls")) {
+            return { body: JSON.stringify({ elements: [] }), status: 200 };
+          }
+          if (req.url === "https://www.linkedin.com/oauth/v2/accessToken") {
+            const params = new URLSearchParams(decodeRequestBody(req));
+            return {
+              body: JSON.stringify({
+                access_token: `fallback_refreshed_${params.get("client_id") ?? ""}`,
+                expires_in: 3600,
+              }),
+              status: 200,
+            };
+          }
+          return { body: "{}", status: 404 };
+        });
+
+        const cfg = ServerConfigTest({
+          linkedinClientId: Option.some("li_shared_cid"),
+          linkedinClientSecret: Option.some(Redacted.make("li_shared_sec")),
+          linkedinPagesClientId: Option.none(),
+          linkedinPagesClientSecret: Option.none(),
+        });
+
+        const layer = Layer.mergeAll(
+          cfg,
+          fakeEmptyOrgHttp,
+          TokenVaultLive.pipe(Layer.provide(Layer.mergeAll(cfg, OperationalStoreMemory))),
+        );
+
+        yield* Effect.gen(function* () {
+          const publicHttp = yield* PublicHttp;
+
+          const err = yield* resolveSocialProfile(
+            publicHttp,
+            "linkedin",
+            "tok_page",
+            {},
+            "linkedinPage",
+          ).pipe(Effect.flip);
+          expect(err.code).toBe("no_linkedin_organization");
+
+          const refreshed = yield* refreshSocialOAuthToken({
+            accountRefId: "soc_li_org_fallback",
+            credentials: {
+              accessToken: Redacted.make("old_tok"),
+              externalAccountId: "urn:li:organization:555111",
+              handle: "@fallbackorg",
+            },
+            expiresAtMs: Date.now() + 60_000,
+            platform: "linkedin",
+            refreshToken: Redacted.make("org_refresh_tok"),
+            scopes: LINKEDIN_PAGE_SCOPES,
+            workspaceId: "ws_fallback",
+            xAnalyticsOptIn: false,
+          });
+          expect(Redacted.value(refreshed.accessToken)).toBe("fallback_refreshed_li_shared_cid");
+        }).pipe(Effect.provide(layer));
+      }),
+  );
+
+  it.live(
+    "verifies Meta & Threads signed_request HMAC-SHA256 callbacks, revokes/marks only matching credentials, and fails closed on invalid requests",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const wsTarget = WorkspaceId.make("ws_meta_del_target");
+          const wsOther = WorkspaceId.make("ws_meta_del_other");
+          const ownerTarget = UserId.make("usr_meta_del_target");
+          const ownerOther = UserId.make("usr_meta_del_other");
+          const metaSecret = "meta_app_secret_super_strong_value";
+          const threadsSecret = "threads_app_secret_distinct_value";
+
+          const { req, runtime, sharedLayer } = yield* makeHarness({
+            config: {
+              metaAppId: Option.some("meta_app_id"),
+              metaAppSecret: Option.some(Redacted.make(metaSecret)),
+              threadsAppId: Option.some("threads_app_id"),
+              threadsAppSecret: Option.some(Redacted.make(threadsSecret)),
+            },
+          });
+
+          yield* Effect.gen(function* () {
+            yield* seedOwnerWorkspace(wsTarget, ownerTarget, "metatarget");
+            yield* seedOwnerWorkspace(wsOther, ownerOther, "metaother");
+            yield* runtime.control.drain;
+
+            const auth = yield* AuthService;
+            const vault = yield* TokenVault;
+            const store = yield* OperationalStore;
+            const peal = yield* PealApi.Client;
+            const sysHeaders = yield* auth.internalSystemHeaders("test-seed");
+
+            // Seed target Facebook, target Meta Ads, target Threads, and an UNRELATED workspace's Facebook account
+            const fbTargetId = SocialAccountId.make("soc_facebook_target");
+            const fbOtherId = SocialAccountId.make("soc_facebook_other");
+            const metaAdTargetId = AdAccountId.make("ad_meta_target");
+            const threadsTargetId = SocialAccountId.make("soc_threads_target");
+            const fbDeauthId = SocialAccountId.make("soc_facebook_deauth");
+
+            for (const item of [
+              {
+                extId: "meta_uid_100",
+                handle: "@targetfb",
+                id: fbTargetId,
+                platform: "facebook" as const,
+                ws: wsTarget,
+              },
+              {
+                extId: "meta_uid_other_999",
+                handle: "@otherfb",
+                id: fbOtherId,
+                platform: "facebook" as const,
+                ws: wsOther,
+              },
+              {
+                extId: "threads_uid_200",
+                handle: "@targetthreads",
+                id: threadsTargetId,
+                platform: "threads" as const,
+                ws: wsTarget,
+              },
+              {
+                extId: "meta_uid_deauth_300",
+                handle: "@deauthfb",
+                id: fbDeauthId,
+                platform: "facebook" as const,
+                ws: wsTarget,
+              },
+            ]) {
+              yield* vault.storeSocialCredential({
+                accountRefId: item.id,
+                credentials: {
+                  accessToken: Redacted.make(`tok_${item.id}`),
+                  externalAccountId: item.extId,
+                  handle: item.handle,
+                },
+                expiresAtMs: null,
+                platform: item.platform,
+                refreshToken: Redacted.make(`ref_${item.id}`),
+                scopes: "pages_manage_posts",
+                workspaceId: item.ws,
+                xAnalyticsOptIn: false,
+              });
+              yield* peal.ConnectSocialAccount(
+                new ConnectSocialAccount({
+                  displayName: item.handle,
+                  externalAccountId: item.extId,
+                  handle: item.handle,
+                  loginKind: null,
+                  platform: item.platform,
+                  socialAccountId: item.id,
+                  tokenExpiresAt: null,
+                  vaultRef: `vault:${item.ws}:${item.id}`,
+                  workspaceId: item.ws,
+                }),
+                { headers: sysHeaders },
+              );
+            }
+
+            yield* vault.storeAdCredential({
+              accountRefId: metaAdTargetId,
+              credentials: {
+                accessToken: Redacted.make("tok_ad_meta"),
+                externalAccountId: "meta_uid_100",
+              },
+              expiresAtMs: null,
+              network: "meta",
+              refreshToken: Redacted.make("ref_ad_meta"),
+              workspaceId: wsTarget,
+            });
+            yield* peal.ConnectAdAccount(
+              new ConnectAdAccount({
+                adAccountId: metaAdTargetId,
+                defaultAttributionWindow: "1d_view_7d_click",
+                displayName: "Target Meta Ads",
+                externalAccountId: "meta_uid_100",
+                network: "meta",
+                vaultRef: `vault:${wsTarget}:${metaAdTargetId}`,
+                workspaceId: wsTarget,
+              }),
+              { headers: sysHeaders },
+            );
+            yield* runtime.control.drain;
+
+            // 1. GET endpoints return 200 JSON (Meta URL validator safe, zero 404s)
+            const getFbRes = yield* req("/api/data-deletion/facebook?code=del_fb_check123");
+            expect(getFbRes.status).toBe(200);
+            const getFb = yield* readJsonAs(getFbRes, DeletionStatusGetSchema);
+            expect(getFb.ok).toBe(true);
+            expect(getFb.confirmation_code).toBe("del_fb_check123");
+            expect(getFb.url).toBe("https://peal.social/legal/data-deletion?code=del_fb_check123");
+
+            const getThreadsRes = yield* req("/api/data-deletion/threads");
+            expect(getThreadsRes.status).toBe(200);
+            const getThreads = yield* readJsonAs(getThreadsRes, DeletionStatusGetSchema);
+            expect(getThreads.ok).toBe(true);
+            expect(getThreads.url).toBe("https://peal.social/legal/data-deletion");
+
+            const fbDeauthGetRes = yield* req("/api/data-deletion/facebook/deauthorize");
+            const threadsDeauthGetRes = yield* req("/api/data-deletion/threads/deauthorize");
+            expect(fbDeauthGetRes.status).toBe(200);
+            expect(threadsDeauthGetRes.status).toBe(200);
+
+            // 2. Fail-closed checks: missing body, bad signature, tampered payload, unsupported algorithm
+            const missingRes = yield* req("/api/data-deletion/facebook", {
+              body: "",
+              headers: { "content-type": "application/x-www-form-urlencoded" },
+              method: "POST",
+            });
+            expect(missingRes.status).toBe(400);
+
+            const wrongSecretSig = yield* signMetaSignedRequest(
+              { issued_at: 1_797_000_000, user_id: "meta_uid_100" },
+              "wrong_secret",
+            );
+            const badSigRes = yield* req("/api/data-deletion/facebook", {
+              body: new URLSearchParams({ signed_request: wrongSecretSig }).toString(),
+              headers: { "content-type": "application/x-www-form-urlencoded" },
+              method: "POST",
+            });
+            expect(badSigRes.status).toBe(401);
+
+            const badAlgoSig = yield* signMetaSignedRequest(
+              { algorithm: "MD5", user_id: "meta_uid_100" },
+              metaSecret,
+            );
+            const badAlgoRes = yield* req("/api/data-deletion/facebook", {
+              body: JSON.stringify({ signed_request: badAlgoSig }),
+              headers: { "content-type": "application/json" },
+              method: "POST",
+            });
+            expect(badAlgoRes.status).toBe(400);
+
+            // Threads endpoint rejects META_APP_SECRET signature when distinct THREADS_APP_SECRET is configured
+            const metaSignedForThreads = yield* signMetaSignedRequest(
+              { user_id: "threads_uid_200" },
+              metaSecret,
+            );
+            const wrongThreadsSecretRes = yield* req("/api/data-deletion/threads", {
+              body: JSON.stringify({ signed_request: metaSignedForThreads }),
+              headers: { "content-type": "application/json" },
+              method: "POST",
+            });
+            expect(wrongThreadsSecretRes.status).toBe(401);
+
+            // 3. Valid Facebook data deletion (form-urlencoded) revokes target FB + Meta Ads, isolates other tenant
+            const validFbDel = yield* signMetaSignedRequest(
+              { issued_at: 1_797_000_100, user_id: "meta_uid_100" },
+              metaSecret,
+            );
+            const fbDelRes = yield* req("/api/data-deletion/facebook", {
+              body: new URLSearchParams({ signed_request: validFbDel }).toString(),
+              headers: { "content-type": "application/x-www-form-urlencoded" },
+              method: "POST",
+            });
+            expect(fbDelRes.status).toBe(200);
+            const fbDel = yield* readJsonAs(fbDelRes, DeletionRespSchema);
+            expect(fbDel.confirmation_code).toMatch(/^del_fb_[0-9a-f]{24}$/u);
+            expect(fbDel.url).toBe(
+              `https://peal.social/legal/data-deletion?code=${fbDel.confirmation_code}`,
+            );
+
+            yield* runtime.control.drain;
+
+            // Target credentials purged & disconnected; other workspace's FB credential untouched!
+            const fbTargetTokenAfter = yield* store.getEncryptedToken(fbTargetId);
+            const metaAdTargetTokenAfter = yield* store.getEncryptedToken(metaAdTargetId);
+            const fbOtherTokenAfter = yield* store.getEncryptedToken(fbOtherId);
+            expect(fbTargetTokenAfter).toBeNull();
+            expect(metaAdTargetTokenAfter).toBeNull();
+            expect(fbOtherTokenAfter).not.toBeNull();
+
+            const targetConns = yield* peal.WorkspaceConnections.get(wsTarget, {
+              headers: Headers.fromInput({ authorization: "Bearer metatarget_owner" }),
+            });
+            expect(targetConns?.connections[fbTargetId]).toBeUndefined();
+
+            const targetAds = yield* peal.WorkspaceAds.get(wsTarget, {
+              headers: Headers.fromInput({ authorization: "Bearer metatarget_owner" }),
+            });
+            expect(targetAds?.accounts[metaAdTargetId]?.status).toBe("disconnected");
+
+            const otherConns = yield* peal.WorkspaceConnections.get(wsOther, {
+              headers: Headers.fromInput({ authorization: "Bearer metaother_owner" }),
+            });
+            expect(otherConns?.connections[fbOtherId]?.status).toBe("active");
+
+            // 4. Valid Facebook deauthorize marks social account needsReconnect & purges token
+            const validFbDeauth = yield* signMetaSignedRequest(
+              { user_id: "meta_uid_deauth_300" },
+              metaSecret,
+            );
+            const fbDeauthRes = yield* req("/api/data-deletion/facebook/deauthorize", {
+              body: JSON.stringify({ signed_request: validFbDeauth }),
+              headers: { "content-type": "application/json" },
+              method: "POST",
+            });
+            expect(fbDeauthRes.status).toBe(200);
+            const fbDeauthBody = yield* readJsonAs(fbDeauthRes, DeauthorizeRespSchema);
+            expect(fbDeauthBody.ok).toBe(true);
+            yield* runtime.control.drain;
+
+            const fbDeauthTokenAfter = yield* store.getEncryptedToken(fbDeauthId);
+            expect(fbDeauthTokenAfter).toBeNull();
+            const afterDeauthConns = yield* peal.WorkspaceConnections.get(wsTarget, {
+              headers: Headers.fromInput({ authorization: "Bearer metatarget_owner" }),
+            });
+            expect(afterDeauthConns?.connections[fbDeauthId]?.status).toBe("needsReconnect");
+
+            // 5. Valid Threads data deletion (JSON) with THREADS_APP_SECRET revokes matching Threads account
+            const validThreadsDel = yield* signMetaSignedRequest(
+              { user_id: "threads_uid_200" },
+              threadsSecret,
+            );
+            const threadsDelRes = yield* req("/api/data-deletion/threads", {
+              body: JSON.stringify({ signed_request: validThreadsDel }),
+              headers: { "content-type": "application/json" },
+              method: "POST",
+            });
+            expect(threadsDelRes.status).toBe(200);
+            const threadsDel = yield* readJsonAs(threadsDelRes, DeletionRespSchema);
+            expect(threadsDel.confirmation_code).toMatch(/^del_th_[0-9a-f]{24}$/u);
+            expect(threadsDel.url).toBe(
+              `https://peal.social/legal/data-deletion?code=${threadsDel.confirmation_code}`,
+            );
+            yield* runtime.control.drain;
+
+            const threadsTargetTokenAfter = yield* store.getEncryptedToken(threadsTargetId);
+            expect(threadsTargetTokenAfter).toBeNull();
+            const afterThreadsConns = yield* peal.WorkspaceConnections.get(wsTarget, {
+              headers: Headers.fromInput({ authorization: "Bearer metatarget_owner" }),
+            });
+            expect(afterThreadsConns?.connections[threadsTargetId]).toBeUndefined();
+
+            const auditEvents = yield* store.listAuditEvents(wsTarget);
+            expect(
+              auditEvents.some(
+                (evt) =>
+                  evt.action === "compliance.meta.data_deletion" && evt.targetId === fbTargetId,
+              ),
+            ).toBe(true);
+            expect(
+              auditEvents.some(
+                (evt) =>
+                  evt.action === "compliance.meta.deauthorized" && evt.targetId === fbDeauthId,
+              ),
+            ).toBe(true);
+            expect(
+              auditEvents.some(
+                (evt) =>
+                  evt.action === "compliance.threads.data_deletion" &&
+                  evt.targetId === threadsTargetId,
+              ),
+            ).toBe(true);
+
+            // 6. Unknown user_id still returns Meta-compliant 200 confirmation payload (Meta App Review probe)
+            const unknownUserReq = yield* signMetaSignedRequest(
+              { user_id: "meta_reviewer_probe_999" },
+              metaSecret,
+            );
+            const probeRes = yield* req("/api/data-deletion/facebook", {
+              body: new URLSearchParams({ signed_request: unknownUserReq }).toString(),
+              headers: { "content-type": "application/x-www-form-urlencoded" },
+              method: "POST",
+            });
+            expect(probeRes.status).toBe(200);
+            const probeBody = yield* readJsonAs(probeRes, DeletionRespSchema);
+            expect(probeBody.confirmation_code).toMatch(/^del_fb_/u);
+          }).pipe(Effect.provide(sharedLayer));
+        }),
+      ),
+  );
+
+  it.live(
+    "fails closed with 401 when META_APP_SECRET is unconfigured and falls back to META_APP_SECRET on Threads when THREADS_APP_SECRET is unset",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          // Case A: neither META_APP_SECRET nor THREADS_APP_SECRET configured -> 401 fail-closed
+          const unconfigured = yield* makeHarness({
+            config: {
+              metaAppSecret: Option.none(),
+              threadsAppSecret: Option.none(),
+            },
+          });
+
+          const signedDummy = yield* signMetaSignedRequest({ user_id: "u_1" }, "any_secret");
+          const uncfgFb = yield* unconfigured.req("/api/data-deletion/facebook", {
+            body: JSON.stringify({ signed_request: signedDummy }),
+            headers: { "content-type": "application/json" },
+            method: "POST",
+          });
+          expect(uncfgFb.status).toBe(401);
+
+          const uncfgThreads = yield* unconfigured.req("/api/data-deletion/threads/deauthorize", {
+            body: JSON.stringify({ signed_request: signedDummy }),
+            headers: { "content-type": "application/json" },
+            method: "POST",
+          });
+          expect(uncfgThreads.status).toBe(401);
+
+          // Case B: only META_APP_SECRET configured -> Threads falls back to META_APP_SECRET
+          const fallbackSecret = "shared_meta_secret_for_threads_fallback";
+          const fallbackHarness = yield* makeHarness({
+            config: {
+              appUrl: "https://staging-app.peal.social",
+              metaAppSecret: Option.some(Redacted.make(fallbackSecret)),
+              threadsAppSecret: Option.none(),
+            },
+          });
+
+          const signedFallback = yield* signMetaSignedRequest(
+            { user_id: "threads_u_fallback" },
+            fallbackSecret,
+          );
+          const threadsFallbackRes = yield* fallbackHarness.req("/api/data-deletion/threads", {
+            body: new URLSearchParams({ signed_request: signedFallback }).toString(),
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            method: "POST",
+          });
+          expect(threadsFallbackRes.status).toBe(200);
+          const fallbackBody = yield* readJsonAs(threadsFallbackRes, DeletionRespSchema);
+          expect(fallbackBody.url).toBe(
+            `https://staging.peal.social/legal/data-deletion?code=${fallbackBody.confirmation_code}`,
+          );
+
+          // Direct helper verification: round-trip verify + staging/prod/self-hosted origin resolution
+          const verified = yield* verifyMetaSignedRequest(signedFallback, fallbackSecret);
+          expect(verified.userId).toBe("threads_u_fallback");
+          expect(resolveDataDeletionSiteOrigin("https://app.peal.social")).toBe(
+            "https://peal.social",
+          );
+          expect(resolveDataDeletionSiteOrigin("https://staging-app.peal.social")).toBe(
+            "https://staging.peal.social",
+          );
+          expect(resolveDataDeletionSiteOrigin("https://social.mycompany.example")).toBe(
+            "https://social.mycompany.example",
+          );
+        }),
+      ),
+  );
+
+  it.live(
+    "captures Meta Facebook ASID (/me?fields=id) on Facebook Page, Instagram Business, and Meta Ads OAuth connect, preserves it across token refresh, and deletes/deauthorizes all three on signed_request without touching other users",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const wsTarget = WorkspaceId.make("ws_meta_asid_target");
+          const wsOther = WorkspaceId.make("ws_meta_asid_other");
+          const ownerTarget = UserId.make("usr_meta_asid_target");
+          const ownerOther = UserId.make("usr_meta_asid_other");
+          const metaSecret = "meta_asid_app_secret_value";
+          const threadsSecret = "threads_asid_app_secret_value";
+          const meLookupAuthHeaders = yield* Ref.make<readonly (string | undefined)[]>([]);
+
+          const { req, runtime, sharedLayer } = yield* makeHarness({
+            config: {
+              metaAppId: Option.some("meta_asid_app"),
+              metaAppSecret: Option.some(Redacted.make(metaSecret)),
+              threadsAppId: Option.some("threads_asid_app"),
+              threadsAppSecret: Option.some(Redacted.make(threadsSecret)),
+            },
+            onOutbound: (outboundReq) =>
+              Effect.gen(function* () {
+                const body = decodeRequestBody(outboundReq);
+                const authHeader = outboundReq.headers["authorization"];
+
+                if (
+                  outboundReq.url ===
+                  `https://graph.facebook.com/${DISTILLED_META_VERSION}/oauth/access_token`
+                ) {
+                  const params = new URLSearchParams(body);
+                  if (params.get("grant_type") === "fb_exchange_token") {
+                    const exch = params.get("fb_exchange_token") ?? "";
+                    if (exch.startsWith("short_999")) {
+                      return {
+                        body: JSON.stringify({
+                          access_token: "ll_user_999",
+                          expires_in: 5_184_000,
+                        }),
+                        status: 200,
+                      };
+                    }
+                    if (exch === "ll_user_999" || exch === "ll_user_999_rotated") {
+                      return {
+                        body: JSON.stringify({
+                          access_token:
+                            exch === "ll_user_999"
+                              ? "ll_user_999_rotated"
+                              : "ll_user_999_worker_rotated",
+                          expires_in: 5_184_000,
+                        }),
+                        status: 200,
+                      };
+                    }
+                    if (exch.startsWith("short_888")) {
+                      return {
+                        body: JSON.stringify({
+                          access_token: "ll_user_888",
+                          expires_in: 5_184_000,
+                        }),
+                        status: 200,
+                      };
+                    }
+                  }
+
+                  const code = params.get("code") ?? "";
+                  return {
+                    body: JSON.stringify({
+                      access_token: code.includes("999") ? "short_999_tok" : "short_888_tok",
+                      expires_in: 3600,
+                    }),
+                    status: 200,
+                  };
+                }
+
+                if (
+                  outboundReq.url ===
+                  `https://graph.facebook.com/${DISTILLED_META_VERSION}/me?fields=id`
+                ) {
+                  yield* Ref.update(meLookupAuthHeaders, (items) => [...items, authHeader]);
+                  if (authHeader === "Bearer ll_user_999") {
+                    return { body: JSON.stringify({ id: "fb_user_999" }), status: 200 };
+                  }
+                  if (authHeader === "Bearer ll_user_888") {
+                    return { body: JSON.stringify({ id: "fb_user_other_888" }), status: 200 };
+                  }
+                  return { body: "{}", status: 401 };
+                }
+
+                if (
+                  outboundReq.url.startsWith(
+                    `https://graph.facebook.com/${DISTILLED_META_VERSION}/me/accounts`,
+                  )
+                ) {
+                  const isTarget =
+                    authHeader === "Bearer ll_user_999" ||
+                    authHeader === "Bearer ll_user_999_rotated";
+                  return {
+                    body: JSON.stringify({
+                      data: isTarget
+                        ? [
+                            {
+                              access_token:
+                                authHeader === "Bearer ll_user_999_rotated"
+                                  ? "page_tok_123_rotated"
+                                  : "page_tok_123",
+                              id: "page_123",
+                              instagram_business_account: {
+                                id: "ig_456",
+                                name: "Target IG",
+                                username: "targetig",
+                              },
+                              name: "Target Page",
+                            },
+                          ]
+                        : [
+                            {
+                              access_token: "page_tok_other",
+                              id: "page_other",
+                              instagram_business_account: {
+                                id: "ig_other",
+                                name: "Other IG",
+                                username: "otherig",
+                              },
+                              name: "Other Page",
+                            },
+                          ],
+                    }),
+                    status: 200,
+                  };
+                }
+
+                if (
+                  outboundReq.url.startsWith(
+                    `https://graph.facebook.com/${DISTILLED_META_VERSION}/me/adaccounts`,
+                  )
+                ) {
+                  const isTarget = authHeader === "Bearer ll_user_999";
+                  return {
+                    body: JSON.stringify({
+                      data: isTarget
+                        ? [{ account_id: "789", id: "act_789", name: "Target Meta Ads" }]
+                        : [{ account_id: "888", id: "act_888", name: "Other Meta Ads" }],
+                    }),
+                    status: 200,
+                  };
+                }
+
+                if (outboundReq.url === "https://graph.threads.net/oauth/access_token") {
+                  return {
+                    body: JSON.stringify({
+                      access_token: "th_short_555",
+                      expires_in: 3600,
+                      user_id: "threads_user_555",
+                    }),
+                    status: 200,
+                  };
+                }
+
+                if (outboundReq.url.startsWith("https://graph.threads.net/access_token")) {
+                  return {
+                    body: JSON.stringify({
+                      access_token: "th_long_555",
+                      expires_in: 5_184_000,
+                    }),
+                    status: 200,
+                  };
+                }
+
+                if (outboundReq.url.startsWith("https://graph.threads.net/refresh_access_token")) {
+                  return {
+                    body: JSON.stringify({
+                      access_token: "th_long_555_rotated",
+                      expires_in: 5_184_000,
+                    }),
+                    status: 200,
+                  };
+                }
+
+                if (outboundReq.url.startsWith("https://graph.threads.net/v1.0/me")) {
+                  return {
+                    body: JSON.stringify({
+                      id: "threads_user_555",
+                      name: "Target Threads",
+                      username: "targetthreads",
+                    }),
+                    status: 200,
+                  };
+                }
+
+                return { body: "{}", status: 404 };
+              }),
+          });
+
+          yield* Effect.gen(function* () {
+            yield* seedOwnerWorkspace(wsTarget, ownerTarget, "asidtarget");
+            yield* seedOwnerWorkspace(wsOther, ownerOther, "asidother");
+            yield* runtime.control.drain;
+
+            const connectViaOAuth = (input: {
+              readonly bearer: string;
+              readonly callbackPath: string;
+              readonly code: string;
+              readonly startPath: string;
+            }) =>
+              Effect.gen(function* () {
+                const startRes = yield* req(input.startPath, {
+                  body: "{}",
+                  headers: {
+                    authorization: `Bearer ${input.bearer}`,
+                    "content-type": "application/json",
+                  },
+                  method: "POST",
+                });
+                expect(startRes.status).toBe(200);
+                const started = yield* readJsonAs(startRes, StartRespSchema);
+                const cookie = (startRes.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+                const cbRes = yield* req(
+                  `${input.callbackPath}?code=${encodeURIComponent(input.code)}&state=${encodeURIComponent(started.state)}`,
+                  { headers: { cookie } },
+                );
+                expect(cbRes.status).toBe(302);
+                const location = new URL(
+                  cbRes.headers.get("location") ?? "https://app.peal.social",
+                );
+                const accountId = location.searchParams.get("accountId") ?? "";
+                expect(accountId.length).toBeGreaterThan(0);
+
+                return accountId;
+              });
+
+            // Connect Facebook Page (page_123), Instagram Business (ig_456), Meta Ads (act_789), and Threads for fb_user_999
+            const fb999Id = yield* connectViaOAuth({
+              bearer: "asidtarget_owner",
+              callbackPath: "/api/oauth/social/facebook/callback",
+              code: "code_fb_999",
+              startPath: `/api/oauth/${wsTarget}/social/facebook/start`,
+            });
+            const ig999Id = yield* connectViaOAuth({
+              bearer: "asidtarget_owner",
+              callbackPath: "/api/oauth/social/instagram/callback",
+              code: "code_ig_999",
+              startPath: `/api/oauth/${wsTarget}/social/instagram/start`,
+            });
+            const ad999Id = yield* connectViaOAuth({
+              bearer: "asidtarget_owner",
+              callbackPath: "/api/oauth/ads/meta/callback",
+              code: "code_ad_999",
+              startPath: `/api/oauth/${wsTarget}/ads/meta/start`,
+            });
+            const th555Id = yield* connectViaOAuth({
+              bearer: "asidtarget_owner",
+              callbackPath: "/api/oauth/social/threads/callback",
+              code: "code_th_555",
+              startPath: `/api/oauth/${wsTarget}/social/threads/start`,
+            });
+
+            // Connect another user's Facebook Page, Instagram Business, and Meta Ads (fb_user_other_888)
+            const fb888Id = yield* connectViaOAuth({
+              bearer: "asidother_owner",
+              callbackPath: "/api/oauth/social/facebook/callback",
+              code: "code_fb_888",
+              startPath: `/api/oauth/${wsOther}/social/facebook/start`,
+            });
+            const ig888Id = yield* connectViaOAuth({
+              bearer: "asidother_owner",
+              callbackPath: "/api/oauth/social/instagram/callback",
+              code: "code_ig_888",
+              startPath: `/api/oauth/${wsOther}/social/instagram/start`,
+            });
+            const ad888Id = yield* connectViaOAuth({
+              bearer: "asidother_owner",
+              callbackPath: "/api/oauth/ads/meta/callback",
+              code: "code_ad_888",
+              startPath: `/api/oauth/${wsOther}/ads/meta/start`,
+            });
+            yield* runtime.control.drain;
+
+            // Verify /me?fields=id used the Facebook User Access Token (never Page tokens)
+            const meHeaders = yield* Ref.get(meLookupAuthHeaders);
+            expect(meHeaders).toHaveLength(6);
+            expect(meHeaders.filter((h) => h === "Bearer ll_user_999")).toHaveLength(3);
+            expect(meHeaders.filter((h) => h === "Bearer ll_user_888")).toHaveLength(3);
+
+            const store = yield* OperationalStore;
+            const vault = yield* TokenVault;
+            const peal = yield* PealApi.Client;
+
+            // Verify persisted externalAccountId vs providerUserId (ASID) on all stored tokens
+            const fb999Cred = yield* vault.getSocialCredential(fb999Id);
+            const ig999Cred = yield* vault.getSocialCredential(ig999Id);
+            const ad999Cred = yield* vault.getAdCredential(ad999Id);
+            const th555Cred = yield* vault.getSocialCredential(th555Id);
+            expect(fb999Cred.credentials.externalAccountId).toBe("page_123");
+            expect(fb999Cred.providerUserId).toBe("fb_user_999");
+            expect(ig999Cred.credentials.externalAccountId).toBe("ig_456");
+            expect(ig999Cred.providerUserId).toBe("fb_user_999");
+            expect(ad999Cred.credentials.externalAccountId).toBe("789");
+            expect(ad999Cred.providerUserId).toBe("fb_user_999");
+            expect(th555Cred.credentials.externalAccountId).toBe("threads_user_555");
+            expect(th555Cred.providerUserId).toBe("threads_user_555");
+
+            // Verify token refresh preserves providerUserId for Facebook, Instagram, Meta Ads, and Threads
+            const rotatedFb = yield* refreshSocialOAuthToken(fb999Cred);
+            const rotatedIg = yield* refreshSocialOAuthToken(ig999Cred);
+            const rotatedAd = yield* refreshAdOAuthToken(ad999Cred);
+            const rotatedTh = yield* refreshSocialOAuthToken(th555Cred);
+            expect(rotatedFb.providerUserId).toBe("fb_user_999");
+            expect(rotatedIg.providerUserId).toBe("fb_user_999");
+            expect(rotatedAd.providerUserId).toBe("fb_user_999");
+            expect(rotatedTh.providerUserId).toBe("threads_user_555");
+
+            // Persist refreshed credentials back through TokenVault and verify providerUserId stays intact
+            yield* vault.storeSocialCredential({
+              ...fb999Cred,
+              credentials: {
+                ...fb999Cred.credentials,
+                accessToken: rotatedFb.accessToken,
+              },
+              expiresAtMs: rotatedFb.expiresAtMs,
+              providerUserId: rotatedFb.providerUserId ?? null,
+              refreshToken: rotatedFb.refreshToken,
+            });
+            yield* vault.storeSocialCredential({
+              ...ig999Cred,
+              credentials: {
+                ...ig999Cred.credentials,
+                accessToken: rotatedIg.accessToken,
+              },
+              expiresAtMs: rotatedIg.expiresAtMs,
+              providerUserId: rotatedIg.providerUserId ?? null,
+              refreshToken: rotatedIg.refreshToken,
+            });
+            yield* vault.storeAdCredential({
+              ...ad999Cred,
+              credentials: {
+                ...ad999Cred.credentials,
+                accessToken: rotatedAd.accessToken,
+              },
+              expiresAtMs: Date.now() + 60_000,
+              providerUserId: rotatedAd.providerUserId ?? null,
+              refreshToken: rotatedAd.refreshToken,
+            });
+
+            // Verify background TokenHealthWorker rotation ALSO preserves providerUserId
+            const healthSummary = yield* runTokenHealthOnce();
+            expect(healthSummary.refreshedCount).toBe(1);
+            const ad999AfterWorker = yield* vault.getAdCredential(ad999Id);
+            expect(Redacted.value(ad999AfterWorker.credentials.accessToken)).toBe(
+              "ll_user_999_worker_rotated",
+            );
+            expect(ad999AfterWorker.providerUserId).toBe("fb_user_999");
+
+            const fb999RowBeforeDel = yield* store.getEncryptedToken(fb999Id);
+            const ig999RowBeforeDel = yield* store.getEncryptedToken(ig999Id);
+            const ad999RowBeforeDel = yield* store.getEncryptedToken(ad999Id);
+            expect(fb999RowBeforeDel?.providerUserId).toBe("fb_user_999");
+            expect(ig999RowBeforeDel?.providerUserId).toBe("fb_user_999");
+            expect(ad999RowBeforeDel?.providerUserId).toBe("fb_user_999");
+
+            // Sending a Page ID (instead of the Facebook ASID) must NOT match tokens with an authoritative providerUserId
+            const pageIdSigned = yield* signMetaSignedRequest(
+              { issued_at: 1_797_099_999, user_id: "page_123" },
+              metaSecret,
+            );
+            const pageIdDelRes = yield* req("/api/data-deletion/facebook", {
+              body: new URLSearchParams({ signed_request: pageIdSigned }).toString(),
+              headers: { "content-type": "application/x-www-form-urlencoded" },
+              method: "POST",
+            });
+            expect(pageIdDelRes.status).toBe(200);
+            const fb999AfterPageIdProbe = yield* store.getEncryptedToken(fb999Id);
+            expect(fb999AfterPageIdProbe).not.toBeNull();
+
+            // 1. Meta Data Deletion with Facebook ASID fb_user_999 deletes ALL THREE (Page + IG + Meta Ads)
+            //    without touching fb_user_other_888 or Threads!
+            const delSigned = yield* signMetaSignedRequest(
+              { issued_at: 1_797_100_000, user_id: "fb_user_999" },
+              metaSecret,
+            );
+            const delRes = yield* req("/api/data-deletion/facebook", {
+              body: new URLSearchParams({ signed_request: delSigned }).toString(),
+              headers: { "content-type": "application/x-www-form-urlencoded" },
+              method: "POST",
+            });
+            expect(delRes.status).toBe(200);
+            const delBody = yield* readJsonAs(delRes, DeletionRespSchema);
+            expect(delBody.confirmation_code).toMatch(/^del_fb_/u);
+            yield* runtime.control.drain;
+
+            const fb999AfterDel = yield* store.getEncryptedToken(fb999Id);
+            const ig999AfterDel = yield* store.getEncryptedToken(ig999Id);
+            const ad999AfterDel = yield* store.getEncryptedToken(ad999Id);
+            const th555AfterDel = yield* store.getEncryptedToken(th555Id);
+            const fb888AfterDel = yield* store.getEncryptedToken(fb888Id);
+            const ig888AfterDel = yield* store.getEncryptedToken(ig888Id);
+            const ad888AfterDel = yield* store.getEncryptedToken(ad888Id);
+            expect(fb999AfterDel).toBeNull();
+            expect(ig999AfterDel).toBeNull();
+            expect(ad999AfterDel).toBeNull();
+            // Threads & other user's 3 tokens remain untouched
+            expect(th555AfterDel).not.toBeNull();
+            expect(fb888AfterDel).not.toBeNull();
+            expect(ig888AfterDel).not.toBeNull();
+            expect(ad888AfterDel).not.toBeNull();
+
+            const targetConnsAfterDel = yield* peal.WorkspaceConnections.get(wsTarget, {
+              headers: Headers.fromInput({ authorization: "Bearer asidtarget_owner" }),
+            });
+            expect(targetConnsAfterDel?.connections[fb999Id]).toBeUndefined();
+            expect(targetConnsAfterDel?.connections[ig999Id]).toBeUndefined();
+            expect(targetConnsAfterDel?.connections[th555Id]?.status).toBe("active");
+
+            const targetAdsAfterDel = yield* peal.WorkspaceAds.get(wsTarget, {
+              headers: Headers.fromInput({ authorization: "Bearer asidtarget_owner" }),
+            });
+            expect(targetAdsAfterDel?.accounts[ad999Id]?.status).toBe("disconnected");
+
+            // 2. Meta Deauthorize with fb_user_other_888 marks ALL THREE (Page + IG needsReconnect, Ad disconnected)
+            //    and purges tokens, still leaving Threads untouched
+            const deauthSigned = yield* signMetaSignedRequest(
+              { issued_at: 1_797_100_100, user_id: "fb_user_other_888" },
+              metaSecret,
+            );
+            const deauthRes = yield* req("/api/data-deletion/facebook/deauthorize", {
+              body: JSON.stringify({ signed_request: deauthSigned }),
+              headers: { "content-type": "application/json" },
+              method: "POST",
+            });
+            expect(deauthRes.status).toBe(200);
+            const deauthBody = yield* readJsonAs(deauthRes, DeauthorizeRespSchema);
+            expect(deauthBody.ok).toBe(true);
+            yield* runtime.control.drain;
+
+            const fb888AfterDeauth = yield* store.getEncryptedToken(fb888Id);
+            const ig888AfterDeauth = yield* store.getEncryptedToken(ig888Id);
+            const ad888AfterDeauth = yield* store.getEncryptedToken(ad888Id);
+            const th555AfterDeauth = yield* store.getEncryptedToken(th555Id);
+            expect(fb888AfterDeauth).toBeNull();
+            expect(ig888AfterDeauth).toBeNull();
+            expect(ad888AfterDeauth).toBeNull();
+            expect(th555AfterDeauth).not.toBeNull();
+
+            const otherConnsAfterDeauth = yield* peal.WorkspaceConnections.get(wsOther, {
+              headers: Headers.fromInput({ authorization: "Bearer asidother_owner" }),
+            });
+            expect(otherConnsAfterDeauth?.connections[fb888Id]?.status).toBe("needsReconnect");
+            expect(otherConnsAfterDeauth?.connections[ig888Id]?.status).toBe("needsReconnect");
+
+            const otherAdsAfterDeauth = yield* peal.WorkspaceAds.get(wsOther, {
+              headers: Headers.fromInput({ authorization: "Bearer asidother_owner" }),
+            });
+            expect(otherAdsAfterDeauth?.accounts[ad888Id]?.status).toBe("disconnected");
+          }).pipe(Effect.provide(sharedLayer));
+        }),
+      ),
+  );
+
+  it.live(
+    "accepts optional loginKind on public connect links and fail-safe defaults omitted LinkedIn loginKind to linkedinPage on Pages-only deployments",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          // Case A: Dual LinkedIn app deployment + public connect link loginKind forwarding
+          const wsDual = WorkspaceId.make("ws_li_pub_dual");
+          const ownerDual = UserId.make("usr_li_pub_dual");
+          const dual = yield* makeHarness({
+            config: {
+              linkedinClientId: Option.some("li_pub_personal_cid"),
+              linkedinClientSecret: Option.some(Redacted.make("li_pub_personal_sec")),
+              linkedinPagesClientId: Option.some("li_pub_pages_cid"),
+              linkedinPagesClientSecret: Option.some(Redacted.make("li_pub_pages_sec")),
+              xClientId: Option.some("x_pub_cid"),
+              xClientSecret: Option.some(Redacted.make("x_pub_sec")),
+            },
+          });
+
+          yield* Effect.gen(function* () {
+            yield* seedOwnerWorkspace(wsDual, ownerDual, "lipubdual");
+            yield* dual.runtime.control.drain;
+
+            const store = yield* OperationalStore;
+            const rawConnectToken = "con_linkedin_login_kind_dual_token";
+            const tokenHash = yield* sha256Hex(rawConnectToken);
+            yield* store.saveVisitorToken({
+              expiresAtMs: Date.now() + 3_600_000,
+              kind: "connect",
+              metadataJson: JSON.stringify({
+                allowedAdNetworks: [],
+                allowedPlatforms: ["linkedin", "x"],
+                label: "Client LinkedIn Connect",
+                maxUses: 5,
+              }),
+              resourceId: "clk_li_dual",
+              revoked: false,
+              tokenHash,
+              workspaceId: wsDual,
+            });
+
+            // Empty body defaults to personal profile
+            const pubDefaultRes = yield* dual.req(
+              `/api/public/connect/${rawConnectToken}/social/linkedin/start`,
+              { method: "POST" },
+            );
+            expect(pubDefaultRes.status).toBe(200);
+            const pubDefault = yield* readJsonAs(pubDefaultRes, StartRespSchema);
+            const pubDefaultUrl = new URL(pubDefault.authorizationUrl);
+            expect(pubDefaultUrl.searchParams.get("client_id")).toBe("li_pub_personal_cid");
+            expect(pubDefaultUrl.searchParams.get("scope")).toBe(LINKEDIN_PROFILE_SCOPES);
+
+            // Explicit linkedinPage uses dedicated Pages app + Community Management scopes + page state prefix
+            const pubPageRes = yield* dual.req(
+              `/api/public/connect/${rawConnectToken}/social/linkedin/start`,
+              {
+                body: JSON.stringify({ loginKind: "linkedinPage" }),
+                headers: { "content-type": "application/json" },
+                method: "POST",
+              },
+            );
+            expect(pubPageRes.status).toBe(200);
+            const pubPage = yield* readJsonAs(pubPageRes, StartRespSchema);
+            const pubPageUrl = new URL(pubPage.authorizationUrl);
+            expect(pubPageUrl.searchParams.get("client_id")).toBe("li_pub_pages_cid");
+            expect(pubPageUrl.searchParams.get("scope")).toBe(LINKEDIN_PAGE_SCOPES);
+            expect(pubPage.state).toMatch(/^ost_linkedinPage_/u);
+
+            // Invalid loginKind value fails closed with 400
+            const pubBadValueRes = yield* dual.req(
+              `/api/public/connect/${rawConnectToken}/social/linkedin/start`,
+              {
+                body: JSON.stringify({ loginKind: "notAValidKind" }),
+                headers: { "content-type": "application/json" },
+                method: "POST",
+              },
+            );
+            expect(pubBadValueRes.status).toBe(400);
+
+            // Mismatched platform loginKind fails closed with 400
+            const pubMismatchRes = yield* dual.req(
+              `/api/public/connect/${rawConnectToken}/social/x/start`,
+              {
+                body: JSON.stringify({ loginKind: "linkedinPage" }),
+                headers: { "content-type": "application/json" },
+                method: "POST",
+              },
+            );
+            expect(pubMismatchRes.status).toBe(400);
+          }).pipe(Effect.provide(dual.sharedLayer));
+
+          // Case B: Pages-only deployment (LINKEDIN_CLIENT_ID/SECRET unset, LINKEDIN_PAGES_* set)
+          const wsPagesOnly = WorkspaceId.make("ws_li_pages_only");
+          const ownerPagesOnly = UserId.make("usr_li_pages_only");
+          const pagesOnly = yield* makeHarness({
+            config: {
+              linkedinClientId: Option.none(),
+              linkedinClientSecret: Option.none(),
+              linkedinPagesClientId: Option.some("li_only_pages_cid"),
+              linkedinPagesClientSecret: Option.some(Redacted.make("li_only_pages_sec")),
+            },
+          });
+
+          yield* Effect.gen(function* () {
+            yield* seedOwnerWorkspace(wsPagesOnly, ownerPagesOnly, "lipagesonly");
+            yield* pagesOnly.runtime.control.drain;
+
+            const providersRes = yield* pagesOnly.req("/api/oauth/providers");
+            expect(providersRes.status).toBe(200);
+            const providers = yield* readJsonAs(providersRes, ProvidersRespSchema);
+            expect(providers.social.linkedin.configured).toBe(true);
+            expect(providers.social.linkedin.profileConfigured).toBe(false);
+            expect(providers.social.linkedin.pagesConfigured).toBe(true);
+
+            // Owner start with omitted loginKind fail-safe defaults to linkedinPage instead of 503
+            const ownerDefaultRes = yield* pagesOnly.req(
+              `/api/oauth/${wsPagesOnly}/social/linkedin/start`,
+              {
+                body: "{}",
+                headers: {
+                  authorization: "Bearer lipagesonly_owner",
+                  "content-type": "application/json",
+                },
+                method: "POST",
+              },
+            );
+            expect(ownerDefaultRes.status).toBe(200);
+            const ownerDefault = yield* readJsonAs(ownerDefaultRes, StartRespSchema);
+            const ownerDefaultUrl = new URL(ownerDefault.authorizationUrl);
+            expect(ownerDefaultUrl.searchParams.get("client_id")).toBe("li_only_pages_cid");
+            expect(ownerDefaultUrl.searchParams.get("scope")).toBe(LINKEDIN_PAGE_SCOPES);
+            expect(ownerDefault.state).toMatch(/^ost_linkedinPage_/u);
+
+            // Explicit linkedinProfile request still fails with 503 when personal app creds are unset
+            const ownerExplicitProfileRes = yield* pagesOnly.req(
+              `/api/oauth/${wsPagesOnly}/social/linkedin/start`,
+              {
+                body: JSON.stringify({ loginKind: "linkedinProfile" }),
+                headers: {
+                  authorization: "Bearer lipagesonly_owner",
+                  "content-type": "application/json",
+                },
+                method: "POST",
+              },
+            );
+            expect(ownerExplicitProfileRes.status).toBe(503);
+
+            // Public connect link with omitted loginKind also fail-safe defaults to linkedinPage
+            const store = yield* OperationalStore;
+            const rawPagesOnlyToken = "con_linkedin_pages_only_token";
+            const pagesOnlyHash = yield* sha256Hex(rawPagesOnlyToken);
+            yield* store.saveVisitorToken({
+              expiresAtMs: Date.now() + 3_600_000,
+              kind: "connect",
+              metadataJson: JSON.stringify({
+                allowedAdNetworks: [],
+                allowedPlatforms: ["linkedin"],
+                label: "Pages-only Connect",
+                maxUses: 5,
+              }),
+              resourceId: "clk_li_pages_only",
+              revoked: false,
+              tokenHash: pagesOnlyHash,
+              workspaceId: wsPagesOnly,
+            });
+
+            const pubPagesOnlyRes = yield* pagesOnly.req(
+              `/api/public/connect/${rawPagesOnlyToken}/social/linkedin/start`,
+              { method: "POST" },
+            );
+            expect(pubPagesOnlyRes.status).toBe(200);
+            const pubPagesOnly = yield* readJsonAs(pubPagesOnlyRes, StartRespSchema);
+            const pubPagesOnlyUrl = new URL(pubPagesOnly.authorizationUrl);
+            expect(pubPagesOnlyUrl.searchParams.get("client_id")).toBe("li_only_pages_cid");
+            expect(pubPagesOnlyUrl.searchParams.get("scope")).toBe(LINKEDIN_PAGE_SCOPES);
+            expect(pubPagesOnly.state).toMatch(/^ost_linkedinPage_/u);
+          }).pipe(Effect.provide(pagesOnly.sharedLayer));
+        }),
+      ),
+  );
+});

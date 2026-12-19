@@ -439,14 +439,17 @@ export const App = Html.component({
       const token = initialRoute.params.token;
       startupCommands.push(
         LoadPublicConnectCommand.make({ token }).pipe(
-          Command.map((res) =>
-            res.ok
-              ? AppMessage.PublicConnectLoaded(mapPublicConnectPayload(token, res.data))
+          Command.map(({ link, oauthProviders }) =>
+            link.ok
+              ? AppMessage.PublicConnectLoaded(
+                  mapPublicConnectPayload(token, link.data, oauthProviders),
+                )
               : AppMessage.PublicConnectLoaded({
                   allowedAdNetworks: [],
                   allowedPlatforms: [],
-                  error: res.error,
+                  error: link.error,
                   label: "Client Connect",
+                  oauthProviders,
                   ok: false,
                   token,
                 }),
@@ -675,8 +678,13 @@ export const App = Html.component({
             publicConn !== null
               ? publicConn.connectedPlatforms
               : workspace.connections.map((connection) => connection.platform),
+          oauthProviders: model.oauthProviders,
           onConnectAdNetwork: (network) => AppMessage.ConnectedClientAdNetwork({ network }),
-          onConnectPlatform: (platform) => AppMessage.ConnectedClientPlatform({ platform }),
+          onConnectPlatform: (platform, loginKind) =>
+            AppMessage.ConnectedClientPlatform({
+              ...(loginKind !== undefined ? { loginKind } : {}),
+              platform,
+            }),
           token: model.route.params.token,
           workspaceName: publicConn !== null ? publicConn.label : workspace.name,
         }),
@@ -1806,7 +1814,11 @@ export const App = Html.component({
         onConfirmDeleteAccount: AppMessage.DeletedAccount(),
         onConfirmDeleteWorkspace: AppMessage.ErasedWorkspace(),
         onConfirmTwoFactorSetup: AppMessage.ConfirmedTwoFactorSetup(),
-        onConnectPlatform: (platform) => AppMessage.ConnectedClientPlatform({ platform }),
+        onConnectPlatform: (platform, loginKind) =>
+          AppMessage.ConnectedClientPlatform({
+            ...(loginKind !== undefined ? { loginKind } : {}),
+            platform,
+          }),
         onCopyValue: (fieldId, label, value) => AppMessage.CopiedValue({ fieldId, label, value }),
         onOpenClientConnectPreview: AppMessage.OpenedClientConnectPreview(),
         onPickUploadFile: AppMessage.PickedUploadFile(),

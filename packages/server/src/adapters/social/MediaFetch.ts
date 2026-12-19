@@ -15,8 +15,12 @@ let registeredLocalMediaResolver: LocalMediaResolver | null = null;
  * (`/api/media/local/:workspaceId/:assetId`) so social adapters never fail SSRF validation
  * on relative local paths.
  */
-export const registerLocalMediaResolver = (resolver: LocalMediaResolver | null): void => {
+export const registerLocalMediaResolver = (
+  resolver: LocalMediaResolver | null,
+): LocalMediaResolver | null => {
+  const previous = registeredLocalMediaResolver;
   registeredLocalMediaResolver = resolver;
+  return previous;
 };
 
 const LOCAL_MEDIA_PATH_RE =

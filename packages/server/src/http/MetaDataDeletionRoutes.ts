@@ -1,0 +1,708 @@
+import {
+  DisconnectAdAccount,
+  DisconnectSocialAccount,
+  MarkNeedsReconnect,
+  PealApi,
+} from "@peal/domain";
+import { AdAccountId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
+import * as Clock from "effect/Clock";
+import * as Mac from "effect/crypto/Mac";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as HttpRouter from "effect/http/HttpRouter";
+import type * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import { AuthService } from "../auth/AuthService.ts";
+import { TokenVault } from "../auth/TokenVault.ts";
+import { ServerConfig } from "../config/ServerConfig.ts";
+import type { EncryptedOAuthTokenRecord } from "../db/OperationalStore.ts";
+import { OperationalStore } from "../db/OperationalStore.ts";
+import { readBoundedRequestText } from "./HttpHelpers.ts";
+
+export type MetaComplianceProvider = "facebook" | "threads";
+
+const MAX_DATA_DELETION_BODY_BYTES = 64 * 1024;
+const HMAC_SHA256_TAG_BYTES = 32;
+const BASE64URL_RE = /^[A-Za-z0-9_-]+$/u;
+const SAFE_CODE_RE = /^[A-Za-z0-9_-]{4,96}$/u;
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder();
+
+const MetaCryptoLayer = Mac.layerWebCrypto.pipe(Layer.provideMerge(SecureRandom.layerWebCrypto));
+
+const MetaSignedRequestPayloadSchema = Schema.Struct({
+  algorithm: Schema.optional(Schema.String),
+  expires: Schema.optional(Schema.Finite),
+  issued_at: Schema.optional(Schema.Finite),
+  user_id: Schema.optional(Schema.Union([Schema.String, Schema.Finite])),
+});
+
+const MetaSignedRequestPayloadJson = Schema.fromJsonString(MetaSignedRequestPayloadSchema);
+
+const MetaSignedRequestBodySchema = Schema.fromJsonString(
+  Schema.Struct({
+    signed_request: Schema.NonEmptyString,
+  }),
+);
+
+const MetaComplianceAuditMetadataJson = Schema.fromJsonString(
+  Schema.Struct({
+    action: Schema.Literals(["data_deletion", "deauthorize"]),
+    confirmationCode: Schema.optional(Schema.String),
+    externalUserId: Schema.String,
+    platform: Schema.String,
+    provider: Schema.Literals(["facebook", "threads"]),
+  }),
+);
+
+export class MetaSignedRequestError extends Schema.TaggedError<
+  MetaSignedRequestError,
+  { readonly brand: unique symbol }
+>()("MetaSignedRequestError", {
+  code: Schema.Literals([
+    "crypto_error",
+    "invalid_payload",
+    "invalid_signature",
+    "malformed_signed_request",
+    "missing_secret",
+    "unsupported_algorithm",
+  ]),
+  reason: Schema.String,
+  status: Schema.Literals([400, 401]),
+}) {}
+
+export interface VerifiedMetaSignedRequest {
+  readonly algorithm: "HMAC-SHA256";
+  readonly issuedAt: number | null;
+  readonly userId: string;
+}
+
+const bytesToHex = (bytes: Uint8Array): string =>
+  Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+const encodeBase64UrlBytes = (bytes: Uint8Array): string => {
+  let binary = "";
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+
+  return globalThis.btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
+};
+
+const decodeBase64UrlBytes = (encoded: string): Uint8Array | null => {
+  if (encoded.length === 0 || !BASE64URL_RE.test(encoded) || encoded.length % 4 === 1) {
+    return null;
+  }
+
+  const standard = encoded.replaceAll("-", "+").replaceAll("_", "/");
+  const padLen = (4 - (standard.length % 4)) % 4;
+  const padded = `${standard}${"=".repeat(padLen)}`;
+
+  try {
+    const binary = globalThis.atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let idx = 0; idx < binary.length; idx += 1) {
+      bytes[idx] = binary.codePointAt(idx) ?? 0;
+    }
+
+    return bytes;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Resolves the public marketing/legal site origin corresponding to `PEAL_APP_URL` so Meta's
+ * Data Deletion status URL always points to a live `/legal/data-deletion` page.
+ */
+export const resolveDataDeletionSiteOrigin = (appUrl: string): string => {
+  try {
+    const parsed = new URL(appUrl);
+    if (parsed.hostname === "app.peal.social") {
+      return "https://peal.social";
+    }
+    if (parsed.hostname === "staging-app.peal.social") {
+      return "https://staging.peal.social";
+    }
+
+    return parsed.origin;
+  } catch {
+    return "https://peal.social";
+  }
+};
+
+/**
+ * Creates a Meta/Threads `signed_request` (`<base64url(hmac_sha256)>.<base64url(json)>`)
+ * using `effect/crypto/Mac` (useful for tests and local verification).
+ */
+export const signMetaSignedRequest = (
+  payload: {
+    readonly algorithm?: string;
+    readonly issued_at?: number;
+    readonly user_id: string;
+  },
+  secret: string,
+): Effect.Effect<string, MetaSignedRequestError> =>
+  Effect.gen(function* () {
+    if (secret.trim().length === 0) {
+      return yield* new MetaSignedRequestError({
+        code: "missing_secret",
+        reason: "Cannot sign Meta signed_request with an empty secret",
+        status: 401,
+      });
+    }
+
+    const encodedJson = yield* Schema.encodeEffect(MetaSignedRequestPayloadJson)({
+      algorithm: payload.algorithm ?? "HMAC-SHA256",
+      ...(payload.issued_at !== undefined ? { issued_at: payload.issued_at } : {}),
+      user_id: payload.user_id,
+    }).pipe(
+      Effect.mapError(
+        () =>
+          new MetaSignedRequestError({
+            code: "invalid_payload",
+            reason: "Failed to encode Meta signed_request JSON payload",
+            status: 400,
+          }),
+      ),
+    );
+
+    const encodedPayload = encodeBase64UrlBytes(utf8Encoder.encode(encodedJson));
+    const mac = yield* Mac.Mac;
+    const key = yield* Mac.key(Mac.hmacSha256, utf8Encoder.encode(secret)).pipe(
+      Effect.mapError(
+        () =>
+          new MetaSignedRequestError({
+            code: "crypto_error",
+            reason: "Failed to initialize HMAC-SHA256 key",
+            status: 401,
+          }),
+      ),
+    );
+    const tag = yield* mac.sign(key, utf8Encoder.encode(encodedPayload)).pipe(
+      Effect.mapError(
+        () =>
+          new MetaSignedRequestError({
+            code: "crypto_error",
+            reason: "Failed to sign Meta signed_request payload",
+            status: 401,
+          }),
+      ),
+    );
+
+    return `${encodeBase64UrlBytes(tag)}.${encodedPayload}`;
+  }).pipe(Effect.provide(MetaCryptoLayer));
+
+/**
+ * Verifies a Meta/Threads `signed_request` using `effect/crypto/Mac` HMAC-SHA256 and
+ * constant-time byte comparison (`Mac.timingSafeEqual`). Fails closed on any mismatch.
+ */
+export const verifyMetaSignedRequest = (
+  signedRequest: string,
+  secret: string,
+): Effect.Effect<VerifiedMetaSignedRequest, MetaSignedRequestError> =>
+  Effect.gen(function* () {
+    if (secret.trim().length === 0) {
+      return yield* new MetaSignedRequestError({
+        code: "missing_secret",
+        reason: "Meta/Threads signing secret is not configured",
+        status: 401,
+      });
+    }
+
+    const trimmed = signedRequest.trim();
+    const parts = trimmed.split(".");
+    if (parts.length !== 2) {
+      return yield* new MetaSignedRequestError({
+        code: "malformed_signed_request",
+        reason: "Malformed Meta signed_request (expected <sig>.<payload>)",
+        status: 400,
+      });
+    }
+
+    const [encodedSig, encodedPayload] = parts;
+    if (
+      encodedSig === undefined ||
+      encodedPayload === undefined ||
+      encodedSig.length === 0 ||
+      encodedPayload.length === 0
+    ) {
+      return yield* new MetaSignedRequestError({
+        code: "malformed_signed_request",
+        reason: "Malformed Meta signed_request segments",
+        status: 400,
+      });
+    }
+
+    const receivedSig = decodeBase64UrlBytes(encodedSig);
+    if (receivedSig === null || receivedSig.byteLength !== HMAC_SHA256_TAG_BYTES) {
+      return yield* new MetaSignedRequestError({
+        code: "invalid_signature",
+        reason: "Invalid Meta signed_request signature encoding",
+        status: 401,
+      });
+    }
+
+    const mac = yield* Mac.Mac;
+    const key = yield* Mac.key(Mac.hmacSha256, utf8Encoder.encode(secret)).pipe(
+      Effect.mapError(
+        () =>
+          new MetaSignedRequestError({
+            code: "crypto_error",
+            reason: "Failed to initialize HMAC-SHA256 verification key",
+            status: 401,
+          }),
+      ),
+    );
+    const expectedTag = yield* mac.sign(key, utf8Encoder.encode(encodedPayload)).pipe(
+      Effect.mapError(
+        () =>
+          new MetaSignedRequestError({
+            code: "crypto_error",
+            reason: "Failed to verify Meta signed_request signature",
+            status: 401,
+          }),
+      ),
+    );
+
+    if (!Mac.timingSafeEqual(expectedTag, receivedSig)) {
+      return yield* new MetaSignedRequestError({
+        code: "invalid_signature",
+        reason: "Meta signed_request HMAC-SHA256 signature verification failed",
+        status: 401,
+      });
+    }
+
+    const payloadBytes = decodeBase64UrlBytes(encodedPayload);
+    if (payloadBytes === null) {
+      return yield* new MetaSignedRequestError({
+        code: "invalid_payload",
+        reason: "Meta signed_request payload is not valid base64url",
+        status: 400,
+      });
+    }
+
+    const payload = yield* Schema.decodeEffect(MetaSignedRequestPayloadJson)(
+      utf8Decoder.decode(payloadBytes),
+    ).pipe(
+      Effect.mapError(
+        () =>
+          new MetaSignedRequestError({
+            code: "invalid_payload",
+            reason: "Meta signed_request payload is not valid JSON",
+            status: 400,
+          }),
+      ),
+    );
+
+    if (payload.algorithm?.trim().toUpperCase() !== "HMAC-SHA256") {
+      return yield* new MetaSignedRequestError({
+        code: "unsupported_algorithm",
+        reason: `Unsupported Meta signed_request algorithm "${payload.algorithm ?? "missing"}"`,
+        status: 400,
+      });
+    }
+
+    const rawUserId = payload.user_id !== undefined ? String(payload.user_id).trim() : "";
+    if (rawUserId.length === 0) {
+      return yield* new MetaSignedRequestError({
+        code: "invalid_payload",
+        reason: "Meta signed_request payload did not include a non-empty user_id",
+        status: 400,
+      });
+    }
+
+    return {
+      algorithm: "HMAC-SHA256" as const,
+      issuedAt: payload.issued_at ?? null,
+      userId: rawUserId,
+    };
+  }).pipe(Effect.provide(MetaCryptoLayer));
+
+const extractSignedRequestFromBody = (
+  request: HttpServerRequest.HttpServerRequest,
+): Effect.Effect<string, HttpServerResponse.HttpServerResponse> =>
+  Effect.gen(function* () {
+    const rawBody = yield* readBoundedRequestText(request, MAX_DATA_DELETION_BODY_BYTES);
+    const trimmed = rawBody.trim();
+    if (trimmed.length === 0) {
+      return yield* Effect.fail(
+        HttpServerResponse.jsonUnsafe({ error: "Missing signed_request payload" }, { status: 400 }),
+      );
+    }
+
+    const contentType = (request.headers["content-type"] ?? "").toLowerCase();
+    if (contentType.includes("application/json") || trimmed.startsWith("{")) {
+      const decoded = yield* Schema.decodeEffect(MetaSignedRequestBodySchema)(trimmed).pipe(
+        Effect.mapError(() =>
+          HttpServerResponse.jsonUnsafe(
+            { error: "Missing or invalid signed_request JSON field" },
+            { status: 400 },
+          ),
+        ),
+      );
+
+      return decoded.signed_request;
+    }
+
+    const formValue = new URLSearchParams(rawBody).get("signed_request");
+    if (formValue === null || formValue.trim().length === 0) {
+      return yield* Effect.fail(
+        HttpServerResponse.jsonUnsafe(
+          { error: "Missing signed_request form parameter" },
+          { status: 400 },
+        ),
+      );
+    }
+
+    return formValue;
+  });
+
+const tokenMatchesMetaUser = (
+  provider: MetaComplianceProvider,
+  token: EncryptedOAuthTokenRecord,
+  userId: string,
+): boolean => {
+  const providerUserId = token.providerUserId?.trim() ?? "";
+
+  if (provider === "threads") {
+    if (token.accountKind !== "social" || token.platform !== "threads") {
+      return false;
+    }
+
+    return providerUserId.length > 0
+      ? providerUserId === userId
+      : token.externalAccountId === userId;
+  }
+
+  if (
+    token.accountKind === "social" &&
+    (token.platform === "facebook" || token.platform === "instagram")
+  ) {
+    return providerUserId.length > 0
+      ? providerUserId === userId
+      : token.externalAccountId === userId;
+  }
+
+  if (token.accountKind === "ad" && token.platform === "meta") {
+    if (providerUserId.length > 0) {
+      return providerUserId === userId;
+    }
+
+    const normalizedTokenId = token.externalAccountId.replace(/^act_/u, "");
+    const normalizedUserId = userId.replace(/^act_/u, "");
+
+    return token.externalAccountId === userId || normalizedTokenId === normalizedUserId;
+  }
+
+  return false;
+};
+
+const resolveProviderSecret = (
+  config: ServerConfig["Service"],
+  provider: MetaComplianceProvider,
+): Option.Option<Redacted.Redacted<string>> =>
+  provider === "threads"
+    ? Option.orElse(config.threadsAppSecret, () => config.metaAppSecret)
+    : config.metaAppSecret;
+
+const resolveComplianceAuditAction = (
+  provider: MetaComplianceProvider,
+  action: "data_deletion" | "deauthorize",
+): string => {
+  const namespace = provider === "threads" ? "threads" : "meta";
+  const verb = action === "data_deletion" ? "data_deletion" : "deauthorized";
+
+  return `compliance.${namespace}.${verb}`;
+};
+
+const generateConfirmationCode = (provider: MetaComplianceProvider): Effect.Effect<string> =>
+  Effect.gen(function* () {
+    const random = yield* SecureRandom.SecureRandom;
+    const bytes = yield* random.randomBytes(12);
+    const prefix = provider === "threads" ? "del_th" : "del_fb";
+
+    return `${prefix}_${bytesToHex(bytes)}`;
+  }).pipe(Effect.provide(SecureRandom.layerWebCrypto), Effect.orDie);
+
+/**
+ * Meta (Facebook, Instagram, Meta Ads) and Threads Data Deletion & Deauthorize Callbacks:
+ * - `POST /api/data-deletion/facebook` — verifies `signed_request` with `META_APP_SECRET`,
+ *   revokes matching Facebook/Instagram/Meta Ads credentials, returns `{ url, confirmation_code }`.
+ * - `POST /api/data-deletion/facebook/deauthorize` — verifies `signed_request`, marks matching
+ *   credentials `needsReconnect` (social) / disconnected (ads) and purges stored tokens, returns `{ ok: true }`.
+ * - `POST /api/data-deletion/threads` and `/deauthorize` — same using `THREADS_APP_SECRET ?? META_APP_SECRET`.
+ * - `GET` endpoints return HTTP 200 JSON status for Meta URL validators and human reviewers.
+ */
+export const MetaDataDeletionRoutes = HttpRouter.use(
+  Effect.fn(function* (router) {
+    const config = yield* ServerConfig;
+    const store = yield* OperationalStore;
+    const vault = yield* TokenVault;
+    const auth = yield* AuthService;
+    const peal = yield* PealApi.Client;
+
+    const withServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      effect.pipe(
+        Effect.provideService(ServerConfig, config),
+        Effect.provideService(OperationalStore, store),
+        Effect.provideService(TokenVault, vault),
+        Effect.provideService(AuthService, auth),
+        Effect.provideService(PealApi.Client, peal),
+      );
+
+    const siteOrigin = resolveDataDeletionSiteOrigin(config.appUrl);
+
+    const revokeMatchedCredentials = (input: {
+      readonly action: "data_deletion" | "deauthorize";
+      readonly confirmationCode?: string;
+      readonly provider: MetaComplianceProvider;
+      readonly userId: string;
+    }): Effect.Effect<
+      number,
+      never,
+      OperationalStore | TokenVault | AuthService | typeof PealApi.Client.Identifier
+    > =>
+      Effect.gen(function* () {
+        const workspaceIds = yield* store.listDistinctTokenWorkspaces.pipe(
+          Effect.orElseSucceed(() => [] as readonly string[]),
+        );
+        if (workspaceIds.length === 0) {
+          return 0;
+        }
+
+        const matched: EncryptedOAuthTokenRecord[] = [];
+        for (const workspaceId of workspaceIds) {
+          const tokens = yield* store
+            .listWorkspaceTokens(workspaceId)
+            .pipe(Effect.orElseSucceed(() => [] as readonly EncryptedOAuthTokenRecord[]));
+          for (const token of tokens) {
+            if (tokenMatchesMetaUser(input.provider, token, input.userId)) {
+              matched.push(token);
+            }
+          }
+        }
+
+        if (matched.length === 0) {
+          return 0;
+        }
+
+        const sysHeaders = yield* auth.internalSystemHeaders(
+          input.action === "data_deletion"
+            ? `${input.provider}-data-deletion`
+            : `${input.provider}-deauthorize`,
+        );
+        const nowMs = yield* Clock.currentTimeMillis;
+        const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+        const auditAction = resolveComplianceAuditAction(input.provider, input.action);
+        const reconnectReason =
+          input.provider === "threads"
+            ? "Revoked via Threads deauthorize callback"
+            : "Revoked via Meta deauthorize callback";
+
+        for (const token of matched) {
+          yield* vault.deleteCredential(token.accountRefId).pipe(Effect.ignore);
+
+          if (token.accountKind === "social") {
+            const command =
+              input.action === "data_deletion"
+                ? peal.DisconnectSocialAccount(
+                    new DisconnectSocialAccount({
+                      socialAccountId: SocialAccountId.make(token.accountRefId),
+                      workspaceId: WorkspaceId.make(token.workspaceId),
+                    }),
+                    { headers: sysHeaders },
+                  )
+                : peal.MarkNeedsReconnect(
+                    new MarkNeedsReconnect({
+                      reason: reconnectReason,
+                      socialAccountId: SocialAccountId.make(token.accountRefId),
+                      workspaceId: WorkspaceId.make(token.workspaceId),
+                    }),
+                    { headers: sysHeaders },
+                  );
+            yield* command.pipe(Effect.ignore);
+          } else {
+            yield* peal
+              .DisconnectAdAccount(
+                new DisconnectAdAccount({
+                  adAccountId: AdAccountId.make(token.accountRefId),
+                  workspaceId: WorkspaceId.make(token.workspaceId),
+                }),
+                { headers: sysHeaders },
+              )
+              .pipe(Effect.ignore);
+          }
+
+          const metadataJson = yield* Schema.encodeEffect(MetaComplianceAuditMetadataJson)({
+            action: input.action,
+            ...(input.confirmationCode !== undefined
+              ? { confirmationCode: input.confirmationCode }
+              : {}),
+            externalUserId: input.userId,
+            platform: token.platform,
+            provider: input.provider,
+          }).pipe(Effect.orElseSucceed(() => "{}"));
+
+          const randomBytes = yield* SecureRandom.SecureRandom.pipe(
+            Effect.flatMap((rng) => rng.randomBytes(8)),
+            Effect.provide(SecureRandom.layerWebCrypto),
+            Effect.orDie,
+          );
+
+          yield* store
+            .recordAuditEvent({
+              action: auditAction,
+              actorId: `system:${input.provider}-compliance`,
+              actorKind: "system",
+              actorLabel:
+                input.provider === "threads"
+                  ? "Threads Compliance Callback"
+                  : "Meta Compliance Callback",
+              category: "connections",
+              createdAtIso,
+              id: `aud_meta_${bytesToHex(randomBytes)}`,
+              ipAddress: `${input.provider}-callback`,
+              metadataJson,
+              targetId: token.accountRefId,
+              workspaceId: token.workspaceId,
+            })
+            .pipe(Effect.ignore);
+        }
+
+        return matched.length;
+      });
+
+    const handleSignedPost = (
+      provider: MetaComplianceProvider,
+      action: "data_deletion" | "deauthorize",
+      request: HttpServerRequest.HttpServerRequest,
+    ) =>
+      Effect.gen(function* () {
+        const secretOpt = resolveProviderSecret(config, provider);
+        if (Option.isNone(secretOpt)) {
+          return HttpServerResponse.jsonUnsafe(
+            {
+              error:
+                provider === "threads"
+                  ? "THREADS_APP_SECRET or META_APP_SECRET is not configured on this server"
+                  : "META_APP_SECRET is not configured on this server",
+            },
+            { status: 401 },
+          );
+        }
+
+        const rawSignedRequest = yield* extractSignedRequestFromBody(request);
+        const verified = yield* verifyMetaSignedRequest(
+          rawSignedRequest,
+          Redacted.value(secretOpt.value),
+        ).pipe(
+          Effect.mapError((err) =>
+            HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: err.status }),
+          ),
+        );
+
+        if (action === "deauthorize") {
+          const affectedCount = yield* revokeMatchedCredentials({
+            action: "deauthorize",
+            provider,
+            userId: verified.userId,
+          });
+          yield* Effect.logInfo(
+            `Processed ${provider} deauthorize callback (revoked=${String(affectedCount)})`,
+          );
+
+          return HttpServerResponse.jsonUnsafe({ ok: true });
+        }
+
+        const confirmationCode = yield* generateConfirmationCode(provider);
+        const affectedCount = yield* revokeMatchedCredentials({
+          action: "data_deletion",
+          confirmationCode,
+          provider,
+          userId: verified.userId,
+        });
+        yield* Effect.logInfo(
+          `Processed ${provider} data deletion callback (code=${confirmationCode}, revoked=${String(affectedCount)})`,
+        );
+
+        const statusUrl = `${siteOrigin}/legal/data-deletion?code=${encodeURIComponent(confirmationCode)}`;
+
+        return HttpServerResponse.jsonUnsafe({
+          confirmation_code: confirmationCode,
+          url: statusUrl,
+        });
+      }).pipe(
+        Effect.catch((res) => Effect.succeed(res)),
+        withServices,
+      );
+
+    const handleStatusGet = (
+      provider: MetaComplianceProvider,
+      request: HttpServerRequest.HttpServerRequest,
+    ) => {
+      const parsedUrl = new URL(request.url, config.apiUrl);
+      const rawCode = parsedUrl.searchParams.get("code")?.trim();
+      const validCode = rawCode !== undefined && SAFE_CODE_RE.test(rawCode) ? rawCode : null;
+      const instructionsUrl =
+        validCode !== null
+          ? `${siteOrigin}/legal/data-deletion?code=${encodeURIComponent(validCode)}`
+          : `${siteOrigin}/legal/data-deletion`;
+
+      return Effect.succeed(
+        HttpServerResponse.jsonUnsafe({
+          ...(validCode !== null ? { confirmation_code: validCode } : {}),
+          ok: true,
+          provider,
+          status: validCode !== null ? "received" : "ready",
+          url: instructionsUrl,
+        }),
+      );
+    };
+
+    // Facebook / Instagram / Meta Ads Data Deletion & Deauthorize callbacks
+    yield* router.add("POST", "/api/data-deletion/facebook", (request) =>
+      handleSignedPost("facebook", "data_deletion", request),
+    );
+    yield* router.add("POST", "/api/data-deletion/facebook/deauthorize", (request) =>
+      handleSignedPost("facebook", "deauthorize", request),
+    );
+    yield* router.add("GET", "/api/data-deletion/facebook", (request) =>
+      handleStatusGet("facebook", request),
+    );
+    yield* router.add("GET", "/api/data-deletion/facebook/deauthorize", () =>
+      Effect.succeed(
+        HttpServerResponse.jsonUnsafe({
+          ok: true,
+          provider: "facebook",
+          status: "ready",
+        }),
+      ),
+    );
+
+    // Threads Data Deletion & Deauthorize callbacks
+    yield* router.add("POST", "/api/data-deletion/threads", (request) =>
+      handleSignedPost("threads", "data_deletion", request),
+    );
+    yield* router.add("POST", "/api/data-deletion/threads/deauthorize", (request) =>
+      handleSignedPost("threads", "deauthorize", request),
+    );
+    yield* router.add("GET", "/api/data-deletion/threads", (request) =>
+      handleStatusGet("threads", request),
+    );
+    yield* router.add("GET", "/api/data-deletion/threads/deauthorize", () =>
+      Effect.succeed(
+        HttpServerResponse.jsonUnsafe({
+          ok: true,
+          provider: "threads",
+          status: "ready",
+        }),
+      ),
+    );
+  }),
+);

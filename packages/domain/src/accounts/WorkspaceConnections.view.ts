@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
-import { SocialPlatform } from "@peal/shared/Platforms";
+import { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
@@ -14,6 +14,7 @@ import { ConnectionStatus } from "./SocialAccount.command.ts";
 const ConnectionSummary = Schema.Struct({
   displayName: Schema.String,
   handle: Schema.String,
+  loginKind: Schema.optionalKey(Schema.NullOr(SocialLoginKind)),
   platform: SocialPlatform,
   status: ConnectionStatus,
   tokenExpiresAt: Schema.NullOr(Schema.DateTimeUtc),
@@ -86,6 +87,7 @@ export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
           [event.socialAccountId]: {
             displayName: event.displayName,
             handle: event.handle,
+            loginKind: event.loginKind,
             platform: event.platform,
             status: "active" as const,
             tokenExpiresAt: event.tokenExpiresAt,

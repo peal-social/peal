@@ -63,6 +63,7 @@ import {
   initiateSamlSsoRemote,
   initiateSocialSignInRemote,
   isLiveBrowserSession,
+  LinkedInLoginKind,
   listAccountSessionsRemote,
   openBillingPortalRemote,
   presignAndUploadMediaFile,
@@ -91,7 +92,7 @@ import {
   verifyTwoFactorTotpRemote,
 } from "../api/PealBackendClient.ts";
 import type { SampleUserSession, SampleWorkspace } from "../state/WorkspaceData.ts";
-import { ConnectionHealth, makeEmptyWorkspaceRecord } from "../state/WorkspaceData.ts";
+import { makeEmptyWorkspaceRecord, SampleConnection } from "../state/WorkspaceData.ts";
 import { isSafeBrowserRedirect } from "./AppHelpers.ts";
 
 /**
@@ -1096,14 +1097,15 @@ export const StartSocialOAuthCommand = Command.make(
   "StartSocialOAuth",
   {
     args: Schema.Struct({
+      loginKind: Schema.optional(LinkedInLoginKind),
       platform: SocialPlatform,
       returnTo: Schema.String,
       workspaceId: Schema.String,
     }),
   },
-  ({ platform, returnTo, workspaceId }) =>
+  ({ loginKind, platform, returnTo, workspaceId }) =>
     Effect.promise(async () => {
-      const res = await startSocialOAuthRemote(workspaceId, platform, returnTo);
+      const res = await startSocialOAuthRemote(workspaceId, platform, returnTo, loginKind);
       if (!res.ok) {
         return { error: res.error, ok: false as const };
       }
@@ -1269,17 +1271,7 @@ export const SavePostCommand = Command.make(
   "SavePost",
   {
     args: Schema.Struct({
-      connections: Schema.Array(
-        Schema.Struct({
-          expiresInDays: Schema.NullOr(Schema.Finite),
-          handle: Schema.String,
-          health: ConnectionHealth,
-          id: Schema.String,
-          name: Schema.String,
-          platform: SocialPlatform,
-          xAnalyticsOptIn: Schema.Boolean,
-        }),
-      ),
+      connections: Schema.Array(SampleConnection),
       dayOfWeek: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
       editingPostId: Schema.NullOr(Schema.String),
       instagramFormat: Schema.Literals(["feed", "reel", "story"]),
@@ -1569,15 +1561,29 @@ export const SubmitPublicReviewDecisionCommand = Command.make(
 export const LoadPublicConnectCommand = Command.make(
   "LoadPublicConnect",
   { args: Schema.Struct({ token: Schema.String }) },
-  ({ token }) => Effect.promise(() => fetchPublicConnectLinkRemote(token)),
+  ({ token }) =>
+    Effect.promise(async () => {
+      const [link, oauthProviders] = await Promise.all([
+        fetchPublicConnectLinkRemote(token),
+        fetchOAuthProvidersRemote(),
+      ]);
+
+      return { link, oauthProviders };
+    }),
 );
 
 export const StartPublicConnectSocialCommand = Command.make(
   "StartPublicConnectSocial",
-  { args: Schema.Struct({ platform: SocialPlatform, token: Schema.String }) },
-  ({ platform, token }) =>
+  {
+    args: Schema.Struct({
+      loginKind: Schema.optional(LinkedInLoginKind),
+      platform: SocialPlatform,
+      token: Schema.String,
+    }),
+  },
+  ({ loginKind, platform, token }) =>
     Effect.promise(async () => {
-      const res = await startPublicConnectSocialRemote(token, platform);
+      const res = await startPublicConnectSocialRemote(token, platform, loginKind);
       if (!res.ok) {
         return { error: res.error, ok: false as const };
       }

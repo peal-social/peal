@@ -1,6 +1,7 @@
 import * as DomainEffectUI from "@alchemy.run/domain/EffectUI";
 import { PealApi } from "@peal/domain";
 import { AdNetwork } from "@peal/shared/Ads";
+import type { SocialLoginKind } from "@peal/shared/Platforms";
 import { SocialPlatform } from "@peal/shared/Platforms";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -233,9 +234,18 @@ const BillingUrlResponseSchema = Schema.Struct({
   url: Schema.NullOr(Schema.String),
 });
 
-const OAuthProviderEntrySchema = Schema.Struct({
+export const LinkedInLoginKind = Schema.Literals(["linkedinProfile", "linkedinPage"]);
+export type LinkedInLoginKind = typeof LinkedInLoginKind.Type;
+
+export const isLinkedInLoginKind = (
+  value: SocialLoginKind | null | undefined,
+): value is LinkedInLoginKind => value === "linkedinProfile" || value === "linkedinPage";
+
+export const OAuthProviderEntrySchema = Schema.Struct({
   configured: Schema.Boolean,
   mode: Schema.String,
+  pagesConfigured: Schema.optional(Schema.Boolean),
+  profileConfigured: Schema.optional(Schema.Boolean),
 });
 
 const AdProviderEntrySchema = Schema.Struct({
@@ -243,7 +253,7 @@ const AdProviderEntrySchema = Schema.Struct({
   developerTokenConfigured: Schema.Boolean,
 });
 
-const OAuthProvidersResponseSchema = Schema.Struct({
+export const OAuthProvidersResponseSchema = Schema.Struct({
   ads: Schema.Struct({
     google: AdProviderEntrySchema,
     meta: AdProviderEntrySchema,
@@ -879,13 +889,17 @@ export const startSocialOAuthRemote = (
   workspaceId: string,
   platform: SocialPlatform,
   returnTo?: string,
+  loginKind?: LinkedInLoginKind,
 ): Promise<RemoteResult<{ readonly authorizationUrl: string; readonly state: string }>> =>
   workspaceRequest(
     "POST",
     workspaceId,
     `/api/oauth/${encodeURIComponent(workspaceId)}/social/${platform}/start`,
     OAuthStartResponseSchema,
-    returnTo !== undefined ? { returnTo } : {},
+    {
+      ...(loginKind !== undefined ? { loginKind } : {}),
+      ...(returnTo !== undefined ? { returnTo } : {}),
+    },
   );
 
 export const connectBlueskyRemote = (
@@ -1016,14 +1030,20 @@ export const fetchPublicConnectLinkRemote = (
 export const startPublicConnectSocialRemote = (
   token: string,
   platform: SocialPlatform,
+  loginKind?: LinkedInLoginKind,
 ): Promise<RemoteResult<{ readonly authorizationUrl: string; readonly state: string }>> =>
-  runBrowserRequestResult(
-    () =>
-      HttpClientRequest.post(
-        apiUrl(`/api/public/connect/${encodeURIComponent(token)}/social/${platform}/start`),
-      ),
-    OAuthStartResponseSchema,
-  );
+  runBrowserRequestResult(() => {
+    const request = HttpClientRequest.post(
+      apiUrl(`/api/public/connect/${encodeURIComponent(token)}/social/${platform}/start`),
+    );
+
+    return loginKind !== undefined
+      ? request.pipe(
+          HttpClientRequest.setHeader("content-type", "application/json"),
+          HttpClientRequest.bodyJsonUnsafe({ loginKind }),
+        )
+      : request;
+  }, OAuthStartResponseSchema);
 
 export const startPublicConnectAdRemote = (
   token: string,

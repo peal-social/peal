@@ -1,5 +1,5 @@
 import type { AdNetwork } from "@peal/shared/Ads";
-import type { SocialPlatform } from "@peal/shared/Platforms";
+import type { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Option from "effect/Option";
@@ -7,7 +7,15 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { PublicHttp } from "../../outbound/PublicHttp.ts";
 import type { OAuthTokenResponseSchema } from "./descriptors.ts";
-import { ProfileDataListSchema, ProfileLookupSchema, decodeJsonResponse } from "./descriptors.ts";
+import {
+  LINKEDIN_API_VERSION,
+  LinkedInOrganizationAclsResponseSchema,
+  LinkedInOrganizationResponseSchema,
+  META_GRAPH_API_VERSION,
+  ProfileDataListSchema,
+  ProfileLookupSchema,
+  decodeJsonResponse,
+} from "./descriptors.ts";
 
 export class OAuthProfileLookupError extends Schema.TaggedError<
   OAuthProfileLookupError,
@@ -18,6 +26,7 @@ export class OAuthProfileLookupError extends Schema.TaggedError<
     "no_accessible_ad_account",
     "no_facebook_page",
     "no_instagram_business_account",
+    "no_linkedin_organization",
     "profile_lookup_failed",
   ]),
   provider: Schema.String,
@@ -29,24 +38,31 @@ export interface ResolvedSocialProfile {
   readonly effectiveAccessToken?: string;
   readonly externalAccountId: string;
   readonly handle: string;
+  readonly providerUserId?: string | null;
 }
 
 export interface ResolvedAdAccountProfile {
   readonly displayName: string;
   readonly externalAccountId: string;
+  readonly providerUserId?: string | null;
 }
 
 const SOCIAL_PROFILE_LOOKUP_URLS: Readonly<Record<SocialPlatform, string | null>> = {
   bluesky: null,
-  facebook: "https://graph.facebook.com/v22.0/me/accounts?fields=id,name,access_token",
-  instagram:
-    "https://graph.facebook.com/v22.0/me/accounts?fields=id,name,access_token,instagram_business_account{id,username,name}",
+  facebook: `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=id,name,access_token`,
+  instagram: `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=id,name,access_token,instagram_business_account{id,username,name}`,
   linkedin: "https://api.linkedin.com/v2/userinfo",
   threads: "https://graph.threads.net/v1.0/me?fields=id,username,name",
   tiktok: "https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username",
   x: "https://api.x.com/2/users/me",
   youtube: "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true",
 };
+
+const LINKEDIN_ORG_ACLS_URL =
+  "https://api.linkedin.com/rest/organizationAcls?q=roleAssignee&role=ADMINISTRATOR&state=APPROVED";
+const LINKEDIN_ORG_URN_PREFIX = "urn:li:organization:";
+const LINKEDIN_ORG_ID_RE = /^[A-Za-z0-9_-]+$/u;
+const META_USER_ID_LOOKUP_URL = `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me?fields=id`;
 
 const nonEmptyTrimmed = (value: string | undefined): string | null => {
   if (value === undefined) {
@@ -56,11 +72,140 @@ const nonEmptyTrimmed = (value: string | undefined): string | null => {
   return trimmed.length > 0 ? trimmed : null;
 };
 
+/**
+ * Fetches the authorizing Facebook user's App-Scoped User ID (ASID) using their User Access Token.
+ * Stored on Facebook, Instagram, and Meta Ads token records so Meta Data Deletion & Deauthorize
+ * callbacks (`signed_request.user_id`) match and revoke all credentials authorized by that user.
+ */
+export const resolveMetaAppScopedUserId = (
+  publicHttp: PublicHttp["Service"],
+  userAccessToken: string,
+): Effect.Effect<string | null> =>
+  Effect.gen(function* () {
+    const req = HttpClientRequest.get(META_USER_ID_LOOKUP_URL).pipe(
+      HttpClientRequest.setHeader("authorization", `Bearer ${userAccessToken}`),
+      HttpClientRequest.setHeader("accept", "application/json"),
+    );
+    const res = yield* publicHttp.execute(req).pipe(Effect.orElseSucceed(() => null));
+    if (res === null || res.status < 200 || res.status >= 300) {
+      return null;
+    }
+
+    const text = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
+    const parsed = yield* decodeJsonResponse(text, ProfileLookupSchema);
+
+    return nonEmptyTrimmed(parsed?.id);
+  });
+
 const tokenMetaAccountId = (tokenMeta: typeof OAuthTokenResponseSchema.Type): string | null =>
   nonEmptyTrimmed(tokenMeta.open_id) ??
   nonEmptyTrimmed(tokenMeta.data?.open_id) ??
   nonEmptyTrimmed(tokenMeta.sub) ??
   (tokenMeta.user_id !== undefined ? nonEmptyTrimmed(String(tokenMeta.user_id)) : null);
+
+const extractLinkedInOrgId = (rawOrg: string): string | null => {
+  const trimmed = rawOrg.trim();
+  if (trimmed.startsWith(LINKEDIN_ORG_URN_PREFIX)) {
+    const id = trimmed.slice(LINKEDIN_ORG_URN_PREFIX.length).trim();
+    return LINKEDIN_ORG_ID_RE.test(id) ? id : null;
+  }
+
+  return /^\d+$/u.test(trimmed) ? trimmed : null;
+};
+
+const resolveLinkedInOrganizationProfile = (
+  publicHttp: PublicHttp["Service"],
+  accessToken: string,
+): Effect.Effect<ResolvedSocialProfile, OAuthProfileLookupError> =>
+  Effect.gen(function* () {
+    const aclReq = HttpClientRequest.get(LINKEDIN_ORG_ACLS_URL).pipe(
+      HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`),
+      HttpClientRequest.setHeader("accept", "application/json"),
+      HttpClientRequest.setHeader("linkedin-version", LINKEDIN_API_VERSION),
+      HttpClientRequest.setHeader("x-restli-protocol-version", "2.0.0"),
+    );
+
+    const aclRes = yield* publicHttp.execute(aclReq).pipe(Effect.orElseSucceed(() => null));
+    if (aclRes === null || aclRes.status < 200 || aclRes.status >= 300) {
+      return yield* new OAuthProfileLookupError({
+        code: "profile_lookup_failed",
+        provider: "linkedin",
+        reason: `LinkedIn organizationAcls lookup failed (${aclRes === null ? "network_error" : `HTTP ${String(aclRes.status)}`})`,
+      });
+    }
+
+    const aclText = yield* aclRes.text.pipe(Effect.orElseSucceed(() => ""));
+    const parsedAcls = yield* decodeJsonResponse(aclText, LinkedInOrganizationAclsResponseSchema);
+    if (parsedAcls === null) {
+      return yield* new OAuthProfileLookupError({
+        code: "invalid_profile_response",
+        provider: "linkedin",
+        reason: "LinkedIn organizationAcls lookup returned an invalid JSON payload",
+      });
+    }
+
+    const approvedElements = (parsedAcls.elements ?? []).filter(
+      (entry) => entry.state === undefined || entry.state.trim().toUpperCase() === "APPROVED",
+    );
+    let orgNumericId: string | null = null;
+    for (const entry of approvedElements) {
+      const candidate =
+        nonEmptyTrimmed(entry.organization) ?? nonEmptyTrimmed(entry.organizationTarget);
+      if (candidate !== null) {
+        const extracted = extractLinkedInOrgId(candidate);
+        if (extracted !== null) {
+          orgNumericId = extracted;
+          break;
+        }
+      }
+    }
+
+    if (orgNumericId === null) {
+      return yield* new OAuthProfileLookupError({
+        code: "no_linkedin_organization",
+        provider: "linkedin",
+        reason:
+          "No administered LinkedIn Company Page was returned for this authorization. Ensure the authorizing member is a Page administrator and the Community Management API scopes are granted.",
+      });
+    }
+
+    const orgUrn = `${LINKEDIN_ORG_URN_PREFIX}${orgNumericId}`;
+
+    // Best-effort organization detail lookup to populate human-friendly name & vanity handle.
+    const orgReq = HttpClientRequest.get(
+      `https://api.linkedin.com/rest/organizations/${encodeURIComponent(orgNumericId)}`,
+    ).pipe(
+      HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`),
+      HttpClientRequest.setHeader("accept", "application/json"),
+      HttpClientRequest.setHeader("linkedin-version", LINKEDIN_API_VERSION),
+      HttpClientRequest.setHeader("x-restli-protocol-version", "2.0.0"),
+    );
+
+    const orgRes = yield* publicHttp.execute(orgReq).pipe(Effect.orElseSucceed(() => null));
+    const orgBody =
+      orgRes !== null && orgRes.status >= 200 && orgRes.status < 300
+        ? yield* orgRes.text.pipe(Effect.orElseSucceed(() => ""))
+        : "";
+    const orgInfo =
+      orgBody.length > 0
+        ? yield* decodeJsonResponse(orgBody, LinkedInOrganizationResponseSchema)
+        : null;
+
+    const localizedName = nonEmptyTrimmed(orgInfo?.localizedName);
+    const vanityName = nonEmptyTrimmed(orgInfo?.vanityName);
+    const displayName = localizedName ?? vanityName ?? `LinkedIn Page ${orgNumericId}`;
+    const rawHandle =
+      vanityName ??
+      (localizedName !== null
+        ? localizedName.toLowerCase().replace(/[^a-z0-9]+/gu, "") || orgNumericId
+        : orgNumericId);
+
+    return {
+      displayName,
+      externalAccountId: orgUrn,
+      handle: rawHandle.startsWith("@") ? rawHandle : `@${rawHandle.replace(/^@/u, "")}`,
+    };
+  });
 
 /**
  * Resolves the connected social account identity from the upstream provider API.
@@ -71,8 +216,13 @@ export const resolveSocialProfile = (
   platform: SocialPlatform,
   accessToken: string,
   tokenMeta: typeof OAuthTokenResponseSchema.Type,
+  loginKind?: SocialLoginKind | null,
 ): Effect.Effect<ResolvedSocialProfile, OAuthProfileLookupError> =>
   Effect.gen(function* () {
+    if (platform === "linkedin" && loginKind === "linkedinPage") {
+      return yield* resolveLinkedInOrganizationProfile(publicHttp, accessToken);
+    }
+
     const lookupUrl = SOCIAL_PROFILE_LOOKUP_URLS[platform];
     const tokenId = tokenMetaAccountId(tokenMeta);
 
@@ -193,11 +343,13 @@ export const resolveSocialProfile = (
       }
       const username = nonEmptyTrimmed(ig.username) ?? nonEmptyTrimmed(ig.name) ?? igId;
       const pageToken = nonEmptyTrimmed(pageWithIg?.access_token);
+      const providerUserId = yield* resolveMetaAppScopedUserId(publicHttp, accessToken);
       return {
         displayName: nonEmptyTrimmed(ig.name) ?? username,
         ...(pageToken !== null ? { effectiveAccessToken: pageToken } : {}),
         externalAccountId: igId,
         handle: `@${username.replace(/^@/u, "")}`,
+        providerUserId,
       };
     }
 
@@ -213,11 +365,13 @@ export const resolveSocialProfile = (
       }
       const name = nonEmptyTrimmed(page?.name) ?? "Facebook Page";
       const pageToken = nonEmptyTrimmed(page?.access_token);
+      const providerUserId = yield* resolveMetaAppScopedUserId(publicHttp, accessToken);
       return {
         displayName: name,
         ...(pageToken !== null ? { effectiveAccessToken: pageToken } : {}),
         externalAccountId: extId,
         handle: `@${name.toLowerCase().replace(/[^a-z0-9]+/gu, "") || extId}`,
+        providerUserId,
       };
     }
 
@@ -242,6 +396,7 @@ export const resolveSocialProfile = (
       handle: rawHandle.startsWith("@")
         ? rawHandle
         : `@${rawHandle.replace(/\s+/gu, "").toLowerCase()}`,
+      ...(platform === "threads" ? { providerUserId: rawExtId } : {}),
     };
   });
 
@@ -258,7 +413,7 @@ export const resolveAdAccountProfile = (
   Effect.gen(function* () {
     if (network === "meta") {
       const req = HttpClientRequest.get(
-        "https://graph.facebook.com/v22.0/me/adaccounts?fields=account_id,id,name",
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/adaccounts?fields=account_id,id,name`,
       ).pipe(HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`));
       const res = yield* publicHttp.execute(req).pipe(Effect.orElseSucceed(() => null));
       if (res === null || res.status < 200 || res.status >= 300) {
@@ -291,9 +446,12 @@ export const resolveAdAccountProfile = (
         });
       }
 
+      const providerUserId = yield* resolveMetaAppScopedUserId(publicHttp, accessToken);
+
       return {
         displayName: nonEmptyTrimmed(account?.name) ?? `Meta Ad Account ${externalAccountId}`,
         externalAccountId,
+        providerUserId,
       };
     }
 

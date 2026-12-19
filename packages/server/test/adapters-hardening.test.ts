@@ -1017,13 +1017,13 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
           if (req.url.includes("api.linkedin.com/v2/userinfo")) {
             return { body: "{}", status: 500 };
           }
-          if (req.url.includes("graph.facebook.com/v22.0/me/accounts")) {
+          if (req.url.includes("graph.facebook.com/v27.0/me/accounts")) {
             return { body: JSON.stringify({ data: [] }), status: 200 };
           }
           if (req.url.includes("api.x.com/2/users/me")) {
             return { body: "not-json", status: 200 };
           }
-          if (req.url.includes("graph.facebook.com/v22.0/me/adaccounts")) {
+          if (req.url.includes("graph.facebook.com/v27.0/me/adaccounts")) {
             return { body: JSON.stringify({ data: [] }), status: 200 };
           }
           if (req.url.includes("googleads.googleapis.com/v26/customers:listAccessibleCustomers")) {
@@ -1128,7 +1128,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
                 status: 200,
               };
             }
-            if (req.url.includes("graph.facebook.com/v22.0/me/accounts")) {
+            if (req.url.includes("graph.facebook.com/v27.0/me/accounts")) {
               return {
                 body: JSON.stringify({
                   data: igHasBusinessAccount

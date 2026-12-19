@@ -11,6 +11,7 @@ import {
   socialPlatformMeta,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
+import type { LinkedInLoginKind, OAuthProvidersStatus } from "../../api/PealBackendClient.ts";
 
 export interface ClientConnectViewOptions<M> {
   readonly allowedAdNetworks?: readonly AdNetwork[];
@@ -19,15 +20,79 @@ export interface ClientConnectViewOptions<M> {
   readonly connectedPlatforms: readonly SocialPlatform[];
   readonly error?: string | null;
   readonly loading?: boolean;
+  readonly oauthProviders?: OAuthProvidersStatus | null;
   readonly onConnectAdNetwork?: (network: AdNetwork) => M;
-  readonly onConnectPlatform: (platform: SocialPlatform) => M;
+  readonly onConnectPlatform: (platform: SocialPlatform, loginKind?: LinkedInLoginKind) => M;
   readonly token: string;
   readonly workspaceName: string;
 }
 
+interface ClientConnectPlatformOption {
+  readonly configured: boolean;
+  readonly description: string;
+  readonly key: string;
+  readonly loginKind?: LinkedInLoginKind;
+  readonly platform: SocialPlatform;
+  readonly title: string;
+}
+
+const buildPlatformOptions = (
+  platforms: readonly SocialPlatform[],
+  oauthProviders: OAuthProvidersStatus | null | undefined,
+): readonly ClientConnectPlatformOption[] => {
+  const providers = oauthProviders?.social;
+  const result: ClientConnectPlatformOption[] = [];
+
+  for (const platform of platforms) {
+    if (platform === "linkedin") {
+      const linkedinInfo = providers?.linkedin;
+      const profileConfigured =
+        linkedinInfo !== undefined
+          ? (linkedinInfo.profileConfigured ?? linkedinInfo.configured)
+          : true;
+      const pagesConfigured =
+        linkedinInfo !== undefined
+          ? (linkedinInfo.pagesConfigured ?? linkedinInfo.configured)
+          : true;
+
+      result.push(
+        {
+          configured: profileConfigured,
+          description: profileConfigured ? "Personal profile · OAuth" : "Not configured on server",
+          key: "connect-linkedin-profile",
+          loginKind: "linkedinProfile",
+          platform: "linkedin",
+          title: "LinkedIn Profile",
+        },
+        {
+          configured: pagesConfigured,
+          description: pagesConfigured ? "Organization page · OAuth" : "Not configured on server",
+          key: "connect-linkedin-page",
+          loginKind: "linkedinPage",
+          platform: "linkedin",
+          title: "LinkedIn Company Page",
+        },
+      );
+    } else {
+      const providerInfo = providers?.[platform];
+      const configured = providerInfo !== undefined ? providerInfo.configured : true;
+      result.push({
+        configured,
+        description: configured ? "Not connected" : "Not configured on server",
+        key: `connect-${platform}`,
+        platform,
+        title: socialPlatformMeta[platform].label,
+      });
+    }
+  }
+
+  return result;
+};
+
 /** Zero-password `/connect/:token` client OAuth view for social accounts & ad networks. */
 export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOptions<M>) => {
   const platforms = options.allowedPlatforms ?? allSocialPlatforms;
+  const platformOptions = buildPlatformOptions(platforms, options.oauthProviders);
   const adNetworks = options.allowedAdNetworks ?? [];
   const connectedAds = options.connectedAdNetworks ?? [];
   const isLoading = options.loading === true;
@@ -82,33 +147,43 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
               title: "Client connect link",
               tone: "info",
             }),
-            platforms.length > 0 &&
+            platformOptions.length > 0 &&
               h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
-                platforms.map((platform) => {
-                  const connected = options.connectedPlatforms.includes(platform);
+                platformOptions.map((option) => {
+                  const connected =
+                    option.configured && options.connectedPlatforms.includes(option.platform);
+                  let badgeLabel = "Ready";
+                  let badgeTone: "success" | "neutral" = "neutral";
+                  if (!option.configured) {
+                    badgeLabel = "Not configured";
+                  } else if (connected) {
+                    badgeLabel = "Connected";
+                    badgeTone = "success";
+                  }
 
                   return PealCard(h, {
                     action: [
                       PealBadge(h, {
-                        label: connected ? "Connected" : "Ready",
-                        tone: connected ? "success" : "neutral",
+                        label: badgeLabel,
+                        tone: badgeTone,
                       }),
                     ],
                     children: [
                       h.div.class("flex items-center justify-between gap-2").children(
                         h.span
                           .class("text-xs text-zinc-500 dark:text-zinc-400")
-                          .children(connected ? "Connected" : "Not connected"),
+                          .children(connected ? "Connected" : option.description),
                         PealButton(h, {
                           children: [connected ? "Reconnect" : "Connect"],
-                          onPress: options.onConnectPlatform(platform),
+                          disabled: !option.configured,
+                          onPress: options.onConnectPlatform(option.platform, option.loginKind),
                           size: "sm",
                           variant: connected ? "secondary" : "primary",
                         }),
                       ),
                     ],
-                    key: `connect-${platform}`,
-                    title: socialPlatformMeta[platform].label,
+                    key: option.key,
+                    title: option.title,
                   });
                 }),
               ),
