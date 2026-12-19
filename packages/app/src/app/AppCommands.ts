@@ -74,7 +74,6 @@ import {
   rotateScimTokenRemote,
   saveByoXAppRemote,
   saveSamlConfigRemote,
-  setActiveBackendWorkspaceId,
   signInWithEmailRemote,
   signOutRemote,
   signUpWithEmailRemote,
@@ -93,30 +92,14 @@ import {
 } from "../api/PealBackendClient.ts";
 import type { SampleUserSession, SampleWorkspace } from "../state/WorkspaceData.ts";
 import { ConnectionHealth, makeEmptyWorkspaceRecord } from "../state/WorkspaceData.ts";
+import { isSafeBrowserRedirect } from "./AppHelpers.ts";
 
 /**
  * Pure Effect UI `Command.make` bindings connecting frontend interactions to
  * the live Peal HTTP APIs, Better Auth Enterprise endpoints, and `/rpc` domain client.
  */
 
-export const isSafeBrowserRedirect = (rawUrl: string): boolean => {
-  const trimmed = rawUrl.trim();
-  if (trimmed.length === 0) {
-    return false;
-  }
-
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
-    return true;
-  }
-
-  try {
-    const parsed = new URL(trimmed);
-
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-};
+export { isSafeBrowserRedirect };
 
 const redirectBrowser = (url: string): boolean => {
   if (!isSafeBrowserRedirect(url) || typeof globalThis.window === "undefined") {
@@ -180,11 +163,6 @@ const hydrateAuthenticatedBundle = async () => {
     ),
     listAccountSessionsRemote(),
   ]);
-
-  const firstWorkspace = hydratedWorkspaces[0];
-  if (firstWorkspace !== undefined) {
-    setActiveBackendWorkspaceId(firstWorkspace.id);
-  }
 
   return {
     billingEnabled: runtimeConfig?.billingEnabled ?? null,
@@ -264,7 +242,6 @@ export const BootstrapWorkspaceCommand = Command.make(
         };
       }
 
-      setActiveBackendWorkspaceId(res.data.workspaceId);
       const base = makeEmptyWorkspaceRecord({
         billingEnabled: res.data.billingEnabled,
         id: res.data.workspaceId,

@@ -27,7 +27,7 @@ import {
   socialPlatformMeta,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
-import { parseLogTimestampMs } from "../../app/AppHelpers.ts";
+import { isMemberRole, parseLogTimestampMs } from "../../app/AppHelpers.ts";
 import type {
   ConnectionHealth,
   SampleAuditLog,
@@ -135,9 +135,6 @@ const isPlatformFilter = (value: string): value is ConnectionsPlatformFilter =>
 
 const isConnectionsSort = (value: string): value is ConnectionsSort =>
   value === "name" || value === "expiry" || value === "platform";
-
-const isMemberRole = (value: string): value is SampleTeamMember["role"] =>
-  value === "owner" || value === "editor" || value === "approver";
 
 const isMemberRoleFilter = (value: string): value is MembersRoleFilter =>
   value === "all" || isMemberRole(value);

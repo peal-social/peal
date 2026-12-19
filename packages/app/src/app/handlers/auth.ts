@@ -1,0 +1,1483 @@
+import { initialsOf } from "@peal/ui/app";
+import { Command } from "effect/ui";
+import { isLiveBrowserSession, setActiveBackendWorkspaceId } from "../../api/PealBackendClient.ts";
+import { makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
+import {
+  clearPersistedSessionScope,
+  clearUserPersistence,
+  readDefaultWorkspaceSlug,
+  saveDefaultWorkspaceSlug,
+  saveOnboardingRole,
+  savePersistedSessionScope,
+} from "../../persistence/AppPersistence.ts";
+import type { WorkspaceSnapshot } from "../../state/WorkspaceData.ts";
+import { makeEmptyWorkspaceSnapshot } from "../../state/WorkspaceData.ts";
+import {
+  captureAppEvent,
+  groupAppWorkspace,
+  identifyAppUser,
+  resetPostHogOnSignOut,
+} from "../../telemetry/PostHogClient.ts";
+import {
+  AcceptInvitationCommand,
+  ConfirmTwoFactorSetupCommand,
+  ContinueOAuthAuthorizeCommand,
+  DeleteUserAccountCommand,
+  RegenerateBackupCodesCommand,
+  RevokeAccountSessionCommand,
+  RevokeOtherAccountSessionsCommand,
+  SignOutSessionCommand,
+  StartSocialAuthCommand,
+  SubmitEmailAuthCommand,
+  SubmitOAuthConsentCommand,
+  SubmitSamlSsoCommand,
+  ToggleAccountTwoFactorCommand,
+  UpdateAccountProfileCommand,
+  VerifyTwoFactorCommand,
+} from "../AppCommands.ts";
+import {
+  activeWorkspaceOf,
+  appendToast,
+  AppNavigation,
+  generateRecoveryCodes,
+  postToDraft,
+  workspaceSlugOfRoute,
+} from "../AppHelpers.ts";
+import type { AppMsg, AppUpdate } from "./shared.ts";
+import {
+  AppMessage,
+  assignRelativeRedirectIfSafe,
+  currentBrowserRelativePath,
+  defaultNotifications,
+  isLiveMutating,
+  isPublicUnauthRoute,
+  makeSessionHydrateCommand,
+  mergeHydratedWorkspace,
+  resetSessionStatePatch,
+  syncDraftsForWorkspace,
+} from "./shared.ts";
+
+export const authHandlers = {
+  AcceptedInvitation: ($: AppUpdate<"AcceptedInvitation">) => {
+    if ($.model.route._tag !== "Invite") {
+      return $.model;
+    }
+
+    const inviteSlug = $.model.route.params.slug;
+    const targetWorkspaceId = $.model.route.search.workspace ?? inviteSlug;
+    const inviteEmail = $.model.route.search.email ?? $.model.snapshot.account.email;
+    const userId = $.model.snapshot.account.id ?? "";
+
+    if (!isLiveMutating($.model)) {
+      const ws = activeWorkspaceOf($.model.snapshot);
+
+      return $.evolve({ authSubmitting: false }).run(
+        AppNavigation.Publish.push({ params: { workspace: ws.slug } }).pipe(Command.asNoop),
+      );
+    }
+
+    return $.evolve({ authError: null, authSubmitting: true }).run(
+      AcceptInvitationCommand.make({
+        email: inviteEmail,
+        invitationId: inviteSlug,
+        userId,
+        workspaceId: targetWorkspaceId,
+      }).pipe(
+        Command.map((res) =>
+          AppMessage.InvitationAccepted({
+            error: res.ok ? null : res.error,
+            ok: res.ok,
+            workspaceId: targetWorkspaceId,
+          }),
+        ),
+      ),
+    );
+  },
+
+  AccountDeletedRemote: (
+    $: AppUpdate<"AccountDeletedRemote">,
+    { error, ok }: AppMsg<"AccountDeletedRemote">,
+  ) => {
+    const seq = $.model.nextSeq;
+    if (!ok) {
+      return $.evolve({
+        modalSubmitting: false,
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "Could not delete account",
+          "danger",
+          error ?? "Verify your current password and try again.",
+        ),
+      });
+    }
+
+    const userId = $.model.snapshot.account.id ?? "";
+    if (userId.length > 0) {
+      clearUserPersistence(userId);
+    }
+    clearPersistedSessionScope();
+    setActiveBackendWorkspaceId("");
+    saveOnboardingRole(null);
+    captureAppEvent("account_deleted");
+    resetPostHogOnSignOut();
+
+    return $.evolve({
+      ...resetSessionStatePatch($.model),
+      accountDeleted: true,
+      authStatus: "unauthenticated" as const,
+      nextSeq: seq + 1,
+      snapshot: makeEmptyWorkspaceSnapshot(),
+      toasts: appendToast([], seq, "Account deleted", "warning"),
+    }).run(AppNavigation.Login.replace().pipe(Command.asNoop));
+  },
+
+  BrowserSessionHydrated: (
+    $: AppUpdate<"BrowserSessionHydrated">,
+    {
+      authenticated,
+      billingEnabled,
+      email,
+      githubEnabled,
+      googleEnabled,
+      name,
+      oauthProviders,
+      sessionEpoch,
+      sessions,
+      twoFactorEnabled,
+      userId,
+      workspaces,
+    }: AppMsg<"BrowserSessionHydrated">,
+  ) => {
+    if (sessionEpoch !== $.model.sessionEpoch) {
+      return $.model;
+    }
+
+    if ($.model.isDemoMode) {
+      return $.evolve({
+        githubAuthEnabled: githubEnabled,
+        googleAuthEnabled: googleEnabled,
+        oauthProviders,
+        serverBillingEnabled: billingEnabled,
+      });
+    }
+
+    if (!authenticated || userId === null) {
+      clearPersistedSessionScope();
+      setActiveBackendWorkspaceId("");
+      const emptySnapshot = makeEmptyWorkspaceSnapshot();
+      const needsLogin = isLiveBrowserSession() && !isPublicUnauthRoute($.model.route);
+      const redirectPath = currentBrowserRelativePath($.model.route);
+      const oauthQuery =
+        $.model.route._tag === "OAuthConsent"
+          ? (globalThis.window?.location?.search?.slice(1) ?? $.model.pendingOAuthQuery)
+          : $.model.pendingOAuthQuery;
+
+      const unauthState = $.evolve({
+        authStatus: "unauthenticated" as const,
+        githubAuthEnabled: githubEnabled,
+        googleAuthEnabled: googleEnabled,
+        oauthProviders,
+        pendingOAuthQuery: oauthQuery,
+        serverBillingEnabled: billingEnabled,
+        snapshot: emptySnapshot,
+      });
+
+      if (needsLogin) {
+        return unauthState.run(
+          AppNavigation.Login.replace({
+            search: redirectPath !== "/" ? { redirect: redirectPath } : {},
+          }).pipe(Command.asNoop),
+        );
+      }
+
+      return unauthState;
+    }
+
+    const resolvedName = name ?? email ?? "Member";
+    const resolvedEmail = email ?? "";
+    const nextAvatar = initialsOf(resolvedName);
+    const mergedWorkspaces = workspaces.map((incoming) =>
+      mergeHydratedWorkspace(
+        userId,
+        $.model.snapshot.workspaces.find((existing) => existing.id === incoming.id),
+        incoming,
+      ),
+    );
+    const routeSlug = workspaceSlugOfRoute($.model.route);
+    const savedSlug = readDefaultWorkspaceSlug(undefined, "");
+    const matchedWorkspace =
+      (routeSlug !== null
+        ? mergedWorkspaces.find((ws) => ws.slug === routeSlug || ws.id === routeSlug)
+        : undefined) ??
+      mergedWorkspaces.find((ws) => ws.slug === savedSlug || ws.id === savedSlug) ??
+      mergedWorkspaces[0];
+
+    identifyAppUser(userId, { email: resolvedEmail, name: resolvedName });
+
+    const redirectTarget =
+      $.model.route._tag === "Login" || $.model.route._tag === "Signup"
+        ? $.model.route.search.redirect
+        : undefined;
+
+    if (
+      ($.model.route._tag === "Login" || $.model.route._tag === "Signup") &&
+      $.model.pendingOAuthQuery.length > 0
+    ) {
+      return $.evolve({
+        acctAvatarDraft: nextAvatar,
+        acctEmailDraft: resolvedEmail,
+        acctNameDraft: resolvedName,
+        authStatus: "authenticated" as const,
+        githubAuthEnabled: githubEnabled,
+        googleAuthEnabled: googleEnabled,
+        oauthProviders,
+        serverBillingEnabled: billingEnabled,
+      }).run(
+        ContinueOAuthAuthorizeCommand.make({ oauthQuery: $.model.pendingOAuthQuery }).pipe(
+          Command.map((res) =>
+            AppMessage.RemoteActionCompleted({
+              error: res.ok ? null : res.error,
+              ok: res.ok,
+              successMessage: null,
+            }),
+          ),
+        ),
+      );
+    }
+
+    if (matchedWorkspace === undefined) {
+      savePersistedSessionScope(userId, "");
+      const noWsSnapshot: WorkspaceSnapshot = {
+        account: {
+          ...makeEmptyWorkspaceSnapshot({
+            email: resolvedEmail,
+            id: userId,
+            name: resolvedName,
+          }).account,
+          mfaEnabled: twoFactorEnabled,
+          sessions: [...sessions],
+        },
+        activeWorkspaceId: "",
+        workspaces: [],
+      };
+
+      const state = $.evolve({
+        acctAvatarDraft: nextAvatar,
+        acctDefaultWorkspaceDraft: "",
+        acctEmailDraft: resolvedEmail,
+        acctNameDraft: resolvedName,
+        authStatus: "authenticated" as const,
+        githubAuthEnabled: githubEnabled,
+        googleAuthEnabled: googleEnabled,
+        oauthProviders,
+        serverBillingEnabled: billingEnabled,
+        snapshot: noWsSnapshot,
+      });
+
+      if (assignRelativeRedirectIfSafe(redirectTarget)) {
+        return state;
+      }
+
+      if (
+        $.model.route._tag !== "OnboardingWelcome" &&
+        $.model.route._tag !== "Invite" &&
+        $.model.route._tag !== "OAuthConsent" &&
+        $.model.route._tag !== "Review" &&
+        $.model.route._tag !== "Connect"
+      ) {
+        const planParam = $.model.route._tag === "Signup" ? $.model.route.search.plan : undefined;
+
+        return state.run(
+          AppNavigation.OnboardingWelcome.replace({
+            search: planParam !== undefined ? { plan: planParam } : {},
+          }).pipe(Command.asNoop),
+        );
+      }
+
+      return state;
+    }
+
+    setActiveBackendWorkspaceId(matchedWorkspace.id);
+    savePersistedSessionScope(userId, matchedWorkspace.id);
+    saveDefaultWorkspaceSlug(matchedWorkspace.slug);
+    groupAppWorkspace(matchedWorkspace.id, {
+      name: matchedWorkspace.name,
+      planTier: matchedWorkspace.planTier,
+    });
+
+    const hydratedSnapshot: WorkspaceSnapshot = {
+      account: {
+        avatarInitials: nextAvatar,
+        defaultWorkspaceSlug: matchedWorkspace.slug,
+        email: resolvedEmail,
+        githubConnected: false,
+        githubHandle: "",
+        googleConnected: false,
+        googleEmail: "",
+        id: userId,
+        mfaEnabled: twoFactorEnabled,
+        mfaRecoveryRemaining: twoFactorEnabled ? 10 : 0,
+        name: resolvedName,
+        notifications: defaultNotifications(),
+        sessions: [...sessions],
+      },
+      activeWorkspaceId: matchedWorkspace.id,
+      workspaces: [...mergedWorkspaces],
+    };
+
+    const currentRoute = $.model.route;
+    const hydratedComposerDraft =
+      currentRoute._tag === "PublishPost"
+        ? (() => {
+            const foundPost = matchedWorkspace.posts.find(
+              (item) => item.id === currentRoute.params.postId,
+            );
+
+            return foundPost !== undefined
+              ? postToDraft(foundPost)
+              : makeDefaultComposerDraft(matchedWorkspace.connections);
+          })()
+        : makeDefaultComposerDraft(matchedWorkspace.connections);
+
+    const nextState = $.evolve({
+      acctAvatarDraft: nextAvatar,
+      acctDefaultWorkspaceDraft: matchedWorkspace.slug,
+      acctEmailDraft: resolvedEmail,
+      acctNameDraft: resolvedName,
+      authStatus: "authenticated" as const,
+      composerDraft: hydratedComposerDraft,
+      githubAuthEnabled: githubEnabled,
+      googleAuthEnabled: googleEnabled,
+      oauthProviders,
+      serverBillingEnabled: billingEnabled,
+      snapshot: hydratedSnapshot,
+      ...syncDraftsForWorkspace(matchedWorkspace),
+    });
+
+    if (assignRelativeRedirectIfSafe(redirectTarget)) {
+      return nextState;
+    }
+
+    if (
+      $.model.route._tag === "Index" ||
+      $.model.route._tag === "WorkspaceIndex" ||
+      $.model.route._tag === "Login" ||
+      $.model.route._tag === "Signup"
+    ) {
+      return nextState.run(
+        AppNavigation.Publish.replace({
+          params: { workspace: matchedWorkspace.slug },
+        }).pipe(Command.asNoop),
+      );
+    }
+
+    return nextState;
+  },
+
+  CancelledTwoFactor: ($: AppUpdate<"CancelledTwoFactor">) =>
+    $.evolve({
+      authError: null,
+      authTwoFactorCode: "",
+      authTwoFactorRequired: false,
+      authTwoFactorUseBackup: false,
+    }),
+
+  ChangedAccountAvatarDraft: (
+    $: AppUpdate<"ChangedAccountAvatarDraft">,
+    { initials }: AppMsg<"ChangedAccountAvatarDraft">,
+  ) => $.evolve({ acctAvatarDraft: initials, identityMediaMenuOpen: false }),
+
+  ChangedAccountDefaultWorkspaceDraft: (
+    $: AppUpdate<"ChangedAccountDefaultWorkspaceDraft">,
+    { slug }: AppMsg<"ChangedAccountDefaultWorkspaceDraft">,
+  ) => $.evolve({ acctDefaultWorkspaceDraft: slug }),
+
+  ChangedAccountEmailDraft: (
+    $: AppUpdate<"ChangedAccountEmailDraft">,
+    { email }: AppMsg<"ChangedAccountEmailDraft">,
+  ) => $.evolve({ acctEmailDraft: email }),
+
+  ChangedAccountMfaPasswordDraft: (
+    $: AppUpdate<"ChangedAccountMfaPasswordDraft">,
+    { value }: AppMsg<"ChangedAccountMfaPasswordDraft">,
+  ) => $.evolve({ acctMfaPasswordDraft: value }),
+
+  ChangedAccountNameDraft: (
+    $: AppUpdate<"ChangedAccountNameDraft">,
+    { name }: AppMsg<"ChangedAccountNameDraft">,
+  ) => $.evolve({ acctNameDraft: name }),
+
+  ChangedAuthEmail: ($: AppUpdate<"ChangedAuthEmail">, { value }: AppMsg<"ChangedAuthEmail">) =>
+    $.evolve({ authEmail: value, authError: null }),
+
+  ChangedAuthName: ($: AppUpdate<"ChangedAuthName">, { value }: AppMsg<"ChangedAuthName">) =>
+    $.evolve({ authName: value, authError: null }),
+
+  ChangedAuthPassword: (
+    $: AppUpdate<"ChangedAuthPassword">,
+    { value }: AppMsg<"ChangedAuthPassword">,
+  ) => $.evolve({ authPassword: value, authError: null }),
+
+  ChangedAuthSamlDomain: (
+    $: AppUpdate<"ChangedAuthSamlDomain">,
+    { value }: AppMsg<"ChangedAuthSamlDomain">,
+  ) => $.evolve({ authSamlDomain: value, authError: null }),
+
+  ChangedAuthTwoFactorCode: (
+    $: AppUpdate<"ChangedAuthTwoFactorCode">,
+    { value }: AppMsg<"ChangedAuthTwoFactorCode">,
+  ) => $.evolve({ authError: null, authTwoFactorCode: value }),
+
+  ChangedDeleteAccountConfirm: (
+    $: AppUpdate<"ChangedDeleteAccountConfirm">,
+    { value }: AppMsg<"ChangedDeleteAccountConfirm">,
+  ) => $.evolve({ deleteAccountConfirm: value }),
+
+  ChangedDeleteAccountPassword: (
+    $: AppUpdate<"ChangedDeleteAccountPassword">,
+    { value }: AppMsg<"ChangedDeleteAccountPassword">,
+  ) => $.evolve({ deleteAccountPassword: value }),
+
+  ChangedTwoFactorSetupCode: (
+    $: AppUpdate<"ChangedTwoFactorSetupCode">,
+    { value }: AppMsg<"ChangedTwoFactorSetupCode">,
+  ) => $.evolve({ twoFactorSetupCode: value, twoFactorSetupError: null }),
+
+  ConfirmedTwoFactorSetup: ($: AppUpdate<"ConfirmedTwoFactorSetup">) => {
+    const code = $.model.twoFactorSetupCode.trim();
+    if (code.length < 6 || $.model.modalSubmitting) {
+      return $.model;
+    }
+
+    return $.evolve({ modalSubmitting: true, twoFactorSetupError: null }).run(
+      ConfirmTwoFactorSetupCommand.make({ code }).pipe(
+        Command.map((res) =>
+          AppMessage.RemoteMfaVerifiedCompleted({
+            error: res.error,
+            ok: res.ok,
+          }),
+        ),
+      ),
+    );
+  },
+
+  DeletedAccount: ($: AppUpdate<"DeletedAccount">) => {
+    const seq = $.model.nextSeq;
+
+    if (isLiveMutating($.model)) {
+      if ($.model.modalSubmitting) {
+        return $.model;
+      }
+
+      const password = $.model.deleteAccountPassword.trim();
+
+      return $.evolve({ modalSubmitting: true }).run(
+        DeleteUserAccountCommand.make(password.length > 0 ? { password } : {}).pipe(
+          Command.map((res) =>
+            AppMessage.AccountDeletedRemote({
+              error: res.ok ? null : res.error,
+              ok: res.ok,
+            }),
+          ),
+        ),
+      );
+    }
+
+    const userId = $.model.snapshot.account.id ?? "";
+    if (userId.length > 0) {
+      clearUserPersistence(userId);
+    }
+    clearPersistedSessionScope();
+    captureAppEvent("account_deleted");
+    resetPostHogOnSignOut();
+
+    return $.evolve({
+      accountDeleted: true,
+      activeModal: "none" as const,
+      deleteAccountConfirm: "",
+      deleteAccountPassword: "",
+      nextSeq: seq + 1,
+      toasts: appendToast($.model.toasts, seq, "Account deletion scheduled", "warning"),
+    });
+  },
+
+  EmailAuthCompleted: (
+    $: AppUpdate<"EmailAuthCompleted">,
+    {
+      authenticated,
+      billingEnabled,
+      email,
+      error,
+      githubEnabled,
+      googleEnabled,
+      name,
+      oauthProviders,
+      ok,
+      redirected,
+      requiresEmailVerification,
+      sessions,
+      twoFactorEnabled,
+      twoFactorRequired,
+      userId,
+      workspaces,
+    }: AppMsg<"EmailAuthCompleted">,
+  ) => {
+    if (!ok) {
+      return $.evolve({
+        authError: error ?? "Sign-in failed",
+        authNotice: null,
+        authSubmitting: false,
+      });
+    }
+
+    if (redirected === true) {
+      return $.evolve({
+        authError: null,
+        authNotice: null,
+        authPassword: "",
+        authSubmitting: false,
+      });
+    }
+
+    if (twoFactorRequired) {
+      return $.evolve({
+        authError: null,
+        authNotice: null,
+        authPassword: "",
+        authSubmitting: false,
+        authTwoFactorCode: "",
+        authTwoFactorRequired: true,
+      });
+    }
+
+    if (requiresEmailVerification === true || !authenticated) {
+      const seq = $.model.nextSeq;
+      const notice =
+        "Account created. Check your inbox and click the verification link before signing in.";
+
+      return $.evolve({
+        authError: null,
+        authNotice: notice,
+        authPassword: "",
+        authStatus: "unauthenticated" as const,
+        authSubmitting: false,
+        authTwoFactorCode: "",
+        authTwoFactorRequired: false,
+        githubAuthEnabled: githubEnabled,
+        googleAuthEnabled: googleEnabled,
+        nextSeq: seq + 1,
+        oauthProviders,
+        serverBillingEnabled: billingEnabled ?? $.model.serverBillingEnabled,
+        toasts: appendToast($.model.toasts, seq, "Check your email to verify your account", "info"),
+      });
+    }
+
+    const resolvedUserId = userId ?? $.model.snapshot.account.id ?? "";
+    const resolvedName = name ?? email ?? "Member";
+    const resolvedEmail = email ?? $.model.authEmail.trim();
+    const nextAvatar = initialsOf(resolvedName);
+    const mergedWorkspaces = workspaces.map((incoming) =>
+      mergeHydratedWorkspace(
+        resolvedUserId,
+        $.model.snapshot.workspaces.find((existing) => existing.id === incoming.id),
+        incoming,
+      ),
+    );
+    const firstWs = mergedWorkspaces[0];
+
+    if (resolvedUserId.length > 0) {
+      identifyAppUser(resolvedUserId, { email: resolvedEmail, name: resolvedName });
+    }
+
+    const redirectTarget =
+      $.model.route._tag === "Login" || $.model.route._tag === "Signup"
+        ? $.model.route.search.redirect
+        : undefined;
+    const planParam = $.model.route._tag === "Signup" ? $.model.route.search.plan : undefined;
+
+    if (firstWs === undefined) {
+      savePersistedSessionScope(resolvedUserId, "");
+      const emptySnap: WorkspaceSnapshot = {
+        account: {
+          ...makeEmptyWorkspaceSnapshot({
+            email: resolvedEmail,
+            id: resolvedUserId,
+            name: resolvedName,
+          }).account,
+          mfaEnabled: twoFactorEnabled,
+          sessions: [...sessions],
+        },
+        activeWorkspaceId: "",
+        workspaces: [],
+      };
+
+      const evolvedNoWs = $.evolve({
+        acctAvatarDraft: nextAvatar,
+        acctDefaultWorkspaceDraft: "",
+        acctEmailDraft: resolvedEmail,
+        acctNameDraft: resolvedName,
+        authError: null,
+        authNotice: null,
+        authPassword: "",
+        authStatus: "authenticated" as const,
+        authSubmitting: false,
+        authTwoFactorCode: "",
+        authTwoFactorRequired: false,
+        githubAuthEnabled: githubEnabled,
+        googleAuthEnabled: googleEnabled,
+        isDemoMode: false,
+        oauthProviders,
+        serverBillingEnabled: billingEnabled ?? $.model.serverBillingEnabled,
+        sessionEpoch: $.model.sessionEpoch + 1,
+        snapshot: emptySnap,
+      });
+
+      if (assignRelativeRedirectIfSafe(redirectTarget)) {
+        return evolvedNoWs;
+      }
+
+      return evolvedNoWs.run(
+        AppNavigation.OnboardingWelcome.replace({
+          search: planParam !== undefined ? { plan: planParam } : {},
+        }).pipe(Command.asNoop),
+      );
+    }
+
+    setActiveBackendWorkspaceId(firstWs.id);
+    savePersistedSessionScope(resolvedUserId, firstWs.id);
+    saveDefaultWorkspaceSlug(firstWs.slug);
+    groupAppWorkspace(firstWs.id, { name: firstWs.name, planTier: firstWs.planTier });
+
+    const hydratedSnapshot: WorkspaceSnapshot = {
+      account: {
+        avatarInitials: nextAvatar,
+        defaultWorkspaceSlug: firstWs.slug,
+        email: resolvedEmail,
+        githubConnected: false,
+        githubHandle: "",
+        googleConnected: false,
+        googleEmail: "",
+        id: resolvedUserId,
+        mfaEnabled: twoFactorEnabled,
+        mfaRecoveryRemaining: twoFactorEnabled ? 10 : 0,
+        name: resolvedName,
+        notifications: defaultNotifications(),
+        sessions: [...sessions],
+      },
+      activeWorkspaceId: firstWs.id,
+      workspaces: [...mergedWorkspaces],
+    };
+
+    const evolvedSignedIn = $.evolve({
+      acctAvatarDraft: nextAvatar,
+      acctDefaultWorkspaceDraft: firstWs.slug,
+      acctEmailDraft: resolvedEmail,
+      acctNameDraft: resolvedName,
+      authError: null,
+      authNotice: null,
+      authPassword: "",
+      authStatus: "authenticated" as const,
+      authSubmitting: false,
+      authTwoFactorCode: "",
+      authTwoFactorRequired: false,
+      composerDraft: makeDefaultComposerDraft(firstWs.connections),
+      githubAuthEnabled: githubEnabled,
+      googleAuthEnabled: googleEnabled,
+      isDemoMode: false,
+      oauthProviders,
+      serverBillingEnabled: billingEnabled ?? $.model.serverBillingEnabled,
+      sessionEpoch: $.model.sessionEpoch + 1,
+      snapshot: hydratedSnapshot,
+      ...syncDraftsForWorkspace(firstWs),
+    });
+
+    if (assignRelativeRedirectIfSafe(redirectTarget)) {
+      return evolvedSignedIn;
+    }
+
+    return evolvedSignedIn.run(
+      AppNavigation.Publish.replace({ params: { workspace: firstWs.slug } }).pipe(Command.asNoop),
+    );
+  },
+
+  InvitationAccepted: (
+    $: AppUpdate<"InvitationAccepted">,
+    { error, ok, workspaceId }: AppMsg<"InvitationAccepted">,
+  ) => {
+    const seq = $.model.nextSeq;
+    if (!ok) {
+      return $.evolve({
+        authError: error ?? "Could not accept invitation.",
+        authSubmitting: false,
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "Invitation could not be accepted",
+          "danger",
+          error ?? "Verify your invitation link and try again.",
+        ),
+      });
+    }
+
+    setActiveBackendWorkspaceId(workspaceId);
+    saveDefaultWorkspaceSlug(workspaceId);
+
+    return $.evolve({
+      authError: null,
+      authSubmitting: false,
+      nextSeq: seq + 1,
+      toasts: appendToast($.model.toasts, seq, "Invitation accepted", "success"),
+    }).run(
+      makeSessionHydrateCommand($.model.sessionEpoch),
+      AppNavigation.Publish.replace({ params: { workspace: workspaceId } }).pipe(Command.asNoop),
+    );
+  },
+
+  NavigatedAuthMode: ($: AppUpdate<"NavigatedAuthMode">, { mode }: AppMsg<"NavigatedAuthMode">) => {
+    const redirect =
+      $.model.route._tag === "Login" || $.model.route._tag === "Signup"
+        ? $.model.route.search.redirect
+        : undefined;
+    const plan = $.model.route._tag === "Signup" ? $.model.route.search.plan : undefined;
+
+    return $.evolve({
+      authError: null,
+      authNotice: null,
+      authTwoFactorCode: "",
+      authTwoFactorRequired: false,
+    }).run(
+      (mode === "signup"
+        ? AppNavigation.Signup.push({
+            search: {
+              ...(plan !== undefined ? { plan } : {}),
+              ...(redirect !== undefined ? { redirect } : {}),
+            },
+          })
+        : AppNavigation.Login.push({
+            search: redirect !== undefined ? { redirect } : {},
+          })
+      ).pipe(Command.asNoop),
+    );
+  },
+
+  NavigatedToLogin: ($: AppUpdate<"NavigatedToLogin">) => {
+    const redirectPath = currentBrowserRelativePath($.model.route);
+
+    return $.evolve({ authError: null, authNotice: null }).run(
+      AppNavigation.Login.push({
+        search: redirectPath !== "/" && redirectPath !== "/login" ? { redirect: redirectPath } : {},
+      }).pipe(Command.asNoop),
+    );
+  },
+
+  OAuthConsentCompleted: (
+    $: AppUpdate<"OAuthConsentCompleted">,
+    { accepted, error, ok, redirected }: AppMsg<"OAuthConsentCompleted">,
+  ) => {
+    const seq = $.model.nextSeq;
+
+    if (!ok) {
+      return $.evolve({
+        authError: error ?? "OAuth authorization failed. Check your session and try again.",
+        authSubmitting: false,
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "OAuth consent failed",
+          "danger",
+          error ?? "Could not complete OAuth consent.",
+        ),
+      });
+    }
+
+    const workspace = activeWorkspaceOf($.model.snapshot);
+
+    const consentNext = $.evolve({
+      authError: null,
+      authSubmitting: false,
+      nextSeq: seq + 1,
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        accepted ? "OAuth 2.1 access granted" : "OAuth 2.1 request denied",
+        accepted ? "success" : "info",
+      ),
+    });
+
+    if (redirected !== true && workspace.slug.length > 0) {
+      return consentNext.run(
+        AppNavigation.Publish.push({ params: { workspace: workspace.slug } }).pipe(Command.asNoop),
+      );
+    }
+
+    return consentNext;
+  },
+
+  RegeneratedRecoveryCodes: ($: AppUpdate<"RegeneratedRecoveryCodes">) => {
+    const seq = $.model.nextSeq;
+
+    if (isLiveMutating($.model)) {
+      const password = $.model.acctMfaPasswordDraft;
+      if (password.length === 0) {
+        return $.evolve({
+          nextSeq: seq + 1,
+          toasts: appendToast(
+            $.model.toasts,
+            seq,
+            "Enter your current password to regenerate recovery codes",
+            "warning",
+          ),
+        });
+      }
+
+      return $.evolve({ nextSeq: seq + 1 }).run(
+        RegenerateBackupCodesCommand.make({ password }).pipe(
+          Command.map((res) =>
+            AppMessage.RemoteBackupCodesCompleted({
+              backupCodes: [...res.backupCodes],
+              error: res.error,
+              ok: res.ok,
+            }),
+          ),
+        ),
+      );
+    }
+
+    const codes = generateRecoveryCodes(seq);
+
+    return $.evolve({
+      activeModal: "recoveryCodes" as const,
+      copiedFieldId: null,
+      nextSeq: seq + 1,
+      recoveryCodes: codes,
+      snapshot: {
+        ...$.model.snapshot,
+        account: { ...$.model.snapshot.account, mfaRecoveryRemaining: 10 },
+      },
+      toasts: appendToast($.model.toasts, seq, "10 new recovery codes generated", "success"),
+    });
+  },
+
+  RemoteBackupCodesCompleted: (
+    $: AppUpdate<"RemoteBackupCodesCompleted">,
+    { backupCodes, error, ok }: AppMsg<"RemoteBackupCodesCompleted">,
+  ) => {
+    const seq = $.model.nextSeq;
+    if (!ok) {
+      return $.evolve({
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "Could not regenerate backup codes",
+          "danger",
+          error ?? "Check your password and try again.",
+        ),
+      });
+    }
+
+    return $.evolve({
+      acctMfaPasswordDraft: "",
+      activeModal: "recoveryCodes" as const,
+      copiedFieldId: null,
+      nextSeq: seq + 1,
+      recoveryCodes: [...backupCodes],
+      snapshot: {
+        ...$.model.snapshot,
+        account: { ...$.model.snapshot.account, mfaRecoveryRemaining: backupCodes.length },
+      },
+      toasts: appendToast($.model.toasts, seq, "New recovery codes generated", "success"),
+    });
+  },
+
+  RemoteMfaToggleCompleted: (
+    $: AppUpdate<"RemoteMfaToggleCompleted">,
+    {
+      backupCodes,
+      enabled,
+      error,
+      ok,
+      pendingVerification,
+      totpUri,
+    }: AppMsg<"RemoteMfaToggleCompleted">,
+  ) => {
+    const seq = $.model.nextSeq;
+    if (!ok) {
+      return $.evolve({
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "Could not update MFA",
+          "danger",
+          error ?? "Check your current password and try again.",
+        ),
+      });
+    }
+
+    if (pendingVerification === true && totpUri !== undefined && totpUri.length > 0) {
+      return $.evolve({
+        acctMfaPasswordDraft: "",
+        activeModal: "twoFactorSetup" as const,
+        copiedFieldId: null,
+        pendingMfaBackupCodes: [...backupCodes],
+        pendingMfaTotpUri: totpUri,
+        twoFactorSetupCode: "",
+        twoFactorSetupError: null,
+      });
+    }
+
+    return $.evolve({
+      acctMfaPasswordDraft: "",
+      ...(enabled && backupCodes.length > 0
+        ? { activeModal: "recoveryCodes" as const, recoveryCodes: [...backupCodes] }
+        : {}),
+      nextSeq: seq + 1,
+      snapshot: {
+        ...$.model.snapshot,
+        account: {
+          ...$.model.snapshot.account,
+          mfaEnabled: enabled,
+          mfaRecoveryRemaining: enabled ? backupCodes.length : 0,
+        },
+      },
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        enabled ? "Authenticator app MFA enabled" : "Authenticator app MFA disabled",
+        "success",
+      ),
+    });
+  },
+
+  RemoteMfaVerifiedCompleted: (
+    $: AppUpdate<"RemoteMfaVerifiedCompleted">,
+    { error, ok }: AppMsg<"RemoteMfaVerifiedCompleted">,
+  ) => {
+    const seq = $.model.nextSeq;
+    if (!ok) {
+      return $.evolve({
+        modalSubmitting: false,
+        twoFactorSetupError:
+          error ?? "Invalid authenticator code. Check your app clock and try again.",
+      });
+    }
+
+    const codes = [...$.model.pendingMfaBackupCodes];
+
+    return $.evolve({
+      activeModal: codes.length > 0 ? ("recoveryCodes" as const) : ("none" as const),
+      copiedFieldId: null,
+      modalSubmitting: false,
+      nextSeq: seq + 1,
+      pendingMfaBackupCodes: [],
+      pendingMfaTotpUri: "",
+      recoveryCodes: codes,
+      snapshot: {
+        ...$.model.snapshot,
+        account: {
+          ...$.model.snapshot.account,
+          mfaEnabled: true,
+          mfaRecoveryRemaining: codes.length > 0 ? codes.length : 10,
+        },
+      },
+      toasts: appendToast($.model.toasts, seq, "Authenticator app MFA enabled", "success"),
+      twoFactorSetupCode: "",
+      twoFactorSetupError: null,
+    });
+  },
+
+  RevokedAllOtherSessions: ($: AppUpdate<"RevokedAllOtherSessions">) => {
+    const seq = $.model.nextSeq;
+
+    const next = $.evolve({
+      nextSeq: seq + 1,
+      snapshot: {
+        ...$.model.snapshot,
+        account: {
+          ...$.model.snapshot.account,
+          sessions: $.model.snapshot.account.sessions.filter((session) => session.current),
+        },
+      },
+      toasts: appendToast($.model.toasts, seq, "All other sessions revoked", "info"),
+    });
+
+    if (isLiveMutating($.model)) {
+      return next.run(
+        RevokeOtherAccountSessionsCommand.make({}).pipe(
+          Command.map((res) =>
+            AppMessage.RemoteActionCompleted({
+              error: res.ok ? null : res.error,
+              ok: res.ok,
+              successMessage: null,
+            }),
+          ),
+        ),
+      );
+    }
+
+    return next;
+  },
+
+  RevokedSession: ($: AppUpdate<"RevokedSession">, { sessionId }: AppMsg<"RevokedSession">) => {
+    const seq = $.model.nextSeq;
+
+    const next = $.evolve({
+      nextSeq: seq + 1,
+      snapshot: {
+        ...$.model.snapshot,
+        account: {
+          ...$.model.snapshot.account,
+          sessions: $.model.snapshot.account.sessions.filter(
+            (session) => session.id !== sessionId || session.current,
+          ),
+        },
+      },
+      toasts: appendToast($.model.toasts, seq, "Session revoked", "info"),
+    });
+
+    if (isLiveMutating($.model)) {
+      return next.run(
+        RevokeAccountSessionCommand.make({ token: sessionId }).pipe(
+          Command.map((res) =>
+            AppMessage.RemoteActionCompleted({
+              error: res.ok ? null : res.error,
+              ok: res.ok,
+              successMessage: null,
+            }),
+          ),
+        ),
+      );
+    }
+
+    return next;
+  },
+
+  SamlSsoCompleted: (
+    $: AppUpdate<"SamlSsoCompleted">,
+    { error, ok }: AppMsg<"SamlSsoCompleted">,
+  ) =>
+    ok
+      ? $.evolve({ authSubmitting: false })
+      : $.evolve({
+          authError: error ?? "No active SAML 2.0 identity provider found for that domain.",
+          authSubmitting: false,
+        }),
+
+  SavedAccountDefaultWorkspace: ($: AppUpdate<"SavedAccountDefaultWorkspace">) => {
+    const seq = $.model.nextSeq;
+    saveDefaultWorkspaceSlug($.model.acctDefaultWorkspaceDraft);
+
+    return $.evolve({
+      nextSeq: seq + 1,
+      snapshot: {
+        ...$.model.snapshot,
+        account: {
+          ...$.model.snapshot.account,
+          defaultWorkspaceSlug: $.model.acctDefaultWorkspaceDraft,
+        },
+      },
+      toasts: appendToast($.model.toasts, seq, "Default workspace updated", "success"),
+    });
+  },
+
+  SavedAccountIdentity: ($: AppUpdate<"SavedAccountIdentity">) => {
+    const current = $.model.snapshot.account;
+    const trimmedName = $.model.acctNameDraft.trim();
+    const trimmedEmail = $.model.acctEmailDraft.trim();
+    const nextName = trimmedName.length > 0 ? trimmedName : current.name;
+    const nextEmail = trimmedEmail.length > 0 ? trimmedEmail : current.email;
+    const nextAvatar = $.model.acctAvatarDraft;
+    const nameChanged = nextName !== current.name;
+    const emailChanged = nextEmail !== current.email;
+    const avatarChanged = nextAvatar !== current.avatarInitials;
+
+    if (!nameChanged && !emailChanged && !avatarChanged) {
+      return $.model;
+    }
+
+    const seq = $.model.nextSeq;
+    let toastMessage = "Account settings updated";
+
+    if (emailChanged && !nameChanged && !avatarChanged) {
+      toastMessage = "Verification link sent to new email";
+    } else if (nameChanged && !emailChanged && !avatarChanged) {
+      toastMessage = "Account name updated";
+    } else if (avatarChanged && !nameChanged && !emailChanged) {
+      toastMessage = "Avatar updated";
+    }
+
+    const next = $.evolve({
+      acctEmailDraft: nextEmail,
+      acctNameDraft: nextName,
+      identityMediaMenuOpen: false,
+      nextSeq: seq + 1,
+      snapshot: {
+        ...$.model.snapshot,
+        account: {
+          ...current,
+          avatarInitials: nextAvatar,
+          email: nextEmail,
+          name: nextName,
+        },
+      },
+      toasts: appendToast($.model.toasts, seq, toastMessage, "success"),
+    });
+
+    if (isLiveMutating($.model) && (nameChanged || emailChanged)) {
+      return next.run(
+        UpdateAccountProfileCommand.make({
+          emailChanged,
+          name: nextName,
+          newEmail: nextEmail,
+        }).pipe(
+          Command.map((res) =>
+            AppMessage.RemoteActionCompleted({
+              error: res.ok ? null : res.error,
+              ok: res.ok,
+              successMessage: null,
+            }),
+          ),
+        ),
+      );
+    }
+
+    return next;
+  },
+
+  SignedOut: ($: AppUpdate<"SignedOut">) => {
+    const userId = $.model.snapshot.account.id ?? "";
+    if (userId.length > 0) {
+      clearUserPersistence(userId);
+    }
+    clearPersistedSessionScope();
+    setActiveBackendWorkspaceId("");
+    saveOnboardingRole(null);
+    resetPostHogOnSignOut();
+
+    const liveBrowser = isLiveBrowserSession();
+    const next = $.evolve({
+      ...resetSessionStatePatch($.model),
+      authStatus: "unauthenticated" as const,
+      isDemoMode: false,
+      onboardingRole: null,
+      ...(liveBrowser ? { snapshot: makeEmptyWorkspaceSnapshot() } : {}),
+    });
+    const navCmd = (
+      liveBrowser ? AppNavigation.Login.replace() : AppNavigation.OnboardingWelcome.push()
+    ).pipe(Command.asNoop);
+
+    return liveBrowser
+      ? next.run(SignOutSessionCommand.make().pipe(Command.asNoop), navCmd)
+      : next.run(navCmd);
+  },
+
+  SubmittedEmailAuth: ($: AppUpdate<"SubmittedEmailAuth">) => {
+    if ($.model.authSubmitting) {
+      return $.model;
+    }
+
+    const mode = $.model.route._tag === "Signup" ? "signup" : "login";
+
+    return $.evolve({ authError: null, authNotice: null, authSubmitting: true }).run(
+      SubmitEmailAuthCommand.make({
+        email: $.model.authEmail.trim(),
+        mode,
+        name: $.model.authName.trim(),
+        password: $.model.authPassword,
+        ...($.model.pendingOAuthQuery.length > 0
+          ? { pendingOAuthQuery: $.model.pendingOAuthQuery }
+          : {}),
+      }).pipe(
+        Command.map((res) =>
+          AppMessage.EmailAuthCompleted({
+            authenticated: res.bundle?.session?.authenticated === true,
+            billingEnabled: res.bundle?.billingEnabled ?? null,
+            email: res.bundle?.session?.user?.email ?? null,
+            error: res.error,
+            githubEnabled: res.bundle?.runtimeConfig?.providers.github === true,
+            googleEnabled: res.bundle?.runtimeConfig?.providers.google === true,
+            name: res.bundle?.session?.user?.name ?? null,
+            oauthProviders: res.bundle?.oauthProviders ?? null,
+            ok: res.ok,
+            redirected: res.redirected,
+            requiresEmailVerification: res.requiresEmailVerification,
+            sessions: [...(res.bundle?.sessions ?? [])],
+            twoFactorEnabled: res.bundle?.session?.user?.twoFactorEnabled === true,
+            twoFactorRequired: res.twoFactorRequired,
+            userId: res.bundle?.session?.user?.id ?? null,
+            workspaces: [...(res.bundle?.workspaces ?? [])],
+          }),
+        ),
+      ),
+    );
+  },
+
+  SubmittedOAuthConsent: (
+    $: AppUpdate<"SubmittedOAuthConsent">,
+    { accept }: AppMsg<"SubmittedOAuthConsent">,
+  ) => {
+    if ($.model.authSubmitting) {
+      return $.model;
+    }
+
+    const oauthQuery =
+      (globalThis.window?.location?.search?.slice(1) ?? "") ||
+      ($.model.route._tag === "OAuthConsent"
+        ? new URLSearchParams(
+            Object.entries($.model.route.search).flatMap(([k, v]) =>
+              v !== undefined ? [[k, v] as [string, string]] : [],
+            ),
+          ).toString()
+        : "");
+
+    return $.evolve({ authError: null, authSubmitting: true }).run(
+      SubmitOAuthConsentCommand.make({ accept, oauthQuery }).pipe(
+        Command.map((res) => AppMessage.OAuthConsentCompleted(res)),
+      ),
+    );
+  },
+
+  SubmittedSamlSso: ($: AppUpdate<"SubmittedSamlSso">) => {
+    if ($.model.authSubmitting) {
+      return $.model;
+    }
+
+    return $.evolve({ authError: null, authNotice: null, authSubmitting: true }).run(
+      SubmitSamlSsoCommand.make({
+        domain: $.model.authSamlDomain.trim().toLowerCase(),
+        ...($.model.pendingOAuthQuery.length > 0
+          ? { pendingOAuthQuery: $.model.pendingOAuthQuery }
+          : {}),
+      }).pipe(Command.map((res) => AppMessage.SamlSsoCompleted({ error: res.error, ok: res.ok }))),
+    );
+  },
+
+  SubmittedTwoFactor: ($: AppUpdate<"SubmittedTwoFactor">) => {
+    if ($.model.authSubmitting) {
+      return $.model;
+    }
+
+    return $.evolve({ authError: null, authNotice: null, authSubmitting: true }).run(
+      VerifyTwoFactorCommand.make({
+        code: $.model.authTwoFactorCode.trim(),
+        ...($.model.pendingOAuthQuery.length > 0
+          ? { pendingOAuthQuery: $.model.pendingOAuthQuery }
+          : {}),
+        useBackupCode: $.model.authTwoFactorUseBackup,
+      }).pipe(
+        Command.map((res) =>
+          AppMessage.EmailAuthCompleted({
+            authenticated: res.bundle?.session?.authenticated === true,
+            billingEnabled: res.bundle?.billingEnabled ?? null,
+            email: res.bundle?.session?.user?.email ?? null,
+            error: res.error,
+            githubEnabled: res.bundle?.runtimeConfig?.providers.github === true,
+            googleEnabled: res.bundle?.runtimeConfig?.providers.google === true,
+            name: res.bundle?.session?.user?.name ?? null,
+            oauthProviders: res.bundle?.oauthProviders ?? null,
+            ok: res.ok,
+            redirected: res.redirected,
+            requiresEmailVerification: false,
+            sessions: [...(res.bundle?.sessions ?? [])],
+            twoFactorEnabled: res.bundle?.session?.user?.twoFactorEnabled === true,
+            twoFactorRequired: false,
+            userId: res.bundle?.session?.user?.id ?? null,
+            workspaces: [...(res.bundle?.workspaces ?? [])],
+          }),
+        ),
+      ),
+    );
+  },
+
+  SwitchedWelcomeAccount: ($: AppUpdate<"SwitchedWelcomeAccount">) => {
+    if (isLiveMutating($.model)) {
+      clearPersistedSessionScope();
+      setActiveBackendWorkspaceId("");
+      resetPostHogOnSignOut();
+
+      return $.evolve({
+        ...resetSessionStatePatch($.model),
+        authStatus: "unauthenticated" as const,
+        isDemoMode: false,
+        onboardingRole: null,
+        snapshot: makeEmptyWorkspaceSnapshot(),
+        welcomeSwitchNotice: true,
+      }).run(
+        SignOutSessionCommand.make().pipe(Command.asNoop),
+        AppNavigation.Login.replace().pipe(Command.asNoop),
+      );
+    }
+
+    return $.evolve({
+      sessionEpoch: $.model.sessionEpoch + 1,
+      welcomeSwitchNotice: true,
+    });
+  },
+
+  ToggledAccountMfa: (
+    $: AppUpdate<"ToggledAccountMfa">,
+    { enabled }: AppMsg<"ToggledAccountMfa">,
+  ) => {
+    const seq = $.model.nextSeq;
+
+    if (isLiveMutating($.model)) {
+      const password = $.model.acctMfaPasswordDraft;
+      if (password.length === 0) {
+        return $.evolve({
+          nextSeq: seq + 1,
+          toasts: appendToast(
+            $.model.toasts,
+            seq,
+            "Enter your current password above to change MFA",
+            "warning",
+          ),
+        });
+      }
+
+      return $.evolve({ nextSeq: seq + 1 }).run(
+        ToggleAccountTwoFactorCommand.make({ enable: enabled, password }).pipe(
+          Command.map((res) =>
+            AppMessage.RemoteMfaToggleCompleted({
+              backupCodes: [...res.backupCodes],
+              enabled: res.enabled,
+              error: res.error,
+              ok: res.ok,
+              pendingVerification: res.pendingVerification,
+              totpUri: res.totpUri,
+            }),
+          ),
+        ),
+      );
+    }
+
+    return $.evolve({
+      nextSeq: seq + 1,
+      snapshot: {
+        ...$.model.snapshot,
+        account: { ...$.model.snapshot.account, mfaEnabled: enabled },
+      },
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        enabled ? "Authenticator app MFA enabled" : "Authenticator app MFA disabled",
+        "info",
+      ),
+    });
+  },
+
+  ToggledAccountNotification: (
+    $: AppUpdate<"ToggledAccountNotification">,
+    { enabled, key }: AppMsg<"ToggledAccountNotification">,
+  ) => {
+    const seq = $.model.nextSeq;
+
+    return $.evolve({
+      nextSeq: seq + 1,
+      snapshot: {
+        ...$.model.snapshot,
+        account: {
+          ...$.model.snapshot.account,
+          notifications: {
+            ...$.model.snapshot.account.notifications,
+            [key]: enabled,
+          },
+        },
+      },
+      toasts: appendToast($.model.toasts, seq, "Notification preferences updated", "success"),
+    });
+  },
+
+  ToggledAccountOAuthProvider: (
+    $: AppUpdate<"ToggledAccountOAuthProvider">,
+    { provider }: AppMsg<"ToggledAccountOAuthProvider">,
+  ) => {
+    const acct = $.model.snapshot.account;
+    const connectedCount = (acct.googleConnected ? 1 : 0) + (acct.githubConnected ? 1 : 0);
+    const seq = $.model.nextSeq;
+
+    if (isLiveMutating($.model)) {
+      const providerConfigured =
+        provider === "google" ? $.model.googleAuthEnabled : $.model.githubAuthEnabled;
+      if (!providerConfigured) {
+        return $.evolve({
+          nextSeq: seq + 1,
+          toasts: appendToast(
+            $.model.toasts,
+            seq,
+            `${provider === "google" ? "Google" : "GitHub"} OAuth is not configured on this server`,
+            "info",
+          ),
+        });
+      }
+
+      return $.evolve({}).run(
+        StartSocialAuthCommand.make({
+          callbackPath: "/account/settings/security",
+          provider,
+        }).pipe(
+          Command.map((res) =>
+            AppMessage.RemoteActionCompleted({
+              error: res.ok ? null : res.error,
+              ok: res.ok,
+              successMessage: null,
+            }),
+          ),
+        ),
+      );
+    }
+
+    if (provider === "google") {
+      if (acct.googleConnected && connectedCount <= 1) {
+        return $.model;
+      }
+
+      const nextConnected = !acct.googleConnected;
+
+      return $.evolve({
+        nextSeq: seq + 1,
+        snapshot: {
+          ...$.model.snapshot,
+          account: { ...acct, googleConnected: nextConnected },
+        },
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          nextConnected ? "Google OAuth connected" : "Google OAuth disconnected",
+          "info",
+        ),
+      });
+    }
+
+    if (acct.githubConnected && connectedCount <= 1) {
+      return $.model;
+    }
+
+    const nextConnected = !acct.githubConnected;
+
+    return $.evolve({
+      nextSeq: seq + 1,
+      snapshot: {
+        ...$.model.snapshot,
+        account: { ...acct, githubConnected: nextConnected },
+      },
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        nextConnected ? "GitHub OAuth connected" : "GitHub OAuth disconnected",
+        "info",
+      ),
+    });
+  },
+
+  ToggledTwoFactorBackupMode: ($: AppUpdate<"ToggledTwoFactorBackupMode">) =>
+    $.evolve({
+      authError: null,
+      authTwoFactorCode: "",
+      authTwoFactorUseBackup: !$.model.authTwoFactorUseBackup,
+    }),
+};

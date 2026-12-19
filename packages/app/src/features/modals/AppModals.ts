@@ -11,6 +11,7 @@ import {
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import type { OAuthProvidersStatus } from "../../api/PealBackendClient.ts";
+import { isMemberRole } from "../../app/AppHelpers.ts";
 import type { SampleTeamMember, SampleWorkspace } from "../../state/WorkspaceData.ts";
 
 export type ActiveModalKind =
@@ -48,9 +49,6 @@ export const allWebhookEvents: readonly string[] = [
   "ad_change.updated",
 ];
 
-const isMemberRole = (value: string): value is SampleTeamMember["role"] =>
-  value === "owner" || value === "editor" || value === "approver";
-
 const isMediaTypeOption = (value: string): value is MediaType =>
   value === "video/mp4" ||
   value === "image/jpeg" ||
@@ -65,7 +63,6 @@ export interface AppModalsOptions<M> {
   readonly apiKeyScopes: readonly string[];
   readonly blueskyAppPassword?: string;
   readonly blueskyIdentifier?: string;
-  readonly blueskyServiceUrl?: string;
   readonly copiedFieldId: string | null;
   readonly deleteAccountConfirm: string;
   readonly deleteAccountPassword?: string;
@@ -82,7 +79,6 @@ export interface AppModalsOptions<M> {
   readonly onChangeApiKeyName: (value: string) => M;
   readonly onChangeBlueskyAppPassword?: (value: string) => M;
   readonly onChangeBlueskyIdentifier?: (value: string) => M;
-  readonly onChangeBlueskyServiceUrl?: (value: string) => M;
   readonly onChangeDeleteAccountConfirm: (value: string) => M;
   readonly onChangeDeleteAccountPassword?: (value: string) => M;
   readonly onChangeDeleteWorkspacePhrase: (value: string) => M;

@@ -14,7 +14,6 @@ export {
   adNetworkMeta,
   formatInteger,
   formatUsdCents,
-  pealBrandColors,
   pealMark,
   socialPlatformMeta,
 } from "../tokens/index.ts";
@@ -47,15 +46,6 @@ export interface MarketingPlatformSpec {
   readonly notes: string;
   readonly textLimit: string;
 }
-
-export const siteNavLinks = [
-  { href: "/#features", label: "Features" },
-  { href: "/#pricing", label: "Pricing" },
-  { href: "/docs", label: "Docs" },
-  { href: "/docs/mcp", label: "MCP & SDKs" },
-  { href: "/blog", label: "Blog" },
-  { href: "/changelog", label: "Changelog" },
-] as const;
 
 const tierCopy: Readonly<
   Record<

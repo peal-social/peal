@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { Router } from "effect/ui";
 import { BrowserHost, BrowserRouter } from "effect/ui/html";
-import { bootRuntimeConfig, LiveDomainUiLayer } from "./api/PealBackendClient.ts";
+import { bootRuntimeConfig } from "./api/PealBackendClient.ts";
 import { App } from "./App.ts";
 import {
   makeAppPersistenceLayer,
@@ -35,7 +35,6 @@ if (rootElement !== null) {
     BrowserRouter.layer({ routes: AppRoute }),
     WorkspaceSnapshotQuery.layerLive,
     makeAppPersistenceLayer(sessionScope.userId, sessionScope.workspaceId),
-    LiveDomainUiLayer,
     devToolsLayer,
   );
 
