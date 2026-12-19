@@ -1,25 +1,11 @@
 ---
-import type { PealIconName } from "@peal/ui/tokens";
 import { cn } from "@peal/ui/tokens";
 
+import type {
+  ApiEndpointMethod,
+  DocsSidebarGroup,
+} from "../../lib/site-content.ts";
 import Icon from "../primitives/icon.astro";
-
-export type DocsSidebarMethod = "GET" | "POST" | "PATCH" | "DELETE" | "SSE";
-
-export interface DocsSidebarItem {
-  badge?: string;
-  href: string;
-  icon?: PealIconName;
-  label: string;
-  method?: DocsSidebarMethod;
-}
-
-export interface DocsSidebarGroup {
-  defaultOpen?: boolean;
-  icon?: PealIconName;
-  items: readonly DocsSidebarItem[];
-  label: string;
-}
 
 export interface Props {
   class?: string;
@@ -37,7 +23,7 @@ const normalizePath = (value: string): string => {
   return trimmed.replace(/\/+$/u, "");
 };
 
-const methodClasses: Readonly<Record<DocsSidebarMethod, string>> = {
+const methodClasses: Readonly<Record<ApiEndpointMethod, string>> = {
   DELETE: "text-red-700 dark:text-red-300",
   GET: "text-emerald-700 dark:text-[#4cc38a]",
   PATCH: "text-amber-800 dark:text-[#ffca00]",

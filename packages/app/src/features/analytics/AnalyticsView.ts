@@ -16,11 +16,11 @@ import {
 import type { Html } from "effect/ui/html";
 import type { SampleOrganicMetric } from "../../state/WorkspaceData.ts";
 
-export type AnalyticsOriginFilter = "all" | "peal" | "native";
-export type AnalyticsChartRange = "7d" | "14d" | "30d";
-export type AnalyticsMetricTab = "impressions" | "engagements" | "clicks";
+type AnalyticsOriginFilter = "all" | "peal" | "native";
+type AnalyticsChartRange = "7d" | "14d" | "30d";
+type AnalyticsMetricTab = "impressions" | "engagements" | "clicks";
 
-export interface AnalyticsViewOptions<M> {
+interface AnalyticsViewOptions<M> {
   readonly activeMetric: AnalyticsMetricTab;
   readonly chartRange: AnalyticsChartRange;
   readonly csvCopied: boolean;
@@ -39,7 +39,7 @@ export interface AnalyticsViewOptions<M> {
 
 const CSV_FORMULA_PREFIX_RE = /^[\t\r=+\-@]/u;
 
-export const escapeCsvField = (value: string): string => {
+const escapeCsvField = (value: string): string => {
   const neutralized = CSV_FORMULA_PREFIX_RE.test(value) ? `'${value}` : value;
 
   if (

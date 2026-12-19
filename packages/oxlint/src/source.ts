@@ -1,6 +1,6 @@
 import type { Context, ESTree } from "@oxlint/plugins"
 
-export type Node = ESTree.Node
+type Node = ESTree.Node
 
 export const isBlankLineBetween = (context: Context, from: number, to: number): boolean =>
   /\n[ \t]*\r?\n/.test(context.sourceCode.text.slice(from, to))

@@ -44,7 +44,7 @@ import {
   overlayClosePatch,
 } from "../AppHelpers.ts";
 
-export const SettingsNavLiteral = Schema.Literals([
+const SettingsNavLiteral = Schema.Literals([
   "general",
   "connections",
   "members",
@@ -61,7 +61,7 @@ export const SettingsNavLiteral = Schema.Literals([
   "accountNotifications",
 ]);
 
-export const NotificationKeyLiteral = Schema.Literals([
+const NotificationKeyLiteral = Schema.Literals([
   "expiringTokens",
   "publishingFailures",
   "reviewDecisions",
@@ -69,7 +69,7 @@ export const NotificationKeyLiteral = Schema.Literals([
   "weeklyDigest",
 ]);
 
-export const ActiveModalLiteral = Schema.Literals([
+const ActiveModalLiteral = Schema.Literals([
   "none",
   "createWorkspace",
   "clientConnectLink",
@@ -87,7 +87,7 @@ export const ActiveModalLiteral = Schema.Literals([
   "twoFactorSetup",
 ]);
 
-export const ToastItemSchema = Schema.Struct({
+const ToastItemSchema = Schema.Struct({
   description: Schema.optional(Schema.String),
   id: Schema.String,
   title: Schema.String,
@@ -106,7 +106,7 @@ const AdProviderEntrySchema = Schema.Struct({
   developerTokenConfigured: Schema.Boolean,
 });
 
-export const OAuthProvidersModelSchema = Schema.Struct({
+const OAuthProvidersModelSchema = Schema.Struct({
   ads: Schema.Struct({
     google: AdProviderEntrySchema,
     meta: AdProviderEntrySchema,
@@ -123,7 +123,7 @@ export const OAuthProvidersModelSchema = Schema.Struct({
   }),
 });
 
-export const PublicReviewStateSchema = Schema.Struct({
+const PublicReviewStateSchema = Schema.Struct({
   decisions: Schema.Array(SampleReviewDecision),
   error: Schema.NullOr(Schema.String),
   loading: Schema.Boolean,
@@ -141,7 +141,7 @@ export const PublicReviewStateSchema = Schema.Struct({
   token: Schema.String,
 });
 
-export const PublicConnectStateSchema = Schema.Struct({
+const PublicConnectStateSchema = Schema.Struct({
   allowedAdNetworks: Schema.Array(AdNetwork),
   allowedPlatforms: Schema.Array(SocialPlatform),
   connectedAdNetworks: Schema.Array(AdNetwork),
@@ -795,9 +795,9 @@ export const AppModel = Schema.Struct({
 
 export type AppModel = typeof AppModel.Type;
 
-export type AppProps = { readonly route: AppRoute };
+type AppProps = { readonly route: AppRoute };
 
-export type AppQueries = {
+type AppQueries = {
   readonly persistedWorkspace: Component.QueryOne<typeof WorkspaceSnapshotQuery>;
 };
 
@@ -889,7 +889,7 @@ export const assignRelativeRedirectIfSafe = (redirectTarget: string | undefined)
   return true;
 };
 
-export interface ParsedConnectedSearch {
+interface ParsedConnectedSearch {
   readonly adNetworks: readonly AdNetwork[];
   readonly oauthError: string | null;
   readonly platforms: readonly SocialPlatform[];

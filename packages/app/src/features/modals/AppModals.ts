@@ -11,10 +11,11 @@ import {
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import type { LinkedInLoginKind, OAuthProvidersStatus } from "../../api/PealBackendClient.ts";
-import { isMemberRole } from "../../app/AppHelpers.ts";
+import type { ApiKeyScopePreset } from "../../app/AppHelpers.ts";
+import { allApiKeyScopes, isMemberRole } from "../../app/AppHelpers.ts";
 import type { SampleTeamMember, SampleWorkspace } from "../../state/WorkspaceData.ts";
 
-export type ActiveModalKind =
+type ActiveModalKind =
   | "none"
   | "createWorkspace"
   | "clientConnectLink"
@@ -31,16 +32,6 @@ export type ActiveModalKind =
   | "recoveryCodes"
   | "twoFactorSetup";
 
-export type ApiKeyScopePreset = "all" | "readOnly" | "restricted";
-
-export const allApiKeyScopes: readonly string[] = [
-  "workspace:read",
-  "workspace:write",
-  "workspace:publish",
-  "ads:read",
-  "ads:propose",
-];
-
 export const allWebhookEvents: readonly string[] = [
   "post.published",
   "post.failed",
@@ -56,7 +47,7 @@ const isMediaTypeOption = (value: string): value is MediaType =>
   value === "image/webp" ||
   value === "application/pdf";
 
-export interface AppModalsOptions<M> {
+interface AppModalsOptions<M> {
   readonly activeModal: ActiveModalKind;
   readonly apiKeyName: string;
   readonly apiKeyPreset: ApiKeyScopePreset;

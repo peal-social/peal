@@ -23,7 +23,6 @@ import {
   RemovePaymentMethod,
   RenameWorkspace,
   ReserveMediaUpload,
-  ReviewPost,
   RevokeInvitation,
   RevokeWebhookEndpoint,
   RollbackAdChange,
@@ -95,7 +94,7 @@ const nextOpaqueId = (prefix: string): string => {
   return `${prefix}_${String(nowMs)}_${String(rpcIdCounter)}`;
 };
 
-export const generateClientWebhookSecret = (): string => {
+const generateClientWebhookSecret = (): string => {
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
   const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
@@ -325,7 +324,7 @@ const parseHourMinuteFromLabel = (label: string): ParsedHourMinute => {
   return { hour, minute };
 };
 
-export const computeFutureUtcForDayOfWeek = (
+const computeFutureUtcForDayOfWeek = (
   dayOfWeek: SamplePost["dayOfWeek"],
   scheduledAtLabel: string,
 ): DateTime.Utc => {
@@ -948,28 +947,6 @@ export const savePostRpc = (input: {
     }),
   );
 };
-
-export const reviewPostRpc = (input: {
-  readonly comment: string | null;
-  readonly decision: "approved" | "changesRequested";
-  readonly postId: string;
-  readonly reviewerName: string;
-  readonly workspaceId: string;
-}): Promise<RemoteResult<void>> =>
-  runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
-    Effect.asVoid(
-      client.ReviewPost(
-        new ReviewPost({
-          comment: input.comment,
-          decision: input.decision,
-          postId: PostId.make(input.postId),
-          reviewerName: input.reviewerName || "Reviewer",
-          workspaceId: wsId,
-        }),
-        { headers },
-      ),
-    ),
-  );
 
 export const cancelPostRpc = (workspaceId: string, postId: string): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>

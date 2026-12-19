@@ -1,17 +1,9 @@
 ---
 import { cn } from "@peal/ui/tokens";
 
+import type { ParamRow } from "../../lib/site-content.ts";
 import Badge from "../primitives/badge.astro";
 import Icon from "../primitives/icon.astro";
-
-export interface ParamRow {
-  defaultValue?: string;
-  description: string;
-  name: string;
-  redacted?: boolean;
-  required?: boolean;
-  type: string;
-}
 
 export interface Props {
   caption?: string;

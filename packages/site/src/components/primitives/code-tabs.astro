@@ -7,9 +7,9 @@ import { Code } from "astro:components";
 import CopyButton from "./copy-button.astro";
 import Icon from "./icon.astro";
 
-export type CodeTabsSyncKey = "pkg" | "sdk" | "interface" | "client";
+type CodeTabsSyncKey = "pkg" | "sdk" | "interface" | "client";
 
-export type CodeTabsSurface = "auto" | "dark";
+type CodeTabsSurface = "auto" | "dark";
 
 export interface CodeTabItem {
   badge?: string;

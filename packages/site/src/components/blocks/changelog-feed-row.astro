@@ -6,9 +6,9 @@ import Icon from "../primitives/icon.astro";
 import IsoVisual from "../visuals/iso-visual.astro";
 import CornerNodes from "./corner-nodes.astro";
 
-export type ChangelogVisualKind = EditorialVisual;
+type ChangelogVisualKind = EditorialVisual;
 
-export interface ChangelogMinorBucket {
+interface ChangelogMinorBucket {
   items: readonly string[];
   label: string;
 }

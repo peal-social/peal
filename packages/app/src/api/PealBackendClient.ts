@@ -1,5 +1,3 @@
-import * as DomainEffectUI from "@alchemy.run/domain/EffectUI";
-import { PealApi } from "@peal/domain";
 import { AdNetwork } from "@peal/shared/Ads";
 import type { SocialLoginKind } from "@peal/shared/Platforms";
 import { SocialPlatform } from "@peal/shared/Platforms";
@@ -12,7 +10,6 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { pealDomainUi } from "../persistence/DomainClients.ts";
 import { stripTrailingSlashes } from "../state/WorkspaceData.ts";
 import { currentPostHogSessionHeader, initPostHog } from "../telemetry/PostHogClient.ts";
 import type {} from "../vite-env.d.ts";
@@ -41,7 +38,7 @@ const RuntimePublicConfigSchema = Schema.Struct({
   }),
 });
 
-export type RuntimePublicConfig = typeof RuntimePublicConfigSchema.Type;
+type RuntimePublicConfig = typeof RuntimePublicConfigSchema.Type;
 
 const EnterpriseBackendSamlSchema = Schema.Struct({
   acsUrl: Schema.String,
@@ -57,8 +54,6 @@ const EnterpriseBackendSamlSchema = Schema.Struct({
   verificationToken: Schema.optional(Schema.String),
 });
 
-export type EnterpriseBackendSaml = typeof EnterpriseBackendSamlSchema.Type;
-
 const EnterpriseBackendScimSchema = Schema.Struct({
   connectionId: Schema.String,
   enabled: Schema.Boolean,
@@ -68,7 +63,7 @@ const EnterpriseBackendScimSchema = Schema.Struct({
   tokenPrefix: Schema.String,
 });
 
-export type EnterpriseBackendScim = typeof EnterpriseBackendScimSchema.Type;
+type EnterpriseBackendScim = typeof EnterpriseBackendScimSchema.Type;
 
 const EnterpriseBackendOAuthAppSchema = Schema.Struct({
   clientId: Schema.String,
@@ -80,7 +75,7 @@ const EnterpriseBackendOAuthAppSchema = Schema.Struct({
   status: Schema.Literals(["active", "revoked"]),
 });
 
-export type EnterpriseBackendOAuthApp = typeof EnterpriseBackendOAuthAppSchema.Type;
+type EnterpriseBackendOAuthApp = typeof EnterpriseBackendOAuthAppSchema.Type;
 
 const EnterpriseBackendAuditEventSchema = Schema.Struct({
   action: Schema.String,
@@ -94,8 +89,6 @@ const EnterpriseBackendAuditEventSchema = Schema.Struct({
   targetId: Schema.String,
 });
 
-export type EnterpriseBackendAuditEvent = typeof EnterpriseBackendAuditEventSchema.Type;
-
 const EnterpriseBackendDeveloperLogSchema = Schema.Struct({
   createdAtIso: Schema.String,
   endpoint: Schema.String,
@@ -108,8 +101,6 @@ const EnterpriseBackendDeveloperLogSchema = Schema.Struct({
   statusCode: Schema.Finite,
 });
 
-export type EnterpriseBackendDeveloperLog = typeof EnterpriseBackendDeveloperLogSchema.Type;
-
 const EnterpriseBackendApiKeySchema = Schema.Struct({
   createdAtIso: Schema.String,
   id: Schema.String,
@@ -119,7 +110,7 @@ const EnterpriseBackendApiKeySchema = Schema.Struct({
   scopes: Schema.Array(Schema.String),
 });
 
-export type EnterpriseBackendApiKey = typeof EnterpriseBackendApiKeySchema.Type;
+type EnterpriseBackendApiKey = typeof EnterpriseBackendApiKeySchema.Type;
 
 export const EnterpriseBackendStateSchema = Schema.Struct({
   apiKeys: Schema.optional(Schema.Array(EnterpriseBackendApiKeySchema)),
@@ -146,7 +137,7 @@ const SamlVerifyDomainResponseSchema = Schema.Struct({
   verified: Schema.Boolean,
 });
 
-export type SamlVerifyDomainResponse = typeof SamlVerifyDomainResponseSchema.Type;
+type SamlVerifyDomainResponse = typeof SamlVerifyDomainResponseSchema.Type;
 
 const ScimToggleResponseSchema = Schema.Struct({
   scim: EnterpriseBackendScimSchema,
@@ -227,7 +218,7 @@ const BootstrapWorkspaceResponseSchema = Schema.Struct({
   workspaceId: Schema.String,
 });
 
-export type BootstrapWorkspaceResponse = typeof BootstrapWorkspaceResponseSchema.Type;
+type BootstrapWorkspaceResponse = typeof BootstrapWorkspaceResponseSchema.Type;
 
 const BillingUrlResponseSchema = Schema.Struct({
   sessionId: Schema.optional(Schema.String),
@@ -241,7 +232,7 @@ export const isLinkedInLoginKind = (
   value: SocialLoginKind | null | undefined,
 ): value is LinkedInLoginKind => value === "linkedinProfile" || value === "linkedinPage";
 
-export const OAuthProviderEntrySchema = Schema.Struct({
+const OAuthProviderEntrySchema = Schema.Struct({
   configured: Schema.Boolean,
   mode: Schema.String,
   pagesConfigured: Schema.optional(Schema.Boolean),
@@ -291,7 +282,7 @@ const ByoXAppResponseSchema = Schema.Struct({
   updatedAtIso: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
-export type ByoXAppState = typeof ByoXAppResponseSchema.Type;
+type ByoXAppState = typeof ByoXAppResponseSchema.Type;
 
 const CreateReviewBatchResponseSchema = Schema.Struct({
   expiresAtIso: Schema.String,
@@ -389,7 +380,7 @@ const envAppBaseUrl = (): string => normalizeOrigin(import.meta.env.VITE_PEAL_AP
 let runtimeApiBaseUrl = "";
 let runtimeAppBaseUrl = "";
 
-export const resolveApiBaseUrl = (): string => {
+const resolveApiBaseUrl = (): string => {
   if (runtimeApiBaseUrl.length > 0) {
     return runtimeApiBaseUrl;
   }
@@ -402,7 +393,7 @@ export const resolveApiBaseUrl = (): string => {
   return "";
 };
 
-export const resolveAppBaseUrl = (): string => {
+const resolveAppBaseUrl = (): string => {
   if (runtimeAppBaseUrl.length > 0) {
     return runtimeAppBaseUrl;
   }
@@ -457,9 +448,7 @@ export const setActiveBackendWorkspaceId = (workspaceId: string): void => {
   activeWorkspaceHeaderId = workspaceId;
 };
 
-export const getActiveBackendWorkspaceId = (): string => activeWorkspaceHeaderId;
-
-export const isCookieSessionActive = (): boolean => {
+const isCookieSessionActive = (): boolean => {
   if (authCookieSessionMemory) {
     return true;
   }
@@ -471,7 +460,7 @@ export const isCookieSessionActive = (): boolean => {
   }
 };
 
-export const setCookieSessionActive = (active: boolean): void => {
+const setCookieSessionActive = (active: boolean): void => {
   authCookieSessionMemory = active;
 
   try {
@@ -525,22 +514,6 @@ export const BrowserApiHttpLayer = FetchHttpClient.layer.pipe(
 
 const ExternalUploadHttpLayer = FetchHttpClient.layer.pipe(
   Layer.provide(Layer.succeed(HttpClient.TracerPropagationEnabled, false)),
-);
-
-/**
- * Live `@alchemy.run/domain/EffectUI` RPC layer talking to `/rpc` (or split-origin `VITE_PEAL_API_URL/rpc`),
- * automatically injecting `x-peal-workspace-id`, `x-posthog-session-id`, and `credentials: "include"`.
- */
-export const LiveDomainUiLayer = Layer.suspend(() =>
-  pealDomainUi.layer.pipe(
-    Layer.provide(
-      Layer.succeed(DomainEffectUI.CommandHeaders, {
-        get: () => Effect.sync(() => defaultApiHeaders()),
-      }),
-    ),
-    Layer.provide(PealApi.layerClientHttp(apiUrl("/rpc"))),
-    Layer.provide(BrowserApiHttpLayer),
-  ),
 );
 
 const extractErrorFromParsedBody = (
@@ -667,9 +640,6 @@ const workspaceRequest = <A, Body = never>(
   }, schema);
 
 let cachedRuntimeConfigPromise: Promise<RuntimePublicConfig | null> | null = null;
-let lastRuntimeConfig: RuntimePublicConfig | null = null;
-
-export const getCachedRuntimeConfig = (): RuntimePublicConfig | null => lastRuntimeConfig;
 
 /**
  * Fetches `/api/config` once per page load, locks runtime API/App origins for split-origin deployments,
@@ -691,7 +661,6 @@ export const bootRuntimeConfig = (): Promise<RuntimePublicConfig | null> => {
       return null;
     }
 
-    lastRuntimeConfig = cfg;
     if (cfg.apiUrl.trim().length > 0 && envApiBaseUrl().length === 0) {
       runtimeApiBaseUrl = normalizeOrigin(cfg.apiUrl);
     }
@@ -1057,7 +1026,7 @@ export const startPublicConnectAdRemote = (
     OAuthStartResponseSchema,
   );
 
-export interface PresignedUploadOutcome {
+interface PresignedUploadOutcome {
   readonly byteSize: number;
   readonly filename: string;
   readonly mediaAssetId: string;

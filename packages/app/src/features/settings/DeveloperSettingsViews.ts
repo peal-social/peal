@@ -17,10 +17,10 @@ import type { Html } from "effect/ui/html";
 import { formatUtcDateBucket, parseLogTimestampMs } from "../../app/AppHelpers.ts";
 import type { SampleDeveloperLog, SampleWorkspace } from "../../state/WorkspaceData.ts";
 
-export type McpClientTab = "claude" | "cursor" | "codex" | "generic";
-export type DevLogKindFilter = "all" | SampleDeveloperLog["kind"];
-export type DevLogStatusFilter = "all" | "2xx" | "errors";
-export type DevLogSort = "newest" | "latency";
+type McpClientTab = "claude" | "cursor" | "codex" | "generic";
+type DevLogKindFilter = "all" | SampleDeveloperLog["kind"];
+type DevLogStatusFilter = "all" | "2xx" | "errors";
+type DevLogSort = "newest" | "latency";
 
 export const defaultDevLogsDisplayProps: readonly string[] = ["method", "duration"];
 
@@ -39,7 +39,7 @@ const devLogStatusLabels: Readonly<Record<"2xx" | "errors", string>> = {
   errors: "4xx / 5xx Errors",
 };
 
-export const mcpEndpointUrl = "https://api.peal.social/api/mcp";
+const mcpEndpointUrl = "https://api.peal.social/api/mcp";
 
 export const buildMcpSnippets = (endpointUrl: string): Readonly<Record<McpClientTab, string>> => ({
   claude: `{
@@ -67,8 +67,6 @@ bearer_token_env_var = "PEAL_API_KEY"`,
   -H "Accept: application/json, text/event-stream" \\
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`,
 });
-
-export const mcpSnippets: Readonly<Record<McpClientTab, string>> = buildMcpSnippets(mcpEndpointUrl);
 
 const mcpSnippetLangs: Readonly<Record<McpClientTab, PealCodeLang>> = {
   claude: "json",
@@ -173,7 +171,7 @@ const methodBadgeTone = (method: string): "blue" | "yellow" | "danger" | "neutra
   return "neutral";
 };
 
-export interface DeveloperApiKeysViewOptions<M> {
+interface DeveloperApiKeysViewOptions<M> {
   readonly copiedFieldId: string | null;
   readonly onCloseMenus: M;
   readonly onCopyKeyPrefix: (keyId: string, prefix: string) => M;
@@ -285,7 +283,7 @@ export const DeveloperApiKeysSettingsView = <M>(
       }),
   );
 
-export interface DeveloperOAuthAppsViewOptions<M> {
+interface DeveloperOAuthAppsViewOptions<M> {
   readonly copiedFieldId: string | null;
   readonly onCloseMenus: M;
   readonly onCopyClientId: (appId: string, clientId: string) => M;
@@ -411,7 +409,7 @@ export const DeveloperOAuthAppsSettingsView = <M>(
       }),
   );
 
-export interface DeveloperMcpViewOptions<M> {
+interface DeveloperMcpViewOptions<M> {
   readonly activeClient: McpClientTab;
   readonly copiedFieldId: string | null;
   readonly mcpUrl?: string;
@@ -501,7 +499,7 @@ export const DeveloperMcpSettingsView = <M>(h: Html.H<M>, options: DeveloperMcpV
   );
 };
 
-export interface DeveloperWebhooksViewOptions<M> {
+interface DeveloperWebhooksViewOptions<M> {
   readonly copiedFieldId: string | null;
   readonly isLiveMode?: boolean;
   readonly onCloseMenus: M;
@@ -653,7 +651,7 @@ export const DeveloperWebhooksSettingsView = <M>(
       }),
   );
 
-export interface DeveloperLogsViewOptions<M> {
+interface DeveloperLogsViewOptions<M> {
   readonly activeFilterCategory: string | null;
   readonly copiedFieldId: string | null;
   readonly displayProps: readonly string[];

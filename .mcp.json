@@ -3,6 +3,10 @@
     "effect-ui": {
       "type": "http",
       "url": "http://127.0.0.1:4774/mcp"
+    },
+    "fallow": {
+      "type": "stdio",
+      "command": "./node_modules/.bin/fallow-mcp"
     }
   }
 }

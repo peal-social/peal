@@ -2,7 +2,6 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Command } from "effect/ui";
 import { EnterpriseBackendStateSchema } from "../../api/PealBackendClient.ts";
-import { allApiKeyScopes } from "../../features/modals/AppModals.ts";
 import { defaultDevLogsDisplayProps } from "../../features/settings/DeveloperSettingsViews.ts";
 import { defaultAuditDisplayProps } from "../../features/settings/WorkspaceSettingsViews.ts";
 import {
@@ -21,6 +20,7 @@ import {
 } from "../AppCommands.ts";
 import {
   activeWorkspaceOf,
+  allApiKeyScopes,
   appendToast,
   mergeEnterpriseStateIntoWorkspace,
   scopesForPreset,

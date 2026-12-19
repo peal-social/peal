@@ -1,16 +1,16 @@
-export interface IsoOrigin {
+interface IsoOrigin {
   readonly x: number;
   readonly y: number;
 }
 
-export interface IsoPoint {
+interface IsoPoint {
   readonly x: number;
   readonly y: number;
 }
 
-export type IsoCoord = readonly [u: number, v: number, z: number];
+type IsoCoord = readonly [u: number, v: number, z: number];
 
-export interface IsoBoxSpec {
+interface IsoBoxSpec {
   readonly du: number;
   readonly dv: number;
   readonly thickness?: number;
@@ -19,7 +19,7 @@ export interface IsoBoxSpec {
   readonly z: number;
 }
 
-export interface IsoSlabPaths {
+interface IsoSlabPaths {
   readonly corners: {
     readonly bottom: IsoPoint;
     readonly left: IsoPoint;
@@ -31,7 +31,7 @@ export interface IsoSlabPaths {
   readonly topFace: string;
 }
 
-export interface IsoDiscSpec {
+interface IsoDiscSpec {
   readonly radius: number;
   readonly thickness?: number;
   readonly u: number;
@@ -39,7 +39,7 @@ export interface IsoDiscSpec {
   readonly z: number;
 }
 
-export interface IsoDiscGeometry {
+interface IsoDiscGeometry {
   readonly cx: number;
   readonly cy: number;
   readonly rx: number;
@@ -51,7 +51,7 @@ const COS_30 = Math.sqrt(3) / 2;
 const SIN_30 = 0.5;
 const TAN_30 = 1 / Math.sqrt(3);
 
-export const DEFAULT_SLAB_THICKNESS = 5.3;
+const DEFAULT_SLAB_THICKNESS = 5.3;
 
 const round1 = (value: number): number => Math.round(value * 10) / 10;
 

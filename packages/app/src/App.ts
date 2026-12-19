@@ -30,6 +30,7 @@ import {
 import { LoadPublicConnectCommand, LoadPublicReviewCommand } from "./app/AppCommands.ts";
 import {
   activeWorkspaceOf,
+  allApiKeyScopes,
   AppNavigation,
   isDemoRoute,
   isSettingsRoute,
@@ -66,7 +67,7 @@ import { AnalyticsView, buildOrganicCsv } from "./features/analytics/AnalyticsVi
 import { AuthScreenView, InviteAcceptView, OAuthConsentView } from "./features/auth/AuthViews.ts";
 import { makeDefaultComposerDraft } from "./features/composer/ComposerView.ts";
 import { defaultMediaDisplayProps, MediaView } from "./features/media/MediaView.ts";
-import { allApiKeyScopes, AppModals } from "./features/modals/AppModals.ts";
+import { AppModals } from "./features/modals/AppModals.ts";
 import {
   buildOnboardingMcpSnippet,
   OnboardingBanner,

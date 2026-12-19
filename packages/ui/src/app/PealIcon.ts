@@ -1,7 +1,7 @@
 import type { Html } from "effect/ui/html";
 import type { PealIconNode } from "../tokens/icons.ts";
 
-export { pealIcons, type PealIconName, type PealIconNode } from "../tokens/icons.ts";
+export { pealIcons, type PealIconNode } from "../tokens/icons.ts";
 
 const attrString = (
   attrs: Readonly<Record<string, string | number | undefined>>,

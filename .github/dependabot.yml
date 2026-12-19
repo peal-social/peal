@@ -78,6 +78,7 @@ updates:
         patterns:
           - "@anomaly/tear"
           - "@types/*"
+          - fallow
 
   # Workflow actions, pinned by commit SHA with the release tag in a comment.
   - package-ecosystem: github-actions

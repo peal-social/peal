@@ -1,7 +1,7 @@
 import { PealBadge, PealButton, PealIcon, pealIcons, PealInput, PealMarkSvg } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 
-export interface OnboardingWelcomeViewOptions<M> {
+interface OnboardingWelcomeViewOptions<M> {
   readonly email: string;
   readonly helpOpen: boolean;
   readonly onChangeWorkspaceName?: (value: string) => M;

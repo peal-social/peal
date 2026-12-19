@@ -34,14 +34,14 @@ export const DRIFT_AUDIT_JSON_SCHEMA = JSON.stringify({
   type: "object",
 });
 
-export interface DriftFinding {
+interface DriftFinding {
   readonly codeChange: string;
   readonly concreteFix: string;
   readonly status: string;
   readonly targetFile: string;
 }
 
-export interface DriftAuditReport {
+interface DriftAuditReport {
   readonly findings: readonly DriftFinding[];
   readonly hasDrift: boolean;
   readonly summary: string;

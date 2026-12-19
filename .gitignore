@@ -13,6 +13,7 @@ coverage/
 packages/site/changelog.json
 
 # Tool caches and local state
+.fallow/
 .vite/
 .vp/
 .venv/

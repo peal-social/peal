@@ -1,4 +1,4 @@
-export interface GitExecResult {
+interface GitExecResult {
   readonly exitCode: number;
   readonly stderr: string;
   readonly stdout: string;

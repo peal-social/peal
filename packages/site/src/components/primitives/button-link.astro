@@ -2,14 +2,14 @@
 import { cn } from "@peal/ui/tokens";
 import type { HTMLAttributes } from "astro/types";
 
-export type ButtonLinkVariant =
+type ButtonLinkVariant =
   | "primary"
   | "secondary"
   | "brand"
   | "outline"
   | "ghost";
 
-export type ButtonLinkSize = "sm" | "md" | "lg";
+type ButtonLinkSize = "sm" | "md" | "lg";
 
 export interface Props extends Omit<HTMLAttributes<"a">, "class" | "href"> {
   class?: string;

@@ -20,7 +20,7 @@ import type {
 
 const avatarPresets: readonly string[] = ["AR", "PL", "MC", "NR"];
 
-export interface AccountGeneralViewOptions<M> {
+interface AccountGeneralViewOptions<M> {
   readonly account: SampleAccountProfile;
   readonly accountDeleted: boolean;
   readonly avatarDraft: string;
@@ -193,7 +193,7 @@ export const AccountGeneralSettingsView = <M>(
   );
 };
 
-export interface AccountSecurityViewOptions<M> {
+interface AccountSecurityViewOptions<M> {
   readonly account: SampleAccountProfile;
   readonly githubEnabled?: boolean;
   readonly googleEnabled?: boolean;
@@ -426,7 +426,7 @@ export const AccountSecuritySettingsView = <M>(
   );
 };
 
-export interface AccountAppearanceViewOptions<M> {
+interface AccountAppearanceViewOptions<M> {
   readonly onChangeTheme: (theme: PealThemeMode) => M;
   readonly systemDark: boolean;
   readonly theme: PealThemeMode;
@@ -583,7 +583,7 @@ export const AccountAppearanceSettingsView = <M>(
     }),
   );
 
-export interface AccountNotificationsViewOptions<M> {
+interface AccountNotificationsViewOptions<M> {
   readonly notifications: SampleNotificationPrefs;
   readonly onToggleNotification: (key: keyof SampleNotificationPrefs, enabled: boolean) => M;
 }

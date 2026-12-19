@@ -1,6 +1,6 @@
 import type { PostHog } from "posthog-js";
 
-export type PostHogClientEvent =
+type PostHogClientEvent =
   | "account_deleted"
   | "ad_change_approved"
   | "ad_change_proposed"
@@ -15,7 +15,7 @@ export type PostHogClientEvent =
   | "workspace_erased"
   | "workspace_switched";
 
-export interface PostHogClientConfig {
+interface PostHogClientConfig {
   readonly apiKey: string | undefined;
   readonly relayHost?: string;
 }
@@ -50,7 +50,7 @@ const URL_WITH_QUERY_OR_HASH_RE = /(https?:\/\/[^\s?#]+)[?#][^\s]*/giu;
 const LONG_TOKEN_BLOB_RE = /\b[A-Za-z0-9_-]{32,}\b/gu;
 const SENSITIVE_ROUTE_RE = /^\/(review|connect|invite)\/[^/]+/u;
 
-export interface ScrubbedClientError {
+interface ScrubbedClientError {
   readonly colno?: number;
   readonly error_kind: "error" | "unhandledrejection";
   readonly filename?: string;
@@ -59,7 +59,7 @@ export interface ScrubbedClientError {
   readonly route: string;
 }
 
-export interface GlobalErrorEventTarget {
+interface GlobalErrorEventTarget {
   readonly addEventListener: {
     (type: "error", listener: (event: ErrorEvent) => void): void;
     (type: "unhandledrejection", listener: (event: PromiseRejectionEvent) => void): void;
@@ -77,7 +77,7 @@ let pendingActions: PendingPostHogAction[] = [];
 let detachErrorListeners: (() => void) | null = null;
 
 /** Scrubs secrets, emails, query strings, and dynamic token blobs from client error messages. */
-export const scrubClientErrorText = (raw: string): string => {
+const scrubClientErrorText = (raw: string): string => {
   const scrubbed = raw
     .replaceAll(DISCORD_WEBHOOK_URL_RE, "[redacted-secret]")
     .replaceAll(URL_WITH_QUERY_OR_HASH_RE, "$1")
@@ -99,7 +99,7 @@ export const scrubClientErrorText = (raw: string): string => {
 };
 
 /** Scrubs script filenames to drop query strings and hashes. */
-export const scrubClientFilename = (raw: string | undefined): string | undefined => {
+const scrubClientFilename = (raw: string | undefined): string | undefined => {
   if (raw === undefined) {
     return undefined;
   }
@@ -120,7 +120,7 @@ export const scrubClientFilename = (raw: string | undefined): string | undefined
 };
 
 /** Normalizes browser pathname for error telemetry (no query string, no capability tokens). */
-export const scrubClientRoute = (rawPathname: string | undefined): string => {
+const scrubClientRoute = (rawPathname: string | undefined): string => {
   const clean = (rawPathname ?? "/").split("?")[0]?.split("#")[0]?.trim() ?? "/";
   if (clean.length === 0) {
     return "/";
@@ -150,7 +150,7 @@ const defaultNowMs = (): number => Math.trunc(performance.timeOrigin + performan
  * Installs idempotent, deduplicated, rate-limited global `error` and `unhandledrejection`
  * listeners that forward strictly scrubbed metadata (zero stack locals, form inputs, secrets, or PII).
  */
-export const attachGlobalErrorListeners = (
+const attachGlobalErrorListeners = (
   target: GlobalErrorEventTarget,
   onError: (payload: ScrubbedClientError) => void,
   nowMs: () => number = defaultNowMs,
@@ -230,14 +230,6 @@ export const attachGlobalErrorListeners = (
     target.removeEventListener("error", handleError);
     target.removeEventListener("unhandledrejection", handleRejection);
   };
-};
-
-/** Removes global PostHog error listeners cleanly (idempotent). */
-export const detachPostHogErrorListeners = (): void => {
-  if (detachErrorListeners !== null) {
-    detachErrorListeners();
-    detachErrorListeners = null;
-  }
 };
 
 const installWindowErrorListeners = (client: PostHog): void => {

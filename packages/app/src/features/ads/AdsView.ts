@@ -26,11 +26,11 @@ import type {
   SamplePost,
 } from "../../state/WorkspaceData.ts";
 
-export type AdsTab = "overview" | "queue" | "accounts";
-export type AdsChartRange = "7d" | "14d" | "30d";
-export type AdsMetricTab = "spend" | "clicks" | "conversions";
+type AdsTab = "overview" | "queue" | "accounts";
+type AdsChartRange = "7d" | "14d" | "30d";
+type AdsMetricTab = "spend" | "clicks" | "conversions";
 
-export interface AdsViewOptions<M> {
+interface AdsViewOptions<M> {
   readonly accounts: readonly SampleAdAccount[];
   readonly activeMetric: AdsMetricTab;
   readonly activeTab: AdsTab;

@@ -12,19 +12,11 @@ import SeriesBanner from "../components/blog/series-banner.astro";
 import type { SeriesEntry } from "../components/blog/series-banner.astro";
 import Icon from "../components/primitives/icon.astro";
 import PageActions from "../components/primitives/page-actions.astro";
-import type { TocHeading } from "../components/primitives/table-of-contents.astro";
 import IsoVisual from "../components/visuals/iso-visual.astro";
 import { formatBlogCategory } from "../lib/site-content.ts";
 import BaseLayout from "./base-layout.astro";
 
-export type { BlogAuthor } from "../components/blog/author-byline.astro";
-
-export type {
-  BlogPostSummary,
-  EditorialVisual,
-} from "../components/blog/related-posts.astro";
-
-export type { SeriesEntry } from "../components/blog/series-banner.astro";
+export type { BlogPostSummary } from "../components/blog/related-posts.astro";
 
 export interface BlogSeries {
   entries: readonly SeriesEntry[];
@@ -35,7 +27,6 @@ export interface Props {
   authors: readonly BlogAuthor[];
   category: string;
   description: string;
-  headings: readonly TocHeading[];
   next?: { href: string; label: string };
   prev?: { href: string; label: string };
   publishedAt: Date;

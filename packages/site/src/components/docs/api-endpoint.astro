@@ -1,6 +1,11 @@
 ---
 import { cn } from "@peal/ui/tokens";
 
+import type {
+  ApiEndpointMethod,
+  ApiEndpointRequestTab,
+  ParamRow,
+} from "../../lib/site-content.ts";
 import CornerNodes from "../blocks/corner-nodes.astro";
 import type { BadgeTone } from "../primitives/badge.astro";
 import Badge from "../primitives/badge.astro";
@@ -9,18 +14,7 @@ import type { CodeTabItem } from "../primitives/code-tabs.astro";
 import CodeTabs from "../primitives/code-tabs.astro";
 import CopyButton from "../primitives/copy-button.astro";
 import Icon from "../primitives/icon.astro";
-import type { ParamRow } from "./param-table.astro";
 import ParamTable from "./param-table.astro";
-
-export type ApiEndpointMethod = "GET" | "POST" | "PATCH" | "DELETE" | "SSE";
-
-export interface ApiEndpointRequestTab {
-  code: string;
-  filename?: string;
-  id: string;
-  label: string;
-  lang: string;
-}
 
 export interface Props {
   class?: string;

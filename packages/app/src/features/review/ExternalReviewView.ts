@@ -11,7 +11,7 @@ import {
 import type { Html } from "effect/ui/html";
 import type { SamplePost, SampleReviewDecision } from "../../state/WorkspaceData.ts";
 
-export interface ExternalReviewViewOptions<M> {
+interface ExternalReviewViewOptions<M> {
   readonly commentDrafts: Readonly<Record<string, string>>;
   readonly decisions: readonly SampleReviewDecision[];
   readonly error?: string | null;

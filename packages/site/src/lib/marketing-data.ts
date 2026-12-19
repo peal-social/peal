@@ -1,7 +1,7 @@
 import { pealMediaUploadLimits, planRateCard } from "@peal/ui/marketing";
 import type { PealIconName } from "@peal/ui/tokens";
 
-export type ComparisonCellValue = boolean | string;
+type ComparisonCellValue = boolean | string;
 
 export interface ComparisonRow {
   readonly feature: string;

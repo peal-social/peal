@@ -6,9 +6,9 @@ import { Code } from "astro:components";
 import CopyButton from "./copy-button.astro";
 import Icon from "./icon.astro";
 
-export type CodeBlockFrame = "code" | "terminal";
+type CodeBlockFrame = "code" | "terminal";
 
-export type CodeBlockSurface = "auto" | "dark";
+type CodeBlockSurface = "auto" | "dark";
 
 export interface Props {
   class?: string;
