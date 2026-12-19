@@ -74,7 +74,7 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
         });
       }
 
-      const reconnected = state._tag === "Connected";
+      const reconnected = state._tag === "Connected" && state.status !== "disconnected";
 
       if (
         !reconnected &&

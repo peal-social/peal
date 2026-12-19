@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
+import { policyRetryOptions, retryPolicyDelivery } from "../shared/PolicyRetry.ts";
 import { ErasureNotifier } from "./ErasureNotifier.external.ts";
 import { Workspace } from "./Workspace.aggregate.ts";
 import { WorkspaceErased } from "./Workspace.command.ts";
@@ -15,12 +16,15 @@ export const ErasureCleanupLive = ErasureCleanup.toLayer(
     const notifier = yield* ErasureNotifier;
 
     return Effect.fn(function* ({ event }) {
-      yield* notifier
-        .purgeWorkspace({
+      yield* retryPolicyDelivery(
+        "ErasureCleanup.purgeWorkspace",
+        { erasedBy: event.erasedBy, workspaceId: event.workspaceId },
+        notifier.purgeWorkspace({
           erasedBy: event.erasedBy,
           workspaceId: event.workspaceId,
-        })
-        .pipe(Effect.catchTag("ErasureDeliveryFailed", () => Effect.void));
+        }),
+      );
     });
   }),
+  policyRetryOptions,
 );

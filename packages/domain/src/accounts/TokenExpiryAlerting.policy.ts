@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
+import { policyRetryOptions, retryPolicyDelivery } from "../shared/PolicyRetry.ts";
 import { ReconnectAlerts } from "./ReconnectAlerts.external.ts";
 import { SocialAccount } from "./SocialAccount.aggregate.ts";
 import { AccountMarkedNeedsReconnect, TokenMarkedExpiringSoon } from "./SocialAccount.command.ts";
@@ -19,27 +20,40 @@ export const TokenExpiryAlertingLive = TokenExpiryAlerting.toLayer(
       yield* Match.value(event).pipe(
         Match.tagsExhaustive({
           AccountMarkedNeedsReconnect: (marked) =>
-            alerts
-              .notifyReconnectRequired({
+            retryPolicyDelivery(
+              "TokenExpiryAlerting.notifyReconnectRequired",
+              {
+                platform: marked.platform,
+                socialAccountId: marked.socialAccountId,
+                workspaceId: marked.workspaceId,
+              },
+              alerts.notifyReconnectRequired({
                 expiresAt: null,
                 platform: marked.platform,
                 reason: marked.reason,
                 socialAccountId: marked.socialAccountId,
                 workspaceId: marked.workspaceId,
-              })
-              .pipe(Effect.catchTag("ReconnectAlertFailed", () => Effect.void)),
+              }),
+            ),
           TokenMarkedExpiringSoon: (expiring) =>
-            alerts
-              .notifyReconnectRequired({
+            retryPolicyDelivery(
+              "TokenExpiryAlerting.notifyReconnectRequired",
+              {
+                platform: expiring.platform,
+                socialAccountId: expiring.socialAccountId,
+                workspaceId: expiring.workspaceId,
+              },
+              alerts.notifyReconnectRequired({
                 expiresAt: expiring.expiresAt,
                 platform: expiring.platform,
                 reason: "OAuth token expires within 48 hours.",
                 socialAccountId: expiring.socialAccountId,
                 workspaceId: expiring.workspaceId,
-              })
-              .pipe(Effect.catchTag("ReconnectAlertFailed", () => Effect.void)),
+              }),
+            ),
         }),
       );
     });
   }),
+  policyRetryOptions,
 );

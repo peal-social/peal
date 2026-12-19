@@ -43,6 +43,7 @@ export const PendingInvitation = Schema.Struct({
   email: EmailAddress,
   role: WorkspaceRole,
 });
+export type PendingInvitation = typeof PendingInvitation.Type;
 
 export const WorkspaceState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
@@ -60,7 +61,7 @@ export type WorkspaceState = typeof WorkspaceState.Type;
 
 type ActiveWorkspace = Extract<WorkspaceState, { readonly _tag: "Active" }>;
 
-const ownerCount = (members: Readonly<Record<string, WorkspaceRole>>): number => {
+export const ownerCount = (members: Readonly<Record<string, WorkspaceRole>>): number => {
   let count = 0;
 
   for (const id of Object.keys(members)) {
@@ -71,6 +72,54 @@ const ownerCount = (members: Readonly<Record<string, WorkspaceRole>>): number =>
 
   return count;
 };
+
+export const createOwnerMembers = (ownerId: UserId): Readonly<Record<string, WorkspaceRole>> => ({
+  [ownerId]: "owner",
+});
+
+export const hasInvitation = (
+  invitations: Readonly<Record<string, PendingInvitation>>,
+  invitationId: string,
+): boolean => invitations[invitationId] !== undefined;
+
+export const putInvitation = (
+  invitations: Readonly<Record<string, PendingInvitation>>,
+  invitationId: string,
+  invitation: PendingInvitation,
+) => ({
+  ...invitations,
+  [invitationId]: invitation,
+});
+
+export const removeInvitation = (
+  invitations: Readonly<Record<string, PendingInvitation>>,
+  invitationId: string,
+): Readonly<Record<string, PendingInvitation>> => Record.remove(invitations, invitationId);
+
+export const hasMember = (
+  members: Readonly<Record<string, WorkspaceRole>>,
+  userId: string,
+): boolean => members[userId] !== undefined;
+
+export const memberHasRole = (
+  members: Readonly<Record<string, WorkspaceRole>>,
+  userId: string,
+  role: WorkspaceRole,
+): boolean => members[userId] === role;
+
+export const putMemberRole = (
+  members: Readonly<Record<string, WorkspaceRole>>,
+  userId: string,
+  role: WorkspaceRole,
+) => ({
+  ...members,
+  [userId]: role,
+});
+
+export const removeMemberEntry = (
+  members: Readonly<Record<string, WorkspaceRole>>,
+  userId: string,
+): Readonly<Record<string, WorkspaceRole>> => Record.remove(members, userId);
 
 const activeState = (state: WorkspaceState): Effect.Effect<ActiveWorkspace, WorkspaceNotActive> =>
   state._tag === "Active" ? Effect.succeed(state) : Effect.fail(new WorkspaceNotActive());
@@ -139,17 +188,16 @@ export class Workspace extends Domain.Aggregate("Workspace", {
     ChangeMemberRole: Effect.fn(function* (state, cmd) {
       yield* requireHumanOwner(cmd.workspaceId, "change member roles");
       const active = yield* activeState(state);
-      const currentRole = active.members[cmd.userId];
 
-      if (currentRole === undefined) {
+      if (!hasMember(active.members, cmd.userId)) {
         return yield* new MemberNotFound();
       }
 
-      if (currentRole === cmd.role) {
+      if (memberHasRole(active.members, cmd.userId, cmd.role)) {
         return [];
       }
 
-      if (currentRole === "owner" && ownerCount(active.members) <= 1) {
+      if (memberHasRole(active.members, cmd.userId, "owner") && ownerCount(active.members) <= 1) {
         return yield* new LastOwnerRequired();
       }
 
@@ -192,7 +240,7 @@ export class Workspace extends Domain.Aggregate("Workspace", {
       const actor = yield* requireHumanOwner(cmd.workspaceId, "invite members");
       const active = yield* activeState(state);
 
-      if (active.invitations[cmd.invitationId] !== undefined) {
+      if (hasInvitation(active.invitations, cmd.invitationId)) {
         return [];
       }
 
@@ -210,13 +258,12 @@ export class Workspace extends Domain.Aggregate("Workspace", {
     RemoveMember: Effect.fn(function* (state, cmd) {
       yield* requireHumanOwner(cmd.workspaceId, "remove members");
       const active = yield* activeState(state);
-      const currentRole = active.members[cmd.userId];
 
-      if (currentRole === undefined) {
+      if (!hasMember(active.members, cmd.userId)) {
         return yield* new MemberNotFound();
       }
 
-      if (currentRole === "owner" && ownerCount(active.members) <= 1) {
+      if (memberHasRole(active.members, cmd.userId, "owner") && ownerCount(active.members) <= 1) {
         return yield* new LastOwnerRequired();
       }
 
@@ -236,7 +283,7 @@ export class Workspace extends Domain.Aggregate("Workspace", {
       yield* requireHumanOwner(cmd.workspaceId, "revoke invitations");
       const active = yield* activeState(state);
 
-      if (active.invitations[cmd.invitationId] === undefined) {
+      if (!hasInvitation(active.invitations, cmd.invitationId)) {
         return yield* new InvitationNotFound();
       }
 
@@ -248,36 +295,36 @@ export class Workspace extends Domain.Aggregate("Workspace", {
       state._tag === "Active"
         ? {
             ...state,
-            invitations: Record.remove(state.invitations, event.invitationId),
-            members: { ...state.members, [event.userId]: event.role },
+            invitations: removeInvitation(state.invitations, event.invitationId),
+            members: putMemberRole(state.members, event.userId, event.role),
           }
         : state,
     InvitationRevoked: (state, event) =>
       state._tag === "Active"
-        ? { ...state, invitations: Record.remove(state.invitations, event.invitationId) }
+        ? { ...state, invitations: removeInvitation(state.invitations, event.invitationId) }
         : state,
     MemberInvited: (state, event) =>
       state._tag === "Active"
         ? {
             ...state,
-            invitations: {
-              ...state.invitations,
-              [event.invitationId]: { email: event.email, role: event.role },
-            },
+            invitations: putInvitation(state.invitations, event.invitationId, {
+              email: event.email,
+              role: event.role,
+            }),
           }
         : state,
     MemberRemoved: (state, event) =>
       state._tag === "Active"
-        ? { ...state, members: Record.remove(state.members, event.userId) }
+        ? { ...state, members: removeMemberEntry(state.members, event.userId) }
         : state,
     MemberRoleChanged: (state, event) =>
       state._tag === "Active"
-        ? { ...state, members: { ...state.members, [event.userId]: event.role } }
+        ? { ...state, members: putMemberRole(state.members, event.userId, event.role) }
         : state,
     WorkspaceCreated: (_, event) => ({
       _tag: "Active" as const,
       invitations: {},
-      members: { [event.ownerId]: "owner" as const },
+      members: createOwnerMembers(event.ownerId),
       name: event.name,
       slug: event.slug,
       timeZone: event.timeZone,

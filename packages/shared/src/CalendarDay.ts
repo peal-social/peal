@@ -1,13 +1,34 @@
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 
-/** A UTC calendar day formatted as `YYYY-MM-DD`. */
-export const CalendarDay = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u)).pipe(
-  Schema.brand("CalendarDay"),
-);
-export type CalendarDay = typeof CalendarDay.Type;
+export interface CalendarParts {
+  readonly day: number;
+  readonly month: number;
+  readonly year: number;
+}
 
-const daysFromCivil = (year: number, month: number, day: number): number => {
+const isLeapYear = (year: number): boolean =>
+  (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+
+const daysInMonth = (year: number, month: number): number => {
+  if (month === 2) {
+    return isLeapYear(year) ? 29 : 28;
+  }
+
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
+};
+
+/** Validates that a Gregorian calendar date exists (e.g. rejects 2026-02-31 and non-leap Feb 29). */
+export const isCalendarDate = (date: CalendarParts): boolean =>
+  date.year >= 1970 &&
+  date.year <= 9999 &&
+  date.month >= 1 &&
+  date.month <= 12 &&
+  date.day >= 1 &&
+  date.day <= daysInMonth(date.year, date.month);
+
+/** Howard Hinnant's civil-to-days algorithm (exact Gregorian days since 1970-01-01, no Date allocation). */
+export const daysFromCivil = (year: number, month: number, day: number): number => {
   const y = month <= 2 ? year - 1 : year;
   const era = Math.floor(y / 400);
   const yoe = y - era * 400;
@@ -17,6 +38,21 @@ const daysFromCivil = (year: number, month: number, day: number): number => {
 
   return era * 146_097 + doe - 719_468;
 };
+
+const isValidCalendarDayString = (value: string): boolean => {
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8, 10));
+
+  return isCalendarDate({ day, month, year });
+};
+
+/** A UTC calendar day formatted as `YYYY-MM-DD`. */
+export const CalendarDay = Schema.String.check(
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u),
+  Schema.makeFilter(isValidCalendarDayString, { expected: "a valid YYYY-MM-DD calendar date" }),
+).pipe(Schema.brand("CalendarDay"));
+export type CalendarDay = typeof CalendarDay.Type;
 
 /** The UTC day an instant falls in. */
 export const calendarDayOf = (instant: DateTime.Utc): CalendarDay =>

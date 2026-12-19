@@ -1,5 +1,5 @@
 import { Story } from "@alchemy.run/domain/Story";
-import { describe, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import {
   AdAccountId,
   AdCampaignId,
@@ -23,6 +23,7 @@ import {
 import {
   AdAccountNotApprovedForWrites,
   AdChangeApproved,
+  AdChangeExecutionFailed,
   AdChangeProposal,
   AdChangeProposed,
   AdChangeRollbackRequested,
@@ -32,7 +33,13 @@ import {
   ProposeAdChange,
   RollbackAdChange,
 } from "../src/ads/AdChangeProposal.aggregate.ts";
-import { AdExecutor, Ads, AdsHandlers, WorkspaceAds } from "../src/ads/Ads.model.ts";
+import {
+  AdExecutionError,
+  AdExecutor,
+  Ads,
+  AdsHandlers,
+  WorkspaceAds,
+} from "../src/ads/Ads.model.ts";
 import {
   AdCampaignSnapshot,
   Analytics,
@@ -45,6 +52,7 @@ import {
   RecordPaidCampaignSnapshot,
   WorkspaceAnalytics,
   adCampaignSnapshotKey,
+  workspacePaidCampaignKey,
 } from "../src/analytics/Analytics.model.ts";
 import { humanMember, mcpMember, system } from "../src/shared/Actor.ts";
 import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
@@ -265,6 +273,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
             field: "dailyBudgetCents",
             kind: "updateBudget",
             network: "meta",
+            previousTargetDailyBudgetCents: 0,
             proposalId,
             proposedDailyBudgetCents: 7500,
             proposedValue: "$75.00/day",
@@ -321,8 +330,11 @@ describe("Ads Change Sheet & Analytics separation", () => {
           proposalRef,
           new AdChangeRollbackRequested({
             adAccountId,
+            expectedTargetDailyBudgetCents: 7500,
             field: "dailyBudgetCents",
+            kind: "updateBudget",
             network: "meta",
+            previousTargetDailyBudgetCents: 0,
             previousValueSnapshot: "$50.00/day",
             proposalId,
             requestedBy: ownerId,
@@ -340,11 +352,20 @@ describe("Ads Change Sheet & Analytics separation", () => {
           workspaceId: wsId,
         }),
         Story.succeed(AdExecutor.rollbackChange, { reverted: true }),
-        Story.view(
-          WorkspaceAds,
-          wsId,
-          (view) => view.proposals[proposalId]?.status === "rolledBack",
+        Story.then(
+          adAccountRef,
+          new AdAccountCommittedSpendUpdated({
+            adAccountId,
+            committedDailyBudgetCents: 0,
+            targetDailyBudgetCents: 0,
+            targetRef: "campaign:camp_1",
+            workspaceId: wsId,
+          }),
         ),
+        Story.view(WorkspaceAds, wsId, (view) => {
+          expect(view.proposals[proposalId]?.status).toBe("rolledBack");
+          expect(view.accounts[adAccountId]?.committedDailyBudgetCents).toBe(0);
+        }),
       );
     },
   );
@@ -452,17 +473,50 @@ describe("Ads Change Sheet & Analytics separation", () => {
             workspaceId: WorkspaceId.make("ws_other_tenant"),
           }),
         ),
+        // Second ad account in the SAME workspace with identical external campaignId does NOT collide
+        Story.when(
+          new RecordPaidCampaignSnapshot({
+            row: {
+              ...paidRow,
+              adAccountId: AdAccountId.make("ad_google_2"),
+              network: "google",
+              spendCents: 22_000,
+            },
+            syncedAt,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          AdCampaignSnapshot.ref(
+            adCampaignSnapshotKey(wsId, AdAccountId.make("ad_google_2"), campaignId),
+          ),
+          new PaidCampaignSnapshotRecorded({
+            row: {
+              ...paidRow,
+              adAccountId: AdAccountId.make("ad_google_2"),
+              network: "google",
+              spendCents: 22_000,
+            },
+            syncedAt,
+            workspaceId: wsId,
+          }),
+        ),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.view(WorkspaceAnalytics, wsId, (view) => {
           const organic = view.organicPosts[nativeKey];
-          const paid = view.paidCampaigns[campaignId];
+          const metaPaid =
+            view.paidCampaigns[workspacePaidCampaignKey(paidRow.adAccountId, campaignId)];
+          const googlePaid =
+            view.paidCampaigns[
+              workspacePaidCampaignKey(AdAccountId.make("ad_google_2"), campaignId)
+            ];
 
-          return (
-            organic?.source === "native" &&
-            organic.impressions === 4100 &&
-            paid?.attributionWindow === "1d_view_7d_click" &&
-            paid.spendCents === 15_000
-          );
+          expect(organic?.source).toBe("native");
+          expect(organic?.impressions).toBe(4100);
+          expect(metaPaid?.attributionWindow).toBe("1d_view_7d_click");
+          expect(metaPaid?.spendCents).toBe(15_000);
+          expect(googlePaid?.network).toBe("google");
+          expect(googlePaid?.spendCents).toBe(22_000);
         }),
       );
     },
@@ -683,6 +737,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
             field: "dailyBudgetCents",
             kind: "updateBudget",
             network: "meta",
+            previousTargetDailyBudgetCents: 0,
             proposalId: propA,
             proposedDailyBudgetCents: 4000,
             proposedValue: "$40.00/day",
@@ -956,6 +1011,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           field: "dailyBudgetCents",
           kind: "updateBudget",
           network: "meta",
+          previousTargetDailyBudgetCents: 0,
           proposalId: propInitial,
           proposedDailyBudgetCents: 5000,
           proposedValue: "$50.00/day",
@@ -1056,6 +1112,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           field: "dailyBudgetCents",
           kind: "updateBudget",
           network: "meta",
+          previousTargetDailyBudgetCents: 5000,
           proposalId: propRaise,
           proposedDailyBudgetCents: 6000,
           proposedValue: "$60.00/day",
@@ -1237,6 +1294,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           field: "status",
           kind: "pauseCampaign",
           network: "meta",
+          previousTargetDailyBudgetCents: 0,
           proposalId: propPause,
           proposedDailyBudgetCents: 0,
           proposedValue: "PAUSED",
@@ -1280,4 +1338,652 @@ describe("Ads Change Sheet & Analytics separation", () => {
       ),
     );
   });
+
+  it.effect(
+    "prevents SyncAdAccountMonthSpend spend-ceiling desync, allows pause/neg-keyword at $0 cap, and releases committed spend on execution failure",
+    () => {
+      const ws = WorkspaceId.make("ws_ads_tla_guards");
+      const owner = UserId.make("usr_owner_tla");
+      const adAccountId = AdAccountId.make("ad_tla_1");
+      const accountRef = AdAccount.ref(adAccountId);
+      const propA = AdChangeProposalId.make("prop_tla_a");
+      const propB = AdChangeProposalId.make("prop_tla_b");
+      const propFail = AdChangeProposalId.make("prop_tla_fail");
+      const propPauseZeroCap = AdChangeProposalId.make("prop_tla_pause_0");
+      const propNegZeroCap = AdChangeProposalId.make("prop_tla_neg_0");
+      const propBudgetZeroCap = AdChangeProposalId.make("prop_tla_budget_0");
+
+      return adsStory(
+        Story.provide(CurrentActor, system("oauth")),
+        Story.when(
+          new ConnectAdAccount({
+            adAccountId,
+            defaultAttributionWindow: "1d_view_7d_click",
+            displayName: "TLA Guard Ads",
+            externalAccountId: "act_tla_1",
+            network: "google",
+            vaultRef: "vault:tla_1",
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          accountRef,
+          new AdAccountConnected({
+            adAccountId,
+            defaultAttributionWindow: "1d_view_7d_click",
+            displayName: "TLA Guard Ads",
+            externalAccountId: "act_tla_1",
+            network: "google",
+            vaultRef: "vault:tla_1",
+            workspaceId: ws,
+          }),
+        ),
+        Story.replied({ adAccountId }),
+        Story.provide(
+          CurrentActor,
+          humanMember(ws, owner, "owner", false, { remainingDaysInMonth: 10 }),
+        ),
+        Story.when(
+          new ConfigureAdAccountWrites({
+            adAccountId,
+            dailyBudgetCapCents: 10_000,
+            enableWrites: true,
+            monthlySpendCeilingCents: 200_000,
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          accountRef,
+          new AdAccountWritesConfigured({
+            adAccountId,
+            ceiling: {
+              currency: "USD",
+              dailyBudgetCapCents: 10_000,
+              monthlySpendCeilingCents: 200_000,
+            },
+            status: "writesApproved",
+            workspaceId: ws,
+          }),
+        ),
+        // Approve camp A ($50/day) and camp B ($50/day) -> committed = $100/day
+        Story.when(
+          new ProposeAdChange({
+            adAccountId,
+            campaignId: null,
+            currentValue: "$0/day",
+            estimatedDailySpendDeltaCents: 5000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            linkedPostId: null,
+            network: "google",
+            proposalId: propA,
+            proposedDailyBudgetCents: 5000,
+            proposedValue: "$50.00/day",
+            rationale: "Fund camp A",
+            targetRef: "campaign:camp_a",
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          AdChangeProposal.ref(propA),
+          new AdChangeProposed({
+            adAccountId,
+            campaignId: null,
+            currentValue: "$0/day",
+            estimatedDailySpendDeltaCents: 5000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            linkedPostId: null,
+            network: "google",
+            proposalId: propA,
+            proposedByKind: "member",
+            proposedDailyBudgetCents: 5000,
+            proposedValue: "$50.00/day",
+            rationale: "Fund camp A",
+            targetRef: "campaign:camp_a",
+            workspaceId: ws,
+          }),
+        ),
+        Story.replied({ proposalId: propA }),
+        Story.when(new ApproveAdChange({ adAccountId, proposalId: propA, workspaceId: ws })),
+        Story.then(
+          AdChangeProposal.ref(propA),
+          new AdChangeApproved({
+            adAccountId,
+            approvedBy: owner,
+            approvedWithinCeiling: true,
+            ceilingDailyBudgetCapCents: 10_000,
+            ceilingMonthlySpendCents: 200_000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            network: "google",
+            previousTargetDailyBudgetCents: 0,
+            proposalId: propA,
+            proposedDailyBudgetCents: 5000,
+            proposedValue: "$50.00/day",
+            targetRef: "campaign:camp_a",
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          accountRef,
+          new AdAccountCommittedSpendUpdated({
+            adAccountId,
+            committedDailyBudgetCents: 5000,
+            targetDailyBudgetCents: 5000,
+            targetRef: "campaign:camp_a",
+            workspaceId: ws,
+          }),
+        ),
+        Story.call(AdExecutor.applyAndVerify, {
+          adAccountId,
+          field: "dailyBudgetCents",
+          kind: "updateBudget",
+          network: "google",
+          proposalId: propA,
+          proposedDailyBudgetCents: 5000,
+          proposedValue: "$50.00/day",
+          targetRef: "campaign:camp_a",
+          workspaceId: ws,
+        }),
+        Story.succeed(AdExecutor.applyAndVerify, {
+          liveVerifiedValue: "$50.00/day",
+          previousValueSnapshot: "$0/day",
+        }),
+        Story.then(
+          AdChangeProposal.ref(propA),
+          new AdChangeVerified({
+            liveVerifiedValue: "$50.00/day",
+            previousValueSnapshot: "$0/day",
+            proposalId: propA,
+            workspaceId: ws,
+          }),
+        ),
+        Story.when(
+          new ProposeAdChange({
+            adAccountId,
+            campaignId: null,
+            currentValue: "$0/day",
+            estimatedDailySpendDeltaCents: 5000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            linkedPostId: null,
+            network: "google",
+            proposalId: propB,
+            proposedDailyBudgetCents: 5000,
+            proposedValue: "$50.00/day",
+            rationale: "Fund camp B",
+            targetRef: "campaign:camp_b",
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          AdChangeProposal.ref(propB),
+          new AdChangeProposed({
+            adAccountId,
+            campaignId: null,
+            currentValue: "$0/day",
+            estimatedDailySpendDeltaCents: 5000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            linkedPostId: null,
+            network: "google",
+            proposalId: propB,
+            proposedByKind: "member",
+            proposedDailyBudgetCents: 5000,
+            proposedValue: "$50.00/day",
+            rationale: "Fund camp B",
+            targetRef: "campaign:camp_b",
+            workspaceId: ws,
+          }),
+        ),
+        Story.replied({ proposalId: propB }),
+        Story.when(new ApproveAdChange({ adAccountId, proposalId: propB, workspaceId: ws })),
+        Story.then(
+          AdChangeProposal.ref(propB),
+          new AdChangeApproved({
+            adAccountId,
+            approvedBy: owner,
+            approvedWithinCeiling: true,
+            ceilingDailyBudgetCapCents: 10_000,
+            ceilingMonthlySpendCents: 200_000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            network: "google",
+            previousTargetDailyBudgetCents: 0,
+            proposalId: propB,
+            proposedDailyBudgetCents: 5000,
+            proposedValue: "$50.00/day",
+            targetRef: "campaign:camp_b",
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          accountRef,
+          new AdAccountCommittedSpendUpdated({
+            adAccountId,
+            committedDailyBudgetCents: 10_000,
+            targetDailyBudgetCents: 5000,
+            targetRef: "campaign:camp_b",
+            workspaceId: ws,
+          }),
+        ),
+        Story.call(AdExecutor.applyAndVerify, {
+          adAccountId,
+          field: "dailyBudgetCents",
+          kind: "updateBudget",
+          network: "google",
+          proposalId: propB,
+          proposedDailyBudgetCents: 5000,
+          proposedValue: "$50.00/day",
+          targetRef: "campaign:camp_b",
+          workspaceId: ws,
+        }),
+        Story.succeed(AdExecutor.applyAndVerify, {
+          liveVerifiedValue: "$50.00/day",
+          previousValueSnapshot: "$0/day",
+        }),
+        Story.then(
+          AdChangeProposal.ref(propB),
+          new AdChangeVerified({
+            liveVerifiedValue: "$50.00/day",
+            previousValueSnapshot: "$0/day",
+            proposalId: propB,
+            workspaceId: ws,
+          }),
+        ),
+        // Stale SyncAdAccountMonthSpend reporting activeDailyBudgetCents=2000 MUST clamp to 10_000
+        Story.provide(CurrentActor, system("metrics")),
+        Story.when(
+          new SyncAdAccountMonthSpend({
+            activeDailyBudgetCents: 2000,
+            adAccountId,
+            currentMonthSpendCents: 15_000,
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          accountRef,
+          new AdAccountMonthSpendSynced({
+            activeDailyBudgetCents: 10_000,
+            adAccountId,
+            currentMonthSpendCents: 15_000,
+            workspaceId: ws,
+          }),
+        ),
+        // Execution failure releases committed spend for camp C (was $0 -> $40 -> failed -> restored $0)
+        Story.provide(
+          CurrentActor,
+          humanMember(ws, owner, "owner", false, { remainingDaysInMonth: 10 }),
+        ),
+        Story.when(
+          new ProposeAdChange({
+            adAccountId,
+            campaignId: null,
+            currentValue: "$0/day",
+            estimatedDailySpendDeltaCents: 4000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            linkedPostId: null,
+            network: "google",
+            proposalId: propFail,
+            proposedDailyBudgetCents: 4000,
+            proposedValue: "$40.00/day",
+            rationale: "Fund camp C",
+            targetRef: "campaign:camp_c",
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          AdChangeProposal.ref(propFail),
+          new AdChangeProposed({
+            adAccountId,
+            campaignId: null,
+            currentValue: "$0/day",
+            estimatedDailySpendDeltaCents: 4000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            linkedPostId: null,
+            network: "google",
+            proposalId: propFail,
+            proposedByKind: "member",
+            proposedDailyBudgetCents: 4000,
+            proposedValue: "$40.00/day",
+            rationale: "Fund camp C",
+            targetRef: "campaign:camp_c",
+            workspaceId: ws,
+          }),
+        ),
+        Story.replied({ proposalId: propFail }),
+        Story.when(new ApproveAdChange({ adAccountId, proposalId: propFail, workspaceId: ws })),
+        Story.then(
+          AdChangeProposal.ref(propFail),
+          new AdChangeApproved({
+            adAccountId,
+            approvedBy: owner,
+            approvedWithinCeiling: true,
+            ceilingDailyBudgetCapCents: 10_000,
+            ceilingMonthlySpendCents: 200_000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            network: "google",
+            previousTargetDailyBudgetCents: 0,
+            proposalId: propFail,
+            proposedDailyBudgetCents: 4000,
+            proposedValue: "$40.00/day",
+            targetRef: "campaign:camp_c",
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          accountRef,
+          new AdAccountCommittedSpendUpdated({
+            adAccountId,
+            committedDailyBudgetCents: 14_000,
+            targetDailyBudgetCents: 4000,
+            targetRef: "campaign:camp_c",
+            workspaceId: ws,
+          }),
+        ),
+        Story.call(AdExecutor.applyAndVerify, {
+          adAccountId,
+          field: "dailyBudgetCents",
+          kind: "updateBudget",
+          network: "google",
+          proposalId: propFail,
+          proposedDailyBudgetCents: 4000,
+          proposedValue: "$40.00/day",
+          targetRef: "campaign:camp_c",
+          workspaceId: ws,
+        }),
+        Story.fail(
+          AdExecutor.applyAndVerify,
+          new AdExecutionError({ reason: "Google Ads API rejected campaign budget" }),
+        ),
+        Story.then(
+          AdChangeProposal.ref(propFail),
+          new AdChangeExecutionFailed({
+            adAccountId,
+            errorMessage: "Google Ads API rejected campaign budget",
+            expectedTargetDailyBudgetCents: 4000,
+            kind: "updateBudget",
+            previousTargetDailyBudgetCents: 0,
+            proposalId: propFail,
+            targetRef: "campaign:camp_c",
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          accountRef,
+          new AdAccountCommittedSpendUpdated({
+            adAccountId,
+            committedDailyBudgetCents: 10_000,
+            targetDailyBudgetCents: 0,
+            targetRef: "campaign:camp_c",
+            workspaceId: ws,
+          }),
+        ),
+        // Owner drops daily cap and monthly ceiling to $0 (emergency freeze)
+        Story.when(
+          new ConfigureAdAccountWrites({
+            adAccountId,
+            dailyBudgetCapCents: 0,
+            enableWrites: true,
+            monthlySpendCeilingCents: 0,
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          accountRef,
+          new AdAccountWritesConfigured({
+            adAccountId,
+            ceiling: {
+              currency: "USD",
+              dailyBudgetCapCents: 0,
+              monthlySpendCeilingCents: 0,
+            },
+            status: "writesApproved",
+            workspaceId: ws,
+          }),
+        ),
+        // Even at $0 daily cap with non-zero proposedDailyBudgetCents, addNegativeKeyword & pauseCampaign succeed!
+        Story.when(
+          new ProposeAdChange({
+            adAccountId,
+            campaignId: null,
+            currentValue: "",
+            estimatedDailySpendDeltaCents: 0,
+            field: "negativeKeywords",
+            kind: "addNegativeKeyword",
+            linkedPostId: null,
+            network: "google",
+            proposalId: propNegZeroCap,
+            proposedDailyBudgetCents: 5000,
+            proposedValue: "free download",
+            rationale: "Stop wasted clicks",
+            targetRef: "campaign:camp_a",
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          AdChangeProposal.ref(propNegZeroCap),
+          new AdChangeProposed({
+            adAccountId,
+            campaignId: null,
+            currentValue: "",
+            estimatedDailySpendDeltaCents: 0,
+            field: "negativeKeywords",
+            kind: "addNegativeKeyword",
+            linkedPostId: null,
+            network: "google",
+            proposalId: propNegZeroCap,
+            proposedByKind: "member",
+            proposedDailyBudgetCents: 5000,
+            proposedValue: "free download",
+            rationale: "Stop wasted clicks",
+            targetRef: "campaign:camp_a",
+            workspaceId: ws,
+          }),
+        ),
+        Story.replied({ proposalId: propNegZeroCap }),
+        Story.when(
+          new ApproveAdChange({ adAccountId, proposalId: propNegZeroCap, workspaceId: ws }),
+        ),
+        Story.then(
+          AdChangeProposal.ref(propNegZeroCap),
+          new AdChangeApproved({
+            adAccountId,
+            approvedBy: owner,
+            approvedWithinCeiling: true,
+            ceilingDailyBudgetCapCents: 0,
+            ceilingMonthlySpendCents: 0,
+            field: "negativeKeywords",
+            kind: "addNegativeKeyword",
+            network: "google",
+            proposalId: propNegZeroCap,
+            proposedDailyBudgetCents: 5000,
+            proposedValue: "free download",
+            targetRef: "campaign:camp_a",
+            workspaceId: ws,
+          }),
+        ),
+        Story.call(AdExecutor.applyAndVerify, {
+          adAccountId,
+          field: "negativeKeywords",
+          kind: "addNegativeKeyword",
+          network: "google",
+          proposalId: propNegZeroCap,
+          proposedDailyBudgetCents: 5000,
+          proposedValue: "free download",
+          targetRef: "campaign:camp_a",
+          workspaceId: ws,
+        }),
+        Story.succeed(AdExecutor.applyAndVerify, {
+          liveVerifiedValue: "free download",
+          previousValueSnapshot: "",
+        }),
+        Story.then(
+          AdChangeProposal.ref(propNegZeroCap),
+          new AdChangeVerified({
+            liveVerifiedValue: "free download",
+            previousValueSnapshot: "",
+            proposalId: propNegZeroCap,
+            workspaceId: ws,
+          }),
+        ),
+        // Pausing camp A at $0 cap succeeds AND preserves camp B's $50/day (committed drops 10_000 -> 5000)
+        Story.when(
+          new ProposeAdChange({
+            adAccountId,
+            campaignId: null,
+            currentValue: "ACTIVE",
+            estimatedDailySpendDeltaCents: -5000,
+            field: "status",
+            kind: "pauseCampaign",
+            linkedPostId: null,
+            network: "google",
+            proposalId: propPauseZeroCap,
+            proposedDailyBudgetCents: 5000,
+            proposedValue: "PAUSED",
+            rationale: "Emergency stop camp A",
+            targetRef: "campaign:camp_a",
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          AdChangeProposal.ref(propPauseZeroCap),
+          new AdChangeProposed({
+            adAccountId,
+            campaignId: null,
+            currentValue: "ACTIVE",
+            estimatedDailySpendDeltaCents: -5000,
+            field: "status",
+            kind: "pauseCampaign",
+            linkedPostId: null,
+            network: "google",
+            proposalId: propPauseZeroCap,
+            proposedByKind: "member",
+            proposedDailyBudgetCents: 5000,
+            proposedValue: "PAUSED",
+            rationale: "Emergency stop camp A",
+            targetRef: "campaign:camp_a",
+            workspaceId: ws,
+          }),
+        ),
+        Story.replied({ proposalId: propPauseZeroCap }),
+        Story.when(
+          new ApproveAdChange({ adAccountId, proposalId: propPauseZeroCap, workspaceId: ws }),
+        ),
+        Story.then(
+          AdChangeProposal.ref(propPauseZeroCap),
+          new AdChangeApproved({
+            adAccountId,
+            approvedBy: owner,
+            approvedWithinCeiling: true,
+            ceilingDailyBudgetCapCents: 0,
+            ceilingMonthlySpendCents: 0,
+            field: "status",
+            kind: "pauseCampaign",
+            network: "google",
+            previousTargetDailyBudgetCents: 5000,
+            proposalId: propPauseZeroCap,
+            proposedDailyBudgetCents: 5000,
+            proposedValue: "PAUSED",
+            targetRef: "campaign:camp_a",
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          accountRef,
+          new AdAccountCommittedSpendUpdated({
+            adAccountId,
+            committedDailyBudgetCents: 5000,
+            targetDailyBudgetCents: 0,
+            targetRef: "campaign:camp_a",
+            workspaceId: ws,
+          }),
+        ),
+        Story.call(AdExecutor.applyAndVerify, {
+          adAccountId,
+          field: "status",
+          kind: "pauseCampaign",
+          network: "google",
+          proposalId: propPauseZeroCap,
+          proposedDailyBudgetCents: 5000,
+          proposedValue: "PAUSED",
+          targetRef: "campaign:camp_a",
+          workspaceId: ws,
+        }),
+        Story.succeed(AdExecutor.applyAndVerify, {
+          liveVerifiedValue: "PAUSED",
+          previousValueSnapshot: "ACTIVE",
+        }),
+        Story.then(
+          AdChangeProposal.ref(propPauseZeroCap),
+          new AdChangeVerified({
+            liveVerifiedValue: "PAUSED",
+            previousValueSnapshot: "ACTIVE",
+            proposalId: propPauseZeroCap,
+            workspaceId: ws,
+          }),
+        ),
+        // Spend-bearing updateBudget STILL rejects at $0 cap
+        Story.when(
+          new ProposeAdChange({
+            adAccountId,
+            campaignId: null,
+            currentValue: "$0/day",
+            estimatedDailySpendDeltaCents: 100,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            linkedPostId: null,
+            network: "google",
+            proposalId: propBudgetZeroCap,
+            proposedDailyBudgetCents: 100,
+            proposedValue: "$1.00/day",
+            rationale: "Blocked during freeze",
+            targetRef: "campaign:camp_d",
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          AdChangeProposal.ref(propBudgetZeroCap),
+          new AdChangeProposed({
+            adAccountId,
+            campaignId: null,
+            currentValue: "$0/day",
+            estimatedDailySpendDeltaCents: 100,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            linkedPostId: null,
+            network: "google",
+            proposalId: propBudgetZeroCap,
+            proposedByKind: "member",
+            proposedDailyBudgetCents: 100,
+            proposedValue: "$1.00/day",
+            rationale: "Blocked during freeze",
+            targetRef: "campaign:camp_d",
+            workspaceId: ws,
+          }),
+        ),
+        Story.replied({ proposalId: propBudgetZeroCap }),
+        Story.when(
+          new ApproveAdChange({ adAccountId, proposalId: propBudgetZeroCap, workspaceId: ws }),
+        ),
+        Story.rejected(
+          new AdSpendCeilingExceeded({
+            dailyBudgetCapCents: 0,
+            monthlySpendCeilingCents: 0,
+            proposedDailyBudgetCents: 100,
+          }),
+        ),
+        Story.view(WorkspaceAds, ws, (view) => {
+          expect(view.accounts[adAccountId]?.committedDailyBudgetCents).toBe(5000);
+          expect(view.proposals[propFail]?.status).toBe("failed");
+          expect(view.proposals[propPauseZeroCap]?.status).toBe("verified");
+          expect(view.proposals[propNegZeroCap]?.status).toBe("verified");
+        }),
+      );
+    },
+  );
 });

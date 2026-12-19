@@ -1,5 +1,5 @@
 import { Story } from "@alchemy.run/domain/Story";
-import { describe, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { ConnectLinkId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as DateTime from "effect/DateTime";
 import * as Redacted from "effect/Redacted";
@@ -16,7 +16,7 @@ import {
   RecordConnectLinkUse,
   RevokeConnectLink,
 } from "../src/accounts/ConnectLink.command.ts";
-import { ReconnectAlerts } from "../src/accounts/ReconnectAlerts.external.ts";
+import { ReconnectAlertFailed, ReconnectAlerts } from "../src/accounts/ReconnectAlerts.external.ts";
 import { SocialAccount } from "../src/accounts/SocialAccount.aggregate.ts";
 import {
   AccountMarkedNeedsReconnect,
@@ -366,4 +366,256 @@ describe("Accounts model", () => {
       );
     },
   );
+
+  it.effect(
+    "enforces maxSocialAccounts when reconnecting a disconnected account while allowing active/needsReconnect refresh",
+    () => {
+      const accountId = SocialAccountId.make("sa_quota_1");
+      const accountRef = SocialAccount.ref(accountId);
+      const atQuotaEntitlements = {
+        activeSocialAccountCount: 3,
+        adsWriteApprovalEnabled: false,
+        clientConnectLinksIncluded: false,
+        maxSocialAccounts: 3,
+      };
+      const belowQuotaEntitlements = {
+        activeSocialAccountCount: 2,
+        adsWriteApprovalEnabled: false,
+        clientConnectLinksIncluded: false,
+        maxSocialAccounts: 3,
+      };
+
+      return story(
+        Story.provide(
+          CurrentActor,
+          humanMember(wsId, ownerId, "owner", false, { entitlements: belowQuotaEntitlements }),
+        ),
+        Story.when(
+          new ConnectSocialAccount({
+            displayName: "Quota Account",
+            externalAccountId: "ext_q1",
+            handle: "@quota1",
+            loginKind: null,
+            platform: "bluesky",
+            socialAccountId: accountId,
+            tokenExpiresAt: null,
+            vaultRef: "vault:q1",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          accountRef,
+          new SocialAccountConnected({
+            displayName: "Quota Account",
+            externalAccountId: "ext_q1",
+            handle: "@quota1",
+            loginKind: null,
+            platform: "bluesky",
+            reconnected: false,
+            socialAccountId: accountId,
+            tokenExpiresAt: null,
+            vaultRef: "vault:q1",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ socialAccountId: accountId }),
+        // Reconnecting a still-counted `needsReconnect` account at quota succeeds (`reconnected: true`)
+        Story.provide(CurrentActor, system("token-refresh")),
+        Story.when(
+          new MarkNeedsReconnect({
+            reason: "Token expired",
+            socialAccountId: accountId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          accountRef,
+          new AccountMarkedNeedsReconnect({
+            platform: "bluesky",
+            reason: "Token expired",
+            socialAccountId: accountId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(ReconnectAlerts.notifyReconnectRequired, {
+          platform: "bluesky",
+          reason: "Token expired",
+          socialAccountId: accountId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(ReconnectAlerts.notifyReconnectRequired, { delivered: true }),
+        Story.provide(
+          CurrentActor,
+          humanMember(wsId, ownerId, "owner", false, { entitlements: atQuotaEntitlements }),
+        ),
+        Story.when(
+          new ConnectSocialAccount({
+            displayName: "Quota Account",
+            externalAccountId: "ext_q1",
+            handle: "@quota1",
+            loginKind: null,
+            platform: "bluesky",
+            socialAccountId: accountId,
+            tokenExpiresAt: null,
+            vaultRef: "vault:q1:refreshed",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          accountRef,
+          new SocialAccountConnected({
+            displayName: "Quota Account",
+            externalAccountId: "ext_q1",
+            handle: "@quota1",
+            loginKind: null,
+            platform: "bluesky",
+            reconnected: true,
+            socialAccountId: accountId,
+            tokenExpiresAt: null,
+            vaultRef: "vault:q1:refreshed",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ socialAccountId: accountId }),
+        // Disconnecting releases the slot; reconnecting a disconnected account at quota MUST reject
+        Story.when(new DisconnectSocialAccount({ socialAccountId: accountId, workspaceId: wsId })),
+        Story.then(
+          accountRef,
+          new SocialAccountDisconnected({
+            platform: "bluesky",
+            socialAccountId: accountId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.when(
+          new ConnectSocialAccount({
+            displayName: "Quota Account",
+            externalAccountId: "ext_q1",
+            handle: "@quota1",
+            loginKind: null,
+            platform: "bluesky",
+            socialAccountId: accountId,
+            tokenExpiresAt: null,
+            vaultRef: "vault:q1:bypass",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(
+          new Forbidden({
+            reason:
+              "Plan limit reached (3 connected social accounts). Upgrade your plan to connect more accounts.",
+          }),
+        ),
+        // Below quota, reconnecting the disconnected account succeeds with `reconnected: false`
+        Story.provide(
+          CurrentActor,
+          humanMember(wsId, ownerId, "owner", false, { entitlements: belowQuotaEntitlements }),
+        ),
+        Story.when(
+          new ConnectSocialAccount({
+            displayName: "Quota Account",
+            externalAccountId: "ext_q1",
+            handle: "@quota1",
+            loginKind: null,
+            platform: "bluesky",
+            socialAccountId: accountId,
+            tokenExpiresAt: null,
+            vaultRef: "vault:q1:reconnected",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          accountRef,
+          new SocialAccountConnected({
+            displayName: "Quota Account",
+            externalAccountId: "ext_q1",
+            handle: "@quota1",
+            loginKind: null,
+            platform: "bluesky",
+            reconnected: false,
+            socialAccountId: accountId,
+            tokenExpiresAt: null,
+            vaultRef: "vault:q1:reconnected",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ socialAccountId: accountId }),
+        Story.view(WorkspaceConnections, wsId, (view) => {
+          expect(view.connections[accountId]?.status).toBe("active");
+        }),
+      );
+    },
+  );
+
+  it.live("retries transient ReconnectAlerts failures with bounded backoff", () => {
+    const accountId = SocialAccountId.make("sa_retry_alert_1");
+    const accountRef = SocialAccount.ref(accountId);
+
+    return story(
+      Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+      Story.when(
+        new ConnectSocialAccount({
+          displayName: "Retry Alert Account",
+          externalAccountId: "ext_ra1",
+          handle: "@retryalert",
+          loginKind: null,
+          platform: "bluesky",
+          socialAccountId: accountId,
+          tokenExpiresAt: null,
+          vaultRef: "vault:ra1",
+          workspaceId: wsId,
+        }),
+      ),
+      Story.then(
+        accountRef,
+        new SocialAccountConnected({
+          displayName: "Retry Alert Account",
+          externalAccountId: "ext_ra1",
+          handle: "@retryalert",
+          loginKind: null,
+          platform: "bluesky",
+          reconnected: false,
+          socialAccountId: accountId,
+          tokenExpiresAt: null,
+          vaultRef: "vault:ra1",
+          workspaceId: wsId,
+        }),
+      ),
+      Story.replied({ socialAccountId: accountId }),
+      Story.provide(CurrentActor, system("token-refresh")),
+      Story.when(
+        new MarkNeedsReconnect({
+          reason: "Temporary email outage",
+          socialAccountId: accountId,
+          workspaceId: wsId,
+        }),
+      ),
+      Story.then(
+        accountRef,
+        new AccountMarkedNeedsReconnect({
+          platform: "bluesky",
+          reason: "Temporary email outage",
+          socialAccountId: accountId,
+          workspaceId: wsId,
+        }),
+      ),
+      Story.call(ReconnectAlerts.notifyReconnectRequired, {
+        platform: "bluesky",
+        reason: "Temporary email outage",
+        socialAccountId: accountId,
+        workspaceId: wsId,
+      }),
+      Story.fail(
+        ReconnectAlerts.notifyReconnectRequired,
+        new ReconnectAlertFailed({ reason: "503 upstream timeout" }),
+      ),
+      Story.call(ReconnectAlerts.notifyReconnectRequired, {
+        platform: "bluesky",
+        reason: "Temporary email outage",
+        socialAccountId: accountId,
+        workspaceId: wsId,
+      }),
+      Story.succeed(ReconnectAlerts.notifyReconnectRequired, { delivered: true }),
+    );
+  });
 });

@@ -84,6 +84,10 @@ export class MediaAsset extends Domain.Aggregate("MediaAsset", {
         return yield* new MediaAlreadyDeleted();
       }
 
+      if (state._tag !== "Uploading") {
+        return [];
+      }
+
       return [
         new MediaMarkedFailed({
           mediaId: cmd.mediaId,
@@ -140,12 +144,15 @@ export class MediaAsset extends Domain.Aggregate("MediaAsset", {
   },
   evolve: {
     MediaDeleted: (_, event) => ({ _tag: "Deleted" as const, workspaceId: event.workspaceId }),
-    MediaMarkedFailed: (_, event) => ({
-      _tag: "Failed" as const,
-      mediaId: event.mediaId,
-      reason: event.reason,
-      workspaceId: event.workspaceId,
-    }),
+    MediaMarkedFailed: (state, event) =>
+      state._tag === "Uploading"
+        ? {
+            _tag: "Failed" as const,
+            mediaId: event.mediaId,
+            reason: event.reason,
+            workspaceId: event.workspaceId,
+          }
+        : state,
     MediaMarkedReady: (state, event) =>
       state._tag === "Uploading"
         ? {
@@ -184,5 +191,6 @@ export class MediaAsset extends Domain.Aggregate("MediaAsset", {
   transitions: {
     DeletedMediaStaysDeleted: ({ after, before }) =>
       before._tag !== "Deleted" || after._tag === "Deleted",
+    ReadyMediaNeverFails: ({ after, before }) => before._tag !== "Ready" || after._tag !== "Failed",
   },
 }) {}
