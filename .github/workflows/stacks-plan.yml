@@ -23,6 +23,7 @@ on:
           - app
           - telemetry
           - global
+          - uptime
       stage:
         description: "Alchemy stage to plan against"
         type: string
@@ -146,7 +147,7 @@ jobs:
           stacks=(site app telemetry global)
           if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "${INPUT_STACK:-}" ] && [ "$INPUT_STACK" != "all" ]; then
             case "$INPUT_STACK" in
-              site|app|telemetry|global) stacks=("$INPUT_STACK") ;;
+              site|app|telemetry|global|uptime) stacks=("$INPUT_STACK") ;;
               *)
                 echo "Invalid stack selection: $INPUT_STACK" >&2
                 exit 1
@@ -200,6 +201,10 @@ jobs:
                 ;;
               global)
                 [ -n "${GITHUB_ACCESS_TOKEN:-}" ] || missing+=(PEAL_GITHUB_TOKEN)
+                ;;
+              uptime)
+                # Hetzner peal-sandbox SSH secrets live exclusively on the `production` environment.
+                missing+=(UPTIME_DOCKER_SSH_HOST UPTIME_SSH_PRIVATE_KEY UPTIME_SSH_KNOWN_HOSTS)
                 ;;
               app)
                 [ -n "${STRIPE_API_KEY:-}" ] || missing+=(STRIPE_API_KEY)

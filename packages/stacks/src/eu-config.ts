@@ -250,16 +250,19 @@ export const normalizeDockerSshEndpoint = (raw: string): string => {
 };
 
 /**
- * Resolves and validates the remote Scaleway Start-2-L SSH Docker endpoint.
- * Fail-closed in `prod` (`PEAL_DOCKER_SSH_HOST` required); optional in non-`prod` stages,
- * and validates scheme + absence of inline SSH passwords whenever provided.
+ * Resolves and validates a remote SSH Docker endpoint env var.
+ * Fail-closed when `required` is `true`; optional otherwise, while still validating
+ * scheme and absence of inline SSH passwords whenever provided.
  */
-export const resolveDockerSshEndpoint = (isProd: boolean): Config.Config<Option.Option<string>> =>
-  isProd
-    ? Config.schema(DockerHostEndpointSchema, "PEAL_DOCKER_SSH_HOST").pipe(
+export const resolveDockerSshEndpointFor = (
+  envName: string,
+  required: boolean,
+): Config.Config<Option.Option<string>> =>
+  required
+    ? Config.schema(DockerHostEndpointSchema, envName).pipe(
         Config.map((value) => Option.some(normalizeDockerSshEndpoint(value))),
       )
-    : Config.option(Config.String("PEAL_DOCKER_SSH_HOST")).pipe(
+    : Config.option(Config.String(envName)).pipe(
         Config.flatMap((maybeRaw) => {
           const trimmed = Option.map(maybeRaw, (raw) => raw.trim()).pipe(
             Option.filter((value) => value.length > 0),
@@ -269,11 +272,89 @@ export const resolveDockerSshEndpoint = (isProd: boolean): Config.Config<Option.
             return Config.succeed(Option.none<string>());
           }
 
-          return Config.schema(DockerHostEndpointSchema, "PEAL_DOCKER_SSH_HOST").pipe(
+          return Config.schema(DockerHostEndpointSchema, envName).pipe(
             Config.map((value) => Option.some(normalizeDockerSshEndpoint(value))),
           );
         }),
       );
+
+/**
+ * Resolves and validates the remote Scaleway Start-2-L SSH Docker endpoint.
+ * Fail-closed in `prod` (`PEAL_DOCKER_SSH_HOST` required); optional in non-`prod` stages,
+ * and validates scheme + absence of inline SSH passwords whenever provided.
+ */
+export const resolveDockerSshEndpoint = (isProd: boolean): Config.Config<Option.Option<string>> =>
+  resolveDockerSshEndpointFor("PEAL_DOCKER_SSH_HOST", isProd);
+
+const makeTelegramBotTokenSchema = (envName: string) =>
+  Schema.String.pipe(
+    Schema.check(
+      Schema.makeFilter((value) => {
+        const trimmed = value.trim();
+
+        if (trimmed.length === 0 || /[\s/?#]/u.test(trimmed)) {
+          return `${envName} must be non-empty without whitespace, slashes, query, or fragment characters.`;
+        }
+
+        return undefined;
+      }),
+    ),
+  );
+
+const makeTelegramChatIdSchema = (envName: string) =>
+  Schema.String.pipe(
+    Schema.check(
+      Schema.makeFilter((value) =>
+        /^(?:-?\d+|@[A-Za-z0-9_]{5,})$/u.test(value.trim())
+          ? undefined
+          : `${envName} must be a numeric Telegram chat ID or @channel username.`,
+      ),
+    ),
+  );
+
+/**
+ * Resolves an optional pair of Telegram bot token and chat ID environment variables.
+ * Returns `None` when both are unset/blank, and fails closed when only one is set or malformed.
+ */
+export const resolveTelegramAlertPair = (
+  botTokenEnv: string,
+  chatIdEnv: string,
+): Config.Config<
+  Option.Option<{
+    readonly botToken: Redacted.Redacted<string>;
+    readonly chatId: Redacted.Redacted<string>;
+  }>
+> =>
+  Config.all({
+    botToken: Config.option(Config.Redacted(botTokenEnv)),
+    chatId: Config.option(Config.Redacted(chatIdEnv)),
+  }).pipe(
+    Config.flatMap(({ botToken, chatId }) => {
+      const hasToken = Option.isSome(
+        Option.map(botToken, (raw) => Redacted.value(raw).trim()).pipe(
+          Option.filter((value) => value.length > 0),
+        ),
+      );
+      const hasChatId = Option.isSome(
+        Option.map(chatId, (raw) => Redacted.value(raw).trim()).pipe(
+          Option.filter((value) => value.length > 0),
+        ),
+      );
+
+      if (!hasToken && !hasChatId) {
+        return Config.succeed(Option.none());
+      }
+
+      return Config.all({
+        botToken: Config.schema(makeTelegramBotTokenSchema(botTokenEnv), botTokenEnv).pipe(
+          Config.map((value) => Redacted.make(value.trim())),
+        ),
+        chatId: Config.schema(makeTelegramChatIdSchema(chatIdEnv), chatIdEnv).pipe(
+          Config.map((value) => Redacted.make(value.trim())),
+        ),
+      }).pipe(Config.map((pair) => Option.some(pair)));
+    }),
+  );
 
 /**
  * Resolves and validates `PEAL_SERVER_IMAGE` for `AppStack`.
