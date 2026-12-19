@@ -29,12 +29,12 @@
     "@shikijs/engine-javascript": "4.6.1",
     "@shikijs/langs": "4.6.1",
     "@shikijs/themes": "4.6.1",
-    "effect": "4.2.0",
+    "effect": "4.2.1",
     "lucide": "1.93.0",
     "tailwind-merge": "3.7.3"
   },
   "devDependencies": {
-    "@effect/vitest": "4.2.0",
+    "@effect/vitest": "4.2.1",
     "@types/bun": "1.4.5",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2"

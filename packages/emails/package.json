@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@peal/shared": "workspace:*",
-    "effect": "4.2.0"
+    "effect": "4.2.1"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
