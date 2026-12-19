@@ -103,6 +103,7 @@ export const authHandlers = {
       return $.evolve({
         modalSubmitting: false,
         nextSeq: seq + 1,
+        submittingModalWorkspaceId: null,
         toasts: appendToast(
           $.model.toasts,
           seq,
@@ -175,11 +176,14 @@ export const authHandlers = {
           : $.model.pendingOAuthQuery;
 
       const unauthState = $.evolve({
+        ...resetSessionStatePatch($.model),
         authStatus: "unauthenticated" as const,
         githubAuthEnabled: githubEnabled,
         googleAuthEnabled: googleEnabled,
         oauthProviders,
         pendingOAuthQuery: oauthQuery,
+        ...($.model.route._tag === "Connect" ? { publicConnect: $.model.publicConnect } : {}),
+        ...($.model.route._tag === "Review" ? { publicReview: $.model.publicReview } : {}),
         serverBillingEnabled: billingEnabled,
         snapshot: emptySnapshot,
       });
@@ -451,7 +455,11 @@ export const authHandlers = {
       return $.model;
     }
 
-    return $.evolve({ modalSubmitting: true, twoFactorSetupError: null }).run(
+    return $.evolve({
+      modalSubmitting: true,
+      submittingModalWorkspaceId: null,
+      twoFactorSetupError: null,
+    }).run(
       ConfirmTwoFactorSetupCommand.make({ code }).pipe(
         Command.map((res) =>
           AppMessage.RemoteMfaVerifiedCompleted({
@@ -473,7 +481,7 @@ export const authHandlers = {
 
       const password = $.model.deleteAccountPassword.trim();
 
-      return $.evolve({ modalSubmitting: true }).run(
+      return $.evolve({ modalSubmitting: true, submittingModalWorkspaceId: null }).run(
         DeleteUserAccountCommand.make(password.length > 0 ? { password } : {}).pipe(
           Command.map((res) =>
             AppMessage.AccountDeletedRemote({
@@ -628,10 +636,16 @@ export const authHandlers = {
         githubAuthEnabled: githubEnabled,
         googleAuthEnabled: googleEnabled,
         isDemoMode: false,
+        modalSubmitting: false,
         oauthProviders,
+        samlVerifyingDomain: false,
+        samlVerifyingDomainWorkspaceId: null,
+        savingComposerWorkspaceId: null,
         serverBillingEnabled: billingEnabled ?? $.model.serverBillingEnabled,
         sessionEpoch: $.model.sessionEpoch + 1,
         snapshot: emptySnap,
+        submittingModalWorkspaceId: null,
+        workspaceHydrationSeq: {},
       });
 
       if (assignRelativeRedirectIfSafe(redirectTarget)) {
@@ -686,10 +700,16 @@ export const authHandlers = {
       githubAuthEnabled: githubEnabled,
       googleAuthEnabled: googleEnabled,
       isDemoMode: false,
+      modalSubmitting: false,
       oauthProviders,
+      samlVerifyingDomain: false,
+      samlVerifyingDomainWorkspaceId: null,
+      savingComposerWorkspaceId: null,
       serverBillingEnabled: billingEnabled ?? $.model.serverBillingEnabled,
       sessionEpoch: $.model.sessionEpoch + 1,
       snapshot: hydratedSnapshot,
+      submittingModalWorkspaceId: null,
+      workspaceHydrationSeq: {},
       ...syncDraftsForWorkspace(firstWs),
     });
 
@@ -962,6 +982,7 @@ export const authHandlers = {
     if (!ok) {
       return $.evolve({
         modalSubmitting: false,
+        submittingModalWorkspaceId: null,
         twoFactorSetupError:
           error ?? "Invalid authenticator code. Check your app clock and try again.",
       });
@@ -985,6 +1006,7 @@ export const authHandlers = {
           mfaRecoveryRemaining: codes.length > 0 ? codes.length : 10,
         },
       },
+      submittingModalWorkspaceId: null,
       toasts: appendToast($.model.toasts, seq, "Authenticator app MFA enabled", "success"),
       twoFactorSetupCode: "",
       twoFactorSetupError: null,

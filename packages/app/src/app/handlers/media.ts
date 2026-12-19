@@ -12,6 +12,7 @@ import {
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
   AppMessage,
+  clearModalSubmittingForWorkspace,
   hasWorkspaceId,
   isLiveMutating,
   isTargetWorkspaceActive,
@@ -87,7 +88,7 @@ export const mediaHandlers = {
       if (hasRealFile) {
         const altText = $.model.uploadAltText.trim();
 
-        return $.evolve({ modalSubmitting: true }).run(
+        return $.evolve({ modalSubmitting: true, submittingModalWorkspaceId: workspace.id }).run(
           PickAndUploadMediaFileCommand.make({
             altText,
             workspaceId: workspace.id,
@@ -211,6 +212,7 @@ export const mediaHandlers = {
     return $.evolve({
       modalSubmitting: false,
       nextSeq: seq + 1,
+      submittingModalWorkspaceId: null,
       toasts: appendToast($.model.toasts, seq, `Upload failed: ${filename}`, "danger", error),
     });
   },
@@ -227,11 +229,12 @@ export const mediaHandlers = {
       workspaceId,
     }: AppMsg<"MediaFileUploaded">,
   ) => {
+    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
+    const clearModal = clearModalSubmittingForWorkspace($.model, workspaceId, isTargetActive);
     if (!hasWorkspaceId($.model.snapshot, workspaceId)) {
-      return $.model;
+      return Object.keys(clearModal).length > 0 ? $.evolve(clearModal) : $.model;
     }
 
-    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
     const seq = $.model.nextSeq;
     const resolvedType = normalizeMediaTypeValue(mimeType);
     const isVideo = resolvedType === "video/mp4" || resolvedType === "video/quicktime";
@@ -256,10 +259,10 @@ export const mediaHandlers = {
     persistTargetWorkspaceIfLive($.model, nextSnap, workspaceId);
 
     return $.evolve({
+      ...clearModal,
       ...(isTargetActive
         ? {
             activeModal: "none" as const,
-            modalSubmitting: false,
             nextSeq: seq + 1,
             toasts: appendToast(
               $.model.toasts,

@@ -1046,12 +1046,21 @@ export interface PresignedUploadOutcome {
   readonly publicUrl: string;
 }
 
-const isRelativeApiPath = (rawUrl: string): boolean =>
-  rawUrl.startsWith("/") && !rawUrl.startsWith("//");
+const SENTINEL_API_ORIGIN = "https://peal.invalid";
+
+const isRelativeApiPath = (rawUrl: string): boolean => {
+  if (!rawUrl.startsWith("/") || rawUrl.startsWith("//") || rawUrl.startsWith("/\\")) {
+    return false;
+  }
+
+  const parsed = URL.parse(rawUrl, SENTINEL_API_ORIGIN);
+
+  return parsed !== null && parsed.origin === SENTINEL_API_ORIGIN;
+};
 
 export const isApiOriginUrl = (rawUrl: string): boolean => {
   if (rawUrl.startsWith("/")) {
-    return !rawUrl.startsWith("//");
+    return isRelativeApiPath(rawUrl);
   }
 
   const parsed = URL.parse(rawUrl);

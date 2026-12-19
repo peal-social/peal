@@ -114,10 +114,17 @@ export const updateActiveWorkspace = (
   transform: (workspace: SampleWorkspace) => SampleWorkspace,
 ): WorkspaceSnapshot => updateWorkspaceById(snapshot, snapshot.activeWorkspaceId, transform);
 
+const SENTINEL_ORIGIN = "https://peal.invalid";
+
 export const isSafeRelativeRedirect = (rawUrl: string): boolean => {
   const trimmed = rawUrl.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
+    return false;
+  }
 
-  return trimmed.startsWith("/") && !trimmed.startsWith("//");
+  const parsed = URL.parse(trimmed, SENTINEL_ORIGIN);
+
+  return parsed !== null && parsed.origin === SENTINEL_ORIGIN;
 };
 
 export const isSafeBrowserRedirect = (rawUrl: string): boolean => {
@@ -181,11 +188,17 @@ export const isStandaloneRoute = (route: AppRoute): boolean =>
 
 export const modalClosePatch = {
   activeModal: "none" as const,
+  blueskyAppPassword: "",
   deleteAccountConfirm: "",
+  deleteAccountPassword: "",
   deleteWorkspacePhrase: "",
   deleteWorkspaceSlugConfirm: "",
+  pendingMfaBackupCodes: [],
+  pendingMfaTotpUri: "",
   revealTokenLabel: "",
   revealTokenValue: "",
+  twoFactorSetupCode: "",
+  twoFactorSetupError: null,
 };
 
 export const overlayClosePatch = {

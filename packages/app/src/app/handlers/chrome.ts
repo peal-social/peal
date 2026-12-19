@@ -39,6 +39,7 @@ import {
   makeSessionHydrateCommand,
   mapPublicConnectPayload,
   mapPublicReviewPayload,
+  resetSessionStatePatch,
   syncDraftsForWorkspace,
 } from "./shared.ts";
 
@@ -110,17 +111,21 @@ export const chromeHandlers = {
     let baseSnapshot = $.model.snapshot;
     let nextIsDemo = $.model.isDemoMode;
     let shouldReloadSession = false;
+    const leavingDemo = !enteringDemo && $.model.isDemoMode;
 
     if (enteringDemo && !$.model.isDemoMode) {
       baseSnapshot = makeDemoWorkspaceSnapshot();
       nextIsDemo = true;
       setActiveBackendWorkspaceId("");
-    } else if (!enteringDemo && $.model.isDemoMode) {
+    } else if (leavingDemo) {
       baseSnapshot = liveBrowser ? makeEmptyWorkspaceSnapshot() : makeInitialWorkspaceSnapshot();
       nextIsDemo = false;
       shouldReloadSession = liveBrowser;
       setActiveBackendWorkspaceId("");
     }
+
+    const sessionReset = leavingDemo ? resetSessionStatePatch($.model) : undefined;
+    const nextSessionEpoch = sessionReset?.sessionEpoch ?? $.model.sessionEpoch;
 
     // Guard unauthenticated live navigation to protected production routes
     if (
@@ -131,7 +136,21 @@ export const chromeHandlers = {
     ) {
       const redirectPath = currentBrowserRelativePath(route);
 
-      return $.evolve({ isDemoMode: false, route }).run(
+      return $.evolve({
+        ...(sessionReset !== undefined
+          ? {
+              ...sessionReset,
+              pendingOAuthQuery: $.model.pendingOAuthQuery,
+            }
+          : {}),
+        ...modalClosePatch,
+        isDemoMode: false,
+        modalSubmitting: false,
+        route,
+        samlVerifyingDomain: false,
+        samlVerifyingDomainWorkspaceId: null,
+        submittingModalWorkspaceId: null,
+      }).run(
         AppNavigation.Login.replace({
           search: redirectPath !== "/" ? { redirect: redirectPath } : {},
         }).pipe(Command.asNoop),
@@ -158,7 +177,7 @@ export const chromeHandlers = {
 
     const commands = [];
     if (shouldReloadSession) {
-      commands.push(makeSessionHydrateCommand($.model.sessionEpoch));
+      commands.push(makeSessionHydrateCommand(nextSessionEpoch));
     }
 
     const hydration =
@@ -210,12 +229,19 @@ export const chromeHandlers = {
     }
 
     const nextState = $.evolve({
+      ...(sessionReset !== undefined
+        ? {
+            ...sessionReset,
+            composerDraft: makeDefaultComposerDraft(workspace.connections),
+            pendingOAuthQuery: $.model.pendingOAuthQuery,
+          }
+        : {}),
       acctAvatarDraft: account.avatarInitials,
       acctDefaultWorkspaceDraft: account.defaultWorkspaceSlug,
       acctEmailDraft: account.email,
       acctNameDraft: account.name,
       activeFilterCategory: null,
-      activeModal: "none" as const,
+      ...modalClosePatch,
       ...(shouldReloadSession ? { authStatus: "checking" as const } : {}),
       commandPaletteOpen: false,
       commandQuery: "",
@@ -232,6 +258,7 @@ export const chromeHandlers = {
       identityMediaMenuOpen: false,
       isDemoMode: nextIsDemo,
       mobileMenuOpen: false,
+      modalSubmitting: false,
       openFilterBarMenu: null,
       openRowMenuId: null,
       ...(liveBrowser && route._tag === "Review"
@@ -263,7 +290,10 @@ export const chromeHandlers = {
         : {}),
       publishViewMode: nextPublishView,
       route,
+      samlVerifyingDomain: false,
+      samlVerifyingDomainWorkspaceId: null,
       snapshot: nextSnapshot,
+      submittingModalWorkspaceId: null,
       userMenuOpen: false,
       ...(hydration !== undefined
         ? { workspaceHydrationSeq: hydration.workspaceHydrationSeq }
@@ -308,15 +338,7 @@ export const chromeHandlers = {
       return $.model;
     }
 
-    return $.evolve({
-      ...modalClosePatch,
-      blueskyAppPassword: "",
-      deleteAccountPassword: "",
-      pendingMfaBackupCodes: [],
-      pendingMfaTotpUri: "",
-      twoFactorSetupCode: "",
-      twoFactorSetupError: null,
-    });
+    return $.evolve(modalClosePatch);
   },
 
   ClosedOverlays: ($: AppUpdate<"ClosedOverlays">) => {
@@ -490,6 +512,7 @@ export const chromeHandlers = {
       modalSubmitting: false,
       openFilterBarMenu: null,
       openRowMenuId: null,
+      submittingModalWorkspaceId: null,
       userMenuOpen: false,
       workspaceMenuOpen: false,
     }),
@@ -553,6 +576,7 @@ export const chromeHandlers = {
         authSubmitting: false,
         modalSubmitting: false,
         nextSeq: seq + 1,
+        submittingModalWorkspaceId: null,
         toasts: appendToast(
           $.model.toasts,
           seq,
@@ -566,6 +590,7 @@ export const chromeHandlers = {
     const next = $.evolve({
       authSubmitting: false,
       modalSubmitting: false,
+      submittingModalWorkspaceId: null,
       ...(successMessage !== null
         ? {
             nextSeq: seq + 1,
@@ -588,6 +613,7 @@ export const chromeHandlers = {
       return $.evolve({
         authSubmitting: false,
         modalSubmitting: false,
+        submittingModalWorkspaceId: null,
         ...(successMessage !== null
           ? {
               nextSeq: seq + 1,
