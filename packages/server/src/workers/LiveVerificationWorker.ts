@@ -26,18 +26,43 @@ interface TargetVerificationLockEntry {
   waiters: number;
 }
 
-const targetVerificationLocks = new Map<string, TargetVerificationLockEntry>();
+/**
+ * Per-target commit locks scoped per `OperationalStore` runtime instance. Single-process only:
+ * they serialize the domain write and job completion of fibers in one server, not across
+ * replicas; the attempts fence below (`getJob` + fenced `completeJob`) is what keeps a reclaimed
+ * job safe across processes, and runtime scoping prevents stale entries from leaking across
+ * isolated test/server runtimes.
+ */
+const targetVerificationLocksByStore = new WeakMap<
+  OperationalStore["Service"],
+  Map<string, TargetVerificationLockEntry>
+>();
+
+const getTargetLocksForStore = (
+  store: OperationalStore["Service"],
+): Map<string, TargetVerificationLockEntry> => {
+  let locks = targetVerificationLocksByStore.get(store);
+  if (locks === undefined) {
+    locks = new Map<string, TargetVerificationLockEntry>();
+    targetVerificationLocksByStore.set(store, locks);
+  }
+
+  return locks;
+};
 
 const withLiveVerificationTargetLock = <A, E, R>(
+  store: OperationalStore["Service"],
   targetKey: string,
   effect: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E, R> =>
-  Effect.acquireUseRelease(
+): Effect.Effect<A, E, R> => {
+  const locks = getTargetLocksForStore(store);
+
+  return Effect.acquireUseRelease(
     Effect.sync(() => {
-      let entry = targetVerificationLocks.get(targetKey);
+      let entry = locks.get(targetKey);
       if (entry === undefined) {
         entry = { semaphore: Semaphore.makeUnsafe(1), waiters: 0 };
-        targetVerificationLocks.set(targetKey, entry);
+        locks.set(targetKey, entry);
       }
       entry.waiters += 1;
 
@@ -47,11 +72,12 @@ const withLiveVerificationTargetLock = <A, E, R>(
     (entry) =>
       Effect.sync(() => {
         entry.waiters = Math.max(0, entry.waiters - 1);
-        if (entry.waiters === 0 && targetVerificationLocks.get(targetKey) === entry) {
-          targetVerificationLocks.delete(targetKey);
+        if (entry.waiters === 0 && locks.get(targetKey) === entry) {
+          locks.delete(targetKey);
         }
       }),
   );
+};
 
 const isPermanentVaultCredentialError = (reason: string): boolean =>
   reason.startsWith("No encrypted social credentials found") ||
@@ -197,7 +223,10 @@ export const runLiveVerificationOnce = (
 
           const targetKey = `${payload.workspaceId}:${payload.postId}:${payload.targetId}`;
 
-          yield* withLiveVerificationTargetLock(
+          // Decide and commit inside the per-target lock; returns the restricted-alert reason to
+          // email owners about (sent after the lock is released), or `null` for no alert.
+          const restrictedAlertReason = yield* withLiveVerificationTargetLock(
+            store,
             targetKey,
             Effect.gen(function* () {
               // Fence stale workers whose job lease expired and was reclaimed or completed
@@ -208,7 +237,7 @@ export const runLiveVerificationOnce = (
                 currentJob.status !== "running" ||
                 currentJob.attempts !== job.attempts
               ) {
-                return;
+                return null;
               }
 
               checked += 1;
@@ -218,7 +247,7 @@ export const runLiveVerificationOnce = (
               );
               if (isCancelledOrTargetDropped(latestPostsView, payload.postId, payload.targetId)) {
                 yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
-                return;
+                return null;
               }
 
               if (Result.isFailure(outcome)) {
@@ -234,7 +263,7 @@ export const runLiveVerificationOnce = (
                   yield* store
                     .failJob(job.id, outcome.failure.reason, nowMs + backoffMs, job.attempts)
                     .pipe(Effect.ignore);
-                  return;
+                  return null;
                 }
 
                 yield* peal
@@ -249,7 +278,7 @@ export const runLiveVerificationOnce = (
                   )
                   .pipe(Effect.ignore);
                 yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
-                return;
+                return null;
               }
 
               const isPublic = outcome.success.verified && outcome.success.publiclyVisible;
@@ -277,44 +306,51 @@ export const runLiveVerificationOnce = (
                 (afterComplete.status === "completed" && afterComplete.attempts === job.attempts);
 
               if (Result.isFailure(recorded) || !completedByThisAttempt) {
-                return;
+                return null;
               }
 
               if (isPublic) {
                 verifiedPublicCount += 1;
-                return;
+                return null;
               }
 
               restrictedCount += 1;
 
-              const postUrl = `${appBase}/${encodeURIComponent(payload.workspaceId)}/publish/${encodeURIComponent(payload.postId)}`;
-              const owners = yield* store
-                .listOwnerEmails(payload.workspaceId)
-                .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
-
-              yield* Effect.forEach(
-                owners,
-                (to) =>
-                  mailer
-                    .send({
-                      email: {
-                        failureReason:
-                          outcome.success.reason ??
-                          "Post was accepted by the platform API but is currently private or restricted on the live profile.",
-                        kind: "postPublishFailed",
-                        platform,
-                        postPreview: `Live verification flagged ${externalPostId}`,
-                        postUrl,
-                        unconfirmed: true,
-                        workspaceName: payload.workspaceId,
-                      },
-                      idempotencyKey: `live-verify-restricted-${payload.postId}-${payload.targetId}-${to}`,
-                      to,
-                    })
-                    .pipe(Effect.ignore),
-                { concurrency: 4, discard: true },
+              return (
+                outcome.success.reason ??
+                "Post was accepted by the platform API but is currently private or restricted on the live profile."
               );
             }),
+          );
+
+          if (restrictedAlertReason === null) {
+            return;
+          }
+
+          const postUrl = `${appBase}/${encodeURIComponent(payload.workspaceId)}/publish/${encodeURIComponent(payload.postId)}`;
+          const owners = yield* store
+            .listOwnerEmails(payload.workspaceId)
+            .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
+
+          yield* Effect.forEach(
+            owners,
+            (to) =>
+              mailer
+                .send({
+                  email: {
+                    failureReason: restrictedAlertReason,
+                    kind: "postPublishFailed",
+                    platform,
+                    postPreview: `Live verification flagged ${externalPostId}`,
+                    postUrl,
+                    unconfirmed: true,
+                    workspaceName: payload.workspaceId,
+                  },
+                  idempotencyKey: `live-verify-restricted-${payload.postId}-${payload.targetId}-${to}`,
+                  to,
+                })
+                .pipe(Effect.ignore),
+            { concurrency: 4, discard: true },
           );
         }),
       { concurrency: 6, discard: true },

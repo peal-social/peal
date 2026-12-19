@@ -39,6 +39,7 @@ import { TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import type { ServerConfig } from "../src/config/ServerConfig.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
+import type { ScheduledJobRecord } from "../src/db/OperationalStore.ts";
 import {
   OperationalStore,
   OperationalStoreError,
@@ -66,7 +67,14 @@ const TGT_2_ID = PostTargetId.make("tgt_verify_2");
 const TGT_2_ALT_ID = PostTargetId.make("tgt_verify_2_alt");
 const JOB_2_ID = "verify_post_2_tgt_2";
 const BASE_EPOCH_MS = 1_767_225_600_000;
-const PLANTED_BUG_NAME = "rate-limit-misclassified-as-restricted";
+const PLANTED_BUG_NAME = "unfenced-stale-lease-read";
+
+const WorkerStaleJobCache = Context.Reference<Map<string, ScheduledJobRecord> | null>(
+  "Tear/WorkerStaleJobCache",
+  {
+    defaultValue: () => null,
+  },
+);
 
 type VerifyOutcomeMode =
   | "auth_expired"
@@ -89,7 +97,7 @@ type Act =
     }
   | {
       readonly nextOutcome: VerifyOutcomeMode;
-      readonly op: "expireLeaseAndFlipOutcome";
+      readonly op: "runVerifyAfterLeaseExpiry";
       readonly post: PostSlot;
     }
   | { readonly enabled: boolean; readonly op: "setTransientVaultError" }
@@ -114,6 +122,7 @@ const ReplySchema = Schema.Union([
 
 interface JobSnap {
   readonly attempts: number;
+  readonly lastError: string | null;
   readonly maxAttempts: number;
   readonly runAtMs: number;
   readonly status: string;
@@ -139,7 +148,11 @@ interface State {
   accountDisconnectedBeforeStep: boolean;
   accountReconnectedInStep: boolean;
   job1CompletedAttempts: number | null;
+  job1CompletedBeforeStep: boolean;
+  job1FailedBeforeStep: boolean;
   job2CompletedAttempts: number | null;
+  job2CompletedBeforeStep: boolean;
+  job2FailedBeforeStep: boolean;
   lastStep: number;
   outcome1BeforeStep: VerifyOutcomeMode;
   outcome1ChangedInStep: boolean;
@@ -150,13 +163,14 @@ interface State {
   post2EmailsBeforeStep: number;
   prevPost1Emails: number;
   prevVerifyCalls: number;
-  totalTerminalCommits: number;
   totalJobsEnqueued: number;
+  totalTerminalCommits: number;
   vaultErrorBeforeStep: boolean;
   vaultErrorClearedInStep: boolean;
 }
 
 interface ExternalVerifyState {
+  activeVerifyWorkers: number;
   outcome1: VerifyOutcomeMode;
   outcome2: VerifyOutcomeMode;
   transientVaultError: boolean;
@@ -187,7 +201,7 @@ const initialSnap = (): Snap => ({
   accountConnected: true,
   job1: null,
   job2: null,
-  outcome1: "rate_limited",
+  outcome1: "restricted",
   outcome2: "restricted",
   post1LiveVerification: "pending",
   post1RestrictedEmails: 0,
@@ -240,18 +254,80 @@ const wrapLocalIoVault = (
   );
 };
 
-const makeFaultableStoreLayer = (platform: ExternalVerifyState): Layer.Layer<OperationalStore> =>
+const makeFaultableStoreLayer = (
+  platform: ExternalVerifyState,
+  plantUnfencedLeaseBug: boolean,
+): Layer.Layer<OperationalStore> =>
   Layer.effect(
     OperationalStore,
     Effect.gen(function* () {
       const inner = yield* OperationalStore;
+      const reclaimedJobIds = new Set<string>();
 
       return {
         ...inner,
+        claimDueJobs: (kind, limit, leaseMs) =>
+          Effect.gen(function* () {
+            if (!plantUnfencedLeaseBug || kind !== "liveVerification") {
+              return yield* inner.claimDueJobs(kind, limit, leaseMs);
+            }
+
+            const [before1, before2] = yield* Effect.all(
+              [inner.getJob(JOB_1_ID), inner.getJob(JOB_2_ID)],
+              { concurrency: 2 },
+            );
+            const claimed = yield* inner.claimDueJobs(kind, limit, leaseMs);
+            const cache = yield* WorkerStaleJobCache;
+
+            for (const job of claimed) {
+              if (cache !== null) {
+                cache.set(job.id, job);
+              }
+              if (platform.activeVerifyWorkers > 1) {
+                let prev: ScheduledJobRecord | null = null;
+                if (job.id === JOB_1_ID) {
+                  prev = before1;
+                } else if (job.id === JOB_2_ID) {
+                  prev = before2;
+                }
+                if (prev !== null && prev.status === "running" && job.attempts > prev.attempts) {
+                  reclaimedJobIds.add(job.id);
+                }
+              }
+            }
+
+            return claimed;
+          }),
+        completeJob: (jobId, expectedAttempts) =>
+          Effect.gen(function* () {
+            if (plantUnfencedLeaseBug && reclaimedJobIds.has(jobId)) {
+              const cache = yield* WorkerStaleJobCache;
+              const cached = cache?.get(jobId);
+              if (cache !== null && cached !== undefined) {
+                cache.set(jobId, { ...cached, lastError: null, status: "completed" });
+              }
+              yield* inner.completeJob(jobId, undefined);
+              return;
+            }
+
+            yield* inner.completeJob(jobId, expectedAttempts);
+          }),
         getEncryptedToken: (accountRefId) =>
           platform.transientVaultError
             ? Effect.fail(new OperationalStoreError({ reason: "Transient vault store outage" }))
             : inner.getEncryptedToken(accountRefId),
+        getJob: (jobId) =>
+          Effect.gen(function* () {
+            const cache = yield* WorkerStaleJobCache;
+            if (plantUnfencedLeaseBug && cache !== null && reclaimedJobIds.has(jobId)) {
+              const cached = cache.get(jobId);
+              if (cached !== undefined) {
+                return cached;
+              }
+            }
+
+            return yield* inner.getJob(jobId);
+          }),
       };
     }),
   ).pipe(Layer.provide(OperationalStoreMemory));
@@ -259,7 +335,6 @@ const makeFaultableStoreLayer = (platform: ExternalVerifyState): Layer.Layer<Ope
 const makeFakeSocialAdapter = (
   platform: SocialPlatform,
   state: ExternalVerifyState,
-  plantRateLimitBug: boolean,
 ): SocialPlatformAdapter => ({
   fetchNativePosts: () => Effect.succeed([]),
   platform,
@@ -277,6 +352,8 @@ const makeFakeSocialAdapter = (
       const capturedOutcome = externalPostId === "tt_ext_1" ? state.outcome1 : state.outcome2;
 
       // Realistic async platform API suspension window where leases expire and mutations race.
+      yield* Effect.yieldNow;
+      yield* Effect.yieldNow;
       yield* Effect.yieldNow;
       yield* Effect.yieldNow;
 
@@ -300,21 +377,13 @@ const makeFakeSocialAdapter = (
           }),
         ),
         Match.when("rate_limited", (): Effect.Effect<LiveVerificationResult, SocialAdapterError> =>
-          plantRateLimitBug
-            ? Effect.succeed({
-                externalPostId,
-                platform,
-                publiclyVisible: false,
-                reason: "429 Too Many Requests",
-                verified: false,
-              })
-            : Effect.fail(
-                new SocialAdapterError({
-                  kind: "rate_limited",
-                  platform,
-                  reason: "429 Too Many Requests",
-                }),
-              ),
+          Effect.fail(
+            new SocialAdapterError({
+              kind: "rate_limited",
+              platform,
+              reason: "429 Too Many Requests",
+            }),
+          ),
         ),
         Match.when("network_error", (): Effect.Effect<LiveVerificationResult, SocialAdapterError> =>
           Effect.fail(
@@ -352,7 +421,6 @@ const makeFakeSocialAdapter = (
 
 const makeFakeSocialRegistryLayer = (
   state: ExternalVerifyState,
-  plantRateLimitBug: boolean,
 ): Layer.Layer<SocialAdapterRegistry> => {
   const platforms: readonly SocialPlatform[] = [
     "bluesky",
@@ -366,13 +434,12 @@ const makeFakeSocialRegistryLayer = (
   ];
   const adapters = new Map<SocialPlatform, SocialPlatformAdapter>();
   for (const p of platforms) {
-    adapters.set(p, makeFakeSocialAdapter(p, state, plantRateLimitBug));
+    adapters.set(p, makeFakeSocialAdapter(p, state));
   }
 
   return Layer.succeed(SocialAdapterRegistry, {
     all: [...adapters.values()],
-    get: (platform) =>
-      adapters.get(platform) ?? makeFakeSocialAdapter(platform, state, plantRateLimitBug),
+    get: (platform) => adapters.get(platform) ?? makeFakeSocialAdapter(platform, state),
   });
 };
 
@@ -421,6 +488,7 @@ const refreshSnapshot = (app: VerifyApp): Effect.Effect<void, never, VerifyAppSe
         job1 !== null
           ? {
               attempts: job1.attempts,
+              lastError: job1.lastError,
               maxAttempts: job1.maxAttempts,
               runAtMs: job1.runAtMs,
               status: job1.status,
@@ -430,6 +498,7 @@ const refreshSnapshot = (app: VerifyApp): Effect.Effect<void, never, VerifyAppSe
         job2 !== null
           ? {
               attempts: job2.attempts,
+              lastError: job2.lastError,
               maxAttempts: job2.maxAttempts,
               runAtMs: job2.runAtMs,
               status: job2.status,
@@ -466,7 +535,22 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
           app,
           `runVerify:${a.worker}`,
           Effect.gen(function* () {
-            const summary = yield* runLiveVerificationOnce(10);
+            const summary = yield* Effect.acquireUseRelease(
+              Effect.sync(() => {
+                app.platform.activeVerifyWorkers += 1;
+              }),
+              () =>
+                runLiveVerificationOnce(10).pipe(
+                  Effect.provideService(WorkerStaleJobCache, new Map<string, ScheduledJobRecord>()),
+                ),
+              () =>
+                Effect.sync(() => {
+                  app.platform.activeVerifyWorkers = Math.max(
+                    0,
+                    app.platform.activeVerifyWorkers - 1,
+                  );
+                }),
+            );
             yield* refreshSnapshot(app);
 
             return {
@@ -542,21 +626,44 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
           }),
         ),
       ),
-      Match.when({ op: "expireLeaseAndFlipOutcome" }, (a) =>
+      Match.when({ op: "runVerifyAfterLeaseExpiry" }, (a) =>
         runOnApp(
           app,
-          `expireLeaseAndFlipOutcome:${a.post}`,
+          `runVerifyAfterLeaseExpiry:${a.post}`,
           Effect.gen(function* () {
+            yield* Effect.yieldNow;
+            yield* Effect.yieldNow;
             app.scheduler.runtime.advanceClockByMs(360_000);
             if (a.post === "post_1") {
               app.platform.outcome1 = a.nextOutcome;
             } else {
               app.platform.outcome2 = a.nextOutcome;
             }
-            yield* Effect.yieldNow;
+            const summary = yield* Effect.acquireUseRelease(
+              Effect.sync(() => {
+                app.platform.activeVerifyWorkers += 1;
+              }),
+              () =>
+                runLiveVerificationOnce(10).pipe(
+                  Effect.provideService(WorkerStaleJobCache, new Map<string, ScheduledJobRecord>()),
+                ),
+              () =>
+                Effect.sync(() => {
+                  app.platform.activeVerifyWorkers = Math.max(
+                    0,
+                    app.platform.activeVerifyWorkers - 1,
+                  );
+                }),
+            );
             yield* refreshSnapshot(app);
 
-            return { kind: "mutated" as const, op: a.op };
+            return {
+              checked: summary.checked,
+              kind: "verify" as const,
+              restrictedCount: summary.restrictedCount,
+              verifiedPublicCount: summary.verifiedPublicCount,
+              worker: "reclaim",
+            };
           }),
         ),
       ),
@@ -711,7 +818,8 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
     });
 
     const platform: ExternalVerifyState = {
-      outcome1: "rate_limited",
+      activeVerifyWorkers: 0,
+      outcome1: "restricted",
       outcome2: "restricted",
       transientVaultError: false,
       verifyCalls: 0,
@@ -723,7 +831,7 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
     const dispatcher = makePublishDispatcherMemory();
     const adExec = makeAdExecutorMemory();
 
-    const storeLayer = makeFaultableStoreLayer(platform);
+    const storeLayer = makeFaultableStoreLayer(platform, ctx.bug === PLANTED_BUG_NAME);
     const baseInfra = Layer.mergeAll(
       ServerConfigTest({ appUrl: "https://app.peal.example" }),
       storeLayer,
@@ -731,7 +839,7 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
       PostHogServiceMemory,
       MediaStorageMemory,
       AuthServiceMemory,
-      makeFakeSocialRegistryLayer(platform, ctx.bug === PLANTED_BUG_NAME),
+      makeFakeSocialRegistryLayer(platform),
     );
     const vaultRaw = TokenVaultLive.pipe(Layer.provide(baseInfra));
     const vaultLayer = wrapLocalIoVault(scheduler).pipe(Layer.provide(vaultRaw));
@@ -897,7 +1005,7 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
           fingerprint: null,
           id: JOB_1_ID,
           kind: "liveVerification",
-          maxAttempts: 3,
+          maxAttempts: 2,
           payloadJson: JSON.stringify({
             externalPostId: "tt_ext_1",
             platform: "tiktok",
@@ -937,6 +1045,10 @@ export default test<Act, State, { readonly verify: typeof verifyHost }>({
       w.state.post2EmailsBeforeStep = snap.post2RestrictedEmails;
       w.state.vaultErrorBeforeStep = snap.transientVaultError;
       w.state.vaultErrorClearedInStep = false;
+      w.state.job1CompletedBeforeStep = snap.job1?.status === "completed";
+      w.state.job1FailedBeforeStep = snap.job1?.status === "failed";
+      w.state.job2CompletedBeforeStep = snap.job2?.status === "completed";
+      w.state.job2FailedBeforeStep = snap.job2?.status === "failed";
     }
 
     if (action.op === "reconnectAccount") {
@@ -944,7 +1056,7 @@ export default test<Act, State, { readonly verify: typeof verifyHost }>({
     }
     if (
       (action.op === "setOutcome" && action.post === "post_1") ||
-      (action.op === "expireLeaseAndFlipOutcome" && action.post === "post_1")
+      (action.op === "runVerifyAfterLeaseExpiry" && action.post === "post_1")
     ) {
       w.state.outcome1ChangedInStep = true;
     }
@@ -1054,14 +1166,41 @@ export default test<Act, State, { readonly verify: typeof verifyHost }>({
     if (
       w.state.vaultErrorBeforeStep &&
       !w.state.vaultErrorClearedInStep &&
-      w.state.job1CompletedAttempts === null &&
+      !w.state.job1CompletedBeforeStep &&
       snap.job1 !== null
     ) {
       assert(
         snap.job1.status !== "completed",
         "transient-vault-error-never-marks-completed",
-        "Transient vault error wrongly marked verification job completed",
+        "Transient vault error wrongly marked job_1 completed",
       );
+      if (!w.state.job1FailedBeforeStep && snap.job1.attempts >= snap.job1.maxAttempts) {
+        expect(snap.job1.status, "transient-vault-final-attempt-dead-letters").toEqual("failed");
+        assert(
+          snap.job1.lastError !== null &&
+            snap.job1.lastError.includes("Transient vault store outage"),
+          "transient-vault-dead-letter-records-error",
+          `Expected transient vault outage lastError on dead-lettered job_1, got ${String(snap.job1.lastError)}`,
+        );
+      }
+    }
+
+    if (
+      w.state.vaultErrorBeforeStep &&
+      !w.state.vaultErrorClearedInStep &&
+      !w.state.job2CompletedBeforeStep &&
+      snap.job2 !== null
+    ) {
+      assert(
+        snap.job2.status !== "completed",
+        "job2-transient-vault-error-never-marks-completed",
+        "Transient vault error wrongly marked job_2 completed",
+      );
+      if (!w.state.job2FailedBeforeStep && snap.job2.attempts >= snap.job2.maxAttempts) {
+        expect(snap.job2.status, "job2-transient-vault-final-attempt-dead-letters").toEqual(
+          "failed",
+        );
+      }
     }
 
     if (w.state.accountDisconnectedBeforeStep && !w.state.accountReconnectedInStep) {
@@ -1079,22 +1218,25 @@ export default test<Act, State, { readonly verify: typeof verifyHost }>({
   choices(w): Choice<Act>[] {
     const snap = w.snapshots.verify;
     const list: Choice<Act>[] = [
-      choice<Act>({ op: "runVerify", worker: "w1" }, 4),
-      choice<Act>({ op: "runVerify", worker: "w2" }, 4),
-      choice<Act>({ deltaMs: 60_000, op: "advanceClock" }, 2),
-      choice<Act>({ deltaMs: 360_000, op: "advanceClock" }, 2),
+      choice<Act>({ op: "runVerify", worker: "w1" }, 6),
+      choice<Act>({ op: "runVerify", worker: "w2" }, 6),
+      choice<Act>({ deltaMs: 60_000, op: "advanceClock" }, 3),
+      choice<Act>({ deltaMs: 360_000, op: "advanceClock" }, 4),
       choice<Act>({ op: "setOutcome", outcome: "public", post: "post_1" }, 2),
       choice<Act>({ op: "setOutcome", outcome: "restricted", post: "post_1" }, 2),
       choice<Act>({ op: "setOutcome", outcome: "rate_limited", post: "post_1" }, 2),
       choice<Act>({ op: "setOutcome", outcome: "network_error", post: "post_1" }),
       choice<Act>({ op: "setOutcome", outcome: "not_found", post: "post_1" }),
       choice<Act>({ op: "setOutcome", outcome: "auth_expired", post: "post_1" }),
-      choice<Act>({ nextOutcome: "public", op: "expireLeaseAndFlipOutcome", post: "post_1" }, 3),
+      choice<Act>({ nextOutcome: "public", op: "runVerifyAfterLeaseExpiry", post: "post_1" }, 4),
       choice<Act>(
-        { nextOutcome: "restricted", op: "expireLeaseAndFlipOutcome", post: "post_1" },
-        2,
+        { nextOutcome: "restricted", op: "runVerifyAfterLeaseExpiry", post: "post_1" },
+        3,
       ),
-      choice<Act>({ enabled: !snap.transientVaultError, op: "setTransientVaultError" }),
+      choice<Act>(
+        { enabled: !snap.transientVaultError, op: "setTransientVaultError" },
+        snap.transientVaultError ? 1 : 4,
+      ),
     ];
 
     if (snap.job2 === null) {
@@ -1164,9 +1306,13 @@ export default test<Act, State, { readonly verify: typeof verifyHost }>({
     accountDisconnectedBeforeStep: false,
     accountReconnectedInStep: false,
     job1CompletedAttempts: null,
+    job1CompletedBeforeStep: false,
+    job1FailedBeforeStep: false,
     job2CompletedAttempts: null,
+    job2CompletedBeforeStep: false,
+    job2FailedBeforeStep: false,
     lastStep: -1,
-    outcome1BeforeStep: "rate_limited",
+    outcome1BeforeStep: "restricted",
     outcome1ChangedInStep: false,
     post1RestrictedBeforeStep: false,
     post1SettledState: null,

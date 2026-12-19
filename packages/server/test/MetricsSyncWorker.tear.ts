@@ -17,8 +17,10 @@ import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
@@ -47,9 +49,11 @@ import {
 } from "../src/runtime/PealRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
+import type { MetricsSyncSummary } from "../src/workers/MetricsSyncWorker.ts";
 import {
   runMetricsSyncAllWorkspacesOnce,
   syncWorkspaceMetricsOnce,
+  syncWorkspaceMetricsUnserialized,
 } from "../src/workers/MetricsSyncWorker.ts";
 
 const WS_ID = WorkspaceId.make("ws_tear_sync");
@@ -59,7 +63,11 @@ const SOC_X_ID = SocialAccountId.make("soc_tear_x");
 const AD_META_ID = AdAccountId.make("ad_tear_meta");
 const BASE_EPOCH_MS = 1_767_225_600_000;
 const PUBLISHED_AT_ISO = "2026-01-01T00:00:00.000Z";
-const PLANTED_BUG_NAME = "ad-outage-wipes-spend";
+const PLANTED_BUG_NAME = "unserialized-workspace-sync";
+
+const HeldFetchGate = Context.Reference<Deferred.Deferred<void> | null>("Tear/HeldFetchGate", {
+  defaultValue: () => null,
+});
 
 type SocialFaultMode = "network_error" | "ok" | "rate_limited";
 type AdFaultMode = "ok" | "outage_503" | "rate_limited";
@@ -68,6 +76,8 @@ type SocialAccountKind = "soc_li" | "soc_x";
 type Act =
   | { readonly op: "syncWorkspace"; readonly worker: "w1" | "w2" }
   | { readonly op: "syncAll" }
+  | { readonly op: "startHeldSync" }
+  | { readonly op: "releaseHeldSync" }
   | {
       readonly adSpendBumpCents: number;
       readonly op: "advanceMetrics";
@@ -109,6 +119,7 @@ interface Snap {
   readonly organicKeys: readonly string[];
   readonly paidKeys: readonly string[];
   readonly socialFault: SocialFaultMode;
+  readonly syncHeld: boolean;
   readonly xConnected: boolean;
   readonly xDomainOptIn: boolean;
   readonly xFetchCalls: number;
@@ -122,6 +133,7 @@ interface State {
   adFaultBeforeStep: AdFaultMode;
   adReconnectedInStep: boolean;
   adSetOkInStep: boolean;
+  camp1SpendBeforeStep: number | null;
   highCamp1SpendCents: number;
   highLiImpressions: number;
   highLiLikes: number;
@@ -129,9 +141,16 @@ interface State {
   highXImpressions: number;
   highXLikes: number;
   lastStep: number;
+  liDisconnectedBeforeStep: boolean;
+  liImpressionsBeforeStep: number | null;
+  liReconnectedInStep: boolean;
   prevXFetchCalls: number;
+  releasedHeldInStep: boolean;
+  syncHeldBeforeStep: boolean;
+  xBlockedBeforeStep: boolean;
   xDomainOptInBeforeStep: boolean;
   xEnabledInStep: boolean;
+  xImpressionsBeforeStep: number | null;
 }
 
 interface ExternalPlatformState {
@@ -141,6 +160,8 @@ interface ExternalPlatformState {
   camp1Clicks: number;
   camp1Impressions: number;
   camp1SpendCents: number;
+  heldFiber: Fiber.Fiber<MetricsSyncSummary, never> | null;
+  heldGate: Deferred.Deferred<void> | null;
   liClicks: number;
   liImpressions: number;
   liLikes: number;
@@ -162,6 +183,7 @@ type SyncAppServices =
 
 interface SyncApp {
   readonly ownerHeaders: Headers.Headers;
+  readonly plantUnserializedBug: boolean;
   readonly platform: ExternalPlatformState;
   readonly runtimeControl: { readonly drain: Effect.Effect<void> };
   readonly scheduler: EffectHostScheduler;
@@ -183,6 +205,7 @@ const initialSnap = (): Snap => ({
   organicKeys: [],
   paidKeys: [],
   socialFault: "ok",
+  syncHeld: false,
   xConnected: true,
   xDomainOptIn: false,
   xFetchCalls: 0,
@@ -259,6 +282,10 @@ const makeFakeSocialAdapter = (
         Effect.gen(function* () {
           // Realistic async network boundary where concurrent sweeps & mutations interleave.
           yield* Effect.yieldNow;
+          const gate = yield* HeldFetchGate;
+          if (gate !== null) {
+            yield* Deferred.await(gate);
+          }
           yield* Effect.yieldNow;
 
           if (capturedFault === "rate_limited") {
@@ -367,10 +394,7 @@ const makeFakeSocialRegistryLayer = (
   });
 };
 
-const makeFakeAdRegistryLayer = (
-  state: ExternalPlatformState,
-  plantOutageWipeBug: boolean,
-): Layer.Layer<AdAdapterRegistry> => {
+const makeFakeAdRegistryLayer = (state: ExternalPlatformState): Layer.Layer<AdAdapterRegistry> => {
   const makeAdapter = (network: "google" | "meta"): AdNetworkAdapter => ({
     applyAndVerify: () =>
       Effect.fail(new AdAdapterError({ network, reason: "Not used by MetricsSyncWorker" })),
@@ -391,13 +415,13 @@ const makeFakeAdRegistryLayer = (
         return yield* Effect.ensuring(
           Effect.gen(function* () {
             yield* Effect.yieldNow;
+            const gate = yield* HeldFetchGate;
+            if (gate !== null) {
+              yield* Deferred.await(gate);
+            }
             yield* Effect.yieldNow;
 
             if (capturedFault !== "ok") {
-              if (plantOutageWipeBug) {
-                return [] as readonly AdCampaignMetricRow[];
-              }
-
               return yield* new AdAdapterError({
                 network,
                 reason:
@@ -486,6 +510,7 @@ const refreshSnapshot = (app: SyncApp): Effect.Effect<void, never, SyncAppServic
       organicKeys: Object.keys(analytics?.organicPosts ?? {}).toSorted(),
       paidKeys: Object.keys(analytics?.paidCampaigns ?? {}).toSorted(),
       socialFault: app.platform.socialFault,
+      syncHeld: app.platform.heldFiber !== null,
       xConnected: xConn !== undefined && xConn.status !== "disconnected",
       xDomainOptIn: xConn?.xAnalyticsOptIn ?? false,
       xFetchCalls: app.platform.xFetchCalls,
@@ -513,7 +538,9 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
           app,
           `syncWorkspace:${a.worker}`,
           Effect.gen(function* () {
-            const summary = yield* syncWorkspaceMetricsOnce({ workspaceId: WS_ID });
+            const summary = yield* app.plantUnserializedBug
+              ? syncWorkspaceMetricsUnserialized({ workspaceId: WS_ID })
+              : syncWorkspaceMetricsOnce({ workspaceId: WS_ID });
             yield* refreshSnapshot(app);
 
             return {
@@ -532,7 +559,11 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
           app,
           "syncAll",
           Effect.gen(function* () {
-            const summary = yield* runMetricsSyncAllWorkspacesOnce;
+            const summary = yield* app.plantUnserializedBug
+              ? syncWorkspaceMetricsUnserialized({ workspaceId: WS_ID }).pipe(
+                  Effect.map((s) => ({ ...s, workspacesScanned: 1 })),
+                )
+              : runMetricsSyncAllWorkspacesOnce;
             yield* refreshSnapshot(app);
 
             return {
@@ -543,6 +574,85 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
               workspacesScanned: summary.workspacesScanned,
               xAccountsSkippedOptOut: summary.xAccountsSkippedOptOut,
             };
+          }),
+        ),
+      ),
+      Match.when({ op: "startHeldSync" }, () =>
+        runOnApp(
+          app,
+          "startHeldSync",
+          Effect.gen(function* () {
+            if (app.platform.heldFiber !== null) {
+              yield* refreshSnapshot(app);
+
+              return { kind: "mutated" as const, op: "startHeldSync" };
+            }
+
+            const gate = yield* Deferred.make<void>();
+            let finished = false;
+            const sweepEffect = (
+              app.plantUnserializedBug
+                ? syncWorkspaceMetricsUnserialized({ workspaceId: WS_ID })
+                : syncWorkspaceMetricsOnce({ workspaceId: WS_ID })
+            ).pipe(
+              Effect.provideService(HeldFetchGate, gate),
+              Effect.ensuring(
+                Effect.sync(() => {
+                  finished = true;
+                }),
+              ),
+            );
+
+            const fiber = yield* Effect.forkDetach(sweepEffect);
+            // Let the forked sweep enter fetchNativePosts / fetchCampaignSnapshots and park on gate.
+            for (let i = 0; i < 8; i += 1) {
+              yield* Effect.yieldNow;
+            }
+
+            if (!finished) {
+              app.platform.heldGate = gate;
+              app.platform.heldFiber = fiber;
+            }
+
+            yield* refreshSnapshot(app);
+
+            return { kind: "mutated" as const, op: "startHeldSync" };
+          }),
+        ),
+      ),
+      Match.when({ op: "releaseHeldSync" }, () =>
+        runOnApp(
+          app,
+          "releaseHeldSync",
+          Effect.gen(function* () {
+            const gate = app.platform.heldGate;
+            const fiber = app.platform.heldFiber;
+            if (gate === null || fiber === null) {
+              yield* refreshSnapshot(app);
+
+              return { kind: "mutated" as const, op: "releaseHeldSync" };
+            }
+
+            app.platform.heldGate = null;
+            app.platform.heldFiber = null;
+            yield* Deferred.succeed(gate, undefined);
+            const exit = yield* Fiber.await(fiber);
+            yield* refreshSnapshot(app);
+
+            if (Exit.isSuccess(exit)) {
+              const summary = exit.value;
+
+              return {
+                adAccountsSpendSynced: summary.adAccountsSpendSynced,
+                kind: "sync" as const,
+                organicPostsSynced: summary.organicPostsSynced,
+                paidCampaignRowsSynced: summary.paidCampaignRowsSynced,
+                workspacesScanned: 1,
+                xAccountsSkippedOptOut: summary.xAccountsSkippedOptOut,
+              };
+            }
+
+            return { kind: "mutated" as const, op: "releaseHeldSync" };
           }),
         ),
       ),
@@ -778,6 +888,12 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
       Match.exhaustive,
     ),
   close: async (app) => {
+    const gate = app.platform.heldGate;
+    app.platform.heldGate = null;
+    app.platform.heldFiber = null;
+    if (gate !== null) {
+      await Effect.runPromise(Deferred.succeed(gate, undefined));
+    }
     await Effect.runPromise(Scope.close(app.scope, Exit.void));
     app.scheduler.teardown();
   },
@@ -800,6 +916,8 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
       camp1Clicks: 40,
       camp1Impressions: 1_000,
       camp1SpendCents: 10_000,
+      heldFiber: null,
+      heldGate: null,
       liClicks: 12,
       liImpressions: 100,
       liLikes: 10,
@@ -825,7 +943,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
       MediaStorageMemory,
       AuthServiceMemory,
       makeFakeSocialRegistryLayer(platform),
-      makeFakeAdRegistryLayer(platform, ctx.bug === PLANTED_BUG_NAME),
+      makeFakeAdRegistryLayer(platform),
     );
     const vaultRaw = TokenVaultLive.pipe(Layer.provide(baseInfra));
     const vaultLayer = wrapLocalIoVault(scheduler).pipe(Layer.provide(vaultRaw));
@@ -851,6 +969,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
 
     const app: SyncApp = {
       ownerHeaders,
+      plantUnserializedBug: ctx.bug === PLANTED_BUG_NAME,
       platform,
       runtimeControl: runtimeHarness.control,
       scheduler,
@@ -1004,21 +1123,35 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
       w.state.lastStep = w.step;
       w.state.prevXFetchCalls = snap.xFetchCalls;
       w.state.xDomainOptInBeforeStep = snap.xDomainOptIn;
+      w.state.xBlockedBeforeStep = !snap.xConnected || !snap.xDomainOptIn;
+      w.state.xImpressionsBeforeStep = snap.xImpressions;
       w.state.xEnabledInStep = false;
+      w.state.liDisconnectedBeforeStep = !snap.liConnected;
+      w.state.liImpressionsBeforeStep = snap.liImpressions;
+      w.state.liReconnectedInStep = false;
       w.state.adDisconnectedBeforeStep = snap.adStatus === "disconnected";
+      w.state.camp1SpendBeforeStep = snap.camp1SpendCents;
       w.state.adReconnectedInStep = false;
       w.state.adFaultBeforeStep = snap.adFault;
       w.state.adSetOkInStep = false;
+      w.state.syncHeldBeforeStep = snap.syncHeld;
+      w.state.releasedHeldInStep = false;
     }
 
     if (action.op === "toggleXOptIn" && action.enabled) {
       w.state.xEnabledInStep = true;
+    }
+    if (action.op === "reconnectSocial" && action.account === "soc_li") {
+      w.state.liReconnectedInStep = true;
     }
     if (action.op === "reconnectAd") {
       w.state.adReconnectedInStep = true;
     }
     if (action.op === "setAdFault" && action.mode === "ok") {
       w.state.adSetOkInStep = true;
+    }
+    if (action.op === "releaseHeldSync") {
+      w.state.releasedHeldInStep = true;
     }
 
     w.hosts.sync.send(action);
@@ -1114,6 +1247,24 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
       expect(snap.xFetchCalls, "x-opt-out-blocks-paid-fetch").toEqual(w.state.prevXFetchCalls);
     }
 
+    if (w.state.liDisconnectedBeforeStep && !w.state.liReconnectedInStep) {
+      expect(snap.liImpressions, "disconnected-li-no-post-disconnect-metrics").toEqual(
+        w.state.liImpressionsBeforeStep,
+      );
+    }
+
+    if (w.state.xBlockedBeforeStep && !w.state.xEnabledInStep) {
+      expect(snap.xImpressions, "blocked-x-no-post-optout-metrics").toEqual(
+        w.state.xImpressionsBeforeStep,
+      );
+    }
+
+    if (w.state.adDisconnectedBeforeStep && !w.state.adReconnectedInStep) {
+      expect(snap.camp1SpendCents, "disconnected-ad-no-post-disconnect-campaign-write").toEqual(
+        w.state.camp1SpendBeforeStep,
+      );
+    }
+
     assert(
       snap.maxConcurrentLiFetches <= 1,
       "no-concurrent-duplicate-social-fetches",
@@ -1129,9 +1280,6 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
   choices(w): Choice<Act>[] {
     const snap = w.snapshots.sync;
     const list: Choice<Act>[] = [
-      choice<Act>({ op: "syncWorkspace", worker: "w1" }, 3),
-      choice<Act>({ op: "syncWorkspace", worker: "w2" }, 3),
-      choice<Act>({ op: "syncAll" }, 2),
       choice<Act>({ adSpendBumpCents: 2_500, op: "advanceMetrics", organicBump: 5 }, 3),
       choice<Act>({ mode: "ok", op: "setSocialFault" }),
       choice<Act>({ mode: "rate_limited", op: "setSocialFault" }),
@@ -1141,8 +1289,23 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
       choice<Act>({ mode: "outage_503", op: "setAdFault" }),
     ];
 
+    if (snap.syncHeld) {
+      list.push(choice<Act>({ op: "releaseHeldSync" }, 4));
+    } else {
+      list.push(choice<Act>({ op: "syncWorkspace", worker: "w1" }, 3));
+      list.push(choice<Act>({ op: "syncWorkspace", worker: "w2" }, 3));
+      list.push(choice<Act>({ op: "syncAll" }, 2));
+      if (
+        snap.socialFault === "ok" &&
+        snap.adFault === "ok" &&
+        (snap.liConnected || snap.xDomainOptIn || snap.adStatus !== "disconnected")
+      ) {
+        list.push(choice<Act>({ op: "startHeldSync" }, 3));
+      }
+    }
+
     if (snap.liConnected) {
-      list.push(choice<Act>({ account: "soc_li", op: "disconnectSocial" }));
+      list.push(choice<Act>({ account: "soc_li", op: "disconnectSocial" }, 2));
     } else {
       list.push(choice<Act>({ account: "soc_li", op: "reconnectSocial" }, 2));
     }
@@ -1152,7 +1315,9 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
       list.push(
         choice<Act>({ enabled: !snap.xDomainOptIn, op: "toggleXOptIn", syncVault: false }, 2),
       );
-      list.push(choice<Act>({ enabled: !snap.xDomainOptIn, op: "toggleXOptIn", syncVault: true }));
+      list.push(
+        choice<Act>({ enabled: !snap.xDomainOptIn, op: "toggleXOptIn", syncVault: true }, 2),
+      );
     } else {
       list.push(choice<Act>({ account: "soc_x", op: "reconnectSocial" }, 2));
     }
@@ -1160,7 +1325,7 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
     if (snap.adStatus === "disconnected") {
       list.push(choice<Act>({ op: "reconnectAd" }, 2));
     } else {
-      list.push(choice<Act>({ op: "disconnectAd" }));
+      list.push(choice<Act>({ op: "disconnectAd" }, 2));
     }
 
     return list;
@@ -1169,7 +1334,7 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
   hosts: { sync: syncHost },
   id: "metrics-sync-worker-concurrency",
   maxSteps: 16,
-  reply(w, _sent, rawReply) {
+  reply(w, sent, rawReply) {
     const decoded = Schema.decodeUnknownOption(ReplySchema)(rawReply);
     if (Option.isNone(decoded)) {
       return;
@@ -1202,8 +1367,26 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
         expect(reply.adAccountsSpendSynced, "disconnected-ad-never-counted-synced").toEqual(0);
       }
 
-      if (w.state.adFaultBeforeStep !== "ok" && !w.state.adSetOkInStep) {
+      if (
+        w.state.adFaultBeforeStep !== "ok" &&
+        !w.state.adSetOkInStep &&
+        sent.action.op !== "releaseHeldSync"
+      ) {
         expect(reply.adAccountsSpendSynced, "ad-outage-never-reports-spend-synced").toEqual(0);
+      }
+
+      if (
+        w.state.syncHeldBeforeStep &&
+        !w.state.releasedHeldInStep &&
+        (sent.action.op === "syncWorkspace" || sent.action.op === "syncAll")
+      ) {
+        assert(
+          reply.organicPostsSynced === 0 &&
+            reply.paidCampaignRowsSynced === 0 &&
+            reply.adAccountsSpendSynced === 0,
+          "busy-workspace-sync-skips-cleanly",
+          `Concurrent ${sent.action.op} did not skip while workspace sync was already held in flight`,
+        );
       }
     }
   },
@@ -1212,6 +1395,7 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
     adFaultBeforeStep: "ok",
     adReconnectedInStep: false,
     adSetOkInStep: false,
+    camp1SpendBeforeStep: null,
     highCamp1SpendCents: 0,
     highLiImpressions: 0,
     highLiLikes: 0,
@@ -1219,8 +1403,15 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
     highXImpressions: 0,
     highXLikes: 0,
     lastStep: -1,
+    liDisconnectedBeforeStep: false,
+    liImpressionsBeforeStep: null,
+    liReconnectedInStep: false,
     prevXFetchCalls: 0,
+    releasedHeldInStep: false,
+    syncHeldBeforeStep: false,
+    xBlockedBeforeStep: true,
     xDomainOptInBeforeStep: false,
     xEnabledInStep: false,
+    xImpressionsBeforeStep: null,
   }),
 });
