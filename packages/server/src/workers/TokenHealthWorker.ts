@@ -8,6 +8,7 @@ import type { AdNetwork } from "@peal/shared/Ads";
 import { SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
@@ -41,37 +42,52 @@ const FORTY_FIVE_MINUTES_MS = 45 * 60 * 1000;
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
 const ALERT_COOLDOWN_MS = 72 * 60 * 60 * 1000;
 
-interface AccountRefreshLockEntry {
+export interface AccountRefreshLockEntry {
   readonly semaphore: Semaphore.Semaphore;
   waiters: number;
 }
 
-const accountRefreshLocks = new Map<string, AccountRefreshLockEntry>();
+const defaultAccountRefreshLocks = new Map<string, AccountRefreshLockEntry>();
+
+/**
+ * Per-runtime in-process refresh lock map. Defaults to a process-wide map so production callers
+ * need no extra layer, while isolated runtimes and tests can provide a fresh `Map` per instance.
+ */
+export const AccountRefreshLockStore = Context.Reference<Map<string, AccountRefreshLockEntry>>(
+  "Peal/TokenHealth/AccountRefreshLockStore",
+  {
+    defaultValue: () => defaultAccountRefreshLocks,
+  },
+);
 
 const withInProcessAccountLock = <A, E, R>(
   accountKey: string,
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> =>
-  Effect.acquireUseRelease(
-    Effect.sync(() => {
-      let entry = accountRefreshLocks.get(accountKey);
-      if (entry === undefined) {
-        entry = { semaphore: Semaphore.makeUnsafe(1), waiters: 0 };
-        accountRefreshLocks.set(accountKey, entry);
-      }
-      entry.waiters += 1;
+  Effect.gen(function* () {
+    const locks = yield* AccountRefreshLockStore;
 
-      return entry;
-    }),
-    (entry) => entry.semaphore.withPermits(1)(effect),
-    (entry) =>
+    return yield* Effect.acquireUseRelease(
       Effect.sync(() => {
-        entry.waiters = Math.max(0, entry.waiters - 1);
-        if (entry.waiters === 0 && accountRefreshLocks.get(accountKey) === entry) {
-          accountRefreshLocks.delete(accountKey);
+        let entry = locks.get(accountKey);
+        if (entry === undefined) {
+          entry = { semaphore: Semaphore.makeUnsafe(1), waiters: 0 };
+          locks.set(accountKey, entry);
         }
+        entry.waiters += 1;
+
+        return entry;
       }),
-  );
+      (entry) => entry.semaphore.withPermits(1)(effect),
+      (entry) =>
+        Effect.sync(() => {
+          entry.waiters = Math.max(0, entry.waiters - 1);
+          if (entry.waiters === 0 && locks.get(accountKey) === entry) {
+            locks.delete(accountKey);
+          }
+        }),
+    );
+  });
 
 const AdvisoryLockRowSchema = Schema.Struct({
   locked: Schema.Boolean,
@@ -208,10 +224,31 @@ const attemptAdTokenRefresh = (
       })
       .pipe(Effect.orElseSucceed(() => null));
     if (stored === null) {
-      return { kind: "disconnected_purged" };
+      const recheckRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
+      if (recheckRow === null) {
+        return { kind: "disconnected_purged" };
+      }
+      if (!isSameEncryptedCredential(beforeRow, recheckRow)) {
+        return { kind: "healthy_skip" };
+      }
+
+      // Row still exists unchanged but failed AES-GCM decrypt/parse: preserve reconnect alerting.
+      return { expiresAtMs: effectiveExpiresAtMs, kind: "not_attempted" };
     }
 
-    if (effectiveExpiresAtMs > nowMs + refreshLeadMs) {
+    const postReadRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
+    if (postReadRow === null) {
+      return { kind: "disconnected_purged" };
+    }
+    if (
+      !isSameEncryptedCredential(beforeRow, postReadRow) ||
+      stored.expiresAtMs === null ||
+      stored.expiresAtMs !== beforeRow.expiresAtMs
+    ) {
+      return { kind: "healthy_skip" };
+    }
+
+    if (stored.expiresAtMs > nowMs + refreshLeadMs) {
       // If a concurrent tick/replica already rotated this token while we waited for the lock,
       // skip cleanly without re-evaluating or burning the rotated single-use refresh token.
       if (effectiveExpiresAtMs !== token.expiresAtMs) {
@@ -250,6 +287,8 @@ const attemptAdTokenRefresh = (
       return { kind: "healthy_skip" };
     }
 
+    // Pre-encrypt before the final vault re-check + saveEncryptedToken so async WebCrypto latency
+    // cannot reopen a stale-write/resurrection window and concurrent row metadata is preserved.
     const masterSecret = Redacted.value(config.encryptionKey);
     const accessCiphertextRes = yield* encryptSecret(
       masterSecret,
@@ -331,10 +370,31 @@ const attemptSocialTokenRefresh = (
       })
       .pipe(Effect.orElseSucceed(() => null));
     if (stored === null) {
-      return { kind: "disconnected_purged" };
+      const recheckRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
+      if (recheckRow === null) {
+        return { kind: "disconnected_purged" };
+      }
+      if (!isSameEncryptedCredential(beforeRow, recheckRow)) {
+        return { kind: "healthy_skip" };
+      }
+
+      // Row still exists unchanged but failed AES-GCM decrypt/parse: preserve reconnect alerting.
+      return { expiresAtMs: effectiveExpiresAtMs, kind: "not_attempted" };
     }
 
-    if (effectiveExpiresAtMs > nowMs + refreshLeadMs) {
+    const postReadRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
+    if (postReadRow === null) {
+      return { kind: "disconnected_purged" };
+    }
+    if (
+      !isSameEncryptedCredential(beforeRow, postReadRow) ||
+      stored.expiresAtMs === null ||
+      stored.expiresAtMs !== beforeRow.expiresAtMs
+    ) {
+      return { kind: "healthy_skip" };
+    }
+
+    if (stored.expiresAtMs > nowMs + refreshLeadMs) {
       if (effectiveExpiresAtMs !== token.expiresAtMs) {
         return { kind: "healthy_skip" };
       }
@@ -371,6 +431,8 @@ const attemptSocialTokenRefresh = (
       return { kind: "healthy_skip" };
     }
 
+    // Pre-encrypt before the final vault re-check + saveEncryptedToken so async WebCrypto latency
+    // cannot reopen a stale-write/resurrection window and concurrent row metadata is preserved.
     const masterSecret = Redacted.value(config.encryptionKey);
     const accessCiphertextRes = yield* encryptSecret(
       masterSecret,
@@ -510,6 +572,54 @@ export const runTokenHealthOnce = (
     let refreshedCount = 0;
     let refreshFailedCount = 0;
 
+    interface PendingOwnerAlert {
+      readonly beforeRow: EncryptedOAuthTokenRecord;
+      readonly idempotencyKeyFor: (to: string) => string;
+      readonly platform: AdNetwork | SocialPlatform;
+      readonly reason: string;
+      readonly reconnectUrl: string;
+    }
+
+    const deliverPendingOwnerAlert = (alert: PendingOwnerAlert) =>
+      Effect.gen(function* () {
+        const owners = yield* store
+          .listOwnerEmails(alert.beforeRow.workspaceId)
+          .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
+
+        yield* Effect.forEach(
+          owners,
+          (to) =>
+            Effect.gen(function* () {
+              const sendCheckRow = yield* getCurrentEncryptedRow(
+                store,
+                alert.beforeRow.accountRefId,
+              );
+              if (
+                sendCheckRow === null ||
+                !isSameEncryptedCredential(alert.beforeRow, sendCheckRow)
+              ) {
+                return;
+              }
+
+              yield* mailer
+                .send({
+                  email: {
+                    connectionHandle: alert.beforeRow.handle,
+                    kind: "accountReconnectRequired",
+                    platform: alert.platform,
+                    reason: alert.reason,
+                    reconnectUrl: alert.reconnectUrl,
+                    workspaceName: alert.beforeRow.workspaceId,
+                  },
+                  idempotencyKey: alert.idempotencyKeyFor(to),
+                  to,
+                })
+                .pipe(Effect.ignore);
+            }),
+          { concurrency: 4, discard: true },
+        );
+      });
+
     yield* Effect.forEach(
       tokens,
       (token) =>
@@ -526,10 +636,13 @@ export const runTokenHealthOnce = (
             const adNetwork = token.platform;
             const leadMs = Math.min(windowMs, adRefreshLeadMs(adNetwork));
 
-            yield* withSerializedAccountRefreshLock(
+            const pendingAlert = yield* withSerializedAccountRefreshLock<
+              PendingOwnerAlert | null,
+              OperationalStore | ServerConfig | TokenVault | PublicHttp
+            >(
               token.accountRefId,
               maybeSql,
-              undefined,
+              null,
               Effect.gen(function* () {
                 const beforeRow = yield* getCurrentEncryptedRow(store, token.accountRefId);
                 if (
@@ -539,7 +652,7 @@ export const runTokenHealthOnce = (
                   beforeRow.platform !== adNetwork ||
                   beforeRow.workspaceId !== token.workspaceId
                 ) {
-                  return;
+                  return null;
                 }
 
                 const nowMs = yield* Clock.currentTimeMillis;
@@ -555,11 +668,11 @@ export const runTokenHealthOnce = (
                   refreshOutcome.kind === "healthy_skip" ||
                   refreshOutcome.kind === "disconnected_purged"
                 ) {
-                  return;
+                  return null;
                 }
                 if (refreshOutcome.kind === "refreshed") {
                   refreshedCount += 1;
-                  return;
+                  return null;
                 }
 
                 const expiresAtMs = refreshOutcome.expiresAtMs;
@@ -580,7 +693,7 @@ export const runTokenHealthOnce = (
                 if (isExpired || refreshFailed || within72h) {
                   const preAlertRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
                   if (preAlertRow === null || !isSameEncryptedCredential(beforeRow, preAlertRow)) {
-                    return;
+                    return null;
                   }
 
                   const alertKey = `${isExpired ? "ad-expired" : "ad-expiring"}:${beforeRow.accountRefId}:${expiryDayBucket}`;
@@ -594,12 +707,15 @@ export const runTokenHealthOnce = (
                     .pipe(Effect.orElseSucceed(() => false));
 
                   if (shouldAlert) {
-                    const owners = yield* store
-                      .listOwnerEmails(beforeRow.workspaceId)
-                      .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
-                    const preSendRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
-                    if (preSendRow === null || !isSameEncryptedCredential(beforeRow, preSendRow)) {
-                      return;
+                    const postAlertRow = yield* getCurrentEncryptedRow(
+                      store,
+                      beforeRow.accountRefId,
+                    );
+                    if (
+                      postAlertRow === null ||
+                      !isSameEncryptedCredential(beforeRow, postAlertRow)
+                    ) {
+                      return null;
                     }
 
                     adAccountsAlerted += 1;
@@ -611,42 +727,23 @@ export const runTokenHealthOnce = (
                       ? `${adPlatformLabel} OAuth token expired at ${DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs))}.${refreshSuffix} Reconnect to resume spend sync and approved Change Sheets.`
                       : `${adPlatformLabel} OAuth token expires on ${DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs))}${within72hSuffix}.${refreshSuffix} Reconnect before spend sync pauses.`;
 
-                    yield* Effect.forEach(
-                      owners,
-                      (to) =>
-                        Effect.gen(function* () {
-                          const sendCheckRow = yield* getCurrentEncryptedRow(
-                            store,
-                            beforeRow.accountRefId,
-                          );
-                          if (
-                            sendCheckRow === null ||
-                            !isSameEncryptedCredential(beforeRow, sendCheckRow)
-                          ) {
-                            return;
-                          }
-
-                          yield* mailer
-                            .send({
-                              email: {
-                                connectionHandle: beforeRow.handle,
-                                kind: "accountReconnectRequired",
-                                platform: adNetwork,
-                                reason,
-                                reconnectUrl,
-                                workspaceName: beforeRow.workspaceId,
-                              },
-                              idempotencyKey: `${alertKey}-${todayBucket}-${to}`,
-                              to,
-                            })
-                            .pipe(Effect.ignore);
-                        }),
-                      { concurrency: 4, discard: true },
-                    );
+                    return {
+                      beforeRow,
+                      idempotencyKeyFor: (to) => `${alertKey}-${todayBucket}-${to}`,
+                      platform: adNetwork,
+                      reason,
+                      reconnectUrl,
+                    } satisfies PendingOwnerAlert;
                   }
                 }
+
+                return null;
               }),
             );
+
+            if (pendingAlert !== null) {
+              yield* deliverPendingOwnerAlert(pendingAlert);
+            }
             return;
           }
 
@@ -658,10 +755,17 @@ export const runTokenHealthOnce = (
           const leadMs = Math.min(windowMs, socialRefreshLeadMs(socialPlatform));
           const workspaceId = WorkspaceId.make(token.workspaceId);
 
-          yield* withSerializedAccountRefreshLock(
+          const pendingAlert = yield* withSerializedAccountRefreshLock<
+            PendingOwnerAlert | null,
+            | OperationalStore
+            | ServerConfig
+            | TokenVault
+            | PublicHttp
+            | typeof PealApi.Client.Identifier
+          >(
             token.accountRefId,
             maybeSql,
-            undefined,
+            null,
             Effect.gen(function* () {
               const beforeRow = yield* getCurrentEncryptedRow(store, token.accountRefId);
               if (
@@ -671,7 +775,7 @@ export const runTokenHealthOnce = (
                 beforeRow.platform !== socialPlatform ||
                 beforeRow.workspaceId !== token.workspaceId
               ) {
-                return;
+                return null;
               }
 
               const nowMs = yield* Clock.currentTimeMillis;
@@ -688,16 +792,16 @@ export const runTokenHealthOnce = (
                 refreshOutcome.kind === "healthy_skip" ||
                 refreshOutcome.kind === "disconnected_purged"
               ) {
-                return;
+                return null;
               }
               if (refreshOutcome.kind === "refreshed") {
                 refreshedCount += 1;
-                return;
+                return null;
               }
 
               const preMarkRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
               if (preMarkRow === null || !isSameEncryptedCredential(beforeRow, preMarkRow)) {
-                return;
+                return null;
               }
 
               const expiresAtMs = refreshOutcome.expiresAtMs;
@@ -758,7 +862,7 @@ export const runTokenHealthOnce = (
                     markCheckRow === null ||
                     !isSameEncryptedCredential(beforeRow, markCheckRow)
                   ) {
-                    return;
+                    return null;
                   }
 
                   yield* peal
@@ -773,7 +877,8 @@ export const runTokenHealthOnce = (
                     .pipe(Effect.ignore);
                   yield* healDomainIfSuperseded;
                 }
-                return;
+
+                return null;
               }
 
               expiringSoonCount += 1;
@@ -790,14 +895,14 @@ export const runTokenHealthOnce = (
 
               const supersededAfterMark = yield* healDomainIfSuperseded;
               if (supersededAfterMark) {
-                return;
+                return null;
               }
 
               const within72h = expiresAtMs <= nowMs + THREE_DAYS_MS;
               if (refreshFailed || within72h) {
                 const preAlertRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
                 if (preAlertRow === null || !isSameEncryptedCredential(beforeRow, preAlertRow)) {
-                  return;
+                  return null;
                 }
 
                 const alertKey = `social-expiring-3d:${beforeRow.accountRefId}:${expiryDayBucket}`;
@@ -811,50 +916,29 @@ export const runTokenHealthOnce = (
                   .pipe(Effect.orElseSucceed(() => false));
 
                 if (!shouldAlert) {
-                  return;
+                  return null;
                 }
 
-                const owners = yield* store
-                  .listOwnerEmails(beforeRow.workspaceId)
-                  .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
                 const reconnectUrl = `${appBase}/${encodeURIComponent(beforeRow.workspaceId)}/settings/connections?reconnect=${encodeURIComponent(beforeRow.accountRefId)}`;
                 const within72hSuffix = within72h ? " (within 72 hours)" : "";
 
-                yield* Effect.forEach(
-                  owners,
-                  (to) =>
-                    Effect.gen(function* () {
-                      const sendCheckRow = yield* getCurrentEncryptedRow(
-                        store,
-                        beforeRow.accountRefId,
-                      );
-                      if (
-                        sendCheckRow === null ||
-                        !isSameEncryptedCredential(beforeRow, sendCheckRow)
-                      ) {
-                        return;
-                      }
-
-                      yield* mailer
-                        .send({
-                          email: {
-                            connectionHandle: beforeRow.handle,
-                            kind: "accountReconnectRequired",
-                            platform: socialPlatform,
-                            reason: `OAuth token expires on ${DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs))}${within72hSuffix}.${refreshSuffix} Reconnect before scheduled posts run.`,
-                            reconnectUrl,
-                            workspaceName: beforeRow.workspaceId,
-                          },
-                          idempotencyKey: `token-expiring-3d-${beforeRow.accountRefId}-${expiryDayBucket}-${todayBucket}-${to}`,
-                          to,
-                        })
-                        .pipe(Effect.ignore);
-                    }),
-                  { concurrency: 4, discard: true },
-                );
+                return {
+                  beforeRow,
+                  idempotencyKeyFor: (to) =>
+                    `token-expiring-3d-${beforeRow.accountRefId}-${expiryDayBucket}-${todayBucket}-${to}`,
+                  platform: socialPlatform,
+                  reason: `OAuth token expires on ${DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs))}${within72hSuffix}.${refreshSuffix} Reconnect before scheduled posts run.`,
+                  reconnectUrl,
+                } satisfies PendingOwnerAlert;
               }
+
+              return null;
             }),
           );
+
+          if (pendingAlert !== null) {
+            yield* deliverPendingOwnerAlert(pendingAlert);
+          }
         }),
       { concurrency: 6, discard: true },
     );

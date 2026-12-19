@@ -5,10 +5,14 @@ import {
   ConnectSocialAccount,
   CreateWorkspace,
   DisconnectSocialAccount,
+  MarkNeedsReconnect,
+  MarkTokenExpiringSoon,
   PealApi,
   RefreshSocialAccountToken,
 } from "@peal/domain";
+import type { AdNetwork } from "@peal/shared/Ads";
 import { AdAccountId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import type { SocialPlatform } from "@peal/shared/Platforms";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
 import type * as Context from "effect/Context";
@@ -25,15 +29,21 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Tracer from "effect/Tracer";
 import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
 import { TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
-import type { ServerConfig } from "../src/config/ServerConfig.ts";
-import { ServerConfigTest } from "../src/config/ServerConfig.ts";
+import { ServerConfig, ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
+import {
+  canAutoRefreshAdToken,
+  canAutoRefreshSocialToken,
+  refreshAdOAuthToken,
+  refreshSocialOAuthToken,
+} from "../src/http/OAuthConnectRoutes.ts";
 import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../src/outbound/PublicHttp.ts";
@@ -42,8 +52,13 @@ import {
   makePealRuntimeInMemory,
   makePublishDispatcherMemory,
 } from "../src/runtime/PealRuntime.ts";
+import { isAdNetwork, isSocialPlatform } from "../src/shared/ServerHelpers.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
-import { runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
+import type {
+  AccountRefreshLockEntry,
+  TokenHealthRunSummary,
+} from "../src/workers/TokenHealthWorker.ts";
+import { AccountRefreshLockStore, runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
 
 type AccountKey = "soc_x" | "soc_yt" | "ad_google";
 type ProviderMode = "ok" | "transient_429" | "transient_once_503" | "permanent_401";
@@ -299,13 +314,406 @@ interface WorkerApp {
   readonly lifecycleLocks: Readonly<Record<AccountKey, Semaphore.Semaphore>>;
   readonly originalCrypto: Crypto;
   readonly ownerHeaders: Headers.Headers;
+  readonly plantPreFixBug: boolean;
   readonly prematureRefreshEvents: string[];
   readonly provider: Readonly<Record<AccountKey, AccountProviderState>>;
   readonly runtime: ManagedRuntime.ManagedRuntime<AppEnv, never>;
   readonly scheduler: EffectHostScheduler;
 }
 
-const PLANTED_BUG = "alert-cooldown-ignored";
+const PLANTED_BUG = "stale-refresh-and-unlocked-alert-race";
+
+const SEVEN_DAYS_MS = 7 * DAY_MS;
+const THREE_DAYS_MS = 3 * DAY_MS;
+
+const preFixSocialLeadMs = (platform: SocialPlatform): number =>
+  Match.value(platform).pipe(
+    Match.when("youtube", () => 30 * MINUTE_MS),
+    Match.when("x", () => 45 * MINUTE_MS),
+    Match.when("bluesky", () => 45 * MINUTE_MS),
+    Match.when("tiktok", () => 6 * HOUR_MS),
+    Match.when("linkedin", () => SEVEN_DAYS_MS),
+    Match.when("facebook", () => SEVEN_DAYS_MS),
+    Match.when("instagram", () => SEVEN_DAYS_MS),
+    Match.when("threads", () => SEVEN_DAYS_MS),
+    Match.exhaustive,
+  );
+
+const preFixAdLeadMs = (network: AdNetwork): number =>
+  network === "google" ? 30 * MINUTE_MS : SEVEN_DAYS_MS;
+
+/**
+ * Exact pre-fix `runTokenHealthOnce` variant used ONLY under `--plant-bug` to prove the suite
+ * passes at `--concurrency 1` (sequentially) and fails deterministically under concurrency
+ * when stale in-flight refreshes overwrite reconnects or emit unlocked failure alerts.
+ */
+const runTokenHealthOncePreFix = (): Effect.Effect<TokenHealthRunSummary, never, AppEnv> =>
+  Effect.gen(function* () {
+    const store = yield* OperationalStore;
+    const auth = yield* AuthService;
+    const peal = yield* PealApi.Client;
+    const mailer = yield* Mailer;
+    const config = yield* ServerConfig;
+    const vault = yield* TokenVault;
+    const locks = yield* AccountRefreshLockStore;
+
+    const withLock = <A, E, R>(accountKey: string, effect: Effect.Effect<A, E, R>) =>
+      Effect.acquireUseRelease(
+        Effect.sync(() => {
+          let entry = locks.get(accountKey);
+          if (entry === undefined) {
+            entry = { semaphore: Semaphore.makeUnsafe(1), waiters: 0 };
+            locks.set(accountKey, entry);
+          }
+          entry.waiters += 1;
+
+          return entry;
+        }),
+        (entry) => entry.semaphore.withPermits(1)(effect),
+        (entry) =>
+          Effect.sync(() => {
+            entry.waiters = Math.max(0, entry.waiters - 1);
+            if (entry.waiters === 0 && locks.get(accountKey) === entry) {
+              locks.delete(accountKey);
+            }
+          }),
+      );
+
+    const nowMs = yield* Clock.currentTimeMillis;
+    const todayBucket = String(Math.floor(nowMs / DAY_MS));
+    const appBase = config.appUrl.replace(/\/+$/u, "");
+    const [tokens, headers] = yield* Effect.all(
+      [
+        store.listExpiringTokens(SEVEN_DAYS_MS).pipe(Effect.orElseSucceed(() => [])),
+        auth.internalSystemHeaders("token-health-worker"),
+      ],
+      { concurrency: 2 },
+    );
+
+    let expiredCount = 0;
+    let expiringSoonCount = 0;
+    let adAccountsAlerted = 0;
+    let refreshedCount = 0;
+    let refreshFailedCount = 0;
+
+    yield* Effect.forEach(
+      tokens,
+      (token) =>
+        Effect.gen(function* () {
+          if (token.expiresAtMs === null) {
+            return;
+          }
+
+          const expiresAtMs = token.expiresAtMs;
+          const workspaceId = WorkspaceId.make(token.workspaceId);
+          const expiryDayBucket = String(Math.floor(expiresAtMs / DAY_MS));
+
+          if (token.accountKind === "ad" && isAdNetwork(token.platform)) {
+            const adNetwork = token.platform;
+            const leadMs = Math.min(SEVEN_DAYS_MS, preFixAdLeadMs(adNetwork));
+            const outcome = yield* withLock(
+              token.accountRefId,
+              Effect.gen(function* () {
+                const stored = yield* vault
+                  .getAdCredential(token.accountRefId, {
+                    network: adNetwork,
+                    workspaceId: token.workspaceId,
+                  })
+                  .pipe(Effect.orElseSucceed(() => null));
+                if (stored === null) {
+                  return "not_attempted" as const;
+                }
+                if (stored.expiresAtMs === null) {
+                  return "healthy_skip" as const;
+                }
+                if (stored.expiresAtMs > nowMs + leadMs) {
+                  if (stored.expiresAtMs !== token.expiresAtMs) {
+                    return "healthy_skip" as const;
+                  }
+                  const canRefresh = yield* canAutoRefreshAdToken(stored, nowMs);
+
+                  return canRefresh ? ("healthy_skip" as const) : ("not_attempted" as const);
+                }
+
+                const refreshResult = yield* refreshAdOAuthToken(stored).pipe(Effect.result);
+                if (Result.isFailure(refreshResult)) {
+                  const code = refreshResult.failure.code;
+
+                  return code === "http_error" || code === "invalid_response"
+                    ? ("failed" as const)
+                    : ("not_attempted" as const);
+                }
+
+                const rotated = refreshResult.success;
+                const persisted = yield* vault
+                  .storeAdCredential({
+                    ...stored,
+                    credentials: {
+                      ...stored.credentials,
+                      accessToken: rotated.accessToken,
+                    },
+                    expiresAtMs: rotated.expiresAtMs,
+                    refreshToken: rotated.refreshToken,
+                  })
+                  .pipe(Effect.result);
+
+                return Result.isFailure(persisted) ? ("failed" as const) : ("refreshed" as const);
+              }),
+            );
+
+            if (outcome === "healthy_skip") {
+              return;
+            }
+            if (outcome === "refreshed") {
+              refreshedCount += 1;
+              return;
+            }
+
+            const refreshFailed = outcome === "failed";
+            if (refreshFailed) {
+              refreshFailedCount += 1;
+            }
+
+            const isExpired = expiresAtMs <= nowMs;
+            if (isExpired) {
+              expiredCount += 1;
+            } else {
+              expiringSoonCount += 1;
+            }
+
+            const within72h = expiresAtMs <= nowMs + THREE_DAYS_MS;
+            if (isExpired || refreshFailed || within72h) {
+              const alertKey = `${isExpired ? "ad-expired" : "ad-expiring"}:${token.accountRefId}:${expiryDayBucket}`;
+              const shouldAlert = yield* store
+                .recordTokenAlertIfNew({
+                  accountRefId: token.accountRefId,
+                  alertKey,
+                  cooldownMs: ALERT_COOLDOWN_MS,
+                  workspaceId: token.workspaceId,
+                })
+                .pipe(Effect.orElseSucceed(() => false));
+
+              if (shouldAlert) {
+                adAccountsAlerted += 1;
+                const owners = yield* store
+                  .listOwnerEmails(token.workspaceId)
+                  .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
+                const reconnectUrl = `${appBase}/${encodeURIComponent(token.workspaceId)}/ads?reconnect=${encodeURIComponent(token.accountRefId)}`;
+                const reason = `Google Ads OAuth token requires reconnect.`;
+
+                yield* Effect.forEach(
+                  owners,
+                  (to) =>
+                    mailer
+                      .send({
+                        email: {
+                          connectionHandle: token.handle,
+                          kind: "accountReconnectRequired",
+                          platform: adNetwork,
+                          reason,
+                          reconnectUrl,
+                          workspaceName: token.workspaceId,
+                        },
+                        idempotencyKey: `${alertKey}-${todayBucket}-${to}`,
+                        to,
+                      })
+                      .pipe(Effect.ignore),
+                  { concurrency: 4, discard: true },
+                );
+              }
+            }
+            return;
+          }
+
+          if (token.accountKind !== "social" || !isSocialPlatform(token.platform)) {
+            return;
+          }
+
+          const socialPlatform = token.platform;
+          const leadMs = Math.min(SEVEN_DAYS_MS, preFixSocialLeadMs(socialPlatform));
+          const outcome = yield* withLock(
+            token.accountRefId,
+            Effect.gen(function* () {
+              const stored = yield* vault
+                .getSocialCredential(token.accountRefId, {
+                  platform: socialPlatform,
+                  workspaceId: token.workspaceId,
+                })
+                .pipe(Effect.orElseSucceed(() => null));
+              if (stored === null) {
+                return "not_attempted" as const;
+              }
+              if (stored.expiresAtMs === null) {
+                return "healthy_skip" as const;
+              }
+              if (stored.expiresAtMs > nowMs + leadMs) {
+                if (stored.expiresAtMs !== token.expiresAtMs) {
+                  return "healthy_skip" as const;
+                }
+                const canRefresh = yield* canAutoRefreshSocialToken(stored, nowMs);
+
+                return canRefresh ? ("healthy_skip" as const) : ("not_attempted" as const);
+              }
+
+              const refreshResult = yield* refreshSocialOAuthToken(stored).pipe(Effect.result);
+              if (Result.isFailure(refreshResult)) {
+                const code = refreshResult.failure.code;
+
+                return code === "http_error" || code === "invalid_response"
+                  ? ("failed" as const)
+                  : ("not_attempted" as const);
+              }
+
+              const rotated = refreshResult.success;
+              const persisted = yield* vault
+                .storeSocialCredential({
+                  ...stored,
+                  credentials: {
+                    ...stored.credentials,
+                    accessToken: rotated.accessToken,
+                  },
+                  expiresAtMs: rotated.expiresAtMs,
+                  refreshToken: rotated.refreshToken,
+                  scopes: rotated.scopes ?? stored.scopes,
+                })
+                .pipe(Effect.result);
+              if (Result.isFailure(persisted)) {
+                return "failed" as const;
+              }
+
+              const domainResult = yield* peal
+                .RefreshSocialAccountToken(
+                  new RefreshSocialAccountToken({
+                    socialAccountId: SocialAccountId.make(token.accountRefId),
+                    tokenExpiresAt:
+                      rotated.expiresAtMs !== null
+                        ? DateTime.makeUnsafe(rotated.expiresAtMs)
+                        : null,
+                    vaultRef: `vault:${token.workspaceId}:${token.accountRefId}`,
+                    workspaceId,
+                  }),
+                  { headers },
+                )
+                .pipe(Effect.result);
+              if (
+                Result.isFailure(domainResult) &&
+                domainResult.failure._tag === "ConnectionDisconnected"
+              ) {
+                yield* vault.deleteCredential(token.accountRefId).pipe(Effect.ignore);
+
+                return "disconnected_purged" as const;
+              }
+
+              return "refreshed" as const;
+            }),
+          );
+
+          if (outcome === "healthy_skip" || outcome === "disconnected_purged") {
+            return;
+          }
+          if (outcome === "refreshed") {
+            refreshedCount += 1;
+            return;
+          }
+
+          const refreshFailed = outcome === "failed";
+          if (refreshFailed) {
+            refreshFailedCount += 1;
+          }
+
+          const socialAccountId = SocialAccountId.make(token.accountRefId);
+          if (expiresAtMs <= nowMs) {
+            expiredCount += 1;
+            const alertKey = `social-expired:${token.accountRefId}:${expiryDayBucket}`;
+            const shouldMark = yield* store
+              .recordTokenAlertIfNew({
+                accountRefId: token.accountRefId,
+                alertKey,
+                cooldownMs: ALERT_COOLDOWN_MS,
+                workspaceId: token.workspaceId,
+              })
+              .pipe(Effect.orElseSucceed(() => true));
+
+            if (shouldMark) {
+              yield* peal
+                .MarkNeedsReconnect(
+                  new MarkNeedsReconnect({
+                    reason: "OAuth access token expired.",
+                    socialAccountId,
+                    workspaceId,
+                  }),
+                  { headers },
+                )
+                .pipe(Effect.ignore);
+            }
+            return;
+          }
+
+          expiringSoonCount += 1;
+          yield* peal
+            .MarkTokenExpiringSoon(
+              new MarkTokenExpiringSoon({
+                expiresAt: DateTime.makeUnsafe(expiresAtMs),
+                socialAccountId,
+                workspaceId,
+              }),
+              { headers },
+            )
+            .pipe(Effect.ignore);
+
+          const within72h = expiresAtMs <= nowMs + THREE_DAYS_MS;
+          if (refreshFailed || within72h) {
+            const alertKey = `social-expiring-3d:${token.accountRefId}:${expiryDayBucket}`;
+            const shouldAlert = yield* store
+              .recordTokenAlertIfNew({
+                accountRefId: token.accountRefId,
+                alertKey,
+                cooldownMs: ALERT_COOLDOWN_MS,
+                workspaceId: token.workspaceId,
+              })
+              .pipe(Effect.orElseSucceed(() => false));
+            if (!shouldAlert) {
+              return;
+            }
+
+            const owners = yield* store
+              .listOwnerEmails(token.workspaceId)
+              .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
+            const reconnectUrl = `${appBase}/${encodeURIComponent(token.workspaceId)}/settings/connections?reconnect=${encodeURIComponent(token.accountRefId)}`;
+
+            yield* Effect.forEach(
+              owners,
+              (to) =>
+                mailer
+                  .send({
+                    email: {
+                      connectionHandle: token.handle,
+                      kind: "accountReconnectRequired",
+                      platform: socialPlatform,
+                      reason: "OAuth token requires reconnect.",
+                      reconnectUrl,
+                      workspaceName: token.workspaceId,
+                    },
+                    idempotencyKey: `token-expiring-3d-${token.accountRefId}-${expiryDayBucket}-${todayBucket}-${to}`,
+                    to,
+                  })
+                  .pipe(Effect.ignore),
+              { concurrency: 4, discard: true },
+            );
+          }
+        }),
+      { concurrency: 6, discard: true },
+    );
+
+    return {
+      adAccountsAlerted,
+      expiredCount,
+      expiringSoonCount,
+      refreshedCount,
+      refreshFailedCount,
+      scannedCount: tokens.length,
+    };
+  });
 
 const makeInitialProviderState = (): Readonly<Record<AccountKey, AccountProviderState>> => ({
   ad_google: {
@@ -331,24 +739,56 @@ const makeInitialProviderState = (): Readonly<Record<AccountKey, AccountProvider
   },
 });
 
-const makeOperationalStoreLayer = (plantCooldownBug: boolean): Layer.Layer<OperationalStore> => {
-  if (!plantCooldownBug) {
-    return OperationalStoreMemory;
-  }
-
-  return Layer.effect(
-    OperationalStore,
+const wrapTokenVaultWithTrackedIo = (
+  scheduler: EffectHostScheduler,
+): Layer.Layer<TokenVault, never, TokenVault> =>
+  Layer.effect(
+    TokenVault,
     Effect.gen(function* () {
-      const base = yield* OperationalStore;
+      const vault = yield* TokenVault;
+      const vaultCtx = yield* Effect.context<never>();
+      const runVault = Effect.runPromiseWith(vaultCtx);
+      let cryptoQueue: Promise<unknown> = Promise.resolve();
+
+      const track = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A, E> =>
+        Effect.andThen(
+          Effect.yieldNow,
+          Effect.promise(() => {
+            const work = cryptoQueue.then(() => runVault(Effect.result(effect)));
+            cryptoQueue = work.then(
+              () => undefined,
+              () => undefined,
+            );
+            scheduler.trackLocalIo(work, "vault-crypto");
+
+            return work;
+          }),
+        ).pipe(
+          Effect.flatMap((res) =>
+            res._tag === "Success" ? Effect.succeed(res.success) : Effect.fail(res.failure),
+          ),
+        );
 
       return {
-        ...base,
-        // Planted bug: ignores the 72h alert cooldown window and re-alerts on every sweep.
-        recordTokenAlertIfNew: () => Effect.succeed(true),
+        deleteByoXAppCredentials: (workspaceId) => vault.deleteByoXAppCredentials(workspaceId),
+        deleteCredential: (accountRefId) => vault.deleteCredential(accountRefId),
+        getAdCredential: (adAccountId, expected) =>
+          track(vault.getAdCredential(adAccountId, expected)),
+        getByoXAppCredentials: (workspaceId) => track(vault.getByoXAppCredentials(workspaceId)),
+        getSocialCredential: (socialAccountId, expected) =>
+          track(vault.getSocialCredential(socialAccountId, expected)),
+        listWorkspaceAdCredentials: (workspaceId) =>
+          track(vault.listWorkspaceAdCredentials(workspaceId)),
+        listWorkspaceSocialCredentials: (workspaceId) =>
+          track(vault.listWorkspaceSocialCredentials(workspaceId)),
+        storeAdCredential: (input) => track(vault.storeAdCredential(input)),
+        storeByoXAppCredentials: (input) => track(vault.storeByoXAppCredentials(input)),
+        storeSocialCredential: (input) => track(vault.storeSocialCredential(input)),
+        updateXAnalyticsOptIn: (workspaceId, socialAccountId, enabled) =>
+          vault.updateXAnalyticsOptIn(workspaceId, socialAccountId, enabled),
       };
     }),
-  ).pipe(Layer.provide(OperationalStoreMemory));
-};
+  );
 
 const makeAuditedMailerLayer = (
   emailAudit: EmailAuditEntry[],
@@ -1004,13 +1444,219 @@ const readVaultAccountSnap = (
     };
   });
 
+const openApp = async (seed: bigint, plantPreFixBug: boolean): Promise<WorkerApp> => {
+  const scheduler = new EffectHostScheduler({
+    autoAdvance: false,
+    maxOpsBeforeYield: 64,
+    runtime: {
+      epochMillis: BASE_EPOCH_MS,
+    },
+    seed,
+  });
+
+  const originalCrypto = globalThis.crypto;
+  const baseSeededCrypto = seededWebCrypto(
+    seed,
+    originalCrypto.subtle,
+    () => {},
+    (work) => scheduler.trackLocalIo(work, "webcrypto"),
+  );
+  // Serialize WebCrypto SubtleCrypto threadpool operations in strict FIFO order so multi-core
+  // AES-GCM completion jitter never reorders fiber wakeups across --twice replays.
+  let subtleQueue: Promise<unknown> = Promise.resolve();
+  const enqueueSubtle = <T>(run: () => Promise<T>): Promise<T> => {
+    const work = subtleQueue.then(run);
+    subtleQueue = work.then(
+      () => undefined,
+      () => undefined,
+    );
+    scheduler.trackLocalIo(work, "webcrypto");
+
+    return work;
+  };
+  const baseSubtle = baseSeededCrypto.subtle;
+  const deterministicSubtle = {
+    decrypt: (...args: Parameters<SubtleCrypto["decrypt"]>) =>
+      enqueueSubtle(() => baseSubtle.decrypt(...args)),
+    digest: (...args: Parameters<SubtleCrypto["digest"]>) =>
+      enqueueSubtle(() => baseSubtle.digest(...args)),
+    encrypt: (...args: Parameters<SubtleCrypto["encrypt"]>) =>
+      enqueueSubtle(() => baseSubtle.encrypt(...args)),
+    importKey: (...args: Parameters<SubtleCrypto["importKey"]>) =>
+      enqueueSubtle(() => baseSubtle.importKey(...args)),
+  };
+  const trackedCrypto = {
+    getRandomValues: <T extends ArrayBufferView | null>(array: T): T =>
+      baseSeededCrypto.getRandomValues(array),
+    randomUUID: () => baseSeededCrypto.randomUUID(),
+    subtle: deterministicSubtle,
+  };
+  Object.defineProperty(globalThis, "crypto", {
+    configurable: true,
+    value: trackedCrypto,
+  });
+
+  const provider = makeInitialProviderState();
+  const doubleBurnEvents: string[] = [];
+  const prematureRefreshEvents: string[] = [];
+  const emailAudit: EmailAuditEntry[] = [];
+  const issuedSecrets = new Set<string>();
+
+  const configLayer = ServerConfigTest({
+    googleAdsClientId: Option.some("gads_tear_cid"),
+    googleAdsClientSecret: Option.some(Redacted.make("gads_tear_secret")),
+    xClientId: Option.some("x_tear_cid"),
+    xClientSecret: Option.some(Redacted.make("x_tear_secret")),
+    youtubeClientId: Option.some("yt_tear_cid"),
+    youtubeClientSecret: Option.some(Redacted.make("yt_tear_secret")),
+  });
+
+  const virtualClockLayer = Layer.succeed(Clock.Clock, scheduler.runtime.clock);
+  const storeLayer = OperationalStoreMemory.pipe(Layer.provide(virtualClockLayer));
+  const mailerLayer = makeAuditedMailerLayer(emailAudit, issuedSecrets).pipe(
+    Layer.provide(Layer.mergeAll(virtualClockLayer, storeLayer)),
+  );
+  const baseInfra = Layer.mergeAll(
+    Logger.layer([]),
+    Layer.succeed(Tracer.Tracer, seededTracer(seed)),
+    Layer.succeed(AccountRefreshLockStore, new Map<string, AccountRefreshLockEntry>()),
+    virtualClockLayer,
+    configLayer,
+    storeLayer,
+    mailerLayer,
+    PostHogServiceMemory,
+    MediaStorageMemory,
+    AuthServiceMemory,
+  );
+  const vaultLayer = wrapTokenVaultWithTrackedIo(scheduler).pipe(
+    Layer.provide(TokenVaultLive),
+    Layer.provide(baseInfra),
+  );
+  const sessionLayer = SessionLive.pipe(Layer.provide(baseInfra));
+  const reconnectAlertsLayer = ReconnectAlertsLive.pipe(Layer.provide(baseInfra));
+  const erasureNotifierLayer = ErasureNotifierLive.pipe(Layer.provide(baseInfra));
+  const publicHttpLayer = makeFakeOAuthPublicHttpLayer(
+    provider,
+    doubleBurnEvents,
+    prematureRefreshEvents,
+    issuedSecrets,
+  ).pipe(Layer.provide(vaultLayer));
+
+  const payments = makePaymentProviderMemory();
+  const dispatcher = makePublishDispatcherMemory();
+  const executor = makeAdExecutorMemory();
+  const pealRuntime = makePealRuntimeInMemory({ manual: true });
+
+  const deps = Layer.mergeAll(
+    baseInfra,
+    vaultLayer,
+    sessionLayer,
+    reconnectAlertsLayer,
+    erasureNotifierLayer,
+    publicHttpLayer,
+    payments.layer,
+    dispatcher.layer,
+    executor.layer,
+  );
+  const fullLayer = Layer.mergeAll(deps, pealRuntime.layer.pipe(Layer.provide(deps)));
+  const runtime = ManagedRuntime.make(fullLayer);
+  const context = await runtime.context();
+
+  const ownerHeaders = Headers.fromInput({
+    authorization: `Bearer ${OWNER_SESSION_TOKEN}`,
+  });
+
+  const app: WorkerApp = {
+    context,
+    domainControl: pealRuntime.control,
+    doubleBurnEvents,
+    emailAudit,
+    expectedDisconnected: {
+      ad_google: false,
+      soc_x: false,
+      soc_yt: false,
+    },
+    expectedHighWater: {
+      ad_google: { gen: 1, rot: 0 },
+      soc_x: { gen: 1, rot: 0 },
+      soc_yt: { gen: 1, rot: 0 },
+    },
+    issuedSecrets,
+    lifecycleLocks: {
+      ad_google: Semaphore.makeUnsafe(1),
+      soc_x: Semaphore.makeUnsafe(1),
+      soc_yt: Semaphore.makeUnsafe(1),
+    },
+    originalCrypto,
+    ownerHeaders,
+    plantPreFixBug,
+    prematureRefreshEvents,
+    provider,
+    runtime,
+    scheduler,
+  };
+
+  await Effect.runPromise(Effect.provide(seedInitialState(app), context));
+
+  return app;
+};
+
+const closeApp = async (app: WorkerApp): Promise<void> => {
+  try {
+    await app.runtime.dispose();
+  } finally {
+    Object.defineProperty(globalThis, "crypto", {
+      configurable: true,
+      value: app.originalCrypto,
+    });
+  }
+};
+
+let moduleCachesWarmed = false;
+
+const warmLazyEffectCachesOnce = async (): Promise<void> => {
+  if (moduleCachesWarmed) {
+    return;
+  }
+  moduleCachesWarmed = true;
+
+  // Warm module-level Effect Schema / RPC / AES-GCM / email caches once before Trial 1 so
+  // Trial 1 and Trial 2 consume identical fiber op counts under EffectHostScheduler.
+  for (const preFix of [false, true]) {
+    const app = await openApp(0n, preFix);
+    try {
+      app.provider.soc_x.mode = "transient_once_503";
+      app.provider.soc_yt.mode = "permanent_401";
+      app.provider.ad_google.mode = "transient_429";
+      await Effect.runPromise(
+        Effect.provide(
+          Effect.gen(function* () {
+            yield* preFix ? runTokenHealthOncePreFix() : runTokenHealthOnce();
+            app.provider.soc_yt.mode = "ok";
+            app.provider.ad_google.mode = "ok";
+            yield* preFix ? runTokenHealthOncePreFix() : runTokenHealthOnce();
+            yield* performDisconnect(app, "soc_x");
+            yield* performReconnect(app, "soc_x", true);
+            yield* performExternalRotate(app, "soc_yt");
+            yield* app.domainControl.drain;
+          }),
+          app.context,
+        ),
+      );
+    } finally {
+      await closeApp(app);
+      app.scheduler.teardown();
+    }
+  }
+};
+
 const workerHost = host<WorkerApp, Act, Reply, Snap>({
   act: async (app, action) =>
     Match.value(action).pipe(
       Match.when({ op: "sweep" }, ({ worker }) =>
         app.scheduler.run(
           Effect.provide(
-            runTokenHealthOnce().pipe(
+            (app.plantPreFixBug ? runTokenHealthOncePreFix() : runTokenHealthOnce()).pipe(
               Effect.map((summary): Reply => ({
                 adAccountsAlerted: summary.adAccountsAlerted,
                 expiredCount: summary.expiredCount,
@@ -1068,16 +1714,7 @@ const workerHost = host<WorkerApp, Act, Reply, Snap>({
       ),
       Match.exhaustive,
     ),
-  close: async (app) => {
-    try {
-      await app.runtime.dispose();
-    } finally {
-      Object.defineProperty(globalThis, "crypto", {
-        configurable: true,
-        value: app.originalCrypto,
-      });
-    }
-  },
+  close: closeApp,
   observe: async (app) =>
     Effect.runPromise(
       Effect.provide(
@@ -1151,127 +1788,9 @@ const workerHost = host<WorkerApp, Act, Reply, Snap>({
       ),
     ),
   open: async (ctx) => {
-    const scheduler = new EffectHostScheduler({
-      autoAdvance: false,
-      maxOpsBeforeYield: 64,
-      runtime: {
-        epochMillis: BASE_EPOCH_MS,
-      },
-      seed: ctx.seed,
-    });
+    await warmLazyEffectCachesOnce();
 
-    const originalCrypto = globalThis.crypto;
-    const trackedCrypto = seededWebCrypto(
-      ctx.seed,
-      originalCrypto.subtle,
-      () => {},
-      (work) => scheduler.trackLocalIo(work, "webcrypto"),
-    );
-    Object.defineProperty(globalThis, "crypto", {
-      configurable: true,
-      value: trackedCrypto,
-    });
-
-    const provider = makeInitialProviderState();
-    const doubleBurnEvents: string[] = [];
-    const prematureRefreshEvents: string[] = [];
-    const emailAudit: EmailAuditEntry[] = [];
-    const issuedSecrets = new Set<string>();
-
-    const configLayer = ServerConfigTest({
-      googleAdsClientId: Option.some("gads_tear_cid"),
-      googleAdsClientSecret: Option.some(Redacted.make("gads_tear_secret")),
-      xClientId: Option.some("x_tear_cid"),
-      xClientSecret: Option.some(Redacted.make("x_tear_secret")),
-      youtubeClientId: Option.some("yt_tear_cid"),
-      youtubeClientSecret: Option.some(Redacted.make("yt_tear_secret")),
-    });
-
-    const virtualClockLayer = Layer.succeed(Clock.Clock, scheduler.runtime.clock);
-    const storeLayer = makeOperationalStoreLayer(ctx.bug === PLANTED_BUG).pipe(
-      Layer.provide(virtualClockLayer),
-    );
-    const mailerLayer = makeAuditedMailerLayer(emailAudit, issuedSecrets).pipe(
-      Layer.provide(Layer.mergeAll(virtualClockLayer, storeLayer)),
-    );
-    const baseInfra = Layer.mergeAll(
-      Logger.layer([]),
-      Layer.succeed(Tracer.Tracer, seededTracer(ctx.seed)),
-      virtualClockLayer,
-      configLayer,
-      storeLayer,
-      mailerLayer,
-      PostHogServiceMemory,
-      MediaStorageMemory,
-      AuthServiceMemory,
-    );
-    const vaultLayer = TokenVaultLive.pipe(Layer.provide(baseInfra));
-    const sessionLayer = SessionLive.pipe(Layer.provide(baseInfra));
-    const reconnectAlertsLayer = ReconnectAlertsLive.pipe(Layer.provide(baseInfra));
-    const erasureNotifierLayer = ErasureNotifierLive.pipe(Layer.provide(baseInfra));
-    const publicHttpLayer = makeFakeOAuthPublicHttpLayer(
-      provider,
-      doubleBurnEvents,
-      prematureRefreshEvents,
-      issuedSecrets,
-    ).pipe(Layer.provide(vaultLayer));
-
-    const payments = makePaymentProviderMemory();
-    const dispatcher = makePublishDispatcherMemory();
-    const executor = makeAdExecutorMemory();
-    const pealRuntime = makePealRuntimeInMemory({ manual: true });
-
-    const deps = Layer.mergeAll(
-      baseInfra,
-      vaultLayer,
-      sessionLayer,
-      reconnectAlertsLayer,
-      erasureNotifierLayer,
-      publicHttpLayer,
-      payments.layer,
-      dispatcher.layer,
-      executor.layer,
-    );
-    const fullLayer = Layer.mergeAll(deps, pealRuntime.layer.pipe(Layer.provide(deps)));
-    const runtime = ManagedRuntime.make(fullLayer);
-    const context = await runtime.context();
-
-    const ownerHeaders = Headers.fromInput({
-      authorization: `Bearer ${OWNER_SESSION_TOKEN}`,
-    });
-
-    const app: WorkerApp = {
-      context,
-      domainControl: pealRuntime.control,
-      doubleBurnEvents,
-      emailAudit,
-      expectedDisconnected: {
-        ad_google: false,
-        soc_x: false,
-        soc_yt: false,
-      },
-      expectedHighWater: {
-        ad_google: { gen: 1, rot: 0 },
-        soc_x: { gen: 1, rot: 0 },
-        soc_yt: { gen: 1, rot: 0 },
-      },
-      issuedSecrets,
-      lifecycleLocks: {
-        ad_google: Semaphore.makeUnsafe(1),
-        soc_x: Semaphore.makeUnsafe(1),
-        soc_yt: Semaphore.makeUnsafe(1),
-      },
-      originalCrypto,
-      ownerHeaders,
-      prematureRefreshEvents,
-      provider,
-      runtime,
-      scheduler,
-    };
-
-    await Effect.runPromise(Effect.provide(seedInitialState(app), context));
-
-    return app;
+    return openApp(ctx.seed, ctx.bug === PLANTED_BUG);
   },
   scheduler: (app) => app.scheduler,
   settle: async (app) => {
