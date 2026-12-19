@@ -61,6 +61,7 @@ jobs:
         run: |
           mkdir -p .local/pr-artifacts
           check_status="fail"
+          fallow_audit_status="fail"
           typecheck_status="fail"
           test_status="fail"
           build_status="fail"
@@ -68,6 +69,7 @@ jobs:
           compose_status="fail"
 
           if bun run check; then check_status="pass"; fi
+          if ./node_modules/.bin/fallow audit --base origin/main; then fallow_audit_status="pass"; fi
           if bun run typecheck; then typecheck_status="pass"; fi
           if bun run test; then test_status="pass"; fi
           if bun run build; then build_status="pass"; fi
@@ -81,7 +83,8 @@ jobs:
 
           cat <<EOF > .local/pr-artifacts/gates.json
           [
-            { "name": "Format & Oxlint (tsrs + anti-slop)", "command": "bun run check", "status": "${check_status}" },
+            { "name": "Format, Oxlint & Fallow Dead-Code/Architecture", "command": "bun run check", "status": "${check_status}" },
+            { "name": "Fallow PR Diff Audit (dead code, complexity, dupes, CSS)", "command": "fallow audit --base origin/main", "status": "${fallow_audit_status}" },
             { "name": "TypeScript 7 / tsrs Workspace Check", "command": "bun run typecheck", "status": "${typecheck_status}" },
             { "name": "Root & Workspace Test Suites", "command": "bun run test", "status": "${test_status}" },
             { "name": "Full Workspace Build (app, site, cli, server)", "command": "bun run build", "status": "${build_status}" },

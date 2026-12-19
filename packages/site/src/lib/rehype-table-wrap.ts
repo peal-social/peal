@@ -1,4 +1,4 @@
-export type HastPropertyValue =
+type HastPropertyValue =
   | string
   | number
   | boolean
@@ -6,7 +6,7 @@ export type HastPropertyValue =
   | undefined
   | readonly (string | number)[];
 
-export interface HastProperties {
+interface HastProperties {
   readonly ariaLabel?: string;
   readonly class?: HastPropertyValue;
   readonly className?: HastPropertyValue;
@@ -15,24 +15,24 @@ export interface HastProperties {
   readonly tabindex?: number | string;
 }
 
-export interface HastMdxAttributeExpression {
+interface HastMdxAttributeExpression {
   readonly type?: string;
   readonly value?: string;
 }
 
-export type HastMdxAttributeValue =
+type HastMdxAttributeValue =
   | string
   | null
   | undefined
   | HastMdxAttributeExpression;
 
-export interface HastMdxAttribute {
+interface HastMdxAttribute {
   readonly name?: string;
   readonly type?: string;
   readonly value?: HastMdxAttributeValue;
 }
 
-export interface HastNode {
+interface HastNode {
   readonly attributes?: readonly HastMdxAttribute[];
   readonly children?: HastNode[];
   readonly name?: string | null;
@@ -42,7 +42,7 @@ export interface HastNode {
   readonly value?: string;
 }
 
-export type HastTransformer = (tree: HastNode) => void;
+type HastTransformer = (tree: HastNode) => void;
 
 const WRAPPER_CLASS = "docs-table-wrap";
 

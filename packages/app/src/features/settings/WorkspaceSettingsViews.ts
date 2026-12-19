@@ -36,14 +36,14 @@ import type {
   SampleWorkspace,
 } from "../../state/WorkspaceData.ts";
 
-export type ConnectionsHealthFilter = "all" | ConnectionHealth;
-export type ConnectionsPlatformFilter = "all" | SocialPlatform;
-export type ConnectionsSort = "name" | "expiry" | "platform";
-export type MembersTab = "members" | "invitations";
-export type MembersRoleFilter = "all" | SampleTeamMember["role"];
-export type MembersSort = "name" | "role";
-export type AuditCategoryFilter = "all" | SampleAuditLog["category"];
-export type AuditSort = "newest" | "actor";
+type ConnectionsHealthFilter = "all" | ConnectionHealth;
+type ConnectionsPlatformFilter = "all" | SocialPlatform;
+type ConnectionsSort = "name" | "expiry" | "platform";
+type MembersTab = "members" | "invitations";
+type MembersRoleFilter = "all" | SampleTeamMember["role"];
+type MembersSort = "name" | "role";
+type AuditCategoryFilter = "all" | SampleAuditLog["category"];
+type AuditSort = "newest" | "actor";
 
 export const defaultConnectionsDisplayProps: readonly string[] = ["handle", "renewal"];
 export const defaultMembersDisplayProps: readonly string[] = ["email", "mfa"];
@@ -270,7 +270,7 @@ const xModeLabel = (mode: XBillingMode): string => {
   return "BYO X App";
 };
 
-export interface WorkspaceGeneralViewOptions<M> {
+interface WorkspaceGeneralViewOptions<M> {
   readonly copiedFieldId: string | null;
   readonly erasureCompleted: boolean;
   readonly hostPrefix?: string;
@@ -446,7 +446,7 @@ export const WorkspaceGeneralSettingsView = <M>(
   );
 };
 
-export interface WorkspaceConnectionsViewOptions<M> {
+interface WorkspaceConnectionsViewOptions<M> {
   readonly activeFilterCategory: string | null;
   readonly displayProps: readonly string[];
   readonly filterQuery: string;
@@ -750,7 +750,7 @@ export const WorkspaceConnectionsSettingsView = <M>(
   );
 };
 
-export interface WorkspaceMembersViewOptions<M> {
+interface WorkspaceMembersViewOptions<M> {
   readonly activeFilterCategory: string | null;
   readonly activeTab: MembersTab;
   readonly displayProps: readonly string[];
@@ -1055,7 +1055,7 @@ export const WorkspaceMembersSettingsView = <M>(
   );
 };
 
-export interface WorkspaceBillingViewOptions<M> {
+interface WorkspaceBillingViewOptions<M> {
   readonly byoXClientIdDraft?: string;
   readonly byoXClientSecretDraft?: string;
   readonly onChangeByoXClientId?: (value: string) => M;
@@ -1478,7 +1478,7 @@ export const WorkspaceBillingSettingsView = <M>(
   );
 };
 
-export interface WorkspaceSecurityViewOptions<M> {
+interface WorkspaceSecurityViewOptions<M> {
   readonly activeFilterCategory: string | null;
   readonly auditCategory: AuditCategoryFilter;
   readonly auditSearch: string;

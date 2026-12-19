@@ -123,8 +123,17 @@ jobs:
         with:
           cache-key-prefix: vp-verify
 
+      - id: fallow-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .fallow
+          key: fallow-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', '.fallowrc.jsonc') }}-${{ github.sha }}
+          restore-keys: |
+            fallow-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', '.fallowrc.jsonc') }}-
+            fallow-${{ runner.os }}-${{ runner.arch }}-
+
       - id: check
-        name: Format & Oxlint (effect-tsgo + anti-slop)
+        name: Format, Oxlint & Fallow Dead-Code/Architecture
         run: bun run check
 
       - id: typecheck
@@ -228,6 +237,67 @@ jobs:
         with:
           path: node_modules/.vite/task-cache
           key: vp-verify-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
+
+      - if: github.ref == 'refs/heads/main' && steps.fallow-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .fallow
+          key: fallow-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', '.fallowrc.jsonc') }}-${{ github.sha }}
+
+  fallow-audit:
+    name: Fallow PR Diff Audit
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      # Cone-mode sparse checkout (all top-level dirs except `.repos` and `.trail`):
+      # `fallow audit --base` inspects `core.sparseCheckoutCone` and falls back to
+      # streaming 40k+ `.repos/` blobs via `git cat-file --batch` under non-cone
+      # negation patterns, timing out blobless clones.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            .agents
+            .claude
+            .claude-plugin
+            .cursor-plugin
+            .github
+            .varlock
+            .vscode
+            packages
+          sparse-checkout-cone-mode: true
+
+      - uses: ./.github/actions/setup-peal
+
+      - name: Restore Fallow cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .fallow
+          key: fallow-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', '.fallowrc.jsonc') }}-${{ github.sha }}
+          restore-keys: |
+            fallow-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', '.fallowrc.jsonc') }}-
+            fallow-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Sync Astro generated types for accurate Fallow analysis
+        run: bun --cwd packages/site astro sync
+
+      - name: Run Fallow PR diff audit (dead code, complexity, dupes, CSS)
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          if git rev-parse --verify --quiet HEAD^2 >/dev/null 2>&1; then
+            base_ref="$(git rev-parse HEAD^1)"
+          else
+            base_branch="${BASE_REF:-main}"
+            git fetch --no-tags --filter=blob:none origin "+refs/heads/${base_branch}:refs/remotes/origin/${base_branch}"
+            base_ref="origin/${base_branch}"
+          fi
+          ./node_modules/.bin/fallow audit --base "$base_ref"
 
   unit-and-tear:
     name: Unit, Story, PBT & Tear Concurrency Tests
@@ -527,6 +597,7 @@ jobs:
       [
         workflows,
         verify,
+        fallow-audit,
         unit-and-tear,
         prove,
         postgres-persistence,
@@ -545,7 +616,7 @@ jobs:
             [
               to_entries[]
               | select(
-                  if (.key == "dependency-review" and $event != "pull_request") then
+                  if ((.key == "dependency-review" or .key == "fallow-audit") and $event != "pull_request") then
                     (.value.result != "success" and .value.result != "skipped")
                   else
                     .value.result != "success"
@@ -562,7 +633,7 @@ jobs:
   pr-artifacts:
     name: Publish PR Artifacts
     if: ${{ always() && github.event_name == 'pull_request' }}
-    needs: [verify, unit-and-tear, prove, postgres-persistence, docker-build]
+    needs: [verify, fallow-audit, unit-and-tear, prove, postgres-persistence, docker-build]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     permissions:
@@ -593,6 +664,7 @@ jobs:
       - name: Capture CI gate outcomes into gates.json
         env:
           CHECK_OUTCOME: ${{ needs.verify.outputs.check }}
+          FALLOW_AUDIT_RESULT: ${{ needs.fallow-audit.result }}
           TYPECHECK_OUTCOME: ${{ needs.verify.outputs.typecheck }}
           BUILD_OUTCOME: ${{ needs.verify.outputs.build }}
           FERN_OUTCOME: ${{ needs.verify.outputs.fern }}
@@ -614,7 +686,8 @@ jobs:
           }
           cat <<EOF > .local/pr-artifacts/gates.json
           [
-            { "name": "Format & Oxlint (tsrs + anti-slop)", "command": "bun run check", "status": "$(to_status "$CHECK_OUTCOME")" },
+            { "name": "Format, Oxlint & Fallow Dead-Code/Architecture", "command": "bun run check", "status": "$(to_status "$CHECK_OUTCOME")" },
+            { "name": "Fallow PR Diff Audit (dead code, complexity, dupes, CSS)", "command": "fallow audit --base", "status": "$(to_status "$FALLOW_AUDIT_RESULT")" },
             { "name": "TypeScript 7 / tsrs Workspace Check", "command": "bun run typecheck", "status": "$(to_status "$TYPECHECK_OUTCOME")" },
             { "name": "Root & Workspace Unit Suites", "command": "bun run test:unit", "status": "$(to_status "$TEST_UNIT_OUTCOME")" },
             { "name": "Formal SMT Proofs (Z3 via Node Vitest)", "command": "bun run test:prove", "status": "$(to_status "$PROVE_RESULT")" },

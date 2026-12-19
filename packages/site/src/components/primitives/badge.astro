@@ -10,7 +10,7 @@ export type BadgeTone =
   | "green"
   | "red";
 
-export type BadgeSize = "sm" | "md";
+type BadgeSize = "sm" | "md";
 
 export interface Props extends Omit<HTMLAttributes<"span">, "class"> {
   class?: string;

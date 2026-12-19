@@ -27,11 +27,11 @@ import {
 } from "../composer/ComposerView.ts";
 
 export type PublishViewMode = "list" | "calendar";
-export type PublishDensity = "cards" | "rows";
-export type CalendarRange = "week" | "month";
-export type PublishStatusFilter = "all" | PostStatus;
-export type PublishPlatformFilter = "all" | SocialPlatform;
-export type PublishSort = "soonest" | "latest" | "status" | "title";
+type PublishDensity = "cards" | "rows";
+type CalendarRange = "week" | "month";
+type PublishStatusFilter = "all" | PostStatus;
+type PublishPlatformFilter = "all" | SocialPlatform;
+type PublishSort = "soonest" | "latest" | "status" | "title";
 
 export const defaultPublishDisplayProps: readonly string[] = [
   "preview",
@@ -217,7 +217,7 @@ const statusSortRank: Readonly<Record<PostStatus, number>> = {
   scheduled: 2,
 };
 
-export interface PublishViewOptions<M> {
+interface PublishViewOptions<M> {
   readonly activeFilterCategory: string | null;
   readonly calendarPeriodOffset?: number;
   readonly calendarRange: CalendarRange;

@@ -1,7 +1,7 @@
 import { PealBadge, PealButton, PealCodeBlock, PealCopyButton } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 
-export interface OnboardingBannerOptions<M> {
+interface OnboardingBannerOptions<M> {
   readonly demoMode?: boolean;
   readonly mcpCopied?: boolean;
   readonly mcpEndpointUrl: string;

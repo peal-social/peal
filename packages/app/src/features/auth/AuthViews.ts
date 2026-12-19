@@ -1,7 +1,7 @@
 import { PealBadge, PealButton, PealCard, PealInput, PealMarkSvg } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 
-export interface AuthViewOptions<M> {
+interface AuthViewOptions<M> {
   readonly authEmail: string;
   readonly authError: string | null;
   readonly authName: string;
@@ -303,7 +303,7 @@ export const AuthScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
     );
 };
 
-export interface OAuthConsentViewOptions<M> {
+interface OAuthConsentViewOptions<M> {
   readonly clientId: string;
   readonly consentCode: string;
   readonly error?: string | null;
@@ -384,7 +384,7 @@ export const OAuthConsentView = <M>(h: Html.H<M>, options: OAuthConsentViewOptio
       ),
     );
 
-export interface InviteAcceptViewOptions<M> {
+interface InviteAcceptViewOptions<M> {
   readonly authenticated: boolean;
   readonly error: string | null;
   readonly invitationSlug: string;

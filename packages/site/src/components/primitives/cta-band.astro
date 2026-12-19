@@ -6,21 +6,21 @@ import ButtonLink from "./button-link.astro";
 import CopyButton from "./copy-button.astro";
 import Icon from "./icon.astro";
 
-export interface CtaAction {
+interface CtaAction {
   external?: boolean;
   href: string;
   label: string;
 }
 
-export interface CtaAgentPrompt {
+interface CtaAgentPrompt {
   badge?: string;
   copyText: string;
   label: string;
 }
 
-export type CtaBandVariant = "band" | "inline";
+type CtaBandVariant = "band" | "inline";
 
-export type CtaBandTone = "default" | "contrast" | "blue" | "lavender";
+type CtaBandTone = "default" | "contrast" | "blue" | "lavender";
 
 export interface Props {
   agentPrompt?: CtaAgentPrompt;

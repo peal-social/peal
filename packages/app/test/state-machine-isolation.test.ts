@@ -15,11 +15,11 @@ import {
   VerifySamlDomainCommand,
 } from "../src/app/AppCommands.ts";
 import {
+  allApiKeyScopes,
   AppNavigation,
   isSafeBrowserRedirect,
   isSafeRelativeRedirect,
 } from "../src/app/AppHelpers.ts";
-import { allApiKeyScopes } from "../src/features/modals/AppModals.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import {

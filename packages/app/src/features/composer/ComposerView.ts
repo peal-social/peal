@@ -282,7 +282,7 @@ export const evaluateComposerDraft = (
   };
 };
 
-export type ComposerDraftEvaluation = ReturnType<typeof evaluateComposerDraft>;
+type ComposerDraftEvaluation = ReturnType<typeof evaluateComposerDraft>;
 
 /** Sticky Composer footer bar keeping scheduling & submit actions always above the fold. */
 export const ComposerStickyFooter = <M>(

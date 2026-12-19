@@ -6,7 +6,7 @@ import Icon from "../primitives/icon.astro";
 
 export type { BlogAuthor } from "../../lib/site-content.ts";
 
-export type AuthorBylineVariant = "compact" | "bio-card";
+type AuthorBylineVariant = "compact" | "bio-card";
 
 export interface Props {
   authors: readonly BlogAuthor[];

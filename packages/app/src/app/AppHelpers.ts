@@ -11,8 +11,6 @@ import * as Option from "effect/Option";
 import { Command, Router } from "effect/ui";
 import type { EnterpriseBackendState } from "../api/PealBackendClient.ts";
 import type { ComposerDraft } from "../features/composer/ComposerView.ts";
-import type { ApiKeyScopePreset } from "../features/modals/AppModals.ts";
-import { allApiKeyScopes } from "../features/modals/AppModals.ts";
 import { AppRoute } from "../routes.ts";
 import type {
   SamplePost,
@@ -236,6 +234,16 @@ export const appendToast = (
   },
 ];
 
+export type ApiKeyScopePreset = "all" | "readOnly" | "restricted";
+
+export const allApiKeyScopes: readonly string[] = [
+  "workspace:read",
+  "workspace:write",
+  "workspace:publish",
+  "ads:read",
+  "ads:propose",
+];
+
 export const scopesForPreset = (preset: ApiKeyScopePreset): readonly string[] => {
   if (preset === "readOnly") {
     return ["workspace:read", "ads:read"];
@@ -272,7 +280,7 @@ export const dimensionsForMediaType = (contentType: MediaType): string => {
   return "1080×1350 (4:5)";
 };
 
-export interface ParsedMediaDimensions {
+interface ParsedMediaDimensions {
   readonly height?: number;
   readonly width?: number;
 }
@@ -311,7 +319,7 @@ export const parseDurationLabelMs = (durationLabel: string): number | undefined 
   return undefined;
 };
 
-export const daysInUtcMonth = (year: number, monthOneBased: number): number => {
+const daysInUtcMonth = (year: number, monthOneBased: number): number => {
   const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
   const lengths = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
 

@@ -54,7 +54,7 @@ export interface ParamRow {
   readonly type: string;
 }
 
-export interface DocsSidebarItem {
+interface DocsSidebarItem {
   readonly badge?: string | undefined;
   readonly href: string;
   readonly icon?: PealIconName;
@@ -89,7 +89,7 @@ export type DocsSectionId =
   | "api-sdk"
   | "self-host";
 
-export interface DocsCollectionEntryLike {
+interface DocsCollectionEntryLike {
   readonly data: {
     readonly badge?: string | undefined;
     readonly description: string;
@@ -100,13 +100,13 @@ export interface DocsCollectionEntryLike {
   readonly id: string;
 }
 
-export interface DocsSectionInfo {
+interface DocsSectionInfo {
   readonly href: string;
   readonly id: DocsSectionId;
   readonly label: string;
 }
 
-export const DOCS_SECTIONS: readonly DocsSectionInfo[] = [
+const DOCS_SECTIONS: readonly DocsSectionInfo[] = [
   { href: "/docs", id: "guides", label: "Guides" },
   { href: "/docs/platforms", id: "platforms", label: "Platforms" },
   { href: "/docs/mcp", id: "ai-mcp", label: "AI & MCP" },
@@ -133,7 +133,7 @@ export const formatBlogCategory = (slug: string): string =>
     .map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`)
     .join(" ");
 
-export const REPO_ROOT = path.resolve(process.cwd(), "../..");
+const REPO_ROOT = path.resolve(process.cwd(), "../..");
 
 const SITE_ROOT_CHECK = path.resolve(process.cwd(), "packages/site");
 
@@ -161,7 +161,7 @@ export const formatIsoDate = (date: Date): string => {
 };
 
 /** Deterministic reading time estimate in whole minutes (minimum 1). */
-export const estimateReadingMinutes = (markdownBody: string): number => {
+const estimateReadingMinutes = (markdownBody: string): number => {
   const plain = markdownBody
     .replaceAll(/```[\s\S]*?```/gu, " ")
     .replaceAll(/<[^>]+>/gu, " ")
@@ -184,7 +184,7 @@ export const FALLBACK_BLOG_AUTHOR: BlogAuthor = {
   role: "Core Maintainers",
 };
 
-export interface LoadedBlogSummaries {
+interface LoadedBlogSummaries {
   readonly publishedPosts: readonly CollectionEntry<"blog">[];
   readonly summaries: readonly BlogPostSummary[];
 }
@@ -250,7 +250,7 @@ export const buildDocsTopTabs = (
     label: section.label,
   }));
 
-export const getDocsSectionLabel = (sectionId: DocsSectionId): string => {
+const getDocsSectionLabel = (sectionId: DocsSectionId): string => {
   const match = DOCS_SECTIONS.find((section) => section.id === sectionId);
 
   return match === undefined ? "Documentation" : match.label;
@@ -306,7 +306,7 @@ export const buildDocsSidebarGroups = (
   ];
 };
 
-export interface DocsPagination {
+interface DocsPagination {
   readonly next?: PaginationLink | undefined;
   readonly prev?: PaginationLink | undefined;
 }
@@ -361,13 +361,13 @@ const openApiSpecSchema = z.object({
   paths: z.record(z.string(), openApiPathItemSchema),
 });
 
-export interface OpenApiNamespaceSummary {
+interface OpenApiNamespaceSummary {
   readonly group: string;
   readonly methods: readonly string[];
   readonly paths: readonly string[];
 }
 
-export interface OpenApiIndexSummary {
+interface OpenApiIndexSummary {
   readonly endpointCount: number;
   readonly namespaces: readonly OpenApiNamespaceSummary[];
   readonly operations: readonly {
@@ -453,7 +453,7 @@ export const loadOpenApiSummary = (): OpenApiIndexSummary => {
   };
 };
 
-export interface FeaturedApiEndpointSpec {
+interface FeaturedApiEndpointSpec {
   readonly description: string;
   readonly humanOnly: boolean;
   readonly method: ApiEndpointMethod;

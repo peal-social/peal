@@ -1,12 +1,7 @@
 ---
 import { cn } from "@peal/ui/tokens";
 
-export interface PillNavItem {
-  active?: boolean;
-  count?: number;
-  href: string;
-  label: string;
-}
+import type { PillNavItem } from "../../lib/site-content.ts";
 
 export interface Props {
   ariaLabel: string;

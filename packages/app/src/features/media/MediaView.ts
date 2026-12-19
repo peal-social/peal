@@ -15,9 +15,9 @@ import {
 import type { Html } from "effect/ui/html";
 import type { SampleMediaAsset } from "../../state/WorkspaceData.ts";
 
-export type MediaFilter = "all" | MediaKind;
-export type MediaLayout = "grid" | "list";
-export type MediaSort = "name" | "largest" | "smallest";
+type MediaFilter = "all" | MediaKind;
+type MediaLayout = "grid" | "list";
+type MediaSort = "name" | "largest" | "smallest";
 
 export const defaultMediaDisplayProps: readonly string[] = ["preview", "altText", "fileInfo"];
 
@@ -39,7 +39,7 @@ const isMediaFilter = (value: string): value is MediaFilter =>
 const isMediaSort = (value: string): value is MediaSort =>
   value === "name" || value === "largest" || value === "smallest";
 
-export interface MediaViewOptions<M> {
+interface MediaViewOptions<M> {
   readonly activeFilter: MediaFilter;
   readonly activeFilterCategory: string | null;
   readonly assets: readonly SampleMediaAsset[];

@@ -15,7 +15,7 @@ const TRANSITION_HOVER = {
   ease: EASE_PEAL,
 } as const;
 
-export const prefersReducedMotion = (): boolean =>
+const prefersReducedMotion = (): boolean =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const parseLiftOffset = (
@@ -218,21 +218,6 @@ const wireMotionStagger = (container: Element): void => {
       );
     },
     { amount: 0.1 }
-  );
-};
-
-export const animateSpringLift = (
-  element: Element,
-  options: { readonly opacity: number; readonly y: number }
-): void => {
-  if (prefersReducedMotion()) {
-    return;
-  }
-
-  void animate(
-    element,
-    { opacity: options.opacity, y: options.y },
-    TRANSITION_REVEAL
   );
 };
 

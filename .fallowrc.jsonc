@@ -1,0 +1,155 @@
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "minimumVersion": "3.58.0",
+  // Tooling, config, and test-harness entry points outside built-in plugin discovery.
+  "supportEntry": [
+    "oxfmt.config.ts",
+    "packages/utils/src/local-pre-push.ts",
+    "packages/server/test/*.tear.ts",
+  ],
+  // Silence local skipped-source-dotdir diagnostic for vendored reference repos.
+  "ignorePatterns": [".repos/**"],
+  // SDK webhook verifier is tested locally by packages/sdk/test/fern-sdk-contract.test.ts; its public API is consumed by external SDK repos.
+  "ignoreFindings": ["packages/sdk/fern/custom/typescript/webhooks.ts"],
+  // Provided transitively by `oxlint` for custom JS lint plugins in `packages/oxlint/`.
+  "ignoreDependencies": ["@oxlint/plugins"],
+  // `export interface Props` is idiomatic Astro component typing across `.astro` files.
+  "ignoreExports": [
+    {
+      "file": "packages/site/**/*.astro",
+      "exports": ["Props"],
+    },
+  ],
+  "effect": {
+    "schemaExportsAsTypes": true,
+  },
+  "publicPackages": ["@peal-social/cli", "@peal-social/skills"],
+  "workspaces": {
+    "settings": {
+      "packages/site": {
+        // Required at deploy time for Cloudflare Astro deploys (asserted by packages/stacks/test/stacks.test.ts).
+        "ignoreDependencies": ["@alchemy.run/frontend-frameworks"],
+      },
+    },
+  },
+  "rules": {
+    "policy-violation": "error",
+    "require-suppression-reason": "error",
+    "stale-suppressions": "error",
+  },
+  "overrides": [
+    {
+      // Alchemy stacks intentionally export both a named `*Stack` (for barrel/tests) and `default` (for Alchemy CLI `--config`).
+      "files": ["packages/stacks/src/*.stack.ts"],
+      "rules": {
+        "duplicate-export-aliases": "off",
+      },
+    },
+  ],
+  // Enforce Peal's dual-license boundary: Apache-2.0 packages must never depend on AGPL-3.0-only packages.
+  "bannedDependencies": {
+    "@peal/domain": {
+      "workspaces": ["packages/shared", "packages/skills"],
+      "reason": "Apache-2.0 integration packages (packages/shared, packages/skills) must never depend on AGPL-3.0-only packages.",
+      "severity": "error",
+    },
+    "@peal/server": {
+      "workspaces": ["packages/shared", "packages/skills"],
+      "reason": "Apache-2.0 integration packages (packages/shared, packages/skills) must never depend on AGPL-3.0-only packages.",
+      "severity": "error",
+    },
+    "@peal/ui": {
+      "workspaces": ["packages/shared", "packages/skills"],
+      "reason": "Apache-2.0 integration packages (packages/shared, packages/skills) must never depend on AGPL-3.0-only packages.",
+      "severity": "error",
+    },
+    "@peal/app": {
+      "workspaces": ["packages/shared", "packages/skills"],
+      "reason": "Apache-2.0 integration packages (packages/shared, packages/skills) must never depend on AGPL-3.0-only packages.",
+      "severity": "error",
+    },
+    "@peal-social/cli": {
+      "workspaces": ["packages/shared", "packages/skills"],
+      "reason": "Apache-2.0 integration packages (packages/shared, packages/skills) must never depend on AGPL-3.0-only packages.",
+      "severity": "error",
+    },
+    "@peal/emails": {
+      "workspaces": ["packages/shared", "packages/skills"],
+      "reason": "Apache-2.0 integration packages (packages/shared, packages/skills) must never depend on AGPL-3.0-only packages.",
+      "severity": "error",
+    },
+    "@peal/site": {
+      "workspaces": ["packages/shared", "packages/skills"],
+      "reason": "Apache-2.0 integration packages (packages/shared, packages/skills) must never depend on AGPL-3.0-only packages.",
+      "severity": "error",
+    },
+    "@peal/stacks": {
+      "workspaces": ["packages/shared", "packages/skills"],
+      "reason": "Apache-2.0 integration packages (packages/shared, packages/skills) must never depend on AGPL-3.0-only packages.",
+      "severity": "error",
+    },
+    "@peal/e2e": {
+      "workspaces": ["packages/shared", "packages/skills"],
+      "reason": "Apache-2.0 integration packages (packages/shared, packages/skills) must never depend on AGPL-3.0-only packages.",
+      "severity": "error",
+    },
+    "@peal/oxlint": {
+      "workspaces": ["packages/shared", "packages/skills"],
+      "reason": "Apache-2.0 integration packages (packages/shared, packages/skills) must never depend on AGPL-3.0-only packages.",
+      "severity": "error",
+    },
+    "@peal/sdk": {
+      "workspaces": ["packages/shared", "packages/skills"],
+      "reason": "Apache-2.0 integration packages (packages/shared, packages/skills) must never depend on AGPL-3.0-only packages.",
+      "severity": "error",
+    },
+    "@peal/utils": {
+      "workspaces": ["packages/shared", "packages/skills"],
+      "reason": "Apache-2.0 integration packages (packages/shared, packages/skills) must never depend on AGPL-3.0-only packages.",
+      "severity": "error",
+    },
+  },
+  // Enforce Peal's acyclic monorepo package DAG.
+  "boundaries": {
+    "zones": [
+      { "name": "shared", "patterns": ["packages/shared/**"] },
+      { "name": "skills", "patterns": ["packages/skills/**"] },
+      { "name": "domain", "patterns": ["packages/domain/**"] },
+      { "name": "emails", "patterns": ["packages/emails/**"] },
+      { "name": "ui", "patterns": ["packages/ui/**"] },
+      { "name": "stacks", "patterns": ["packages/stacks/**"] },
+      { "name": "site", "patterns": ["packages/site/**"] },
+      { "name": "cli", "patterns": ["packages/cli/**"] },
+      { "name": "server", "patterns": ["packages/server/**"] },
+      { "name": "app", "patterns": ["packages/app/**"] },
+      { "name": "e2e", "patterns": ["packages/e2e/**"] },
+      { "name": "oxlint", "patterns": ["packages/oxlint/**"] },
+      { "name": "sdk", "patterns": ["packages/sdk/**"] },
+      { "name": "utils", "patterns": ["packages/utils/**"] },
+    ],
+    "rules": [
+      { "from": "shared", "allow": [] },
+      { "from": "skills", "allow": [] },
+      { "from": "domain", "allow": ["shared"] },
+      { "from": "emails", "allow": ["shared"] },
+      { "from": "ui", "allow": ["shared"] },
+      { "from": "stacks", "allow": ["shared", "site"] },
+      { "from": "site", "allow": ["shared", "ui", "utils"] },
+      { "from": "cli", "allow": ["shared", "domain"] },
+      { "from": "server", "allow": ["shared", "domain", "emails"] },
+      { "from": "app", "allow": ["shared", "domain", "ui"] },
+      { "from": "e2e", "allow": ["shared", "domain", "server", "app"] },
+      { "from": "oxlint", "allow": [] },
+      { "from": "sdk", "allow": ["shared", "domain", "server"] },
+      { "from": "utils", "allow": ["shared", "domain"] },
+    ],
+  },
+  "audit": {
+    "gate": "new-only",
+    "worsened": "warn",
+    "deadCode": true,
+    "health": true,
+    "dupes": true,
+    "css": true,
+  },
+}

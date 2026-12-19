@@ -3,10 +3,7 @@ import type { ParseArgsOptionsConfig } from "node:util";
 
 export type ScriptFlagOptions = ParseArgsOptionsConfig;
 
-export type ParsedScriptFlags = ReadonlyMap<
-  string,
-  string | boolean | undefined
->;
+type ParsedScriptFlags = ReadonlyMap<string, string | boolean | undefined>;
 
 const extractFlagName = (message: string): string | undefined => {
   const match = /'(?<flag>--[a-z0-9-]+)(?:[^']*)'/iu.exec(message);

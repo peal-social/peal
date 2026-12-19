@@ -13,7 +13,7 @@ import {
 import type { Html } from "effect/ui/html";
 import type { LinkedInLoginKind, OAuthProvidersStatus } from "../../api/PealBackendClient.ts";
 
-export interface ClientConnectViewOptions<M> {
+interface ClientConnectViewOptions<M> {
   readonly allowedAdNetworks?: readonly AdNetwork[];
   readonly allowedPlatforms?: readonly SocialPlatform[];
   readonly connectedAdNetworks?: readonly AdNetwork[];

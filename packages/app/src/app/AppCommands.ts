@@ -29,7 +29,6 @@ import {
   removeMemberRpc,
   removePaymentMethodRpc,
   renameWorkspaceRpc,
-  reviewPostRpc,
   revokeInvitationRpc,
   revokeWebhookEndpointRpc,
   rollbackAdChangeRpc,
@@ -99,8 +98,6 @@ import { isSafeBrowserRedirect } from "./AppHelpers.ts";
  * Pure Effect UI `Command.make` bindings connecting frontend interactions to
  * the live Peal HTTP APIs, Better Auth Enterprise endpoints, and `/rpc` domain client.
  */
-
-export { isSafeBrowserRedirect };
 
 const redirectBrowser = (url: string): boolean => {
   if (!isSafeBrowserRedirect(url) || typeof globalThis.window === "undefined") {
@@ -263,12 +260,6 @@ export const BootstrapWorkspaceCommand = Command.make(
         workspace: hydrated,
       };
     }),
-);
-
-export const LoadEnterpriseStateCommand = Command.make(
-  "LoadEnterpriseState",
-  { args: Schema.Struct({ workspaceId: Schema.String }) },
-  ({ workspaceId }) => Effect.promise(() => fetchEnterpriseState(workspaceId)),
 );
 
 export const SaveSamlConfigCommand = Command.make(
@@ -1289,20 +1280,6 @@ export const SavePostCommand = Command.make(
     }),
   },
   (args) => Effect.promise(() => savePostRpc(args)),
-);
-
-export const ReviewPostCommand = Command.make(
-  "ReviewPost",
-  {
-    args: Schema.Struct({
-      comment: Schema.NullOr(Schema.String),
-      decision: Schema.Literals(["approved", "changesRequested"]),
-      postId: Schema.String,
-      reviewerName: Schema.String,
-      workspaceId: Schema.String,
-    }),
-  },
-  (args) => Effect.promise(() => reviewPostRpc(args)),
 );
 
 export const CancelPostCommand = Command.make(
