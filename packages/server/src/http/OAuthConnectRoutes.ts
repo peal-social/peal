@@ -565,16 +565,13 @@ export const OAuthConnectRoutes = HttpRouter.use(
         if (oauthError !== null) {
           if (stateParam !== null) {
             if (stateCookie === null || !constantTimeEqual(stateCookie, stateParam)) {
-              return maybeClearCookie(
-                HttpServerResponse.jsonUnsafe(
-                  { error: "Invalid or missing OAuth state cookie" },
-                  { status: 400 },
-                ),
-                hasStateCookie,
+              return HttpServerResponse.jsonUnsafe(
+                { error: "Invalid or missing OAuth state cookie" },
+                { status: 400 },
               );
             }
             const consumed = yield* store
-              .consumeOAuthState(stateParam)
+              .consumeOAuthState(stateParam, { kind: "social", provider: platform })
               .pipe(Effect.orElseSucceed(() => null));
             if (consumed !== null && consumed.kind === "social" && consumed.provider === platform) {
               return clearOAuthStateCookie(
@@ -608,17 +605,14 @@ export const OAuthConnectRoutes = HttpRouter.use(
         }
 
         if (stateCookie === null || !constantTimeEqual(stateCookie, stateParam)) {
-          return maybeClearCookie(
-            HttpServerResponse.jsonUnsafe(
-              { error: "Invalid or missing OAuth state cookie" },
-              { status: 400 },
-            ),
-            hasStateCookie,
+          return HttpServerResponse.jsonUnsafe(
+            { error: "Invalid or missing OAuth state cookie" },
+            { status: 400 },
           );
         }
 
         const oauthState = yield* store
-          .consumeOAuthState(stateParam)
+          .consumeOAuthState(stateParam, { kind: "social", provider: platform })
           .pipe(Effect.orElseSucceed(() => null));
         if (
           oauthState === null ||
@@ -1287,16 +1281,13 @@ export const OAuthConnectRoutes = HttpRouter.use(
         if (oauthError !== null) {
           if (stateParam !== null) {
             if (stateCookie === null || !constantTimeEqual(stateCookie, stateParam)) {
-              return maybeClearCookie(
-                HttpServerResponse.jsonUnsafe(
-                  { error: "Invalid or missing OAuth state cookie" },
-                  { status: 400 },
-                ),
-                hasStateCookie,
+              return HttpServerResponse.jsonUnsafe(
+                { error: "Invalid or missing OAuth state cookie" },
+                { status: 400 },
               );
             }
             const consumed = yield* store
-              .consumeOAuthState(stateParam)
+              .consumeOAuthState(stateParam, { kind: "ad", provider: network })
               .pipe(Effect.orElseSucceed(() => null));
             if (consumed !== null && consumed.kind === "ad" && consumed.provider === network) {
               return clearOAuthStateCookie(
@@ -1330,17 +1321,14 @@ export const OAuthConnectRoutes = HttpRouter.use(
         }
 
         if (stateCookie === null || !constantTimeEqual(stateCookie, stateParam)) {
-          return maybeClearCookie(
-            HttpServerResponse.jsonUnsafe(
-              { error: "Invalid or missing OAuth state cookie" },
-              { status: 400 },
-            ),
-            hasStateCookie,
+          return HttpServerResponse.jsonUnsafe(
+            { error: "Invalid or missing OAuth state cookie" },
+            { status: 400 },
           );
         }
 
         const oauthState = yield* store
-          .consumeOAuthState(stateParam)
+          .consumeOAuthState(stateParam, { kind: "ad", provider: network })
           .pipe(Effect.orElseSucceed(() => null));
         if (oauthState === null || oauthState.kind !== "ad" || oauthState.provider !== network) {
           return clearOAuthStateCookie(

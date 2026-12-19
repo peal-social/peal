@@ -2047,7 +2047,7 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
                     const patchedSummary = {
                       ...existing,
                       status: "publishing" as const,
-                      targetStatuses: { [targetA]: "published" },
+                      targetStatuses: { [targetA]: "published" as const },
                     };
                     return {
                       ...view,

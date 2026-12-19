@@ -1271,11 +1271,20 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
               { headers: { cookie: "peal_oauth_state=ost_wrong_attacker_cookie" } },
             );
             expect(wrongCookieCb.status).toBe(400);
+            expect(wrongCookieCb.headers.get("set-cookie")).toBeNull();
+
+            const wrongCookieErrCb = yield* req(
+              `/api/oauth/social/linkedin/callback?error=access_denied&state=${encodeURIComponent(liState)}`,
+              { headers: { cookie: "peal_oauth_state=ost_wrong_attacker_cookie" } },
+            );
+            expect(wrongCookieErrCb.status).toBe(400);
+            expect(wrongCookieErrCb.headers.get("set-cookie")).toBeNull();
 
             const missingCookieErrCb = yield* req(
               `/api/oauth/social/linkedin/callback?error=access_denied&state=${encodeURIComponent(liState)}`,
             );
             expect(missingCookieErrCb.status).toBe(400);
+            expect(missingCookieErrCb.headers.get("set-cookie")).toBeNull();
 
             // Victim's state survived all forged callbacks and still succeeds with the real cookie
             const survivedCb = yield* req(
@@ -1301,7 +1310,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             expect(okCb.headers.get("set-cookie") ?? "").toContain("Max-Age=0");
             expect(liCookiePair).not.toBe(liCookie2);
 
-            // 2. ?error= callback with mismatched provider returns 400 instead of redirecting
+            // 2. ?error=, ?code=, and cross-kind callbacks with mismatched provider return 400 and preserve the state row
             const mismatchStart = yield* req(`/api/oauth/${wsId}/social/linkedin/start`, {
               headers: { authorization: "Bearer tok_hard_owner" },
               method: "POST",
@@ -1309,11 +1318,41 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             const mismatchCookie =
               (mismatchStart.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
             const mismatchState = yield* readState(mismatchStart);
-            const mismatchCb = yield* req(
+            const mismatchErrCb = yield* req(
               `/api/oauth/social/x/callback?error=access_denied&state=${encodeURIComponent(mismatchState)}`,
               { headers: { cookie: mismatchCookie } },
             );
-            expect(mismatchCb.status).toBe(400);
+            expect(mismatchErrCb.status).toBe(400);
+            const afterMismatchErr = yield* store.peekOAuthState(mismatchState);
+            expect(afterMismatchErr).not.toBeNull();
+
+            const mismatchCodeCb = yield* req(
+              `/api/oauth/social/x/callback?code=c_wrong&state=${encodeURIComponent(mismatchState)}`,
+              { headers: { cookie: mismatchCookie } },
+            );
+            expect(mismatchCodeCb.status).toBe(400);
+            const afterMismatchCode = yield* store.peekOAuthState(mismatchState);
+            expect(afterMismatchCode).not.toBeNull();
+
+            const crossKindCodeCb = yield* req(
+              `/api/oauth/ads/meta/callback?code=c_wrong_kind&state=${encodeURIComponent(mismatchState)}`,
+              { headers: { cookie: mismatchCookie } },
+            );
+            expect(crossKindCodeCb.status).toBe(400);
+            const afterCrossKind = yield* store.peekOAuthState(mismatchState);
+            expect(afterCrossKind).not.toBeNull();
+
+            // Original LinkedIn state still survives and completes after mismatched provider/kind callbacks
+            const survivedMismatchCb = yield* req(
+              `/api/oauth/social/linkedin/callback?error=access_denied&state=${encodeURIComponent(mismatchState)}`,
+              { headers: { cookie: mismatchCookie } },
+            );
+            expect(survivedMismatchCb.status).toBe(302);
+            expect(survivedMismatchCb.headers.get("location") ?? "").toContain(
+              "oauth_error=access_denied",
+            );
+            const afterSurvived = yield* store.peekOAuthState(mismatchState);
+            expect(afterSurvived).toBeNull();
 
             // 3. Instagram callback with no linked IG Business Account redirects with oauth_error and stores NO credential
             igHasBusinessAccount = false;
@@ -1537,6 +1576,30 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
               `/api/oauth/ads/meta/callback?error=access_denied&state=${encodeURIComponent(visAdState)}`,
             );
             expect(visAdForgedCb.status).toBe(400);
+            expect(visAdForgedCb.headers.get("set-cookie")).toBeNull();
+
+            const visAdWrongCookieCb = yield* req(
+              `/api/oauth/ads/meta/callback?code=c_ad_wrong&state=${encodeURIComponent(visAdState)}`,
+              { headers: { cookie: "peal_oauth_state=oad_wrong_attacker_cookie" } },
+            );
+            expect(visAdWrongCookieCb.status).toBe(400);
+            expect(visAdWrongCookieCb.headers.get("set-cookie")).toBeNull();
+
+            const visAdWrongProviderCb = yield* req(
+              `/api/oauth/ads/google/callback?error=access_denied&state=${encodeURIComponent(visAdState)}`,
+              { headers: { cookie: visAdCookie } },
+            );
+            expect(visAdWrongProviderCb.status).toBe(400);
+            const afterAdWrongErr = yield* store.peekOAuthState(visAdState);
+            expect(afterAdWrongErr).not.toBeNull();
+
+            const visAdWrongProviderCodeCb = yield* req(
+              `/api/oauth/ads/google/callback?code=c_ad_wrong_provider&state=${encodeURIComponent(visAdState)}`,
+              { headers: { cookie: visAdCookie } },
+            );
+            expect(visAdWrongProviderCodeCb.status).toBe(400);
+            const afterAdWrongCode = yield* store.peekOAuthState(visAdState);
+            expect(afterAdWrongCode).not.toBeNull();
 
             const visAdErrCb = yield* req(
               `/api/oauth/ads/meta/callback?error=access_denied&state=${encodeURIComponent(visAdState)}`,

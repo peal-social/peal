@@ -780,6 +780,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               }
 
               pendingAlarmOffers += 1;
+              let alarmFinished = false;
               yield* Queue.offer(backgroundQueue, {
                 effect: Effect.gen(function* () {
                   const now = yield* Clock.currentTimeMillis;
@@ -820,6 +821,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                 }).pipe(
                   Effect.ensuring(
                     Effect.sync(() => {
+                      alarmFinished = true;
                       if (currentSeq === alarmSeq) {
                         activeAlarmFiber = undefined;
                       }
@@ -832,9 +834,13 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                 onForked: (fiber) =>
                   Effect.gen(function* () {
                     pendingAlarmOffers = Math.max(0, pendingAlarmOffers - 1);
-                    if (currentSeq === alarmSeq && !cachedStorage.isInvalidated()) {
+                    if (
+                      currentSeq === alarmSeq &&
+                      !cachedStorage.isInvalidated() &&
+                      !alarmFinished
+                    ) {
                       activeAlarmFiber = fiber;
-                    } else {
+                    } else if (!alarmFinished) {
                       yield* Effect.forkIn(Fiber.interrupt(fiber), runtimeScope);
                     }
                   }),

@@ -5539,6 +5539,19 @@
                                   "additionalProperties": false
                                 }
                               },
+                              "targetStatuses": {
+                                "type": "object",
+                                "additionalProperties": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pending",
+                                    "published",
+                                    "failed",
+                                    "unconfirmed",
+                                    "cancelled"
+                                  ]
+                                }
+                              },
                               "timeZone": {
                                 "anyOf": [
                                   {
@@ -5786,6 +5799,19 @@
                                               "targetId"
                                             ],
                                             "additionalProperties": false
+                                          }
+                                        },
+                                        "targetStatuses": {
+                                          "type": "object",
+                                          "additionalProperties": {
+                                            "type": "string",
+                                            "enum": [
+                                              "pending",
+                                              "published",
+                                              "failed",
+                                              "unconfirmed",
+                                              "cancelled"
+                                            ]
                                           }
                                         },
                                         "timeZone": {

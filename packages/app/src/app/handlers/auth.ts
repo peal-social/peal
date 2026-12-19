@@ -177,6 +177,14 @@ export const authHandlers = {
 
       const unauthState = $.evolve({
         ...resetSessionStatePatch($.model),
+        ...($.model.authStatus === "checking"
+          ? {
+              authEmail: $.model.authEmail,
+              authName: $.model.authName,
+              authPassword: $.model.authPassword,
+              authSamlDomain: $.model.authSamlDomain,
+            }
+          : {}),
         authStatus: "unauthenticated" as const,
         githubAuthEnabled: githubEnabled,
         googleAuthEnabled: googleEnabled,
