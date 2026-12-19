@@ -116,6 +116,14 @@ const rollbackRail = isoPolyline(origin, [
   [54, 28, 4],
 ]);
 
+// Subtle architectural guide hairlines anchoring the portal corridor
+const guideLines = [
+  isoLine(origin, [-120, -28, 0], [-102, -28, 0]),
+  isoLine(origin, [-102, -42, 0], [-102, -28, 0]),
+  isoLine(origin, [100, 28, 0], [116, 28, 0]),
+  isoLine(origin, [100, 28, 0], [100, 42, 0]),
+] as const;
+
 // Conduit rails: Proposal -> Gate -> Verified Readback
 const railIncomingTop = isoLine(origin, [-40, -10, 6], [-2, -10, 6]);
 const railIncomingBot = isoLine(origin, [-40, 10, 6], [-2, 10, 6]);
@@ -126,7 +134,9 @@ const railOutgoingBot = isoLine(origin, [-2, 10, 6], [36, 10, 4]);
 <svg
   data-iso-scene
   viewBox="0 0 375 180"
+  preserveAspectRatio="xMidYMid meet"
   aria-hidden="true"
+  focusable="false"
   stroke-linecap="round"
   stroke-linejoin="round"
   class={cn(
@@ -135,10 +145,25 @@ const railOutgoingBot = isoLine(origin, [-2, 10, 6], [36, 10, 4]);
     className
   )}
 >
+  <!-- Background architectural guide hairlines -->
+  <g class="stroke-foreground/10 fill-none" stroke-width="0.85">
+    {guideLines.map((d) => (
+      <path d={d} />
+    ))}
+  </g>
+
   <!-- Layer 0: Lavender Change Sheet Proposal slab -->
   <g data-iso-layer data-iso-lift="-4">
-    <path d={proposalSlab.rightWall} stroke-width="1" />
-    <path d={proposalSlab.leftWall} stroke-width="1" />
+    <path
+      d={proposalSlab.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.03]"
+    />
+    <path
+      d={proposalSlab.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.015]"
+    />
     <path d={proposalSlab.topFace} stroke-width="1" />
     <path
       d={proposalSlab.topFace}
@@ -171,8 +196,8 @@ const railOutgoingBot = isoLine(origin, [-2, 10, 6], [36, 10, 4]);
     data-iso-pulse-delay="0"
     d={railIncomingTop}
     pathLength="1"
-    stroke-dasharray="0.28 0.72"
-    stroke-dashoffset="0.3"
+    stroke-dasharray="0.24 0.76"
+    stroke-dashoffset="0"
     fill="none"
     stroke-width="1.5"
     class="stroke-[#9278f5] dark:stroke-[#b9a6ff]"
@@ -182,8 +207,8 @@ const railOutgoingBot = isoLine(origin, [-2, 10, 6], [36, 10, 4]);
     data-iso-pulse-delay="0.9"
     d={railIncomingBot}
     pathLength="1"
-    stroke-dasharray="0.28 0.72"
-    stroke-dashoffset="0.6"
+    stroke-dasharray="0.24 0.76"
+    stroke-dashoffset="0"
     fill="none"
     stroke-width="1.5"
     class="stroke-[#9278f5] dark:stroke-[#b9a6ff]"
@@ -191,11 +216,27 @@ const railOutgoingBot = isoLine(origin, [-2, 10, 6], [36, 10, 4]);
 
   <!-- Layer 1: Verification gate base + back pillar -->
   <g data-iso-layer data-iso-lift="-7">
-    <path d={gatePlinth.rightWall} stroke-width="1" />
-    <path d={gatePlinth.leftWall} stroke-width="1" />
+    <path
+      d={gatePlinth.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.03]"
+    />
+    <path
+      d={gatePlinth.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.015]"
+    />
     <path d={gatePlinth.topFace} stroke-width="1" />
-    <path d={backPillar.rightWall} stroke-width="1" />
-    <path d={backPillar.leftWall} stroke-width="1" />
+    <path
+      d={backPillar.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.035]"
+    />
+    <path
+      d={backPillar.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.018]"
+    />
     <path d={backPillar.topFace} stroke-width="1" />
   </g>
 
@@ -209,8 +250,8 @@ const railOutgoingBot = isoLine(origin, [-2, 10, 6], [36, 10, 4]);
     data-iso-pulse-delay="0.4"
     d={railOutgoingTop}
     pathLength="1"
-    stroke-dasharray="0.28 0.72"
-    stroke-dashoffset="0.3"
+    stroke-dasharray="0.24 0.76"
+    stroke-dashoffset="0"
     fill="none"
     stroke-width="1.5"
     class="stroke-[#415eee] dark:stroke-[#6c83f3]"
@@ -220,8 +261,8 @@ const railOutgoingBot = isoLine(origin, [-2, 10, 6], [36, 10, 4]);
     data-iso-pulse-delay="1.3"
     d={railOutgoingBot}
     pathLength="1"
-    stroke-dasharray="0.28 0.72"
-    stroke-dashoffset="0.6"
+    stroke-dasharray="0.24 0.76"
+    stroke-dashoffset="0"
     fill="none"
     stroke-width="1.5"
     class="stroke-[#415eee] dark:stroke-[#6c83f3]"
@@ -229,11 +270,27 @@ const railOutgoingBot = isoLine(origin, [-2, 10, 6], [36, 10, 4]);
 
   <!-- Verification gate front pillar + lintel (occludes conduit passing through) -->
   <g data-iso-layer data-iso-lift="-7">
-    <path d={frontPillar.rightWall} stroke-width="1" />
-    <path d={frontPillar.leftWall} stroke-width="1" />
+    <path
+      d={frontPillar.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.035]"
+    />
+    <path
+      d={frontPillar.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.018]"
+    />
     <path d={frontPillar.topFace} stroke-width="1" />
-    <path d={topLintel.rightWall} stroke-width="1" />
-    <path d={topLintel.leftWall} stroke-width="1" />
+    <path
+      d={topLintel.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.03]"
+    />
+    <path
+      d={topLintel.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.015]"
+    />
     <path d={topLintel.topFace} stroke-width="1" />
   </g>
 
@@ -286,8 +343,16 @@ const railOutgoingBot = isoLine(origin, [-2, 10, 6], [36, 10, 4]);
       stroke-width="0.95"
       class="stroke-[#415eee]/65 dark:stroke-[#6c83f3]/75"
     />
-    <path d={readbackSlab.rightWall} stroke-width="1" />
-    <path d={readbackSlab.leftWall} stroke-width="1" />
+    <path
+      d={readbackSlab.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.03]"
+    />
+    <path
+      d={readbackSlab.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.015]"
+    />
     <path d={readbackSlab.topFace} stroke-width="1" />
     <path
       d={readbackSlab.topFace}

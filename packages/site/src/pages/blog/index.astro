@@ -24,13 +24,14 @@ const featuredSummary =
 const categorySet = new Set<string>(summaries.map((post) => post.category));
 
 const categoryTabs: readonly BlogCategoryTab[] = [
-  { active: true, href: "/blog", label: "All" },
+  { active: true, href: "/blog", label: "All", slug: "all" },
   ...[...categorySet]
     .toSorted((left, right) => left.localeCompare(right))
     .map((category) => ({
       active: false,
       href: `/blog/category/${category}`,
       label: formatBlogCategory(category),
+      slug: category,
     })),
 ];
 ---
@@ -51,10 +52,11 @@ const categoryTabs: readonly BlogCategoryTab[] = [
   <PageHero
     title="Blog"
     subtitle="Read announcements, engineering deep dives, and technical guides from the Peal team."
+    class="pt-20 pb-24 sm:pt-[90px] sm:pb-[140px]"
   >
     <a
       href="/blog/rss.xml"
-      class="border-border bg-surface-pill text-foreground hover:border-border-node inline-flex h-11 items-center gap-3 rounded-full border py-1 pr-1.5 pl-5 text-sm font-medium transition-colors duration-150"
+      class="bg-surface-pill text-foreground hover:border-border-node focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background inline-flex h-[41px] items-center gap-3 rounded-full border border-transparent py-1 pr-1.5 pl-4 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
     >
       <span>Subscribe via Blog RSS</span>
       <span class="bg-foreground text-background inline-flex size-8 items-center justify-center rounded-full">
@@ -70,5 +72,6 @@ const categoryTabs: readonly BlogCategoryTab[] = [
     categories={categoryTabs}
     posts={summaries}
     cols={3}
+    clientFilter
   />
 </BaseLayout>

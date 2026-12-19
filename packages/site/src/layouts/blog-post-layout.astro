@@ -2,6 +2,7 @@
 import { initialsOf } from "@peal/ui/tokens";
 
 import BlogPostGrid from "../components/blocks/blog-post-grid.astro";
+import CornerNodes from "../components/blocks/corner-nodes.astro";
 import SectionFrame from "../components/blocks/section-frame.astro";
 import type { BlogAuthor } from "../components/blog/author-byline.astro";
 import type {
@@ -79,6 +80,7 @@ const markdownUrl = `/blog/${slug}.md`;
 const editUrl = `https://github.com/peal-social/peal/blob/main/packages/site/src/content/blog/${slug}.mdx`;
 
 const categoryLabel = formatBlogCategory(category);
+const hasBothNeighbors = prev !== undefined && next !== undefined;
 
 const articleJsonLd = JSON.stringify({
   "@context": "https://schema.org",
@@ -118,135 +120,247 @@ const articleJsonLd = JSON.stringify({
     <script is:inline type="application/ld+json" set:html={articleJsonLd} />
   </Fragment>
 
-  <!-- 1. Centered Editorial Header (1:1 Monitor Blog Post layout) -->
-  <SectionFrame grid="radial" innerClass="px-6 pt-20 pb-14 sm:px-8 sm:pt-24 sm:pb-16">
-    <div class="mx-auto max-w-[680px] space-y-5">
-      <div class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm tabular-nums">
+  <!-- 1. Centered Editorial Header (Monitor 600px / 540px inner measure, plain canvas) -->
+  <SectionFrame
+    borderBottom={false}
+    innerClass="pt-[120px] pb-[110px]"
+  >
+    <div class="mx-auto flex w-full max-w-[600px] flex-col items-start gap-[30px] px-[30px]">
+      <div class="text-muted-foreground flex min-h-[30px] flex-wrap items-center gap-[10px] text-[15.04px] leading-none font-medium tracking-[-0.02em] tabular-nums">
         <a
           href="/blog"
-          class="hover:text-foreground inline-flex items-center gap-1 font-medium transition-colors duration-150"
+          class="hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[30px] items-center gap-[2px] rounded-sm transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
         >
-          <Icon name="chevronLeft" size={14} />
+          <span class="inline-flex size-5 shrink-0 items-center justify-center">
+            <Icon name="chevronLeft" size={16} />
+          </span>
           <span>Blog</span>
         </a>
-        <span>·</span>
+        <span
+          aria-hidden="true"
+          class="bg-muted-foreground size-1 shrink-0 rounded-full"
+        ></span>
         <a
           href={`/blog/category/${category}`}
-          class="hover:text-foreground transition-colors duration-150"
+          class="hover:text-foreground focus-visible:ring-peal-blue-accent rounded-sm transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
         >
           {categoryLabel}
         </a>
-        <span>·</span>
+        <span
+          aria-hidden="true"
+          class="bg-muted-foreground size-1 shrink-0 rounded-full"
+        ></span>
         <time datetime={publishedAt.toISOString().slice(0, 10)}>
           {formattedDate}
         </time>
-        <span>·</span>
-        <span>{readingMinutes} min read</span>
+        <span
+          aria-hidden="true"
+          class="bg-muted-foreground size-1 shrink-0 rounded-full"
+        ></span>
+        <span>{String(readingMinutes)} min read</span>
       </div>
 
-      <h1 class="text-foreground text-[32px] leading-[1.12] font-medium tracking-[-0.02em] text-balance sm:text-[42px]">
+      <h1 class="text-foreground text-[32px] leading-[1.1] font-medium tracking-[-0.02em] text-balance sm:text-[41.6px]">
         {title}
       </h1>
 
-      <p class="text-muted-foreground text-base leading-[1.6]">
+      <p class="text-muted-foreground text-[18.08px] leading-[1.3] font-normal tracking-[-0.02em]">
         {description}
       </p>
 
-      <div class="flex flex-wrap items-center justify-between gap-4 pt-3">
-        <div class="flex flex-wrap items-center gap-4">
-          {authors.map((author) => (
-            <span class="inline-flex items-center gap-2 text-sm">
-              <span class="border-border bg-surface-pill text-foreground inline-flex size-7 items-center justify-center rounded-full border font-mono text-[11px] font-medium">
-                {initialsOf(author.name)}
+      <div class="flex w-full flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
+          {authors.map((author) =>
+            author.url !== undefined && author.url.length > 0 ? (
+              <a
+                href={author.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent inline-flex items-center gap-[10px] rounded-full py-1 pr-3 pl-1 text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
+              >
+                {author.avatar !== undefined && author.avatar.length > 0 ? (
+                  <img
+                    src={author.avatar}
+                    alt={author.name}
+                    width="20"
+                    height="20"
+                    loading="eager"
+                    decoding="async"
+                    class="size-5 shrink-0 rounded-full object-cover"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    class="bg-surface-pill text-foreground inline-flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] leading-none font-medium select-none"
+                  >
+                    {initialsOf(author.name)}
+                  </span>
+                )}
+                <span>{author.name}</span>
+              </a>
+            ) : (
+              <span class="text-foreground inline-flex items-center gap-[10px] rounded-full py-1 pr-3 pl-1 text-[15.04px] leading-none font-medium tracking-[-0.02em]">
+                {author.avatar !== undefined && author.avatar.length > 0 ? (
+                  <img
+                    src={author.avatar}
+                    alt={author.name}
+                    width="20"
+                    height="20"
+                    loading="eager"
+                    decoding="async"
+                    class="size-5 shrink-0 rounded-full object-cover"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    class="bg-surface-pill text-foreground inline-flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] leading-none font-medium select-none"
+                  >
+                    {initialsOf(author.name)}
+                  </span>
+                )}
+                <span>{author.name}</span>
               </span>
-              <span class="text-foreground font-medium">{author.name}</span>
-            </span>
-          ))}
+            )
+          )}
         </div>
 
-        <PageActions
-          markdownUrl={markdownUrl}
-          canonicalUrl={canonicalUrl}
-          mcpUrl="https://api.peal.social/api/mcp"
-          editUrl={editUrl}
-        />
+        <div class="flex flex-wrap items-center gap-2">
+          <peal-share-link class="inline-flex">
+            <button
+              type="button"
+              data-share-url={canonicalUrl}
+              aria-label="Copy article link"
+              title="Copy article link"
+              class="border-border text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-peal-blue-accent relative inline-flex size-9 cursor-pointer items-center justify-center rounded-full border bg-transparent transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <span class="peal-copy-icon-default inline-flex">
+                <Icon name="link2" size={16} />
+              </span>
+              <span class="peal-copy-icon-copied text-foreground absolute inline-flex">
+                <Icon name="check" size={16} />
+              </span>
+            </button>
+            <span class="sr-only" aria-live="polite" data-share-status></span>
+          </peal-share-link>
+
+          <div class="peal-blog-page-actions inline-flex">
+            <PageActions
+              markdownUrl={markdownUrl}
+              canonicalUrl={canonicalUrl}
+              mcpUrl="https://api.peal.social/api/mcp"
+              editUrl={editUrl}
+            />
+          </div>
+        </div>
       </div>
 
       {series !== undefined && (
-        <div class="pt-2">
+        <div class="w-full pt-0">
           <SeriesBanner
             title={series.title}
             entries={series.entries}
             currentSlug={slug}
+            class="my-0"
           />
         </div>
       )}
     </div>
   </SectionFrame>
 
-  <!-- 2. Full-Width Framed Visual Hero Band with Corner Nodes -->
-  <SectionFrame corners>
+  <!-- 2. Full-Width Cover Visual Band (1180px rail, 820x488 inner bordered frame, corner nodes) -->
+  <SectionFrame borderTop borderBottom corners>
+    <div
+      aria-hidden="true"
+      class="peal-blog-grid-fade monitor-grid-bg pointer-events-none absolute inset-0 opacity-80"
+    ></div>
     <div
       data-iso-hover-target
-      class="bg-surface-subtle relative flex h-[280px] items-center justify-center overflow-hidden px-6 sm:h-[360px]"
+      class="border-border bg-surface-subtle relative z-[1] mx-auto flex aspect-[820/488] w-full max-w-[820px] items-center justify-center overflow-hidden sm:border-x"
     >
-      <div
-        aria-hidden="true"
-        class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-60"
-      ></div>
-      <div class="relative z-[1] w-full max-w-[480px]">
+      <div class="relative z-[1] w-full max-w-[560px] px-6">
         <IsoVisual visual={visual} />
       </div>
     </div>
   </SectionFrame>
 
-  <!-- 3. Centered 68ch Editorial Reading Column -->
-  <SectionFrame innerClass="px-6 py-16 sm:px-8 sm:py-20">
-    <article class="editorial-prose mx-auto">
-      <slot />
-    </article>
-
-    <!-- Flush Next / Previous Editorial Link Strip -->
-    {(prev !== undefined || next !== undefined) && (
-      <div class="border-border mx-auto mt-16 flex max-w-[68ch] flex-col gap-4 border-t pt-8 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          {prev !== undefined && (
-            <a
-              href={prev.href}
-              class="group text-muted-foreground hover:text-foreground inline-flex flex-col gap-1 transition-colors"
-            >
-              <span class="inline-flex items-center gap-1 text-[13px]">
-                <Icon name="chevronLeft" size={13} />
-                <span>Previous</span>
-              </span>
-              <span class="text-foreground text-[15px] font-medium">
-                {prev.label}
-              </span>
-            </a>
-          )}
-        </div>
-
-        <div class="sm:text-right">
-          {next !== undefined && (
-            <a
-              href={next.href}
-              class="group text-muted-foreground hover:text-foreground inline-flex flex-col gap-1 transition-colors sm:items-end"
-            >
-              <span class="inline-flex items-center gap-1 text-[13px]">
-                <span>Next</span>
-                <Icon name="chevronRight" size={13} />
-              </span>
-              <span class="text-foreground text-[15px] font-medium">
-                {next.label}
-              </span>
-            </a>
-          )}
-        </div>
-      </div>
-    )}
+  <!-- 3. Centered 540px Editorial Reading Column (Monitor 600px outer, 30px padding) -->
+  <SectionFrame borderBottom={false}>
+    <div class="mx-auto max-w-[600px] px-[30px] py-[80px]">
+      <article class="editorial-prose peal-blog-prose">
+        <slot />
+      </article>
+    </div>
   </SectionFrame>
 
-  <!-- 4. Monitor Keep Reading 2-Col Hairline Grid -->
+  <!-- 4. Flush 130px Previous / Next Editorial Navigation Bar -->
+  {(prev !== undefined || next !== undefined) && (
+    <SectionFrame borderTop borderBottom={false}>
+      <nav
+        aria-label="Article navigation"
+        class={
+          hasBothNeighbors
+            ? "grid grid-cols-1 md:grid-cols-2"
+            : "grid grid-cols-1"
+        }
+      >
+        {prev !== undefined && (
+          <a
+            href={prev.href}
+            class={
+              hasBothNeighbors
+                ? "group border-border hover:bg-surface-subtle/50 focus-visible:ring-peal-blue-accent relative flex min-h-[130px] flex-col items-start justify-center border-b p-5 text-left transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset md:border-r md:border-b-0"
+                : "group hover:bg-surface-subtle/50 focus-visible:ring-peal-blue-accent relative flex min-h-[130px] flex-col items-start justify-center p-5 text-left transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+            }
+          >
+            <span
+              aria-hidden="true"
+              class="pointer-events-none opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
+            >
+              <CornerNodes />
+            </span>
+            <span class="flex max-w-[420px] flex-col items-start gap-[10px]">
+              <span class="text-muted-foreground group-hover:text-foreground inline-flex items-center gap-[2px] text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]">
+                <span class="inline-flex size-5 shrink-0 items-center justify-center">
+                  <Icon name="chevronLeft" size={16} />
+                </span>
+                <span>Previous</span>
+              </span>
+              <span class="text-foreground text-[18.08px] leading-[1.3] font-normal tracking-[-0.02em] text-balance">
+                {prev.label}
+              </span>
+            </span>
+          </a>
+        )}
+
+        {next !== undefined && (
+          <a
+            href={next.href}
+            class="group hover:bg-surface-subtle/50 focus-visible:ring-peal-blue-accent relative flex min-h-[130px] flex-col items-end justify-center p-5 text-right transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+          >
+            <span
+              aria-hidden="true"
+              class="pointer-events-none opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
+            >
+              <CornerNodes />
+            </span>
+            <span class="flex max-w-[420px] flex-col items-end gap-[10px]">
+              <span class="text-muted-foreground group-hover:text-foreground inline-flex items-center gap-[2px] text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]">
+                <span>Next</span>
+                <span class="inline-flex size-5 shrink-0 items-center justify-center">
+                  <Icon name="chevronRight" size={16} />
+                </span>
+              </span>
+              <span class="text-foreground text-[18.08px] leading-[1.3] font-normal tracking-[-0.02em] text-balance">
+                {next.label}
+              </span>
+            </span>
+          </a>
+        )}
+      </nav>
+    </SectionFrame>
+  )}
+
+  <!-- 5. Monitor Keep Reading 2-Col Hairline Grid -->
   {relatedPosts.length > 0 && (
     <BlogPostGrid
       heading="Keep Reading"
@@ -256,3 +370,265 @@ const articleJsonLd = JSON.stringify({
     />
   )}
 </BaseLayout>
+
+<script>
+  const COPY_FEEDBACK_MS = 1600;
+
+  class PealShareLink extends HTMLElement {
+    private controller: AbortController | null = null;
+    private readonly timers = new Set<number>();
+
+    connectedCallback(): void {
+      this.cleanup();
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+
+      const button = this.querySelector<HTMLButtonElement>("[data-share-url]");
+      const status = this.querySelector<HTMLElement>("[data-share-status]");
+
+      if (button === null) {
+        return;
+      }
+
+      button.addEventListener(
+        "click",
+        () => {
+          const { shareUrl } = button.dataset;
+
+          if (shareUrl === undefined || shareUrl.length === 0) {
+            return;
+          }
+
+          const copy = async (): Promise<void> => {
+            try {
+              await navigator.clipboard.writeText(shareUrl);
+              button.dataset["copied"] = "true";
+
+              if (status !== null) {
+                status.textContent = "Article link copied";
+              }
+
+              const timerId = window.setTimeout(() => {
+                delete button.dataset["copied"];
+                this.timers.delete(timerId);
+              }, COPY_FEEDBACK_MS);
+
+              this.timers.add(timerId);
+            } catch {
+              if (status !== null) {
+                status.textContent = "Copy failed";
+              }
+            }
+          };
+
+          void copy();
+        },
+        { signal }
+      );
+    }
+
+    disconnectedCallback(): void {
+      this.cleanup();
+    }
+
+    private cleanup(): void {
+      this.controller?.abort();
+      this.controller = null;
+
+      for (const timerId of this.timers) {
+        window.clearTimeout(timerId);
+      }
+
+      this.timers.clear();
+    }
+  }
+
+  if (customElements.get("peal-share-link") === undefined) {
+    customElements.define("peal-share-link", PealShareLink);
+  }
+</script>
+
+<style>
+  .peal-blog-grid-fade {
+    mask-image: linear-gradient(
+      to bottom,
+      black 0%,
+      black 40%,
+      transparent 100%
+    );
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      black 0%,
+      black 40%,
+      transparent 100%
+    );
+  }
+
+  .peal-blog-page-actions :global(button),
+  .peal-blog-page-actions :global(summary) {
+    height: 2.125rem;
+  }
+
+  /* Exact Monitor blog article prose parity (scoped so docs/legal stay unaffected) */
+  .peal-blog-prose {
+    max-width: none;
+    font-size: 1rem;
+    line-height: 1.5;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    color: var(--peal-prose-body);
+  }
+
+  :global(.dark) .peal-blog-prose {
+    color: var(--muted-foreground);
+  }
+
+  .peal-blog-prose :global(h2:not(.peal-cta-title)) {
+    font-size: 2.2rem;
+    line-height: 1.2;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--foreground);
+    margin-top: 2.5rem;
+    margin-bottom: 1.25rem;
+    scroll-margin-top: 6rem;
+  }
+
+  .peal-blog-prose :global(h2:not(.peal-cta-title):first-child) {
+    margin-top: 0;
+  }
+
+  .peal-blog-prose :global(h3) {
+    font-size: 1.5rem;
+    line-height: 1.2;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--foreground);
+    margin-top: 2.5rem;
+    margin-bottom: 0.75rem;
+    scroll-margin-top: 6rem;
+  }
+
+  .peal-blog-prose :global(h4) {
+    font-size: 1.25rem;
+    line-height: 1.2;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--foreground);
+    margin-top: 2rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .peal-blog-prose
+    :global(p:not(.peal-cta-eyebrow):not(.peal-cta-subtitle)) {
+    font-size: 1rem;
+    line-height: 1.5;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    margin-top: 1.25rem;
+    margin-bottom: 0;
+  }
+
+  .peal-blog-prose
+    :global(p:not(.peal-cta-eyebrow):not(.peal-cta-subtitle):first-child) {
+    margin-top: 0;
+  }
+
+  .peal-blog-prose :global(strong) {
+    font-weight: 500;
+    color: var(--foreground);
+  }
+
+  .peal-blog-prose :global(ul:not(.peal-cta-footnotes)),
+  .peal-blog-prose :global(ol) {
+    margin-top: 2rem;
+    margin-bottom: 0;
+    padding-left: 1.326rem;
+  }
+
+  .peal-blog-prose :global(ul:not(.peal-cta-footnotes) > li),
+  .peal-blog-prose :global(ol > li) {
+    font-size: 1rem;
+    line-height: 1.5;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    margin-bottom: 0.5rem;
+  }
+
+  .peal-blog-prose :global(ul:not(.peal-cta-footnotes) > li:last-child),
+  .peal-blog-prose :global(ol > li:last-child) {
+    margin-bottom: 0;
+  }
+
+  .peal-blog-prose :global(blockquote) {
+    margin-block: 2rem;
+    padding: 0.75rem 1.25rem;
+    border-left: 2px solid var(--peal-blue-accent);
+    background-color: var(--monitor-surface-subtle);
+    color: var(--foreground);
+    font-size: 1rem;
+    line-height: 1.5;
+    letter-spacing: -0.02em;
+  }
+
+  .peal-blog-prose :global(blockquote > p) {
+    margin-top: 0;
+  }
+
+  .peal-blog-prose :global(hr) {
+    margin-block: 2.5rem;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .peal-blog-prose :global(pre) {
+    background-color: var(--monitor-surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 0;
+    padding: 1.25rem 1.25rem 1.25rem 1.5rem;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    letter-spacing: 0;
+    margin-block: 2rem;
+    overflow-x: auto;
+  }
+
+  .peal-blog-prose :global(:not(pre) > code) {
+    letter-spacing: 0;
+  }
+
+  .peal-blog-prose :global(table) {
+    width: 100%;
+    border-collapse: collapse;
+    margin-block: 2rem;
+    border: 1px solid var(--border);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .peal-blog-prose :global(th) {
+    background-color: var(--monitor-surface-subtle);
+    color: var(--foreground);
+    font-weight: 500;
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .peal-blog-prose :global(td) {
+    padding: 10px 12px;
+    border-top: 1px solid var(--border);
+    color: var(--peal-prose-body);
+    vertical-align: top;
+  }
+
+  :global(.dark) .peal-blog-prose :global(td) {
+    color: var(--muted-foreground);
+  }
+
+  .peal-blog-prose :global(figure) {
+    margin-block: 2rem;
+  }
+</style>

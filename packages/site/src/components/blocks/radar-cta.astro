@@ -29,36 +29,49 @@ const { pillars, primaryCta, secondaryCta, subtitle, title } = Astro.props;
 ---
 
 <SectionFrame>
-  <!-- Upper Concentric Radar Canvas (1:1 Monitor Final CTA) -->
-  <div class="relative overflow-hidden px-6 py-24 text-center sm:px-8 sm:py-32">
+  <!-- Upper Concentric Radar Canvas -->
+  <div class="relative overflow-hidden px-[20px] pt-[120px] pb-[100px] text-center sm:px-[30px] sm:pt-[140px] sm:pb-[120px]">
     <div
       aria-hidden="true"
-      class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-85"
+      class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-80"
     ></div>
 
-    <!-- Concentric subtle radar rings -->
+    <!-- Prismatic side wings flanking dark center radar aperture (Peal Blue / Lavender / Yellow) -->
+    <div
+      aria-hidden="true"
+      class="peal-radar-wings pointer-events-none absolute inset-0"
+    ></div>
+
+    <!-- Bottom fade mask dissolving the lower grid lines into canvas -->
+    <div
+      aria-hidden="true"
+      class="from-background pointer-events-none absolute inset-x-0 bottom-0 h-[220px] bg-linear-to-t to-transparent sm:h-[286px]"
+    ></div>
+
+    <!-- Exactly 2 concentric radar arcs (640px outer transparent + 498px inner solid canvas) -->
     <div
       aria-hidden="true"
       class="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
     >
-      <div class="border-border/70 size-[340px] rounded-full border sm:size-[420px]"></div>
-      <div class="border-border/50 absolute size-[520px] rounded-full border sm:size-[640px]"></div>
-      <div class="border-border/35 absolute size-[720px] rounded-full border sm:size-[860px]"></div>
+      <div class="border-border absolute size-[480px] rounded-full border bg-transparent [mask-image:linear-gradient(0deg,transparent_0%,black_33.78%,black_75.23%,transparent_100%)] sm:size-[640px]"></div>
+      <div class="border-border bg-background relative size-[360px] rounded-full border [mask-image:linear-gradient(0deg,transparent_0%,black_33.78%,black_75.23%,transparent_100%)] sm:size-[498px]"></div>
     </div>
 
-    <div class="relative z-[1] mx-auto max-w-[500px] space-y-5">
-      <h2 class="text-foreground text-[32px] leading-[1.16] font-medium tracking-[-0.02em] text-balance sm:text-[36px]">
-        {title}
-      </h2>
-      <p class="text-muted-foreground mx-auto max-w-[400px] text-[15px] leading-[1.6]">
-        {subtitle}
-      </p>
-      <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+    <div class="relative z-[1] mx-auto flex max-w-[500px] flex-col items-center gap-[30px]">
+      <div class="space-y-4">
+        <h2 class="text-foreground text-[30px] leading-[1.2] font-medium tracking-[-0.02em] text-balance sm:text-[35.2px]">
+          {title}
+        </h2>
+        <p class="text-muted-foreground mx-auto max-w-[500px] text-[18.08px] leading-[1.3] font-normal tracking-[-0.02em]">
+          {subtitle}
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center justify-center gap-[10px]">
         <ButtonLink
           href={primaryCta.href}
           external={primaryCta.external}
           variant="primary"
-          size="lg"
+          size="md"
         >
           {primaryCta.label}
         </ButtonLink>
@@ -67,7 +80,7 @@ const { pillars, primaryCta, secondaryCta, subtitle, title } = Astro.props;
             href={secondaryCta.href}
             external={secondaryCta.external}
             variant="secondary"
-            size="lg"
+            size="md"
           >
             {secondaryCta.label}
           </ButtonLink>
@@ -76,22 +89,67 @@ const { pillars, primaryCta, secondaryCta, subtitle, title } = Astro.props;
     </div>
   </div>
 
-  <!-- Flush Bottom 3-Col Value Strip with Corner Nodes -->
+  <!-- Flush Bottom 3-Col Value Strip (3x1 desktop, 2-col tablet, 1-col mobile) with 4 Corner Nodes on Every Cell -->
   <div class="border-border relative border-t">
-    <CornerNodes />
-    <div class="divide-border grid grid-cols-1 divide-y md:grid-cols-3 md:divide-x md:divide-y-0">
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
       {pillars.map((pillar) => (
-        <div class="flex items-center justify-center gap-3 px-6 py-8 text-left md:justify-start md:px-8">
-          <Icon
-            name={pillar.icon}
-            size={18}
-            class="text-muted-foreground shrink-0"
-          />
-          <p class="text-muted-foreground max-w-[240px] text-sm leading-relaxed">
-            {pillar.label}
-          </p>
+        <div class="border-border relative flex min-h-[140px] flex-col justify-center border-b p-[30px] text-left last:border-b-0 md:odd:border-r lg:border-b-0 lg:not-last:border-r lg:last:border-r-0">
+          <CornerNodes />
+          <div class="flex max-w-[300px] items-start gap-[6px]">
+            <span class="flex size-[30px] shrink-0 items-center justify-center p-[6px]">
+              <Icon
+                name={pillar.icon}
+                size={18}
+                class="text-foreground-soft"
+              />
+            </span>
+            <p class="text-muted-foreground max-w-[264px] text-[16px] leading-[1.5] font-normal tracking-[-0.02em]">
+              {pillar.label}
+            </p>
+          </div>
         </div>
       ))}
     </div>
   </div>
 </SectionFrame>
+
+<style>
+  .peal-radar-wings {
+    background:
+      radial-gradient(
+        60% 90% at 8% 58%,
+        rgb(65 94 238 / 0.34) 0%,
+        rgb(185 166 255 / 0.16) 40%,
+        transparent 72%
+      ),
+      radial-gradient(
+        60% 90% at 92% 52%,
+        rgb(185 166 255 / 0.3) 0%,
+        rgb(255 202 0 / 0.14) 36%,
+        rgb(65 94 238 / 0.2) 58%,
+        transparent 76%
+      ),
+      linear-gradient(
+        132deg,
+        rgb(65 94 238 / 0.14) 0%,
+        transparent 34%,
+        transparent 66%,
+        rgb(185 166 255 / 0.16) 84%,
+        rgb(255 202 0 / 0.12) 100%
+      );
+    mask-image: radial-gradient(
+      50% 134% at 50% 50%,
+      transparent 54.05%,
+      black 100%
+    );
+    -webkit-mask-image: radial-gradient(
+      50% 134% at 50% 50%,
+      transparent 54.05%,
+      black 100%
+    );
+  }
+
+  :global(:root:not(.dark)) .peal-radar-wings {
+    opacity: 0.16;
+  }
+</style>

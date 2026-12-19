@@ -1,8 +1,6 @@
 ---
 import { cn } from "@peal/ui/tokens";
 
-import Icon from "./icon.astro";
-
 interface BreadcrumbItem {
   href?: string;
   label: string;
@@ -45,25 +43,27 @@ const jsonLdPayload = jsonLd
 {items.length > 0 && (
   <nav
     aria-label="Breadcrumb"
-    class={cn("peal-breadcrumbs text-muted-foreground text-xs", className)}
+    class={cn(
+      "peal-breadcrumbs text-muted-foreground text-[14.08px] leading-none font-medium tracking-[-0.02em]",
+      className
+    )}
   >
-    <ol class="flex flex-wrap items-center gap-1.5">
+    <ol class="flex flex-wrap items-center gap-[10px]">
       {items.map((item, index) => {
         const isLast = index === items.length - 1;
 
         return (
-          <li class="inline-flex items-center gap-1.5">
+          <li class="inline-flex items-center gap-[10px]">
             {index > 0 && (
-              <Icon
-                name="chevronRight"
-                size={13}
-                class="text-muted-foreground/60 shrink-0"
-              />
+              <span
+                aria-hidden="true"
+                class="bg-muted-foreground size-1 shrink-0 rounded-full"
+              ></span>
             )}
             {!isLast && item.href !== undefined ? (
               <a
                 href={item.href}
-                class="peal-breadcrumb-link text-muted-foreground hover:text-foreground rounded-sm transition-colors focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+                class="peal-breadcrumb-link text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent rounded-sm transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
               >
                 {item.label}
               </a>

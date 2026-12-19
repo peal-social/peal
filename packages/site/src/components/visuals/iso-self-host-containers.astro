@@ -12,6 +12,14 @@ const { class: className, compact = false } = Astro.props;
 
 const origin = { x: 187.5, y: 102 } as const;
 
+// Subtle architectural guide hairlines anchoring the 2-container baseplate
+const guideLines = [
+  isoLine(origin, [-90, -44, 0], [-72, -44, 0]),
+  isoLine(origin, [-72, -58, 0], [-72, -44, 0]),
+  isoLine(origin, [72, 44, 0], [90, 44, 0]),
+  isoLine(origin, [72, 44, 0], [72, 58, 0]),
+] as const;
+
 // Layer 0: Extruded 2-container Docker Compose baseplate
 const baseplate = isoSlab(origin, {
   du: 144,
@@ -99,7 +107,9 @@ const keyTeeth = isoLine(origin, [3, 0, 58], [3, 4, 58]);
 <svg
   data-iso-scene
   viewBox="0 0 375 180"
+  preserveAspectRatio="xMidYMid meet"
   aria-hidden="true"
+  focusable="false"
   stroke-linecap="round"
   stroke-linejoin="round"
   class={cn(
@@ -108,10 +118,25 @@ const keyTeeth = isoLine(origin, [3, 0, 58], [3, 4, 58]);
     className
   )}
 >
+  <!-- Background architectural guide hairlines -->
+  <g class="stroke-foreground/10 fill-none" stroke-width="0.85">
+    {guideLines.map((d) => (
+      <path d={d} />
+    ))}
+  </g>
+
   <!-- Layer 0: Docker Compose baseplate + recessed mounting pads -->
   <g data-iso-layer data-iso-lift="-2">
-    <path d={baseplate.rightWall} stroke-width="1" />
-    <path d={baseplate.leftWall} stroke-width="1" />
+    <path
+      d={baseplate.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.03]"
+    />
+    <path
+      d={baseplate.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.015]"
+    />
     <path d={baseplate.topFace} stroke-width="1" />
     <path
       d={postgresPad}
@@ -135,8 +160,8 @@ const keyTeeth = isoLine(origin, [3, 0, 58], [3, 4, 58]);
     data-iso-pulse-delay="0"
     d={syncRailLavender}
     pathLength="1"
-    stroke-dasharray="0.28 0.72"
-    stroke-dashoffset="0.3"
+    stroke-dasharray="0.24 0.76"
+    stroke-dashoffset="0"
     fill="none"
     stroke-width="1.6"
     class="stroke-[#9278f5] dark:stroke-[#b9a6ff]"
@@ -146,8 +171,8 @@ const keyTeeth = isoLine(origin, [3, 0, 58], [3, 4, 58]);
     data-iso-pulse-delay="1.1"
     d={syncRailBlue}
     pathLength="1"
-    stroke-dasharray="0.28 0.72"
-    stroke-dashoffset="0.55"
+    stroke-dasharray="0.24 0.76"
+    stroke-dashoffset="0"
     fill="none"
     stroke-width="1.6"
     class="stroke-[#415eee] dark:stroke-[#6c83f3]"
@@ -155,8 +180,16 @@ const keyTeeth = isoLine(origin, [3, 0, 58], [3, 4, 58]);
 
   <!-- Layer 1: postgres:18 container tower (back-left) -->
   <g data-iso-layer data-iso-lift="-6">
-    <path d={postgresTower.rightWall} stroke-width="1" />
-    <path d={postgresTower.leftWall} stroke-width="1" />
+    <path
+      d={postgresTower.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.035]"
+    />
+    <path
+      d={postgresTower.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.018]"
+    />
     <path d={postgresTower.topFace} stroke-width="1" />
     <path
       d={postgresTower.topFace}
@@ -217,8 +250,16 @@ const keyTeeth = isoLine(origin, [3, 0, 58], [3, 4, 58]);
 
   <!-- Layer 2: peal server container tower (front-right) -->
   <g data-iso-layer data-iso-lift="-9">
-    <path d={serverTower.rightWall} stroke-width="1" />
-    <path d={serverTower.leftWall} stroke-width="1" />
+    <path
+      d={serverTower.rightWall}
+      stroke-width="1"
+      class="fill-foreground/[0.035]"
+    />
+    <path
+      d={serverTower.leftWall}
+      stroke-width="1"
+      class="fill-foreground/[0.018]"
+    />
     <path d={serverTower.topFace} stroke-width="1" />
     <path
       d={serverTower.topFace}

@@ -28,7 +28,7 @@ const scopeFilters = [
   <dialog
     data-search-dialog
     aria-label="Search Peal"
-    class="peal-search-dialog border-border bg-background text-foreground mx-auto mt-[10vh] w-[calc(100vw-1.5rem)] max-w-xl overflow-hidden rounded-xl border p-0 shadow-2xl"
+    class="peal-search-dialog border-border bg-background/95 text-foreground mx-auto mt-[10vh] w-[calc(100vw-1.5rem)] max-w-xl overflow-hidden border p-0 backdrop-blur-[20px]"
   >
     <div class="border-border flex items-center gap-3 border-b px-4 py-3">
       <Icon name="search" size={16} class="text-muted-foreground shrink-0" />
@@ -46,7 +46,7 @@ const scopeFilters = [
         aria-expanded="true"
         aria-controls="peal-search-results"
         placeholder={placeholder}
-        class="text-foreground placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm focus:outline-none"
+        class="text-foreground placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-[15.04px] tracking-[-0.02em] focus:outline-none"
       />
       <button
         type="button"
@@ -54,8 +54,8 @@ const scopeFilters = [
         data-slot="icon-button"
         aria-label="Close search"
         class={cn(
-          "border-border bg-surface-subtle text-muted-foreground hover:text-foreground inline-flex h-6 shrink-0 cursor-pointer items-center justify-center rounded-[4px] border px-2 font-mono text-xs transition-colors duration-150",
-          "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+          "border-border bg-surface-subtle text-muted-foreground hover:text-foreground inline-flex h-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[6px] border px-2 font-mono text-xs tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
+          "focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:outline-none"
         )}
       >
         Esc
@@ -74,10 +74,10 @@ const scopeFilters = [
           data-search-scope={scope.id}
           aria-pressed={index === 0 ? "true" : "false"}
           class={cn(
-            "inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border border-transparent px-3 text-xs font-medium transition-colors duration-150",
+            "inline-flex h-[32px] shrink-0 cursor-pointer items-center rounded-full border border-transparent px-3 text-[13px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
             "text-muted-foreground hover:text-foreground",
             "aria-pressed:bg-surface-pill aria-pressed:text-foreground",
-            "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+            "focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:outline-none"
           )}
         >
           {scope.label}
@@ -650,12 +650,13 @@ const scopeFilters = [
         try {
           const response = await fetch(indexUrl, {
             headers: { Accept: "application/json" },
+            signal,
           });
 
           if (response.ok) {
             const payload: unknown = await response.json();
 
-            if (isRawSearchPayload(payload)) {
+            if (!signal.aborted && isRawSearchPayload(payload)) {
               const parsed = parseIndexPayload(payload);
 
               if (parsed.length > 0) {
@@ -663,13 +664,19 @@ const scopeFilters = [
               }
             }
           }
+
+          if (!signal.aborted) {
+            this.hasLoadedIndex = true;
+          }
         } catch {
-          // Keep built-in fallback links when index is not yet available.
+          if (!signal.aborted) {
+            // Keep built-in fallback links when index is not yet available.
+            this.hasLoadedIndex = true;
+          }
         } finally {
-          this.hasLoadedIndex = true;
           this.isLoadingIndex = false;
 
-          if (dialog.open) {
+          if (!signal.aborted && dialog.open) {
             render();
           }
         }
@@ -837,6 +844,7 @@ const scopeFilters = [
     disconnectedCallback(): void {
       this.controller?.abort();
       this.controller = null;
+      this.isLoadingIndex = false;
     }
   }
 
@@ -846,10 +854,18 @@ const scopeFilters = [
 </script>
 
 <style>
+  dialog.peal-search-dialog {
+    box-shadow: 0 24px 64px rgb(0 0 0 / 0.16);
+  }
+
+  :global(.dark) dialog.peal-search-dialog {
+    box-shadow: 0 24px 64px rgb(0 0 0 / 0.65);
+  }
+
   dialog.peal-search-dialog::backdrop {
-    background-color: rgb(9 9 11 / 0.52);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
+    background-color: rgb(0 0 0 / 0.62);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
   }
 
   dialog.peal-search-dialog :global(a.peal-search-option) {

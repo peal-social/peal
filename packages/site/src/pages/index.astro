@@ -50,10 +50,10 @@ const proofItems: readonly HeroProofItem[] = [
 ];
 
 const stats: readonly StatItem[] = [
-  { label: "Social networks validated pre-flight", value: "8" },
-  { label: "Paid ad networks with rollback", value: "2" },
-  { label: "Remote MCP tools for AI agents", value: "17" },
-  { label: "Per-seat fees across every plan", value: "$0" },
+  { icon: "globe", label: "Social networks validated pre-flight", value: "8" },
+  { icon: "shieldCheck", label: "Paid ad networks with rollback", value: "2" },
+  { icon: "bot", label: "Remote MCP tools for AI agents", value: "17" },
+  { icon: "users", label: "Per-seat fees across every plan", value: "$0" },
 ];
 
 const benefits: readonly BenefitItem[] = [
@@ -273,27 +273,45 @@ const radarPillars: readonly RadarPillar[] = [
   { icon: "server", label: "Deploy on flat USD Cloud or self-host in 2 Docker containers" },
 ];
 
-const adRows = [
+const adControlRails = [
   {
-    budget: "$150 / day",
-    delta: "+25%",
+    detail: "$150 / day · 1d_view_7d_click",
     name: marketingAdNetworks[0].label,
     pct: "78%",
-    window: "1d_view_7d_click",
+    primary: true,
   },
   {
-    budget: "$220 / day",
-    delta: "Read-back OK",
+    detail: "$220 / day · API v26",
     name: marketingAdNetworks[1].label,
     pct: "64%",
-    window: "API v26 · PMax",
+    primary: false,
+  },
+  {
+    detail: "HumanSessionRequired",
+    name: "YouTube Shorts Gate",
+    pct: "100%",
+    primary: false,
+  },
+  {
+    detail: "$0.20 link check",
+    name: "X Pre-flight Guardrail",
+    pct: "92%",
+    primary: false,
+  },
+  {
+    detail: `${String(pealMediaUploadLimits.pdfMb)} MB direct S3/R2`,
+    name: "LinkedIn PDF Pipeline",
+    pct: "54%",
+    primary: false,
   },
 ] as const;
 
 const agentAuditRows = [
   { action: "Peal_ListPosts_query", mode: "Read", scope: "8 networks", status: "200 OK" },
   { action: "Peal_ValidateDraft_send", mode: "Check", scope: "X $0.20 safe", status: "Pass" },
+  { action: "Peal_GetAdMetrics_query", mode: "Read", scope: "Meta · v26", status: "Read-only" },
   { action: "Peal_ProposeAdChange_send", mode: "Draft", scope: "$120 → $150", status: "Pending" },
+  { action: "Peal_UploadMedia_send", mode: "Direct", scope: "S3 / R2 0%", status: "Verified" },
   { action: "Peal_ApproveAdChange_send", mode: "Blocked", scope: "Agent token", status: "403 Human" },
 ] as const;
 ---
@@ -323,7 +341,7 @@ const agentAuditRows = [
       href: "/docs/self-hosting",
       label: "Self-host (Docker)",
     }}
-    proofLabel="One open-source control plane, zero lock-in"
+    proofLabel="One open control plane, zero lock-in"
     proofItems={proofItems}
   />
 
@@ -345,16 +363,16 @@ const agentAuditRows = [
     items={benefits}
   />
 
-  <!-- 5. Monitor Alternating 1180x500 Feature Showcases (Dithered Peal Prism + Dark App Windows) -->
-  <SectionFrame innerClass="pt-20 sm:pt-24">
-    <div class="px-6 pb-16 sm:px-8 sm:pb-24">
+  <!-- 5. Monitor Alternating 1180x500 Feature Showcases (Dithered Peal Prism + Pure-Black App Windows) -->
+  <SectionFrame innerClass="pt-[100px]">
+    <div class="px-[30px] pb-[100px]">
       <SectionHeader
         eyebrow="Features"
         title="Publishing, paid ads, and agent automation, simplified"
       />
     </div>
 
-    <!-- Feature 1: Peal Publish (Window Right) -->
+    <!-- Feature 1: Peal Publish (Window Right, 740x440 flush chrome) -->
     <FeatureSplitBand
       id="publish"
       align="window-right"
@@ -367,51 +385,64 @@ const agentAuditRows = [
       <FeatureAppWindow
         slot="window"
         align="right"
+        flush
+        class="min-h-[440px]"
         url="app.peal.social/publish"
         workspaceTag="ws_northstar · pro"
       >
-        <div class="grid grid-cols-2 gap-4 border-b border-[#1c1c1c] pb-4">
-          <div>
-            <p class="text-xs text-[#8a8a8a]">Pre-flight pass rate</p>
-            <p class="mt-1 text-[24px] leading-none font-medium tracking-[-0.02em] text-white tabular-nums">
+        <div class="grid grid-cols-2 divide-x divide-[#1c1c1c] border-b border-[#1c1c1c]">
+          <div class="flex min-h-[120px] flex-col justify-between p-5">
+            <p class="font-mono text-[10px] leading-[15px] tracking-[-0.02em] text-[#8a8a8a]">
+              Pre-flight pass rate
+            </p>
+            <p class="text-[24px] leading-[28.8px] font-medium tracking-[-0.02em] text-white tabular-nums">
               99.4%
             </p>
-            <p class="mt-1 font-mono text-xs text-[#6c83f3]">8 networks live</p>
+            <p class="font-mono text-[14px] leading-[21px] tracking-[-0.02em] text-[#6c83f3]">
+              8 networks live
+            </p>
           </div>
-          <div class="border-l border-[#1c1c1c] pl-4">
-            <p class="text-xs text-[#8a8a8a]">Media direct upload</p>
-            <p class="mt-1 text-[24px] leading-none font-medium tracking-[-0.02em] text-white tabular-nums">
+          <div class="flex min-h-[120px] flex-col justify-between p-5">
+            <p class="font-mono text-[10px] leading-[15px] tracking-[-0.02em] text-[#8a8a8a]">
+              Media direct upload
+            </p>
+            <p class="text-[24px] leading-[28.8px] font-medium tracking-[-0.02em] text-white tabular-nums">
               0% loss
             </p>
-            <p class="mt-1 font-mono text-xs text-[#8a8a8a] tabular-nums">
-              {pealMediaUploadLimits.imageMb} MB · {pealMediaUploadLimits.pdfMb} MB ·{" "}
-              {pealMediaUploadLimits.videoGb} GB
+            <p class="font-mono text-[12px] leading-[18px] tracking-[-0.02em] text-[#6c83f3] tabular-nums sm:text-[14px] sm:leading-[21px]">
+              {pealMediaUploadLimits.imageMb}MB · {pealMediaUploadLimits.pdfMb}MB ·{" "}
+              {pealMediaUploadLimits.videoGb}GB
             </p>
           </div>
         </div>
 
-        <div class="pt-4">
-          <div class="mb-2 flex items-center justify-between text-xs">
-            <span class="text-[#a1a1aa]">Scheduled throughput, last 30d</span>
-            <span class="font-mono text-[#8a8a8a]">hourly · 8 networks</span>
+        <div class="flex h-[283px] flex-col justify-between p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[12px] leading-[18px] tracking-[-0.02em] text-white">
+              Scheduled throughput, last 30d
+            </span>
+            <span class="font-mono text-[10px] leading-[15px] tracking-[-0.02em] text-[#8a8a8a]">
+              hourly · 8 networks
+            </span>
           </div>
           <svg
-            viewBox="0 0 600 155"
+            viewBox="0 0 680 212"
+            preserveAspectRatio="none"
             aria-hidden="true"
-            class="h-36 w-full"
+            class="mt-2 h-[212px] w-full"
           >
             <defs>
               <linearGradient id="peal-publish-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#415eee" stop-opacity="0.32" />
+                <stop offset="0%" stop-color="#415eee" stop-opacity="0.28" />
                 <stop offset="100%" stop-color="#415eee" stop-opacity="0" />
               </linearGradient>
             </defs>
             <path
-              d="M0 142 L68 122 L138 118 L210 92 L286 96 L360 66 L440 72 L520 38 L600 22 L600 155 L0 155 Z"
+              d="M0 198 L72 174 L144 182 L222 146 L296 132 L368 106 L444 114 L520 78 L600 84 L680 34 L680 215 L0 215 Z"
               fill="url(#peal-publish-fill)"
             />
             <path
-              d="M0 142 L68 122 L138 118 L210 92 L286 96 L360 66 L440 72 L520 38 L600 22"
+              d="M0 198 L72 174 L144 182 L222 146 L296 132 L368 106 L444 114 L520 78 L600 84 L680 34"
               fill="none"
               stroke="#6c83f3"
               stroke-width="2"
@@ -421,7 +452,7 @@ const agentAuditRows = [
       </FeatureAppWindow>
     </FeatureSplitBand>
 
-    <!-- Feature 2: Peal Analytics & Ads Change Sheets (Window Left) -->
+    <!-- Feature 2: Peal Analytics & Ads Change Sheets (Window Left, 720x440 flush chrome) -->
     <FeatureSplitBand
       id="analytics"
       align="window-left"
@@ -434,58 +465,74 @@ const agentAuditRows = [
       <FeatureAppWindow
         slot="window"
         align="left"
+        flush
+        class="min-h-[440px]"
         url="app.peal.social/ads/change-sheets"
         workspaceTag="ws_northstar · owner"
       >
-        <div class="grid grid-cols-2 gap-4 border-b border-[#1c1c1c] pb-4">
-          <div>
-            <p class="text-xs text-[#8a8a8a]">Daily USD hard cap</p>
-            <p class="mt-1 text-[24px] leading-none font-medium tracking-[-0.02em] text-white tabular-nums">
+        <div class="grid grid-cols-2 divide-x divide-[#1c1c1c] border-b border-[#1c1c1c]">
+          <div class="flex min-h-[120px] flex-col justify-between p-5">
+            <p class="font-mono text-[10px] leading-[15px] tracking-[-0.02em] text-[#8a8a8a]">
+              Daily USD hard cap
+            </p>
+            <p class="text-[24px] leading-[28.8px] font-medium tracking-[-0.02em] text-white tabular-nums">
               $500
             </p>
-            <p class="mt-1 font-mono text-xs text-[#8a8a8a]">Enforced server-side</p>
+            <p class="font-mono text-[14px] leading-[21px] tracking-[-0.02em] text-[#6c83f3]">
+              server-enforced
+            </p>
           </div>
-          <div class="border-l border-[#1c1c1c] pl-4">
-            <p class="text-xs text-[#8a8a8a]">Live read-back</p>
-            <p class="mt-1 text-[24px] leading-none font-medium tracking-[-0.02em] text-white tabular-nums">
+          <div class="flex min-h-[120px] flex-col justify-between p-5">
+            <p class="font-mono text-[10px] leading-[15px] tracking-[-0.02em] text-[#8a8a8a]">
+              Live read-back
+            </p>
+            <p class="text-[24px] leading-[28.8px] font-medium tracking-[-0.02em] text-white tabular-nums">
               2 / 2
             </p>
-            <p class="mt-1 font-mono text-xs text-[#4cc38a]">Verified</p>
+            <p class="font-mono text-[14px] leading-[21px] tracking-[-0.02em] text-[#6c83f3]">
+              verified
+            </p>
           </div>
         </div>
 
-        <div class="space-y-4 pt-4">
-          <p class="text-xs text-[#a1a1aa]">Active ad control rails</p>
-          {adRows.map((row, idx) => (
-            <div class="space-y-2">
-              <div class="flex items-center justify-between text-xs">
-                <span class="font-medium text-white">{row.name}</span>
-                <span class="font-mono text-xs text-[#a1a1aa] tabular-nums">
-                  {row.budget} · {row.window}
-                </span>
+        <div class="flex h-[283px] flex-col justify-between px-5 py-4">
+          <div class="space-y-2.5">
+            <p class="text-[12px] leading-[18px] tracking-[-0.02em] text-white">
+              By control rail
+            </p>
+            {adControlRails.map((row) => (
+              <div class="space-y-1">
+                <div class="flex items-center justify-between gap-3">
+                  <span class="truncate text-[11px] leading-[16px] tracking-[-0.02em] text-white">
+                    {row.name}
+                  </span>
+                  <span class="shrink-0 font-mono text-[11px] leading-[16px] tracking-[-0.02em] text-[#8a8a8a] tabular-nums">
+                    {row.detail}
+                  </span>
+                </div>
+                <div class="h-1 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                  <div
+                    style={`width: ${row.pct}`}
+                    class={
+                      row.primary
+                        ? "h-full rounded-full bg-[#6c83f3]"
+                        : "h-full rounded-full bg-[#52525b]"
+                    }
+                  ></div>
+                </div>
               </div>
-              <div class="h-1.5 w-full overflow-hidden rounded-full bg-[#18181c]">
-                <div
-                  style={`width: ${row.pct}`}
-                  class={
-                    idx === 0
-                      ? "h-full rounded-full bg-[#6c83f3]"
-                      : "h-full rounded-full bg-[#52525b]"
-                  }
-                ></div>
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
 
-          <div class="flex items-center justify-between border-t border-[#1c1c1c] pt-3 font-mono text-xs">
+          <div class="mt-2.5 flex items-center justify-between border-t border-[#1c1c1c] pt-2.5 font-mono text-[10px] leading-[15px] tracking-[-0.02em]">
             <span class="text-[#ffca00]">HumanSessionRequired</span>
-            <span class="text-[#a1a1aa]">1-click rollback armed</span>
+            <span class="text-[#8a8a8a]">1-click rollback armed</span>
           </div>
         </div>
       </FeatureAppWindow>
     </FeatureSplitBand>
 
-    <!-- Feature 3: Peal Agents & Remote MCP (Window Right) -->
+    <!-- Feature 3: Peal Agents & Remote MCP (Window Right, 720x440 flush chrome) -->
     <FeatureSplitBand
       id="agents"
       align="window-right"
@@ -498,46 +545,52 @@ const agentAuditRows = [
       <FeatureAppWindow
         slot="window"
         align="right"
+        flush
+        class="min-h-[440px]"
         url="api.peal.social/api/mcp"
-        workspaceTag="streamable-http · 17 tools"
+        workspaceTag="mcp · 17 tools"
       >
-        <div class="mb-3 flex items-center justify-between">
-          <span class="text-sm font-medium text-white">
+        <div class="flex h-[60px] items-center justify-between px-5">
+          <span class="text-[12px] leading-[18px] font-normal tracking-[-0.02em] text-white">
             Agent Execution Ledger
           </span>
-          <span class="inline-flex items-center gap-2 font-mono text-xs text-[#a1a1aa]">
-            <span class="size-1.5 rounded-full bg-[#4cc38a]"></span>
-            Live
+          <span class="inline-flex h-5 items-center gap-1.5 rounded-[10px] border border-[#1c1c1c] px-2 font-mono text-[9px] leading-none font-medium tracking-[0.02em] text-white">
+            <span class="size-[5px] rounded-full bg-[#00f597]"></span>
+            LIVE
           </span>
         </div>
 
-        <div class="divide-y divide-[#1c1c1c] font-mono text-xs tabular-nums">
-          <div class="grid grid-cols-[1.6fr_0.7fr_1fr_0.9fr] gap-2 pb-2 text-[#8a8a8a]">
+        <div class="font-mono tabular-nums">
+          <div class="grid grid-cols-[1.7fr_0.65fr_0.9fr_0.95fr] gap-2 border-b border-[#1c1c1c] px-5 pb-2.5 text-[10px] leading-[15px] tracking-[-0.02em] text-[#8a8a8a]">
             <span>Tool</span>
             <span>Mode</span>
             <span>Payload</span>
             <span class="text-right">Status</span>
           </div>
 
-          {agentAuditRows.map((row) => (
-            <div class="grid grid-cols-[1.6fr_0.7fr_1fr_0.9fr] items-center gap-2 py-2.5">
-              <span class="truncate text-[#f0f0f0]">{row.action}</span>
-              <span class="text-[#8a8a8a]">{row.mode}</span>
-              <span class="truncate text-[#8a8a8a]">{row.scope}</span>
-              <span
-                class:list={[
-                  "text-right font-medium",
-                  row.status.includes("403")
-                    ? "text-[#ffca00]"
-                    : row.status === "Pending"
-                      ? "text-[#b9a6ff]"
-                      : "text-[#6c83f3]",
-                ]}
-              >
-                {row.status}
-              </span>
-            </div>
-          ))}
+          <div class="divide-y divide-[#1c1c1c]">
+            {agentAuditRows.map((row) => (
+              <div class="grid h-[44px] grid-cols-[1.7fr_0.65fr_0.9fr_0.95fr] items-center gap-2 px-5 text-[11px] leading-[16.5px] tracking-[-0.02em]">
+                <span class="truncate font-sans text-white">{row.action}</span>
+                <span class="text-[#8a8a8a]">{row.mode}</span>
+                <span class="truncate text-[#8a8a8a]">{row.scope}</span>
+                <span
+                  class:list={[
+                    "text-right font-medium",
+                    row.status.includes("403")
+                      ? "text-[#ffca00]"
+                      : row.status === "Pending"
+                        ? "text-[#b9a6ff]"
+                        : row.status === "Read-only"
+                          ? "text-[#8a8a8a]"
+                          : "text-[#6c83f3]",
+                  ]}
+                >
+                  {row.status}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       </FeatureAppWindow>
     </FeatureSplitBand>
@@ -553,8 +606,8 @@ const agentAuditRows = [
   />
 
   <!-- 6b. Google & YouTube API Services Compliance & Limited Use Disclosures -->
-  <SectionFrame id="google-api-compliance" innerClass="py-16 sm:py-20">
-    <div class="px-6 pb-10 sm:px-8 sm:pb-12">
+  <SectionFrame id="google-api-compliance" innerClass="pt-[100px]">
+    <div class="px-[30px] pb-[100px]">
       <SectionHeader
         eyebrow="Platform Compliance & Data Use"
         title="Google & YouTube API transparency"
@@ -562,31 +615,32 @@ const agentAuditRows = [
       />
     </div>
 
-    <div class="border-border relative border-y">
-      <CornerNodes />
+    <div class="border-border border-t">
       <div class="divide-border grid grid-cols-1 divide-y lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-        <div class="space-y-4 p-6 sm:p-8">
-          <h3 class="text-foreground text-base font-medium">
+        <div class="relative space-y-4 p-[30px]">
+          <CornerNodes />
+          <h3 class="text-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
             Exact Google, YouTube &amp; Google Ads scopes requested
           </h3>
           <ul class="space-y-3 text-sm leading-relaxed">
             {googleScopes.map((entry) => (
               <li class="space-y-1">
-                <code class="border-border bg-surface-subtle text-foreground inline-block break-all rounded border px-1.5 py-0.5 font-mono text-xs">
+                <code class="border-border bg-surface-subtle text-foreground inline-block rounded border px-1.5 py-0.5 font-mono text-xs break-all">
                   {entry.scope}
                 </code>
-                <p class="text-muted-foreground">{entry.purpose}</p>
+                <p class="text-muted-foreground tracking-[-0.02em]">{entry.purpose}</p>
               </li>
             ))}
           </ul>
         </div>
 
-        <div class="flex flex-col justify-between gap-6 p-6 sm:p-8">
+        <div class="relative flex flex-col justify-between gap-6 p-[30px]">
+          <CornerNodes />
           <div class="space-y-3 text-sm leading-relaxed">
-            <h3 class="text-foreground text-base font-medium">
+            <h3 class="text-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
               Explicit human-in-the-loop control on YouTube
             </h3>
-            <p class="text-muted-foreground">
+            <p class="text-muted-foreground tracking-[-0.02em]">
               Every YouTube video upload, scheduled publish, or edit requires
               explicit prior human approval in a signed-in Peal session (
               <code class="text-foreground font-mono text-xs">
@@ -595,7 +649,7 @@ const agentAuditRows = [
               ). Unattended agent, API key, or Remote MCP auto-publishing to
               YouTube and automated YouTube comment workflows are disabled.
             </p>
-            <p class="text-muted-foreground">
+            <p class="text-muted-foreground tracking-[-0.02em]">
               Peal never sells Google or YouTube user data and never uses it to
               train AI or machine learning models. By connecting a YouTube
               channel, you agree to the{" "}
@@ -664,8 +718,8 @@ const agentAuditRows = [
   />
 
   <!-- 8. Monitor-Framed Developer SDK & Remote MCP Ergonomics (Roving Tablist) -->
-  <SectionFrame id="developers" innerClass="py-20 sm:py-24">
-    <div class="px-6 pb-12 sm:px-8 sm:pb-16">
+  <SectionFrame id="developers" innerClass="pt-[100px]">
+    <div class="px-[30px] pb-[100px]">
       <SectionHeader
         eyebrow="Developers & AI"
         title="One typed contract across SDK, CLI, and MCP"
@@ -673,7 +727,7 @@ const agentAuditRows = [
       />
     </div>
 
-    <div class="border-border relative border-y px-6 py-8 sm:px-8 sm:py-10">
+    <div class="border-border relative border-t px-[30px] py-[40px]">
       <CornerNodes />
       <div class="mx-auto max-w-[900px]">
         <CodeTabs
@@ -705,10 +759,6 @@ const agentAuditRows = [
     primaryCta={{
       href: "https://app.peal.social/onboarding/welcome",
       label: "Start for free",
-    }}
-    secondaryCta={{
-      href: "/pricing",
-      label: "View pricing",
     }}
     pillars={radarPillars}
   />

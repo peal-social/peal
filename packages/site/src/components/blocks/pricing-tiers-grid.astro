@@ -1,6 +1,7 @@
 ---
 import type { MarketingPricingCard } from "@peal/ui/marketing";
 import { marketingPricingCards } from "@peal/ui/marketing";
+import type { PealIconName } from "@peal/ui/tokens";
 import { cn } from "@peal/ui/tokens";
 
 import ButtonLink from "../primitives/button-link.astro";
@@ -17,58 +18,156 @@ const { cards = marketingPricingCards, id } = Astro.props;
 
 const cloudCards = cards.filter((card) => card.tier !== "selfHosted");
 const selfHostedCard = cards.find((card) => card.tier === "selfHosted");
+
+const highlightIcon = (highlight: string): PealIconName => {
+  const lower = highlight.toLowerCase();
+
+  if (lower.includes("social account")) {
+    return "globe";
+  }
+
+  if (lower.includes("team member") || lower.includes("per-seat")) {
+    return "users";
+  }
+
+  if (lower.includes("remote mcp") || lower.includes("sdk")) {
+    return "bot";
+  }
+
+  if (lower.includes("x post") || lower.includes("x app")) {
+    return "terminal";
+  }
+
+  if (lower.includes("change sheet") || lower.includes("rollback")) {
+    return "shieldCheck";
+  }
+
+  if (lower.includes("read-only") || lower.includes("analytics")) {
+    return "barChart3";
+  }
+
+  if (lower.includes("/review/") || lower.includes("client link")) {
+    return "link2";
+  }
+
+  return "check";
+};
+
+const cardCtaLabel = (card: MarketingPricingCard): string => {
+  if (card.tier === "free") {
+    return "Start with Free";
+  }
+
+  if (card.tier === "pro") {
+    return "Start with Pro";
+  }
+
+  if (card.tier === "agency") {
+    return "Start with Agency";
+  }
+
+  if (card.tier === "scale") {
+    return "Start with Scale";
+  }
+
+  return card.ctaLabel;
+};
+
+const cellBorderClasses = (idx: number, total: number): string => {
+  const isLast = idx === total - 1;
+
+  if (isLast) {
+    return "";
+  }
+
+  if (idx === 0) {
+    return "border-b md:border-r lg:border-b-0";
+  }
+
+  if (idx === 1) {
+    return "border-b lg:border-r lg:border-b-0";
+  }
+
+  if (idx === 2) {
+    return "border-b md:border-r md:border-b-0";
+  }
+
+  return "border-b lg:border-r lg:border-b-0";
+};
 ---
 
-<SectionFrame id={id} corners>
-  <!-- 4-Column Flush Hairline Cloud Tiers Grid (1:1 Monitor pricing card geometry) -->
-  <div class="divide-border grid grid-cols-1 divide-y md:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
-    {cloudCards.map((card) => {
+<SectionFrame id={id} corners={false} innerClass="pt-10">
+  <!-- Flush Hairline Cloud Tiers Grid (Monitor /pricing card geometry + corner nodes) -->
+  <div class="border-border relative grid grid-cols-1 border-t md:grid-cols-2 lg:grid-cols-4">
+    {cloudCards.map((card, idx) => {
       const priceParts = card.priceLabel.split("/");
       const priceAmount = priceParts[0] ?? card.priceLabel;
-      const priceCadence =
-        priceParts[1] !== undefined ? `per month` : "forever";
+      const isForever = card.tier === "free" || priceParts[1] === undefined;
+      const priceCadence = isForever ? "forever" : "per month";
+      const ctaVariant = card.featured ? "primary" : "secondary";
 
       return (
         <div
+          data-pricing-card={card.tier}
+          data-featured={card.featured ? "true" : undefined}
           class={cn(
-            "border-border relative flex min-h-[480px] flex-col justify-between overflow-hidden p-8",
-            "md:border-r md:[&:nth-child(2n)]:border-r-0 lg:border-r-0",
-            card.featured && "bg-surface-subtle"
+            "border-border bg-background relative flex min-h-[600px] flex-col justify-between p-5 xl:p-[30px]",
+            cellBorderClasses(idx, cloudCards.length)
           )}
         >
-          <div class="relative z-[1] space-y-6">
-            <div>
-              <div class="flex items-center gap-2">
-                <h2 class="text-foreground text-[18px] leading-[1.3] font-medium">
+          <CornerNodes />
+
+          {card.featured && (
+            <div
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-0 overflow-hidden"
+            >
+              <div class="peal-pricing-prism absolute -inset-6 blur-[33px]"></div>
+              <div class="monitor-dither-mask peal-pricing-dither absolute inset-0 opacity-55"></div>
+            </div>
+          )}
+
+          <div class="relative z-[1] flex flex-col gap-[30px]">
+            <div class="space-y-1.5">
+              <div class="flex flex-wrap items-center gap-2.5">
+                <h2 class="text-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
                   {card.name}
                 </h2>
                 {card.featured && (
-                  <span class="bg-foreground text-background inline-flex items-center rounded-[4px] px-2 py-0.5 font-mono text-[11px] leading-none font-medium">
-                    Popular
+                  <span class="bg-foreground text-background inline-flex h-5 items-center rounded-none px-2.5 font-sans text-[12px] leading-none font-medium tracking-[-0.02em] uppercase">
+                    POPULAR
                   </span>
                 )}
               </div>
-              <p class="text-muted-foreground mt-1 text-sm leading-relaxed">
+              <p class="text-muted-foreground text-base leading-6 font-normal tracking-[-0.02em]">
                 {card.badge}
               </p>
             </div>
 
-            <div class="flex items-baseline gap-2">
-              <span class="text-foreground text-[36px] leading-none font-medium tracking-[-0.02em] tabular-nums">
+            <div class="flex items-baseline gap-[7px]">
+              <span class="text-foreground text-[36px] leading-none font-semibold tracking-[-0.02em] tabular-nums">
                 {priceAmount}
               </span>
-              <span class="text-muted-foreground text-xs">
+              <span class="text-muted-foreground text-[15px] leading-none font-medium tracking-[-0.02em]">
                 {priceCadence}
               </span>
             </div>
 
-            <ul class="space-y-3 pt-2">
+            <ul class="space-y-1.5">
               {card.highlights.map((highlight) => (
-                <li class="text-muted-foreground flex items-start gap-2.5 text-sm leading-relaxed">
+                <li
+                  class={cn(
+                    "flex items-start gap-[10px] text-[15px] leading-6 font-normal tracking-[-0.02em]",
+                    card.featured
+                      ? "text-foreground-soft"
+                      : "text-muted-foreground"
+                  )}
+                >
                   <Icon
-                    name="check"
+                    name={highlightIcon(highlight)}
                     size={16}
-                    class="text-muted-foreground mt-0.5 shrink-0"
+                    strokeWidth={1.75}
+                    class="text-foreground mt-1 shrink-0"
                   />
                   <span>{highlight}</span>
                 </li>
@@ -79,11 +178,11 @@ const selfHostedCard = cards.find((card) => card.tier === "selfHosted");
           <div class="relative z-[1] pt-10">
             <ButtonLink
               href={card.ctaHref}
-              variant={card.featured ? "primary" : "secondary"}
+              variant={ctaVariant}
               size="md"
-              class="w-full"
+              class="h-10 w-full gap-[6px] border-transparent px-4 text-[15.04px] leading-none font-medium tracking-[-0.02em] shadow-none"
             >
-              {card.ctaLabel}
+              {cardCtaLabel(card)}
             </ButtonLink>
           </div>
         </div>
@@ -91,12 +190,12 @@ const selfHostedCard = cards.find((card) => card.tier === "selfHosted");
     })}
   </div>
 
-  <!-- Full-width Horizontal Self-Hosted Bar (1:1 Monitor Enterprise bar geometry) -->
+  <!-- Full-width Horizontal Self-Hosted Bar (Monitor Enterprise bar geometry) -->
   {selfHostedCard !== undefined && (
-    <div class="border-border relative flex flex-col gap-5 border-t px-8 py-6 sm:flex-row sm:items-center sm:justify-between">
-      <CornerNodes topLeft topRight bottomLeft={false} bottomRight={false} />
-      <p class="text-sm leading-relaxed">
-        <span class="text-foreground font-medium">
+    <div class="border-border bg-background relative flex min-h-[100px] flex-col gap-5 border-t p-6 sm:flex-row sm:items-center sm:justify-between xl:p-[30px]">
+      <CornerNodes />
+      <p class="max-w-[780px] text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
+        <span class="text-foreground">
           {selfHostedCard.name} ({selfHostedCard.priceLabel})
         </span>{" "}
         <span class="text-muted-foreground">
@@ -107,11 +206,55 @@ const selfHostedCard = cards.find((card) => card.tier === "selfHosted");
       <ButtonLink
         href={selfHostedCard.ctaHref}
         variant="secondary"
-        size="sm"
-        class="self-start sm:self-auto"
+        size="md"
+        class="h-10 shrink-0 self-start gap-[6px] border-transparent px-4 text-[15.04px] leading-none font-medium tracking-[-0.02em] shadow-none sm:self-auto"
       >
         {selfHostedCard.ctaLabel}
       </ButtonLink>
     </div>
   )}
 </SectionFrame>
+
+<style>
+  /* Bottom-anchored optical prism glow matching Monitor's featured card layer, tuned to Peal accents */
+  .peal-pricing-prism {
+    background:
+      radial-gradient(
+        92% 58% at 72% 100%,
+        rgb(255 202 0 / 0.36) 0%,
+        rgb(185 166 255 / 0.38) 34%,
+        rgb(65 94 238 / 0.48) 62%,
+        transparent 88%
+      ),
+      radial-gradient(
+        68% 50% at 18% 92%,
+        rgb(65 94 238 / 0.36) 0%,
+        transparent 76%
+      ),
+      linear-gradient(
+        165deg,
+        transparent 40%,
+        rgb(65 94 238 / 0.16) 64%,
+        rgb(185 166 255 / 0.28) 80%,
+        rgb(255 202 0 / 0.26) 96%
+      );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 43%,
+      rgb(0 0 0 / 1) 140%
+    );
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 43%,
+      rgb(0 0 0 / 1) 140%
+    );
+  }
+
+  :global(:root:not(.dark)) .peal-pricing-prism {
+    opacity: 0.2;
+  }
+
+  :global(:root:not(.dark)) .peal-pricing-dither {
+    opacity: 0.06;
+  }
+</style>

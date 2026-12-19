@@ -36,41 +36,56 @@ const isWindowLeft = align === "window-left";
 <div
   id={id}
   class={cn(
-    "border-border relative grid grid-cols-1 border-t lg:min-h-[500px]",
-    isWindowLeft ? "lg:grid-cols-[1fr_360px]" : "lg:grid-cols-[360px_1fr]"
+    "border-border relative grid grid-cols-1 border-t min-[810px]:min-h-[500px]",
+    isWindowLeft
+      ? "min-[810px]:grid-cols-[1fr_360px]"
+      : "min-[810px]:grid-cols-[360px_1fr]"
   )}
 >
   <CornerNodes />
 
-  <!-- Text Column (Monitor 360px column with subtle 70px gridlines) -->
+  <!-- Text Column (Monitor 360px column with subtle 70px dashed gridlines and sticky content) -->
   <div
     class={cn(
-      "border-border relative flex flex-col justify-start overflow-hidden p-8 lg:min-h-[500px]",
+      "border-border relative flex flex-col justify-start overflow-clip px-[30px] py-[60px] min-[810px]:min-h-[500px] min-[810px]:p-[30px]",
       isWindowLeft
-        ? "order-1 border-b lg:order-2 lg:border-b-0 lg:border-l"
-        : "order-1 border-b lg:border-r lg:border-b-0"
+        ? "order-1 border-b min-[810px]:order-2 min-[810px]:border-b-0 min-[810px]:border-l"
+        : "order-1 border-b min-[810px]:border-r min-[810px]:border-b-0"
     )}
   >
     <div
       aria-hidden="true"
-      class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-85"
+      class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-60"
     ></div>
 
-    <div class="relative z-[1] max-w-[300px] space-y-4">
-      <h3 class="text-foreground-soft text-[20px] leading-[1.25] font-medium">
-        {title}
-      </h3>
-      <p class="text-muted-foreground text-[15px] leading-[1.6]">
-        {description}
-      </p>
-      <div class="pt-3">
+    <div class="relative z-[1] max-w-[300px] min-[810px]:sticky min-[810px]:top-[100px]">
+      <div class="space-y-4">
+        <h3 class="text-foreground-soft text-[20px] leading-[1.2] font-medium tracking-[-0.02em]">
+          {title}
+        </h3>
+        <p class="text-muted-foreground text-[16px] leading-6 font-normal tracking-[-0.02em]">
+          {description}
+        </p>
+      </div>
+
+      <div class="mt-[30px]">
         <a
           href={ctaHref}
           data-slot="button"
-          class="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 text-[15px] font-medium transition-colors duration-150"
+          class="group/cta text-muted-foreground hover:text-foreground inline-flex h-[30px] items-center gap-1 rounded-sm text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
         >
           <span>{ctaLabel}</span>
-          <Icon name="chevronRight" size={14} />
+          <span
+            aria-hidden="true"
+            class="relative inline-flex size-4 items-center justify-center"
+          >
+            <span class="ease-[var(--ease-peal)] absolute left-0.5 h-[1.5px] w-2.5 origin-right scale-x-0 rounded-full bg-current transition-transform duration-200 group-hover/cta:scale-x-100 group-focus-visible/cta:scale-x-100 motion-reduce:transition-none"></span>
+            <Icon
+              name="chevronRight"
+              size={14}
+              class="ease-[var(--ease-peal)] transition-transform duration-200 group-hover/cta:translate-x-[3px] group-focus-visible/cta:translate-x-[3px] motion-reduce:transition-none"
+            />
+          </span>
         </a>
       </div>
     </div>
@@ -79,11 +94,13 @@ const isWindowLeft = align === "window-left";
   <!-- Visual Window Stage (Monitor 820px dithered Peal chromatic prism + flush dark app window) -->
   <div
     class={cn(
-      "relative flex flex-col justify-end",
+      "relative flex flex-col justify-end overflow-clip",
       prismClasses[prism],
       isWindowLeft
-        ? "order-2 pt-10 pr-4 pl-0 sm:pt-16 sm:pr-16 lg:order-1 lg:pt-20 lg:pr-20"
-        : "order-2 pt-10 pr-0 pl-4 sm:pt-16 sm:pl-16 lg:pt-20 lg:pl-20"
+        ? "order-2 pt-12 pr-6 pl-0 sm:pt-16 min-[810px]:order-1 min-[810px]:pt-[80px] min-[810px]:pr-8 lg:pt-[100px] lg:pr-[100px]"
+        : prism === 3
+          ? "order-2 pt-12 pr-0 pl-6 sm:pt-16 min-[810px]:pt-[80px] min-[810px]:pl-8 lg:pt-[100px] lg:pl-[100px]"
+          : "order-2 pt-12 pr-0 pl-6 sm:pt-16 min-[810px]:pt-[80px] min-[810px]:pl-8 lg:pt-[100px] lg:pl-[80px]"
     )}
   >
     <div

@@ -1,9 +1,7 @@
 ---
 import type { ComparisonRow } from "../../lib/marketing-data.ts";
 import Icon from "../primitives/icon.astro";
-import CornerNodes from "./corner-nodes.astro";
 import SectionFrame from "./section-frame.astro";
-import SectionHeader from "./section-header.astro";
 
 export interface Props {
   columns: readonly string[];
@@ -22,112 +20,358 @@ const {
   rows,
   title = "Compare our plans",
 } = Astro.props;
+
+const initialColumn = columns[0] ?? "Plan";
+const nextColumn = columns[1] ?? initialColumn;
+
+const initialAriaLabel =
+  columns.length > 1
+    ? `Compare plan: ${initialColumn}. Activate to switch to ${nextColumn}.`
+    : `Compare plan: ${initialColumn}.`;
 ---
 
-<SectionFrame id={id} innerClass="py-20 sm:py-24">
+<SectionFrame id={id}>
   <div class="peal-compare-scope">
-    <div class="flex flex-col gap-5 px-6 pb-12 sm:flex-row sm:items-end sm:justify-between sm:px-8">
-      <SectionHeader align="left" title={title} mutedTitle={mutedTitle} />
+    <div class="flex flex-col gap-5 px-[30px] py-[80px] sm:flex-row sm:items-end sm:justify-between">
+      <h2 class="max-w-[440px] text-[24px] leading-[1.2] font-medium tracking-[-0.02em] text-balance">
+        <span class="text-foreground">{title}</span>
+        {mutedTitle !== undefined && (
+          <>
+            {" "}
+            <span class="text-muted-foreground">{mutedTitle}</span>
+          </>
+        )}
+      </h2>
 
       <label
         for={diffToggleId}
         data-slot="button"
-        class="border-border bg-surface-subtle text-muted-foreground hover:text-foreground inline-flex h-9 cursor-pointer items-center gap-2 self-start rounded-full border px-4 text-xs font-medium transition-colors duration-150 select-none sm:self-auto"
+        class="border-border bg-background hover:bg-surface-subtle text-muted-foreground hover:text-foreground focus-within:ring-offset-background focus-within:ring-peal-blue-accent relative inline-flex h-8 cursor-pointer items-center gap-2 self-start rounded-full border px-3 text-[13px] leading-none font-normal tracking-[-0.02em] transition-colors duration-150 select-none before:absolute before:inset-x-0 before:-inset-y-2 before:content-[''] focus-within:ring-2 focus-within:ring-offset-2 sm:self-auto"
       >
         <input
           id={diffToggleId}
           type="checkbox"
           data-diff-toggle
-          class="size-3.5 rounded accent-[#415eee]"
+          class="accent-peal-blue-accent size-3.5 rounded-none focus-visible:outline-none"
         />
         <span>Show differences only</span>
       </label>
     </div>
 
-    <div class="peal-compare-matrix border-border relative border-y">
-      <CornerNodes />
-      <div
-        class="docs-table-wrap mb-0!"
-        tabindex="0"
-        role="region"
-        aria-label="Plan feature comparison"
-      >
-        <table class="w-full min-w-[680px] border-collapse text-left text-sm">
-          <thead>
-            <tr class="border-border border-b">
-              <th
-                scope="col"
-                class="border-border text-foreground w-[26%] border-r px-6 py-4 font-medium sm:px-8"
-              >
-                Feature
-              </th>
-              {columns.map((column, colIdx) => (
+    <!-- Desktop Multi-Column Matrix (>= 1200px: Monitor sticky 100px headers + 90px cells + per-intersection nodes) -->
+    <div class="peal-compare-matrix border-border relative -mb-px hidden border-t min-[1200px]:block">
+      <table class="w-full table-fixed border-separate border-spacing-0 text-left">
+        <thead>
+          <tr>
+            <th
+              scope="col"
+              class="border-border bg-background text-foreground sticky top-[70px] z-[7] h-[100px] w-[25%] border-r border-b px-[30px] text-left align-middle text-base leading-6 font-normal tracking-[-0.02em]"
+            >
+              <span
+                aria-hidden="true"
+                class="monitor-corner-node -top-[5px] -left-[5px] z-[8]"
+              ></span>
+              <span
+                aria-hidden="true"
+                class="monitor-corner-node -bottom-[5px] -left-[5px] z-[8]"
+              ></span>
+              <span>Feature</span>
+            </th>
+            {columns.map((column, colIdx) => {
+              const isLastCol = colIdx === columns.length - 1;
+
+              return (
                 <th
                   scope="col"
                   class:list={[
-                    "border-border bg-surface-subtle text-foreground px-4 py-4 text-center font-medium",
-                    colIdx < columns.length - 1 && "border-r",
+                    "border-border bg-surface-subtle text-foreground sticky top-[70px] z-[7] h-[100px] border-b px-4 text-center align-middle text-[18px] leading-[1.3] font-medium tracking-[-0.02em]",
+                    !isLastCol && "border-r",
                   ]}
                 >
-                  {column}
+                  <span
+                    aria-hidden="true"
+                    class="monitor-corner-node -top-[5px] -left-[5px] z-[8]"
+                  ></span>
+                  <span
+                    aria-hidden="true"
+                    class="monitor-corner-node -bottom-[5px] -left-[5px] z-[8]"
+                  ></span>
+                  {isLastCol && (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        class="monitor-corner-node -top-[5px] -right-[5px] z-[8]"
+                      ></span>
+                      <span
+                        aria-hidden="true"
+                        class="monitor-corner-node -right-[5px] -bottom-[5px] z-[8]"
+                      ></span>
+                    </>
+                  )}
+                  <span>{column}</span>
                 </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody class="divide-border divide-y">
-            {rows.map((row) => {
-              const first = row.values[0];
-              const isSame = row.values.every((val) => val === first);
+              );
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const first = row.values[0];
+            const isSame = row.values.every((val) => val === first);
 
-              return (
-                <tr
-                  data-same-row={isSame ? "true" : undefined}
-                  class="hover:bg-surface-subtle/60 transition-colors duration-150"
+            return (
+              <tr
+                data-same-row={isSame ? "true" : undefined}
+                class="hover:bg-surface-subtle/50 transition-colors duration-150"
+              >
+                <th
+                  scope="row"
+                  class="border-border text-foreground relative h-[90px] border-r border-b px-[30px] py-[28px] text-left align-middle text-base leading-6 font-normal tracking-[-0.02em]"
                 >
-                  <th
-                    scope="row"
-                    class="border-border text-foreground-soft border-r px-6 py-4 font-normal sm:px-8"
-                  >
-                    {row.feature}
-                  </th>
-                  {row.values.map((val, colIdx) => (
+                  <span
+                    aria-hidden="true"
+                    class="monitor-corner-node -bottom-[5px] -left-[5px] z-[6]"
+                  ></span>
+                  <span>{row.feature}</span>
+                </th>
+                {row.values.map((val, colIdx) => {
+                  const isLastCol = colIdx === row.values.length - 1;
+
+                  return (
                     <td
                       class:list={[
-                        "border-border text-muted-foreground px-4 py-4 text-center text-sm tabular-nums",
-                        colIdx < row.values.length - 1 && "border-r",
+                        "border-border text-muted-foreground relative h-[90px] border-b px-4 py-[28px] text-center align-middle text-[15px] leading-[1.45] font-normal tracking-[-0.02em] tabular-nums",
+                        !isLastCol && "border-r",
                       ]}
                     >
-                      {val === true ? (
+                      <span
+                        aria-hidden="true"
+                        class="monitor-corner-node -bottom-[5px] -left-[5px] z-[6]"
+                      ></span>
+                      {isLastCol && (
                         <span
-                          class="text-foreground inline-flex items-center justify-center"
-                          aria-label="Included"
-                        >
-                          <Icon name="check" size={16} />
+                          aria-hidden="true"
+                          class="monitor-corner-node -right-[5px] -bottom-[5px] z-[6]"
+                        ></span>
+                      )}
+                      {val === true ? (
+                        <span class="text-foreground inline-flex items-center justify-center">
+                          <Icon name="check" size={17} strokeWidth={2.5} />
+                          <span class="sr-only">Included</span>
                         </span>
                       ) : val === false ? (
-                        <span
-                          class="text-muted-foreground/60 inline-flex items-center justify-center"
-                          aria-label="Not included"
-                        >
-                          <Icon name="x" size={14} />
+                        <span class="text-foreground inline-flex items-center justify-center">
+                          <Icon name="x" size={17} strokeWidth={2.5} />
+                          <span class="sr-only">Not included</span>
                         </span>
                       ) : (
                         <span>{val}</span>
                       )}
                     </td>
-                  ))}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
+
+    <!-- Tablet & Mobile 2-Column Switcher (<= 1199px: Monitor Feature | Active Tier "Tap to change") -->
+    <peal-compare-switcher class="border-border relative -mb-px block border-t min-[1200px]:hidden">
+      <div hidden data-compare-columns>
+        {columns.map((column) => (
+          <span data-compare-column-label>{column}</span>
+        ))}
+      </div>
+      <div
+        role="region"
+        aria-label="Plan feature comparison"
+        class="relative"
+      >
+        <div class="sticky top-[70px] z-[7] grid grid-cols-2">
+          <div class="border-border bg-background text-foreground relative flex h-[100px] items-center border-r border-b px-5 text-base leading-6 font-normal tracking-[-0.02em] sm:px-[30px]">
+            <span
+              aria-hidden="true"
+              class="monitor-corner-node -top-[5px] -left-[5px] z-[8]"
+            ></span>
+            <span
+              aria-hidden="true"
+              class="monitor-corner-node -bottom-[5px] -left-[5px] z-[8]"
+            ></span>
+            <span>Feature</span>
+          </div>
+
+          <button
+            type="button"
+            data-slot="button"
+            data-compare-tier-cycle
+            aria-label={initialAriaLabel}
+            class="border-border bg-surface-subtle hover:bg-surface-pill focus-visible:ring-peal-blue-accent relative flex h-[100px] w-full cursor-pointer flex-col items-center justify-center gap-0.5 border-b px-4 text-center transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset sm:px-[30px]"
+          >
+            <span
+              aria-hidden="true"
+              class="monitor-corner-node -top-[5px] -left-[5px] z-[8]"
+            ></span>
+            <span
+              aria-hidden="true"
+              class="monitor-corner-node -bottom-[5px] -left-[5px] z-[8]"
+            ></span>
+            <span
+              aria-hidden="true"
+              class="monitor-corner-node -top-[5px] -right-[5px] z-[8]"
+            ></span>
+            <span
+              aria-hidden="true"
+              class="monitor-corner-node -right-[5px] -bottom-[5px] z-[8]"
+            ></span>
+            <span class="text-foreground inline-flex items-center gap-1.5 text-[18px] leading-[1.3] font-medium tracking-[-0.02em]">
+              <span data-compare-tier-label>{initialColumn}</span>
+              <Icon
+                name="chevronsUpDown"
+                size={14}
+                class="text-muted-foreground"
+              />
+            </span>
+            <span class="text-muted-foreground text-[14px] leading-[1.4] font-normal tracking-[-0.02em]">
+              Tap to change
+            </span>
+          </button>
+        </div>
+
+        <div class="relative">
+          {rows.map((row) => {
+            const first = row.values[0];
+            const isSame = row.values.every((val) => val === first);
+
+            return (
+              <div
+                data-compare-mobile-row
+                data-same-row={isSame ? "true" : undefined}
+                class="grid grid-cols-2"
+              >
+                <div class="border-border text-foreground relative flex min-h-[90px] items-center border-r border-b px-5 py-6 text-[15px] leading-[1.45] font-normal tracking-[-0.02em] sm:px-[30px] sm:text-base sm:leading-6">
+                  <span
+                    aria-hidden="true"
+                    class="monitor-corner-node -bottom-[5px] -left-[5px] z-[6]"
+                  ></span>
+                  <span>{row.feature}</span>
+                </div>
+                <div class="border-border text-muted-foreground relative flex min-h-[90px] items-center justify-center border-b px-4 py-6 text-center text-[15px] leading-[1.45] font-normal tracking-[-0.02em] tabular-nums sm:px-[30px] sm:text-base sm:leading-6">
+                  <span
+                    aria-hidden="true"
+                    class="monitor-corner-node -bottom-[5px] -left-[5px] z-[6]"
+                  ></span>
+                  <span
+                    aria-hidden="true"
+                    class="monitor-corner-node -right-[5px] -bottom-[5px] z-[6]"
+                  ></span>
+                  {row.values.map((val, colIdx) => (
+                    <span
+                      data-compare-col={String(colIdx)}
+                      hidden={colIdx !== 0}
+                      class="inline-flex items-center justify-center"
+                    >
+                      {val === true ? (
+                        <span class="text-foreground inline-flex items-center justify-center">
+                          <Icon name="check" size={17} strokeWidth={2.5} />
+                          <span class="sr-only">Included</span>
+                        </span>
+                      ) : val === false ? (
+                        <span class="text-foreground inline-flex items-center justify-center">
+                          <Icon name="x" size={17} strokeWidth={2.5} />
+                          <span class="sr-only">Not included</span>
+                        </span>
+                      ) : (
+                        <span>{val}</span>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </peal-compare-switcher>
   </div>
 </SectionFrame>
 
 <style>
-  .peal-compare-scope:has([data-diff-toggle]:checked) tr[data-same-row="true"] {
+  .peal-compare-scope:has([data-diff-toggle]:checked) tr[data-same-row="true"],
+  .peal-compare-scope:has([data-diff-toggle]:checked)
+    [data-compare-mobile-row][data-same-row="true"] {
     display: none;
   }
 </style>
+
+<script>
+  class PealCompareSwitcher extends HTMLElement {
+    private activeIndex = 0;
+    private controller: AbortController | null = null;
+
+    connectedCallback(): void {
+      this.controller?.abort();
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+
+      const columns = [
+        ...this.querySelectorAll<HTMLElement>("[data-compare-column-label]"),
+      ].map((el) => el.textContent?.trim() ?? "");
+
+      const cycleButton = this.querySelector<HTMLButtonElement>(
+        "[data-compare-tier-cycle]"
+      );
+
+      const labelEl = this.querySelector<HTMLElement>(
+        "[data-compare-tier-label]"
+      );
+
+      if (cycleButton === null || columns.length <= 1) {
+        return;
+      }
+
+      const sync = (): void => {
+        const currentLabel = columns[this.activeIndex] ?? "";
+        const nextIndex = (this.activeIndex + 1) % columns.length;
+        const nextLabel = columns[nextIndex] ?? "";
+
+        if (labelEl !== null) {
+          labelEl.textContent = currentLabel;
+        }
+
+        cycleButton.setAttribute(
+          "aria-label",
+          `Compare plan: ${currentLabel}. Activate to switch to ${nextLabel}.`
+        );
+
+        for (const cell of this.querySelectorAll<HTMLElement>(
+          "[data-compare-col]"
+        )) {
+          const isMatch = cell.dataset["compareCol"] === String(this.activeIndex);
+          cell.hidden = !isMatch;
+        }
+      };
+
+      cycleButton.addEventListener(
+        "click",
+        () => {
+          this.activeIndex = (this.activeIndex + 1) % columns.length;
+          sync();
+        },
+        { signal }
+      );
+
+      sync();
+    }
+
+    disconnectedCallback(): void {
+      this.controller?.abort();
+      this.controller = null;
+    }
+  }
+
+  if (customElements.get("peal-compare-switcher") === undefined) {
+    customElements.define("peal-compare-switcher", PealCompareSwitcher);
+  }
+</script>

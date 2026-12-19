@@ -38,7 +38,7 @@ const segmentedOptions = [
             aria-pressed={option.mode === "dark" ? "true" : "false"}
             aria-label={option.label}
             title={option.label}
-            class="inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none aria-pressed:bg-surface-pill aria-pressed:text-foreground dark:focus-visible:ring-[#6c83f3]"
+            class="inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:outline-none aria-pressed:bg-surface-pill aria-pressed:text-foreground"
           >
             <Icon name={option.icon} size={14} />
           </button>
@@ -51,7 +51,7 @@ const segmentedOptions = [
         data-theme-cycle
         aria-label="Color theme: Dark. Click to switch to Light"
         title="Theme: Dark"
-        class="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-surface-subtle text-muted-foreground transition-colors hover:border-border-node hover:bg-surface-pill hover:text-foreground focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
+        class="relative inline-flex size-9 cursor-pointer items-center justify-center rounded-full border border-border bg-transparent text-muted-foreground transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] hover:border-border-node hover:text-foreground focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none after:absolute after:-inset-1.5 after:content-['']"
       >
         <span data-theme-icon="system" class="items-center justify-center">
           <Icon name="monitor" size={15} />

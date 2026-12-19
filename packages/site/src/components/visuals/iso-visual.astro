@@ -8,16 +8,21 @@ import IsoPublishingStack from "./iso-publishing-stack.astro";
 import IsoSelfHostContainers from "./iso-self-host-containers.astro";
 
 export interface Props {
+  class?: string;
   compact?: boolean;
   visual?: EditorialVisual | undefined;
 }
 
-const { compact = false, visual = "publishing" } = Astro.props;
+const { class: className, compact = false, visual = "publishing" } = Astro.props;
 ---
 
-{visual === "publishing" && <IsoPublishingStack compact={compact} />}
-{visual === "ads" && <IsoAdsChangeSheet compact={compact} />}
-{visual === "mcp" && <IsoMcpBridge compact={compact} />}
-{visual === "media" && <IsoMediaVault compact={compact} />}
-{visual === "self-host" && <IsoSelfHostContainers compact={compact} />}
-{visual === "agency" && <IsoAgencyReview compact={compact} />}
+{visual === "publishing" && (
+  <IsoPublishingStack class={className} compact={compact} />
+)}
+{visual === "ads" && <IsoAdsChangeSheet class={className} compact={compact} />}
+{visual === "mcp" && <IsoMcpBridge class={className} compact={compact} />}
+{visual === "media" && <IsoMediaVault class={className} compact={compact} />}
+{visual === "self-host" && (
+  <IsoSelfHostContainers class={className} compact={compact} />
+)}
+{visual === "agency" && <IsoAgencyReview class={className} compact={compact} />}

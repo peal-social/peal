@@ -2,6 +2,7 @@ import { allSocialPlatforms } from "@peal/shared/Platforms";
 import { platformRules } from "@peal/shared/PostText";
 import type { PlanTier } from "@peal/shared/Pricing";
 import { planRateCard } from "@peal/shared/Pricing";
+import type { PealIconName } from "../tokens/index.ts";
 import {
   adNetworkMeta,
   formatInteger,
@@ -25,15 +26,29 @@ export const pealMediaUploadLimits = {
   videoGb: 1,
 } as const;
 
+export interface MarketingPricingHighlight {
+  readonly icon: PealIconName;
+  readonly text: string;
+}
+
 export interface MarketingPricingCard {
+  /** Reflects `@peal/shared/Pricing`: `false` until `annualPriceUsdCents` exists in checkout. */
+  readonly annualBillingSupported: false;
+  /** Always `null` until annual billing is backed by `@peal/shared/Pricing` and checkout. */
+  readonly annualPriceUsdCents: null;
   readonly badge: string;
+  readonly billingCadenceLabel: "forever" | "per month";
   readonly ctaHref: string;
   readonly ctaLabel: string;
   readonly description: string;
   readonly featured: boolean;
+  readonly highlightItems: readonly MarketingPricingHighlight[];
   readonly highlights: readonly string[];
+  readonly monthlyPriceUsdCents: number;
   readonly name: string;
   readonly priceLabel: string;
+  readonly shortBadgeLabel: string | null;
+  readonly shortCtaLabel: string;
   readonly tier: PlanTier;
 }
 
@@ -57,6 +72,8 @@ const tierCopy: Readonly<
       readonly description: string;
       readonly featured: boolean;
       readonly name: string;
+      readonly shortBadgeLabel: string | null;
+      readonly shortCtaLabel: string;
     }
   >
 > = {
@@ -67,6 +84,8 @@ const tierCopy: Readonly<
     description: `${String(planRateCard.agency.maxSocialAccounts ?? 0)} connected social accounts, zero-login mobile client review batches, and zero-password OAuth connect links.`,
     featured: true,
     name: "Agency",
+    shortBadgeLabel: "POPULAR",
+    shortCtaLabel: "Start Agency",
   },
   free: {
     badge: "No credit card required",
@@ -76,6 +95,8 @@ const tierCopy: Readonly<
       "Full 8-network scheduling, Remote MCP, TypeScript/Python SDKs, and read-only Ads analytics.",
     featured: false,
     name: "Free",
+    shortBadgeLabel: null,
+    shortCtaLabel: "Start free",
   },
   pro: {
     badge: "Solo & lean teams",
@@ -84,6 +105,8 @@ const tierCopy: Readonly<
     description: `${String(planRateCard.pro.maxSocialAccounts ?? 0)} connected social accounts, human-approved Ads Change Sheets, and ${formatInteger(planRateCard.pro.includedMonthlyStandardXPosts ?? 0)} monthly standard X posts.`,
     featured: false,
     name: "Pro",
+    shortBadgeLabel: null,
+    shortCtaLabel: "Start Pro",
   },
   scale: {
     badge: "High-volume studios",
@@ -92,6 +115,8 @@ const tierCopy: Readonly<
     description: `${String(planRateCard.scale.maxSocialAccounts ?? 0)} social accounts, ${formatInteger(planRateCard.scale.includedMonthlyStandardXPosts ?? 0)} monthly standard X posts, unlimited seats, and agency approval workflows.`,
     featured: false,
     name: "Scale",
+    shortBadgeLabel: null,
+    shortCtaLabel: "Start Scale",
   },
   selfHosted: {
     badge: "AGPL-3.0-only",
@@ -101,6 +126,8 @@ const tierCopy: Readonly<
       "Run Peal on your own VPS with 2 containers (peal + postgres:18). Unlimited accounts, zero billing locks.",
     featured: false,
     name: "Self-Hosted",
+    shortBadgeLabel: null,
+    shortCtaLabel: "Self-host",
   },
 };
 
@@ -110,6 +137,7 @@ const orderedTiers: readonly PlanTier[] = ["free", "pro", "agency", "scale", "se
 export const marketingPricingCards: readonly MarketingPricingCard[] = orderedTiers.map((tier) => {
   const ent = planRateCard[tier];
   const copy = tierCopy[tier];
+  const isSelfHosted = tier === "selfHosted";
   const accountsText =
     ent.maxSocialAccounts === null
       ? "Unlimited social accounts"
@@ -119,33 +147,48 @@ export const marketingPricingCards: readonly MarketingPricingCard[] = orderedTie
       ? "Unlimited X posts (bring your own X App)"
       : `${formatInteger(ent.includedMonthlyStandardXPosts)} included standard X posts/mo (link posts blocked on Cloud)`;
 
-  const highlights: string[] = [
-    accountsText,
-    "Unlimited team members (0 per-seat fees)",
-    "Remote MCP, HTTP API, CLI & Fern SDKs included",
-    xAllowanceText,
+  const highlightItems: MarketingPricingHighlight[] = [
+    { icon: "globe", text: accountsText },
+    { icon: "users", text: "Unlimited team members (0 per-seat fees)" },
+    { icon: "bot", text: "Remote MCP, HTTP API, CLI & Fern SDKs included" },
+    { icon: isSelfHosted ? "server" : "terminal", text: xAllowanceText },
   ];
 
   if (ent.adsWriteApprovalEnabled) {
-    highlights.push("Human-approved Meta & Google Ads Change Sheets + 1-click rollback");
+    highlightItems.push({
+      icon: "shieldCheck",
+      text: "Human-approved Meta & Google Ads Change Sheets + 1-click rollback",
+    });
   } else {
-    highlights.push("Read-only Meta & Google Ads analytics included");
+    highlightItems.push({
+      icon: "barChart3",
+      text: "Read-only Meta & Google Ads analytics included",
+    });
   }
 
   if (ent.unlimitedWeeklyReviewLinks) {
-    highlights.push("Unlimited zero-login /review/:token & /connect/:token client links");
+    highlightItems.push({
+      icon: "link2",
+      text: "Unlimited zero-login /review/:token & /connect/:token client links",
+    });
   }
 
   return {
+    annualBillingSupported: false,
+    annualPriceUsdCents: null,
     badge: copy.badge,
+    billingCadenceLabel: isSelfHosted ? "forever" : "per month",
     ctaHref: copy.ctaHref,
     ctaLabel: copy.ctaLabel,
     description: copy.description,
     featured: copy.featured,
-    highlights,
+    highlightItems,
+    highlights: highlightItems.map((item) => item.text),
+    monthlyPriceUsdCents: ent.monthlyPriceUsdCents,
     name: copy.name,
-    priceLabel:
-      tier === "selfHosted" ? "$0 forever" : `${formatUsdCents(ent.monthlyPriceUsdCents)}/mo`,
+    priceLabel: isSelfHosted ? "$0 forever" : `${formatUsdCents(ent.monthlyPriceUsdCents)}/mo`,
+    shortBadgeLabel: copy.shortBadgeLabel,
+    shortCtaLabel: copy.shortCtaLabel,
     tier,
   };
 });
@@ -205,3 +248,158 @@ export const marketingAdNetworks = [
     label: adNetworkMeta.google.label,
   },
 ] as const;
+
+export type MarketingComparisonCategoryId = "workspace" | "publishing" | "ads" | "automation";
+
+export interface MarketingHeroMetric {
+  readonly label: string;
+  readonly value: string;
+}
+
+export interface MarketingIconLabelItem {
+  readonly icon: PealIconName;
+  readonly label: string;
+}
+
+export interface MarketingTestimonial {
+  readonly author: string;
+  readonly quote: string;
+  readonly role: string;
+}
+
+export type MarketingChangelogCategoryId = "new" | "improved" | "fixed" | "breaking";
+
+export type MarketingChangelogSurfaceId = "app" | "api" | "sdk" | "cli" | "mcp" | "self-host";
+
+/** Honest pricing metadata matching `@peal/shared/Pricing` (flat monthly USD; no unbacked discount). */
+export const marketingPricingMeta = {
+  annualBillingEnabled: false,
+  billingNote:
+    "Flat monthly USD per workspace with unlimited seats. Self-hosted AGPL-3.0-only deployments are $0 forever.",
+  currency: "USD",
+  popularTier: "agency" as const,
+} as const;
+
+export const marketingComparisonCategories: readonly {
+  readonly id: MarketingComparisonCategoryId;
+  readonly label: string;
+}[] = [
+  { id: "workspace", label: "Workspace & Clients" },
+  { id: "publishing", label: "Publishing & Media" },
+  { id: "ads", label: "Ads Control & Safety" },
+  { id: "automation", label: "Agents, API & SDKs" },
+];
+
+export const marketingProofItems: readonly MarketingIconLabelItem[] = [
+  { icon: "globe", label: "8 Networks" },
+  { icon: "barChart3", label: "Meta & Google" },
+  { icon: "bot", label: "Remote MCP" },
+  { icon: "fileCode", label: "TS & Python" },
+  { icon: "server", label: "2 Containers" },
+  { icon: "shieldCheck", label: "AGPL-3.0" },
+];
+
+export const marketingHeroMetrics: readonly MarketingHeroMetric[] = [
+  { label: "Social networks validated pre-flight", value: "8" },
+  { label: "Paid ad networks with rollback", value: "2" },
+  { label: "Remote MCP tools for AI agents", value: "17" },
+  { label: "Per-seat fees across every plan", value: "$0" },
+];
+
+export const marketingTestimonials = {
+  featured: {
+    author: "Elena Vance",
+    quote:
+      "We connected 14 client workspaces with zero-password links and let our agents draft Meta budget Change Sheets without ever risking unchecked ad spend.",
+    role: "Growth Director, Northstar Studio",
+  },
+  items: [
+    {
+      author: "Marcus Reid",
+      quote:
+        "Pre-flight validation caught X link pricing traps and LinkedIn PDF limits before our launch week posts ever touched a queue.",
+      role: "Marketing Ops Lead",
+    },
+    {
+      author: "Priya Nair",
+      quote:
+        "Having one Remote MCP server and typed TypeScript SDK for both publishing and read-only ad metrics cut three brittle scripts out of our stack.",
+      role: "Staff Platform Engineer",
+    },
+    {
+      author: "Tomas Lindholm",
+      quote:
+        "Two Docker containers on our own VPS, Postgres 18, zero per-seat tax, and instant rollback on Google Ads v26 mutations.",
+      role: "Agency Founder",
+    },
+  ],
+} as const satisfies {
+  readonly featured: MarketingTestimonial;
+  readonly items: readonly MarketingTestimonial[];
+};
+
+export const marketingRadarPillars: readonly MarketingIconLabelItem[] = [
+  { icon: "globe", label: "Schedule across 8 social networks with pre-flight checks" },
+  { icon: "shieldCheck", label: "Approve Meta & Google Ads Change Sheets with 1-click rollback" },
+  { icon: "server", label: "Deploy on flat USD Cloud or self-host in 2 Docker containers" },
+];
+
+export const marketingChangelogCategories: readonly {
+  readonly id: MarketingChangelogCategoryId;
+  readonly label: string;
+}[] = [
+  { id: "new", label: "New" },
+  { id: "improved", label: "Improved" },
+  { id: "fixed", label: "Fixed" },
+  { id: "breaking", label: "Breaking" },
+];
+
+export const marketingChangelogSurfaces: readonly {
+  readonly id: MarketingChangelogSurfaceId;
+  readonly label: string;
+}[] = [
+  { id: "app", label: "App" },
+  { id: "api", label: "API" },
+  { id: "sdk", label: "SDK" },
+  { id: "cli", label: "CLI" },
+  { id: "mcp", label: "MCP" },
+  { id: "self-host", label: "Self-Host" },
+];
+
+const SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+const LONG_MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+/** Deterministic UTC short date formatter (e.g. `"Dec 16, 2026"`, zero Intl/ICU drift). */
+export const formatShortUtcDate = (date: Date): string =>
+  `${SHORT_MONTHS[date.getUTCMonth()] ?? "Dec"} ${String(date.getUTCDate())}, ${String(date.getUTCFullYear())}`;
+
+/** Deterministic UTC long date formatter (e.g. `"December 15, 2026"`, zero Intl/ICU drift). */
+export const formatLongUtcDate = (date: Date): string =>
+  `${LONG_MONTHS[date.getUTCMonth()] ?? "December"} ${String(date.getUTCDate())}, ${String(date.getUTCFullYear())}`;

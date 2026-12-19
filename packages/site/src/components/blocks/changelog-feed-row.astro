@@ -69,30 +69,61 @@ const fullUrl = new URL(permalink, Astro.site ?? "https://peal.social").href;
   data-changelog-entry
   data-categories={categories.join(",")}
   data-surfaces={surfaces.join(",")}
-  class="border-border relative grid grid-cols-1 border-t lg:grid-cols-[360px_1fr]"
+  class="border-border relative grid grid-cols-1 border-t min-[1200px]:grid-cols-[360px_1fr]"
 >
-  <CornerNodes />
-
-  <!-- Left 360px Sticky Architectural Rail (1:1 Monitor Updates page) -->
-  <aside class="border-border relative overflow-hidden border-b p-8 lg:border-r lg:border-b-0">
+  <!-- Left 360px Sticky Architectural Rail (1:1 Monitor Updates page; stacks at <=1199px) -->
+  <aside class="border-border relative min-[1200px]:border-r">
     <div
       aria-hidden="true"
-      class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-75"
-    ></div>
+      class="pointer-events-none absolute inset-0 overflow-hidden"
+    >
+      <div class="monitor-grid-bg peal-updates-rail-grid absolute inset-0"></div>
+    </div>
 
-    <div class="relative z-[1] space-y-3 lg:sticky lg:top-24">
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <p class="text-foreground text-base leading-snug font-medium">
-            {version} — {title}
-          </p>
-          <time
-            datetime={isoDate}
-            class="text-muted-foreground mt-1 block text-sm tabular-nums"
+    <div class="relative z-[1] flex max-w-[280px] flex-col gap-1.5 p-[30px] min-[1200px]:sticky min-[1200px]:top-[80px]">
+      {showPermalink ? (
+        <a
+          href={permalink}
+          class="text-foreground hover:text-peal-blue-accent focus-visible:ring-peal-blue-accent block rounded-xs text-[18px] leading-[1.3] font-normal tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+        >
+          {version} — {title}
+        </a>
+      ) : (
+        <p class="text-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
+          {version} — {title}
+        </p>
+      )}
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        {!showPermalink && (
+          <a
+            href="/changelog"
+            class="text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[30px] items-center gap-0.5 rounded-xs text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
           >
-            {formattedDate}
-          </time>
-        </div>
+            <Icon name="chevronLeft" size={16} class="shrink-0" />
+            <span>All</span>
+          </a>
+        )}
+        <time
+          datetime={isoDate}
+          class="text-muted-foreground block text-[16px] leading-[1.5] font-normal tracking-[-0.02em] tabular-nums"
+        >
+          {formattedDate}
+        </time>
+      </div>
+
+      <div class="flex items-start justify-between gap-2 pt-2">
+        {surfaces.length > 0 ? (
+          <div class="flex flex-wrap gap-1.5">
+            {surfaces.map((surface) => (
+              <span class="border-border bg-surface-subtle text-muted-foreground rounded-[4px] border px-2 py-0.5 font-mono text-xs tracking-normal">
+                {surface}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <div aria-hidden="true"></div>
+        )}
 
         <CopyButton
           text={fullUrl}
@@ -101,65 +132,60 @@ const fullUrl = new URL(permalink, Astro.site ?? "https://peal.social").href;
           ariaLabel={`Copy link to ${version}`}
         />
       </div>
-
-      <div class="flex flex-wrap gap-2 pt-1">
-        {surfaces.map((surface) => (
-          <span class="border-border bg-surface-subtle text-muted-foreground rounded-[4px] border px-2 py-0.5 font-mono text-xs">
-            {surface}
-          </span>
-        ))}
-      </div>
     </div>
   </aside>
 
   <!-- Right Release Content Column -->
   <div class="min-w-0">
-    <!-- Top Framed Visual Cell (Monitor Updates visual header) -->
+    <!-- Top Framed 16:9 Visual Cell with 4 Intersection Corner Nodes -->
     <div
       data-iso-hover-target
-      class="border-border bg-surface-subtle relative flex h-[240px] items-center justify-center overflow-hidden border-b px-6 sm:h-[304px]"
+      class="border-border bg-surface-subtle relative aspect-[16/9] w-full border-t border-b min-[1200px]:border-t-0"
     >
-      <div
-        aria-hidden="true"
-        class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-60"
-      ></div>
+      <CornerNodes />
+      <div class="relative flex h-full w-full items-center justify-center overflow-hidden px-6">
+        <div
+          aria-hidden="true"
+          class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-60"
+        ></div>
 
-      <div class="relative z-[1] w-full max-w-[460px]">
-        <IsoVisual visual={visual} />
+        <div class="relative z-[1] w-full max-w-[520px]">
+          <IsoVisual visual={visual} />
+        </div>
       </div>
     </div>
 
-    <!-- Structured Release Body -->
-    <div class="p-8 sm:p-10">
-      <div class="max-w-[62ch]">
+    <!-- Centered 520px Release Body (40px 30px 80px padding) -->
+    <div class="px-[30px] pt-10 pb-20">
+      <div class="mx-auto max-w-[520px]">
         {showPermalink ? (
-          <h2 class="text-foreground text-[22px] leading-[1.25] font-medium tracking-[-0.02em] sm:text-[24px]">
+          <h2 class="text-foreground text-[20px] leading-[1.2] font-medium tracking-[-0.02em]">
             <a
               href={permalink}
-              class="hover:text-peal-blue-accent transition-colors duration-150"
+              class="hover:text-peal-blue-accent focus-visible:ring-peal-blue-accent rounded-xs transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
             >
               What&apos;s new in {version}
             </a>
           </h2>
         ) : (
-          <h1 class="text-foreground text-[28px] leading-[1.16] font-medium tracking-[-0.02em] sm:text-[36px]">
-            {version} — {title}
-          </h1>
+          <h2 class="text-foreground text-[20px] leading-[1.2] font-medium tracking-[-0.02em]">
+            What&apos;s new in {version}
+          </h2>
         )}
 
-        <p class="text-muted-foreground mt-3 text-[15px] leading-[1.65]">
+        <p class="text-muted-foreground mt-5 text-[16px] leading-[1.5] font-normal tracking-[-0.02em]">
           {summary}
         </p>
 
-        <div class="editorial-prose mt-7">
+        <div class="peal-updates-prose editorial-prose mt-10">
           <slot />
         </div>
 
         {minorGroups.length > 0 && (
-          <div class="mt-8 space-y-3">
+          <div class="mt-10 space-y-3">
             {minorGroups.map((group) => (
               <Accordion summary={group.label} count={group.items.length}>
-                <ul class="text-muted-foreground list-disc space-y-2 pl-5 text-sm leading-relaxed">
+                <ul class="text-muted-foreground list-disc space-y-2 pl-5 text-[15px] leading-[1.5] tracking-[-0.02em]">
                   {group.items.map((item) => (
                     <li>{item}</li>
                   ))}
@@ -170,11 +196,11 @@ const fullUrl = new URL(permalink, Astro.site ?? "https://peal.social").href;
         )}
 
         {(tryItHref !== undefined || docsHref !== undefined) && (
-          <div class="border-border mt-8 flex flex-wrap items-center gap-6 border-t pt-6 text-sm font-medium">
+          <div class="border-border mt-10 flex flex-wrap items-center gap-6 border-t pt-6 text-[15px] leading-none font-medium tracking-[-0.02em]">
             {tryItHref !== undefined && (
               <a
                 href={tryItHref}
-                class="text-foreground hover:text-peal-blue-accent inline-flex items-center gap-1.5 transition-colors duration-150"
+                class="text-foreground hover:text-peal-blue-accent focus-visible:ring-peal-blue-accent inline-flex min-h-8 items-center gap-1.5 rounded-xs transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
               >
                 <span>Open Peal</span>
                 <Icon name="chevronRight" size={14} />
@@ -183,7 +209,7 @@ const fullUrl = new URL(permalink, Astro.site ?? "https://peal.social").href;
             {docsHref !== undefined && (
               <a
                 href={docsHref}
-                class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 transition-colors duration-150"
+                class="text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex min-h-8 items-center gap-1.5 rounded-xs transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
               >
                 <span>Read documentation</span>
                 <Icon name="chevronRight" size={14} />
@@ -195,3 +221,67 @@ const fullUrl = new URL(permalink, Astro.site ?? "https://peal.social").href;
     </div>
   </div>
 </article>
+
+<style>
+  .peal-updates-rail-grid {
+    opacity: 0.8;
+    mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%);
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 35%,
+      transparent 100%
+    );
+  }
+
+  .peal-updates-prose {
+    max-width: 520px;
+    font-size: 1rem;
+    line-height: 1.5;
+    letter-spacing: -0.02em;
+    color: var(--muted-foreground);
+  }
+
+  .peal-updates-prose :global(h2),
+  .peal-updates-prose :global(h3),
+  .peal-updates-prose :global(h4) {
+    font-size: 1.25rem;
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--foreground);
+    margin-top: 2.5rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .peal-updates-prose :global(p) {
+    font-size: 1rem;
+    line-height: 1.5;
+    letter-spacing: -0.02em;
+    margin-bottom: 1.25rem;
+  }
+
+  .peal-updates-prose :global(ul),
+  .peal-updates-prose :global(ol) {
+    margin-top: 2rem;
+    margin-bottom: 1.25rem;
+    padding-left: 1.325rem;
+  }
+
+  .peal-updates-prose :global(li) {
+    font-size: 1rem;
+    line-height: 1.5;
+    letter-spacing: -0.02em;
+    margin-bottom: 0.75rem;
+  }
+
+  .peal-updates-prose :global(strong) {
+    font-weight: 500;
+    color: var(--foreground);
+  }
+
+  .peal-updates-prose :global(pre),
+  .peal-updates-prose :global(code) {
+    letter-spacing: 0;
+  }
+</style>

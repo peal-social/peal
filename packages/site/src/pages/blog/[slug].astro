@@ -16,7 +16,7 @@ export const getStaticPaths = async () => {
     const currentSummary = allSummaries[index];
     const currentTags = new Set(entry.data.tags);
 
-    const relatedPosts = allSummaries
+    const relatedCandidates = allSummaries
       .filter((candidate) => candidate.slug !== entry.id)
       .toSorted((left, right) => {
         const leftScore =
@@ -28,8 +28,17 @@ export const getStaticPaths = async () => {
           (right.tags?.filter((tag) => currentTags.has(tag)).length ?? 0);
 
         return rightScore - leftScore;
-      })
-      .slice(0, 3);
+      });
+
+    let relatedCount = relatedCandidates.length;
+
+    if (relatedCandidates.length >= 4) {
+      relatedCount = 4;
+    } else if (relatedCandidates.length >= 2) {
+      relatedCount = 2;
+    }
+
+    const relatedPosts = relatedCandidates.slice(0, relatedCount);
 
     let series: BlogSeries | undefined;
 

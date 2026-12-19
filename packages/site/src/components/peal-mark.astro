@@ -2,11 +2,12 @@
 import { pealMark } from "@peal/ui/marketing";
 
 interface Props {
+  decorative?: boolean;
   idPrefix?: string;
   size?: number;
 }
 
-const { idPrefix = "site", size = 28 } = Astro.props;
+const { decorative = false, idPrefix = "site", size = 20 } = Astro.props;
 ---
 
 <svg
@@ -14,8 +15,9 @@ const { idPrefix = "site", size = 28 } = Astro.props;
   viewBox={pealMark.viewBox}
   width={size}
   height={size}
-  role="img"
-  aria-label="Peal logo"
+  role={decorative ? undefined : "img"}
+  aria-label={decorative ? undefined : "Peal logo"}
+  aria-hidden={decorative ? "true" : undefined}
   class="shrink-0"
 >
   <defs>

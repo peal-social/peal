@@ -42,17 +42,18 @@ const renderedEntries = await Promise.all(
   <PageHero
     title="Updates"
     subtitle="Product announcements, changes, and feature updates across Peal Cloud and self-hosted deployments."
+    class="pt-[110px] pb-[120px] sm:pt-[110px] sm:pb-[160px]"
   >
-    <div class="flex flex-wrap items-center justify-center gap-2 text-xs">
+    <div class="flex flex-wrap items-center justify-center gap-2">
       <a
         href="/rss.xml"
-        class="border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground inline-flex h-8 items-center rounded-full border px-4 font-medium transition-colors duration-150"
+        class="border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[31px] items-center rounded-full border px-3 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
       >
         RSS Feed
       </a>
       <a
         href="/changelog/feed.json"
-        class="border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground inline-flex h-8 items-center rounded-full border px-4 font-medium transition-colors duration-150"
+        class="border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[31px] items-center rounded-full border px-3 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
       >
         JSON Feed
       </a>
@@ -60,12 +61,12 @@ const renderedEntries = await Promise.all(
   </PageHero>
 
   <!-- Filter Bar Strip inside continuous 1180px rail -->
-  <SectionFrame borderTop innerClass="px-6 py-6 sm:px-8">
+  <SectionFrame borderTop borderBottom={false} innerClass="px-[30px] py-5">
     <ChangelogFilterBar totalCount={renderedEntries.length} />
   </SectionFrame>
 
   <!-- Monitor 2-Col Flush Hairline Timeline Rows -->
-  <SectionFrame borderBottom>
+  <SectionFrame borderTop={false} borderBottom>
     {renderedEntries.map(({ Content, entry }) => (
       <ChangelogFeedRow
         slug={entry.id}
