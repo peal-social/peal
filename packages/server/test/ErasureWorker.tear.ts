@@ -8,6 +8,7 @@ import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Clock from "effect/Clock";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Cookies from "effect/http/Cookies";
 import * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
@@ -23,7 +24,6 @@ import * as Option from "effect/Option";
 import { pipeArguments } from "effect/Pipeable";
 import * as Reactivity from "effect/reactivity/Reactivity";
 import * as Redacted from "effect/Redacted";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type { Connection } from "effect/sql/SqlConnection";
@@ -37,7 +37,7 @@ import {
 } from "../src/auth/EnterpriseAuth.ts";
 import type { PealBetterAuthShape } from "../src/auth/EnterpriseAuth.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
-import type { OperationalStoreShape } from "../src/db/OperationalStore.ts";
+import type { OperationalStoreShape, ScheduledJobRecord } from "../src/db/OperationalStore.ts";
 import {
   OperationalStore,
   OperationalStoreError,
@@ -61,12 +61,12 @@ const CLEANUP_USER = UserId.make("usr_cleanup");
 const KEEP_USER = UserId.make("usr_keep");
 const ERASURE_JOB_ID = `erase_${TARGET_WS}`;
 const USER_CLEANUP_JOB_ID = `user_cleanup_${CLEANUP_USER}`;
-const PLANTED_BUG = "swallow-s3-delete-error";
+const PLANTED_BUG = "non-atomic-job-claim";
 const INITIAL_CLOCK_MS = 1_700_000_000_000;
 const LEASE_EXPIRY_ADVANCE_MS = 305_000;
 const RETRY_BACKOFF_ADVANCE_MS = 125_000;
 
-type FaultTarget = "media" | "auth" | "sql" | "posthog" | "userCleanup";
+type FaultTarget = "media" | "auth" | "sql" | "posthog" | "userCleanup" | "crashAfterClaim";
 
 type Act =
   | { readonly op: "triggerPurge"; readonly worker: string }
@@ -89,6 +89,7 @@ const ReplySchema = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal("enqueued") }),
   Schema.Struct({
+    crashed: Schema.Boolean,
     erasedWorkspaces: Schema.Int,
     failedErasures: Schema.Int,
     kind: Schema.Literal("erasureTick"),
@@ -119,9 +120,17 @@ interface JobSnap {
   readonly status: string;
 }
 
+interface ContinuationJobSnap {
+  readonly attempts: number;
+  readonly id: string;
+  readonly status: string;
+}
+
 interface ErasureSnap {
+  readonly activeContinuationJobs: readonly ContinuationJobSnap[];
   readonly activeFaults: {
     readonly auth: boolean;
+    readonly crashAfterClaim: boolean;
     readonly media: boolean;
     readonly posthog: boolean;
     readonly sql: boolean;
@@ -187,6 +196,7 @@ interface State {
 
 interface FaultFlags {
   auth: boolean;
+  crashAfterClaim: boolean;
   media: boolean;
   posthog: boolean;
   sql: boolean;
@@ -198,6 +208,7 @@ interface ExternalBoundaries {
   readonly authSsoByWorkspace: Map<string, Set<string>>;
   readonly domainRows: Map<string, Map<string, string>>;
   readonly faults: FaultFlags;
+  readonly knownTargetErasureJobIds: Set<string>;
   readonly s3KeysByWorkspace: Map<string, Set<string>>;
   readonly stripeCanceledSubs: Set<string>;
   readonly stripeDetachedPms: Set<string>;
@@ -371,11 +382,13 @@ const makeInitialBoundaries = (): ExternalBoundaries => {
     domainRows,
     faults: {
       auth: false,
+      crashAfterClaim: false,
       media: false,
       posthog: false,
       sql: false,
       userCleanup: false,
     },
+    knownTargetErasureJobIds: new Set<string>([ERASURE_JOB_ID]),
     s3KeysByWorkspace: new Map([
       [TARGET_WS, new Set([`workspaces/${TARGET_WS}/media/med_1/hero.png`])],
       [SIBLING_WS, new Set([`workspaces/${SIBLING_WS}/media/med_keep/logo.png`])],
@@ -521,6 +534,39 @@ const makeBoundaryLayers = (
       const inner = yield* OperationalStore;
       const wrapped: OperationalStoreShape = {
         ...inner,
+        claimDueJobs: (kind, limit, leaseMs) =>
+          bug === PLANTED_BUG && (kind === "erasure" || kind === "userCleanup")
+            ? Effect.gen(function* () {
+                const nowMs = yield* Clock.currentTimeMillis;
+                const candidateIds =
+                  kind === "userCleanup"
+                    ? [USER_CLEANUP_JOB_ID]
+                    : [...boundaries.knownTargetErasureJobIds].toSorted();
+                const snapshots = yield* Effect.forEach(
+                  candidateIds,
+                  (jobId) => inner.getJob(jobId),
+                  { concurrency: 1 },
+                );
+                const dueBeforeYield = snapshots.filter(
+                  (job): job is ScheduledJobRecord =>
+                    job !== null &&
+                    job.kind === kind &&
+                    job.status === "pending" &&
+                    job.runAtMs <= nowMs,
+                );
+                yield* Effect.yieldNow;
+                const claimed = yield* inner.claimDueJobs(kind, limit, leaseMs);
+                if (claimed.length > 0 || dueBeforeYield.length === 0) {
+                  return claimed;
+                }
+
+                return dueBeforeYield.slice(0, limit ?? 20).map((job) => ({
+                  ...job,
+                  attempts: job.attempts + 1,
+                  status: "running" as const,
+                }));
+              })
+            : inner.claimDueJobs(kind, limit, leaseMs),
         deleteUserData: (userId) =>
           Effect.gen(function* () {
             yield* Effect.yieldNow;
@@ -532,6 +578,37 @@ const makeBoundaryLayers = (
 
             return yield* inner.deleteUserData(userId);
           }),
+        deleteWorkspaceData: (workspaceId) =>
+          Effect.gen(function* () {
+            yield* Effect.yieldNow;
+            if (boundaries.faults.crashAfterClaim && workspaceId === TARGET_WS) {
+              const completedJobs = yield* Effect.forEach(
+                [...boundaries.knownTargetErasureJobIds],
+                (jobId) => inner.getJob(jobId),
+                { concurrency: 1 },
+              );
+              const hasCasCompletedJob = completedJobs.some(
+                (job) => job !== null && job.status === "completed",
+              );
+              if (hasCasCompletedJob) {
+                boundaries.faults.crashAfterClaim = false;
+
+                return yield* Effect.die(
+                  new Error("Simulated SIGTERM crash after CAS before deleteWorkspaceData"),
+                );
+              }
+            }
+
+            return yield* inner.deleteWorkspaceData(workspaceId);
+          }),
+        enqueueJob: (job) =>
+          Effect.tap(inner.enqueueJob(job), () =>
+            Effect.sync(() => {
+              if (job.kind === "erasure" && job.workspaceId === TARGET_WS) {
+                boundaries.knownTargetErasureJobIds.add(job.id);
+              }
+            }),
+          ),
       };
 
       return wrapped;
@@ -543,10 +620,6 @@ const makeBoundaryLayers = (
       Effect.gen(function* () {
         yield* Effect.yieldNow;
         if (boundaries.faults.media) {
-          if (bug === PLANTED_BUG) {
-            return 0;
-          }
-
           return yield* new MediaStorageError({
             reason: `S3 503 during deleteObjects for ${workspaceId}`,
           });
@@ -1030,6 +1103,23 @@ const captureSnapshot = (
       (jobId) => store.getJob(jobId).pipe(Effect.map((found) => (found !== null ? jobId : null))),
       { concurrency: 1 },
     );
+    const continuationJobEntries = yield* Effect.forEach(
+      [...app.boundaries.knownTargetErasureJobIds].filter((id) => id !== ERASURE_JOB_ID).toSorted(),
+      (jobId) =>
+        store
+          .getJob(jobId)
+          .pipe(
+            Effect.map((found): ContinuationJobSnap | null =>
+              found !== null
+                ? { attempts: found.attempts, id: found.id, status: found.status }
+                : null,
+            ),
+          ),
+      { concurrency: 1 },
+    );
+    const activeContinuationJobs: ContinuationJobSnap[] = continuationJobEntries.filter(
+      (entry): entry is ContinuationJobSnap => entry !== null,
+    );
 
     const siblingMembers = yield* store.listWorkspaceMembers(SIBLING_WS);
     const siblingKeepKey = yield* store.findApiKeyByHash("hash_ws10_keep");
@@ -1063,6 +1153,7 @@ const captureSnapshot = (
     ].toSorted();
 
     return {
+      activeContinuationJobs,
       activeFaults: { ...app.boundaries.faults },
       cleanupUserKeyRevoked: cleanupUserKey?.revoked ?? true,
       cleanupUserMemberships: cleanupUserMemberships.map((m) => m.workspaceId).toSorted(),
@@ -1126,13 +1217,13 @@ const erasureHost = host<ErasureApp, Act, typeof ReplySchema.Type, ErasureSnap>(
       return await runOnSched(
         Effect.gen(function* () {
           const notifier = yield* ErasureNotifier;
-          const outcome = yield* notifier
-            .purgeWorkspace({ erasedBy: OWNER_USER, workspaceId: TARGET_WS })
-            .pipe(Effect.result);
+          const exit = yield* Effect.exit(
+            notifier.purgeWorkspace({ erasedBy: OWNER_USER, workspaceId: TARGET_WS }),
+          );
 
           return {
             kind: "purge" as const,
-            purged: Result.isSuccess(outcome) && outcome.success.purged,
+            purged: Exit.isSuccess(exit) && exit.value.purged,
             worker: action.worker,
           };
         }),
@@ -1171,9 +1262,22 @@ const erasureHost = host<ErasureApp, Act, typeof ReplySchema.Type, ErasureSnap>(
     if (action.op === "tickErasure") {
       return await runOnSched(
         Effect.gen(function* () {
-          const summary = yield* runErasureOnce(10);
+          const exit = yield* Effect.exit(runErasureOnce(10));
+          if (Exit.isFailure(exit)) {
+            return {
+              crashed: true,
+              erasedWorkspaces: 0,
+              failedErasures: 0,
+              kind: "erasureTick" as const,
+              purgedTablesTotal: 0,
+              worker: action.worker,
+            };
+          }
+
+          const summary = exit.value;
 
           return {
+            crashed: false,
             erasedWorkspaces: summary.erasedWorkspaces,
             failedErasures: summary.failedErasures,
             kind: "erasureTick" as const,
@@ -1231,6 +1335,7 @@ const erasureHost = host<ErasureApp, Act, typeof ReplySchema.Type, ErasureSnap>(
       return await runOnSched(
         Effect.gen(function* () {
           app.boundaries.faults.auth = false;
+          app.boundaries.faults.crashAfterClaim = false;
           app.boundaries.faults.media = false;
           app.boundaries.faults.posthog = false;
           app.boundaries.faults.sql = false;
@@ -1561,21 +1666,31 @@ export default test<Act, State, { readonly worker: typeof erasureHost }>({
       `Workspace/${TARGET_WS} Erased tombstone was deleted from alchemy_domain_objects`,
     );
 
-    // 3. Job state & attempt bounds.
+    // 3. Job state, crash-safety continuation & attempt bounds.
     if (snap.erasureJob !== null) {
       assert(
         snap.erasureJob.attempts <= snap.erasureJob.maxAttempts,
         "erasure-attempts-within-max",
         `Erasure job exceeded maxAttempts (${String(snap.erasureJob.attempts)} > ${String(snap.erasureJob.maxAttempts)})`,
       );
-      if (snap.erasureJob.status === "failed" || snap.erasureJob.attempts > 0) {
-        if (snap.erasureJob.status !== "running") {
-          assert(
-            snap.erasureJob.lastError !== null && snap.erasureJob.lastError.length > 0,
-            "failed-erasure-records-error",
-            `Retried/failed erasure job missing lastError (status=${snap.erasureJob.status})`,
-          );
-        }
+      if (
+        snap.erasureJob.status === "failed" ||
+        (snap.erasureJob.status === "pending" && snap.erasureJob.attempts > 0)
+      ) {
+        assert(
+          snap.erasureJob.lastError !== null && snap.erasureJob.lastError.length > 0,
+          "failed-erasure-records-error",
+          `Retried/failed erasure job missing lastError (status=${snap.erasureJob.status})`,
+        );
+      }
+      if (snap.erasureJob.status === "completed") {
+        assert(
+          snap.activeContinuationJobs.some(
+            (job) => job.status === "pending" || job.status === "running",
+          ),
+          "crash-after-cas-preserves-pending-erasure-job",
+          `Erasure job ${ERASURE_JOB_ID} is completed without deleteWorkspaceData running and no pending continuation job remains`,
+        );
       }
     }
 
@@ -1680,6 +1795,9 @@ export default test<Act, State, { readonly worker: typeof erasureHost }>({
         "post-erasure-no-publish-jobs",
         `Initial scheduled publish job leaked after erasure: ${snap.targetPublishJobIds.join(", ")}`,
       );
+      if (snap.erasureJob === null) {
+        expect(snap.activeContinuationJobs, "post-erasure-no-continuation-jobs-left").toEqual([]);
+      }
       expect(snap.targetDomainNonTombstoneKeys, "post-erasure-domain-events-purged").toEqual([]);
       assert(
         snap.targetStripeCanceled && snap.targetStripeDetached,
@@ -1743,6 +1861,7 @@ export default test<Act, State, { readonly worker: typeof erasureHost }>({
     const snap = w.snapshots.worker;
     const anyFault =
       snap.activeFaults.auth ||
+      snap.activeFaults.crashAfterClaim ||
       snap.activeFaults.media ||
       snap.activeFaults.posthog ||
       snap.activeFaults.sql ||
@@ -1777,6 +1896,9 @@ export default test<Act, State, { readonly worker: typeof erasureHost }>({
       list.push(choice<Act>({ enabled: true, op: "setFault", target: "sql" }, 1));
       list.push(choice<Act>({ enabled: true, op: "setFault", target: "posthog" }, 2));
       list.push(choice<Act>({ enabled: true, op: "setFault", target: "userCleanup" }, 1));
+      if (!w.state.erasureSucceededEver) {
+        list.push(choice<Act>({ enabled: true, op: "setFault", target: "crashAfterClaim" }, 2));
+      }
     }
 
     return list;

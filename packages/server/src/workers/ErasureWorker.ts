@@ -17,6 +17,7 @@ import { PealBetterAuth } from "../auth/EnterpriseAuth.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { OperationalStoreError } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+import { DEFAULT_JOB_LEASE_MS } from "../db/OperationalStoreTypes.ts";
 import { MediaStorage } from "../media/MediaStorage.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { invalidatePostgresObjectCacheForWorkspace } from "../runtime/PostgresClusterRuntime.ts";
@@ -149,15 +150,16 @@ const claimFencedCompletion = (
     );
   });
 
-const enqueuePostPurgeRetryJob = (
+const enqueueContinuationJob = (
   store: OperationalStore["Service"],
   input: {
     readonly actorUserId?: string;
+    readonly delayMs: number;
     readonly jobId: string;
     readonly memberUserIds: readonly string[];
     readonly workspaceId: string;
   },
-): Effect.Effect<void> =>
+): Effect.Effect<void, OperationalStoreError> =>
   Effect.gen(function* () {
     const nowMs = yield* Clock.currentTimeMillis;
     const payloadJson = yield* Schema.encodeEffect(ErasureJobPayloadSchema)({
@@ -165,18 +167,16 @@ const enqueuePostPurgeRetryJob = (
       memberUserIds: [...input.memberUserIds],
       workspaceId: input.workspaceId,
     }).pipe(Effect.orElseSucceed(() => "{}"));
-    yield* store
-      .enqueueJob({
-        fingerprint: null,
-        id: input.jobId,
-        kind: "erasure",
-        maxAttempts: 5,
-        payloadJson,
-        runAtMs: nowMs + 60_000,
-        targetRef: input.workspaceId,
-        workspaceId: input.workspaceId,
-      })
-      .pipe(Effect.ignore);
+    yield* store.enqueueJob({
+      fingerprint: null,
+      id: input.jobId,
+      kind: "erasure",
+      maxAttempts: 5,
+      payloadJson,
+      runAtMs: nowMs + input.delayMs,
+      targetRef: input.workspaceId,
+      workspaceId: input.workspaceId,
+    });
   });
 
 type CascadeExecutionResult =
@@ -330,30 +330,64 @@ const executeWorkspaceCascade = (input: {
       }
     }
 
-    // 7. When running under a leased worker job, atomically claim completion with `expectedAttempts`
-    //    BEFORE calling `deleteWorkspaceData` so a stale worker whose lease expired can never
-    //    delete a reclaimed attempt's active/pending retry job or double-report completion.
+    // 7. When running under a leased worker job, arm a durable continuation job BEFORE the
+    //    atomic completion CAS so a crash/SIGTERM between `completeJob` and `deleteWorkspaceData`
+    //    never strands operational PII behind a permanently `completed` job.
+    let armedContinuationJobId: string | null = null;
     if (input.leaseFence !== undefined) {
+      const preCheck = yield* store.getJob(input.leaseFence.jobId);
+      if (
+        preCheck === null ||
+        preCheck.status !== "running" ||
+        preCheck.attempts !== input.leaseFence.expectedAttempts
+      ) {
+        return { leaseLost: true };
+      }
+
+      const continuationJobId = `${input.leaseFence.jobId}_c${String(input.leaseFence.expectedAttempts)}`;
+      yield* enqueueContinuationJob(store, {
+        ...(input.actorUserId !== undefined ? { actorUserId: input.actorUserId } : {}),
+        delayMs: DEFAULT_JOB_LEASE_MS,
+        jobId: continuationJobId,
+        memberUserIds: [...memberUserIds],
+        workspaceId: input.workspaceId,
+      });
+
       const wonLease = yield* claimFencedCompletion(
         store,
         input.leaseFence.jobId,
         input.leaseFence.expectedAttempts,
       );
       if (!wonLease) {
+        yield* store.cancelJob(continuationJobId).pipe(Effect.ignore);
+
         return { leaseLost: true };
       }
+
+      // If this worker stalled past DEFAULT_JOB_LEASE_MS after CAS and the continuation job
+      // already started running or purged the workspace, defer to the continuation worker.
+      const continuationRow = yield* store.getJob(continuationJobId);
+      if (continuationRow === null || continuationRow.status !== "pending") {
+        return { leaseLost: true };
+      }
+
+      armedContinuationJobId = continuationJobId;
     }
 
     // 8. Delete all operational tables for this workspace once external/domain purges succeed.
+    //    On success, `deleteWorkspaceData` removes both the completed job and the armed
+    //    continuation job atomically along with all other workspace operational rows.
     const deleteOutcome = yield* store.deleteWorkspaceData(input.workspaceId).pipe(Effect.result);
     if (Result.isFailure(deleteOutcome)) {
-      if (input.leaseFence !== undefined) {
-        yield* enqueuePostPurgeRetryJob(store, {
+      if (armedContinuationJobId !== null) {
+        // Shorten the already-armed continuation retry delay to 60s instead of waiting the full lease.
+        yield* enqueueContinuationJob(store, {
           ...(input.actorUserId !== undefined ? { actorUserId: input.actorUserId } : {}),
-          jobId: `${input.leaseFence.jobId}_r${String(input.leaseFence.expectedAttempts)}`,
+          delayMs: 60_000,
+          jobId: armedContinuationJobId,
           memberUserIds: [...memberUserIds],
           workspaceId: input.workspaceId,
-        });
+        }).pipe(Effect.ignore);
       }
 
       return yield* deleteOutcome.failure;
@@ -366,12 +400,13 @@ const executeWorkspaceCascade = (input: {
     }).pipe(Effect.result);
     if (Result.isFailure(secondPassOutcome)) {
       if (input.leaseFence !== undefined) {
-        yield* enqueuePostPurgeRetryJob(store, {
+        yield* enqueueContinuationJob(store, {
           ...(input.actorUserId !== undefined ? { actorUserId: input.actorUserId } : {}),
+          delayMs: 60_000,
           jobId: `erase_${input.workspaceId}`,
           memberUserIds: [...memberUserIds],
           workspaceId: input.workspaceId,
-        });
+        }).pipe(Effect.ignore);
       }
 
       return yield* secondPassOutcome.failure;
