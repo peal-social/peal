@@ -14,7 +14,7 @@ import * as Schema from "effect/Schema";
 import { system } from "../shared/Actor.ts";
 import { requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { CurrentActor } from "../shared/CurrentActor.context.ts";
-import { policyRetryOptions, policyRetrySchedule } from "../shared/PolicyRetry.ts";
+import { policyRetrySchedule } from "../shared/PolicyRetry.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 import { AdAccount, AdCents, ReleaseAdAccountCommittedSpend } from "./AdAccount.aggregate.ts";
@@ -152,10 +152,23 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
               return;
             }
 
+            if (failed.previousTargetDailyBudgetCents === undefined) {
+              yield* Effect.logWarning(
+                "AdChangeExecution.releaseCommittedSpend skipped: missing previousTargetDailyBudgetCents on pre-upgrade proposal",
+              ).pipe(
+                Effect.annotateLogs({
+                  adAccountId: failed.adAccountId,
+                  proposalId: failed.proposalId,
+                  workspaceId: failed.workspaceId,
+                }),
+              );
+              return;
+            }
+
             yield* releaseCommittedSpend({
               adAccountId: failed.adAccountId,
               expectedTargetDailyBudgetCents: failed.expectedTargetDailyBudgetCents,
-              restoredTargetDailyBudgetCents: failed.previousTargetDailyBudgetCents ?? 0,
+              restoredTargetDailyBudgetCents: failed.previousTargetDailyBudgetCents,
               targetRef: failed.targetRef,
               workspaceId: failed.workspaceId,
             });
@@ -192,10 +205,23 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
               rollback.kind !== "addNegativeKeyword" &&
               rollback.expectedTargetDailyBudgetCents !== undefined
             ) {
+              if (rollback.previousTargetDailyBudgetCents === undefined) {
+                yield* Effect.logWarning(
+                  "AdChangeExecution.releaseCommittedSpend skipped: missing previousTargetDailyBudgetCents on pre-upgrade proposal",
+                ).pipe(
+                  Effect.annotateLogs({
+                    adAccountId: rollback.adAccountId,
+                    proposalId: rollback.proposalId,
+                    workspaceId: rollback.workspaceId,
+                  }),
+                );
+                return;
+              }
+
               yield* releaseCommittedSpend({
                 adAccountId: rollback.adAccountId,
                 expectedTargetDailyBudgetCents: rollback.expectedTargetDailyBudgetCents,
-                restoredTargetDailyBudgetCents: rollback.previousTargetDailyBudgetCents ?? 0,
+                restoredTargetDailyBudgetCents: rollback.previousTargetDailyBudgetCents,
                 targetRef: rollback.targetRef,
                 workspaceId: rollback.workspaceId,
               });
@@ -205,7 +231,6 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
       );
     });
   }),
-  policyRetryOptions,
 );
 
 const AdAccountSummary = Schema.Struct({

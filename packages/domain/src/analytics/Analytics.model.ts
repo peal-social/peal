@@ -311,6 +311,7 @@ export class WorkspaceAnalytics extends Domain.View("WorkspaceAnalytics", {
     organicPosts: Schema.Record(Schema.String, OrganicSummaryRow),
     paidCampaigns: Schema.Record(Schema.String, AdPerformanceRow),
   }),
+  version: 1,
 }) {}
 
 export const WorkspaceAnalyticsLive = WorkspaceAnalytics.toLayer(

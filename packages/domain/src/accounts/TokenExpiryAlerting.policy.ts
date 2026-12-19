@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
-import { policyRetryOptions, retryPolicyDelivery } from "../shared/PolicyRetry.ts";
+import { retryPolicyDelivery } from "../shared/PolicyRetry.ts";
 import { ReconnectAlerts } from "./ReconnectAlerts.external.ts";
 import { SocialAccount } from "./SocialAccount.aggregate.ts";
 import { AccountMarkedNeedsReconnect, TokenMarkedExpiringSoon } from "./SocialAccount.command.ts";
@@ -55,5 +55,4 @@ export const TokenExpiryAlertingLive = TokenExpiryAlerting.toLayer(
       );
     });
   }),
-  policyRetryOptions,
 );

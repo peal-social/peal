@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
-import { policyRetryOptions, retryPolicyDelivery } from "../shared/PolicyRetry.ts";
+import { retryPolicyDelivery } from "../shared/PolicyRetry.ts";
 import { BillingAccount } from "./BillingAccount.aggregate.ts";
 import {
   BillingAccountClosed,
@@ -90,5 +90,4 @@ export const BillingSyncLive = BillingSync.toLayer(
       );
     });
   }),
-  policyRetryOptions,
 );

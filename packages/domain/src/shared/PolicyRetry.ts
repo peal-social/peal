@@ -1,15 +1,17 @@
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 
-/** Bounded exponential backoff for policy deliveries (50ms, 100ms — 2 retries after initial attempt). */
+/**
+ * Bounded exponential backoff for individual idempotent external policy deliveries
+ * (50ms, 100ms — 2 retries after initial attempt).
+ *
+ * Intentionally NOT passed to `Domain.Policy.toLayer({ retry })`: Alchemy's policy retry
+ * converts defects into failures and re-runs the entire handler, which duplicates
+ * non-idempotent side effects in multi-step policies (ads, billing, publish notifications).
+ */
 export const policyRetrySchedule = Schedule.exponential("50 millis").pipe(
   Schedule.upTo({ times: 2 }),
 );
-
-/** Standard `Domain.Policy.toLayer` options configuring bounded exponential retry. */
-export const policyRetryOptions = {
-  retry: policyRetrySchedule,
-} as const;
 
 /**
  * Retries an idempotent external policy delivery with bounded exponential backoff,

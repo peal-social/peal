@@ -4,9 +4,10 @@ import { TimeZone } from "@peal/shared/TimeZone";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { requireWorkspaceAccess } from "../shared/Authorization.ts";
-import { policyRetryOptions, retryPolicyDelivery } from "../shared/PolicyRetry.ts";
+import { retryPolicyDelivery } from "../shared/PolicyRetry.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 import { MediaAsset } from "./MediaAsset.aggregate.ts";
@@ -19,6 +20,7 @@ import {
   PostTargetSpec,
   PostUpdated,
   TargetOutcomeRecorded,
+  TargetOutcomeStatus,
 } from "./Post.command.ts";
 import { PublishDispatcher } from "./PublishDispatcher.external.ts";
 import { Queue, WebhookEndpoint } from "./QueueAndWebhooks.aggregate.ts";
@@ -56,19 +58,28 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
                 workspaceId: scheduled.workspaceId,
               }),
             );
-            const webhookEffect = retryPolicyDelivery(
-              "PublishNotifications.emitWebhook",
-              {
+            // Single attempt: webhook emission fans out audit + per-endpoint jobs, so retrying
+            // here on partial failure can duplicate already-enqueued webhook deliveries.
+            const webhookEffect = dispatcher
+              .emitWebhook({
                 eventType: "post.scheduled",
                 postId: scheduled.postId,
                 workspaceId: scheduled.workspaceId,
-              },
-              dispatcher.emitWebhook({
-                eventType: "post.scheduled",
-                postId: scheduled.postId,
-                workspaceId: scheduled.workspaceId,
-              }),
-            );
+              })
+              .pipe(
+                Effect.asVoid,
+                Effect.catchTag("PublishDispatchFailed", (error) =>
+                  Effect.logWarning("PublishNotifications.emitWebhook failed").pipe(
+                    Effect.annotateLogs({
+                      errorTag: error._tag,
+                      eventType: "post.scheduled",
+                      postId: scheduled.postId,
+                      reason: error.reason,
+                      workspaceId: scheduled.workspaceId,
+                    }),
+                  ),
+                ),
+              );
 
             yield* Effect.all([enqueueEffect, webhookEffect], { concurrency: 2, discard: true });
           }),
@@ -99,19 +110,26 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
 
             const webhookEffect =
               webhookEventType !== null
-                ? retryPolicyDelivery(
-                    "PublishNotifications.emitWebhook",
-                    {
+                ? dispatcher
+                    .emitWebhook({
                       eventType: webhookEventType,
                       postId: outcome.postId,
                       workspaceId: outcome.workspaceId,
-                    },
-                    dispatcher.emitWebhook({
-                      eventType: webhookEventType,
-                      postId: outcome.postId,
-                      workspaceId: outcome.workspaceId,
-                    }),
-                  )
+                    })
+                    .pipe(
+                      Effect.asVoid,
+                      Effect.catchTag("PublishDispatchFailed", (error) =>
+                        Effect.logWarning("PublishNotifications.emitWebhook failed").pipe(
+                          Effect.annotateLogs({
+                            errorTag: error._tag,
+                            eventType: webhookEventType,
+                            postId: outcome.postId,
+                            reason: error.reason,
+                            workspaceId: outcome.workspaceId,
+                          }),
+                        ),
+                      ),
+                    )
                 : Effect.void;
 
             // Live visibility verification is scheduled per published target (TikTok/YouTube).
@@ -145,8 +163,28 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
       );
     });
   }),
-  policyRetryOptions,
 );
+
+const buildInitialTargetStatuses = (
+  targets: readonly PostTargetSpec[],
+): Readonly<Record<string, TargetOutcomeStatus>> =>
+  Object.fromEntries(targets.map((target) => [target.targetId, "pending" as const]));
+
+const resetFailedTargetStatuses = (
+  targetStatuses: Readonly<Record<string, TargetOutcomeStatus>> | undefined,
+): Readonly<Record<string, TargetOutcomeStatus>> | undefined =>
+  targetStatuses === undefined
+    ? undefined
+    : Record.map(targetStatuses, (status) => (status === "failed" ? ("pending" as const) : status));
+
+const cancelPendingTargetStatuses = (
+  targetStatuses: Readonly<Record<string, TargetOutcomeStatus>> | undefined,
+): Readonly<Record<string, TargetOutcomeStatus>> | undefined =>
+  targetStatuses === undefined
+    ? undefined
+    : Record.map(targetStatuses, (status) =>
+        status === "pending" ? ("cancelled" as const) : status,
+      );
 
 const PostSummary = Schema.Struct({
   partCount: Schema.Int,
@@ -156,6 +194,7 @@ const PostSummary = Schema.Struct({
   status: PostStatus,
   targetCount: Schema.Int,
   targets: Schema.optionalKey(Schema.Array(PostTargetSpec)),
+  targetStatuses: Schema.optionalKey(Schema.Record(Schema.String, TargetOutcomeStatus)),
   timeZone: Schema.optionalKey(Schema.NullOr(TimeZone)),
 });
 
@@ -163,13 +202,23 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
   evolve: {
     PostCancelled: (view, event) => {
       const existing = view.posts[event.postId];
+      if (existing === undefined) {
+        return view;
+      }
 
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            posts: { ...view.posts, [event.postId]: { ...existing, status: "cancelled" as const } },
-          };
+      const targetStatuses = cancelPendingTargetStatuses(existing.targetStatuses);
+
+      return {
+        ...view,
+        posts: {
+          ...view.posts,
+          [event.postId]: {
+            ...existing,
+            status: "cancelled" as const,
+            ...(targetStatuses !== undefined ? { targetStatuses } : {}),
+          },
+        },
+      };
     },
     PostCreated: (view, event) => ({
       ...view,
@@ -183,22 +232,30 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
           status: "draft" as const,
           targetCount: event.targets.length,
           targets: event.targets,
+          targetStatuses: buildInitialTargetStatuses(event.targets),
           timeZone: null,
         },
       },
     }),
     PostPublishingStarted: (view, event) => {
       const existing = view.posts[event.postId];
+      if (existing === undefined) {
+        return view;
+      }
 
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            posts: {
-              ...view.posts,
-              [event.postId]: { ...existing, status: "publishing" as const },
-            },
-          };
+      const targetStatuses = resetFailedTargetStatuses(existing.targetStatuses);
+
+      return {
+        ...view,
+        posts: {
+          ...view.posts,
+          [event.postId]: {
+            ...existing,
+            status: "publishing" as const,
+            ...(targetStatuses !== undefined ? { targetStatuses } : {}),
+          },
+        },
+      };
     },
     PostReviewed: (view, event) => {
       const existing = view.posts[event.postId];
@@ -260,6 +317,7 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
                 previewText: (event.parts[0]?.text ?? "").slice(0, 140),
                 targetCount: event.targets.length,
                 targets: event.targets,
+                targetStatuses: buildInitialTargetStatuses(event.targets),
               },
             },
           };
@@ -273,7 +331,14 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
             ...view,
             posts: {
               ...view.posts,
-              [event.postId]: { ...existing, status: event.nextPostStatus },
+              [event.postId]: {
+                ...existing,
+                status: event.nextPostStatus,
+                targetStatuses: {
+                  ...existing.targetStatuses,
+                  [event.targetId]: event.status,
+                },
+              },
             },
           };
     },
@@ -294,6 +359,7 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
   middleware: [Session],
   rejects: [Forbidden],
   state: Schema.Struct({ posts: Schema.Record(Schema.String, PostSummary) }),
+  version: 1,
 }) {}
 
 export const WorkspacePostsLive = WorkspacePosts.toLayer(

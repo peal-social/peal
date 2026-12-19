@@ -2,18 +2,7 @@ import * as Prove from "@alchemy.run/domain/Prove";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import {
-  createOwnerMembers,
-  hasInvitation,
-  hasMember,
-  memberHasRole,
-  ownerCount,
-  putInvitation,
-  putMemberRole,
-  removeInvitation,
-  removeMemberEntry,
-  Workspace,
-} from "../src/access/Workspace.aggregate.ts";
+import { Workspace } from "../src/access/Workspace.aggregate.ts";
 import { holdsFor, proofTimeoutMs } from "./proof.ts";
 
 const at = (file: string) => new URL(`../${file}`, import.meta.url);
@@ -23,25 +12,15 @@ describe("Workspace formal SMT proofs (Prove)", () => {
     "proves Workspace keeps at least one owner and erased workspaces stay erased",
     () =>
       Effect.gen(function* () {
+        // Zero `opaque` overrides: Prove translates all helpers inline.
         const report = yield* Prove.report(Workspace, {
-          opaque: [
-            createOwnerMembers,
-            hasInvitation,
-            hasMember,
-            memberHasRole,
-            ownerCount,
-            putInvitation,
-            putMemberRole,
-            removeInvitation,
-            removeMemberEntry,
-          ],
           source: at("src/access/Workspace.aggregate.ts"),
         });
 
-        // `ActiveWorkspaceAlwaysHasOwner` is proved directly across all commands that leave `members`
-        // intact or transition to `Erased`. Commands that mutate `Schema.Record(Schema.String, WorkspaceRole)`
-        // (`CreateWorkspace`, `AcceptInvitation`, `ChangeMemberRole`, `RemoveMember`) have opaque
-        // dictionary updates in Prove and have last-owner enforcement covered in Access.story.test.ts.
+        // Honest Prove gaps for `ActiveWorkspaceAlwaysHasOwner` (covered in `Access.story.test.ts`):
+        // - `CreateWorkspace` -> `Unknown` (solver cannot evaluate `ownerCount` loop over `Record`).
+        // - `ChangeMemberRole`, `RemoveMember` -> `Unconfirmed` (cannot construct `state.invitations`).
+        // - `AcceptInvitation` -> `NotTranslated` (`actor.email.trim()`).
         expect(
           holdsFor(
             report,
@@ -50,9 +29,8 @@ describe("Workspace formal SMT proofs (Prove)", () => {
           ),
         ).toEqual([]);
 
-        // `ErasedWorkspaceStaysErased` is proved across all non-email-normalizing commands (note:
-        // `AcceptInvitation` normalizes `email.trim().toLowerCase()` and resolves invitation roles
-        // from `Schema.Record`, which Prove marks NotTranslated; covered in Access.story.test.ts).
+        // Honest Prove gap for `ErasedWorkspaceStaysErased` (covered in `Access.story.test.ts`):
+        // - `AcceptInvitation` -> `NotTranslated` (`actor.email.trim()`).
         expect(
           holdsFor(
             report,
