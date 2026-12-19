@@ -19,18 +19,16 @@ carries its own licence, which applies to it instead:
 
 - packages/shared and packages/skills (including packages/skills/skills/peal/):
   the Apache License, Version 2.0, in each one's LICENSE, with its NOTICE.
-  The external SDK repositories generated from fern/ (peal-social/peal-typescript-sdk
-  and peal-social/peal-python-sdk) are licensed under the Apache License,
-  Version 2.0 as well.
+  The external SDK repositories generated from packages/sdk/fern/
+  (peal-social/peal-typescript-sdk and peal-social/peal-python-sdk) are
+  licensed under the Apache License, Version 2.0 as well.
 - .repos/vendor: the sources of other projects, kept to be read, each under
   its own licence.
 - .agents/skills/effect and .agents/skills/tear: third-party agent skills
   vendored under the MIT License, in each folder's LICENSE.
-- .agents/traits and oxlint: reusable Effect and Effect UI traits and Oxlint
-  plugins copied from https://github.com/devinjameson/effect-traits at commit
-  b85cebcae094f12fb21252d480bb024a2ad29349.
-- patches: changes to other projects' packages, each under the licence of
-  the package it changes.
+- .agents/traits and packages/oxlint/src: reusable Effect and Effect UI traits
+  and Oxlint plugins copied from https://github.com/devinjameson/effect-traits
+  at commit b85cebcae094f12fb21252d480bb024a2ad29349.
 
 Other terms
 -----------

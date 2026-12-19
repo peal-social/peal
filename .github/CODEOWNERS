@@ -10,7 +10,7 @@
 # The public API, domain contract, and Fern SDK specs.
 /packages/shared/                   @maximebrmd
 /packages/domain/                   @maximebrmd
-/fern/                              @maximebrmd
+/packages/sdk/                      @maximebrmd
 
 # Infrastructure, images, releases, and CI.
 /packages/stacks/                   @maximebrmd

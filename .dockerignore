@@ -20,7 +20,7 @@
 .claude
 .repos
 .trail
-fern
+packages/sdk/fern
 
 # Secrets and local data
 **/.env*

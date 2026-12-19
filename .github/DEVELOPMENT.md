@@ -1,6 +1,6 @@
 # Developing Peal V2
 
-Reference guide for Peal V2's flattened 11-package monorepo, Bun + Vite+ (`vp`)
+Reference guide for Peal V2's flattened 14-package monorepo, Bun + Vite+ (`vp`)
 toolchain, Effect 4 + `@effect/tsgo` + `tsrs` checks, and testing discipline.
 Read [CONTRIBUTING.md](CONTRIBUTING.md) first for general contribution rules.
 
@@ -9,23 +9,25 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) first for general contribution rules.
 A Bun workspace orchestrated by Vite+ (`vp`) and written in strict TypeScript
 with [Effect 4](https://effect.website) and Alchemy (`@alchemy.run/*`):
 
-| Package                                 | Role                                                                                                                                          |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`packages/shared`](../packages/shared) | Apache-2.0 shared branded IDs, 8-platform PostText/media rules, Ads schemas, flat USD pricing rate card, and Standard Webhooks                |
-| [`packages/skills`](../packages/skills) | Apache-2.0 agent skill & plugin manifests (`@peal-social/skills`)                                                                             |
-| [`fern`](../fern/sdk-config.yml)        | Fern SDK config (`org: peal`) generating external Apache-2.0 TypeScript & Python SDK repos from `@peal/domain` OpenAPI 3.1                    |
-| [`packages/domain`](../packages/domain) | 7 lean `@alchemy.run/domain` models (`access`, `accounts`, `publishing`, `reviews`, `ads`, `analytics`, `billing`)                            |
-| [`packages/server`](../packages/server) | Effect HTTP API, Effect Cluster, Drizzle (Effect), Better Auth, 8 social + 2 ads adapters, curated 17-tool Remote MCP, PostHog server capture |
-| [`packages/ui`](../packages/ui)         | Split subpath exports: `./tokens`, `./marketing` (Astro), `./app` (Effect UI primitives + shadcn-style shell)                                 |
-| [`packages/app`](../packages/app)       | Effect UI webapp (Vite 8 + `@effect/ui-devtools` + `@alchemy.run/domain/EffectUI` persistence + PostHog)                                      |
-| [`packages/cli`](../packages/cli)       | Official CLI (`@peal-social/cli`)                                                                                                             |
-| [`packages/emails`](../packages/emails) | Core transactional email templates                                                                                                            |
-| [`packages/site`](../packages/site)     | Unified Astro 7 site (marketing, docs, blog, platform specs, OpenAPI reference)                                                               |
-| [`packages/stacks`](../packages/stacks) | Alchemy Infrastructure-as-Effect stacks                                                                                                       |
-| [`packages/e2e`](../packages/e2e)       | Playwright, Chrome DevTools CLI, Effect UI DevTools MCP, and Tear suites                                                                      |
+| Package                                 | Role                                                                                                                                                                                                            |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`packages/shared`](../packages/shared) | Apache-2.0 shared branded IDs, 8-platform PostText/media rules, Ads schemas, flat USD pricing rate card, and Standard Webhooks                                                                                  |
+| [`packages/skills`](../packages/skills) | Apache-2.0 agent skill & plugin manifests (`@peal-social/skills`)                                                                                                                                               |
+| [`packages/sdk`](../packages/sdk)       | Fern SDK config ([`packages/sdk/fern/sdk-config.yml`](../packages/sdk/fern/sdk-config.yml), `org: peal`), OpenAPI 3.1 exporter, and contract suite generating external Apache-2.0 TypeScript & Python SDK repos |
+| [`packages/domain`](../packages/domain) | 7 lean `@alchemy.run/domain` models (`access`, `accounts`, `publishing`, `reviews`, `ads`, `analytics`, `billing`)                                                                                              |
+| [`packages/server`](../packages/server) | Effect HTTP API, Effect Cluster, Drizzle (Effect), Better Auth, 8 social + 2 ads adapters, curated 17-tool Remote MCP, PostHog server capture                                                                   |
+| [`packages/ui`](../packages/ui)         | Split subpath exports: `./tokens`, `./marketing` (Astro), `./app` (Effect UI primitives + shadcn-style shell)                                                                                                   |
+| [`packages/app`](../packages/app)       | Effect UI webapp (Vite 8 + `@effect/ui-devtools` + `@alchemy.run/domain/EffectUI` persistence + PostHog)                                                                                                        |
+| [`packages/cli`](../packages/cli)       | Official CLI (`@peal-social/cli`)                                                                                                                                                                               |
+| [`packages/emails`](../packages/emails) | Core transactional email templates                                                                                                                                                                              |
+| [`packages/site`](../packages/site)     | Unified Astro 7 site (marketing, docs, blog, platform specs, OpenAPI reference) and site verification scripts (`packages/site/scripts`)                                                                         |
+| [`packages/stacks`](../packages/stacks) | Alchemy Infrastructure-as-Effect stacks                                                                                                                                                                         |
+| [`packages/e2e`](../packages/e2e)       | Playwright, Chrome DevTools CLI, Effect UI DevTools MCP, and Tear suites                                                                                                                                        |
+| [`packages/oxlint`](../packages/oxlint) | Custom Effect and Effect UI Oxlint JS plugins (`@peal/oxlint`)                                                                                                                                                  |
+| [`packages/utils`](../packages/utils)   | Shared repo-wide tooling, docs generator, drift gates, PR artifacts, and repository invariant tests                                                                                                             |
 
 Rules are enforced in [AGENTS.md](../AGENTS.md), [`oxlint.config.ts`](../oxlint.config.ts),
-[`oxfmt.config.ts`](../oxfmt.config.ts), and [`scripts/repo-invariants.test.ts`](../scripts/repo-invariants.test.ts).
+[`oxfmt.config.ts`](../oxfmt.config.ts), and [`packages/utils/test/repo-invariants.test.ts`](../packages/utils/test/repo-invariants.test.ts).
 Vendored reference repositories live read-only under `.repos/vendor/`; never edit `.repos/`.
 
 ## Setup & Checks
@@ -38,12 +40,12 @@ bun install
 bun run fix         # formats with Oxfmt and applies auto-fixable lint rules
 bun run check       # strict effect-tsgo patch check + oxfmt --check + effect-tsgo oxlint (--deny-warnings)
 bun run typecheck   # root tsrs --noEmit --fast + cached workspace typecheck via Vite+ (`vp run`)
-bun run test        # scripts/ tests (invariants + subtrees) + cached workspace tests via Vite+
+bun run test        # repo-wide utils tests (invariants + subtrees + docs) + cached workspace tests via Vite+
 bun run test:tear   # concurrent Effect model tests (*.tear.ts) via @anomaly/tear
 bun run build       # cached workspace build via Vite+ (`vp run`)
 ```
 
-`bun install` runs [`scripts/patch-typescript.ts`](../scripts/patch-typescript.ts)
+`bun install` runs [`packages/utils/src/patch-typescript.ts`](../packages/utils/src/patch-typescript.ts)
 to patch `typescript`, `tsrs`, `oxlint`, and `oxlint-tsgolint` with
 `@effect/tsgo` so Effect diagnostics run directly in the compiler, linter, and
 editor. Install [`hk`](https://hk.jdx.dev) to run the git hooks configured in

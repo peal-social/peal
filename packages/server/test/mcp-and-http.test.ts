@@ -136,7 +136,7 @@ const makeServerLayer = () => {
 
 describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Server", () => {
   it.live(
-    "serves /healthz, RFC 9728 OAuth metadata, /openapi.json in sync with fern/openapi/openapi.json, and /v1 endpoints",
+    "serves /healthz, RFC 9728 OAuth metadata, /openapi.json in sync with packages/sdk/fern/openapi/openapi.json, and /v1 endpoints",
     () =>
       Effect.gen(function* () {
         const { dispose, handler } = HttpRouter.toWebHandler(makeServerLayer(), {
@@ -181,7 +181,7 @@ describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Se
         expect(oauthJson.resource).toBe("https://api.peal.example/api/mcp");
         expect(oauthJson.scopes_supported).toContain("ads:propose");
 
-        // /openapi.json matches buildPealOpenApiDocument(), and fern/openapi/openapi.json carries every route path
+        // /openapi.json matches buildPealOpenApiDocument(), and packages/sdk/fern/openapi/openapi.json carries every route path
         const openApiRes = yield* Effect.promise(() =>
           handler(new Request("https://api.peal.example/openapi.json")),
         );
@@ -191,7 +191,7 @@ describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Se
 
         const fernSpecPath = path.resolve(
           import.meta.dirname,
-          "../../../fern/openapi/openapi.json",
+          "../../sdk/fern/openapi/openapi.json",
         );
         const fernSpecRaw = readFileSync(fernSpecPath, "utf-8");
         expect(fernSpecRaw).toContain('"x-fern-sdk-group-name": "posts"');

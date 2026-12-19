@@ -27,7 +27,7 @@ bun run test
 bun run build
 ```
 
-[DEVELOPMENT.md](DEVELOPMENT.md) covers the flattened 11-package layout,
+[DEVELOPMENT.md](DEVELOPMENT.md) covers the flattened 14-package layout,
 Vite+ task orchestration, Effect tooling, and testing workflows.
 
 ## Open a pull request
@@ -63,11 +63,11 @@ lists the rest:
   or issues. Describe the behaviour instead. The model and harness in an
   [agent's note](#ai-assisted-contributions) are the exception.
 - Fix lint findings. Inline suppressions (`oxlint-disable`, `@ts-ignore`,
-  `@ts-expect-error`, `as any`) are rejected by `scripts/repo-invariants.test.ts`.
+  `@ts-expect-error`, `as any`) are rejected by `packages/utils/test/repo-invariants.test.ts`.
 - Any change to `@peal/domain` or `@peal/shared` contracts re-exports
-  `fern/openapi/openapi.json` (`bun run openapi:export`), regenerates derived
+  `packages/sdk/fern/openapi/openapi.json` (`bun run openapi:export`), regenerates derived
   docs (`bun run docs:generate`), and validates the OpenAPI 3.1.0 + Fern SDK
-  contract (`bun test ./scripts/fern-sdk-contract.test.ts`) in the same pull
+  contract (`bun run fern:check && bun --cwd packages/sdk test`) in the same pull
   request.
 
 ## AI-assisted contributions

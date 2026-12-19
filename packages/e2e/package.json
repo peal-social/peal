@@ -15,7 +15,7 @@
   "scripts": {
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
     "build": "tsrs --noEmit --fast -p tsconfig.json",
-    "test": "bun test --preload ../../scripts/test-preload.ts"
+    "test": "bun test --preload ../../packages/utils/src/test-preload.ts"
   },
   "dependencies": {
     "@peal/app": "workspace:*",

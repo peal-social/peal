@@ -26,7 +26,7 @@ hooks {
   ["pre-push"] {
     steps {
       ["ci-local"] {
-        check = "bun scripts/local-pre-push.ts"
+        check = "bun packages/utils/src/local-pre-push.ts"
       }
     }
   }

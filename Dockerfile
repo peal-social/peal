@@ -9,12 +9,15 @@ COPY packages/cli/package.json ./packages/cli/package.json
 COPY packages/domain/package.json ./packages/domain/package.json
 COPY packages/e2e/package.json ./packages/e2e/package.json
 COPY packages/emails/package.json ./packages/emails/package.json
+COPY packages/oxlint/package.json ./packages/oxlint/package.json
+COPY packages/sdk/package.json ./packages/sdk/package.json
 COPY packages/server/package.json ./packages/server/package.json
 COPY packages/shared/package.json ./packages/shared/package.json
 COPY packages/site/package.json ./packages/site/package.json
 COPY packages/skills/package.json ./packages/skills/package.json
 COPY packages/stacks/package.json ./packages/stacks/package.json
 COPY packages/ui/package.json ./packages/ui/package.json
+COPY packages/utils/package.json ./packages/utils/package.json
 
 # Populate both node_modules and /root/.bun/install/cache once from the exact
 # lockfile with --ignore-scripts (skipping TypeScript/Oxlint patching).
