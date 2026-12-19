@@ -455,7 +455,7 @@ export const resolveAdAccountProfile = (
       };
     }
 
-    // Google Ads accessible customer lookup (requires developer-token header!)
+    // Google Ads accessible customer lookup (developer-token header is optional since Sep 2026)
     let req = HttpClientRequest.get(
       "https://googleads.googleapis.com/v26/customers:listAccessibleCustomers",
     ).pipe(HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`));

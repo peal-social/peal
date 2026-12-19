@@ -487,15 +487,6 @@ export const startAdOAuthFlow = (input: {
       );
     }
 
-    if (input.network === "google" && Option.isNone(config.googleAdsDeveloperToken)) {
-      return yield* Effect.fail(
-        HttpServerResponse.jsonUnsafe(
-          { error: "GOOGLE_ADS_DEVELOPER_TOKEN is required to connect Google Ads" },
-          { status: 503 },
-        ),
-      );
-    }
-
     const redirectReturnTo = resolveSafeAppRedirectUrl(
       input.returnTo,
       `/${encodeURIComponent(input.workspaceId)}/ads?connected=${encodeURIComponent(input.network)}`,
@@ -549,7 +540,7 @@ export const startAdOAuthFlow = (input: {
 /**
  * Day-1 Social & Ads OAuth onboarding routes covering all 8 social platforms
  * (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky + Bluesky App Password + BYO X App)
- * and both Meta Ads & Google Ads (with `GOOGLE_ADS_DEVELOPER_TOKEN`).
+ * and both Meta Ads & Google Ads (project-level GCP Access Levels; optional legacy `GOOGLE_ADS_DEVELOPER_TOKEN`).
  */
 export const OAuthConnectRoutes = HttpRouter.use(
   Effect.fn(function* (router) {
@@ -580,9 +571,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
     const oauthProvidersResponse = HttpServerResponse.jsonUnsafe({
       ads: {
         google: {
-          configured:
-            resolveAdAppCredentials(config, "google") !== null &&
-            Option.isSome(config.googleAdsDeveloperToken),
+          configured: resolveAdAppCredentials(config, "google") !== null,
           developerTokenConfigured: Option.isSome(config.googleAdsDeveloperToken),
         },
         meta: {

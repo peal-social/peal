@@ -104,10 +104,10 @@ export const AdAdapterRegistryLive: Layer.Layer<AdAdapterRegistry, never, HttpCl
         : Option.none<string>();
 
       const meta = makeMetaAdsAdapter(httpClient);
-      const google = makeGoogleAdsAdapter(httpClient, {
-        ...(Option.isSome(developerToken) ? { developerToken: developerToken.value } : {}),
-        requireDeveloperToken: Option.isSome(maybeConfig),
-      });
+      const google = makeGoogleAdsAdapter(
+        httpClient,
+        Option.isSome(developerToken) ? { developerToken: developerToken.value } : {},
+      );
 
       const get = (network: AdNetwork) =>
         Match.value(network).pipe(

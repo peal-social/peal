@@ -13,6 +13,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import { AdAdapterRegistry } from "../src/adapters/ads/AdAdapter.ts";
 import {
   AdAdapterRegistryLive,
   AdExecutorLive,
@@ -59,6 +60,12 @@ const StartRespSchema = Schema.Struct({
 });
 
 const ProvidersRespSchema = Schema.Struct({
+  ads: Schema.Struct({
+    google: Schema.Struct({
+      configured: Schema.Boolean,
+      developerTokenConfigured: Schema.Boolean,
+    }),
+  }),
   social: Schema.Struct({
     linkedin: Schema.Struct({
       configured: Schema.Boolean,
@@ -1609,6 +1616,150 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
             expect(pubPagesOnlyUrl.searchParams.get("scope")).toBe(LINKEDIN_PAGE_SCOPES);
             expect(pubPagesOnly.state).toMatch(/^ost_linkedinPage_/u);
           }).pipe(Effect.provide(pagesOnly.sharedLayer));
+        }),
+      ),
+  );
+
+  it.effect(
+    "connects Google Ads OAuth and executes v26 adapter calls without GOOGLE_ADS_DEVELOPER_TOKEN (GCP project-level access)",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const seenHeaders: Array<{ readonly hasDevToken: boolean; readonly url: string }> = [];
+
+          const gads = yield* makeHarness({
+            config: {
+              googleAdsClientId: Option.some("gads_gcp_cid"),
+              googleAdsClientSecret: Option.some(Redacted.make("gads_gcp_secret")),
+              googleAdsDeveloperToken: Option.none(),
+            },
+            onOutbound: (req) => {
+              const parsed = new URL(req.url);
+              seenHeaders.push({
+                hasDevToken: req.headers["developer-token"] !== undefined,
+                url: req.url,
+              });
+
+              if (parsed.hostname === "oauth2.googleapis.com" && parsed.pathname === "/token") {
+                return {
+                  body: JSON.stringify({
+                    access_token: "gads_access_no_devtok",
+                    expires_in: 3600,
+                    refresh_token: "gads_refresh_no_devtok",
+                    scope: "https://www.googleapis.com/auth/adwords",
+                  }),
+                  status: 200,
+                };
+              }
+
+              if (
+                parsed.hostname === "googleads.googleapis.com" &&
+                parsed.pathname === "/v26/customers:listAccessibleCustomers"
+              ) {
+                return {
+                  body: JSON.stringify({
+                    resourceNames: ["customers/4171460697"],
+                  }),
+                  status: 200,
+                };
+              }
+
+              if (
+                parsed.hostname === "googleads.googleapis.com" &&
+                parsed.pathname === "/v26/customers/4171460697/googleAds:search"
+              ) {
+                return {
+                  body: JSON.stringify({
+                    results: [
+                      {
+                        campaign: {
+                          id: "9001",
+                          name: "Launch Search",
+                          status: "ENABLED",
+                        },
+                        metrics: {
+                          clicks: "42",
+                          conversions: 3,
+                          costMicros: "15000000",
+                          impressions: "1200",
+                        },
+                      },
+                    ],
+                  }),
+                  status: 200,
+                };
+              }
+
+              return { body: "{}", status: 404 };
+            },
+          });
+
+          yield* Effect.gen(function* () {
+            const peal = yield* PealApi.Client;
+            const adAdapters = yield* AdAdapterRegistry;
+            const wsId = WorkspaceId.make("ws_gads_no_devtok");
+            const ownerId = UserId.make("usr_gads_nodev");
+
+            yield* seedOwnerWorkspace(wsId, ownerId, "gadsnodev");
+            yield* gads.runtime.control.drain;
+
+            const providersRes = yield* gads.req("/api/oauth/providers");
+            expect(providersRes.status).toBe(200);
+            const providers = yield* readJsonAs(providersRes, ProvidersRespSchema);
+            expect(providers.ads.google.configured).toBe(true);
+            expect(providers.ads.google.developerTokenConfigured).toBe(false);
+
+            const startRes = yield* gads.req(`/api/oauth/${wsId}/ads/google/start`, {
+              body: "{}",
+              headers: {
+                authorization: "Bearer gadsnodev_owner",
+                "content-type": "application/json",
+              },
+              method: "POST",
+            });
+            expect(startRes.status).toBe(200);
+            const started = yield* readJsonAs(startRes, StartRespSchema);
+            const cookie = (startRes.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+
+            const cbRes = yield* gads.req(
+              `/api/oauth/ads/google/callback?code=gads_gcp_code&state=${encodeURIComponent(started.state)}`,
+              { headers: { cookie } },
+            );
+            expect(cbRes.status).toBe(302);
+            yield* gads.runtime.control.drain;
+
+            const adsView = yield* peal.WorkspaceAds.get(wsId, {
+              headers: Headers.fromInput({ authorization: "Bearer gadsnodev_owner" }),
+            });
+            const connected = Object.values(adsView?.accounts ?? {}).find(
+              (a) => a.network === "google",
+            );
+            expect(connected?.displayName).toContain("4171460697");
+            expect(connected?.status).toBe("connectedReadOnly");
+
+            const vault = yield* TokenVault;
+            const adCreds = yield* vault.listWorkspaceAdCredentials(wsId);
+            expect(adCreds.some((c) => c.credentials.externalAccountId === "4171460697")).toBe(
+              true,
+            );
+
+            const snapshots = yield* adAdapters.get("google").fetchCampaignSnapshots({
+              attributionWindow: "30d_click",
+              conversionAction: "purchase",
+              credentials: {
+                accessToken: Redacted.make("gads_access_no_devtok"),
+                externalAccountId: "4171460697",
+              },
+            });
+            expect(snapshots.length).toBe(1);
+            expect(snapshots[0]?.campaignName).toBe("Launch Search");
+
+            const googleApiCalls = seenHeaders.filter(
+              (h) => new URL(h.url).hostname === "googleads.googleapis.com",
+            );
+            expect(googleApiCalls.length).toBeGreaterThanOrEqual(2);
+            expect(googleApiCalls.every((h) => !h.hasDevToken)).toBe(true);
+          }).pipe(Effect.provide(gads.sharedLayer));
         }),
       ),
   );

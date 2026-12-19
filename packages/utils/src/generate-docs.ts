@@ -150,8 +150,8 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "Google Ads API developer token sent as the `developer-token` header (redacted; required for Google Ads OAuth and live API calls).",
-      requiredDisplay: "No (required for Google Ads)",
+        "Optional legacy Google Ads API developer token forwarded as the `developer-token` header when set (redacted; Google Ads API access levels are managed per Google Cloud project since September 9, 2026).",
+      requiredDisplay: "No",
       section: "socialAndAds",
     },
   ],

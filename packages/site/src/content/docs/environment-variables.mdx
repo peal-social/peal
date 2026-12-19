@@ -45,7 +45,7 @@ Peal keeps self-hosting clean with zero root `.env.example` clutter. Every envir
 | `BLUESKY_OAUTH_CLIENT_ID` | No | — | Bluesky AT Protocol OAuth client metadata URL hosted by your deployment; omit to connect via App Password (`POST /api/oauth/:workspaceId/social/bluesky/connect`). |
 | `GOOGLE_ADS_CLIENT_ID` | No | — | Dedicated Google OAuth client ID for Google Ads v26 OAuth (falls back to `GOOGLE_CLIENT_ID` if unset). |
 | `GOOGLE_ADS_CLIENT_SECRET` | No | — | Dedicated Google OAuth client secret for Google Ads v26 OAuth (redacted; falls back to `GOOGLE_CLIENT_SECRET` if unset). |
-| `GOOGLE_ADS_DEVELOPER_TOKEN` | No (required for Google Ads) | — | Google Ads API developer token sent as the `developer-token` header (redacted; required for Google Ads OAuth and live API calls). |
+| `GOOGLE_ADS_DEVELOPER_TOKEN` | No | — | Optional legacy Google Ads API developer token forwarded as the `developer-token` header when set (redacted; Google Ads API access levels are managed per Google Cloud project since September 9, 2026). |
 | `LINKEDIN_CLIENT_ID` | No | — | LinkedIn OAuth 2.0 app client ID for personal profile connections (`openid profile w_member_social`; also used as fallback for company pages if `LINKEDIN_PAGES_CLIENT_ID` is unset). |
 | `LINKEDIN_CLIENT_SECRET` | No | — | LinkedIn OAuth 2.0 app client secret for personal profile connections (redacted; also used as fallback for company pages if `LINKEDIN_PAGES_CLIENT_SECRET` is unset). |
 | `LINKEDIN_PAGES_CLIENT_ID` | No | — | Dedicated LinkedIn Community Management API OAuth 2.0 app client ID for company/organization page connections (`rw_organization_admin r_organization_social w_organization_social`; falls back to `LINKEDIN_CLIENT_ID` if unset). |
