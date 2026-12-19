@@ -33,7 +33,11 @@ import {
   requireSignedInHumanActor,
   requireWorkspaceMemberActor,
 } from "./HttpHelpers.ts";
-import { startAdOAuthFlow, startSocialOAuthFlow } from "./OAuthConnectRoutes.ts";
+import {
+  setOAuthStateCookie,
+  startAdOAuthFlow,
+  startSocialOAuthFlow,
+} from "./OAuthConnectRoutes.ts";
 
 const ReviewMetadataSchema = Schema.fromJsonString(
   Schema.Struct({
@@ -642,7 +646,12 @@ export const PublicVisitorRoutes = HttpRouter.use(
           workspaceId: record.workspaceId,
         });
 
-        return HttpServerResponse.jsonUnsafe(started);
+        return setOAuthStateCookie(
+          HttpServerResponse.jsonUnsafe(started),
+          started.state,
+          config.appUrl,
+          config.apiUrl,
+        );
       }).pipe(
         Effect.catch((res) => Effect.succeed(res)),
         withServices,
@@ -696,7 +705,12 @@ export const PublicVisitorRoutes = HttpRouter.use(
           workspaceId: record.workspaceId,
         });
 
-        return HttpServerResponse.jsonUnsafe(started);
+        return setOAuthStateCookie(
+          HttpServerResponse.jsonUnsafe(started),
+          started.state,
+          config.appUrl,
+          config.apiUrl,
+        );
       }).pipe(
         Effect.catch((res) => Effect.succeed(res)),
         withServices,

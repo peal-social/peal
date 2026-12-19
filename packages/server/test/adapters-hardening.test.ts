@@ -1,8 +1,13 @@
 import {
+  BadGateway,
   BadRequest,
   Conflict,
   Forbidden,
+  GatewayTimeout,
+  InternalServerError,
+  Locked,
   NotFound,
+  ServiceUnavailable,
   TooManyRequests,
   Unauthorized,
   UnprocessableEntity,
@@ -43,6 +48,7 @@ import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
 import {
   OAuthProfileLookupError,
+  formatOAuthStateSetCookie,
   parseOAuthTokenResponse,
   resolveAdAccountProfile,
   resolveSocialProfile,
@@ -107,6 +113,37 @@ describe("classifyDistilledError structured @distilled.cloud error classificatio
     expect(classifyDistilledError("x", "Forbidden by policy").kind).toBe("auth_expired");
     expect(classifyDistilledError("x", "BadRequest payload").kind).toBe("content_rejected");
     expect(classifyDistilledError("x", "Unprocessable entity").kind).toBe("content_rejected");
+  });
+
+  it("maps retryable 5xx/locked @distilled.cloud tags to network_error and checks rate limits before oauth", () => {
+    expect(classifyDistilledError("x", new Locked({ message: "Invalid upload lock" })).kind).toBe(
+      "network_error",
+    );
+    expect(
+      classifyDistilledError(
+        "instagram",
+        new InternalServerError({ message: "Invalid upstream response" }),
+      ).kind,
+    ).toBe("network_error");
+    expect(
+      classifyDistilledError("linkedin", new BadGateway({ message: "OAuth upstream error" })).kind,
+    ).toBe("network_error");
+    expect(
+      classifyDistilledError(
+        "threads",
+        new ServiceUnavailable({ message: "Access token service busy" }),
+      ).kind,
+    ).toBe("network_error");
+    expect(
+      classifyDistilledError("youtube", new GatewayTimeout({ message: "OAuth gateway timeout" }))
+        .kind,
+    ).toBe("network_error");
+
+    expect(classifyDistilledError("x", "OAuth rate limit exceeded").kind).toBe("rate_limited");
+    expect(classifyDistilledError("x", "429 Too Many Requests for OAuth access token").kind).toBe(
+      "rate_limited",
+    );
+    expect(classifyDistilledError("x", "OAuth TooManyRequests").kind).toBe("rate_limited");
   });
 });
 
@@ -499,6 +536,139 @@ describe("pollUntilReady and fail-closed video polling", () => {
       }),
   );
 
+  it.effect(
+    "X chunked video upload succeeds when STATUS omits processing_info with a valid media id, and stays pending when data is omitted",
+    () =>
+      Effect.gen(function* () {
+        let tweetCalled = false;
+        const readyHttp = PublicHttpFake((req) => {
+          if (req.url.startsWith("https://cdn.peal.example/")) {
+            return {
+              body: "video-bytes",
+              headers: { "content-type": "video/mp4" },
+              status: 200,
+            };
+          }
+          if (req.url.includes("api.x.com/2/media/upload/initialize")) {
+            return { body: JSON.stringify({ data: { id: "x_vid_ready" } }), status: 200 };
+          }
+          if (req.url.includes("append")) {
+            return { body: "{}", status: 204 };
+          }
+          if (req.url.includes("finalize")) {
+            return {
+              body: JSON.stringify({
+                data: {
+                  id: "x_vid_ready",
+                  processing_info: { check_after_secs: 1, state: "pending" },
+                },
+              }),
+              status: 200,
+            };
+          }
+          if (req.url.includes("api.x.com/2/media/upload") && req.method === "GET") {
+            return {
+              body: JSON.stringify({ data: { id: "x_vid_ready" } }),
+              status: 200,
+            };
+          }
+          if (req.url.includes("api.x.com/2/tweets") && req.method === "POST") {
+            tweetCalled = true;
+            return { body: JSON.stringify({ data: { id: "tw_vid_ok" } }), status: 201 };
+          }
+          return { body: "{}", status: 200 };
+        });
+
+        yield* Effect.gen(function* () {
+          const registry = yield* SocialAdapterRegistry;
+          const x = registry.get("x");
+          const fiber = yield* Effect.forkChild(
+            x.publish({
+              credentials: makeTestCreds("x_user_1", "@northwind"),
+              media: [
+                {
+                  byteSize: 11,
+                  mimeType: "video/mp4",
+                  url: "https://cdn.peal.example/ready.mp4",
+                },
+              ],
+              targetOptions: { platform: "x" },
+              text: "Video finished without processing_info",
+            }),
+          );
+          yield* advancePollingClock(3);
+          const result = yield* Fiber.join(fiber);
+          expect(tweetCalled).toBe(true);
+          expect(result.externalPostId).toBe("tw_vid_ok");
+        }).pipe(Effect.provide(SocialAdapterRegistryLive.pipe(Layer.provideMerge(readyHttp))));
+
+        let missingDataTweetCalled = false;
+        const missingDataHttp = PublicHttpFake((req) => {
+          if (req.url.startsWith("https://cdn.peal.example/")) {
+            return {
+              body: "video-bytes",
+              headers: { "content-type": "video/mp4" },
+              status: 200,
+            };
+          }
+          if (req.url.includes("api.x.com/2/media/upload/initialize")) {
+            return { body: JSON.stringify({ data: { id: "x_vid_empty" } }), status: 200 };
+          }
+          if (req.url.includes("append")) {
+            return { body: "{}", status: 204 };
+          }
+          if (req.url.includes("finalize")) {
+            return {
+              body: JSON.stringify({
+                data: {
+                  id: "x_vid_empty",
+                  processing_info: { check_after_secs: 1, state: "pending" },
+                },
+              }),
+              status: 200,
+            };
+          }
+          if (req.url.includes("api.x.com/2/media/upload") && req.method === "GET") {
+            return { body: JSON.stringify({}), status: 200 };
+          }
+          if (req.url.includes("api.x.com/2/tweets") && req.method === "POST") {
+            missingDataTweetCalled = true;
+            return { body: JSON.stringify({ data: { id: "tw_bad" } }), status: 201 };
+          }
+          return { body: "{}", status: 200 };
+        });
+
+        yield* Effect.gen(function* () {
+          const registry = yield* SocialAdapterRegistry;
+          const x = registry.get("x");
+          const fiber = yield* Effect.forkChild(
+            x.publish({
+              credentials: makeTestCreds("x_user_1", "@northwind"),
+              media: [
+                {
+                  byteSize: 11,
+                  mimeType: "video/mp4",
+                  url: "https://cdn.peal.example/empty.mp4",
+                },
+              ],
+              targetOptions: { platform: "x" },
+              text: "Video status with no data",
+            }),
+          );
+          yield* advancePollingClock(20);
+          const exit = yield* Fiber.await(fiber);
+          expect(Exit.isFailure(exit)).toBe(true);
+          expect(missingDataTweetCalled).toBe(false);
+          if (Exit.isFailure(exit)) {
+            const failure = exit.cause.reasons[0];
+            expect(failure?._tag === "Fail" && failure.error.kind).toBe("network_error");
+          }
+        }).pipe(
+          Effect.provide(SocialAdapterRegistryLive.pipe(Layer.provideMerge(missingDataHttp))),
+        );
+      }),
+  );
+
   it.effect("Bluesky video polling fails with retryable network_error on timeout", () =>
     Effect.gen(function* () {
       const fakeHttp = PublicHttpFake((req) => {
@@ -798,6 +968,47 @@ describe("GoogleAdsAdapter and MetaAdsAdapter hardening", () => {
 });
 
 describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", () => {
+  it("formats peal_oauth_state SameSite/Secure attributes based on appUrl/apiUrl origins", () => {
+    const crossSite = formatOAuthStateSetCookie(
+      "ost_abc",
+      "https://app.peal-web.example",
+      "https://api.peal-cloud.example",
+      600,
+    );
+    expect(crossSite).toContain("SameSite=None");
+    expect(crossSite).toContain("Secure");
+    expect(crossSite).toContain("HttpOnly");
+    expect(crossSite).toContain("Path=/api/oauth");
+
+    const crossSiteClear = formatOAuthStateSetCookie(
+      "",
+      "https://app.peal-web.example",
+      "https://api.peal-cloud.example",
+      0,
+    );
+    expect(crossSiteClear).toContain("Max-Age=0");
+    expect(crossSiteClear).toContain("SameSite=None");
+    expect(crossSiteClear).toContain("Secure");
+
+    const sameSite = formatOAuthStateSetCookie(
+      "ost_abc",
+      "https://app.peal.example",
+      "https://api.peal.example",
+      600,
+    );
+    expect(sameSite).toContain("SameSite=Lax");
+    expect(sameSite).toContain("Secure");
+    expect(sameSite).not.toContain("SameSite=None");
+
+    const localHttp = formatOAuthStateSetCookie(
+      "ost_abc",
+      "http://localhost:3000",
+      "http://localhost:3001",
+      600,
+    );
+    expect(localHttp).toContain("SameSite=Lax");
+    expect(localHttp).not.toContain("Secure");
+  });
   it.effect(
     "resolveSocialProfile and resolveAdAccountProfile fail closed without fabricating IDs",
     () =>
@@ -1049,13 +1260,33 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             const liCookiePair = setCookie.split(";")[0] ?? "";
             const liState = yield* readState(liStartRes);
 
-            // Missing state cookie is rejected with 400
+            // Missing or wrong state cookie is rejected with 400 WITHOUT burning victim's OAuth state
             const missingCookieCb = yield* req(
               `/api/oauth/social/linkedin/callback?code=c1&state=${encodeURIComponent(liState)}`,
             );
             expect(missingCookieCb.status).toBe(400);
 
-            // Valid state cookie succeeds and clears cookie on read
+            const wrongCookieCb = yield* req(
+              `/api/oauth/social/linkedin/callback?code=c1&state=${encodeURIComponent(liState)}`,
+              { headers: { cookie: "peal_oauth_state=ost_wrong_attacker_cookie" } },
+            );
+            expect(wrongCookieCb.status).toBe(400);
+
+            const missingCookieErrCb = yield* req(
+              `/api/oauth/social/linkedin/callback?error=access_denied&state=${encodeURIComponent(liState)}`,
+            );
+            expect(missingCookieErrCb.status).toBe(400);
+
+            // Victim's state survived all forged callbacks and still succeeds with the real cookie
+            const survivedCb = yield* req(
+              `/api/oauth/social/linkedin/callback?code=c_real&state=${encodeURIComponent(liState)}`,
+              { headers: { cookie: liCookiePair } },
+            );
+            expect(survivedCb.status).toBe(302);
+            expect(survivedCb.headers.get("location") ?? "").toContain("accountId=soc_linkedin_");
+            expect(survivedCb.headers.get("set-cookie") ?? "").toContain("Max-Age=0");
+
+            // Second flow issues a distinct state cookie and clears cookie on completion
             const liStart2Res = yield* req(`/api/oauth/${wsId}/social/linkedin/start`, {
               headers: { authorization: "Bearer tok_hard_owner" },
               method: "POST",
@@ -1102,6 +1333,218 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             );
             const storedAfterFail = yield* vault.listWorkspaceSocialCredentials(wsId);
             expect(storedAfterFail.some((c) => c.platform === "instagram")).toBe(false);
+          }).pipe(Effect.provide(sharedLayer));
+        }),
+      ),
+  );
+
+  it.live(
+    "emits SameSite=None; Secure on cross-site HTTPS deploys and enforces state cookie on public Connect Link flows",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const wsId = WorkspaceId.make("ws_oauth_xsite");
+          const ownerId = UserId.make("usr_oauth_xsite");
+
+          const fakeHttp = PublicHttpFake((req) => {
+            if (req.url === "https://www.linkedin.com/oauth/v2/accessToken") {
+              return {
+                body: JSON.stringify({ access_token: "li_xsite_tok", expires_in: 3600 }),
+                status: 200,
+              };
+            }
+            if (req.url === "https://api.linkedin.com/v2/userinfo") {
+              return {
+                body: JSON.stringify({ name: "XSite Client", sub: "li_xsite_1" }),
+                status: 200,
+              };
+            }
+            return { body: "{}", status: 200 };
+          });
+
+          const cfg = ServerConfigTest({
+            apiUrl: "https://api.peal-host.example",
+            appUrl: "https://app.tenant-ui.example",
+            billingEnabled: false,
+            linkedinClientId: Option.some("li_cid"),
+            linkedinClientSecret: Option.some(Redacted.make("li_sec")),
+            metaAppId: Option.some("meta_cid"),
+            metaAppSecret: Option.some(Redacted.make("meta_sec")),
+          });
+
+          const runtime = makePealRuntimeInMemory({ manual: true });
+          const payments = makePaymentProviderMemory();
+          const baseInfra = Layer.mergeAll(
+            cfg,
+            fakeHttp,
+            OperationalStoreMemory,
+            MailerMemory,
+            PostHogServiceMemory,
+            MediaStorageMemory,
+            SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
+            AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+          );
+          const authAndVault = Layer.mergeAll(
+            PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
+            TokenVaultLive.pipe(Layer.provide(baseInfra)),
+          );
+          const fullInfra = Layer.mergeAll(
+            baseInfra,
+            authAndVault,
+            AuthServiceLive.pipe(Layer.provide(Layer.mergeAll(baseInfra, authAndVault))),
+            AdCredentialStoreVaultLive.pipe(Layer.provide(authAndVault)),
+          );
+          const externals = Layer.mergeAll(
+            SessionLive,
+            ErasureCascadeLive,
+            ReconnectAlertsLive,
+            payments.layer,
+            PublishDispatcherLive,
+            AdExecutorLive,
+          ).pipe(Layer.provide(fullInfra));
+          const appLayer = Layer.mergeAll(
+            fullInfra,
+            externals,
+            runtime.layer.pipe(Layer.provide(externals)),
+          );
+
+          const sharedCtx = yield* Layer.build(appLayer);
+          const sharedLayer = Layer.succeedContext(sharedCtx);
+          const httpLayer = PealFullServerRoutes.pipe(Layer.provide(sharedLayer));
+          const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
+          yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+          const req = (path: string, init?: RequestInit) =>
+            Effect.promise(() =>
+              handler(new Request(`https://api.peal-host.example${path}`, init)),
+            );
+
+          yield* Effect.gen(function* () {
+            const auth = yield* AuthService;
+            const store = yield* OperationalStore;
+            const peal = yield* PealApi.Client;
+
+            yield* store.upsertMembership({
+              email: "owner@xsite.example",
+              mfaEnabled: true,
+              name: "XSite Owner",
+              role: "owner",
+              userId: ownerId,
+              workspaceId: wsId,
+            });
+            yield* auth.registerSession({
+              secondFactor: true,
+              token: "tok_xsite_person",
+              userId: ownerId,
+            });
+            yield* auth.registerSession({
+              role: "owner",
+              secondFactor: true,
+              token: "tok_xsite_owner",
+              userId: ownerId,
+              workspaceId: wsId,
+            });
+            yield* peal.CreateWorkspace(
+              new CreateWorkspace({
+                name: "XSite WS",
+                ownerId,
+                slug: "xsite-ws",
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: wsId,
+              }),
+              { headers: Headers.fromInput({ authorization: "Bearer tok_xsite_person" }) },
+            );
+            yield* runtime.control.drain;
+
+            const StateRespSchema = Schema.Struct({ state: Schema.String });
+            const readState = (res: Response) =>
+              Effect.promise(() => res.json()).pipe(
+                Effect.map((raw) => Schema.decodeUnknownSync(StateRespSchema)(raw).state),
+              );
+
+            // Owner /start emits SameSite=None; Secure on cross-site HTTPS
+            const ownerStart = yield* req(`/api/oauth/${wsId}/social/linkedin/start`, {
+              headers: { authorization: "Bearer tok_xsite_owner" },
+              method: "POST",
+            });
+            expect(ownerStart.status).toBe(200);
+            const ownerSetCookie = ownerStart.headers.get("set-cookie") ?? "";
+            expect(ownerSetCookie).toContain("SameSite=None");
+            expect(ownerSetCookie).toContain("Secure");
+
+            // Create Connect Link and verify social + ads /start set SameSite=None; Secure cookie
+            const clCreate = yield* req(`/api/workspaces/${wsId}/connect-links`, {
+              body: JSON.stringify({
+                allowedAdNetworks: ["meta"],
+                allowedPlatforms: ["linkedin"],
+                label: "Cross-site Connect",
+                maxUses: 2,
+              }),
+              headers: {
+                authorization: "Bearer tok_xsite_owner",
+                "content-type": "application/json",
+              },
+              method: "POST",
+            });
+            expect(clCreate.status).toBe(201);
+            const clRaw = yield* Effect.promise(() => clCreate.json());
+            const clToken = Schema.decodeUnknownSync(Schema.Struct({ token: Schema.String }))(
+              clRaw,
+            ).token;
+
+            const visSocialStart = yield* req(
+              `/api/public/connect/${clToken}/social/linkedin/start`,
+              { method: "POST" },
+            );
+            expect(visSocialStart.status).toBe(200);
+            const visSocialSetCookie = visSocialStart.headers.get("set-cookie") ?? "";
+            expect(visSocialSetCookie).toContain("peal_oauth_state=");
+            expect(visSocialSetCookie).toContain("SameSite=None");
+            expect(visSocialSetCookie).toContain("Secure");
+            const visSocialCookie = visSocialSetCookie.split(";")[0] ?? "";
+            const visSocialState = yield* readState(visSocialStart);
+
+            // Visitor callback without cookie fails 400 and preserves state
+            const visForgedCb = yield* req(
+              `/api/oauth/social/linkedin/callback?code=c_vis&state=${encodeURIComponent(visSocialState)}`,
+            );
+            expect(visForgedCb.status).toBe(400);
+
+            const visOkCb = yield* req(
+              `/api/oauth/social/linkedin/callback?code=c_vis&state=${encodeURIComponent(visSocialState)}`,
+              { headers: { cookie: visSocialCookie } },
+            );
+            expect(visOkCb.status).toBe(302);
+            expect(visOkCb.headers.get("location") ?? "").toContain("accountId=soc_linkedin_");
+            const visClearCookie = visOkCb.headers.get("set-cookie") ?? "";
+            expect(visClearCookie).toContain("Max-Age=0");
+            expect(visClearCookie).toContain("SameSite=None");
+            expect(visClearCookie).toContain("Secure");
+
+            // Public Connect Link ads /start also emits SameSite=None; Secure cookie and enforces CSRF on callback
+            const visAdStart = yield* req(`/api/public/connect/${clToken}/ads/meta/start`, {
+              method: "POST",
+            });
+            expect(visAdStart.status).toBe(200);
+            const visAdSetCookie = visAdStart.headers.get("set-cookie") ?? "";
+            expect(visAdSetCookie).toContain("peal_oauth_state=");
+            expect(visAdSetCookie).toContain("SameSite=None");
+            expect(visAdSetCookie).toContain("Secure");
+            const visAdCookie = visAdSetCookie.split(";")[0] ?? "";
+            const visAdState = yield* readState(visAdStart);
+
+            const visAdForgedCb = yield* req(
+              `/api/oauth/ads/meta/callback?error=access_denied&state=${encodeURIComponent(visAdState)}`,
+            );
+            expect(visAdForgedCb.status).toBe(400);
+
+            const visAdErrCb = yield* req(
+              `/api/oauth/ads/meta/callback?error=access_denied&state=${encodeURIComponent(visAdState)}`,
+              { headers: { cookie: visAdCookie } },
+            );
+            expect(visAdErrCb.status).toBe(302);
+            expect(visAdErrCb.headers.get("location") ?? "").toContain("oauth_error=access_denied");
+            expect(visAdErrCb.headers.get("set-cookie") ?? "").toContain("Max-Age=0");
           }).pipe(Effect.provide(sharedLayer));
         }),
       ),

@@ -86,19 +86,59 @@ const isHttpsUrl = (rawUrl: string): boolean => {
   }
 };
 
-const formatOAuthStateSetCookie = (value: string, apiUrl: string, maxAgeSec: number): string => {
+const isCrossSiteHttps = (appUrl: string, apiUrl: string): boolean => {
+  try {
+    const app = new URL(appUrl);
+    const api = new URL(apiUrl);
+    if (app.protocol !== "https:" || api.protocol !== "https:") {
+      return false;
+    }
+
+    const appHost = app.hostname.toLowerCase();
+    const apiHost = api.hostname.toLowerCase();
+    if (appHost === apiHost) {
+      return false;
+    }
+
+    const appSite = appHost.split(".").slice(-2).join(".");
+    const apiSite = apiHost.split(".").slice(-2).join(".");
+    return appSite !== apiSite;
+  } catch {
+    return false;
+  }
+};
+
+export const formatOAuthStateSetCookie = (
+  value: string,
+  appUrl: string,
+  apiUrl: string,
+  maxAgeSec = OAUTH_STATE_COOKIE_MAX_AGE_SEC,
+): string => {
+  const crossSite = isCrossSiteHttps(appUrl, apiUrl);
   const parts = [
     `${OAUTH_STATE_COOKIE_NAME}=${value}`,
     "HttpOnly",
     "Path=/api/oauth",
     `Max-Age=${String(maxAgeSec)}`,
-    "SameSite=Lax",
+    crossSite ? "SameSite=None" : "SameSite=Lax",
   ];
-  if (isHttpsUrl(apiUrl)) {
+  if (crossSite || isHttpsUrl(apiUrl)) {
     parts.push("Secure");
   }
   return parts.join("; ");
 };
+
+export const setOAuthStateCookie = (
+  response: HttpServerResponse.HttpServerResponse,
+  state: string,
+  appUrl: string,
+  apiUrl: string,
+): HttpServerResponse.HttpServerResponse =>
+  HttpServerResponse.setHeader(
+    response,
+    "set-cookie",
+    formatOAuthStateSetCookie(state, appUrl, apiUrl, OAUTH_STATE_COOKIE_MAX_AGE_SEC),
+  );
 
 const readCookieValue = (cookieHeader: string | undefined, name: string): string | null => {
   if (cookieHeader === undefined || cookieHeader.length === 0) {
@@ -133,9 +173,14 @@ const constantTimeEqual = (a: string, b: string): boolean => {
 
 const clearOAuthStateCookie = (
   response: HttpServerResponse.HttpServerResponse,
+  appUrl: string,
   apiUrl: string,
 ): HttpServerResponse.HttpServerResponse =>
-  HttpServerResponse.setHeader(response, "set-cookie", formatOAuthStateSetCookie("", apiUrl, 0));
+  HttpServerResponse.setHeader(
+    response,
+    "set-cookie",
+    formatOAuthStateSetCookie("", appUrl, apiUrl, 0),
+  );
 
 const StartOAuthBodySchema = Schema.Struct({
   returnTo: Schema.optional(Schema.String),
@@ -390,7 +435,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
     const maybeClearCookie = (
       response: HttpServerResponse.HttpServerResponse,
       shouldClear: boolean,
-    ) => (shouldClear ? clearOAuthStateCookie(response, config.apiUrl) : response);
+    ) => (shouldClear ? clearOAuthStateCookie(response, config.appUrl, config.apiUrl) : response);
 
     // 1. Provider capability discovery (zero secrets)
     const oauthProvidersResponse = HttpServerResponse.jsonUnsafe({
@@ -488,11 +533,11 @@ export const OAuthConnectRoutes = HttpRouter.use(
           workspaceId,
         });
 
-        return HttpServerResponse.jsonUnsafe(started).pipe(
-          HttpServerResponse.setHeader(
-            "set-cookie",
-            formatOAuthStateSetCookie(started.state, config.apiUrl, OAUTH_STATE_COOKIE_MAX_AGE_SEC),
-          ),
+        return setOAuthStateCookie(
+          HttpServerResponse.jsonUnsafe(started),
+          started.state,
+          config.appUrl,
+          config.apiUrl,
         );
       }).pipe(
         Effect.catch((res) => Effect.succeed(res)),
@@ -519,29 +564,26 @@ export const OAuthConnectRoutes = HttpRouter.use(
 
         if (oauthError !== null) {
           if (stateParam !== null) {
+            if (stateCookie === null || !constantTimeEqual(stateCookie, stateParam)) {
+              return maybeClearCookie(
+                HttpServerResponse.jsonUnsafe(
+                  { error: "Invalid or missing OAuth state cookie" },
+                  { status: 400 },
+                ),
+                hasStateCookie,
+              );
+            }
             const consumed = yield* store
               .consumeOAuthState(stateParam)
               .pipe(Effect.orElseSucceed(() => null));
             if (consumed !== null && consumed.kind === "social" && consumed.provider === platform) {
-              const isOwnerFlow = consumed.connectTokenHash === null;
-              if (
-                isOwnerFlow &&
-                (stateCookie === null || !constantTimeEqual(stateCookie, stateParam))
-              ) {
-                return maybeClearCookie(
-                  HttpServerResponse.jsonUnsafe(
-                    { error: "Invalid or missing OAuth state cookie" },
-                    { status: 400 },
-                  ),
-                  hasStateCookie,
-                );
-              }
-              return maybeClearCookie(
+              return clearOAuthStateCookie(
                 HttpServerResponse.redirect(
                   appendRedirectQuery(consumed.redirectAfter, { oauth_error: oauthError }),
                   { status: 302 },
                 ),
-                isOwnerFlow || hasStateCookie,
+                config.appUrl,
+                config.apiUrl,
               );
             }
           }
@@ -565,25 +607,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           );
         }
 
-        const oauthState = yield* store
-          .consumeOAuthState(stateParam)
-          .pipe(Effect.orElseSucceed(() => null));
-        if (
-          oauthState === null ||
-          oauthState.kind !== "social" ||
-          oauthState.provider !== platform
-        ) {
-          return maybeClearCookie(
-            HttpServerResponse.jsonUnsafe(
-              { error: "Invalid or expired OAuth state" },
-              { status: 400 },
-            ),
-            hasStateCookie,
-          );
-        }
-
-        const isOwnerFlow = oauthState.connectTokenHash === null;
-        if (isOwnerFlow && (stateCookie === null || !constantTimeEqual(stateCookie, stateParam))) {
+        if (stateCookie === null || !constantTimeEqual(stateCookie, stateParam)) {
           return maybeClearCookie(
             HttpServerResponse.jsonUnsafe(
               { error: "Invalid or missing OAuth state cookie" },
@@ -592,8 +616,27 @@ export const OAuthConnectRoutes = HttpRouter.use(
             hasStateCookie,
           );
         }
+
+        const oauthState = yield* store
+          .consumeOAuthState(stateParam)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (
+          oauthState === null ||
+          oauthState.kind !== "social" ||
+          oauthState.provider !== platform
+        ) {
+          return clearOAuthStateCookie(
+            HttpServerResponse.jsonUnsafe(
+              { error: "Invalid or expired OAuth state" },
+              { status: 400 },
+            ),
+            config.appUrl,
+            config.apiUrl,
+          );
+        }
+
         const respond = (res: HttpServerResponse.HttpServerResponse) =>
-          maybeClearCookie(res, isOwnerFlow || hasStateCookie);
+          clearOAuthStateCookie(res, config.appUrl, config.apiUrl);
 
         const byoXApp =
           platform === "x"
@@ -1212,11 +1255,11 @@ export const OAuthConnectRoutes = HttpRouter.use(
           workspaceId,
         });
 
-        return HttpServerResponse.jsonUnsafe(started).pipe(
-          HttpServerResponse.setHeader(
-            "set-cookie",
-            formatOAuthStateSetCookie(started.state, config.apiUrl, OAUTH_STATE_COOKIE_MAX_AGE_SEC),
-          ),
+        return setOAuthStateCookie(
+          HttpServerResponse.jsonUnsafe(started),
+          started.state,
+          config.appUrl,
+          config.apiUrl,
         );
       }).pipe(
         Effect.catch((res) => Effect.succeed(res)),
@@ -1243,29 +1286,26 @@ export const OAuthConnectRoutes = HttpRouter.use(
 
         if (oauthError !== null) {
           if (stateParam !== null) {
+            if (stateCookie === null || !constantTimeEqual(stateCookie, stateParam)) {
+              return maybeClearCookie(
+                HttpServerResponse.jsonUnsafe(
+                  { error: "Invalid or missing OAuth state cookie" },
+                  { status: 400 },
+                ),
+                hasStateCookie,
+              );
+            }
             const consumed = yield* store
               .consumeOAuthState(stateParam)
               .pipe(Effect.orElseSucceed(() => null));
             if (consumed !== null && consumed.kind === "ad" && consumed.provider === network) {
-              const isOwnerFlow = consumed.connectTokenHash === null;
-              if (
-                isOwnerFlow &&
-                (stateCookie === null || !constantTimeEqual(stateCookie, stateParam))
-              ) {
-                return maybeClearCookie(
-                  HttpServerResponse.jsonUnsafe(
-                    { error: "Invalid or missing OAuth state cookie" },
-                    { status: 400 },
-                  ),
-                  hasStateCookie,
-                );
-              }
-              return maybeClearCookie(
+              return clearOAuthStateCookie(
                 HttpServerResponse.redirect(
                   appendRedirectQuery(consumed.redirectAfter, { oauth_error: oauthError }),
                   { status: 302 },
                 ),
-                isOwnerFlow || hasStateCookie,
+                config.appUrl,
+                config.apiUrl,
               );
             }
           }
@@ -1289,21 +1329,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           );
         }
 
-        const oauthState = yield* store
-          .consumeOAuthState(stateParam)
-          .pipe(Effect.orElseSucceed(() => null));
-        if (oauthState === null || oauthState.kind !== "ad" || oauthState.provider !== network) {
-          return maybeClearCookie(
-            HttpServerResponse.jsonUnsafe(
-              { error: "Invalid or expired ad OAuth state" },
-              { status: 400 },
-            ),
-            hasStateCookie,
-          );
-        }
-
-        const isOwnerFlow = oauthState.connectTokenHash === null;
-        if (isOwnerFlow && (stateCookie === null || !constantTimeEqual(stateCookie, stateParam))) {
+        if (stateCookie === null || !constantTimeEqual(stateCookie, stateParam)) {
           return maybeClearCookie(
             HttpServerResponse.jsonUnsafe(
               { error: "Invalid or missing OAuth state cookie" },
@@ -1312,8 +1338,23 @@ export const OAuthConnectRoutes = HttpRouter.use(
             hasStateCookie,
           );
         }
+
+        const oauthState = yield* store
+          .consumeOAuthState(stateParam)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (oauthState === null || oauthState.kind !== "ad" || oauthState.provider !== network) {
+          return clearOAuthStateCookie(
+            HttpServerResponse.jsonUnsafe(
+              { error: "Invalid or expired ad OAuth state" },
+              { status: 400 },
+            ),
+            config.appUrl,
+            config.apiUrl,
+          );
+        }
+
         const respond = (res: HttpServerResponse.HttpServerResponse) =>
-          maybeClearCookie(res, isOwnerFlow || hasStateCookie);
+          clearOAuthStateCookie(res, config.appUrl, config.apiUrl);
 
         const creds = resolveAdAppCredentials(config, network);
         if (creds === null) {

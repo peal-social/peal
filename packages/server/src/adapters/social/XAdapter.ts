@@ -172,7 +172,7 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
               platform: "x",
               poll: (attempt) =>
                 (attempt === 0
-                  ? Effect.succeed(initialProcessingInfo)
+                  ? Effect.succeed(finalized.data)
                   : runDistilled(
                       "x",
                       creds,
@@ -181,14 +181,18 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
                         command: "STATUS",
                         media_id: resolvedMediaId,
                       }),
-                    ).pipe(Effect.map((statusRes) => statusRes.data?.processing_info))
+                    ).pipe(Effect.map((statusRes) => statusRes.data))
                 ).pipe(
                   Effect.flatMap(
-                    (
-                      processingInfo,
-                    ): Effect.Effect<PollStepResult<undefined>, SocialAdapterError> => {
-                      if (processingInfo === undefined) {
+                    (data): Effect.Effect<PollStepResult<undefined>, SocialAdapterError> => {
+                      if (data === undefined) {
                         return Effect.succeed({ _tag: "pending" });
+                      }
+                      const processingInfo = data.processing_info;
+                      if (processingInfo === undefined) {
+                        return data.id.length > 0
+                          ? Effect.succeed({ _tag: "done", value: undefined })
+                          : Effect.succeed({ _tag: "pending" });
                       }
                       if (processingInfo.state === "succeeded") {
                         return Effect.succeed({ _tag: "done", value: undefined });

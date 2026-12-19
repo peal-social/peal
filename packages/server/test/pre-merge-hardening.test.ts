@@ -1125,6 +1125,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             { method: "POST" },
           );
           expect(publicConnectStart.status).toBe(200);
+          expect(publicConnectStart.headers.get("set-cookie") ?? "").toContain("peal_oauth_state=");
 
           // 10. Wired Webhook + Scheduled Publish + LiveVerification + Cancel + TokenHealth dedupe + API logs + DomainSync
           const regWebhookRes = yield* req("/v1/RegisterWebhookEndpoint", {
@@ -1908,23 +1909,29 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const clData = Schema.decodeUnknownSync(Schema.Struct({ token: Schema.String }))(clJson);
 
           const StateRespSchema = Schema.Struct({ state: Schema.String });
+          const oauthStateCookie = (res: Response): string =>
+            (res.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+
           // Start two concurrent visitor OAuth flows before completing either
           const visStart1Res = yield* req(
             `/api/public/connect/${clData.token}/social/instagram/start`,
             { method: "POST" },
           );
+          expect(visStart1Res.headers.get("set-cookie") ?? "").toContain("peal_oauth_state=");
           const visStart1Json = yield* Effect.promise(() => visStart1Res.json());
           const visStart1 = Schema.decodeUnknownSync(StateRespSchema)(visStart1Json);
           const visStart2Res = yield* req(
             `/api/public/connect/${clData.token}/social/linkedin/start`,
             { method: "POST" },
           );
+          expect(visStart2Res.headers.get("set-cookie") ?? "").toContain("peal_oauth_state=");
           const visStart2Json = yield* Effect.promise(() => visStart2Res.json());
           const visStart2 = Schema.decodeUnknownSync(StateRespSchema)(visStart2Json);
 
           // 1st callback succeeds -> IG Business Account resolved + Page access_token stored + accountId appended!
           const cb1 = yield* req(
             `/api/oauth/social/instagram/callback?code=ig_code_1&state=${encodeURIComponent(visStart1.state)}`,
+            { headers: { cookie: oauthStateCookie(visStart1Res) } },
           );
           expect(cb1.status).toBe(302);
           const cb1Loc = cb1.headers.get("location") ?? "";
@@ -1940,6 +1947,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           // 2nd callback hits maxUses=1 -> redirected with oauth_error=connect_link_exhausted & NO 2nd token stored!
           const cb2 = yield* req(
             `/api/oauth/social/linkedin/callback?code=li_code_2&state=${encodeURIComponent(visStart2.state)}`,
+            { headers: { cookie: oauthStateCookie(visStart2Res) } },
           );
           expect(cb2.status).toBe(302);
           expect(cb2.headers.get("location") ?? "").toContain("oauth_error=connect_link_exhausted");
@@ -1956,8 +1964,6 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           });
           const liErrStartJson = yield* Effect.promise(() => liErrStartRes.json());
           const liErrStart = Schema.decodeUnknownSync(StateRespSchema)(liErrStartJson);
-          const oauthStateCookie = (res: Response): string =>
-            (res.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
 
           const liErrCb = yield* req(
             `/api/oauth/social/linkedin/callback?error=access_denied&state=${encodeURIComponent(liErrStart.state)}`,
