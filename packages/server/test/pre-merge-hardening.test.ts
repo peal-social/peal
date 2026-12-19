@@ -982,8 +982,12 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           )(liStartRaw);
           expect(liStart.authorizationUrl).toContain("linkedin.com/oauth/v2/authorization");
 
+          const oauthStateCookie = (res: Response): string =>
+            (res.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+
           const liCbRes = yield* req(
             `/api/oauth/social/linkedin/callback?code=auth_code_li&state=${encodeURIComponent(liStart.state)}`,
+            { headers: { cookie: oauthStateCookie(liStartRes) } },
           );
           expect(liCbRes.status).toBe(302);
           yield* runtime.control.drain;
@@ -1030,6 +1034,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           );
           const gadsCbRes = yield* req(
             `/api/oauth/ads/google/callback?code=gads_code&state=${encodeURIComponent(gadsStart.state)}`,
+            { headers: { cookie: oauthStateCookie(gadsStartRes) } },
           );
           expect(gadsCbRes.status).toBe(302);
           expect((yield* Ref.get(seenGoogleOAuthDevTokens))[0]).toBe("gads_dev_tok_1");
@@ -1951,8 +1956,12 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           });
           const liErrStartJson = yield* Effect.promise(() => liErrStartRes.json());
           const liErrStart = Schema.decodeUnknownSync(StateRespSchema)(liErrStartJson);
+          const oauthStateCookie = (res: Response): string =>
+            (res.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+
           const liErrCb = yield* req(
             `/api/oauth/social/linkedin/callback?error=access_denied&state=${encodeURIComponent(liErrStart.state)}`,
+            { headers: { cookie: oauthStateCookie(liErrStartRes) } },
           );
           expect(liErrCb.status).toBe(302);
           expect(liErrCb.headers.get("location") ?? "").toContain("oauth_error=access_denied");
@@ -1968,6 +1977,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const liOkStart = Schema.decodeUnknownSync(StateRespSchema)(liOkStartJson);
           const liOkCb = yield* req(
             `/api/oauth/social/linkedin/callback?code=li_code_ok&state=${encodeURIComponent(liOkStart.state)}`,
+            { headers: { cookie: oauthStateCookie(liOkStartRes) } },
           );
           expect(liOkCb.status).toBe(302);
           const liAccId =
@@ -4015,8 +4025,12 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           });
           const igStartJson = yield* Effect.promise(() => igStartRes.json());
           const igStart = Schema.decodeUnknownSync(StateSchema)(igStartJson);
+          const oauthStateCookie = (res: Response): string =>
+            (res.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+
           const igCb = yield* req(
             `/api/oauth/social/instagram/callback?code=ig_code&state=${encodeURIComponent(igStart.state)}`,
+            { headers: { cookie: oauthStateCookie(igStartRes) } },
           );
           expect(igCb.status).toBe(302);
           const igAccId =
@@ -4040,6 +4054,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const thStart = Schema.decodeUnknownSync(StateSchema)(thStartJson);
           const thCb = yield* req(
             `/api/oauth/social/threads/callback?code=th_code&state=${encodeURIComponent(thStart.state)}`,
+            { headers: { cookie: oauthStateCookie(thStartRes) } },
           );
           expect(thCb.status).toBe(302);
           const thAccId =
@@ -4060,6 +4075,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const mAdStart = Schema.decodeUnknownSync(StateSchema)(mAdStartJson);
           const mAdCb = yield* req(
             `/api/oauth/ads/meta/callback?code=mad_code&state=${encodeURIComponent(mAdStart.state)}`,
+            { headers: { cookie: oauthStateCookie(mAdStartRes) } },
           );
           expect(mAdCb.status).toBe(302);
           const mAdAccId =

@@ -29,6 +29,7 @@ import {
   validateMediaUpload,
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
+import { timingSafeEqualHex } from "../shared/ServerHelpers.ts";
 import {
   isSafeIdentifier,
   randomTokenHex,
@@ -107,20 +108,6 @@ const isValidOAuthRedirectUri = (rawUri: string): boolean => {
   }
 
   return false;
-};
-
-const timingSafeEqualHex = (left: string, right: string): boolean => {
-  if (left.length !== right.length) {
-    return false;
-  }
-
-  let diff = 0;
-
-  for (let idx = 0; idx < left.length; idx += 1) {
-    diff |= (left.codePointAt(idx) ?? 0) ^ (right.codePointAt(idx) ?? 0);
-  }
-
-  return diff === 0;
 };
 
 const utf8Encoder = new TextEncoder();
@@ -1356,7 +1343,13 @@ export const EnterpriseRoutes = HttpRouter.use(
           );
         }
 
-        yield* betterAuth.revokeOAuthClient(existingApp.clientId).pipe(Effect.ignore);
+        yield* betterAuth
+          .revokeOAuthClientStrict(existingApp.clientId)
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 502 }),
+            ),
+          );
         yield* store
           .revokeOAuthApp(workspaceId, appId)
           .pipe(
@@ -1398,7 +1391,13 @@ export const EnterpriseRoutes = HttpRouter.use(
           );
         }
 
-        yield* betterAuth.revokeOAuthClient(existingApp.clientId).pipe(Effect.ignore);
+        yield* betterAuth
+          .revokeOAuthClientStrict(existingApp.clientId)
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 502 }),
+            ),
+          );
         yield* store
           .deleteOAuthApp(workspaceId, appId)
           .pipe(
