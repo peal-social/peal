@@ -960,6 +960,111 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           }
         }
       }
+
+      // Partial Telegram alert config must fail closed
+      for (const partialTelegramEnv of [
+        { AXIOM_TELEGRAM_BOT_TOKEN: "synthetic-telegram-bot-credential" },
+        { AXIOM_TELEGRAM_CHAT_ID: "-1000000000001" },
+      ]) {
+        const partialExit = yield* testTelemetryStack.pipe(
+          Effect.provide(makeTestHarness("prod", partialTelegramEnv)),
+          Effect.scoped,
+          Effect.exit,
+        );
+        assert.isTrue(
+          Exit.isFailure(partialExit),
+          `Expected failure for partial Telegram env ${Object.keys(partialTelegramEnv).join(",")}`,
+        );
+      }
+
+      // Malformed Telegram token or chat ID must fail closed
+      for (const badTelegramEnv of [
+        {
+          AXIOM_TELEGRAM_BOT_TOKEN: "bad/token?injected=1",
+          AXIOM_TELEGRAM_CHAT_ID: "-1000000000001",
+        },
+        {
+          AXIOM_TELEGRAM_BOT_TOKEN: "synthetic-telegram-bot-credential",
+          AXIOM_TELEGRAM_CHAT_ID: "not a chat id",
+        },
+      ]) {
+        const badTelegramExit = yield* testTelemetryStack.pipe(
+          Effect.provide(makeTestHarness("prod", badTelegramEnv)),
+          Effect.scoped,
+          Effect.exit,
+        );
+        assert.isTrue(
+          Exit.isFailure(badTelegramExit),
+          "Expected failure for malformed Telegram config",
+        );
+      }
+
+      // Valid Telegram pair creates TelegramAlertNotifier with Axiom's Go template and attaches to all 3 monitors
+      const telegramCompiled = yield* testTelemetryStack.pipe(
+        Effect.provide(
+          makeTestHarness("prod", {
+            AXIOM_TELEGRAM_BOT_TOKEN: "synthetic-telegram-bot-credential",
+            AXIOM_TELEGRAM_CHAT_ID: "-1000000000001",
+          }),
+        ),
+        Effect.scoped,
+      );
+      assert.equal(
+        readProp(telegramCompiled.resources, "TelegramAlertNotifier", "name"),
+        "peal-prod-telegram",
+      );
+      const tgProps = readProp(telegramCompiled.resources, "TelegramAlertNotifier", "properties");
+      assert.isTrue(Predicate.isObject(tgProps));
+      if (Predicate.isObject(tgProps)) {
+        const tgWebhook = tgProps["customWebhook"];
+        assert.isTrue(Predicate.isObject(tgWebhook));
+        if (Predicate.isObject(tgWebhook)) {
+          assert.equal(
+            tgWebhook["url"],
+            "https://api.telegram.org/botsynthetic-telegram-bot-credential/sendMessage",
+          );
+          assert.deepEqual(tgWebhook["headers"], { "Content-Type": "application/json" });
+          assert.isUndefined(tgWebhook["secretHeaders"]);
+          assert.equal(
+            tgWebhook["body"],
+            `{"chat_id": "-1000000000001", "text": "Peal: {{.Name}}, {{.Action}} at {{.Timestamp}}. Read it in Axiom."}`,
+          );
+        }
+      }
+      for (const monitorId of [
+        "ServerErrorSpansMonitor",
+        "DomainHandlerErrorsMonitor",
+        "ErrorLogsSpikeMonitor",
+      ]) {
+        const ids = readProp(telegramCompiled.resources, monitorId, "notifierIds");
+        assert.isTrue(Array.isArray(ids));
+        if (Array.isArray(ids)) {
+          assert.equal(ids.length, 1);
+        }
+      }
+
+      // Setting both webhook URL and Telegram pair attaches both notifiers to all 3 monitors
+      const bothCompiled = yield* testTelemetryStack.pipe(
+        Effect.provide(
+          makeTestHarness("prod", {
+            AXIOM_ALERT_WEBHOOK_URL: "https://alerts.peal.example/hook",
+            AXIOM_TELEGRAM_BOT_TOKEN: "synthetic-telegram-bot-credential",
+            AXIOM_TELEGRAM_CHAT_ID: "-1000000000001",
+          }),
+        ),
+        Effect.scoped,
+      );
+      for (const monitorId of [
+        "ServerErrorSpansMonitor",
+        "DomainHandlerErrorsMonitor",
+        "ErrorLogsSpikeMonitor",
+      ]) {
+        const ids = readProp(bothCompiled.resources, monitorId, "notifierIds");
+        assert.isTrue(Array.isArray(ids));
+        if (Array.isArray(ids)) {
+          assert.equal(ids.length, 2);
+        }
+      }
     }).pipe(Effect.asVoid),
   );
 

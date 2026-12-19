@@ -315,6 +315,8 @@ jobs:
           AXIOM_METRICS_DATASET: ${{ vars.AXIOM_METRICS_DATASET }}
           AXIOM_ORG_ID: ${{ vars.AXIOM_ORG_ID }}
           AXIOM_OTLP_ENDPOINT: ${{ vars.AXIOM_OTLP_ENDPOINT }}
+          AXIOM_TELEGRAM_BOT_TOKEN: ${{ secrets.AXIOM_TELEGRAM_BOT_TOKEN }}
+          AXIOM_TELEGRAM_CHAT_ID: ${{ secrets.AXIOM_TELEGRAM_CHAT_ID }}
           AXIOM_TOKEN: ${{ secrets.AXIOM_TOKEN }}
           AXIOM_TRACES_DATASET: ${{ vars.AXIOM_TRACES_DATASET }}
           AXIOM_URL: ${{ vars.AXIOM_URL }}
@@ -539,6 +541,8 @@ jobs:
           AXIOM_METRICS_DATASET: ${{ vars.AXIOM_METRICS_DATASET }}
           AXIOM_ORG_ID: ${{ vars.AXIOM_ORG_ID }}
           AXIOM_OTLP_ENDPOINT: ${{ vars.AXIOM_OTLP_ENDPOINT }}
+          AXIOM_TELEGRAM_BOT_TOKEN: ${{ secrets.AXIOM_TELEGRAM_BOT_TOKEN }}
+          AXIOM_TELEGRAM_CHAT_ID: ${{ secrets.AXIOM_TELEGRAM_CHAT_ID }}
           AXIOM_TOKEN: ${{ secrets.AXIOM_TOKEN }}
           AXIOM_TRACES_DATASET: ${{ vars.AXIOM_TRACES_DATASET }}
           AXIOM_URL: ${{ vars.AXIOM_URL }}
@@ -809,6 +813,8 @@ jobs:
           AXIOM_METRICS_DATASET: ${{ vars.AXIOM_METRICS_DATASET }}
           AXIOM_ORG_ID: ${{ vars.AXIOM_ORG_ID }}
           AXIOM_OTLP_ENDPOINT: ${{ vars.AXIOM_OTLP_ENDPOINT }}
+          AXIOM_TELEGRAM_BOT_TOKEN: ${{ secrets.AXIOM_TELEGRAM_BOT_TOKEN }}
+          AXIOM_TELEGRAM_CHAT_ID: ${{ secrets.AXIOM_TELEGRAM_CHAT_ID }}
           AXIOM_TOKEN: ${{ secrets.AXIOM_TOKEN }}
           AXIOM_TRACES_DATASET: ${{ vars.AXIOM_TRACES_DATASET }}
           AXIOM_URL: ${{ vars.AXIOM_URL }}

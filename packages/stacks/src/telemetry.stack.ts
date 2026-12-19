@@ -50,6 +50,67 @@ const resolveAlertWebhookUrl = (): Config.Config<Option.Option<string>> =>
     }),
   );
 
+const TelegramBotTokenSchema = Schema.String.pipe(
+  Schema.check(
+    Schema.makeFilter((value) => {
+      const trimmed = value.trim();
+
+      if (trimmed.length === 0 || /[\s/?#]/u.test(trimmed)) {
+        return "AXIOM_TELEGRAM_BOT_TOKEN must be non-empty without whitespace, slashes, query, or fragment characters.";
+      }
+
+      return undefined;
+    }),
+  ),
+);
+
+const TelegramChatIdSchema = Schema.String.pipe(
+  Schema.check(
+    Schema.makeFilter((value) =>
+      /^(?:-?\d+|@[A-Za-z0-9_]{5,})$/u.test(value.trim())
+        ? undefined
+        : "AXIOM_TELEGRAM_CHAT_ID must be a numeric Telegram chat ID or @channel username.",
+    ),
+  ),
+);
+
+const resolveTelegramAlertConfig = (): Config.Config<
+  Option.Option<{
+    readonly botToken: Redacted.Redacted<string>;
+    readonly chatId: Redacted.Redacted<string>;
+  }>
+> =>
+  Config.all({
+    botToken: Config.option(Config.Redacted("AXIOM_TELEGRAM_BOT_TOKEN")),
+    chatId: Config.option(Config.Redacted("AXIOM_TELEGRAM_CHAT_ID")),
+  }).pipe(
+    Config.flatMap(({ botToken, chatId }) => {
+      const hasToken = Option.isSome(
+        Option.map(botToken, (raw) => Redacted.value(raw).trim()).pipe(
+          Option.filter((value) => value.length > 0),
+        ),
+      );
+      const hasChatId = Option.isSome(
+        Option.map(chatId, (raw) => Redacted.value(raw).trim()).pipe(
+          Option.filter((value) => value.length > 0),
+        ),
+      );
+
+      if (!hasToken && !hasChatId) {
+        return Config.succeed(Option.none());
+      }
+
+      return Config.all({
+        botToken: Config.schema(TelegramBotTokenSchema, "AXIOM_TELEGRAM_BOT_TOKEN").pipe(
+          Config.map((value) => Redacted.make(value.trim())),
+        ),
+        chatId: Config.schema(TelegramChatIdSchema, "AXIOM_TELEGRAM_CHAT_ID").pipe(
+          Config.map((value) => Redacted.make(value.trim())),
+        ),
+      }).pipe(Config.map((pair) => Option.some(pair)));
+    }),
+  );
+
 /** Alchemy stack name of {@link TelemetryStack}; `AppStack` reads its resources by this name. */
 export const TELEMETRY_STACK_NAME = "PealTelemetry";
 
@@ -101,6 +162,7 @@ export const telemetryStackProgram = Effect.gen(function* () {
   const stage = yield* Stage;
   const alertWebhookUrl = yield* resolveAlertWebhookUrl();
   const alertWebhookSecret = yield* optionalConfigRedacted("AXIOM_ALERT_WEBHOOK_SECRET");
+  const telegramAlertConfig = yield* resolveTelegramAlertConfig();
 
   const traces = yield* Axiom.Dataset("TracesDataset", {
     description: `Peal ${stage} Effect OpenTelemetry spans (EU Frankfurt)`,
@@ -168,7 +230,24 @@ export const telemetryStackProgram = Effect.gen(function* () {
       })
     : undefined;
 
-  const notifierIds = opsNotifier !== undefined ? [opsNotifier.id] : undefined;
+  const telegramNotifier = Option.isSome(telegramAlertConfig)
+    ? yield* Axiom.Notifier("TelegramAlertNotifier", {
+        name: `peal-${stage}-telegram`,
+        properties: {
+          customWebhook: {
+            body: `{"chat_id": "${Redacted.value(telegramAlertConfig.value.chatId)}", "text": "Peal: {{.Name}}, {{.Action}} at {{.Timestamp}}. Read it in Axiom."}`,
+            headers: { "Content-Type": "application/json" },
+            url: `https://api.telegram.org/bot${Redacted.value(telegramAlertConfig.value.botToken)}/sendMessage`,
+          },
+        },
+      })
+    : undefined;
+
+  const attachedNotifierIds = [
+    ...(opsNotifier !== undefined ? [opsNotifier.id] : []),
+    ...(telegramNotifier !== undefined ? [telegramNotifier.id] : []),
+  ];
+  const notifierIds = attachedNotifierIds.length > 0 ? attachedNotifierIds : undefined;
 
   const serverErrorSpansMonitor = yield* Axiom.Monitor("ServerErrorSpansMonitor", {
     alertOnNoData: false,
@@ -226,6 +305,7 @@ export const telemetryStackProgram = Effect.gen(function* () {
     otelTracesEndpoint: traces.otelTracesEndpoint,
     serverErrorSpansMonitorId: serverErrorSpansMonitor.id,
     stage,
+    ...(telegramNotifier !== undefined ? { telegramNotifierId: telegramNotifier.id } : {}),
     tracesDataset: traces.name,
   };
 });
