@@ -1,0 +1,1257 @@
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Ref from "effect/Ref";
+import type {
+  ApiKeyAuthContextRecord,
+  AuditEventRecord,
+  ByoXAppRecord,
+  DeleteUserDataIfSafeResult,
+  DeveloperLogRecord,
+  EncryptedOAuthTokenRecord,
+  EnterpriseOAuthAppRecord,
+  EnterpriseSamlRecord,
+  EnterpriseScimRecord,
+  MediaAssetRecord,
+  MemberAuthContextRecord,
+  OAuthConnectStateRecord,
+  PersistedApiKeyRecord,
+  ScheduledJobRecord,
+  UserDeletionSafetyResult,
+  VisitorTokenRecord,
+  WebhookDeliveryRecord,
+  WebhookEndpointRecord,
+  WorkspaceBillingSnapshot,
+  WorkspaceMembershipRecord,
+} from "./OperationalStoreTypes.ts";
+import {
+  DEFAULT_JOB_LEASE_MS,
+  FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
+  OperationalStore,
+  OperationalStoreError,
+  evaluateUserDeletionSafety,
+} from "./OperationalStoreTypes.ts";
+
+interface MemoryJobEntry {
+  readonly job: ScheduledJobRecord;
+  readonly leaseExpiresAtMs: number | null;
+}
+
+interface MemoryStoreState {
+  readonly apiKeys: ReadonlyMap<string, PersistedApiKeyRecord>;
+  readonly auditEvents: readonly AuditEventRecord[];
+  readonly byoXApps: ReadonlyMap<string, ByoXAppRecord>;
+  readonly developerLogs: readonly DeveloperLogRecord[];
+  readonly fingerprints: ReadonlyMap<
+    string,
+    { readonly expiresAtMs: number; readonly postId: string; readonly workspaceId: string }
+  >;
+  readonly jobs: ReadonlyMap<string, MemoryJobEntry>;
+  readonly mediaAssets: ReadonlyMap<string, MediaAssetRecord>;
+  readonly memberships: ReadonlyMap<string, WorkspaceMembershipRecord>;
+  readonly oauthApps: ReadonlyMap<string, EnterpriseOAuthAppRecord>;
+  readonly oauthStates: ReadonlyMap<string, OAuthConnectStateRecord>;
+  readonly samlConfigs: ReadonlyMap<string, EnterpriseSamlRecord>;
+  readonly scimConfigs: ReadonlyMap<string, EnterpriseScimRecord>;
+  readonly stripeEvents: ReadonlySet<string>;
+  readonly tokenAlerts: ReadonlyMap<
+    string,
+    { readonly accountRefId: string; readonly alertedAtMs: number; readonly workspaceId: string }
+  >;
+  readonly tokens: ReadonlyMap<string, EncryptedOAuthTokenRecord>;
+  readonly visitorTokens: ReadonlyMap<string, VisitorTokenRecord>;
+  readonly webhookDeliveries: readonly WebhookDeliveryRecord[];
+  readonly webhookEndpoints: ReadonlyMap<string, WebhookEndpointRecord>;
+  readonly workspaceBilling: ReadonlyMap<string, WorkspaceBillingSnapshot>;
+}
+
+const emptyMemoryState: MemoryStoreState = {
+  apiKeys: new Map(),
+  auditEvents: [],
+  byoXApps: new Map(),
+  developerLogs: [],
+  fingerprints: new Map(),
+  jobs: new Map(),
+  mediaAssets: new Map(),
+  memberships: new Map(),
+  oauthApps: new Map(),
+  oauthStates: new Map(),
+  samlConfigs: new Map(),
+  scimConfigs: new Map(),
+  stripeEvents: new Set(),
+  tokenAlerts: new Map(),
+  tokens: new Map(),
+  visitorTokens: new Map(),
+  webhookDeliveries: [],
+  webhookEndpoints: new Map(),
+  workspaceBilling: new Map(),
+};
+
+const membershipKey = (workspaceId: string, userId: string): string => `${workspaceId}:${userId}`;
+
+const evaluateMemoryUserDeletionSafety = (
+  state: MemoryStoreState,
+  userId: string,
+): UserDeletionSafetyResult => {
+  const userWorkspaceIds = new Set<string>();
+  for (const rec of state.memberships.values()) {
+    if (rec.userId === userId) {
+      userWorkspaceIds.add(rec.workspaceId);
+    }
+  }
+
+  const workspaceIds = Array.from(userWorkspaceIds).toSorted();
+  if (workspaceIds.length === 0) {
+    return { allowed: true, survivingOwnersByWorkspace: {}, workspaceIds };
+  }
+
+  const relevantMembers: WorkspaceMembershipRecord[] = [];
+  for (const rec of state.memberships.values()) {
+    if (userWorkspaceIds.has(rec.workspaceId)) {
+      relevantMembers.push(rec);
+    }
+  }
+
+  const safety = evaluateUserDeletionSafety(userId, relevantMembers);
+  if (safety.blockedWorkspaceIds.length > 0) {
+    return { allowed: false, blockedWorkspaceIds: safety.blockedWorkspaceIds };
+  }
+
+  return {
+    allowed: true,
+    survivingOwnersByWorkspace: safety.survivingOwnersByWorkspace,
+    workspaceIds,
+  };
+};
+
+const removeUserFromMemoryState = (state: MemoryStoreState, userId: string) => {
+  let deletedMemberships = 0;
+  const nextMemberships = new Map<string, WorkspaceMembershipRecord>();
+  for (const [key, rec] of state.memberships) {
+    if (rec.userId === userId) {
+      deletedMemberships += 1;
+    } else {
+      nextMemberships.set(key, rec);
+    }
+  }
+
+  let revokedApiKeys = 0;
+  const nextApiKeys = new Map<string, PersistedApiKeyRecord>();
+  for (const [id, rec] of state.apiKeys) {
+    if (rec.userId === userId && !rec.revoked) {
+      revokedApiKeys += 1;
+      nextApiKeys.set(id, { ...rec, revoked: true });
+    } else {
+      nextApiKeys.set(id, rec);
+    }
+  }
+
+  return {
+    deletedMemberships,
+    nextState: {
+      ...state,
+      apiKeys: nextApiKeys,
+      memberships: nextMemberships,
+    },
+    revokedApiKeys,
+  };
+};
+
+const compareDueJobsAsc = (left: MemoryJobEntry, right: MemoryJobEntry): number => {
+  if (left.job.runAtMs !== right.job.runAtMs) {
+    return left.job.runAtMs - right.job.runAtMs;
+  }
+
+  if (left.job.id < right.job.id) {
+    return -1;
+  }
+
+  if (left.job.id > right.job.id) {
+    return 1;
+  }
+
+  return 0;
+};
+
+/**
+ * Deterministic in-memory `OperationalStore` backing local dev and fast test suites.
+ */
+export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effect(
+  OperationalStore,
+  Effect.gen(function* () {
+    const stateRef = yield* Ref.make<MemoryStoreState>(emptyMemoryState);
+
+    return {
+      cancelJob: (jobId) =>
+        Ref.update(stateRef, (state) => {
+          const entry = state.jobs.get(jobId);
+          if (entry === undefined || entry.job.status === "completed") {
+            return state;
+          }
+
+          const next = new Map(state.jobs);
+          next.delete(jobId);
+
+          return { ...state, jobs: next };
+        }),
+
+      checkAndRecordFingerprint: ({ fingerprint, postId, ttlMs, workspaceId }) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+
+          return yield* Ref.modify<
+            MemoryStoreState,
+            { readonly duplicate: boolean; readonly existingPostId: string | null }
+          >(stateRef, (state) => {
+            const existing = state.fingerprints.get(fingerprint);
+
+            if (existing !== undefined && existing.expiresAtMs > now) {
+              return [{ duplicate: true, existingPostId: existing.postId }, state];
+            }
+
+            const next = new Map(state.fingerprints);
+            next.set(fingerprint, { expiresAtMs: now + ttlMs, postId, workspaceId });
+
+            return [
+              { duplicate: false, existingPostId: null },
+              { ...state, fingerprints: next },
+            ];
+          });
+        }),
+
+      checkUserDeletionSafety: (userId) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) => evaluateMemoryUserDeletionSafety(state, userId)),
+        ),
+
+      claimDueJobs: (kind, limit = 20, leaseMs = DEFAULT_JOB_LEASE_MS) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+
+          return yield* Ref.modify(stateRef, (state) => {
+            const next = new Map(state.jobs);
+            const eligible: MemoryJobEntry[] = [];
+
+            for (const [id, entry] of state.jobs) {
+              const job = entry.job;
+              if (job.kind !== kind) {
+                continue;
+              }
+
+              // Dead-letter expired final-attempt running jobs so they cannot remain zombie rows.
+              const isExpiredFinalAttempt =
+                job.status === "running" &&
+                entry.leaseExpiresAtMs !== null &&
+                entry.leaseExpiresAtMs <= now &&
+                job.attempts >= job.maxAttempts;
+
+              if (isExpiredFinalAttempt) {
+                next.set(id, {
+                  job: {
+                    ...job,
+                    lastError: job.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
+                    status: "failed",
+                  },
+                  leaseExpiresAtMs: null,
+                });
+                continue;
+              }
+
+              const isDuePending = job.status === "pending" && job.runAtMs <= now;
+              const isStaleRunning =
+                job.status === "running" &&
+                entry.leaseExpiresAtMs !== null &&
+                entry.leaseExpiresAtMs <= now &&
+                job.attempts < job.maxAttempts;
+
+              if (isDuePending || isStaleRunning) {
+                eligible.push(entry);
+              }
+            }
+
+            eligible.sort(compareDueJobsAsc);
+
+            const claimed: ScheduledJobRecord[] = [];
+            const takeCount = Math.max(0, Math.min(limit, eligible.length));
+
+            for (let idx = 0; idx < takeCount; idx += 1) {
+              const entry = eligible[idx];
+              if (entry === undefined) {
+                continue;
+              }
+
+              const updated: ScheduledJobRecord = {
+                ...entry.job,
+                attempts: entry.job.attempts + 1,
+                status: "running",
+              };
+              next.set(updated.id, { job: updated, leaseExpiresAtMs: now + leaseMs });
+              claimed.push(updated);
+            }
+
+            return [claimed, { ...state, jobs: next }] as const;
+          });
+        }),
+
+      completeJob: (jobId, expectedAttempts) =>
+        Ref.update(stateRef, (state) => {
+          const entry = state.jobs.get(jobId);
+
+          if (entry === undefined) {
+            return state;
+          }
+
+          if (
+            expectedAttempts !== undefined &&
+            (entry.job.status !== "running" || entry.job.attempts !== expectedAttempts)
+          ) {
+            return state;
+          }
+
+          const next = new Map(state.jobs);
+          next.set(jobId, {
+            job: { ...entry.job, lastError: null, status: "completed" },
+            leaseExpiresAtMs: null,
+          });
+
+          return { ...state, jobs: next };
+        }),
+
+      consumeOAuthState: (oauthState) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+
+          return yield* Ref.modify(stateRef, (state) => {
+            const found = state.oauthStates.get(oauthState);
+            if (found === undefined) {
+              return [null, state] as const;
+            }
+
+            const next = new Map(state.oauthStates);
+            next.delete(oauthState);
+
+            return [
+              found.expiresAtMs > now ? found : null,
+              { ...state, oauthStates: next },
+            ] as const;
+          });
+        }),
+
+      countWorkspaceMembers: (workspaceId) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) => {
+            let count = 0;
+
+            for (const member of state.memberships.values()) {
+              if (member.workspaceId === workspaceId) {
+                count += 1;
+              }
+            }
+
+            return count;
+          }),
+        ),
+
+      countWorkspaceTokens: (workspaceId, accountKind) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) => {
+            let count = 0;
+
+            for (const token of state.tokens.values()) {
+              if (token.workspaceId === workspaceId && token.accountKind === accountKind) {
+                count += 1;
+              }
+            }
+
+            return count;
+          }),
+        ),
+
+      createOAuthApp: (app) =>
+        Effect.flatten(
+          Ref.modify(
+            stateRef,
+            (state): readonly [Effect.Effect<void, OperationalStoreError>, MemoryStoreState] => {
+              const existing = state.oauthApps.get(app.id);
+              if (existing !== undefined && existing.workspaceId !== app.workspaceId) {
+                return [
+                  Effect.fail(
+                    new OperationalStoreError({
+                      reason: `OAuth app "${app.id}" belongs to another workspace`,
+                    }),
+                  ),
+                  state,
+                ];
+              }
+
+              for (const other of state.oauthApps.values()) {
+                if (other.id !== app.id && other.clientId === app.clientId) {
+                  return [
+                    Effect.fail(
+                      new OperationalStoreError({
+                        reason: `OAuth app client_id "${app.clientId}" already exists`,
+                      }),
+                    ),
+                    state,
+                  ];
+                }
+              }
+
+              const next = new Map(state.oauthApps);
+              next.set(
+                app.id,
+                existing !== undefined
+                  ? {
+                      ...existing,
+                      name: app.name,
+                      redirectUri: app.redirectUri,
+                      scopes: app.scopes,
+                      status: app.status,
+                    }
+                  : app,
+              );
+
+              return [Effect.void, { ...state, oauthApps: next }];
+            },
+          ),
+        ),
+
+      deleteByoXApp: (workspaceId) =>
+        Ref.update(stateRef, (state) => {
+          const next = new Map(state.byoXApps);
+          next.delete(workspaceId);
+
+          return { ...state, byoXApps: next };
+        }),
+
+      deleteEncryptedToken: (accountRefId) =>
+        Ref.update(stateRef, (state) => {
+          const next = new Map(state.tokens);
+          next.delete(accountRefId);
+
+          return { ...state, tokens: next };
+        }),
+
+      deleteMembership: (workspaceId, userId) =>
+        Ref.update(stateRef, (state) => {
+          const next = new Map(state.memberships);
+          next.delete(membershipKey(workspaceId, userId));
+
+          return { ...state, memberships: next };
+        }),
+
+      deleteOAuthApp: (workspaceId, appId) =>
+        Ref.update(stateRef, (state) => {
+          const existing = state.oauthApps.get(appId);
+
+          if (existing === undefined || existing.workspaceId !== workspaceId) {
+            return state;
+          }
+
+          const next = new Map(state.oauthApps);
+          next.delete(appId);
+
+          return { ...state, oauthApps: next };
+        }),
+
+      deleteStripeEvent: (eventId) =>
+        Ref.update(stateRef, (state) => {
+          const next = new Set(state.stripeEvents);
+          next.delete(eventId);
+          return { ...state, stripeEvents: next };
+        }),
+
+      deleteUserData: (userId) =>
+        Ref.modify(stateRef, (state) => {
+          const { deletedMemberships, nextState, revokedApiKeys } = removeUserFromMemoryState(
+            state,
+            userId,
+          );
+
+          return [{ deletedMemberships, revokedApiKeys }, nextState] as const;
+        }),
+
+      deleteUserDataIfNotSoleOwner: (userId) =>
+        Ref.modify(stateRef, (state): readonly [DeleteUserDataIfSafeResult, MemoryStoreState] => {
+          const safety = evaluateMemoryUserDeletionSafety(state, userId);
+          if (!safety.allowed) {
+            return [
+              {
+                blockedWorkspaceIds: safety.blockedWorkspaceIds,
+                deleted: false as const,
+              },
+              state,
+            ] as const;
+          }
+
+          const { deletedMemberships, nextState, revokedApiKeys } = removeUserFromMemoryState(
+            state,
+            userId,
+          );
+
+          return [
+            {
+              deleted: true as const,
+              deletedMemberships,
+              revokedApiKeys,
+              survivingOwnersByWorkspace: safety.survivingOwnersByWorkspace,
+            },
+            nextState,
+          ] as const;
+        }),
+
+      deleteWorkspaceData: (workspaceId) =>
+        Ref.modify(stateRef, (state) => {
+          const nextMemberships = new Map(
+            Array.from(state.memberships.entries()).filter(
+              ([, rec]) => rec.workspaceId !== workspaceId,
+            ),
+          );
+          const nextApiKeys = new Map(
+            Array.from(state.apiKeys.entries()).filter(
+              ([, rec]) => rec.workspaceId !== workspaceId,
+            ),
+          );
+          const nextTokens = new Map(
+            Array.from(state.tokens.entries()).filter(([, rec]) => rec.workspaceId !== workspaceId),
+          );
+          const nextJobs = new Map(
+            Array.from(state.jobs.entries()).filter(
+              ([, rec]) => rec.job.workspaceId !== workspaceId,
+            ),
+          );
+          const nextApps = new Map(
+            Array.from(state.oauthApps.entries()).filter(
+              ([, rec]) => rec.workspaceId !== workspaceId,
+            ),
+          );
+          const nextFingerprints = new Map(
+            Array.from(state.fingerprints.entries()).filter(
+              ([, rec]) => rec.workspaceId !== workspaceId,
+            ),
+          );
+          const nextVisitorTokens = new Map(
+            Array.from(state.visitorTokens.entries()).filter(
+              ([, rec]) => rec.workspaceId !== workspaceId,
+            ),
+          );
+          const nextWebhookEndpoints = new Map(
+            Array.from(state.webhookEndpoints.entries()).filter(
+              ([, rec]) => rec.workspaceId !== workspaceId,
+            ),
+          );
+          const nextOAuthStates = new Map(
+            Array.from(state.oauthStates.entries()).filter(
+              ([, rec]) => rec.workspaceId !== workspaceId,
+            ),
+          );
+          const nextTokenAlerts = new Map(
+            Array.from(state.tokenAlerts.entries()).filter(
+              ([, rec]) => rec.workspaceId !== workspaceId,
+            ),
+          );
+          const nextMediaAssets = new Map(
+            Array.from(state.mediaAssets.entries()).filter(
+              ([, rec]) => rec.workspaceId !== workspaceId,
+            ),
+          );
+          const nextSaml = new Map(state.samlConfigs);
+          nextSaml.delete(workspaceId);
+          const nextScim = new Map(state.scimConfigs);
+          nextScim.delete(workspaceId);
+          const nextByoXApps = new Map(state.byoXApps);
+          nextByoXApps.delete(workspaceId);
+          const nextBilling = new Map(state.workspaceBilling);
+          nextBilling.delete(workspaceId);
+
+          return [
+            { purgedTables: 18 },
+            {
+              ...state,
+              apiKeys: nextApiKeys,
+              auditEvents: state.auditEvents.filter((e) => e.workspaceId !== workspaceId),
+              byoXApps: nextByoXApps,
+              developerLogs: state.developerLogs.filter((l) => l.workspaceId !== workspaceId),
+              fingerprints: nextFingerprints,
+              jobs: nextJobs,
+              mediaAssets: nextMediaAssets,
+              memberships: nextMemberships,
+              oauthApps: nextApps,
+              oauthStates: nextOAuthStates,
+              samlConfigs: nextSaml,
+              scimConfigs: nextScim,
+              tokenAlerts: nextTokenAlerts,
+              tokens: nextTokens,
+              visitorTokens: nextVisitorTokens,
+              webhookDeliveries: state.webhookDeliveries.filter(
+                (d) => d.workspaceId !== workspaceId,
+              ),
+              webhookEndpoints: nextWebhookEndpoints,
+              workspaceBilling: nextBilling,
+            },
+          ] as const;
+        }),
+
+      enqueueJob: (job) =>
+        Ref.update(stateRef, (state) => {
+          const existing = state.jobs.get(job.id);
+          if (
+            existing !== undefined &&
+            (existing.job.workspaceId !== job.workspaceId ||
+              existing.job.status === "completed" ||
+              existing.job.status === "running")
+          ) {
+            return state;
+          }
+
+          const next = new Map(state.jobs);
+          next.set(job.id, {
+            job: {
+              ...job,
+              attempts: 0,
+              lastError: null,
+              status: "pending",
+            },
+            leaseExpiresAtMs: null,
+          });
+
+          return { ...state, jobs: next };
+        }),
+
+      failJob: (jobId, reason, retryAtMs, expectedAttempts) =>
+        Ref.update(stateRef, (state) => {
+          const entry = state.jobs.get(jobId);
+
+          if (entry === undefined || entry.job.status === "completed") {
+            return state;
+          }
+
+          if (
+            expectedAttempts !== undefined &&
+            (entry.job.status !== "running" || entry.job.attempts !== expectedAttempts)
+          ) {
+            return state;
+          }
+
+          const job = entry.job;
+          const shouldRetry = retryAtMs !== null && job.attempts < job.maxAttempts;
+          const next = new Map(state.jobs);
+          next.set(jobId, {
+            job: {
+              ...job,
+              lastError: reason,
+              runAtMs: shouldRetry ? retryAtMs : job.runAtMs,
+              status: shouldRetry ? "pending" : "failed",
+            },
+            leaseExpiresAtMs: null,
+          });
+
+          return { ...state, jobs: next };
+        }),
+
+      findApiKeyByHash: (secretHash) =>
+        Ref.get(stateRef).pipe(
+          Effect.map(
+            (state) =>
+              Array.from(state.apiKeys.values()).find((key) => key.secretHash === secretHash) ??
+              null,
+          ),
+        ),
+
+      findOAuthAppByClientId: (clientId) =>
+        Ref.get(stateRef).pipe(
+          Effect.map(
+            (state) =>
+              Array.from(state.oauthApps.values()).find((app) => app.clientId === clientId) ?? null,
+          ),
+        ),
+
+      findScimByTokenHash: (tokenHash) =>
+        Ref.get(stateRef).pipe(
+          Effect.map(
+            (state) =>
+              Array.from(state.scimConfigs.values()).find(
+                (cfg) => cfg.enabled && cfg.tokenHash === tokenHash,
+              ) ?? null,
+          ),
+        ),
+
+      findVisitorTokenByHash: (tokenHash) =>
+        Ref.get(stateRef).pipe(Effect.map((state) => state.visitorTokens.get(tokenHash) ?? null)),
+
+      getByoXApp: (workspaceId) =>
+        Ref.get(stateRef).pipe(Effect.map((state) => state.byoXApps.get(workspaceId) ?? null)),
+
+      getEncryptedToken: (accountRefId) =>
+        Ref.get(stateRef).pipe(Effect.map((state) => state.tokens.get(accountRefId) ?? null)),
+
+      getJob: (jobId) =>
+        Ref.get(stateRef).pipe(Effect.map((state) => state.jobs.get(jobId)?.job ?? null)),
+
+      getMediaAsset: (workspaceId, mediaAssetId) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) => state.mediaAssets.get(`${workspaceId}:${mediaAssetId}`) ?? null),
+        ),
+
+      getMembership: (workspaceId, userId) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) => state.memberships.get(membershipKey(workspaceId, userId)) ?? null),
+        ),
+
+      getSamlConfig: (workspaceId) =>
+        Ref.get(stateRef).pipe(Effect.map((state) => state.samlConfigs.get(workspaceId) ?? null)),
+
+      getScimConfig: (workspaceId) =>
+        Ref.get(stateRef).pipe(Effect.map((state) => state.scimConfigs.get(workspaceId) ?? null)),
+
+      getWorkspaceBilling: (workspaceId) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) => state.workspaceBilling.get(workspaceId) ?? null),
+        ),
+
+      listActiveWebhookEndpoints: (workspaceId, eventType) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) =>
+            Array.from(state.webhookEndpoints.values()).filter(
+              (endpoint) =>
+                endpoint.workspaceId === workspaceId &&
+                !endpoint.revoked &&
+                (eventType === undefined || endpoint.events.includes(eventType)),
+            ),
+          ),
+        ),
+
+      listApiKeys: (workspaceId) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) =>
+            Array.from(state.apiKeys.values()).filter(
+              (key) => key.workspaceId === workspaceId && !key.revoked,
+            ),
+          ),
+        ),
+
+      listAuditEvents: (workspaceId, limit = 100) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) =>
+            state.auditEvents.filter((event) => event.workspaceId === workspaceId).slice(0, limit),
+          ),
+        ),
+
+      listDeveloperLogs: (workspaceId, limit = 100) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) =>
+            state.developerLogs.filter((log) => log.workspaceId === workspaceId).slice(0, limit),
+          ),
+        ),
+
+      listDistinctTokenWorkspaces: Ref.get(stateRef).pipe(
+        Effect.map((state) =>
+          Array.from(new Set(Array.from(state.tokens.values()).map((t) => t.workspaceId))),
+        ),
+      ),
+
+      listExpiringTokens: (withinMs) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+          const cutoff = now + withinMs;
+          const state = yield* Ref.get(stateRef);
+
+          return Array.from(state.tokens.values()).filter(
+            (token) => token.expiresAtMs !== null && token.expiresAtMs <= cutoff,
+          );
+        }),
+
+      listMembershipsForUser: (userId) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) =>
+            Array.from(state.memberships.values()).filter((member) => member.userId === userId),
+          ),
+        ),
+
+      listOAuthApps: (workspaceId) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) =>
+            Array.from(state.oauthApps.values()).filter((app) => app.workspaceId === workspaceId),
+          ),
+        ),
+
+      listOwnerEmails: (workspaceId) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) =>
+            Array.from(state.memberships.values())
+              .filter((member) => member.workspaceId === workspaceId && member.role === "owner")
+              .map((member) => member.email),
+          ),
+        ),
+
+      listWorkspaceMembers: (workspaceId) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) =>
+            Array.from(state.memberships.values()).filter(
+              (member) => member.workspaceId === workspaceId,
+            ),
+          ),
+        ),
+
+      listWorkspaceTokens: (workspaceId, accountKind) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) =>
+            Array.from(state.tokens.values()).filter(
+              (token) =>
+                token.workspaceId === workspaceId &&
+                (accountKind === undefined || token.accountKind === accountKind),
+            ),
+          ),
+        ),
+
+      recordAuditEvent: (event) =>
+        Ref.update(stateRef, (state) => ({
+          ...state,
+          auditEvents: [event, ...state.auditEvents].slice(0, 500),
+        })),
+
+      recordDeveloperLog: (log) =>
+        Ref.update(stateRef, (state) => ({
+          ...state,
+          developerLogs: [log, ...state.developerLogs].slice(0, 500),
+        })),
+
+      recordStripeEventIfNew: (eventId) =>
+        Ref.modify(stateRef, (state) => {
+          if (state.stripeEvents.has(eventId)) {
+            return [false, state] as const;
+          }
+
+          const next = new Set(state.stripeEvents);
+          next.add(eventId);
+
+          return [true, { ...state, stripeEvents: next }] as const;
+        }),
+
+      recordTokenAlertIfNew: ({ accountRefId, alertKey, cooldownMs, workspaceId }) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+
+          return yield* Ref.modify(stateRef, (state) => {
+            const existing = state.tokenAlerts.get(alertKey);
+            if (existing !== undefined && now - existing.alertedAtMs < cooldownMs) {
+              return [false, state] as const;
+            }
+
+            const next = new Map(state.tokenAlerts);
+            next.set(alertKey, { accountRefId, alertedAtMs: now, workspaceId });
+
+            return [true, { ...state, tokenAlerts: next }] as const;
+          });
+        }),
+
+      recordWebhookDelivery: (record) =>
+        Ref.update(stateRef, (state) => ({
+          ...state,
+          webhookDeliveries: [record, ...state.webhookDeliveries].slice(0, 500),
+        })),
+
+      releaseFingerprint: (fingerprint, postId) =>
+        Ref.update(stateRef, (state) => {
+          const existing = state.fingerprints.get(fingerprint);
+          if (existing === undefined || existing.postId !== postId) {
+            return state;
+          }
+
+          const next = new Map(state.fingerprints);
+          next.delete(fingerprint);
+
+          return { ...state, fingerprints: next };
+        }),
+
+      resolveApiKeyAuthContext: (secretHash) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state): ApiKeyAuthContextRecord | null => {
+            let foundKey: PersistedApiKeyRecord | null = null;
+
+            for (const key of state.apiKeys.values()) {
+              if (key.secretHash === secretHash) {
+                foundKey = key;
+                break;
+              }
+            }
+
+            if (foundKey === null || foundKey.revoked) {
+              return null;
+            }
+
+            const membership = state.memberships.get(
+              membershipKey(foundKey.workspaceId, foundKey.userId),
+            );
+
+            if (membership === undefined) {
+              return null;
+            }
+
+            let activeSocialAccountCount = 0;
+
+            for (const token of state.tokens.values()) {
+              if (token.workspaceId === foundKey.workspaceId && token.accountKind === "social") {
+                activeSocialAccountCount += 1;
+              }
+            }
+
+            return {
+              activeSocialAccountCount,
+              apiKey: foundKey,
+              billing: state.workspaceBilling.get(foundKey.workspaceId) ?? null,
+              membershipRole: membership.role,
+            };
+          }),
+        ),
+
+      resolveMemberAuthContext: (userId, requestedWorkspaceId) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state): MemberAuthContextRecord | null => {
+            let membership: WorkspaceMembershipRecord | undefined;
+
+            if (requestedWorkspaceId !== undefined && requestedWorkspaceId.trim().length > 0) {
+              membership = state.memberships.get(
+                membershipKey(requestedWorkspaceId.trim(), userId),
+              );
+            } else {
+              for (const candidate of state.memberships.values()) {
+                if (
+                  candidate.userId === userId &&
+                  (membership === undefined || candidate.workspaceId < membership.workspaceId)
+                ) {
+                  membership = candidate;
+                }
+              }
+            }
+
+            if (membership === undefined) {
+              return null;
+            }
+
+            let activeSocialAccountCount = 0;
+
+            for (const token of state.tokens.values()) {
+              if (token.workspaceId === membership.workspaceId && token.accountKind === "social") {
+                activeSocialAccountCount += 1;
+              }
+            }
+
+            return {
+              activeSocialAccountCount,
+              billing: state.workspaceBilling.get(membership.workspaceId) ?? null,
+              membership,
+            };
+          }),
+        ),
+
+      revokeApiKey: (id) =>
+        Ref.update(stateRef, (state) => {
+          const existing = state.apiKeys.get(id);
+
+          if (existing === undefined) {
+            return state;
+          }
+
+          const next = new Map(state.apiKeys);
+          next.set(id, { ...existing, revoked: true });
+
+          return { ...state, apiKeys: next };
+        }),
+
+      revokeOAuthApp: (workspaceId, appId) =>
+        Ref.update(stateRef, (state) => {
+          const existing = state.oauthApps.get(appId);
+
+          if (existing === undefined || existing.workspaceId !== workspaceId) {
+            return state;
+          }
+
+          const next = new Map(state.oauthApps);
+          next.set(appId, { ...existing, status: "revoked" });
+
+          return { ...state, oauthApps: next };
+        }),
+
+      revokeVisitorTokenByResource: (workspaceId, kind, resourceId) =>
+        Ref.update(stateRef, (state) => {
+          const next = new Map(state.visitorTokens);
+          for (const [hash, rec] of state.visitorTokens) {
+            if (
+              rec.workspaceId === workspaceId &&
+              rec.kind === kind &&
+              rec.resourceId === resourceId
+            ) {
+              next.set(hash, { ...rec, revoked: true });
+            }
+          }
+
+          return { ...state, visitorTokens: next };
+        }),
+
+      revokeWebhookEndpoint: (workspaceId, endpointId) =>
+        Ref.update(stateRef, (state) => {
+          const existing = state.webhookEndpoints.get(endpointId);
+          if (existing === undefined || existing.workspaceId !== workspaceId) {
+            return state;
+          }
+
+          const next = new Map(state.webhookEndpoints);
+          next.set(endpointId, { ...existing, revoked: true });
+
+          return { ...state, webhookEndpoints: next };
+        }),
+
+      saveApiKey: (record) =>
+        Effect.flatten(
+          Ref.modify(
+            stateRef,
+            (state): readonly [Effect.Effect<void, OperationalStoreError>, MemoryStoreState] => {
+              const existing = state.apiKeys.get(record.id);
+              if (existing !== undefined && existing.workspaceId !== record.workspaceId) {
+                return [
+                  Effect.fail(
+                    new OperationalStoreError({
+                      reason: `API key "${record.id}" belongs to another workspace`,
+                    }),
+                  ),
+                  state,
+                ];
+              }
+
+              for (const other of state.apiKeys.values()) {
+                if (other.id !== record.id && other.secretHash === record.secretHash) {
+                  return [
+                    Effect.fail(
+                      new OperationalStoreError({
+                        reason: `API key secret hash already exists for another key`,
+                      }),
+                    ),
+                    state,
+                  ];
+                }
+              }
+
+              const next = new Map(state.apiKeys);
+              next.set(
+                record.id,
+                existing !== undefined
+                  ? {
+                      ...existing,
+                      lastUsedAtIso: record.lastUsedAtIso ?? existing.lastUsedAtIso,
+                      name: record.name,
+                      prefix: record.prefix,
+                      revoked: record.revoked,
+                      role: record.role,
+                      scopes: record.scopes,
+                      secretHash: record.secretHash,
+                    }
+                  : record,
+              );
+
+              return [Effect.void, { ...state, apiKeys: next }];
+            },
+          ),
+        ),
+
+      saveByoXApp: (record) =>
+        Ref.update(stateRef, (state) => {
+          const next = new Map(state.byoXApps);
+          next.set(record.workspaceId, record);
+
+          return { ...state, byoXApps: next };
+        }),
+
+      saveEncryptedToken: (record) =>
+        Effect.flatten(
+          Ref.modify(
+            stateRef,
+            (state): readonly [Effect.Effect<void, OperationalStoreError>, MemoryStoreState] => {
+              const existing = state.tokens.get(record.accountRefId);
+              if (existing !== undefined && existing.workspaceId !== record.workspaceId) {
+                return [
+                  Effect.fail(
+                    new OperationalStoreError({
+                      reason: `OAuth token "${record.accountRefId}" belongs to another workspace`,
+                    }),
+                  ),
+                  state,
+                ];
+              }
+
+              const next = new Map(state.tokens);
+              next.set(record.accountRefId, record);
+
+              return [Effect.void, { ...state, tokens: next }];
+            },
+          ),
+        ),
+
+      saveMediaAsset: (record) =>
+        Ref.update(stateRef, (state) => {
+          const next = new Map(state.mediaAssets);
+          next.set(`${record.workspaceId}:${record.mediaAssetId}`, record);
+
+          return { ...state, mediaAssets: next };
+        }),
+
+      saveOAuthState: (record) =>
+        Ref.update(stateRef, (state) => {
+          const next = new Map(state.oauthStates);
+          next.set(record.state, record);
+
+          return { ...state, oauthStates: next };
+        }),
+
+      saveVisitorToken: (record) =>
+        Effect.flatten(
+          Ref.modify(
+            stateRef,
+            (state): readonly [Effect.Effect<void, OperationalStoreError>, MemoryStoreState] => {
+              const existing = state.visitorTokens.get(record.tokenHash);
+              if (existing !== undefined && existing.workspaceId !== record.workspaceId) {
+                return [
+                  Effect.fail(
+                    new OperationalStoreError({
+                      reason: "Visitor token belongs to another workspace",
+                    }),
+                  ),
+                  state,
+                ];
+              }
+
+              const next = new Map(state.visitorTokens);
+              next.set(
+                record.tokenHash,
+                existing !== undefined
+                  ? {
+                      ...existing,
+                      expiresAtMs: record.expiresAtMs,
+                      metadataJson: record.metadataJson,
+                      revoked: record.revoked,
+                    }
+                  : record,
+              );
+
+              return [Effect.void, { ...state, visitorTokens: next }];
+            },
+          ),
+        ),
+
+      saveWebhookEndpoint: (record) =>
+        Ref.update(stateRef, (state) => {
+          const next = new Map(state.webhookEndpoints);
+          next.set(record.id, record);
+
+          return { ...state, webhookEndpoints: next };
+        }),
+
+      touchApiKeyLastUsed: (id) =>
+        Effect.gen(function* () {
+          const nowMs = yield* Clock.currentTimeMillis;
+          const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+
+          yield* Ref.update(stateRef, (state) => {
+            const existing = state.apiKeys.get(id);
+
+            if (existing === undefined) {
+              return state;
+            }
+
+            const next = new Map(state.apiKeys);
+            next.set(id, { ...existing, lastUsedAtIso: nowIso });
+
+            return { ...state, apiKeys: next };
+          });
+        }),
+
+      updateScimSyncStatus: (workspaceId, lastSyncedAt) =>
+        Ref.update(stateRef, (state) => {
+          const existing = state.scimConfigs.get(workspaceId);
+          if (existing === undefined) {
+            return state;
+          }
+
+          let syncedMembersCount = 0;
+          for (const member of state.memberships.values()) {
+            if (member.workspaceId === workspaceId) {
+              syncedMembersCount += 1;
+            }
+          }
+
+          const next = new Map(state.scimConfigs);
+          next.set(workspaceId, {
+            ...existing,
+            lastSyncedAt,
+            syncedMembersCount,
+          });
+
+          return { ...state, scimConfigs: next };
+        }),
+
+      updateTokenXAnalyticsOptIn: (workspaceId, accountRefId, enabled) =>
+        Ref.update(stateRef, (state) => {
+          const existing = state.tokens.get(accountRefId);
+          if (existing === undefined || existing.workspaceId !== workspaceId) {
+            return state;
+          }
+
+          const next = new Map(state.tokens);
+          next.set(accountRefId, { ...existing, xAnalyticsOptIn: enabled });
+
+          return { ...state, tokens: next };
+        }),
+
+      upsertMembership: (record) =>
+        Ref.update(stateRef, (state) => {
+          const next = new Map(state.memberships);
+          next.set(membershipKey(record.workspaceId, record.userId), record);
+
+          return { ...state, memberships: next };
+        }),
+
+      upsertSamlConfig: (record) =>
+        Ref.update(stateRef, (state) => {
+          const next = new Map(state.samlConfigs);
+          next.set(record.workspaceId, record);
+
+          return { ...state, samlConfigs: next };
+        }),
+
+      upsertScimConfig: (record) =>
+        Ref.update(stateRef, (state) => {
+          const next = new Map(state.scimConfigs);
+          next.set(record.workspaceId, record);
+
+          return { ...state, scimConfigs: next };
+        }),
+
+      upsertWorkspaceBilling: (snapshot) =>
+        Ref.update(stateRef, (state) => {
+          const existing = state.workspaceBilling.get(snapshot.workspaceId);
+          const existingWatermark = existing?.lastStripeEventCreated ?? null;
+          const incomingWatermark = snapshot.lastStripeEventCreated ?? null;
+          let nextWatermark: number | null;
+          if (existingWatermark !== null && incomingWatermark !== null) {
+            nextWatermark = Math.max(existingWatermark, incomingWatermark);
+          } else {
+            nextWatermark = incomingWatermark ?? existingWatermark;
+          }
+
+          const next = new Map(state.workspaceBilling);
+          next.set(snapshot.workspaceId, {
+            billingEnabled: snapshot.billingEnabled,
+            byoXAppConfigured: snapshot.byoXAppConfigured,
+            ...(nextWatermark !== null ? { lastStripeEventCreated: nextWatermark } : {}),
+            stripeCustomerId: snapshot.stripeCustomerId,
+            stripeSubscriptionId: snapshot.stripeSubscriptionId,
+            tier: snapshot.tier,
+            workspaceId: snapshot.workspaceId,
+          });
+
+          return { ...state, workspaceBilling: next };
+        }),
+    };
+  }),
+);

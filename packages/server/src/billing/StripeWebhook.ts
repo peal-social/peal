@@ -16,6 +16,7 @@ import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+import { timingSafeEqualHex } from "../shared/ServerHelpers.ts";
 
 export class StripeWebhookError extends Schema.TaggedError<
   StripeWebhookError,
@@ -32,20 +33,6 @@ const MAX_HMAC_KEY_CACHE = 16;
 
 const bytesToHex = (bytes: Uint8Array): string =>
   Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("hex");
-
-const timingSafeEqualHex = (left: string, right: string): boolean => {
-  if (left.length !== right.length) {
-    return false;
-  }
-
-  let diff = 0;
-
-  for (let idx = 0; idx < left.length; idx += 1) {
-    diff |= (left.codePointAt(idx) ?? 0) ^ (right.codePointAt(idx) ?? 0);
-  }
-
-  return diff === 0;
-};
 
 const getHmacKey = (secret: string): Promise<CryptoKey> => {
   const cached = hmacKeyCache.get(secret);
@@ -156,6 +143,7 @@ type StripeWebhookObject = typeof StripeWebhookObjectSchema.Type;
 
 const StripeWebhookEventSchema = Schema.fromJsonString(
   Schema.Struct({
+    created: Schema.optional(Schema.Finite),
     data: Schema.Struct({
       object: StripeWebhookObjectSchema,
     }),
@@ -264,9 +252,15 @@ export const processStripeWebhook = (input: {
     );
 
     // Atomic Stripe event.id deduplication so duplicate deliveries never double-reset or double-log.
-    const isNewEvent = yield* store
-      .recordStripeEventIfNew(event.id)
-      .pipe(Effect.orElseSucceed(() => true));
+    const isNewEvent = yield* store.recordStripeEventIfNew(event.id).pipe(
+      Effect.mapError(
+        (err) =>
+          new StripeWebhookError({
+            reason: `Failed to record Stripe event deduplication lock: ${err.reason}`,
+            status: 500,
+          }),
+      ),
+    );
 
     if (!isNewEvent) {
       return {
@@ -292,6 +286,31 @@ export const processStripeWebhook = (input: {
       }
 
       const workspaceId = WorkspaceId.make(workspaceIdRaw);
+      const existingBilling = yield* store.getWorkspaceBilling(workspaceId).pipe(
+        Effect.mapError(
+          (err) =>
+            new StripeWebhookError({
+              reason: `Failed to read workspace billing snapshot: ${err.reason}`,
+              status: 500,
+            }),
+        ),
+      );
+
+      // Ignore out-of-order Stripe events older than the workspace's persisted event watermark.
+      if (
+        event.created !== undefined &&
+        existingBilling?.lastStripeEventCreated !== null &&
+        existingBilling?.lastStripeEventCreated !== undefined &&
+        event.created < existingBilling.lastStripeEventCreated
+      ) {
+        return {
+          eventId: event.id,
+          eventType: event.type,
+          handled: false,
+          workspaceId,
+        };
+      }
+
       const headers = yield* auth.internalSystemHeaders("stripe-webhook");
       const customerIdRaw = nonEmpty(obj.customer);
       const subscriptionIdRaw =
@@ -367,14 +386,27 @@ export const processStripeWebhook = (input: {
         syncedTier = config.billingEnabled ? tier : "selfHosted";
         handled = true;
       } else if (event.type === "customer.subscription.deleted") {
+        // Ignore deletion webhooks for superseded subscriptions so cancelling an old subscription
+        // never downgrades a workspace that already upgraded/resubscribed to a newer subscription.
+        if (
+          existingBilling !== null &&
+          existingBilling.stripeSubscriptionId !== null &&
+          existingBilling.stripeSubscriptionId.length > 0 &&
+          existingBilling.stripeSubscriptionId !== subscriptionIdRaw
+        ) {
+          return {
+            eventId: event.id,
+            eventType: event.type,
+            handled: false,
+            workspaceId,
+          };
+        }
+
         // Preserve `hasPaymentMethod` and `stripeCustomerId` on subscription deletion so the
         // owner can still invoke 1-click `RemovePaymentMethod` to detach saved cards in Stripe!
         const currentEntitlements = yield* peal.WorkspaceEntitlements.get(workspaceId, {
           headers,
         }).pipe(Effect.orElseSucceed(() => null));
-        const existingBilling = yield* store
-          .getWorkspaceBilling(workspaceId)
-          .pipe(Effect.orElseSucceed(() => null));
         const effectiveCustomerId =
           stripeCustomerId ??
           (existingBilling?.stripeCustomerId !== null &&
@@ -415,15 +447,24 @@ export const processStripeWebhook = (input: {
       } else if (event.type === "payment_method.detached") {
         // Detaching an old/expired card while a paid subscription is active must NOT silently downgrade
         // the workspace to "free"; subscription cancellation is governed by customer.subscription.deleted.
+        // Fail closed with HTTP 500 if WorkspaceEntitlements cannot be read so paid workspaces are never downgraded.
         const currentEntitlements = yield* peal.WorkspaceEntitlements.get(workspaceId, {
           headers,
-        }).pipe(Effect.orElseSucceed(() => null));
+        }).pipe(
+          Effect.mapError(
+            (err) =>
+              new StripeWebhookError({
+                reason: `Failed to read workspace entitlements for payment_method.detached: ${String(err)}`,
+                status: 500,
+              }),
+          ),
+        );
 
-        if (currentEntitlements === null || currentEntitlements.tier === "free") {
+        if (currentEntitlements !== null && currentEntitlements.tier === "free") {
           yield* peal
             .ChangePlanTier(
               new ChangePlanTier({
-                cancelAtPeriodEnd: currentEntitlements?.cancelAtPeriodEnd ?? false,
+                cancelAtPeriodEnd: currentEntitlements.cancelAtPeriodEnd,
                 hasPaymentMethod: false,
                 stripeCustomerId,
                 stripeSubscriptionId,
@@ -432,19 +473,26 @@ export const processStripeWebhook = (input: {
               }),
               { headers },
             )
-            .pipe(Effect.ignore);
+            .pipe(
+              Effect.catchTag("BillingNotActive", () => Effect.void),
+              Effect.mapError(
+                (err) =>
+                  new StripeWebhookError({
+                    reason: `Failed to clear payment method on free workspace: ${String(err)}`,
+                    status: 500,
+                  }),
+              ),
+            );
         }
         handled = true;
       }
 
       if (syncedTier !== null) {
-        const existingBilling = yield* store
-          .getWorkspaceBilling(workspaceId)
-          .pipe(Effect.orElseSucceed(() => null));
         yield* store
           .upsertWorkspaceBilling({
             billingEnabled: config.billingEnabled,
             byoXAppConfigured: existingBilling?.byoXAppConfigured ?? false,
+            ...(event.created !== undefined ? { lastStripeEventCreated: event.created } : {}),
             stripeCustomerId: stripeCustomerId ?? existingBilling?.stripeCustomerId ?? null,
             stripeSubscriptionId:
               event.type === "customer.subscription.deleted"
@@ -453,7 +501,15 @@ export const processStripeWebhook = (input: {
             tier: syncedTier,
             workspaceId,
           })
-          .pipe(Effect.ignore);
+          .pipe(
+            Effect.mapError(
+              (err) =>
+                new StripeWebhookError({
+                  reason: `Failed to persist workspace billing snapshot: ${err.reason}`,
+                  status: 500,
+                }),
+            ),
+          );
       }
 
       if (handled) {
@@ -502,8 +558,9 @@ export const processStripeWebhook = (input: {
       };
     });
 
-    // Release event.id deduplication lock on failure so Stripe's retry can succeed after transient errors.
+    // Release event.id deduplication lock on ANY non-success exit (typed failure, defect, or
+    // fiber interruption) so Stripe retries are never permanently swallowed after transient crashes.
     return yield* processEventBody.pipe(
-      Effect.tapError(() => store.deleteStripeEvent(event.id).pipe(Effect.ignore)),
+      Effect.onError(() => store.deleteStripeEvent(event.id).pipe(Effect.ignore)),
     );
   });

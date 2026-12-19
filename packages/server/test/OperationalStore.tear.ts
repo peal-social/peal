@@ -4,22 +4,39 @@ import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
+import {
+  FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
+  OperationalStore,
+  OperationalStoreMemory,
+} from "../src/db/OperationalStore.ts";
 
 type Act =
-  | { readonly op: "enqueue"; readonly jobId: string }
-  | { readonly op: "claim"; readonly worker: string }
-  | { readonly op: "complete"; readonly jobId: string }
-  | { readonly op: "failRetry"; readonly jobId: string }
-  | { readonly op: "acquireFp"; readonly fp: string; readonly postId: string }
-  | { readonly op: "releaseFp"; readonly fp: string; readonly postId: string };
+  | { readonly maxAttempts: number; readonly op: "enqueue"; readonly jobId: string }
+  | { readonly leaseMs: number; readonly op: "claim"; readonly worker: string }
+  | { readonly attempts: number; readonly jobId: string; readonly op: "complete" }
+  | { readonly attempts: number; readonly jobId: string; readonly op: "failRetry" }
+  | { readonly jobId: string; readonly op: "staleComplete"; readonly staleAttempts: number }
+  | { readonly fp: string; readonly op: "acquireFp"; readonly postId: string }
+  | { readonly fp: string; readonly op: "releaseFp"; readonly postId: string };
+
+const ClaimedJobSchema = Schema.Struct({
+  attempts: Schema.Int,
+  id: Schema.String,
+  maxAttempts: Schema.Int,
+});
 
 const ReplySchema = Schema.Union([
   Schema.Struct({ jobId: Schema.String, kind: Schema.Literal("enqueued") }),
   Schema.Struct({
-    jobIds: Schema.Array(Schema.String),
+    jobs: Schema.Array(ClaimedJobSchema),
     kind: Schema.Literal("claimed"),
     worker: Schema.String,
+  }),
+  Schema.Struct({
+    jobId: Schema.String,
+    kind: Schema.Literal("checked"),
+    lastError: Schema.NullOr(Schema.String),
+    status: Schema.NullOr(Schema.String),
   }),
   Schema.Struct({ kind: Schema.Literal("done") }),
   Schema.Struct({
@@ -30,23 +47,30 @@ const ReplySchema = Schema.Union([
     postId: Schema.String,
   }),
 ]);
-type Reply = typeof ReplySchema.Type;
 
 interface Snap {
   readonly completedJobs: readonly string[];
+  readonly failedJobs: readonly string[];
+  readonly runningAttempts: Readonly<Record<string, number>>;
   readonly runningJobs: readonly string[];
 }
 
 interface State {
   readonly activeFpOwner: Record<string, string>;
   readonly completed: string[];
+  readonly deadLettered: string[];
   readonly enqueued: string[];
-  readonly inFlight: string[];
+  readonly inFlightAttempts: Record<string, number>;
+  readonly leaseExpiredIds: string[];
+  readonly maxAttemptsByJob: Record<string, number>;
   nextJob: number;
 }
 
 interface StoreApp {
   readonly completedJobs: Set<string>;
+  readonly failedJobs: Set<string>;
+  readonly knownJobIds: Set<string>;
+  readonly runningAttempts: Map<string, number>;
   readonly runningJobs: Set<string>;
   readonly runtime: ManagedRuntime.ManagedRuntime<OperationalStore, never>;
 }
@@ -54,9 +78,57 @@ interface StoreApp {
 const FIXED_RUN_AT_MS = 1_000_000;
 const FIXED_TTL_MS = 86_400_000;
 
-const storeHost = host<StoreApp, Act, Reply, Snap>({
+const refreshStoreSnapshot = (app: StoreApp) =>
+  Effect.gen(function* () {
+    const store = yield* OperationalStore;
+    const nextRunning = new Set<string>();
+    const nextRunningAttempts = new Map<string, number>();
+    const nextCompleted = new Set<string>();
+    const nextFailed = new Set<string>();
+
+    for (const id of app.knownJobIds) {
+      const current = yield* store.getJob(id);
+      if (current === null) {
+        continue;
+      }
+      if (current.status === "running") {
+        nextRunning.add(id);
+        nextRunningAttempts.set(id, current.attempts);
+      } else if (current.status === "completed") {
+        nextCompleted.add(id);
+      } else if (current.status === "failed") {
+        nextFailed.add(id);
+        assert(
+          current.lastError === FINAL_ATTEMPT_LEASE_EXPIRED_ERROR ||
+            current.lastError === "429 rate limited",
+          "dead-letter-error-recorded",
+          `Expected dead-letter or prior retry error on ${id}, got ${String(current.lastError)}`,
+        );
+      }
+    }
+
+    app.runningJobs.clear();
+    for (const id of nextRunning) {
+      app.runningJobs.add(id);
+    }
+    app.runningAttempts.clear();
+    for (const [id, attempts] of nextRunningAttempts) {
+      app.runningAttempts.set(id, attempts);
+    }
+    app.completedJobs.clear();
+    for (const id of nextCompleted) {
+      app.completedJobs.add(id);
+    }
+    app.failedJobs.clear();
+    for (const id of nextFailed) {
+      app.failedJobs.add(id);
+    }
+  });
+
+const storeHost = host<StoreApp, Act, typeof ReplySchema.Type, Snap>({
   act: async (app, action) => {
     if (action.op === "enqueue") {
+      app.knownJobIds.add(action.jobId);
       await app.runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* OperationalStore;
@@ -64,12 +136,13 @@ const storeHost = host<StoreApp, Act, Reply, Snap>({
             fingerprint: null,
             id: action.jobId,
             kind: "publishPost",
-            maxAttempts: 3,
+            maxAttempts: action.maxAttempts,
             payloadJson: "{}",
             runAtMs: FIXED_RUN_AT_MS,
             targetRef: action.jobId,
             workspaceId: "ws_tear",
           });
+          yield* refreshStoreSnapshot(app);
         }),
       );
 
@@ -80,41 +153,79 @@ const storeHost = host<StoreApp, Act, Reply, Snap>({
       const claimed = await app.runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* OperationalStore;
+          const jobs = yield* store.claimDueJobs("publishPost", 1, action.leaseMs);
+          yield* refreshStoreSnapshot(app);
 
-          return yield* store.claimDueJobs("publishPost", 1);
+          return jobs;
         }),
       );
-      const jobIds = claimed.map((job) => job.id);
-      for (const id of jobIds) {
-        app.runningJobs.add(id);
-      }
 
-      return { jobIds, kind: "claimed", worker: action.worker };
+      return {
+        jobs: claimed.map((job) => ({
+          attempts: job.attempts,
+          id: job.id,
+          maxAttempts: job.maxAttempts,
+        })),
+        kind: "claimed",
+        worker: action.worker,
+      };
     }
 
     if (action.op === "complete") {
-      await app.runtime.runPromise(
+      const after = await app.runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* OperationalStore;
-          yield* store.completeJob(action.jobId);
+          yield* store.completeJob(action.jobId, action.attempts);
+          yield* refreshStoreSnapshot(app);
+
+          return yield* store.getJob(action.jobId);
         }),
       );
-      app.runningJobs.delete(action.jobId);
-      app.completedJobs.add(action.jobId);
 
-      return { kind: "done" };
+      return {
+        jobId: action.jobId,
+        kind: "checked",
+        lastError: after?.lastError ?? null,
+        status: after?.status ?? null,
+      };
+    }
+
+    if (action.op === "staleComplete") {
+      const after = await app.runtime.runPromise(
+        Effect.gen(function* () {
+          const store = yield* OperationalStore;
+          yield* store.completeJob(action.jobId, action.staleAttempts);
+          yield* refreshStoreSnapshot(app);
+
+          return yield* store.getJob(action.jobId);
+        }),
+      );
+
+      return {
+        jobId: action.jobId,
+        kind: "checked",
+        lastError: after?.lastError ?? null,
+        status: after?.status ?? null,
+      };
     }
 
     if (action.op === "failRetry") {
-      await app.runtime.runPromise(
+      const after = await app.runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* OperationalStore;
-          yield* store.failJob(action.jobId, "429 rate limited", FIXED_RUN_AT_MS);
+          yield* store.failJob(action.jobId, "429 rate limited", FIXED_RUN_AT_MS, action.attempts);
+          yield* refreshStoreSnapshot(app);
+
+          return yield* store.getJob(action.jobId);
         }),
       );
-      app.runningJobs.delete(action.jobId);
 
-      return { kind: "done" };
+      return {
+        jobId: action.jobId,
+        kind: "checked",
+        lastError: after?.lastError ?? null,
+        status: after?.status ?? null,
+      };
     }
 
     if (action.op === "acquireFp") {
@@ -155,10 +266,15 @@ const storeHost = host<StoreApp, Act, Reply, Snap>({
   },
   observe: (app) => ({
     completedJobs: [...app.completedJobs].toSorted(),
+    failedJobs: [...app.failedJobs].toSorted(),
+    runningAttempts: Object.fromEntries(app.runningAttempts),
     runningJobs: [...app.runningJobs].toSorted(),
   }),
   open: () => ({
     completedJobs: new Set<string>(),
+    failedJobs: new Set<string>(),
+    knownJobIds: new Set<string>(),
+    runningAttempts: new Map<string, number>(),
     runningJobs: new Set<string>(),
     runtime: ManagedRuntime.make(OperationalStoreMemory),
   }),
@@ -169,6 +285,7 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
     if (action.op === "enqueue") {
       w.state.nextJob += 1;
       w.state.enqueued.push(action.jobId);
+      w.state.maxAttemptsByJob[action.jobId] = action.maxAttempts;
     }
 
     w.hosts.store.send(action);
@@ -183,12 +300,27 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
         `Job ${completedId} is simultaneously running and completed`,
       );
     }
+
+    for (const failedId of snap.failedJobs) {
+      assert(
+        !snap.runningJobs.includes(failedId),
+        "failed-not-running",
+        `Dead-lettered job ${failedId} is still running`,
+      );
+    }
   },
   choices(w): Choice<Act>[] {
     const list: Choice<Act>[] = [
-      choice<Act>({ jobId: `job_${String(w.state.nextJob)}`, op: "enqueue" }, 2),
-      choice<Act>({ op: "claim", worker: "w1" }, 2),
-      choice<Act>({ op: "claim", worker: "w2" }, 2),
+      choice<Act>(
+        {
+          jobId: `job_${String(w.state.nextJob)}`,
+          maxAttempts: w.state.nextJob % 2 === 0 ? 2 : 3,
+          op: "enqueue",
+        },
+        2,
+      ),
+      choice<Act>({ leaseMs: 60_000, op: "claim", worker: "w1" }, 2),
+      choice<Act>({ leaseMs: 0, op: "claim", worker: "w2_expiring" }, 2),
       choice<Act>({ fp: "fp_a", op: "acquireFp", postId: "post_1" }, 2),
       choice<Act>({ fp: "fp_a", op: "acquireFp", postId: "post_2" }, 2),
       choice<Act>({ fp: "fp_a", op: "releaseFp", postId: "post_1" }),
@@ -197,8 +329,17 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
 
     const firstRunning = w.snapshots.store.runningJobs[0];
     if (firstRunning !== undefined) {
-      list.push(choice<Act>({ jobId: firstRunning, op: "complete" }, 2));
-      list.push(choice<Act>({ jobId: firstRunning, op: "failRetry" }));
+      const currentAttempts = w.snapshots.store.runningAttempts[firstRunning] ?? 1;
+      list.push(choice<Act>({ attempts: currentAttempts, jobId: firstRunning, op: "complete" }, 2));
+      list.push(choice<Act>({ attempts: currentAttempts, jobId: firstRunning, op: "failRetry" }));
+      if (currentAttempts > 1) {
+        list.push(
+          choice<Act>(
+            { jobId: firstRunning, op: "staleComplete", staleAttempts: currentAttempts - 1 },
+            2,
+          ),
+        );
+      }
     }
 
     return list;
@@ -206,7 +347,7 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
   concurrency: 2,
   hosts: { store: storeHost },
   id: "operational-store-queue-and-dedupe",
-  maxSteps: 16,
+  maxSteps: 18,
   reply(w, sent, rawReply) {
     const decoded = Schema.decodeUnknownOption(ReplySchema)(rawReply);
     if (Option.isNone(decoded)) {
@@ -216,37 +357,77 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
     const reply = decoded.value;
 
     if (reply.kind === "claimed") {
-      for (const id of reply.jobIds) {
+      for (const job of reply.jobs) {
         assert(
-          !w.state.completed.includes(id),
+          !w.state.completed.includes(job.id),
           "completed-never-reclaimed",
-          `Completed job ${id} was claimed again by ${reply.worker}`,
+          `Completed job ${job.id} was claimed again by ${reply.worker}`,
         );
         assert(
-          !w.state.inFlight.includes(id),
-          "exclusive-job-claim",
-          `Running job ${id} was claimed twice concurrently by ${reply.worker}`,
+          !w.state.deadLettered.includes(job.id),
+          "dead-letter-never-reclaimed",
+          `Dead-lettered job ${job.id} was claimed again by ${reply.worker}`,
         );
-        w.state.inFlight.push(id);
+        assert(
+          job.attempts <= job.maxAttempts,
+          "attempts-within-max",
+          `Job ${job.id} exceeded maxAttempts (${String(job.attempts)} > ${String(job.maxAttempts)})`,
+        );
+
+        const prevAttempts = w.state.inFlightAttempts[job.id];
+        if (prevAttempts !== undefined) {
+          assert(
+            w.state.leaseExpiredIds.includes(job.id),
+            "exclusive-job-claim",
+            `Running job ${job.id} with active lease was claimed twice concurrently by ${reply.worker}`,
+          );
+          assert(
+            job.attempts > prevAttempts,
+            "reclaim-increments-fencing-token",
+            `Reclaimed job ${job.id} did not advance attempts (${String(job.attempts)} <= ${String(prevAttempts)})`,
+          );
+        }
+
+        w.state.inFlightAttempts[job.id] = job.attempts;
+        const expIdx = w.state.leaseExpiredIds.indexOf(job.id);
+        if (sent.action.op === "claim" && sent.action.leaseMs === 0) {
+          if (expIdx < 0) {
+            w.state.leaseExpiredIds.push(job.id);
+          }
+        } else if (expIdx >= 0) {
+          w.state.leaseExpiredIds.splice(expIdx, 1);
+        }
       }
       return;
     }
 
-    if (sent.action.op === "complete") {
-      const idx = w.state.inFlight.indexOf(sent.action.jobId);
-      if (idx >= 0) {
-        w.state.inFlight.splice(idx, 1);
-      }
+    if (sent.action.op === "staleComplete" && reply.kind === "checked") {
       if (!w.state.completed.includes(sent.action.jobId)) {
-        w.state.completed.push(sent.action.jobId);
+        assert(
+          reply.status !== "completed",
+          "stale-worker-fenced",
+          `Stale worker (attempt ${String(sent.action.staleAttempts)}) wrongly completed ${sent.action.jobId}`,
+        );
       }
       return;
     }
 
-    if (sent.action.op === "failRetry") {
-      const idx = w.state.inFlight.indexOf(sent.action.jobId);
-      if (idx >= 0) {
-        w.state.inFlight.splice(idx, 1);
+    if (sent.action.op === "complete" && reply.kind === "checked") {
+      if (reply.status === "completed") {
+        delete w.state.inFlightAttempts[sent.action.jobId];
+        if (!w.state.completed.includes(sent.action.jobId)) {
+          w.state.completed.push(sent.action.jobId);
+        }
+      }
+      return;
+    }
+
+    if (sent.action.op === "failRetry" && reply.kind === "checked") {
+      if (reply.status === "pending" || reply.status === "failed") {
+        delete w.state.inFlightAttempts[sent.action.jobId];
+        if (reply.status === "failed" && !w.state.deadLettered.includes(sent.action.jobId)) {
+          w.state.deadLettered.push(sent.action.jobId);
+        }
       }
       return;
     }
@@ -275,8 +456,11 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
   state: () => ({
     activeFpOwner: {},
     completed: [],
+    deadLettered: [],
     enqueued: [],
-    inFlight: [],
+    inFlightAttempts: {},
+    leaseExpiredIds: [],
+    maxAttemptsByJob: {},
     nextJob: 0,
   }),
 });

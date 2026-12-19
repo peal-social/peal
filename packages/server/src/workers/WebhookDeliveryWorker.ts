@@ -13,15 +13,74 @@ import { OperationalStore } from "../db/OperationalStore.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { WebhookDeliveryPayloadSchema } from "./PostDispatchWorker.ts";
 
+const MAX_WEBHOOK_BACKOFF_MS = 15 * 60 * 1000;
+
+const computeWebhookBackoffMs = (attempts: number): number =>
+  Math.min(5_000 * 6 ** Math.max(0, attempts - 1), MAX_WEBHOOK_BACKOFF_MS);
+
 export interface WebhookDeliveryRunSummary {
   readonly delivered: number;
   readonly failed: number;
   readonly retried: number;
 }
 
+const persistWebhookAttempt = (input: {
+  readonly attempt: number;
+  readonly createdAtIso: string;
+  readonly deliveredAtIso: string | null;
+  readonly endpointId: string;
+  readonly endpointUrl: string;
+  readonly eventId: string;
+  readonly eventType: string;
+  readonly lastError: string | null;
+  readonly latencyMs: number;
+  readonly responseSummary: string;
+  readonly statusCode: number;
+  readonly store: OperationalStore["Service"];
+  readonly workspaceId: string;
+}): Effect.Effect<void> => {
+  const requestSummary = `${input.eventType} (attempt ${String(input.attempt)})`;
+
+  return Effect.all(
+    [
+      input.store
+        .recordWebhookDelivery({
+          attempt: input.attempt,
+          deliveredAtIso: input.deliveredAtIso,
+          endpointId: input.endpointId,
+          eventId: input.eventId,
+          eventType: input.eventType,
+          id: `whd_${input.eventId}_${String(input.attempt)}`,
+          lastError: input.lastError,
+          latencyMs: input.latencyMs,
+          requestSummary,
+          responseSummary: input.responseSummary,
+          statusCode: input.statusCode,
+          workspaceId: input.workspaceId,
+        })
+        .pipe(Effect.ignore),
+      input.store
+        .recordDeveloperLog({
+          createdAtIso: input.createdAtIso,
+          endpoint: input.endpointUrl,
+          id: `log_wh_${input.eventId}_${String(input.attempt)}`,
+          kind: "webhook",
+          latencyMs: input.latencyMs,
+          method: "POST",
+          requestSummary,
+          responseSummary: input.responseSummary,
+          statusCode: input.statusCode,
+          workspaceId: input.workspaceId,
+        })
+        .pipe(Effect.ignore),
+    ],
+    { concurrency: 2, discard: true },
+  );
+};
+
 /**
  * Claims pending `webhookDelivery` jobs, delivers Standard Webhooks HMAC-SHA256 signed requests
- * through SSRF-guarded `PublicHttp`, applies 3-attempt exponential backoff, and persists every
+ * through SSRF-guarded `PublicHttp`, applies capped exponential backoff, and persists every
  * delivery attempt into both `peal_webhook_deliveries` and `peal_developer_logs`.
  */
 export const runWebhookDeliveryOnce = (
@@ -93,7 +152,7 @@ export const runWebhookDeliveryOnce = (
         Effect.gen(function* () {
           if (payload === null) {
             yield* store
-              .failJob(job.id, "Malformed webhookDelivery payload", null)
+              .failJob(job.id, "Malformed webhookDelivery payload", null, job.attempts)
               .pipe(Effect.ignore);
             failed += 1;
             return;
@@ -106,7 +165,7 @@ export const runWebhookDeliveryOnce = (
               ?.get(payload.endpointId);
             if (secretCiphertext === undefined) {
               yield* store
-                .failJob(job.id, "Webhook endpoint revoked or not found", null)
+                .failJob(job.id, "Webhook endpoint revoked or not found", null, job.attempts)
                 .pipe(Effect.ignore);
               failed += 1;
               return;
@@ -118,7 +177,7 @@ export const runWebhookDeliveryOnce = (
               ).pipe(Effect.orElseSucceed(() => null));
               if (decrypted === null) {
                 yield* store
-                  .failJob(job.id, "Failed to decrypt webhook endpoint secret", null)
+                  .failJob(job.id, "Failed to decrypt webhook endpoint secret", null, job.attempts)
                   .pipe(Effect.ignore);
                 failed += 1;
                 return;
@@ -139,7 +198,9 @@ export const runWebhookDeliveryOnce = (
           }).pipe(Effect.result);
 
           if (Result.isFailure(signatureExit)) {
-            yield* store.failJob(job.id, "Webhook HMAC signing failed", null).pipe(Effect.ignore);
+            yield* store
+              .failJob(job.id, "Webhook HMAC signing failed", null, job.attempts)
+              .pipe(Effect.ignore);
             failed += 1;
             return;
           }
@@ -158,121 +219,76 @@ export const runWebhookDeliveryOnce = (
           const finishedAt = yield* Clock.currentTimeMillis;
           const latencyMs = Math.max(1, finishedAt - startedAt);
           const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(finishedAt));
+          const backoffMs = computeWebhookBackoffMs(job.attempts);
 
-          if (Result.isSuccess(responseExit)) {
-            const status = responseExit.success.status;
-            const ok = status >= 200 && status < 300;
-            const backoffMs = 5_000 * 6 ** Math.max(0, job.attempts - 1);
-            const canRetry = job.attempts < job.maxAttempts;
+          const attemptResult = Result.isSuccess(responseExit)
+            ? (() => {
+                const status = responseExit.success.status;
+                const ok = status >= 200 && status < 300;
+                const canRetry = !ok && job.attempts < job.maxAttempts;
+                const errorText = ok ? null : `Webhook returned HTTP ${String(status)}`;
 
-            yield* Effect.all(
-              [
-                store
-                  .recordWebhookDelivery({
-                    attempt: job.attempts,
-                    deliveredAtIso: ok ? createdAtIso : null,
-                    endpointId: payload.endpointId ?? job.targetRef,
-                    eventId: job.id,
-                    eventType: payload.eventType,
-                    id: `whd_${job.id}_${String(job.attempts)}`,
-                    lastError: ok ? null : `Webhook returned HTTP ${String(status)}`,
-                    latencyMs,
-                    requestSummary: `${payload.eventType} (attempt ${String(job.attempts)})`,
-                    responseSummary: ok
-                      ? `${String(status)} OK — delivered`
-                      : `${String(status)} non-2xx response`,
-                    statusCode: status,
-                    workspaceId: payload.workspaceId,
-                  })
-                  .pipe(Effect.ignore),
-                store
-                  .recordDeveloperLog({
-                    createdAtIso,
-                    endpoint: payload.endpointUrl,
-                    id: `log_wh_${job.id}_${String(job.attempts)}`,
-                    kind: "webhook",
-                    latencyMs,
-                    method: "POST",
-                    requestSummary: `${payload.eventType} (attempt ${String(job.attempts)})`,
-                    responseSummary: ok
-                      ? `${String(status)} OK — delivered`
-                      : `${String(status)} non-2xx response`,
-                    statusCode: status,
-                    workspaceId: payload.workspaceId,
-                  })
-                  .pipe(Effect.ignore),
-                ok
-                  ? store.completeJob(job.id).pipe(Effect.ignore)
-                  : store
-                      .failJob(
-                        job.id,
-                        `Webhook returned HTTP ${String(status)}`,
-                        canRetry ? finishedAt + backoffMs : null,
-                      )
-                      .pipe(Effect.ignore),
-              ],
-              { concurrency: 3, discard: true },
-            );
+                return {
+                  canRetry,
+                  deliveredAtIso: ok ? createdAtIso : null,
+                  lastError: errorText,
+                  ok,
+                  responseSummary: ok
+                    ? `${String(status)} OK — delivered`
+                    : `${String(status)} non-2xx response`,
+                  statusCode: status,
+                };
+              })()
+            : (() => {
+                const reason = String(responseExit.failure);
+                const isSsrfBlocked = responseExit.failure._tag === "SsrfBlockedError";
 
-            if (ok) {
-              delivered += 1;
-            } else if (canRetry) {
-              retried += 1;
-            } else {
-              failed += 1;
-            }
-            return;
-          }
-
-          const reason = String(responseExit.failure);
-          const isSsrfBlocked = responseExit.failure._tag === "SsrfBlockedError";
-          const canRetry = !isSsrfBlocked && job.attempts < job.maxAttempts;
-          const backoffMs = 5_000 * 6 ** Math.max(0, job.attempts - 1);
+                return {
+                  canRetry: !isSsrfBlocked && job.attempts < job.maxAttempts,
+                  deliveredAtIso: null,
+                  lastError: reason,
+                  ok: false,
+                  responseSummary: isSsrfBlocked
+                    ? `Blocked by SSRF policy: ${reason}`
+                    : `Network error: ${reason}`,
+                  statusCode: isSsrfBlocked ? 403 : 502,
+                };
+              })();
 
           yield* Effect.all(
             [
-              store
-                .recordWebhookDelivery({
-                  attempt: job.attempts,
-                  deliveredAtIso: null,
-                  endpointId: payload.endpointId ?? job.targetRef,
-                  eventId: job.id,
-                  eventType: payload.eventType,
-                  id: `whd_${job.id}_${String(job.attempts)}`,
-                  lastError: reason,
-                  latencyMs,
-                  requestSummary: `${payload.eventType} (attempt ${String(job.attempts)})`,
-                  responseSummary: isSsrfBlocked
-                    ? `Blocked by SSRF policy: ${reason}`
-                    : `Network error: ${reason}`,
-                  statusCode: isSsrfBlocked ? 403 : 502,
-                  workspaceId: payload.workspaceId,
-                })
-                .pipe(Effect.ignore),
-              store
-                .recordDeveloperLog({
-                  createdAtIso,
-                  endpoint: payload.endpointUrl,
-                  id: `log_wh_${job.id}_${String(job.attempts)}`,
-                  kind: "webhook",
-                  latencyMs,
-                  method: "POST",
-                  requestSummary: `${payload.eventType} (attempt ${String(job.attempts)})`,
-                  responseSummary: isSsrfBlocked
-                    ? `Blocked by SSRF policy: ${reason}`
-                    : `Network error: ${reason}`,
-                  statusCode: isSsrfBlocked ? 403 : 502,
-                  workspaceId: payload.workspaceId,
-                })
-                .pipe(Effect.ignore),
-              store
-                .failJob(job.id, reason, canRetry ? finishedAt + backoffMs : null)
-                .pipe(Effect.ignore),
+              persistWebhookAttempt({
+                attempt: job.attempts,
+                createdAtIso,
+                deliveredAtIso: attemptResult.deliveredAtIso,
+                endpointId: payload.endpointId ?? job.targetRef,
+                endpointUrl: payload.endpointUrl,
+                eventId: job.id,
+                eventType: payload.eventType,
+                lastError: attemptResult.lastError,
+                latencyMs,
+                responseSummary: attemptResult.responseSummary,
+                statusCode: attemptResult.statusCode,
+                store,
+                workspaceId: payload.workspaceId,
+              }),
+              attemptResult.ok
+                ? store.completeJob(job.id, job.attempts).pipe(Effect.ignore)
+                : store
+                    .failJob(
+                      job.id,
+                      attemptResult.lastError ?? "Webhook delivery failed",
+                      attemptResult.canRetry ? finishedAt + backoffMs : null,
+                      job.attempts,
+                    )
+                    .pipe(Effect.ignore),
             ],
-            { concurrency: 3, discard: true },
+            { concurrency: 2, discard: true },
           );
 
-          if (canRetry) {
+          if (attemptResult.ok) {
+            delivered += 1;
+          } else if (attemptResult.canRetry) {
             retried += 1;
           } else {
             failed += 1;

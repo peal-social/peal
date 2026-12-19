@@ -376,6 +376,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
         const prefix = `workspaces/${workspaceId}/`;
         let deletedCount = 0;
         let continuationToken: string | undefined;
+        let truncated = false;
 
         for (let page = 0; page < 100; page += 1) {
           const listed = yield* S3.listObjectsV2({
@@ -393,7 +394,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
             .filter((key): key is string => typeof key === "string" && key.startsWith(prefix));
 
           if (keys.length > 0) {
-            yield* S3.deleteObjects({
+            const deleteResult = yield* S3.deleteObjects({
               Bucket: config.s3Bucket,
               Delete: {
                 Objects: keys.map((Key) => ({ Key })),
@@ -404,14 +405,34 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
               Effect.provide(fullS3Layer),
               Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
             );
+            const deleteErrors = deleteResult.Errors ?? [];
+            if (deleteErrors.length > 0) {
+              return yield* new MediaStorageError({
+                reason: `S3 deleteObjects failed for ${String(deleteErrors.length)} object(s) in workspace ${workspaceId}`,
+              });
+            }
             deletedCount += keys.length;
           }
 
-          if (listed.IsTruncated !== true || listed.NextContinuationToken === undefined) {
+          if (listed.IsTruncated !== true) {
+            truncated = false;
             break;
           }
 
+          if (listed.NextContinuationToken === undefined) {
+            return yield* new MediaStorageError({
+              reason: `S3 listObjectsV2 returned IsTruncated=true without NextContinuationToken for workspace ${workspaceId}`,
+            });
+          }
+
+          truncated = true;
           continuationToken = listed.NextContinuationToken;
+        }
+
+        if (truncated) {
+          return yield* new MediaStorageError({
+            reason: `S3 media deletion for workspace ${workspaceId} remained truncated after 100 pages; retry required`,
+          });
         }
 
         return deletedCount;

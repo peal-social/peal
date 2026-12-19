@@ -1,5 +1,4 @@
 import * as Domain from "@alchemy.run/domain";
-import * as DomainCluster from "@alchemy.run/domain/EffectCluster";
 import * as DomainInMemory from "@alchemy.run/domain/InMemory";
 import {
   AdExecutor,
@@ -188,11 +187,6 @@ export const makePealRuntimeInMemory = (options?: DomainInMemory.Options) => {
     layer: PealDomainLayer.pipe(Layer.provide(inMemory.layer)),
   };
 };
-
-/** Production Effect Cluster runtime hosting the unified `Peal` domain model. */
-export const PealRuntimeCluster = PealDomainLayer.pipe(
-  Layer.provide(DomainCluster.layerEntities()),
-);
 
 /** Single-node PostgreSQL 18 Effect Cluster runtime hosting the unified `Peal` domain model. */
 export const PealRuntimePostgres = PealDomainLayer.pipe(Layer.provide(PostgresDomainPlatformLayer));
