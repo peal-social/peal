@@ -327,6 +327,17 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     },
   ],
   [
+    "PEAL_SERVER_IMAGE",
+    {
+      defaultDisplay:
+        "`ghcr.io/peal-social/peal:latest` _(non-`prod` stack default)_",
+      purpose:
+        "Container image deployed to `PealServer` by `packages/stacks/src/app.stack.ts` (required fail-closed in `prod` with an immutable `@sha256:` digest or explicit non-`latest` tag) and forwarded to set OTLP `service.version`.",
+      requiredDisplay: "No",
+      section: "integrations",
+    },
+  ],
+  [
     "PORT",
     {
       defaultDisplay: "`4000` (`3001` in Docker)",
@@ -705,14 +716,6 @@ const stackEnvCatalog = new Map<string, SimpleEnvVarMeta>([
       defaultDisplay: "_(local dev fallback)_",
       purpose:
         "PostgreSQL 18 password provisioned by `packages/stacks/src/app.stack.ts` (required >= 16 chars in `prod` or remote SSH deploys).",
-    },
-  ],
-  [
-    "PEAL_SERVER_IMAGE",
-    {
-      defaultDisplay: "`ghcr.io/peal-social/peal:latest` _(non-`prod` only)_",
-      purpose:
-        "Container image deployed to `PealServer` by `packages/stacks/src/app.stack.ts` (required fail-closed in `prod` with an immutable `@sha256:` digest or explicit non-`latest` tag).",
     },
   ],
 ]);
@@ -1119,7 +1122,7 @@ Add Peal to your MCP client configuration:
 }
 \`\`\`
 
-Peal publishes RFC 9728 Protected Resource Metadata at \`https://api.peal.social/.well-known/oauth-protected-resource\` (and \`/.well-known/oauth-protected-resource\` on self-hosted instances) so OAuth 2.1 MCP clients discover authorization endpoints and scopes (${scopeList}) automatically. You can also authenticate with a scoped \`Authorization: Bearer <PEAL_API_KEY>\` header (\`peal_sk_...\`).
+Peal publishes RFC 9728 Protected Resource Metadata for the \`/api/mcp\` resource at \`https://api.peal.social/.well-known/oauth-protected-resource/api/mcp\` (also served at \`/.well-known/oauth-protected-resource\`, on self-hosted instances too) so OAuth 2.1 MCP clients discover authorization endpoints and scopes (${scopeList}) automatically. You can also authenticate with a scoped \`Authorization: Bearer <PEAL_API_KEY>\` header (\`peal_sk_...\`).
 
 ## Curated ${String(total)}-Tool Surface
 
@@ -1192,7 +1195,7 @@ Connect your MCP client (Claude Desktop, Cursor, or custom agent) to:
 }
 \`\`\`
 
-OAuth 2.1 Protected Resource Metadata is published at \`https://api.peal.social/.well-known/oauth-protected-resource\` (\`/.well-known/oauth-protected-resource\` on self-hosted servers). All ${String(total)} curated MCP tools are included on every plan (including Free \`$0/mo\` and AGPL self-hosted \`$0\`).
+OAuth 2.1 Protected Resource Metadata is published at \`https://api.peal.social/.well-known/oauth-protected-resource/api/mcp\` (also \`/.well-known/oauth-protected-resource\`, on self-hosted servers too). All ${String(total)} curated MCP tools are included on every plan (including Free \`$0/mo\` and AGPL self-hosted \`$0\`).
 
 ### Exposed MCP Tools (\`Peal_<Call>_<op>\`)
 

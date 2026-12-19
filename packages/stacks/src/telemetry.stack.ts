@@ -50,6 +50,38 @@ const resolveAlertWebhookUrl = (): Config.Config<Option.Option<string>> =>
     }),
   );
 
+/** Alchemy stack name of {@link TelemetryStack}; `AppStack` reads its resources by this name. */
+export const TELEMETRY_STACK_NAME = "PealTelemetry";
+
+/**
+ * Axiom maps OTLP span status code 2 to the uppercase string `"ERROR"` in `otel:traces:v1`
+ * (`status.code` is a string column; comparing it to an integer is an APL type error).
+ */
+const AXIOM_ERROR_SPAN_PREDICATE = `['status.code'] == "ERROR"`;
+
+/**
+ * Axiom keeps semantic-convention span attributes as `attributes.*` columns and moves every
+ * other attribute (Alchemy Domain's `domain.*`) into the `attributes.custom` map.
+ */
+const AXIOM_DOMAIN_HANDLER_SPAN_PREDICATE = ["policy", "saga", "projection", "view"]
+  .map((handler) => `isnotnull(['attributes.custom']['domain.${handler}'])`)
+  .join(" or ");
+
+/**
+ * Effect's OTLP logger sends `severityNumber` 17 for `Error` and 21 for `Fatal`; Axiom stores it
+ * as `severity_number` in `otel:logs:v1` (`severity_text` keeps Effect's mixed-case level).
+ */
+const AXIOM_ERROR_LOG_PREDICATE = `['severity_number'] >= 17`;
+
+const serverErrorSpansAplQuery = (tracesDataset: string): string =>
+  `['${tracesDataset}']\n| where ${AXIOM_ERROR_SPAN_PREDICATE}\n| summarize count() by bin_auto(_time)`;
+
+const domainHandlerErrorsAplQuery = (tracesDataset: string): string =>
+  `['${tracesDataset}']\n| where ${AXIOM_DOMAIN_HANDLER_SPAN_PREDICATE}\n| where ${AXIOM_ERROR_SPAN_PREDICATE}\n| summarize count() by bin_auto(_time)`;
+
+const errorLogsSpikeAplQuery = (logsDataset: string): string =>
+  `['${logsDataset}']\n| where ${AXIOM_ERROR_LOG_PREDICATE}\n| summarize count() by bin_auto(_time)`;
+
 /**
  * EU-resident Axiom OpenTelemetry datasets (`edgeDeployment: "cloud.eu-central-1.aws"`, Frankfurt),
  * scoped ingest token, baseline alert monitors, and optional webhook notifier for Peal V2 server
@@ -134,12 +166,7 @@ export const telemetryStackProgram = Effect.gen(function* () {
 
   const serverErrorSpansMonitor = yield* Axiom.Monitor("ServerErrorSpansMonitor", {
     alertOnNoData: false,
-    aplQuery: traces.name.pipe(
-      Output.map(
-        (tracesName) =>
-          `['${tracesName}']\n| where ['status.code'] == "STATUS_CODE_ERROR" or ['status.code'] == "Error" or ['status.code'] == 2\n| summarize count() by bin_auto(_time)`,
-      ),
-    ),
+    aplQuery: traces.name.pipe(Output.map(serverErrorSpansAplQuery)),
     description: `Peal ${stage} error spans exceeded 5 in 5m`,
     intervalMinutes: 5,
     name: `Peal ${stage} — High Error Span Rate`,
@@ -153,12 +180,7 @@ export const telemetryStackProgram = Effect.gen(function* () {
 
   const domainHandlerErrorsMonitor = yield* Axiom.Monitor("DomainHandlerErrorsMonitor", {
     alertOnNoData: false,
-    aplQuery: traces.name.pipe(
-      Output.map(
-        (tracesName) =>
-          `['${tracesName}']\n| where (isnotnull(['attributes.domain.policy']) or isnotnull(['attributes.domain.saga']) or isnotnull(['attributes.domain.projection']) or isnotnull(['attributes.domain.view']))\n| where ['status.code'] == "STATUS_CODE_ERROR" or ['status.code'] == "Error" or ['status.code'] == 2\n| summarize count() by bin_auto(_time)`,
-      ),
-    ),
+    aplQuery: traces.name.pipe(Output.map(domainHandlerErrorsAplQuery)),
     description: `Peal ${stage} domain policy/saga/projection/view handler errors detected`,
     intervalMinutes: 5,
     name: `Peal ${stage} — Domain Handler Errors`,
@@ -172,12 +194,7 @@ export const telemetryStackProgram = Effect.gen(function* () {
 
   const errorLogsSpikeMonitor = yield* Axiom.Monitor("ErrorLogsSpikeMonitor", {
     alertOnNoData: false,
-    aplQuery: logs.name.pipe(
-      Output.map(
-        (logsName) =>
-          `['${logsName}']\n| where severityText in ("Error", "Fatal", "ERROR", "FATAL")\n| summarize count() by bin_auto(_time)`,
-      ),
-    ),
+    aplQuery: logs.name.pipe(Output.map(errorLogsSpikeAplQuery)),
     description: `Peal ${stage} error/fatal log count exceeded 10 in 5m`,
     intervalMinutes: 5,
     name: `Peal ${stage} — Error Log Spike`,
@@ -208,7 +225,7 @@ export const telemetryStackProgram = Effect.gen(function* () {
 });
 
 export const TelemetryStack = Alchemy.Stack(
-  "PealTelemetry",
+  TELEMETRY_STACK_NAME,
   {
     providers: Axiom.providers(),
     state: pealCloudState(),

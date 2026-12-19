@@ -181,6 +181,17 @@ describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Se
         expect(oauthJson.resource).toBe("https://api.peal.example/api/mcp");
         expect(oauthJson.scopes_supported).toContain("ads:propose");
 
+        // RFC 9728 §3.1 path-scoped discovery for the `/api/mcp` resource serves the same metadata
+        // without demanding credentials.
+        const scopedOauthRes = yield* Effect.promise(() =>
+          handler(
+            new Request("https://api.peal.example/.well-known/oauth-protected-resource/api/mcp"),
+          ),
+        );
+        expect(scopedOauthRes.status).toBe(200);
+        const scopedOauthRaw = yield* Effect.promise(() => scopedOauthRes.json());
+        expect(scopedOauthRaw).toEqual(oauthRaw);
+
         // /openapi.json matches buildPealOpenApiDocument(), and packages/sdk/fern/openapi/openapi.json carries every route path
         const openApiRes = yield* Effect.promise(() =>
           handler(new Request("https://api.peal.example/openapi.json")),
@@ -324,9 +335,22 @@ describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Se
           ),
         );
         expect(unauthMcpRes.status).toBe(401);
-        expect(unauthMcpRes.headers.get("www-authenticate")).toContain(
-          'resource_metadata="https://api.peal.example/.well-known/oauth-protected-resource"',
+        const challenge = unauthMcpRes.headers.get("www-authenticate") ?? "";
+        expect(challenge).toContain(
+          'resource_metadata="https://api.peal.example/.well-known/oauth-protected-resource/api/mcp"',
         );
+
+        // The advertised metadata URL resolves and names exactly the resource that was challenged.
+        const advertisedMetadataUrl = /resource_metadata="(?<url>[^"]+)"/u.exec(challenge)
+          ?.groups?.["url"];
+        expect(advertisedMetadataUrl).toBeDefined();
+        const advertisedRes = yield* Effect.promise(() =>
+          handler(new Request(advertisedMetadataUrl ?? "")),
+        );
+        expect(advertisedRes.status).toBe(200);
+        const advertisedRaw = yield* Effect.promise(() => advertisedRes.json());
+        const advertisedJson = Schema.decodeUnknownSync(OAuthMetaSchema)(advertisedRaw);
+        expect(advertisedJson.resource).toBe("https://api.peal.example/api/mcp");
 
         const authHeader = { authorization: "Bearer agent_token" };
 

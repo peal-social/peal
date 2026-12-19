@@ -27,7 +27,7 @@ Add Peal to your MCP client configuration:
 }
 ```
 
-Peal publishes RFC 9728 Protected Resource Metadata at `https://api.peal.social/.well-known/oauth-protected-resource` (and `/.well-known/oauth-protected-resource` on self-hosted instances) so OAuth 2.1 MCP clients discover authorization endpoints and scopes (`workspace:read`, `workspace:write`, `workspace:publish`, `ads:read`, `ads:propose`) automatically. You can also authenticate with a scoped `Authorization: Bearer <PEAL_API_KEY>` header (`peal_sk_...`).
+Peal publishes RFC 9728 Protected Resource Metadata for the `/api/mcp` resource at `https://api.peal.social/.well-known/oauth-protected-resource/api/mcp` (also served at `/.well-known/oauth-protected-resource`, on self-hosted instances too) so OAuth 2.1 MCP clients discover authorization endpoints and scopes (`workspace:read`, `workspace:write`, `workspace:publish`, `ads:read`, `ads:propose`) automatically. You can also authenticate with a scoped `Authorization: Bearer <PEAL_API_KEY>` header (`peal_sk_...`).
 
 ## Curated 17-Tool Surface
 

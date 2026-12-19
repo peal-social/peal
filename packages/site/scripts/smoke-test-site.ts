@@ -173,15 +173,20 @@ export const parseHeadersFile = (raw: string): readonly HeaderRule[] => {
   return rules;
 };
 
+// Mirrors Cloudflare static-asset `_headers` matching: a splat (`*`) greedily matches any
+// characters including `/`, and a `:placeholder` matches one path segment.
 const matchesHeaderPattern = (pathname: string, pattern: string): boolean => {
   const escaped = pattern
     .replaceAll(/[.+?^${}()|[\]\\]/gu, "\\$&")
-    .replaceAll(":splat", ".*")
-    .replaceAll("*", "[^/]*");
+    .replaceAll("*", ".*")
+    .replaceAll(/:[A-Za-z]\w*/gu, "[^/]+");
 
   return new RegExp(`^${escaped}$`, "u").test(pathname);
 };
 
+// Every matching rule applies. A header repeated across matching rules is comma-joined, exactly
+// like Cloudflare, so the smoke test surfaces duplicated rules instead of hiding them. Rule
+// headers replace the default extension-derived Content-Type.
 export const buildResponseHeaders = (
   pathname: string,
   filePath: string,
@@ -195,10 +200,19 @@ export const buildResponseHeaders = (
     headers.set("Content-Type", defaultType);
   }
 
+  const ruleHeaderNames = new Set<string>();
+
   for (const rule of rules) {
     if (matchesHeaderPattern(pathname, rule.pattern)) {
       for (const [name, value] of rule.headers) {
-        headers.set(name, value);
+        const key = name.toLowerCase();
+
+        if (ruleHeaderNames.has(key)) {
+          headers.append(name, value);
+        } else {
+          ruleHeaderNames.add(key);
+          headers.set(name, value);
+        }
       }
     }
   }
@@ -405,6 +419,41 @@ export const validateHtmlDocument = (
   return failures;
 };
 
+/**
+ * Flags headers whose value repeats once comma-joined (e.g. `noindex, noindex`), which is how a
+ * response looks when overlapping `_headers` rules both set the same header.
+ */
+export const findDuplicatedHeaderValues = (
+  routePath: string,
+  headers: Headers,
+  names: readonly string[]
+): SmokeFailure[] => {
+  const failures: SmokeFailure[] = [];
+
+  for (const name of names) {
+    const raw = headers.get(name);
+
+    if (raw === null) {
+      continue;
+    }
+
+    const parts = raw
+      .split(",")
+      .map((part) => part.trim().toLowerCase())
+      .filter((part) => part.length > 0);
+
+    if (new Set(parts).size !== parts.length) {
+      failures.push({
+        check: "duplicate-header",
+        message: `Header "${name}" repeats a value ("${raw}"); overlapping _headers rules likely both match.`,
+        path: routePath,
+      });
+    }
+  }
+
+  return failures;
+};
+
 export const validateXmlDocument = (
   routePath: string,
   xml: string,
@@ -599,6 +648,13 @@ const verifyRoute = async (
           path: route.path,
         });
       }
+
+      failures.push(
+        ...findDuplicatedHeaderValues(route.path, response.headers, [
+          "content-type",
+          "x-robots-tag",
+        ])
+      );
 
       break;
     }

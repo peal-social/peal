@@ -311,6 +311,8 @@ jobs:
       - name: Run Alchemy plan (--detailed)
         env:
           AXIOM_API_TOKEN: ${{ secrets.AXIOM_API_TOKEN }}
+          AXIOM_LOGS_DATASET: ${{ vars.AXIOM_LOGS_DATASET }}
+          AXIOM_METRICS_DATASET: ${{ vars.AXIOM_METRICS_DATASET }}
           AXIOM_ORG_ID: ${{ vars.AXIOM_ORG_ID }}
           AXIOM_OTLP_ENDPOINT: ${{ vars.AXIOM_OTLP_ENDPOINT }}
           AXIOM_TOKEN: ${{ secrets.AXIOM_TOKEN }}
@@ -533,6 +535,8 @@ jobs:
         id: deploy
         env:
           AXIOM_API_TOKEN: ${{ secrets.AXIOM_API_TOKEN }}
+          AXIOM_LOGS_DATASET: ${{ vars.AXIOM_LOGS_DATASET }}
+          AXIOM_METRICS_DATASET: ${{ vars.AXIOM_METRICS_DATASET }}
           AXIOM_ORG_ID: ${{ vars.AXIOM_ORG_ID }}
           AXIOM_OTLP_ENDPOINT: ${{ vars.AXIOM_OTLP_ENDPOINT }}
           AXIOM_TOKEN: ${{ secrets.AXIOM_TOKEN }}
@@ -597,6 +601,9 @@ jobs:
               [ -n "${BETTER_AUTH_SECRET:-}" ] || missing+=(BETTER_AUTH_SECRET)
               [ -n "${PEAL_ENCRYPTION_KEY:-}" ] || missing+=(PEAL_ENCRYPTION_KEY)
               [ -n "${PEAL_SERVER_IMAGE:-}" ] || missing+=(PEAL_SERVER_IMAGE)
+              # Axiom ingest token, OTLP endpoint, and per-stage datasets are resolved from
+              # PealTelemetry state first by app.stack.ts (failing closed if neither state nor
+              # AXIOM_API_TOKEN + AXIOM_OTLP_ENDPOINT deploy env vars are present).
               deploy_url="https://staging-app.peal.social"
               ;;
             *)
@@ -798,6 +805,8 @@ jobs:
         id: deploy
         env:
           AXIOM_API_TOKEN: ${{ secrets.AXIOM_API_TOKEN }}
+          AXIOM_LOGS_DATASET: ${{ vars.AXIOM_LOGS_DATASET }}
+          AXIOM_METRICS_DATASET: ${{ vars.AXIOM_METRICS_DATASET }}
           AXIOM_ORG_ID: ${{ vars.AXIOM_ORG_ID }}
           AXIOM_OTLP_ENDPOINT: ${{ vars.AXIOM_OTLP_ENDPOINT }}
           AXIOM_TOKEN: ${{ secrets.AXIOM_TOKEN }}
@@ -873,6 +882,9 @@ jobs:
               [ -n "${BETTER_AUTH_SECRET:-}" ] || missing+=(BETTER_AUTH_SECRET)
               [ -n "${PEAL_ENCRYPTION_KEY:-}" ] || missing+=(PEAL_ENCRYPTION_KEY)
               [ -n "${PEAL_SERVER_IMAGE:-}" ] || missing+=(PEAL_SERVER_IMAGE)
+              # Axiom ingest token, OTLP endpoint, and per-stage datasets are resolved from
+              # PealTelemetry state first by app.stack.ts (failing closed if neither state nor
+              # AXIOM_API_TOKEN + AXIOM_OTLP_ENDPOINT deploy env vars are present).
               deploy_url="https://app.peal.social"
               ;;
             *)

@@ -23,7 +23,18 @@ export const ErasureCleanupLive = ErasureCleanup.toLayer(
           workspaceId: event.workspaceId,
         })
         .pipe(
-          Effect.asVoid,
+          Effect.flatMap((result) =>
+            result.purged
+              ? Effect.void
+              : Effect.logWarning(
+                  "ErasureCleanup.purgeWorkspace reported purged=false; external erasure was not completed",
+                ).pipe(
+                  Effect.annotateLogs({
+                    erasedBy: event.erasedBy,
+                    workspaceId: event.workspaceId,
+                  }),
+                ),
+          ),
           Effect.catchTag("ErasureDeliveryFailed", (error) =>
             Effect.logWarning("ErasureCleanup.purgeWorkspace failed; durable retry expected").pipe(
               Effect.annotateLogs({

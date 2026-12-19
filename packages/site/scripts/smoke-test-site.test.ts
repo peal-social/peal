@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -11,6 +12,7 @@ import path from "node:path";
 
 import {
   buildResponseHeaders,
+  findDuplicatedHeaderValues,
   parseHeadersFile,
   runSmokeTest,
   SMOKE_ROUTES,
@@ -126,6 +128,71 @@ describe("smoke-test-site", () => {
 
     expect(headers.get("content-type")).toBe("text/markdown; charset=utf-8");
     expect(headers.get("x-robots-tag")).toBe("noindex");
+  });
+
+  it("replicates Cloudflare greedy splats and comma-joins headers repeated by overlapping rules", () => {
+    const rules = parseHeadersFile(
+      [
+        "/*.md",
+        "  X-Robots-Tag: noindex",
+        "",
+        "/docs/*.md",
+        "  X-Robots-Tag: noindex",
+      ].join("\n")
+    );
+
+    const nested = buildResponseHeaders(
+      "/docs/guides/mcp.md",
+      "/tmp/mcp.md",
+      rules
+    );
+
+    expect(nested.get("x-robots-tag")).toBe("noindex, noindex");
+    expect(
+      findDuplicatedHeaderValues("/docs/guides/mcp.md", nested, [
+        "x-robots-tag",
+      ]).map((failure) => failure.check)
+    ).toStrictEqual(["duplicate-header"]);
+
+    const root = buildResponseHeaders("/notes.md", "/tmp/notes.md", rules);
+
+    expect(
+      findDuplicatedHeaderValues("/notes.md", root, ["x-robots-tag"])
+    ).toStrictEqual([]);
+  });
+
+  it("ships public/_headers where every markdown and llms route gets exactly one value per header", () => {
+    const rules = parseHeadersFile(
+      readFileSync(
+        path.join(import.meta.dir, "..", "public", "_headers"),
+        "utf-8"
+      )
+    );
+
+    for (const route of [
+      "/docs/mcp.md",
+      "/blog/introducing-peal.md",
+      "/changelog/v2.md",
+      "/index.md",
+      "/llms.txt",
+      "/llms-full.txt",
+    ]) {
+      const headers = buildResponseHeaders(route, `/tmp${route}`, rules);
+
+      expect(
+        findDuplicatedHeaderValues(route, headers, [
+          "content-type",
+          "x-robots-tag",
+        ])
+      ).toStrictEqual([]);
+
+      if (route.endsWith(".md")) {
+        expect(headers.get("x-robots-tag")).toBe("noindex");
+        expect(headers.get("content-type")?.startsWith("text/markdown")).toBe(
+          true
+        );
+      }
+    }
   });
 
   it("validates HTML document invariants (single h1, title, canonical, meta description)", () => {

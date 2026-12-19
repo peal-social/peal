@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
-import { CreateWorkspace, InitializeBilling, PealApi } from "@peal/domain";
+import { CreateWorkspace, ErasureNotifier, InitializeBilling, PealApi } from "@peal/domain";
 import { UserId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
+import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -52,6 +53,7 @@ import {
   PostHogServiceLive,
   PostHogServiceMemory,
 } from "../src/telemetry/PostHogService.ts";
+import { ErasureCascadeLive, eraseWorkspaceCascade } from "../src/workers/ErasureWorker.ts";
 
 interface CapturedLogEntry {
   readonly annotations: Readonly<Record<string, string>>;
@@ -938,6 +940,186 @@ describe("Phase 0C operability signals", () => {
         expect(decoded.properties.$groups.workspace).toBe(wsId);
         expect(decoded.properties.workspace_id).toBe(wsId);
         expect(decoded.properties.$process_person_profile).toBeUndefined();
+      }),
+  );
+
+  it.effect(
+    "warns once per instance when PostHogServiceLive drops funnel capture in production",
+    () =>
+      Effect.gen(function* () {
+        const logCapture = makeLogCapture();
+        const cfg = ServerConfigTest({
+          nodeEnv: "production",
+          posthogPublicKey: Option.none(),
+        });
+        const fakeHttp = PublicHttpFake((request) =>
+          Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 200 }))),
+        );
+        const fakeClient = Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make((request) =>
+            Effect.succeed(
+              HttpClientResponse.fromWeb(request, new Response(null, { status: 200 })),
+            ),
+          ),
+        );
+
+        yield* Effect.gen(function* () {
+          const posthog = yield* PostHogService;
+          yield* posthog.capture({ distinctId: "usr_prod_1", event: "user_signed_up" });
+          yield* posthog.capture({ distinctId: "usr_prod_2", event: "mcp_connected" });
+        }).pipe(
+          Effect.provide([
+            PostHogServiceLive.pipe(Layer.provide(Layer.mergeAll(cfg, fakeHttp, fakeClient))),
+            logCapture.layer,
+          ]),
+        );
+
+        const warnings = logCapture.entries.filter(
+          (entry) => entry.level === "Warn" && entry.message.includes("POSTHOG_PUBLIC_KEY"),
+        );
+        expect(warnings.length).toBe(1);
+        expect(warnings[0]?.annotations["event"]).toBe("user_signed_up");
+      }),
+  );
+
+  it.effect(
+    "never reports purged=true without calling PostHog when erasure credentials are unset",
+    () =>
+      Effect.gen(function* () {
+        const logCapture = makeLogCapture();
+        const unconfiguredCalls = yield* Ref.make(0);
+        const fakeHttp = PublicHttpFake((request) =>
+          Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 200 }))),
+        );
+        const countingHttpClient = Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make((request) =>
+            Ref.update(unconfiguredCalls, (n) => n + 1).pipe(
+              Effect.as(HttpClientResponse.fromWeb(request, new Response(null, { status: 200 }))),
+            ),
+          ),
+        );
+
+        // 1. All PostHog vars unset: logs warning, returns false, records no erasures,
+        //    and ErasureCascadeLive still deletes local data while reporting purged=false.
+        const selfHostCfg = ServerConfigTest({
+          nodeEnv: "production",
+          posthogApiKey: Option.none(),
+          posthogProjectId: Option.none(),
+          posthogPublicKey: Option.none(),
+        });
+        const selfHostPosthog = PostHogServiceLive.pipe(
+          Layer.provide(Layer.mergeAll(selfHostCfg, fakeHttp, countingHttpClient)),
+        );
+        const selfHostDeps = Layer.mergeAll(
+          OperationalStoreMemory,
+          MediaStorageMemory,
+          selfHostPosthog,
+        );
+        const testRuntimeContext = {
+          Type: "Peal.TestRuntimeContext",
+          env: {},
+          get: <T>() => Effect.succeed<T | undefined>(undefined),
+          id: "test-gdpr-unconfigured",
+          set: (key: string) => Effect.succeed(key),
+        };
+        const wsId = WorkspaceId.make("ws_gdpr_unconfigured");
+        const ownerId = UserId.make("usr_gdpr_owner");
+
+        const result = yield* Effect.gen(function* () {
+          const store = yield* OperationalStore;
+          const posthog = yield* PostHogService;
+          const notifier = yield* ErasureNotifier;
+          yield* store.upsertMembership({
+            email: "owner@peal.example",
+            mfaEnabled: false,
+            name: "Owner",
+            role: "owner",
+            userId: ownerId,
+            workspaceId: wsId,
+          });
+          const cascade = yield* eraseWorkspaceCascade({ actorUserId: ownerId, workspaceId: wsId });
+          const notifierReply = yield* notifier.purgeWorkspace({
+            erasedBy: ownerId,
+            workspaceId: wsId,
+          });
+          const erasures = yield* posthog.getErasures;
+          const remainingMembers = yield* store.listWorkspaceMembers(wsId);
+
+          return { cascade, erasures, notifierReply, remainingMembers };
+        }).pipe(
+          Effect.provide([
+            selfHostDeps,
+            ErasureCascadeLive.pipe(Layer.provide(selfHostDeps)),
+            Layer.succeed(RuntimeContext, testRuntimeContext),
+            logCapture.layer,
+          ]),
+        );
+
+        expect(result.cascade.posthogPurged).toBe(false);
+        expect(result.cascade.erasedMembers).toBe(0);
+        expect(result.notifierReply).toEqual({ purged: false });
+        expect(result.erasures).toEqual([]);
+        expect(result.remainingMembers).toEqual([]);
+        const unconfiguredCallCount = yield* Ref.get(unconfiguredCalls);
+        expect(unconfiguredCallCount).toBe(0);
+        expect(
+          logCapture.entries.some(
+            (entry) => entry.level === "Warn" && entry.message.includes("purged=false"),
+          ),
+        ).toBe(true);
+
+        // 2. Ingestion enabled (POSTHOG_PUBLIC_KEY set) without erasure creds: fails closed.
+        const partialCfg = ServerConfigTest({
+          nodeEnv: "production",
+          posthogApiKey: Option.none(),
+          posthogProjectId: Option.none(),
+          posthogPublicKey: Option.some("phc_synthetic_key"),
+        });
+        const partialExit = yield* Effect.gen(function* () {
+          const posthog = yield* PostHogService;
+          return yield* posthog.erasePersons(["usr_gdpr_partial"]);
+        }).pipe(
+          Effect.provide(
+            PostHogServiceLive.pipe(
+              Layer.provide(Layer.mergeAll(partialCfg, fakeHttp, countingHttpClient)),
+            ),
+          ),
+          Effect.exit,
+        );
+        expect(Exit.isFailure(partialExit)).toBe(true);
+
+        // 3. Upstream PostHog delete failure: getErasures does not record un-erased IDs.
+        const failingCfg = ServerConfigTest({
+          nodeEnv: "production",
+          posthogApiKey: Option.some(Redacted.make("phx_personal_key")),
+          posthogProjectId: Option.some("42"),
+          posthogPublicKey: Option.some("phc_synthetic_key"),
+        });
+        const failingHttpClient = Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make((request) =>
+            Effect.succeed(
+              HttpClientResponse.fromWeb(request, new Response("bad request", { status: 400 })),
+            ),
+          ),
+        );
+        const failOutcome = yield* Effect.gen(function* () {
+          const posthog = yield* PostHogService;
+          const exit = yield* Effect.exit(posthog.erasePersons(["usr_gdpr_fail"]));
+          const erasures = yield* posthog.getErasures;
+
+          return { erasures, exit };
+        }).pipe(
+          Effect.provide(
+            PostHogServiceLive.pipe(
+              Layer.provide(Layer.mergeAll(failingCfg, fakeHttp, failingHttpClient)),
+            ),
+          ),
+        );
+        expect(Exit.isFailure(failOutcome.exit)).toBe(true);
+        expect(failOutcome.erasures).toEqual([]);
       }),
   );
 });

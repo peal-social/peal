@@ -216,6 +216,7 @@ type CascadeExecutionResult =
   | {
       readonly erasedMembers: number;
       readonly leaseLost: false;
+      readonly posthogPurged: boolean;
       readonly purgedMediaObjects: number;
       readonly purgedTables: number;
     }
@@ -335,7 +336,11 @@ const executeWorkspaceCascade = (input: {
     }
 
     // 6. Bulk-erase every snapshotted workspace member + initiating actor in PostHog.
-    yield* posthog.erasePersons([...memberUserIds]);
+    let erasedMembers = 0;
+    let posthogPurged = yield* posthog.erasePersons([...memberUserIds]);
+    if (posthogPurged) {
+      erasedMembers += memberUserIds.size;
+    }
 
     // 6b. Catch any members or OAuth apps written by in-flight requests during external I/O
     //     (Steps 2-6) before deleting operational rows.
@@ -348,7 +353,11 @@ const executeWorkspaceCascade = (input: {
       for (const userId of lateMemberIds) {
         memberUserIds.add(userId);
       }
-      yield* posthog.erasePersons(lateMemberIds);
+      const latePurged = yield* posthog.erasePersons(lateMemberIds);
+      posthogPurged = posthogPurged && latePurged;
+      if (latePurged) {
+        erasedMembers += lateMemberIds.length;
+      }
     }
 
     const latestApps = yield* store.listOAuthApps(input.workspaceId);
@@ -472,8 +481,9 @@ const executeWorkspaceCascade = (input: {
     const [secondPassMedia] = secondPassOutcome.success;
 
     return {
-      erasedMembers: memberUserIds.size,
+      erasedMembers,
       leaseLost: false,
+      posthogPurged,
       purgedMediaObjects: firstPassMedia + secondPassMedia,
       purgedTables: deleteOutcome.success.purgedTables,
     };
@@ -500,6 +510,7 @@ export const eraseWorkspaceCascade = (input: {
 }): Effect.Effect<
   {
     readonly erasedMembers: number;
+    readonly posthogPurged: boolean;
     readonly purgedMediaObjects: number;
     readonly purgedTables: number;
   },
@@ -509,9 +520,10 @@ export const eraseWorkspaceCascade = (input: {
   executeWorkspaceCascade(input).pipe(
     Effect.map((result) =>
       result.leaseLost
-        ? { erasedMembers: 0, purgedMediaObjects: 0, purgedTables: 0 }
+        ? { erasedMembers: 0, posthogPurged: false, purgedMediaObjects: 0, purgedTables: 0 }
         : {
             erasedMembers: result.erasedMembers,
+            posthogPurged: result.posthogPurged,
             purgedMediaObjects: result.purgedMediaObjects,
             purgedTables: result.purgedTables,
           },
@@ -615,6 +627,19 @@ export const runErasureOnce = (
 
           if (outcome.success.leaseLost) {
             return;
+          }
+
+          if (!outcome.success.posthogPurged) {
+            yield* warnWorkerFailure({
+              entityId: job.id,
+              errorTag: "PostHogErasureSkipped",
+              message:
+                "Workspace local erasure completed, but PostHog person erasure reported purged=false",
+              operation: "erase_workspace_posthog",
+              reason: "PostHog returned purged=false",
+              worker: "erasure",
+              workspaceId: parsed.workspaceId,
+            });
           }
 
           erasedWorkspaces += 1;
@@ -819,7 +844,7 @@ export const ErasureCascadeLive = ErasureNotifier.toLayer(
               return yield* outcome.failure;
             }
 
-            return { purged: true };
+            return { purged: outcome.success.posthogPurged };
           }
 
           const erased = yield* posthog.erasePerson(args.erasedBy);

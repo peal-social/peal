@@ -226,6 +226,21 @@ export const optionalConfigRedacted = (
   );
 
 /**
+ * Returns `true` when `raw` is a syntactically valid `https://` URL with no embedded userinfo.
+ */
+export const isHttpsUrlWithoutCredentials = (raw: string): boolean => {
+  try {
+    const parsed = new URL(raw.trim());
+
+    return (
+      parsed.protocol === "https:" && parsed.username.length === 0 && parsed.password.length === 0
+    );
+  } catch {
+    return false;
+  }
+};
+
+/**
  * Normalizes a Docker SSH host endpoint for `Docker.Context` (`host=ssh://user@host`).
  */
 export const normalizeDockerSshEndpoint = (raw: string): string => {

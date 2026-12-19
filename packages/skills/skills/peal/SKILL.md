@@ -42,7 +42,7 @@ Connect your MCP client (Claude Desktop, Cursor, or custom agent) to:
 }
 ```
 
-OAuth 2.1 Protected Resource Metadata is published at `https://api.peal.social/.well-known/oauth-protected-resource` (`/.well-known/oauth-protected-resource` on self-hosted servers). All 17 curated MCP tools are included on every plan (including Free `$0/mo` and AGPL self-hosted `$0`).
+OAuth 2.1 Protected Resource Metadata is published at `https://api.peal.social/.well-known/oauth-protected-resource/api/mcp` (also `/.well-known/oauth-protected-resource`, on self-hosted servers too). All 17 curated MCP tools are included on every plan (including Free `$0/mo` and AGPL self-hosted `$0`).
 
 ### Exposed MCP Tools (`Peal_<Call>_<op>`)
 

@@ -109,7 +109,10 @@ export const PostHogServiceMemory: Layer.Layer<PostHogService> = Layer.effect(
  * Live `PostHogService`:
  * - Sends funnel events to `${posthogHost}/capture/` through SSRF-guarded `PublicHttp`
  * - Executes GDPR person + event erasure via `@distilled.cloud/posthog/persons` (`personsBulkDeleteCreate`)
- * - Safely no-ops when PostHog keys are omitted (self-hosted default).
+ * - Drops funnel capture when `POSTHOG_PUBLIC_KEY` is omitted (logging once in production)
+ * - Never reports a person purge as succeeded without calling PostHog: fails with
+ *   `ErasureDeliveryFailed` if `POSTHOG_PUBLIC_KEY` is set without `POSTHOG_API_KEY`/`POSTHOG_PROJECT_ID`,
+ *   and logs a warning and returns `false` when PostHog is completely unconfigured.
  */
 export const PostHogServiceLive: Layer.Layer<
   PostHogService,
@@ -124,6 +127,8 @@ export const PostHogServiceLive: Layer.Layer<
     const MAX_RING_ENTRIES = 200;
     const eventsRef = yield* Ref.make<readonly FunnelEventInput[]>([]);
     const erasuresRef = yield* Ref.make<readonly string[]>([]);
+    const captureDisabledWarnedRef = yield* Ref.make(false);
+    const isProduction = config.nodeEnv.trim().toLowerCase() === "production";
     const captureUrl = `${config.posthogHost.replace(/\/+$/, "")}/capture/`;
     const posthogCredsLayer =
       Option.isSome(config.posthogApiKey) && Option.isSome(config.posthogProjectId)
@@ -136,6 +141,19 @@ export const PostHogServiceLive: Layer.Layer<
     const capture: PostHogServiceShape["capture"] = Effect.fn(function* (input) {
       yield* Ref.update(eventsRef, (items) => [...items.slice(-(MAX_RING_ENTRIES - 1)), input]);
       if (Option.isNone(config.posthogPublicKey)) {
+        if (isProduction) {
+          const alreadyWarned = yield* Ref.getAndSet(captureDisabledWarnedRef, true);
+          if (!alreadyWarned) {
+            yield* Effect.logWarning(
+              "PostHog funnel capture dropped because POSTHOG_PUBLIC_KEY is unset in production",
+            ).pipe(
+              Effect.annotateLogs({
+                event: input.event,
+                nodeEnv: config.nodeEnv,
+              }),
+            );
+          }
+        }
         return;
       }
 
@@ -174,12 +192,32 @@ export const PostHogServiceLive: Layer.Layer<
         return true;
       }
 
-      yield* Ref.update(erasuresRef, (items) => {
-        const merged = [...items, ...distinctIds];
-        return merged.length > MAX_RING_ENTRIES ? merged.slice(-MAX_RING_ENTRIES) : merged;
-      });
       if (posthogCredsLayer === null || Option.isNone(config.posthogProjectId)) {
-        return true;
+        const missingParts: string[] = [];
+        if (Option.isNone(config.posthogApiKey)) {
+          missingParts.push("POSTHOG_API_KEY");
+        }
+        if (Option.isNone(config.posthogProjectId)) {
+          missingParts.push("POSTHOG_PROJECT_ID");
+        }
+        const missing = missingParts.join(" and ");
+
+        if (Option.isSome(config.posthogPublicKey)) {
+          return yield* new ErasureDeliveryFailed({
+            reason: `PostHog erasure cannot run: POSTHOG_PUBLIC_KEY is configured but ${missing} is unset`,
+          });
+        }
+
+        yield* Effect.logWarning(
+          `PostHog person erasure skipped because ${missing} is unset; returning purged=false`,
+        ).pipe(
+          Effect.annotateLogs({
+            distinctIdCount: distinctIds.length,
+            nodeEnv: config.nodeEnv,
+          }),
+        );
+
+        return false;
       }
 
       yield* personsBulkDeleteCreate({
@@ -194,6 +232,11 @@ export const PostHogServiceLive: Layer.Layer<
           (err) => new ErasureDeliveryFailed({ reason: `PostHog erasure failed: ${String(err)}` }),
         ),
       );
+
+      yield* Ref.update(erasuresRef, (items) => {
+        const merged = [...items, ...distinctIds];
+        return merged.length > MAX_RING_ENTRIES ? merged.slice(-MAX_RING_ENTRIES) : merged;
+      });
 
       return true;
     });
