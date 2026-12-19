@@ -44,6 +44,7 @@ import { MediaStorageLive } from "./media/MediaStorage.ts";
 import { PublicHttpLive } from "./outbound/PublicHttp.ts";
 import { PealRuntimeMemory, PealRuntimePostgres } from "./runtime/PealRuntime.ts";
 import { makePostgresSqlLayer } from "./runtime/PostgresClusterRuntime.ts";
+import { ObservabilityLive } from "./telemetry/Observability.ts";
 import { PostHogServiceLive } from "./telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "./workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "./workers/PostDispatchWorker.ts";
@@ -341,6 +342,7 @@ const buildServerLayer = () =>
       const config = yield* ServerConfig;
       yield* validateServerConfigSecrets(config);
       const baseInfra = Layer.mergeAll(ServerConfigLive, PublicHttpLive());
+      const observability = ObservabilityLive.pipe(Layer.provide(baseInfra));
       const sharedSqlLayer = Option.isSome(config.databaseUrl)
         ? makePostgresSqlLayer(config.databaseUrl.value)
         : null;
@@ -386,7 +388,9 @@ const buildServerLayer = () =>
           ? PealRuntimePostgres.pipe(Layer.provide(Layer.mergeAll(externals, sharedSqlLayer)))
           : PealRuntimeMemory.pipe(Layer.provide(externals));
 
-      const runtime = Layer.mergeAll(fullInfra, externals, domainRuntime);
+      const runtime = Layer.mergeAll(fullInfra, externals, domainRuntime).pipe(
+        Layer.provideMerge(observability),
+      );
       const httpServer = BunHttpServer.layer({ hostname: config.host, port: config.port });
       const allRoutes = Layer.mergeAll(PealFullServerRoutes, StaticAppSpaRoutes);
 

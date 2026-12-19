@@ -16,6 +16,12 @@ import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+import {
+  catchAndWarnWorkerFailure,
+  formatTaggedError,
+  orElseWarnWorkerFailure,
+  warnWorkerFailure,
+} from "./WorkerMetrics.ts";
 
 export interface MetricsSyncSummary {
   readonly adAccountsSpendSynced: number;
@@ -131,13 +137,41 @@ export const syncWorkspaceMetricsUnserialized = (
     const [connectionsView, adsView, socialCreds, adCreds] = yield* Effect.all(
       [
         peal.WorkspaceConnections.get(workspaceId, { headers }).pipe(
-          Effect.orElseSucceed(() => null),
+          orElseWarnWorkerFailure({
+            fallback: () => null,
+            message: "Failed to load workspace connections view during metrics sync",
+            operation: "workspace_connections_get",
+            worker: "metrics-sync",
+            workspaceId: input.workspaceId,
+          }),
         ),
-        peal.WorkspaceAds.get(workspaceId, { headers }).pipe(Effect.orElseSucceed(() => null)),
-        vault
-          .listWorkspaceSocialCredentials(input.workspaceId)
-          .pipe(Effect.orElseSucceed(() => [])),
-        vault.listWorkspaceAdCredentials(input.workspaceId).pipe(Effect.orElseSucceed(() => [])),
+        peal.WorkspaceAds.get(workspaceId, { headers }).pipe(
+          orElseWarnWorkerFailure({
+            fallback: () => null,
+            message: "Failed to load workspace ads view during metrics sync",
+            operation: "workspace_ads_get",
+            worker: "metrics-sync",
+            workspaceId: input.workspaceId,
+          }),
+        ),
+        vault.listWorkspaceSocialCredentials(input.workspaceId).pipe(
+          orElseWarnWorkerFailure({
+            fallback: () => [],
+            message: "Failed to list workspace social credentials during metrics sync",
+            operation: "list_social_credentials",
+            worker: "metrics-sync",
+            workspaceId: input.workspaceId,
+          }),
+        ),
+        vault.listWorkspaceAdCredentials(input.workspaceId).pipe(
+          orElseWarnWorkerFailure({
+            fallback: () => [],
+            message: "Failed to list workspace ad credentials during metrics sync",
+            operation: "list_ad_credentials",
+            worker: "metrics-sync",
+            workspaceId: input.workspaceId,
+          }),
+        ),
       ],
       { concurrency: 4 },
     );
@@ -168,13 +202,28 @@ export const syncWorkspaceMetricsUnserialized = (
           ) {
             yield* vault
               .updateXAnalyticsOptIn(input.workspaceId, stored.accountRefId, effectiveXOptIn)
-              .pipe(Effect.ignore);
+              .pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: stored.accountRefId,
+                  message: "Failed to sync X analytics opt-in preference to token vault",
+                  operation: "update_x_analytics_opt_in",
+                  worker: "metrics-sync",
+                  workspaceId: input.workspaceId,
+                }),
+              );
           }
 
           const adapter = socialRegistry.get(stored.platform);
-          const posts = yield* adapter
-            .fetchNativePosts(stored.credentials, 25)
-            .pipe(Effect.orElseSucceed(() => []));
+          const posts = yield* adapter.fetchNativePosts(stored.credentials, 25).pipe(
+            orElseWarnWorkerFailure({
+              entityId: stored.accountRefId,
+              fallback: () => [],
+              message: `Failed to fetch native ${stored.platform} posts during metrics sync`,
+              operation: "fetch_native_posts",
+              worker: "metrics-sync",
+              workspaceId: input.workspaceId,
+            }),
+          );
 
           if (posts.length === 0) {
             return;
@@ -193,7 +242,14 @@ export const syncWorkspaceMetricsUnserialized = (
                 })
                 .pipe(Effect.result),
               peal.WorkspaceConnections.get(workspaceId, { headers }).pipe(
-                Effect.orElseSucceed(() => null),
+                orElseWarnWorkerFailure({
+                  entityId: stored.accountRefId,
+                  fallback: () => null,
+                  message: "Failed to re-load workspace connections view during metrics sync",
+                  operation: "workspace_connections_get",
+                  worker: "metrics-sync",
+                  workspaceId: input.workspaceId,
+                }),
               ),
             ],
             { concurrency: 2 },
@@ -249,10 +305,22 @@ export const syncWorkspaceMetricsUnserialized = (
                     { headers },
                   )
                   .pipe(Effect.result);
+                if (Result.isFailure(recorded)) {
+                  const formatted = formatTaggedError(recorded.failure);
+                  yield* warnWorkerFailure({
+                    entityId: stored.accountRefId,
+                    errorTag: formatted.errorTag,
+                    message: `Failed to record organic ${stored.platform} post metrics`,
+                    operation: "record_organic_metrics",
+                    reason: formatted.reason,
+                    worker: "metrics-sync",
+                    workspaceId: input.workspaceId,
+                  });
 
-                if (Result.isSuccess(recorded)) {
-                  organicPostsSynced += 1;
+                  return;
                 }
+
+                organicPostsSynced += 1;
               }),
             { concurrency: 8, discard: true },
           );
@@ -281,6 +349,17 @@ export const syncWorkspaceMetricsUnserialized = (
           // Never wipe authoritative monthly spend to $0 when the ad network API fails or rate-limits,
           // otherwise monthly spend cap guardrails would be bypassed on subsequent change sheets.
           if (Result.isFailure(rowsResult)) {
+            const formatted = formatTaggedError(rowsResult.failure);
+            yield* warnWorkerFailure({
+              entityId: storedAd.accountRefId,
+              errorTag: formatted.errorTag,
+              message: `Failed to fetch ${storedAd.network} ad campaign snapshots; keeping prior MTD spend`,
+              operation: "fetch_campaign_snapshots",
+              reason: formatted.reason,
+              worker: "metrics-sync",
+              workspaceId: input.workspaceId,
+            });
+
             return;
           }
 
@@ -307,6 +386,17 @@ export const syncWorkspaceMetricsUnserialized = (
             .pipe(Effect.result);
 
           if (Result.isFailure(spendSynced)) {
+            const formatted = formatTaggedError(spendSynced.failure);
+            yield* warnWorkerFailure({
+              entityId: storedAd.accountRefId,
+              errorTag: formatted.errorTag,
+              message: `Failed to sync ${storedAd.network} ad account MTD spend`,
+              operation: "sync_ad_month_spend",
+              reason: formatted.reason,
+              worker: "metrics-sync",
+              workspaceId: input.workspaceId,
+            });
+
             return;
           }
 
@@ -340,13 +430,25 @@ export const syncWorkspaceMetricsUnserialized = (
                 )
                 .pipe(
                   Effect.result,
-                  Effect.andThen((recorded) =>
-                    Result.isSuccess(recorded)
-                      ? Effect.sync(() => {
-                          paidCampaignRowsSynced += 1;
-                        })
-                      : Effect.void,
-                  ),
+                  Effect.flatMap((recorded) => {
+                    if (Result.isFailure(recorded)) {
+                      const formatted = formatTaggedError(recorded.failure);
+
+                      return warnWorkerFailure({
+                        entityId: storedAd.accountRefId,
+                        errorTag: formatted.errorTag,
+                        message: `Failed to record ${row.network} paid campaign snapshot`,
+                        operation: "record_paid_snapshot",
+                        reason: formatted.reason,
+                        worker: "metrics-sync",
+                        workspaceId: input.workspaceId,
+                      });
+                    }
+
+                    paidCampaignRowsSynced += 1;
+
+                    return Effect.void;
+                  }),
                 );
             },
             { concurrency: 8, discard: true },
@@ -402,7 +504,12 @@ export const runMetricsSyncAllWorkspacesOnce: Effect.Effect<
 > = Effect.gen(function* () {
   const store = yield* OperationalStore;
   const workspaceIds = yield* store.listDistinctTokenWorkspaces.pipe(
-    Effect.orElseSucceed(() => [] as readonly string[]),
+    orElseWarnWorkerFailure({
+      fallback: () => [] as readonly string[],
+      message: "Failed to list distinct token workspaces for metrics sync",
+      operation: "list_token_workspaces",
+      worker: "metrics-sync",
+    }),
   );
 
   const summaries = yield* Effect.forEach(

@@ -30,6 +30,7 @@ import {
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
 import { timingSafeEqualHex } from "../shared/ServerHelpers.ts";
+import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogService.ts";
 import {
   isSafeIdentifier,
   randomTokenHex,
@@ -45,6 +46,14 @@ interface LocalMediaObject {
   readonly bytes: Uint8Array;
   readonly contentType: string;
 }
+
+const SignUpUserIdSchema = Schema.fromJsonString(
+  Schema.Struct({
+    user: Schema.Struct({
+      id: Schema.NonEmptyString,
+    }),
+  }),
+);
 
 const MAX_AUTH_BODY_BYTES = 512 * 1024;
 const MAX_STRIPE_WEBHOOK_BYTES = 256 * 1024;
@@ -381,6 +390,7 @@ export const EnterpriseRoutes = HttpRouter.use(
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
+    const maybePostHog = yield* Effect.serviceOption(PostHogService);
 
     const withRouteServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       effect.pipe(
@@ -445,8 +455,30 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         const webReq = yield* toWebRequest(request, config.apiUrl, MAX_AUTH_BODY_BYTES);
         const webRes = yield* Effect.promise(() => betterAuth.handler(webReq));
+        const response = yield* fromWebResponse(webRes);
 
-        return yield* fromWebResponse(webRes);
+        if (
+          Option.isSome(maybePostHog) &&
+          request.method === "POST" &&
+          normalizedPath.startsWith("/api/auth/sign-up/") &&
+          response.status >= 200 &&
+          response.status < 300 &&
+          response.body._tag === "Uint8Array"
+        ) {
+          const decoded = yield* Schema.decodeEffect(SignUpUserIdSchema)(
+            new TextDecoder().decode(response.body.body),
+          ).pipe(Effect.option);
+          if (Option.isSome(decoded)) {
+            const posthogSessionId = extractPostHogSessionId(request.headers);
+            yield* maybePostHog.value.capture({
+              distinctId: decoded.value.user.id,
+              event: "user_signed_up",
+              ...(posthogSessionId !== undefined ? { posthogSessionId } : {}),
+            });
+          }
+        }
+
+        return response;
       }).pipe(Effect.catch((res) => Effect.succeed(res))),
     );
 

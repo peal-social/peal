@@ -454,6 +454,7 @@ export const AdCredentialStoreVaultLive: Layer.Layer<AdCredentialStore, never, T
             Effect.mapBoth({
               onFailure: (err) =>
                 new AdAdapterError({
+                  kind: "auth_expired",
                   network: expected?.network ?? "meta",
                   reason: err.reason,
                 }),

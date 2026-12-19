@@ -7,6 +7,7 @@ const sections: readonly LegalTocItem[] = [
   { id: "information-we-collect", label: "Information We Collect" },
   { id: "how-we-use-your-information", label: "How We Use Your Information" },
   { id: "how-we-share-your-information", label: "How We Share Your Information" },
+  { id: "sub-processors", label: "Sub-Processors" },
   { id: "data-retention", label: "Data Retention" },
   { id: "your-rights", label: "Your Rights" },
   { id: "cookies", label: "Cookies" },
@@ -21,7 +22,7 @@ const sections: readonly LegalTocItem[] = [
   title="Privacy Policy"
   description="How Peal collects, encrypts, uses, and retains personal and workspace data across peal.social and Peal Cloud."
   effectiveDate="December 15, 2026"
-  lastUpdated="December 18, 2026"
+  lastUpdated="December 19, 2026"
   sections={sections}
 >
   <h2 id="introduction">Introduction</h2>
@@ -57,8 +58,13 @@ const sections: readonly LegalTocItem[] = [
   <h3>Information collected automatically</h3>
   <ul>
     <li>
-      Operational request metadata (timestamps, HTTP status codes, API/MCP tool
-      audit logs, and error diagnostics).
+      Operational request metadata (timestamps, normalized route templates, HTTP
+      status codes, API/MCP tool audit logs, and redacted error diagnostics).
+    </li>
+    <li>
+      On Peal Cloud only, first-party relayed product analytics, scrubbed client
+      runtime error metadata (with query strings, tokens, and emails removed;
+      zero stack locals or form inputs), and input-masked session diagnostics.
     </li>
     <li>
       Browser essentials required for session security, CSRF protection, and
@@ -97,14 +103,57 @@ const sections: readonly LegalTocItem[] = [
       explicitly connect and authorize.
     </li>
     <li>
-      <strong>Infrastructure processors</strong>: Cloud hosting, PostgreSQL
-      storage, S3/R2 object storage, transactional email, and Stripe billing
-      operate under strict data-processing terms.
+      <strong>Infrastructure processors</strong>: Peal Cloud&apos;s EU-first
+      hosting, storage, observability, analytics, email, and billing providers
+      listed below operate under strict data-processing terms.
     </li>
     <li>
       <strong>Legal obligations</strong>: We disclose information only when
       required by valid legal process or to prevent abuse and protect account
       security.
+    </li>
+  </ul>
+
+  <h2 id="sub-processors">Sub-Processors (Peal Cloud)</h2>
+  <p>
+    Peal Cloud uses the following EU-first infrastructure and telemetry
+    sub-processors to run <strong>peal.social</strong> and{" "}
+    <strong>app.peal.social</strong>. None of these sub-processors receive data
+    from self-hosted deployments.
+  </p>
+  <ul>
+    <li>
+      <strong>Scaleway</strong> (EU &mdash; France): Cloud compute (
+      <code>Start-2-L</code>) and PostgreSQL database hosting for the Peal Cloud
+      API, background workers, and encrypted workspace records.
+    </li>
+    <li>
+      <strong>Cloudflare R2</strong> (EU jurisdiction, <code>weur</code>): Edge
+      TLS/DNS delivery and zero-recompression object storage for uploaded media
+      assets.
+    </li>
+    <li>
+      <strong>Axiom EU</strong> (<code>cloud.eu-central-1.aws</code>):
+      Operational logs, traces, and metrics with automatic secret and exception
+      redaction prior to ingestion.
+    </li>
+    <li>
+      <strong>PostHog EU</strong> (<code>eu.i.posthog.com</code> /{" "}
+      <code>eu.posthog.com</code>): First-party relayed (
+      <code>/pulse/site/e/</code>) product analytics, workspace funnel events,
+      scrubbed client error metadata, and input-masked session recordings (all
+      inputs masked).
+    </li>
+    <li>
+      <strong>Resend EU</strong> (<code>eu-west-1</code>): Transactional email
+      delivery for authentication, team invitations, review-batch notifications,
+      and reconnect alerts.
+    </li>
+    <li>
+      <strong>Stripe</strong> (EU &mdash; France head office): Flat USD
+      subscription billing, invoicing, payment-failure/dispute/refund webhooks,
+      and payment processing; card details are handled directly by Stripe and
+      never touch Peal servers.
     </li>
   </ul>
 

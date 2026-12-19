@@ -460,6 +460,9 @@ export interface OperationalStoreShape {
   readonly getJob: (
     jobId: string,
   ) => Effect.Effect<ScheduledJobRecord | null, OperationalStoreError>;
+  readonly pruneOldScheduledJobs: (
+    olderThanMs: number,
+  ) => Effect.Effect<number, OperationalStoreError>;
   readonly releaseFingerprint: (
     fingerprint: string,
     postId: string,

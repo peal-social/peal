@@ -647,9 +647,31 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           assert.isDefined(srvEnv["STRIPE_WEBHOOK_SECRET"]);
           assert.isDefined(srvEnv["STRIPE_API_KEY"]);
           assert.isDefined(srvEnv["RESEND_API_KEY"]);
+          assert.isUndefined(srvEnv["RESEND_WEBHOOK_SECRET"]);
           assert.equal(srvEnv["POSTHOG_API_HOST"], "https://eu.posthog.com");
           assert.equal(srvEnv["PEAL_API_URL"], "https://api.peal.social");
           assert.equal(srvEnv["PEAL_APP_URL"], "https://app.peal.social");
+        }
+
+        // Optional RESEND_WEBHOOK_SECRET is forwarded cleanly when set without breaking prod deploys when unset
+        const prodWithResendWebhook = yield* testAppStack.pipe(
+          Effect.provide(
+            makeTestHarness("prod", {
+              ...prodBaseSecrets,
+              PEAL_SERVER_IMAGE: prodPinnedServerImage,
+              RESEND_WEBHOOK_SECRET: "whsec_synthetic_resend_stack_01",
+            }),
+          ),
+          Effect.scoped,
+        );
+        const srvEnvWithResendWebhook = readProp(
+          prodWithResendWebhook.resources,
+          "PealServer",
+          "environment",
+        );
+        assert.isTrue(Predicate.isObject(srvEnvWithResendWebhook));
+        if (Predicate.isObject(srvEnvWithResendWebhook)) {
+          assert.isDefined(srvEnvWithResendWebhook["RESEND_WEBHOOK_SECRET"]);
         }
       }).pipe(Effect.asVoid),
   );
@@ -673,6 +695,69 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
       assert.isTrue(
         Output.isOutput(readProp(compiled.resources, "OtelIngestToken", "datasetCapabilities")),
       );
+
+      // Non-HTTPS and credentialed alert webhook URLs must fail closed
+      for (const badUrl of [
+        "http://alerts.peal.example/hook",
+        "https://user:pass@alerts.peal.example/hook",
+        "not-a-url",
+      ]) {
+        const badExit = yield* testTelemetryStack.pipe(
+          Effect.provide(makeTestHarness("prod", { AXIOM_ALERT_WEBHOOK_URL: badUrl })),
+          Effect.scoped,
+          Effect.exit,
+        );
+        assert.isTrue(Exit.isFailure(badExit), `Expected rejection for ${badUrl}`);
+      }
+
+      // HTTPS URL alone keeps the standard webhook notifier
+      const plainWebhookCompiled = yield* testTelemetryStack.pipe(
+        Effect.provide(
+          makeTestHarness("prod", {
+            AXIOM_ALERT_WEBHOOK_URL: "https://alerts.peal.example/hook",
+          }),
+        ),
+        Effect.scoped,
+      );
+      const plainProps = readProp(
+        plainWebhookCompiled.resources,
+        "OpsAlertWebhookNotifier",
+        "properties",
+      );
+      assert.isTrue(Predicate.isObject(plainProps));
+      if (Predicate.isObject(plainProps)) {
+        assert.isDefined(plainProps["webhook"]);
+        assert.isUndefined(plainProps["customWebhook"]);
+      }
+
+      // HTTPS URL + optional AXIOM_ALERT_WEBHOOK_SECRET uses customWebhook with redacted secretHeaders
+      const secretWebhookCompiled = yield* testTelemetryStack.pipe(
+        Effect.provide(
+          makeTestHarness("prod", {
+            AXIOM_ALERT_WEBHOOK_SECRET: "synthetic-alert-bearer-token",
+            AXIOM_ALERT_WEBHOOK_URL: "https://alerts.peal.example/hook",
+          }),
+        ),
+        Effect.scoped,
+      );
+      const customProps = readProp(
+        secretWebhookCompiled.resources,
+        "OpsAlertWebhookNotifier",
+        "properties",
+      );
+      assert.isTrue(Predicate.isObject(customProps));
+      if (Predicate.isObject(customProps)) {
+        const customWebhook = customProps["customWebhook"];
+        assert.isTrue(Predicate.isObject(customWebhook));
+        if (Predicate.isObject(customWebhook)) {
+          assert.equal(customWebhook["url"], "https://alerts.peal.example/hook");
+          const secretHeaders = customWebhook["secretHeaders"];
+          assert.isTrue(Predicate.isObject(secretHeaders));
+          if (Predicate.isObject(secretHeaders)) {
+            assert.isTrue(Redacted.isRedacted(secretHeaders["Authorization"]));
+          }
+        }
+      }
     }).pipe(Effect.asVoid),
   );
 

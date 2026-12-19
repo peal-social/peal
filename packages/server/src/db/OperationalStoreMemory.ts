@@ -36,7 +36,14 @@ import {
 interface MemoryJobEntry {
   readonly job: ScheduledJobRecord;
   readonly leaseExpiresAtMs: number | null;
+  readonly updatedAtMs: number;
 }
+
+const TERMINAL_SCHEDULED_JOB_STATUSES: ReadonlySet<string> = new Set([
+  "completed",
+  "failed",
+  "cancelled",
+]);
 
 interface MemoryStoreState {
   readonly apiKeys: ReadonlyMap<string, PersistedApiKeyRecord>;
@@ -284,6 +291,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                     status: "failed",
                   },
                   leaseExpiresAtMs: null,
+                  updatedAtMs: now,
                 });
                 continue;
               }
@@ -316,7 +324,11 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                 attempts: entry.job.attempts + 1,
                 status: "running",
               };
-              next.set(updated.id, { job: updated, leaseExpiresAtMs: now + leaseMs });
+              next.set(updated.id, {
+                job: updated,
+                leaseExpiresAtMs: now + leaseMs,
+                updatedAtMs: now,
+              });
               claimed.push(updated);
             }
 
@@ -325,27 +337,32 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         }),
 
       completeJob: (jobId, expectedAttempts) =>
-        Ref.update(stateRef, (state) => {
-          const entry = state.jobs.get(jobId);
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
 
-          if (entry === undefined) {
-            return state;
-          }
+          yield* Ref.update(stateRef, (state) => {
+            const entry = state.jobs.get(jobId);
 
-          if (
-            expectedAttempts !== undefined &&
-            (entry.job.status !== "running" || entry.job.attempts !== expectedAttempts)
-          ) {
-            return state;
-          }
+            if (entry === undefined) {
+              return state;
+            }
 
-          const next = new Map(state.jobs);
-          next.set(jobId, {
-            job: { ...entry.job, lastError: null, status: "completed" },
-            leaseExpiresAtMs: null,
+            if (
+              expectedAttempts !== undefined &&
+              (entry.job.status !== "running" || entry.job.attempts !== expectedAttempts)
+            ) {
+              return state;
+            }
+
+            const next = new Map(state.jobs);
+            next.set(jobId, {
+              job: { ...entry.job, lastError: null, status: "completed" },
+              leaseExpiresAtMs: null,
+              updatedAtMs: now,
+            });
+
+            return { ...state, jobs: next };
           });
-
-          return { ...state, jobs: next };
         }),
 
       consumeOAuthState: (oauthState, expected) =>
@@ -640,60 +657,70 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         }),
 
       enqueueJob: (job) =>
-        Ref.update(stateRef, (state) => {
-          const existing = state.jobs.get(job.id);
-          if (
-            existing !== undefined &&
-            (existing.job.workspaceId !== job.workspaceId ||
-              existing.job.status === "completed" ||
-              existing.job.status === "running")
-          ) {
-            return state;
-          }
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
 
-          const next = new Map(state.jobs);
-          next.set(job.id, {
-            job: {
-              ...job,
-              attempts: 0,
-              lastError: null,
-              status: "pending",
-            },
-            leaseExpiresAtMs: null,
+          yield* Ref.update(stateRef, (state) => {
+            const existing = state.jobs.get(job.id);
+            if (
+              existing !== undefined &&
+              (existing.job.workspaceId !== job.workspaceId ||
+                existing.job.status === "completed" ||
+                existing.job.status === "running")
+            ) {
+              return state;
+            }
+
+            const next = new Map(state.jobs);
+            next.set(job.id, {
+              job: {
+                ...job,
+                attempts: 0,
+                lastError: null,
+                status: "pending",
+              },
+              leaseExpiresAtMs: null,
+              updatedAtMs: now,
+            });
+
+            return { ...state, jobs: next };
           });
-
-          return { ...state, jobs: next };
         }),
 
       failJob: (jobId, reason, retryAtMs, expectedAttempts) =>
-        Ref.update(stateRef, (state) => {
-          const entry = state.jobs.get(jobId);
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
 
-          if (entry === undefined || entry.job.status === "completed") {
-            return state;
-          }
+          yield* Ref.update(stateRef, (state) => {
+            const entry = state.jobs.get(jobId);
 
-          if (
-            expectedAttempts !== undefined &&
-            (entry.job.status !== "running" || entry.job.attempts !== expectedAttempts)
-          ) {
-            return state;
-          }
+            if (entry === undefined || entry.job.status === "completed") {
+              return state;
+            }
 
-          const job = entry.job;
-          const shouldRetry = retryAtMs !== null && job.attempts < job.maxAttempts;
-          const next = new Map(state.jobs);
-          next.set(jobId, {
-            job: {
-              ...job,
-              lastError: reason,
-              runAtMs: shouldRetry ? retryAtMs : job.runAtMs,
-              status: shouldRetry ? "pending" : "failed",
-            },
-            leaseExpiresAtMs: null,
+            if (
+              expectedAttempts !== undefined &&
+              (entry.job.status !== "running" || entry.job.attempts !== expectedAttempts)
+            ) {
+              return state;
+            }
+
+            const job = entry.job;
+            const shouldRetry = retryAtMs !== null && job.attempts < job.maxAttempts;
+            const next = new Map(state.jobs);
+            next.set(jobId, {
+              job: {
+                ...job,
+                lastError: reason,
+                runAtMs: shouldRetry ? retryAtMs : job.runAtMs,
+                status: shouldRetry ? "pending" : "failed",
+              },
+              leaseExpiresAtMs: null,
+              updatedAtMs: now,
+            });
+
+            return { ...state, jobs: next };
           });
-
-          return { ...state, jobs: next };
         }),
 
       findApiKeyByHash: (secretHash) =>
@@ -896,6 +923,24 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
             return [true, { ...state, tokenAlerts: next }] as const;
           });
+        }),
+
+      pruneOldScheduledJobs: (olderThanMs) =>
+        Ref.modify(stateRef, (state) => {
+          let deleted = 0;
+          const next = new Map(state.jobs);
+
+          for (const [id, entry] of state.jobs) {
+            if (
+              TERMINAL_SCHEDULED_JOB_STATUSES.has(entry.job.status) &&
+              entry.updatedAtMs < olderThanMs
+            ) {
+              next.delete(id);
+              deleted += 1;
+            }
+          }
+
+          return [deleted, deleted > 0 ? { ...state, jobs: next } : state] as const;
         }),
 
       recordWebhookDelivery: (record) =>

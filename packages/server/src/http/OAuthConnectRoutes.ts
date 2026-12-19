@@ -15,6 +15,7 @@ import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
@@ -24,6 +25,7 @@ import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
+import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogService.ts";
 import {
   randomBase64Url,
   randomTokenHex,
@@ -77,6 +79,53 @@ export type { RefreshedOAuthToken };
 
 const OAUTH_STATE_COOKIE_NAME = "peal_oauth_state";
 const OAUTH_STATE_COOKIE_MAX_AGE_SEC = Math.floor(OAUTH_STATE_TTL_MS / 1000);
+const SAFE_OAUTH_ERROR_CODE_RE = /^[a-z0-9_.-]{1,64}$/iu;
+
+export const oauthFailuresCounter = Metric.counter("peal.oauth.failures", {
+  description: "Total OAuth connect failure redirects by provider and safe error code",
+  incremental: true,
+});
+
+/** Sanitizes an OAuth error code for low-cardinality metrics and structured logs. */
+export const sanitizeOAuthErrorCode = (rawErrorCode: string): string => {
+  const trimmed = rawErrorCode.trim().toLowerCase();
+
+  return SAFE_OAUTH_ERROR_CODE_RE.test(trimmed) ? trimmed : "provider_error";
+};
+
+/**
+ * Emits a structured redacted warning and increments `peal.oauth.failures` before an
+ * `?oauth_error=...` failure redirect. Never logs tokens, authorization codes, state values,
+ * or raw query strings.
+ */
+export const recordOAuthFailure = (input: {
+  readonly errorCode: string;
+  readonly kind: "ad" | "social";
+  readonly provider: string;
+}): Effect.Effect<string> => {
+  const safeCode = sanitizeOAuthErrorCode(input.errorCode);
+
+  return Metric.update(
+    oauthFailuresCounter.pipe(
+      Metric.withAttributes({
+        error_code: safeCode,
+        provider: input.provider,
+      }),
+    ),
+    1,
+  ).pipe(
+    Effect.andThen(
+      Effect.logWarning("OAuth connect flow failed").pipe(
+        Effect.annotateLogs({
+          error_code: safeCode,
+          kind: input.kind,
+          provider: input.provider,
+        }),
+      ),
+    ),
+    Effect.as(safeCode),
+  );
+};
 
 const isHttpsUrl = (rawUrl: string): boolean => {
   try {
@@ -421,6 +470,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
     const publicHttp = yield* PublicHttp;
+    const maybePostHog = yield* Effect.serviceOption(PostHogService);
 
     const withServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       effect.pipe(
@@ -574,6 +624,11 @@ export const OAuthConnectRoutes = HttpRouter.use(
               .consumeOAuthState(stateParam, { kind: "social", provider: platform })
               .pipe(Effect.orElseSucceed(() => null));
             if (consumed !== null && consumed.kind === "social" && consumed.provider === platform) {
+              yield* recordOAuthFailure({
+                errorCode: oauthError,
+                kind: "social",
+                provider: platform,
+              });
               return clearOAuthStateCookie(
                 HttpServerResponse.redirect(
                   appendRedirectQuery(consumed.redirectAfter, { oauth_error: oauthError }),
@@ -757,6 +812,11 @@ export const OAuthConnectRoutes = HttpRouter.use(
             .countWorkspaceTokens(oauthState.workspaceId, "social")
             .pipe(Effect.orElseSucceed(() => 0));
           if (activeCount >= planEntitlement.maxSocialAccounts) {
+            yield* recordOAuthFailure({
+              errorCode: "plan_limit_reached",
+              kind: "social",
+              provider: platform,
+            });
             return respond(
               HttpServerResponse.redirect(
                 appendRedirectQuery(oauthState.redirectAfter, {
@@ -775,6 +835,11 @@ export const OAuthConnectRoutes = HttpRouter.use(
           parsedToken.data,
         ).pipe(Effect.result);
         if (Result.isFailure(profileOutcome)) {
+          yield* recordOAuthFailure({
+            errorCode: profileOutcome.failure.code,
+            kind: "social",
+            provider: platform,
+          });
           return respond(
             HttpServerResponse.redirect(
               appendRedirectQuery(oauthState.redirectAfter, {
@@ -801,6 +866,11 @@ export const OAuthConnectRoutes = HttpRouter.use(
           profile.externalAccountId,
         );
         if (Option.isNone(connectCommandOpt)) {
+          yield* recordOAuthFailure({
+            errorCode: "profile_lookup_failed",
+            kind: "social",
+            provider: platform,
+          });
           return respond(
             HttpServerResponse.redirect(
               appendRedirectQuery(oauthState.redirectAfter, {
@@ -826,6 +896,11 @@ export const OAuthConnectRoutes = HttpRouter.use(
             visitor.revoked ||
             visitor.expiresAtMs <= nowMs
           ) {
+            yield* recordOAuthFailure({
+              errorCode: "connect_link_invalid",
+              kind: "social",
+              provider: platform,
+            });
             return respond(
               HttpServerResponse.redirect(
                 appendRedirectQuery(oauthState.redirectAfter, {
@@ -848,6 +923,11 @@ export const OAuthConnectRoutes = HttpRouter.use(
             .pipe(Effect.result);
 
           if (Result.isFailure(useOutcome)) {
+            yield* recordOAuthFailure({
+              errorCode: "connect_link_exhausted",
+              kind: "social",
+              provider: platform,
+            });
             return respond(
               HttpServerResponse.redirect(
                 appendRedirectQuery(oauthState.redirectAfter, {
@@ -900,6 +980,11 @@ export const OAuthConnectRoutes = HttpRouter.use(
 
         if (Result.isFailure(connectOutcome)) {
           yield* vault.deleteCredential(socialAccountId).pipe(Effect.ignore);
+          yield* recordOAuthFailure({
+            errorCode: "connect_failed",
+            kind: "social",
+            provider: platform,
+          });
           return respond(
             HttpServerResponse.redirect(
               appendRedirectQuery(oauthState.redirectAfter, { oauth_error: "connect_failed" }),
@@ -917,6 +1002,20 @@ export const OAuthConnectRoutes = HttpRouter.use(
           userId: "oauth-callback",
           workspaceId: oauthState.workspaceId,
         });
+
+        if (Option.isSome(maybePostHog)) {
+          // Use workspaceId as distinctId across OAuth and Bluesky connect paths because OAuth
+          // callbacks do not carry a userId (and can run via visitor Connect Links).
+          yield* maybePostHog.value.capture({
+            distinctId: oauthState.workspaceId,
+            event: "connection_connected",
+            properties: {
+              platform,
+              via: oauthState.connectTokenHash !== null ? "connect_link" : "oauth",
+            },
+            workspaceId: WorkspaceId.make(oauthState.workspaceId),
+          });
+        }
 
         return respond(
           HttpServerResponse.redirect(
@@ -1062,6 +1161,22 @@ export const OAuthConnectRoutes = HttpRouter.use(
           userId: owner.userId,
           workspaceId,
         });
+
+        if (Option.isSome(maybePostHog)) {
+          const posthogSessionId = extractPostHogSessionId(request.headers);
+          // Match the OAuth callback's workspaceId distinctId so connection_connected funnel
+          // counts stay consistent across OAuth, Connect Link, and Bluesky App Password flows.
+          yield* maybePostHog.value.capture({
+            distinctId: workspaceId,
+            event: "connection_connected",
+            ...(posthogSessionId !== undefined ? { posthogSessionId } : {}),
+            properties: {
+              platform: "bluesky",
+              via: "app_password",
+            },
+            workspaceId: WorkspaceId.make(workspaceId),
+          });
+        }
 
         return HttpServerResponse.jsonUnsafe(
           {
@@ -1290,6 +1405,11 @@ export const OAuthConnectRoutes = HttpRouter.use(
               .consumeOAuthState(stateParam, { kind: "ad", provider: network })
               .pipe(Effect.orElseSucceed(() => null));
             if (consumed !== null && consumed.kind === "ad" && consumed.provider === network) {
+              yield* recordOAuthFailure({
+                errorCode: oauthError,
+                kind: "ad",
+                provider: network,
+              });
               return clearOAuthStateCookie(
                 HttpServerResponse.redirect(
                   appendRedirectQuery(consumed.redirectAfter, { oauth_error: oauthError }),
@@ -1421,6 +1541,11 @@ export const OAuthConnectRoutes = HttpRouter.use(
           config.googleAdsDeveloperToken,
         ).pipe(Effect.result);
         if (Result.isFailure(profileOutcome)) {
+          yield* recordOAuthFailure({
+            errorCode: profileOutcome.failure.code,
+            kind: "ad",
+            provider: network,
+          });
           return respond(
             HttpServerResponse.redirect(
               appendRedirectQuery(oauthState.redirectAfter, {
@@ -1444,6 +1569,11 @@ export const OAuthConnectRoutes = HttpRouter.use(
             visitor.revoked ||
             visitor.expiresAtMs <= nowMs
           ) {
+            yield* recordOAuthFailure({
+              errorCode: "connect_link_invalid",
+              kind: "ad",
+              provider: network,
+            });
             return respond(
               HttpServerResponse.redirect(
                 appendRedirectQuery(oauthState.redirectAfter, {
@@ -1466,6 +1596,11 @@ export const OAuthConnectRoutes = HttpRouter.use(
             .pipe(Effect.result);
 
           if (Result.isFailure(useOutcome)) {
+            yield* recordOAuthFailure({
+              errorCode: "connect_link_exhausted",
+              kind: "ad",
+              provider: network,
+            });
             return respond(
               HttpServerResponse.redirect(
                 appendRedirectQuery(oauthState.redirectAfter, {
@@ -1514,6 +1649,11 @@ export const OAuthConnectRoutes = HttpRouter.use(
 
         if (Result.isFailure(connectOutcome)) {
           yield* vault.deleteCredential(adAccountId).pipe(Effect.ignore);
+          yield* recordOAuthFailure({
+            errorCode: "connect_failed",
+            kind: "ad",
+            provider: network,
+          });
           return respond(
             HttpServerResponse.redirect(
               appendRedirectQuery(oauthState.redirectAfter, { oauth_error: "connect_failed" }),
@@ -1535,6 +1675,18 @@ export const OAuthConnectRoutes = HttpRouter.use(
           userId: "ad-oauth-callback",
           workspaceId: oauthState.workspaceId,
         });
+
+        if (Option.isSome(maybePostHog)) {
+          yield* maybePostHog.value.capture({
+            distinctId: oauthState.workspaceId,
+            event: "ad_account_connected",
+            properties: {
+              network,
+              via: oauthState.connectTokenHash !== null ? "connect_link" : "oauth",
+            },
+            workspaceId: WorkspaceId.make(oauthState.workspaceId),
+          });
+        }
 
         return respond(
           HttpServerResponse.redirect(

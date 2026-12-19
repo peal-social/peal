@@ -8,9 +8,13 @@ import {
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as Schema from "effect/Schema";
 import type { AdNetworkAdapter } from "./AdAdapter.ts";
-import { AdAdapterError, parseProposedDailyBudgetCents } from "./AdAdapter.ts";
+import {
+  AdAdapterError,
+  classifyAdAdapterError,
+  parseProposedDailyBudgetCents,
+  recordAdAdapterErrorMetric,
+} from "./AdAdapter.ts";
 
 const microsToUsdCents = (micros: string | number | undefined): number => {
   if (micros === undefined) {
@@ -40,6 +44,7 @@ const validateOwnedResource = (
   if (match === null) {
     return Effect.fail(
       new AdAdapterError({
+        kind: "invalid_request",
         network: "google",
         reason: `Invalid Google Ads ${label} resource name: ${resourceName}`,
       }),
@@ -49,6 +54,7 @@ const validateOwnedResource = (
   if (match[1] !== expectedCustomerId) {
     return Effect.fail(
       new AdAdapterError({
+        kind: "permission_denied",
         network: "google",
         reason: `Cross-account mutation blocked: ${label} "${resourceName}" does not belong to customer "${expectedCustomerId}"`,
       }),
@@ -90,6 +96,7 @@ export const makeGoogleAdsAdapter = (
       ? Effect.succeed(cachedHttpClient)
       : Effect.fail(
           new AdAdapterError({
+            kind: "permission_denied",
             network: "google",
             reason:
               "GOOGLE_ADS_DEVELOPER_TOKEN is required to call the Google Ads v26 API. Configure it in server environment variables.",
@@ -101,6 +108,7 @@ export const makeGoogleAdsAdapter = (
       function* (input) {
         if (input.kind === "boostOrganicPost" || input.kind === "createPausedCampaign") {
           return yield* new AdAdapterError({
+            kind: "invalid_request",
             network: "google",
             reason: `Google Ads adapter does not support kind "${input.kind}" via Change Sheet`,
           });
@@ -151,6 +159,7 @@ export const makeGoogleAdsAdapter = (
           const criterionResourceName = created.results?.[0]?.resourceName;
           if (criterionResourceName === undefined) {
             return yield* new AdAdapterError({
+              kind: "unknown",
               network: "google",
               reason: `Google Ads mutateCustomersCampaignCriteria did not return a criterion resource name for "${input.proposedValue}"`,
             });
@@ -168,6 +177,7 @@ export const makeGoogleAdsAdapter = (
           const budgetResourceName = beforeRow?.campaignBudget?.resourceName;
           if (budgetResourceName === undefined) {
             return yield* new AdAdapterError({
+              kind: "invalid_request",
               network: "google",
               reason: `Could not resolve Google Ads campaign_budget resource name for ${campaignRef}`,
             });
@@ -183,6 +193,7 @@ export const makeGoogleAdsAdapter = (
           const prevMicros = beforeRow?.campaignBudget?.amountMicros;
           if (prevMicros === undefined || !DIGITS_ONLY_RE.test(prevMicros)) {
             return yield* new AdAdapterError({
+              kind: "invalid_request",
               network: "google",
               reason: `Could not resolve live Google Ads campaign_budget amountMicros for ${campaignRef}`,
             });
@@ -220,6 +231,7 @@ export const makeGoogleAdsAdapter = (
             const liveBudgetCents = microsToUsdCents(beforeRow.campaignBudget.amountMicros);
             if (liveBudgetCents > input.proposedDailyBudgetCents) {
               return yield* new AdAdapterError({
+                kind: "invalid_request",
                 network: "google",
                 reason: `Refusing to resume campaign: live daily budget ($${(liveBudgetCents / 100).toFixed(2)}) exceeds approved budget ($${(input.proposedDailyBudgetCents / 100).toFixed(2)})`,
               });
@@ -260,6 +272,7 @@ export const makeGoogleAdsAdapter = (
             verifiedText !== input.proposedValue
           ) {
             return yield* new AdAdapterError({
+              kind: "unknown",
               network: "google",
               reason: `Post-write live verification mismatch for negative keyword: expected negative="${input.proposedValue}", got resource="${criterionRow?.resourceName ?? ""}" negative=${String(criterionRow?.negative)} text="${verifiedText ?? ""}"`,
             });
@@ -287,6 +300,7 @@ export const makeGoogleAdsAdapter = (
 
         if (expectedValue !== undefined && liveVerifiedValue !== expectedValue) {
           return yield* new AdAdapterError({
+            kind: "unknown",
             network: "google",
             reason: `Post-write live verification mismatch: expected "${expectedValue}", got "${liveVerifiedValue}"`,
           });
@@ -297,11 +311,8 @@ export const makeGoogleAdsAdapter = (
           previousValueSnapshot,
         };
       },
-      Effect.mapError((err) =>
-        Schema.is(AdAdapterError)(err)
-          ? err
-          : new AdAdapterError({ network: "google", reason: String(err) }),
-      ),
+      Effect.mapError((err) => classifyAdAdapterError("google", err)),
+      Effect.tapError(recordAdAdapterErrorMetric),
     ),
 
     fetchCampaignSnapshots: Effect.fn(function* ({
@@ -320,6 +331,7 @@ export const makeGoogleAdsAdapter = (
       const shouldQueryConversionFilter = trimmedAction.length > 0 && trimmedAction !== "all";
       if (shouldQueryConversionFilter && !SAFE_CONVERSION_ACTION_RE.test(trimmedAction)) {
         return yield* new AdAdapterError({
+          kind: "invalid_request",
           network: "google",
           reason: `Invalid Google Ads conversionAction filter "${conversionAction}"`,
         });
@@ -335,7 +347,7 @@ export const makeGoogleAdsAdapter = (
       }).pipe(
         Effect.provide(creds),
         Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => new AdAdapterError({ network: "google", reason: String(err) })),
+        Effect.mapError((err) => classifyAdAdapterError("google", err)),
       );
 
       const convQuery = shouldQueryConversionFilter
@@ -346,13 +358,14 @@ export const makeGoogleAdsAdapter = (
           }).pipe(
             Effect.provide(creds),
             Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.mapError(
-              (err) =>
-                new AdAdapterError({
-                  network: "google",
-                  reason: `Google Ads conversion_action filter query failed for "${trimmedAction}": ${String(err)}`,
-                }),
-            ),
+            Effect.mapError((err) => {
+              const classified = classifyAdAdapterError("google", err);
+              return new AdAdapterError({
+                kind: classified.kind,
+                network: "google",
+                reason: `Google Ads conversion_action filter query failed for "${trimmedAction}": ${classified.reason}`,
+              });
+            }),
           )
         : Effect.succeed(null);
 
@@ -408,7 +421,7 @@ export const makeGoogleAdsAdapter = (
           },
         ];
       });
-    }),
+    }, Effect.tapError(recordAdAdapterErrorMetric)),
 
     network: "google",
 
@@ -449,6 +462,7 @@ export const makeGoogleAdsAdapter = (
             !DIGITS_ONLY_RE.test(amountMicros)
           ) {
             return yield* new AdAdapterError({
+              kind: "invalid_request",
               network: "google",
               reason: `Invalid Google Ads budget snapshot: ${input.previousValueSnapshot}`,
             });
@@ -504,15 +518,13 @@ export const makeGoogleAdsAdapter = (
         }
 
         return yield* new AdAdapterError({
+          kind: "invalid_request",
           network: "google",
           reason: `Unsupported rollback snapshot "${input.previousValueSnapshot}"`,
         });
       },
-      Effect.mapError((err) =>
-        Schema.is(AdAdapterError)(err)
-          ? err
-          : new AdAdapterError({ network: "google", reason: String(err) }),
-      ),
+      Effect.mapError((err) => classifyAdAdapterError("google", err)),
+      Effect.tapError(recordAdAdapterErrorMetric),
     ),
   };
 };

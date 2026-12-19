@@ -14,6 +14,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
@@ -22,6 +23,7 @@ import * as Stream from "effect/Stream";
 import { AuthService, RequestAuthMemo } from "../auth/AuthService.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+import { processResendWebhook } from "../mail/ResendWebhook.ts";
 import { buildOAuthProtectedResourceMetadata, PealMcpHttpLayer } from "../mcp/PealMcpServer.ts";
 import { handleHealthCheck, handleReadinessCheck } from "../runtime/PealRuntime.ts";
 import { BillingRoutes } from "./BillingRoutes.ts";
@@ -35,13 +37,251 @@ import {
   syncDomainCommandSideEffects,
 } from "./DomainSync.ts";
 import { EnterpriseRoutes } from "./EnterpriseRoutes.ts";
-import { randomTokenHex } from "./HttpHelpers.ts";
+import { randomTokenHex, readBoundedRequestText } from "./HttpHelpers.ts";
 import { OAuthConnectRoutes } from "./OAuthConnectRoutes.ts";
 import { PublicVisitorRoutes } from "./PublicVisitorRoutes.ts";
 
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const MAX_DOMAIN_BODY_BYTES = 2 * 1024 * 1024;
 const MAX_DOMAIN_BODY_SIZE = ByteSize.mebibytes(2);
+const MAX_RESEND_WEBHOOK_BYTES = 256 * 1024;
+const SAFE_V1_SEGMENT_RE = /^[A-Z][A-Za-z0-9]{1,63}$/u;
+const EXACT_METRIC_ROUTES = new Set([
+  "/.well-known/oauth-authorization-server",
+  "/.well-known/oauth-protected-resource",
+  "/.well-known/openid-configuration",
+  "/api/config",
+  "/api/mcp",
+  "/api/media/presign",
+  "/api/oauth/providers",
+  "/api/session",
+  "/api/webhooks/resend",
+  "/api/workspaces/bootstrap",
+  "/healthz",
+  "/llms.txt",
+  "/openapi.json",
+  "/readyz",
+  "/rpc",
+  "/webhooks/stripe",
+]);
+const ENTERPRISE_ROUTE_SECTIONS = new Set([
+  "api-keys",
+  "audit-logs",
+  "developer-logs",
+  "oauth-apps",
+  "saml",
+  "scim",
+  "webhooks",
+]);
+
+export const httpRequestsCounter = Metric.counter("peal.http.requests", {
+  description: "Total HTTP requests handled by Peal server by method, normalized route, and status",
+  incremental: true,
+});
+
+export const httpErrorsCounter = Metric.counter("peal.http.errors", {
+  description: "Total HTTP 4xx/5xx responses returned by Peal server",
+  incremental: true,
+});
+
+export const httpDurationHistogram = Metric.histogram("peal.http.duration_ms", {
+  boundaries: [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10_000],
+  description: "HTTP request latency in milliseconds by method and normalized route",
+});
+
+const stripTrailingSlashesKeepRoot = (pathname: string): string => {
+  let end = pathname.length;
+  while (end > 1 && pathname.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return pathname.slice(0, end);
+};
+
+/**
+ * Normalizes an incoming request pathname into a low-cardinality route template.
+ * Never returns dynamic IDs, capability tokens, or query strings.
+ */
+export const normalizeHttpRoute = (pathname: string): string => {
+  const clean = stripTrailingSlashesKeepRoot(pathname);
+
+  if (EXACT_METRIC_ROUTES.has(clean)) {
+    return clean;
+  }
+
+  if (clean.startsWith("/.well-known/")) {
+    return "/.well-known/*";
+  }
+
+  if (clean.startsWith("/pulse/site/e")) {
+    return "/pulse/site/e/*";
+  }
+
+  if (clean.startsWith("/v1/")) {
+    const segments = clean.slice("/v1/".length).split("/");
+    const operation = segments[0] ?? "";
+    if (!SAFE_V1_SEGMENT_RE.test(operation)) {
+      return "/v1/*";
+    }
+    if (segments.length === 1) {
+      return `/v1/${operation}`;
+    }
+    if (segments.length === 2) {
+      return `/v1/${operation}/:key`;
+    }
+    if (segments.length === 3 && segments[2] === "watch") {
+      return `/v1/${operation}/:key/watch`;
+    }
+    return `/v1/${operation}/*`;
+  }
+
+  if (clean.startsWith("/api/auth/sso/saml2/sp/acs/")) {
+    return "/api/auth/sso/saml2/sp/acs/:provider";
+  }
+  if (clean.startsWith("/api/auth/sso/saml2/sp/")) {
+    return "/api/auth/sso/saml2/sp/:provider";
+  }
+  if (clean.startsWith("/api/auth/")) {
+    return "/api/auth/*";
+  }
+
+  if (clean.startsWith("/api/oauth/")) {
+    const segments = clean.slice("/api/oauth/".length).split("/");
+    if (segments.length === 3 && segments[0] === "social" && segments[2] === "callback") {
+      return "/api/oauth/social/:platform/callback";
+    }
+    if (segments.length === 3 && segments[0] === "ads" && segments[2] === "callback") {
+      return "/api/oauth/ads/:network/callback";
+    }
+    if (segments.length === 4 && segments[1] === "social" && segments[3] === "start") {
+      return "/api/oauth/:workspaceId/social/:platform/start";
+    }
+    if (segments.length === 4 && segments[1] === "ads" && segments[3] === "start") {
+      return "/api/oauth/:workspaceId/ads/:network/start";
+    }
+    if (segments.length === 4 && segments[1] === "social" && segments[2] === "bluesky") {
+      return "/api/oauth/:workspaceId/social/bluesky/connect";
+    }
+    if (segments.length === 4 && segments[1] === "social" && segments[2] === "x") {
+      return "/api/oauth/:workspaceId/social/x/byo-app";
+    }
+    return "/api/oauth/*";
+  }
+
+  if (clean.startsWith("/api/billing/")) {
+    const segments = clean.slice("/api/billing/".length).split("/");
+    if (segments.length === 2 && (segments[1] === "checkout" || segments[1] === "portal")) {
+      return `/api/billing/:workspaceId/${segments[1]}`;
+    }
+    return "/api/billing/*";
+  }
+
+  if (clean.startsWith("/api/public/review/")) {
+    const segments = clean.slice("/api/public/review/".length).split("/");
+    return segments.length >= 2 && segments[1] === "decisions"
+      ? "/api/public/review/:token/decisions"
+      : "/api/public/review/:token";
+  }
+
+  if (clean.startsWith("/api/public/connect/")) {
+    const segments = clean.slice("/api/public/connect/".length).split("/");
+    if (segments.length === 4 && segments[1] === "social" && segments[3] === "start") {
+      return "/api/public/connect/:token/social/:platform/start";
+    }
+    if (segments.length === 4 && segments[1] === "ads" && segments[3] === "start") {
+      return "/api/public/connect/:token/ads/:network/start";
+    }
+    return "/api/public/connect/:token";
+  }
+
+  if (clean.startsWith("/api/media/local/")) {
+    return "/api/media/local/:workspaceId/:assetId";
+  }
+
+  if (clean.startsWith("/api/enterprise/")) {
+    const segments = clean.slice("/api/enterprise/".length).split("/");
+    const section = segments[1] ?? "";
+    if (ENTERPRISE_ROUTE_SECTIONS.has(section)) {
+      return `/api/enterprise/:workspaceId/${section}`;
+    }
+    return "/api/enterprise/:workspaceId/*";
+  }
+
+  if (clean.startsWith("/api/workspaces/")) {
+    const segments = clean.slice("/api/workspaces/".length).split("/");
+    if (
+      segments.length === 2 &&
+      (segments[1] === "review-batches" || segments[1] === "connect-links")
+    ) {
+      return `/api/workspaces/:workspaceId/${segments[1]}`;
+    }
+    return "/api/workspaces/*";
+  }
+
+  return "/other";
+};
+
+const statusClassOf = (status: number): string => {
+  if (status >= 500) {
+    return "5xx";
+  }
+  if (status >= 400) {
+    return "4xx";
+  }
+  if (status >= 300) {
+    return "3xx";
+  }
+  return "2xx";
+};
+
+const recordHttpMetrics = (input: {
+  readonly durationMs: number;
+  readonly method: string;
+  readonly route: string;
+  readonly status: number;
+}): Effect.Effect<void> => {
+  const statusClass = statusClassOf(input.status);
+  const statusCode = String(input.status);
+
+  return Effect.all(
+    [
+      Metric.update(
+        httpRequestsCounter.pipe(
+          Metric.withAttributes({
+            method: input.method,
+            route: input.route,
+            status_class: statusClass,
+            status_code: statusCode,
+          }),
+        ),
+        1,
+      ),
+      Metric.update(
+        httpDurationHistogram.pipe(
+          Metric.withAttributes({
+            method: input.method,
+            route: input.route,
+            status_class: statusClass,
+          }),
+        ),
+        Math.max(0, input.durationMs),
+      ),
+      input.status >= 400
+        ? Metric.update(
+            httpErrorsCounter.pipe(
+              Metric.withAttributes({
+                method: input.method,
+                route: input.route,
+                status_class: statusClass,
+                status_code: statusCode,
+              }),
+            ),
+            1,
+          )
+        : Effect.void,
+    ],
+    { concurrency: 1, discard: true },
+  );
+};
 
 const hasBearerAuthorization = (header: string | undefined): boolean =>
   header !== undefined && header.trimStart().toLowerCase().startsWith("bearer ");
@@ -56,6 +296,7 @@ const safeOrigin = (rawUrl: string): string | null => {
 
 const isCsrfExemptPath = (pathname: string): boolean =>
   pathname.startsWith("/api/auth/") ||
+  pathname === "/api/webhooks/resend" ||
   pathname === "/webhooks/stripe" ||
   pathname.startsWith("/pulse/site/e") ||
   pathname.startsWith("/api/public/");
@@ -218,7 +459,24 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           const parsedUrl = new URL(request.url, config.apiUrl);
           const pathname = parsedUrl.pathname;
           const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/u, "") : pathname;
+          const metricRoute = normalizeHttpRoute(pathname);
           const method = request.method.toUpperCase();
+          const requestStartedAtMs = yield* Clock.currentTimeMillis;
+
+          const finishWithMetrics = (
+            res: HttpServerResponse.HttpServerResponse,
+          ): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
+            Effect.gen(function* () {
+              const endedAtMs = yield* Clock.currentTimeMillis;
+              yield* recordHttpMetrics({
+                durationMs: endedAtMs - requestStartedAtMs,
+                method,
+                route: metricRoute,
+                status: res.status,
+              });
+
+              return res;
+            });
 
           // 1. CSRF origin/Sec-Fetch-Site validation on cookie-authenticated mutations
           if (MUTATION_METHODS.has(method) && !isCsrfExemptPath(pathname)) {
@@ -246,9 +504,11 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
               }
 
               if (!trusted) {
-                return HttpServerResponse.jsonUnsafe(
-                  { error: "CSRF validation failed: untrusted request origin" },
-                  { status: 403 },
+                return yield* finishWithMetrics(
+                  HttpServerResponse.jsonUnsafe(
+                    { error: "CSRF validation failed: untrusted request origin" },
+                    { status: 403 },
+                  ),
                 );
               }
             }
@@ -259,16 +519,18 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           if (normalizedPath === "/api/mcp" && method !== "OPTIONS") {
             const actorOutcome = yield* auth.resolveHeaders(request.headers).pipe(Effect.result);
             if (Result.isFailure(actorOutcome)) {
-              return HttpServerResponse.jsonUnsafe(
-                {
-                  error: "Authentication required for Remote MCP",
-                  resource_metadata: resourceMetadataUrl,
-                },
-                { status: 401 },
-              ).pipe(
-                HttpServerResponse.setHeader(
-                  "www-authenticate",
-                  `Bearer resource_metadata="${resourceMetadataUrl}", scope="workspace:read workspace:write workspace:publish ads:read ads:propose"`,
+              return yield* finishWithMetrics(
+                HttpServerResponse.jsonUnsafe(
+                  {
+                    error: "Authentication required for Remote MCP",
+                    resource_metadata: resourceMetadataUrl,
+                  },
+                  { status: 401 },
+                ).pipe(
+                  HttpServerResponse.setHeader(
+                    "www-authenticate",
+                    `Bearer resource_metadata="${resourceMetadataUrl}", scope="workspace:read workspace:write workspace:publish ads:read ads:propose"`,
+                  ),
                 ),
               );
             }
@@ -282,16 +544,18 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
             request.headers["upgrade"]?.toLowerCase() !== "websocket";
           const isDomainMcpCall = method === "POST" && normalizedPath === "/api/mcp";
           const isApiLoggedPath = pathname.startsWith("/v1/") || normalizedPath === "/api/mcp";
-          const startedAtMs = isApiLoggedPath ? yield* Clock.currentTimeMillis : 0;
+          const startedAtMs = isApiLoggedPath ? requestStartedAtMs : 0;
 
           // Enforce a 2 MiB hard body limit before buffering `/v1/*`, `/rpc`, or `/api/mcp` payloads.
           let rawBodyText = "";
           if (isDomainV1Command || isDomainRpcCall || isDomainMcpCall) {
             const declaredLen = Number(request.headers["content-length"]);
             if (Number.isFinite(declaredLen) && declaredLen > MAX_DOMAIN_BODY_BYTES) {
-              return HttpServerResponse.jsonUnsafe(
-                { error: `Request payload exceeds ${String(MAX_DOMAIN_BODY_BYTES)} byte limit` },
-                { status: 413 },
+              return yield* finishWithMetrics(
+                HttpServerResponse.jsonUnsafe(
+                  { error: `Request payload exceeds ${String(MAX_DOMAIN_BODY_BYTES)} byte limit` },
+                  { status: 413 },
+                ),
               );
             }
 
@@ -300,21 +564,37 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
               Effect.result,
             );
             if (Result.isFailure(bodyResult)) {
-              return HttpServerResponse.jsonUnsafe(
-                { error: `Request payload exceeds ${String(MAX_DOMAIN_BODY_BYTES)} byte limit` },
-                { status: 413 },
+              return yield* finishWithMetrics(
+                HttpServerResponse.jsonUnsafe(
+                  { error: `Request payload exceeds ${String(MAX_DOMAIN_BODY_BYTES)} byte limit` },
+                  { status: 413 },
+                ),
               );
             }
             if (Buffer.byteLength(bodyResult.success, "utf8") > MAX_DOMAIN_BODY_BYTES) {
-              return HttpServerResponse.jsonUnsafe(
-                { error: `Request payload exceeds ${String(MAX_DOMAIN_BODY_BYTES)} byte limit` },
-                { status: 413 },
+              return yield* finishWithMetrics(
+                HttpServerResponse.jsonUnsafe(
+                  { error: `Request payload exceeds ${String(MAX_DOMAIN_BODY_BYTES)} byte limit` },
+                  { status: 413 },
+                ),
               );
             }
             rawBodyText = bodyResult.success;
           }
 
-          let response = yield* app;
+          let response = yield* app.pipe(
+            Effect.onError(() =>
+              Effect.gen(function* () {
+                const endedAtMs = yield* Clock.currentTimeMillis;
+                yield* recordHttpMetrics({
+                  durationMs: endedAtMs - requestStartedAtMs,
+                  method,
+                  route: metricRoute,
+                  status: 500,
+                });
+              }),
+            ),
+          );
 
           const runSyncContext = <A>(
             effect: Effect.Effect<
@@ -519,7 +799,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
             }
           }
 
-          return response;
+          return yield* finishWithMetrics(response);
         }).pipe(Effect.provideService(RequestAuthMemo, requestAuthMemo));
       }),
     );
@@ -555,12 +835,38 @@ export const PealServerRoutes = Layer.mergeAll(
   Layer.provide([FileSystem.layerNoop({}), Path.layer]),
 );
 
+const ResendWebhookRoute = HttpRouter.use(
+  Effect.fn(function* (router) {
+    const config = yield* ServerConfig;
+
+    yield* router.add("POST", "/api/webhooks/resend", (request) =>
+      Effect.gen(function* () {
+        const rawBody = yield* readBoundedRequestText(request, MAX_RESEND_WEBHOOK_BYTES);
+
+        return yield* processResendWebhook({
+          headers: request.headers,
+          rawBody,
+        }).pipe(
+          Effect.provideService(ServerConfig, config),
+          Effect.map((outcome) => HttpServerResponse.jsonUnsafe(outcome)),
+          Effect.catchTag("ResendWebhookError", (err) =>
+            Effect.succeed(
+              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: err.status }),
+            ),
+          ),
+        );
+      }).pipe(Effect.catch((res) => Effect.succeed(res))),
+    );
+  }),
+);
+
 /**
  * Complete production Peal V2 HTTP router combining domain API/MCP/RPC routes
  * with Better Auth Enterprise (`/api/auth/*`, SAML/SCIM/OAuth 2.1 discovery),
  * Day-1 Social & Ads OAuth onboarding (`/api/oauth/*`), Stripe Checkout/Portal (`/api/billing/*`),
  * Durable Public Visitor routes (`/api/public/review/:token`, `/api/public/connect/:token`),
- * Stripe webhooks (`/webhooks/stripe`), EU PostHog relay (`/pulse/site/e/*`),
+ * Stripe webhooks (`/webhooks/stripe`), Resend webhooks (`/api/webhooks/resend`),
+ * EU PostHog relay (`/pulse/site/e/*`),
  * zero-recompression media presigning, and Enterprise Settings endpoints.
  */
 export const PealFullServerRoutes = Layer.mergeAll(
@@ -569,6 +875,7 @@ export const PealFullServerRoutes = Layer.mergeAll(
   OAuthConnectRoutes,
   BillingRoutes,
   PublicVisitorRoutes,
+  ResendWebhookRoute,
 ).pipe(
   Layer.provide([HttpPlatform.layer, Etag.layer]),
   Layer.provide([FileSystem.layerNoop({}), Path.layer]),

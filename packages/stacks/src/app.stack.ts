@@ -56,6 +56,8 @@ const OPTIONAL_STRING_ENV_VARS = [
   "GOOGLE_ADS_CLIENT_ID",
   "AXIOM_OTLP_ENDPOINT",
   "AXIOM_TRACES_DATASET",
+  "AXIOM_LOGS_DATASET",
+  "AXIOM_METRICS_DATASET",
 ] as const;
 
 const OPTIONAL_SECRET_ENV_VARS = [
@@ -133,6 +135,12 @@ export const appStackProgram = Effect.gen(function* () {
   const resendApiKey = yield* resolveStageProviderSecret({
     isProd,
     name: "RESEND_API_KEY",
+  });
+  // Optional in all stages so deploys without a Resend webhook endpoint keep working;
+  // POST /api/webhooks/resend fails closed with 503 whenever unset.
+  const resendWebhookSecret = yield* resolveStageProviderSecret({
+    isProd: false,
+    name: "RESEND_WEBHOOK_SECRET",
   });
   const emailFrom = yield* Config.String("PEAL_EMAIL_FROM").pipe(
     Config.withDefault("Peal <no-reply@peal.social>"),
@@ -266,6 +274,10 @@ export const appStackProgram = Effect.gen(function* () {
       "customer.subscription.updated",
       "customer.subscription.deleted",
       "invoice.paid",
+      "invoice.payment_failed",
+      "invoice.payment_action_required",
+      "charge.dispute.created",
+      "charge.refunded",
       "payment_method.detached",
     ],
     url: `${apiUrl}/webhooks/stripe`,
@@ -366,6 +378,9 @@ export const appStackProgram = Effect.gen(function* () {
     STRIPE_WEBHOOK_SECRET: stripeWebhookSecret,
     ...(Option.isSome(stripeApiKey) ? { STRIPE_API_KEY: stripeApiKey.value } : {}),
     ...(Option.isSome(resendApiKey) ? { RESEND_API_KEY: resendApiKey.value } : {}),
+    ...(Option.isSome(resendWebhookSecret)
+      ? { RESEND_WEBHOOK_SECRET: resendWebhookSecret.value }
+      : {}),
     ...optionalEnvironment,
   } satisfies Record<string, Input<string | Redacted.Redacted<string>>>;
 

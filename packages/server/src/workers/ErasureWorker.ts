@@ -22,6 +22,11 @@ import { MediaStorage } from "../media/MediaStorage.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { invalidatePostgresObjectCacheForWorkspace } from "../runtime/PostgresClusterRuntime.ts";
 import { PostHogService } from "../telemetry/PostHogService.ts";
+import {
+  catchAndWarnWorkerFailure,
+  orElseWarnWorkerFailure,
+  warnWorkerFailure,
+} from "./WorkerMetrics.ts";
 
 const MAX_ERASURE_BACKOFF_MS = 60 * 60 * 1000;
 
@@ -83,7 +88,13 @@ const cancelWorkspaceStripeBilling = (
           }).pipe(
             Effect.provide(creds),
             Effect.provideService(HttpClient.HttpClient, client),
-            Effect.ignore,
+            catchAndWarnWorkerFailure({
+              entityId: billing.stripeSubscriptionId,
+              message: "Failed to cancel Stripe subscription during workspace erasure",
+              operation: "stripe_cancel_subscription",
+              worker: "erasure",
+              workspaceId,
+            }),
           )
         : Effect.void;
 
@@ -95,7 +106,14 @@ const cancelWorkspaceStripeBilling = (
           }).pipe(
             Effect.provide(creds),
             Effect.provideService(HttpClient.HttpClient, client),
-            Effect.orElseSucceed(() => ({ data: [] as readonly { readonly id: string }[] })),
+            orElseWarnWorkerFailure({
+              entityId: billing.stripeCustomerId,
+              fallback: () => ({ data: [] as readonly { readonly id: string }[] }),
+              message: "Failed to list Stripe payment methods during workspace erasure",
+              operation: "stripe_list_payment_methods",
+              worker: "erasure",
+              workspaceId,
+            }),
             Effect.flatMap((listed) =>
               Effect.forEach(
                 listed.data ?? [],
@@ -103,7 +121,13 @@ const cancelWorkspaceStripeBilling = (
                   CreatePaymentMethodDetach({ payment_method: pm.id }).pipe(
                     Effect.provide(creds),
                     Effect.provideService(HttpClient.HttpClient, client),
-                    Effect.ignore,
+                    catchAndWarnWorkerFailure({
+                      entityId: pm.id,
+                      message: "Failed to detach Stripe payment method during workspace erasure",
+                      operation: "stripe_detach_payment_method",
+                      worker: "erasure",
+                      workspaceId,
+                    }),
                   ),
                 { concurrency: 4, discard: true },
               ),
@@ -166,7 +190,16 @@ const enqueueContinuationJob = (
       ...(input.actorUserId !== undefined ? { actorUserId: input.actorUserId } : {}),
       memberUserIds: [...input.memberUserIds],
       workspaceId: input.workspaceId,
-    }).pipe(Effect.orElseSucceed(() => "{}"));
+    }).pipe(
+      orElseWarnWorkerFailure({
+        entityId: input.jobId,
+        fallback: () => "{}",
+        message: "Failed to encode erasure continuation job payload",
+        operation: "encode_job_payload",
+        worker: "erasure",
+        workspaceId: input.workspaceId,
+      }),
+    );
     yield* store.enqueueJob({
       fingerprint: null,
       id: input.jobId,
@@ -359,7 +392,15 @@ const executeWorkspaceCascade = (input: {
         input.leaseFence.expectedAttempts,
       );
       if (!wonLease) {
-        yield* store.cancelJob(continuationJobId).pipe(Effect.ignore);
+        yield* store.cancelJob(continuationJobId).pipe(
+          catchAndWarnWorkerFailure({
+            entityId: continuationJobId,
+            message: "Failed to cancel unused erasure continuation job after lease loss",
+            operation: "cancel_job",
+            worker: "erasure",
+            workspaceId: input.workspaceId,
+          }),
+        );
 
         return { leaseLost: true };
       }
@@ -387,7 +428,15 @@ const executeWorkspaceCascade = (input: {
           jobId: armedContinuationJobId,
           memberUserIds: [...memberUserIds],
           workspaceId: input.workspaceId,
-        }).pipe(Effect.ignore);
+        }).pipe(
+          catchAndWarnWorkerFailure({
+            entityId: armedContinuationJobId,
+            message: "Failed to shorten erasure continuation job retry delay",
+            operation: "enqueue_erasure_retry",
+            worker: "erasure",
+            workspaceId: input.workspaceId,
+          }),
+        );
       }
 
       return yield* deleteOutcome.failure;
@@ -406,7 +455,15 @@ const executeWorkspaceCascade = (input: {
           jobId: `erase_${input.workspaceId}`,
           memberUserIds: [...memberUserIds],
           workspaceId: input.workspaceId,
-        }).pipe(Effect.ignore);
+        }).pipe(
+          catchAndWarnWorkerFailure({
+            entityId: `erase_${input.workspaceId}`,
+            message: "Failed to enqueue post-purge erasure catch-up retry job",
+            operation: "enqueue_erasure_retry",
+            worker: "erasure",
+            workspaceId: input.workspaceId,
+          }),
+        );
       }
 
       return yield* secondPassOutcome.failure;
@@ -469,7 +526,14 @@ export const runErasureOnce = (
 ): Effect.Effect<ErasureRunSummary, never, OperationalStore | PostHogService> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
-    const jobs = yield* store.claimDueJobs("erasure", limit).pipe(Effect.orElseSucceed(() => []));
+    const jobs = yield* store.claimDueJobs("erasure", limit).pipe(
+      orElseWarnWorkerFailure({
+        fallback: () => [],
+        message: "Failed to claim due erasure jobs",
+        operation: "claim_due_jobs",
+        worker: "erasure",
+      }),
+    );
 
     let erasedWorkspaces = 0;
     let failedErasures = 0;
@@ -480,14 +544,28 @@ export const runErasureOnce = (
       (job) =>
         Effect.gen(function* () {
           const parsed = yield* Schema.decodeEffect(ErasureJobPayloadSchema)(job.payloadJson).pipe(
-            Effect.orElseSucceed(() => null),
+            orElseWarnWorkerFailure({
+              entityId: job.id,
+              fallback: () => null,
+              message: "Failed to decode erasure job payload",
+              operation: "decode_job_payload",
+              worker: "erasure",
+              workspaceId: job.workspaceId,
+            }),
           );
 
           if (parsed === null) {
-            yield* store
-              .failJob(job.id, "Malformed erasure job payload", null, job.attempts)
-              .pipe(Effect.ignore);
+            yield* store.failJob(job.id, "Malformed erasure job payload", null, job.attempts).pipe(
+              catchAndWarnWorkerFailure({
+                entityId: job.id,
+                message: "Failed to mark malformed erasure job as failed",
+                operation: "fail_job",
+                worker: "erasure",
+                workspaceId: job.workspaceId,
+              }),
+            );
             failedErasures += 1;
+
             return;
           }
 
@@ -505,6 +583,15 @@ export const runErasureOnce = (
               60_000 * 2 ** Math.max(0, job.attempts - 1),
               MAX_ERASURE_BACKOFF_MS,
             );
+            yield* warnWorkerFailure({
+              entityId: job.id,
+              errorTag: outcome.failure._tag,
+              message: "Workspace GDPR erasure attempt failed",
+              operation: "erase_workspace",
+              reason: outcome.failure.reason,
+              worker: "erasure",
+              workspaceId: parsed.workspaceId,
+            });
             yield* store
               .failJob(
                 job.id,
@@ -512,8 +599,17 @@ export const runErasureOnce = (
                 canRetry ? nowMs + backoffMs : null,
                 job.attempts,
               )
-              .pipe(Effect.ignore);
+              .pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: job.id,
+                  message: "Failed to update failed erasure job state",
+                  operation: "fail_job",
+                  worker: "erasure",
+                  workspaceId: parsed.workspaceId,
+                }),
+              );
             failedErasures += 1;
+
             return;
           }
 
@@ -539,9 +635,14 @@ export const runUserCleanupOnce = (
 ): Effect.Effect<UserCleanupRunSummary, never, OperationalStore> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
-    const jobs = yield* store
-      .claimDueJobs("userCleanup", limit)
-      .pipe(Effect.orElseSucceed(() => []));
+    const jobs = yield* store.claimDueJobs("userCleanup", limit).pipe(
+      orElseWarnWorkerFailure({
+        fallback: () => [],
+        message: "Failed to claim due userCleanup jobs",
+        operation: "claim_due_jobs",
+        worker: "erasure",
+      }),
+    );
 
     let cleanedUsers = 0;
     let failedCleanups = 0;
@@ -552,13 +653,31 @@ export const runUserCleanupOnce = (
         Effect.gen(function* () {
           const parsed = yield* Schema.decodeEffect(UserCleanupJobPayloadSchema)(
             job.payloadJson,
-          ).pipe(Effect.orElseSucceed(() => null));
+          ).pipe(
+            orElseWarnWorkerFailure({
+              entityId: job.id,
+              fallback: () => null,
+              message: "Failed to decode userCleanup job payload",
+              operation: "decode_job_payload",
+              worker: "erasure",
+              workspaceId: job.workspaceId,
+            }),
+          );
 
           if (parsed === null) {
             yield* store
               .failJob(job.id, "Malformed userCleanup job payload", null, job.attempts)
-              .pipe(Effect.ignore);
+              .pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: job.id,
+                  message: "Failed to mark malformed userCleanup job as failed",
+                  operation: "fail_job",
+                  worker: "erasure",
+                  workspaceId: job.workspaceId,
+                }),
+              );
             failedCleanups += 1;
+
             return;
           }
 
@@ -570,6 +689,15 @@ export const runUserCleanupOnce = (
               60_000 * 2 ** Math.max(0, job.attempts - 1),
               MAX_ERASURE_BACKOFF_MS,
             );
+            yield* warnWorkerFailure({
+              entityId: job.id,
+              errorTag: outcome.failure._tag,
+              message: "User cleanup job attempt failed",
+              operation: "delete_user_data",
+              reason: outcome.failure.reason,
+              worker: "erasure",
+              workspaceId: job.workspaceId,
+            });
             yield* store
               .failJob(
                 job.id,
@@ -577,13 +705,29 @@ export const runUserCleanupOnce = (
                 canRetry ? nowMs + backoffMs : null,
                 job.attempts,
               )
-              .pipe(Effect.ignore);
+              .pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: job.id,
+                  message: "Failed to update failed userCleanup job state",
+                  operation: "fail_job",
+                  worker: "erasure",
+                  workspaceId: job.workspaceId,
+                }),
+              );
             failedCleanups += 1;
+
             return;
           }
 
           const wonLease = yield* claimFencedCompletion(store, job.id, job.attempts).pipe(
-            Effect.orElseSucceed(() => false),
+            orElseWarnWorkerFailure({
+              entityId: job.id,
+              fallback: () => false,
+              message: "Failed to complete fenced userCleanup job",
+              operation: "complete_job",
+              worker: "erasure",
+              workspaceId: job.workspaceId,
+            }),
           );
           if (!wonLease) {
             return;
@@ -613,9 +757,15 @@ export const ErasureCascadeLive = ErasureNotifier.toLayer(
         function* (args) {
           if (Option.isSome(maybeStore)) {
             const store = maybeStore.value;
-            const initialMembers = yield* store
-              .listWorkspaceMembers(args.workspaceId)
-              .pipe(Effect.orElseSucceed(() => []));
+            const initialMembers = yield* store.listWorkspaceMembers(args.workspaceId).pipe(
+              orElseWarnWorkerFailure({
+                fallback: () => [],
+                message: "Failed to snapshot workspace members before erasure",
+                operation: "list_workspace_members",
+                worker: "erasure",
+                workspaceId: args.workspaceId,
+              }),
+            );
             const memberUserIds = Array.from(
               new Set<string>([...initialMembers.map((member) => member.userId), args.erasedBy]),
             );
@@ -636,7 +786,15 @@ export const ErasureCascadeLive = ErasureNotifier.toLayer(
                 actorUserId: args.erasedBy,
                 memberUserIds,
                 workspaceId: args.workspaceId,
-              }).pipe(Effect.orElseSucceed(() => "{}"));
+              }).pipe(
+                orElseWarnWorkerFailure({
+                  fallback: () => "{}",
+                  message: "Failed to encode erasure retry job payload",
+                  operation: "encode_job_payload",
+                  worker: "erasure",
+                  workspaceId: args.workspaceId,
+                }),
+              );
               yield* store
                 .enqueueJob({
                   fingerprint: null,
@@ -648,7 +806,15 @@ export const ErasureCascadeLive = ErasureNotifier.toLayer(
                   targetRef: args.workspaceId,
                   workspaceId: args.workspaceId,
                 })
-                .pipe(Effect.ignore);
+                .pipe(
+                  catchAndWarnWorkerFailure({
+                    entityId: `erase_${args.workspaceId}`,
+                    message: "Failed to enqueue durable erasure retry job",
+                    operation: "enqueue_erasure_retry",
+                    worker: "erasure",
+                    workspaceId: args.workspaceId,
+                  }),
+                );
 
               return yield* outcome.failure;
             }
