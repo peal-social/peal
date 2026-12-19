@@ -328,7 +328,9 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
               Effect.provideService(ServerConfig, config),
               Effect.provideService(AuthService, auth),
               Effect.provideService(PealApi.Client, peal),
-              Effect.ignore,
+              Effect.catchCause((cause) =>
+                Effect.logError(`Domain sync side-effect failed on ${method} ${pathname}`, cause),
+              ),
             );
 
           const resolveActorMeta = Effect.gen(function* () {

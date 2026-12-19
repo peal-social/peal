@@ -10,12 +10,15 @@ import {
   uploadMedia,
 } from "@distilled.cloud/x/x";
 import { xLinksIn } from "@peal/shared/XLinks";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClient from "effect/http/HttpClient";
 import { bytesToBase64, fetchMediaBytes } from "./MediaFetch.ts";
-import type { SocialMediaAttachment, SocialPlatformAdapter } from "./SocialAdapter.ts";
-import { SocialAdapterError, classifyDistilledError } from "./SocialAdapter.ts";
+import type {
+  PollStepResult,
+  SocialMediaAttachment,
+  SocialPlatformAdapter,
+} from "./SocialAdapter.ts";
+import { SocialAdapterError, pollUntilReady, runDistilled } from "./SocialAdapter.ts";
 
 const X_CHUNK_BYTES = 2 * 1024 * 1024;
 const X_DIRECT_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
@@ -102,25 +105,27 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
         let mediaId: string | undefined;
 
         if (!isVideo && bytes.byteLength <= X_DIRECT_UPLOAD_MAX_BYTES) {
-          const uploaded = yield* uploadMedia({
-            media: bytesToBase64(bytes),
-            media_category: mediaCategory,
-          }).pipe(
-            Effect.provide(creds),
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.mapError((err) => classifyDistilledError("x", String(err))),
+          const uploaded = yield* runDistilled(
+            "x",
+            creds,
+            httpClient,
+            uploadMedia({
+              media: bytesToBase64(bytes),
+              media_category: mediaCategory,
+            }),
           );
 
           mediaId = uploaded.data?.id;
         } else {
-          const init = yield* initializeMediaUpload({
-            media_category: mediaCategory,
-            media_type: asset.mimeType,
-            total_bytes: bytes.byteLength,
-          }).pipe(
-            Effect.provide(creds),
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.mapError((err) => classifyDistilledError("x", String(err))),
+          const init = yield* runDistilled(
+            "x",
+            creds,
+            httpClient,
+            initializeMediaUpload({
+              media_category: mediaCategory,
+              media_type: asset.mimeType,
+              total_bytes: bytes.byteLength,
+            }),
           );
 
           const uploadId = init.data?.id;
@@ -135,56 +140,78 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
           let segmentIndex = 0;
           for (let offset = 0; offset < bytes.byteLength; offset += X_CHUNK_BYTES) {
             const chunk = bytes.subarray(offset, offset + X_CHUNK_BYTES);
-            yield* appendMediaUpload({
-              id: uploadId,
-              media: bytesToBase64(chunk),
-              segment_index: segmentIndex,
-            }).pipe(
-              Effect.provide(creds),
-              Effect.provideService(HttpClient.HttpClient, httpClient),
-              Effect.mapError((err) => classifyDistilledError("x", String(err))),
+            yield* runDistilled(
+              "x",
+              creds,
+              httpClient,
+              appendMediaUpload({
+                id: uploadId,
+                media: bytesToBase64(chunk),
+                segment_index: segmentIndex,
+              }),
             );
             segmentIndex += 1;
           }
 
-          const finalized = yield* finalizeMediaUpload({ id: uploadId }).pipe(
-            Effect.provide(creds),
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.mapError((err) => classifyDistilledError("x", String(err))),
+          const finalized = yield* runDistilled(
+            "x",
+            creds,
+            httpClient,
+            finalizeMediaUpload({ id: uploadId }),
           );
 
           mediaId = finalized.data?.id ?? uploadId;
+          const resolvedMediaId = mediaId;
+          const initialProcessingInfo = finalized.data?.processing_info;
 
-          // Async video/GIF transcoding on X: poll STATUS until succeeded or failed (up to ~45s)
-          let processingInfo = finalized.data?.processing_info;
-          for (let attempt = 0; attempt < 15 && processingInfo !== undefined; attempt += 1) {
-            const state = processingInfo.state;
-            if (state === "succeeded") {
-              break;
-            }
-            if (state === "failed") {
-              return yield* new SocialAdapterError({
-                kind: "media_rejected",
-                platform: "x",
-                reason: `X media transcoding failed for upload ${mediaId}`,
-              });
-            }
+          // Async video/GIF transcoding on X: poll STATUS until succeeded or failed (never fall through on exhaustion).
+          if (initialProcessingInfo !== undefined && resolvedMediaId.length > 0) {
+            yield* pollUntilReady<undefined>({
+              label: `X media transcoding for upload ${resolvedMediaId}`,
+              maxAttempts: 15,
+              platform: "x",
+              poll: (attempt) =>
+                (attempt === 0
+                  ? Effect.succeed(initialProcessingInfo)
+                  : runDistilled(
+                      "x",
+                      creds,
+                      httpClient,
+                      getMediaUploadStatus({
+                        command: "STATUS",
+                        media_id: resolvedMediaId,
+                      }),
+                    ).pipe(Effect.map((statusRes) => statusRes.data?.processing_info))
+                ).pipe(
+                  Effect.flatMap(
+                    (
+                      processingInfo,
+                    ): Effect.Effect<PollStepResult<undefined>, SocialAdapterError> => {
+                      if (processingInfo === undefined) {
+                        return Effect.succeed({ _tag: "pending" });
+                      }
+                      if (processingInfo.state === "succeeded") {
+                        return Effect.succeed({ _tag: "done", value: undefined });
+                      }
+                      if (processingInfo.state === "failed") {
+                        return Effect.fail(
+                          new SocialAdapterError({
+                            kind: "media_rejected",
+                            platform: "x",
+                            reason: `X media transcoding failed for upload ${resolvedMediaId}`,
+                          }),
+                        );
+                      }
 
-            const delayMs = Math.min(
-              3000,
-              Math.max(250, (processingInfo.check_after_secs ?? 2) * 1000),
-            );
-            yield* Effect.sleep(Duration.millis(delayMs));
-
-            const statusRes = yield* getMediaUploadStatus({
-              command: "STATUS",
-              media_id: mediaId,
-            }).pipe(
-              Effect.provide(creds),
-              Effect.provideService(HttpClient.HttpClient, httpClient),
-              Effect.mapError((err) => classifyDistilledError("x", String(err))),
-            );
-            processingInfo = statusRes.data?.processing_info;
+                      const delayMs = Math.min(
+                        3000,
+                        Math.max(250, (processingInfo.check_after_secs ?? 2) * 1000),
+                      );
+                      return Effect.succeed({ _tag: "pending", delayMs });
+                    },
+                  ),
+                ),
+            });
           }
         }
 
@@ -197,14 +224,15 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
         }
 
         if (asset.altText !== undefined && asset.altText.trim().length > 0) {
-          yield* createMediaMetadata({
-            id: mediaId,
-            metadata: { alt_text: { text: asset.altText.trim().slice(0, 1000) } },
-          }).pipe(
-            Effect.provide(creds),
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.ignore,
-          );
+          yield* runDistilled(
+            "x",
+            creds,
+            httpClient,
+            createMediaMetadata({
+              id: mediaId,
+              metadata: { alt_text: { text: asset.altText.trim().slice(0, 1000) } },
+            }),
+          ).pipe(Effect.ignore);
         }
 
         return mediaId;
@@ -223,18 +251,18 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
     let previousId: string | undefined;
 
     for (const [idx, segment] of allSegments.entries()) {
-      const responseExit = yield* createPosts({
-        ...(idx === 0 && uploadedMediaIds.length > 0
-          ? { media: { media_ids: uploadedMediaIds } }
-          : {}),
-        ...(previousId !== undefined ? { reply: { in_reply_to_tweet_id: previousId } } : {}),
-        text: segment,
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyDistilledError("x", String(err))),
-        Effect.result,
-      );
+      const responseExit = yield* runDistilled(
+        "x",
+        creds,
+        httpClient,
+        createPosts({
+          ...(idx === 0 && uploadedMediaIds.length > 0
+            ? { media: { media_ids: uploadedMediaIds } }
+            : {}),
+          ...(previousId !== undefined ? { reply: { in_reply_to_tweet_id: previousId } } : {}),
+          text: segment,
+        }),
+      ).pipe(Effect.result);
 
       if (responseExit._tag === "Failure") {
         // Mid-thread failure safety: once the root post is live, return partial success with a
@@ -297,10 +325,11 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
       bearerToken: credentials.accessToken,
     });
 
-    const response = yield* getPostsById({ id: externalPostId }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("x", String(err))),
+    const response = yield* runDistilled(
+      "x",
+      creds,
+      httpClient,
+      getPostsById({ id: externalPostId }),
     );
 
     const foundId = response.data?.id;
