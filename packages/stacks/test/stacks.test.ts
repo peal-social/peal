@@ -869,24 +869,32 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
 
       assert.isTrue(Predicate.isString(serverMonitorApl));
       if (Predicate.isString(serverMonitorApl)) {
-        assert.include(serverMonitorApl, `['status.code'] == "ERROR"`);
+        assert.include(serverMonitorApl, `tostring(column_ifexists("status.code", "")) == "ERROR"`);
+        assert.notInclude(serverMonitorApl, `['status.code']`);
         assert.notInclude(serverMonitorApl, "== 2");
       }
 
       assert.isTrue(Predicate.isString(domainMonitorApl));
       if (Predicate.isString(domainMonitorApl)) {
-        assert.include(domainMonitorApl, `['attributes.custom']['domain.policy']`);
-        assert.include(domainMonitorApl, `['attributes.custom']['domain.saga']`);
-        assert.include(domainMonitorApl, `['attributes.custom']['domain.projection']`);
-        assert.include(domainMonitorApl, `['attributes.custom']['domain.view']`);
-        assert.include(domainMonitorApl, `['status.code'] == "ERROR"`);
+        assert.include(
+          domainMonitorApl,
+          `extend _custom = column_ifexists("attributes.custom", dynamic({}))`,
+        );
+        assert.include(domainMonitorApl, `isnotnull(_custom['domain.policy'])`);
+        assert.include(domainMonitorApl, `isnotnull(_custom['domain.saga'])`);
+        assert.include(domainMonitorApl, `isnotnull(_custom['domain.projection'])`);
+        assert.include(domainMonitorApl, `isnotnull(_custom['domain.view'])`);
+        assert.include(domainMonitorApl, `tostring(column_ifexists("status.code", "")) == "ERROR"`);
+        assert.notInclude(domainMonitorApl, `['attributes.custom']`);
+        assert.notInclude(domainMonitorApl, `['status.code']`);
         assert.notInclude(domainMonitorApl, "['attributes.domain.");
         assert.notInclude(domainMonitorApl, "== 2");
       }
 
       assert.isTrue(Predicate.isString(logsMonitorApl));
       if (Predicate.isString(logsMonitorApl)) {
-        assert.include(logsMonitorApl, `['severity_number'] >= 17`);
+        assert.include(logsMonitorApl, `column_ifexists("severity_number", 0) >= 17`);
+        assert.notInclude(logsMonitorApl, `['severity_number']`);
         assert.notInclude(logsMonitorApl, "severityText");
       }
 

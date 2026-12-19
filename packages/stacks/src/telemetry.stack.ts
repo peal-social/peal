@@ -55,29 +55,35 @@ export const TELEMETRY_STACK_NAME = "PealTelemetry";
 
 /**
  * Axiom maps OTLP span status code 2 to the uppercase string `"ERROR"` in `otel:traces:v1`
- * (`status.code` is a string column; comparing it to an integer is an APL type error).
+ * (`status.code` is a string column; comparing it to an integer is an APL type error). Wrapping
+ * with `column_ifexists` keeps monitor validation passing on fresh/zero-error datasets before
+ * Axiom materializes `status.code`.
  */
-const AXIOM_ERROR_SPAN_PREDICATE = `['status.code'] == "ERROR"`;
+const AXIOM_ERROR_SPAN_PREDICATE = `tostring(column_ifexists("status.code", "")) == "ERROR"`;
 
 /**
  * Axiom keeps semantic-convention span attributes as `attributes.*` columns and moves every
- * other attribute (Alchemy Domain's `domain.*`) into the `attributes.custom` map.
+ * other attribute (Alchemy Domain's `domain.*`) into the `attributes.custom` map. Bind via
+ * `column_ifexists` so monitor validation passes before any custom-attribute span arrives.
  */
+const AXIOM_DOMAIN_HANDLER_CUSTOM_BIND = `extend _custom = column_ifexists("attributes.custom", dynamic({}))`;
+
 const AXIOM_DOMAIN_HANDLER_SPAN_PREDICATE = ["policy", "saga", "projection", "view"]
-  .map((handler) => `isnotnull(['attributes.custom']['domain.${handler}'])`)
+  .map((handler) => `isnotnull(_custom['domain.${handler}'])`)
   .join(" or ");
 
 /**
  * Effect's OTLP logger sends `severityNumber` 17 for `Error` and 21 for `Fatal`; Axiom stores it
  * as `severity_number` in `otel:logs:v1` (`severity_text` keeps Effect's mixed-case level).
+ * Wrap with `column_ifexists` so monitor validation passes on empty log datasets too.
  */
-const AXIOM_ERROR_LOG_PREDICATE = `['severity_number'] >= 17`;
+const AXIOM_ERROR_LOG_PREDICATE = `column_ifexists("severity_number", 0) >= 17`;
 
 const serverErrorSpansAplQuery = (tracesDataset: string): string =>
   `['${tracesDataset}']\n| where ${AXIOM_ERROR_SPAN_PREDICATE}\n| summarize count() by bin_auto(_time)`;
 
 const domainHandlerErrorsAplQuery = (tracesDataset: string): string =>
-  `['${tracesDataset}']\n| where ${AXIOM_DOMAIN_HANDLER_SPAN_PREDICATE}\n| where ${AXIOM_ERROR_SPAN_PREDICATE}\n| summarize count() by bin_auto(_time)`;
+  `['${tracesDataset}']\n| ${AXIOM_DOMAIN_HANDLER_CUSTOM_BIND}\n| where ${AXIOM_DOMAIN_HANDLER_SPAN_PREDICATE}\n| where ${AXIOM_ERROR_SPAN_PREDICATE}\n| summarize count() by bin_auto(_time)`;
 
 const errorLogsSpikeAplQuery = (logsDataset: string): string =>
   `['${logsDataset}']\n| where ${AXIOM_ERROR_LOG_PREDICATE}\n| summarize count() by bin_auto(_time)`;
