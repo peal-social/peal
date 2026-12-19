@@ -21,6 +21,10 @@ inputs:
     description: "Optional Docker SSH endpoint (e.g. ssh://user@host or host=ssh://user@host)."
     required: false
     default: ""
+  docker-context-stage:
+    description: "Optional Alchemy stage (e.g. staging or prod) to pre-register runner-local Docker context peal-<stage>-host matching app.stack.ts."
+    required: false
+    default: ""
   ssh-private-key:
     description: "SSH private key material."
     required: false
@@ -59,6 +63,7 @@ runs:
         CLOUDFLARED_SHA256_AMD64: 758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2
         CLOUDFLARED_SHA256_ARM64: 4dcab96c353485a9b7f3919c2762f2875560553469460c821a696b6f16e2d947
         CLOUDFLARED_VERSION: 2026.12.2
+        DOCKER_CONTEXT_STAGE: ${{ inputs.docker-context-stage }}
         DOCKER_SSH_HOST: ${{ inputs.docker-ssh-host }}
         ENABLED: ${{ inputs.enabled }}
         MISSING_MESSAGE: ${{ inputs.missing-message }}
@@ -131,6 +136,48 @@ runs:
           trap - RETURN
         }
 
+        bootstrap_docker_context() {
+          local stage="${DOCKER_CONTEXT_STAGE:-}"
+          if [ -z "$stage" ]; then
+            return 0
+          fi
+
+          if [[ ! "$stage" =~ ^[a-z0-9]+([-_a-z0-9]+)*$ ]]; then
+            echo "::error title=Invalid docker-context-stage::docker-context-stage must match ^[a-z0-9]+([-_a-z0-9]+)*$."
+            exit 1
+          fi
+
+          local trimmed="${DOCKER_SSH_HOST:-}"
+          trimmed="${trimmed#"${trimmed%%[![:space:]]*}"}"
+          trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+          if [ -z "$trimmed" ]; then
+            return 0
+          fi
+
+          local ctx_docker="$trimmed"
+          case "$ctx_docker" in
+            host=*) ;;
+            *) ctx_docker="host=${ctx_docker}" ;;
+          esac
+
+          if [[ "${ctx_docker#host=}" != ssh://* ]]; then
+            return 0
+          fi
+
+          local ctx_name="peal-${stage}-host"
+          if ! command -v docker >/dev/null 2>&1; then
+            echo "::error title=Missing docker CLI::docker CLI is required to bootstrap context ${ctx_name}."
+            exit 1
+          fi
+
+          local ctx_desc="Peal ${stage} Scaleway Start-2-L remote Docker host"
+          if docker context inspect "$ctx_name" >/dev/null 2>&1; then
+            docker context update "$ctx_name" --description "$ctx_desc" --docker "$ctx_docker" >/dev/null
+          else
+            docker context create "$ctx_name" --description "$ctx_desc" --docker "$ctx_docker" >/dev/null
+          fi
+        }
+
         write_ssh_config() {
           if { [ -n "${CF_ACCESS_CLIENT_ID:-}" ] && [ -z "${CF_ACCESS_CLIENT_SECRET:-}" ]; } || \
              { [ -z "${CF_ACCESS_CLIENT_ID:-}" ] && [ -n "${CF_ACCESS_CLIENT_SECRET:-}" ]; }; then
@@ -194,6 +241,7 @@ runs:
         SSHCFG
           } > "$HOME/.ssh/config"
           chmod 600 "$HOME/.ssh/config"
+          bootstrap_docker_context
           echo "configured=true" >> "$GITHUB_OUTPUT"
         }
 
