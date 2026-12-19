@@ -111,11 +111,52 @@ export class DisconnectAdAccount extends Domain.Command("DisconnectAdAccount", {
   rejects: [Forbidden, HumanSessionRequired, AdAccountNotFound],
 }) {}
 
+export class ReleaseAdAccountCommittedSpend extends Domain.Command(
+  "ReleaseAdAccountCommittedSpend",
+  {
+    events: [AdAccountCommittedSpendUpdated],
+    input: {
+      adAccountId: AdAccountId,
+      expectedTargetDailyBudgetCents: AdCents,
+      restoredTargetDailyBudgetCents: AdCents,
+      targetRef: Schema.NonEmptyString,
+      workspaceId: WorkspaceId,
+    },
+    middleware: [Session],
+    rejects: [Forbidden, AdAccountNotFound],
+  },
+) {}
+
 export const CommittedTargetBudget = Schema.Struct({
   dailyBudgetCents: AdCents,
   targetRef: Schema.NonEmptyString,
 });
 export type CommittedTargetBudget = typeof CommittedTargetBudget.Type;
+
+export const sumCommittedTargetBudgets = (budgets: readonly CommittedTargetBudget[]): number => {
+  let total = 0;
+
+  for (const entry of budgets) {
+    total += entry.dailyBudgetCents;
+  }
+
+  return total;
+};
+
+export const sumOtherCommittedTargetBudgets = (
+  budgets: readonly CommittedTargetBudget[],
+  targetRef: string,
+): number => {
+  let total = 0;
+
+  for (const entry of budgets) {
+    if (entry.targetRef !== targetRef) {
+      total += entry.dailyBudgetCents;
+    }
+  }
+
+  return total;
+};
 
 export const lookupCommittedTargetBudget = (
   budgets: readonly CommittedTargetBudget[],
@@ -131,7 +172,11 @@ export const computeOtherTargetsCommittedDailyBudget = (
   targetRef: string,
 ): number => {
   const previousForTarget = lookupCommittedTargetBudget(budgets, targetRef);
-  return existingCommitted > previousForTarget ? existingCommitted - previousForTarget : 0;
+  const adjustedCommitted =
+    existingCommitted > previousForTarget ? existingCommitted - previousForTarget : 0;
+  const trackedOtherTargets = sumOtherCommittedTargetBudgets(budgets, targetRef);
+
+  return Math.max(adjustedCommitted, trackedOtherTargets);
 };
 
 export const AdAccountState = Schema.Union([
@@ -158,6 +203,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
     ConnectAdAccount,
     ConfigureAdAccountWrites,
     SyncAdAccountMonthSpend,
+    ReleaseAdAccountCommittedSpend,
     DisconnectAdAccount,
   ],
   decide: {
@@ -244,6 +290,41 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         }),
       ];
     }),
+    ReleaseAdAccountCommittedSpend: Effect.fn(function* (state, cmd) {
+      yield* requireSystem("release committed ad spend");
+
+      if (state._tag !== "Connected" || state.workspaceId !== cmd.workspaceId) {
+        return yield* new AdAccountNotFound();
+      }
+
+      const currentForTarget = lookupCommittedTargetBudget(
+        state.committedTargetBudgets,
+        cmd.targetRef,
+      );
+
+      if (
+        currentForTarget !== cmd.expectedTargetDailyBudgetCents ||
+        currentForTarget === cmd.restoredTargetDailyBudgetCents
+      ) {
+        return [];
+      }
+
+      const otherTargetsCommitted = computeOtherTargetsCommittedDailyBudget(
+        state.committedDailyBudgetCents,
+        state.committedTargetBudgets,
+        cmd.targetRef,
+      );
+
+      return [
+        new AdAccountCommittedSpendUpdated({
+          adAccountId: cmd.adAccountId,
+          committedDailyBudgetCents: otherTargetsCommitted + cmd.restoredTargetDailyBudgetCents,
+          targetDailyBudgetCents: cmd.restoredTargetDailyBudgetCents,
+          targetRef: cmd.targetRef,
+          workspaceId: cmd.workspaceId,
+        }),
+      ];
+    }),
     SyncAdAccountMonthSpend: Effect.fn(function* (state, cmd) {
       yield* requireSystem("sync ad account spend");
 
@@ -255,10 +336,17 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         return yield* new AdAccountDisconnectedError();
       }
 
+      const nextCommittedDailyBudgetCents =
+        cmd.activeDailyBudgetCents !== undefined
+          ? Math.max(
+              cmd.activeDailyBudgetCents,
+              sumCommittedTargetBudgets(state.committedTargetBudgets),
+            )
+          : state.committedDailyBudgetCents;
+
       if (
         state.currentMonthSpendCents === cmd.currentMonthSpendCents &&
-        (cmd.activeDailyBudgetCents === undefined ||
-          state.committedDailyBudgetCents === cmd.activeDailyBudgetCents)
+        state.committedDailyBudgetCents === nextCommittedDailyBudgetCents
       ) {
         return [];
       }
@@ -266,7 +354,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
       return [
         new AdAccountMonthSpendSynced({
           ...(cmd.activeDailyBudgetCents !== undefined
-            ? { activeDailyBudgetCents: cmd.activeDailyBudgetCents }
+            ? { activeDailyBudgetCents: nextCommittedDailyBudgetCents }
             : {}),
           adAccountId: cmd.adAccountId,
           currentMonthSpendCents: cmd.currentMonthSpendCents,
@@ -277,22 +365,34 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
   },
   events: [AdAccountCommittedSpendUpdated],
   evolve: {
-    AdAccountCommittedSpendUpdated: (state, event) =>
-      state._tag === "Connected"
-        ? {
-            ...state,
-            committedDailyBudgetCents: event.committedDailyBudgetCents,
-            committedTargetBudgets: [
-              ...state.committedTargetBudgets.filter(
-                (entry) => entry.targetRef !== event.targetRef,
-              ),
+    AdAccountCommittedSpendUpdated: (state, event) => {
+      if (state._tag !== "Connected") {
+        return state;
+      }
+
+      const otherTargets = state.committedTargetBudgets.filter(
+        (entry) => entry.targetRef !== event.targetRef,
+      );
+      const nextTargets =
+        event.targetDailyBudgetCents > 0
+          ? [
+              ...otherTargets,
               {
                 dailyBudgetCents: event.targetDailyBudgetCents,
                 targetRef: event.targetRef,
               },
-            ],
-          }
-        : state,
+            ]
+          : otherTargets;
+
+      return {
+        ...state,
+        committedDailyBudgetCents: Math.max(
+          event.committedDailyBudgetCents,
+          sumCommittedTargetBudgets(nextTargets),
+        ),
+        committedTargetBudgets: nextTargets,
+      };
+    },
     AdAccountConnected: (state, event) => ({
       _tag: "Connected" as const,
       adAccountId: event.adAccountId,
@@ -342,7 +442,12 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         ? {
             ...state,
             ...(event.activeDailyBudgetCents !== undefined
-              ? { committedDailyBudgetCents: event.activeDailyBudgetCents }
+              ? {
+                  committedDailyBudgetCents: Math.max(
+                    event.activeDailyBudgetCents,
+                    sumCommittedTargetBudgets(state.committedTargetBudgets),
+                  ),
+                }
               : {}),
             currentMonthSpendCents: event.currentMonthSpendCents,
           }
@@ -355,6 +460,10 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
   id: AdAccountId,
   initial: { _tag: "Absent" },
   invariants: {
+    CommittedSpendCoversTrackedTargets: (state) =>
+      state._tag !== "Connected" ||
+      (state.committedDailyBudgetCents >= 0 &&
+        state.committedDailyBudgetCents >= sumCommittedTargetBudgets(state.committedTargetBudgets)),
     DailyCapNeverExceedsMonthlyCeiling: (state) =>
       state._tag !== "Connected" ||
       state.ceiling.dailyBudgetCapCents <= state.ceiling.monthlySpendCeilingCents,

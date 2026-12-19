@@ -17,6 +17,14 @@ const hasScopeForCredential = (
   return requiredScope !== undefined && actor.via.scopes.includes(requiredScope);
 };
 
+const requireMemberInWorkspace = (
+  actor: Actor,
+  workspaceId: WorkspaceId,
+): Effect.Effect<MemberActor, Forbidden> =>
+  actor._tag === "Member" && actor.workspaceId === workspaceId
+    ? Effect.succeed(actor)
+    : Effect.fail(new Forbidden({ reason: "Actor does not belong to this workspace." }));
+
 /**
  * Requires either a `System` actor or a `Member` of `workspaceId` whose role holds
  * `capability` (and whose API/MCP token carries `requiredScope` when non-session).
@@ -33,19 +41,17 @@ export const requireWorkspaceAccess = (
       return actor;
     }
 
-    if (actor._tag !== "Member" || actor.workspaceId !== workspaceId) {
-      return yield* new Forbidden({ reason: "Actor does not belong to this workspace." });
+    const member = yield* requireMemberInWorkspace(actor, workspaceId);
+
+    if (!roleHasCapability(member.role, capability)) {
+      return yield* new Forbidden({ reason: `Role "${member.role}" lacks "${capability}".` });
     }
 
-    if (!roleHasCapability(actor.role, capability)) {
-      return yield* new Forbidden({ reason: `Role "${actor.role}" lacks "${capability}".` });
-    }
-
-    if (!hasScopeForCredential(actor, requiredScope)) {
+    if (!hasScopeForCredential(member, requiredScope)) {
       return yield* new Forbidden({ reason: "Token lacks required API/MCP scope." });
     }
 
-    return actor;
+    return member;
   });
 
 /**
@@ -64,19 +70,17 @@ export const requireHumanOwner = (
       return actor;
     }
 
-    if (actor._tag !== "Member" || actor.workspaceId !== workspaceId) {
-      return yield* new Forbidden({ reason: "Actor does not belong to this workspace." });
-    }
+    const member = yield* requireMemberInWorkspace(actor, workspaceId);
 
-    if (actor.via._tag !== "Session") {
+    if (member.via._tag !== "Session") {
       return yield* new HumanSessionRequired({ action });
     }
 
-    if (actor.role !== "owner") {
+    if (member.role !== "owner") {
       return yield* new Forbidden({ reason: `Only a workspace owner may ${action}.` });
     }
 
-    return actor;
+    return member;
   });
 
 /**
@@ -90,20 +94,17 @@ export const requireInteractiveHumanOwner = (
 ): Effect.Effect<MemberActor, Forbidden | HumanSessionRequired, CurrentActor> =>
   Effect.gen(function* () {
     const actor = yield* CurrentActor;
+    const member = yield* requireMemberInWorkspace(actor, workspaceId);
 
-    if (actor._tag !== "Member" || actor.workspaceId !== workspaceId) {
-      return yield* new Forbidden({ reason: "Actor does not belong to this workspace." });
-    }
-
-    if (actor.via._tag !== "Session") {
+    if (member.via._tag !== "Session") {
       return yield* new HumanSessionRequired({ action });
     }
 
-    if (actor.role !== "owner") {
+    if (member.role !== "owner") {
       return yield* new Forbidden({ reason: `Only a workspace owner may ${action}.` });
     }
 
-    return actor;
+    return member;
   });
 
 export type SignedInActor = Extract<Actor, { readonly _tag: "Member" | "Person" | "System" }>;
@@ -136,19 +137,17 @@ export const requireHumanWorkspaceAccess = (
       return actor;
     }
 
-    if (actor._tag !== "Member" || actor.workspaceId !== workspaceId) {
-      return yield* new Forbidden({ reason: "Actor does not belong to this workspace." });
-    }
+    const member = yield* requireMemberInWorkspace(actor, workspaceId);
 
-    if (actor.via._tag !== "Session") {
+    if (member.via._tag !== "Session") {
       return yield* new HumanSessionRequired({ action });
     }
 
-    if (!roleHasCapability(actor.role, capability)) {
-      return yield* new Forbidden({ reason: `Role "${actor.role}" lacks "${capability}".` });
+    if (!roleHasCapability(member.role, capability)) {
+      return yield* new Forbidden({ reason: `Role "${member.role}" lacks "${capability}".` });
     }
 
-    return actor;
+    return member;
   });
 
 /** Requires a signed-in human (`Person` or `Member` via `Session`) to create a workspace. */

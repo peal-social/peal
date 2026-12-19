@@ -19,6 +19,7 @@ describe("ApproveAdChangeDecision formal SMT proofs (Prove)", () => {
         expect(report.schema._tag === "Proved" || report.schema._tag === "Bounded").toBe(true);
 
         const requiredRules = [
+          "AdAccount.CommittedSpendCoversTrackedTargets",
           "AdAccount.DailyCapNeverExceedsMonthlyCeiling",
           "AdAccount.DisconnectedAccountDropsVaultAndCaps",
           "AdChangeProposal.ApprovedOrVerifiedAlwaysHasHumanApprover",

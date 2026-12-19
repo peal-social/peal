@@ -1,5 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
+import { daysFromCivil, isCalendarDate } from "./CalendarDay.ts";
 import type { TimeZone } from "./TimeZone.ts";
 
 // Wall-clock resolution rules:
@@ -10,43 +11,6 @@ import type { TimeZone } from "./TimeZone.ts";
 
 const between = (minimum: number, maximum: number) =>
   Schema.Int.check(Schema.isBetween({ minimum, maximum }));
-
-interface CalendarParts {
-  readonly day: number;
-  readonly month: number;
-  readonly year: number;
-}
-
-const isLeapYear = (year: number): boolean =>
-  (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-
-const daysInMonth = (year: number, month: number): number => {
-  if (month === 2) {
-    return isLeapYear(year) ? 29 : 28;
-  }
-
-  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
-};
-
-const isCalendarDate = (date: CalendarParts): boolean =>
-  date.year >= 1970 &&
-  date.year <= 9999 &&
-  date.month >= 1 &&
-  date.month <= 12 &&
-  date.day >= 1 &&
-  date.day <= daysInMonth(date.year, date.month);
-
-// Howard Hinnant's civil-to-days algorithm (exact Gregorian days since 1970-01-01, no Date allocation).
-const daysFromCivil = (year: number, month: number, day: number): number => {
-  const y = month <= 2 ? year - 1 : year;
-  const era = Math.floor(y / 400);
-  const yoe = y - era * 400;
-  const m = month + (month > 2 ? -3 : 9);
-  const doy = Math.floor((153 * m + 2) / 5) + day - 1;
-  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
-
-  return era * 146_097 + doe - 719_468;
-};
 
 const utcEpochMillis = (
   year: number,
