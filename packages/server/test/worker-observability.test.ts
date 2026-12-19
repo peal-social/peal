@@ -383,6 +383,7 @@ describe("Worker observability, retention pruning, and fail-closed Mailer", () =
                 applyAndVerify: () =>
                   Effect.fail(
                     new AdAdapterError({
+                      kind: "unknown",
                       network: "meta",
                       reason: "not used",
                     }),
@@ -390,6 +391,7 @@ describe("Worker observability, retention pruning, and fail-closed Mailer", () =
                 fetchCampaignSnapshots: () =>
                   Effect.fail(
                     new AdAdapterError({
+                      kind: "network_error",
                       network: "meta",
                       reason: "500 access_token=meta_secret_xyz",
                     }),
@@ -398,6 +400,7 @@ describe("Worker observability, retention pruning, and fail-closed Mailer", () =
                 rollbackChange: () =>
                   Effect.fail(
                     new AdAdapterError({
+                      kind: "unknown",
                       network: "meta",
                       reason: "not used",
                     }),
