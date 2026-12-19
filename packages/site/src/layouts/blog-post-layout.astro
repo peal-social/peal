@@ -170,15 +170,27 @@ const articleJsonLd = JSON.stringify({
 
       <div class="flex w-full flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
-          {authors.map((author) =>
-            author.url !== undefined && author.url.length > 0 ? (
-              <a
-                href={author.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent inline-flex items-center gap-[10px] rounded-full py-1 pr-3 pl-1 text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
-              >
-                {author.avatar !== undefined && author.avatar.length > 0 ? (
+          {authors.map((author) => {
+            const hasUrl = author.url !== undefined && author.url.length > 0;
+            const hasAvatar =
+              author.avatar !== undefined && author.avatar.length > 0;
+            const ChipTag = hasUrl ? "a" : "span";
+            const chipProps = hasUrl
+              ? {
+                  class:
+                    "text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent inline-flex items-center gap-[10px] rounded-full py-1 pr-3 pl-1 text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none",
+                  href: author.url,
+                  rel: "noopener noreferrer",
+                  target: "_blank",
+                }
+              : {
+                  class:
+                    "text-foreground inline-flex items-center gap-[10px] rounded-full py-1 pr-3 pl-1 text-[15.04px] leading-none font-medium tracking-[-0.02em]",
+                };
+
+            return (
+              <ChipTag {...chipProps}>
+                {hasAvatar ? (
                   <img
                     src={author.avatar}
                     alt={author.name}
@@ -197,31 +209,9 @@ const articleJsonLd = JSON.stringify({
                   </span>
                 )}
                 <span>{author.name}</span>
-              </a>
-            ) : (
-              <span class="text-foreground inline-flex items-center gap-[10px] rounded-full py-1 pr-3 pl-1 text-[15.04px] leading-none font-medium tracking-[-0.02em]">
-                {author.avatar !== undefined && author.avatar.length > 0 ? (
-                  <img
-                    src={author.avatar}
-                    alt={author.name}
-                    width="20"
-                    height="20"
-                    loading="eager"
-                    decoding="async"
-                    class="size-5 shrink-0 rounded-full object-cover"
-                  />
-                ) : (
-                  <span
-                    aria-hidden="true"
-                    class="bg-surface-pill text-foreground inline-flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] leading-none font-medium select-none"
-                  >
-                    {initialsOf(author.name)}
-                  </span>
-                )}
-                <span>{author.name}</span>
-              </span>
-            )
-          )}
+              </ChipTag>
+            );
+          })}
         </div>
 
         <div class="flex flex-wrap items-center gap-2">

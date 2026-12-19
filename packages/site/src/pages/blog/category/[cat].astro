@@ -2,7 +2,7 @@
 import type { BlogCategoryTab } from "../../../components/blocks/blog-post-grid.astro";
 import BlogPostGrid from "../../../components/blocks/blog-post-grid.astro";
 import PageHero from "../../../components/blocks/page-hero.astro";
-import Icon from "../../../components/primitives/icon.astro";
+import BlogRssPill from "../../../components/blog/blog-rss-pill.astro";
 import BaseLayout from "../../../layouts/base-layout.astro";
 import {
   formatBlogCategory,
@@ -64,15 +64,7 @@ const categoryLabel = formatBlogCategory(category);
     subtitle={`${String(posts.length)} ${posts.length === 1 ? "article" : "articles"} in ${categoryLabel}`}
     class="pt-20 pb-24 sm:pt-[90px] sm:pb-[140px]"
   >
-    <a
-      href="/blog/rss.xml"
-      class="bg-surface-pill text-foreground hover:border-border-node focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background inline-flex h-[41px] items-center gap-3 rounded-full border border-transparent py-1 pr-1.5 pl-4 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-    >
-      <span>Subscribe via Blog RSS</span>
-      <span class="bg-foreground text-background inline-flex size-8 items-center justify-center rounded-full">
-        <Icon name="arrowRight" size={16} />
-      </span>
-    </a>
+    <BlogRssPill />
   </PageHero>
 
   <BlogPostGrid

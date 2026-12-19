@@ -3,6 +3,7 @@ import type { PealIconName } from "@peal/ui/tokens";
 import { cn } from "@peal/ui/tokens";
 
 import CornerNodes from "./blocks/corner-nodes.astro";
+import HeaderMobileLink from "./header-mobile-link.astro";
 import PealMark from "./peal-mark.astro";
 import ButtonLink from "./primitives/button-link.astro";
 import Icon from "./primitives/icon.astro";
@@ -650,33 +651,13 @@ const isPricingActive = activeHref === "/pricing";
               </summary>
               <div class="border-border mt-1 space-y-1 border-l pb-3 pl-4">
                 {[...productCore, ...productSmall].map((item) => (
-                  <a
+                  <HeaderMobileLink
                     href={item.href}
-                    data-slot="sidebar-link"
-                    aria-current={activeHref === item.href ? "page" : undefined}
-                    class="hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex min-h-[44px] items-center gap-3 px-2 py-2 transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
-                  >
-                    <Icon
-                      name={item.icon}
-                      size={16}
-                      class="text-muted-foreground shrink-0"
-                    />
-                    <span>
-                      <span
-                        class={cn(
-                          "block text-[15.04px] leading-[1.3] font-medium tracking-[-0.02em]",
-                          activeHref === item.href
-                            ? "text-peal-blue-accent"
-                            : "text-foreground"
-                        )}
-                      >
-                        {item.label}
-                      </span>
-                      <span class="text-muted-foreground block text-xs tracking-[-0.02em]">
-                        {item.description}
-                      </span>
-                    </span>
-                  </a>
+                    icon={item.icon}
+                    label={item.label}
+                    description={item.description}
+                    active={activeHref === item.href}
+                  />
                 ))}
               </div>
             </details>
@@ -695,40 +676,22 @@ const isPricingActive = activeHref === "/pricing";
                   Stage
                 </p>
                 {solutionsStage.map((item) => (
-                  <a
+                  <HeaderMobileLink
                     href={item.href}
-                    data-slot="sidebar-link"
-                    aria-current={activeHref === item.href ? "page" : undefined}
-                    class="hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex min-h-[44px] items-center gap-3 px-2 py-2 transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
-                  >
-                    <Icon
-                      name={item.icon}
-                      size={16}
-                      class="text-muted-foreground shrink-0"
-                    />
-                    <span class="text-foreground text-[15.04px] font-medium tracking-[-0.02em]">
-                      {item.label}
-                    </span>
-                  </a>
+                    icon={item.icon}
+                    label={item.label}
+                    active={activeHref === item.href}
+                  />
                 ))}
                 <p class="text-muted-foreground px-2 pt-3 text-xs font-medium tracking-[-0.02em]">
                   SDK
                 </p>
                 {solutionsSdk.map((item) => (
-                  <a
+                  <HeaderMobileLink
                     href={item.href}
-                    data-slot="sidebar-link"
-                    class="hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex min-h-[44px] items-center gap-3 px-2 py-2 transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
-                  >
-                    <Icon
-                      name={item.icon}
-                      size={16}
-                      class="text-muted-foreground shrink-0"
-                    />
-                    <span class="text-foreground text-[15.04px] font-medium tracking-[-0.02em]">
-                      {item.label}
-                    </span>
-                  </a>
+                    icon={item.icon}
+                    label={item.label}
+                  />
                 ))}
               </div>
             </details>
@@ -744,24 +707,14 @@ const isPricingActive = activeHref === "/pricing";
               </summary>
               <div class="border-border mt-1 space-y-1 border-l pb-3 pl-4">
                 {resourcesLinks.map((item) => (
-                  <a
+                  <HeaderMobileLink
                     href={item.href}
-                    target={item.external ? "_blank" : undefined}
-                    rel={item.external ? "noopener noreferrer" : undefined}
-                    data-crisp-support={item.support ? "true" : undefined}
-                    data-slot="sidebar-link"
-                    aria-current={activeHref === item.href ? "page" : undefined}
-                    class="hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex min-h-[44px] items-center gap-3 px-2 py-2 transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
-                  >
-                    <Icon
-                      name={item.icon}
-                      size={16}
-                      class="text-muted-foreground shrink-0"
-                    />
-                    <span class="text-foreground text-[15.04px] font-medium tracking-[-0.02em]">
-                      {item.label}
-                    </span>
-                  </a>
+                    icon={item.icon}
+                    label={item.label}
+                    external={item.external}
+                    support={item.support}
+                    active={activeHref === item.href}
+                  />
                 ))}
               </div>
             </details>

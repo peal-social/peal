@@ -38,6 +38,31 @@ const {
   subtitle,
   title,
 } = Astro.props;
+
+const totalProof = proofItems.length;
+const mobileLastRow = totalProof - (totalProof % 2 === 0 ? 2 : 1);
+
+const tabletLastRow =
+  totalProof - (totalProof % 3 === 0 ? 3 : totalProof % 3);
+
+const proofCells = proofItems.map((item, idx) => {
+  const isLast = idx === totalProof - 1;
+
+  const borderClasses = [
+    idx % 2 === 0 && !isLast ? "border-r" : "border-r-0",
+    idx < mobileLastRow ? "border-b" : "border-b-0",
+    idx % 3 !== 2 && !isLast ? "sm:border-r" : "sm:border-r-0",
+    idx < tabletLastRow ? "sm:border-b" : "sm:border-b-0",
+    isLast ? "lg:border-r-0" : "lg:border-r",
+    "lg:border-b-0",
+  ].join(" ");
+
+  return {
+    cellClass: `border-border flex h-[90px] flex-col items-center justify-center gap-1.5 px-3 transition-colors ${borderClasses}`,
+    icon: item.icon,
+    label: item.label,
+  };
+});
 ---
 
 <section class="border-border bg-background relative w-full overflow-x-clip border-b">
@@ -129,31 +154,14 @@ const {
       </div>
 
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
-        {proofItems.map((item, idx) => {
-          const total = proofItems.length;
-          const mobileLastRow = total - (total % 2 === 0 ? 2 : 1);
-          const tabletLastRow = total - (total % 3 === 0 ? 3 : total % 3);
-          const isLast = idx === total - 1;
-          const borderClasses = [
-            idx % 2 === 0 && !isLast ? "border-r" : "border-r-0",
-            idx < mobileLastRow ? "border-b" : "border-b-0",
-            idx % 3 !== 2 && !isLast ? "sm:border-r" : "sm:border-r-0",
-            idx < tabletLastRow ? "sm:border-b" : "sm:border-b-0",
-            !isLast ? "lg:border-r" : "lg:border-r-0",
-            "lg:border-b-0",
-          ].join(" ");
-          return (
-            <div
-              title={item.label}
-              class={`border-border flex h-[90px] flex-col items-center justify-center gap-1.5 px-3 transition-colors ${borderClasses}`}
-            >
-              <Icon name={item.icon} size={22} class="text-foreground" />
-              <span class="text-muted-foreground font-mono text-[11px] leading-none tracking-[-0.02em]">
-                {item.label}
-              </span>
-            </div>
-          );
-        })}
+        {proofCells.map((cell) => (
+          <div title={cell.label} class={cell.cellClass}>
+            <Icon name={cell.icon} size={22} class="text-foreground" />
+            <span class="text-muted-foreground font-mono text-[11px] leading-none tracking-[-0.02em]">
+              {cell.label}
+            </span>
+          </div>
+        ))}
       </div>
     </div>
   </div>

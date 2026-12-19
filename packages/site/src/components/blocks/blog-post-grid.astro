@@ -321,7 +321,33 @@ const isCompactHeader = cols === 2;
 
     private applyCategory(rawSlug: string, shouldSyncUrl: boolean): void {
       const slug = rawSlug.length > 0 ? rawSlug : "all";
+      this.syncCategoryTabs(slug);
+      const visibleCount = this.filterCategoryCards(slug);
+      this.updateCategoryStatus(slug, visibleCount);
 
+      if (shouldSyncUrl) {
+        PealBlogGrid.syncCategoryUrl(slug);
+      }
+    }
+
+    private static syncCategoryUrl(slug: string): void {
+      const nextUrl = new URL(window.location.href);
+
+      if (slug === "all") {
+        nextUrl.searchParams.delete("category");
+      } else {
+        nextUrl.searchParams.set("category", slug);
+      }
+
+      const nextRelative = `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
+      const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+
+      if (nextRelative !== currentRelative) {
+        window.history.replaceState(null, "", nextRelative);
+      }
+    }
+
+    private syncCategoryTabs(slug: string): void {
       const tabs = this.querySelectorAll<HTMLAnchorElement>(
         "[data-blog-category-tab]"
       );
@@ -330,7 +356,9 @@ const isCompactHeader = cols === 2;
         const tabSlug = tab.dataset["blogCategoryTab"] ?? "all";
         setTabActiveState(tab, tabSlug === slug);
       }
+    }
 
+    private filterCategoryCards(slug: string): number {
       const cards = this.querySelectorAll<HTMLElement>("[data-blog-card]");
       let visibleCount = 0;
 
@@ -344,6 +372,10 @@ const isCompactHeader = cols === 2;
         }
       }
 
+      return visibleCount;
+    }
+
+    private updateCategoryStatus(slug: string, visibleCount: number): void {
       const emptyState = this.querySelector<HTMLElement>("[data-blog-empty]");
 
       if (emptyState !== null) {
@@ -359,23 +391,6 @@ const isCompactHeader = cols === 2;
           slug === "all"
             ? `Showing ${String(visibleCount)} ${noun}`
             : `Showing ${String(visibleCount)} ${noun} in ${slug}`;
-      }
-
-      if (shouldSyncUrl) {
-        const nextUrl = new URL(window.location.href);
-
-        if (slug === "all") {
-          nextUrl.searchParams.delete("category");
-        } else {
-          nextUrl.searchParams.set("category", slug);
-        }
-
-        const nextRelative = `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
-        const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-
-        if (nextRelative !== currentRelative) {
-          window.history.replaceState(null, "", nextRelative);
-        }
       }
     }
   }

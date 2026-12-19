@@ -19,175 +19,158 @@ const { cards = marketingPricingCards, id } = Astro.props;
 const cloudCards = cards.filter((card) => card.tier !== "selfHosted");
 const selfHostedCard = cards.find((card) => card.tier === "selfHosted");
 
+const HIGHLIGHT_ICON_RULES: readonly {
+  readonly icon: PealIconName;
+  readonly terms: readonly string[];
+}[] = [
+  { icon: "globe", terms: ["social account"] },
+  { icon: "users", terms: ["team member", "per-seat"] },
+  { icon: "bot", terms: ["remote mcp", "sdk"] },
+  { icon: "terminal", terms: ["x post", "x app"] },
+  { icon: "shieldCheck", terms: ["change sheet", "rollback"] },
+  { icon: "barChart3", terms: ["read-only", "analytics"] },
+  { icon: "link2", terms: ["/review/", "client link"] },
+];
+
 const highlightIcon = (highlight: string): PealIconName => {
   const lower = highlight.toLowerCase();
 
-  if (lower.includes("social account")) {
-    return "globe";
-  }
+  const match = HIGHLIGHT_ICON_RULES.find((rule) =>
+    rule.terms.some((term) => lower.includes(term))
+  );
 
-  if (lower.includes("team member") || lower.includes("per-seat")) {
-    return "users";
-  }
-
-  if (lower.includes("remote mcp") || lower.includes("sdk")) {
-    return "bot";
-  }
-
-  if (lower.includes("x post") || lower.includes("x app")) {
-    return "terminal";
-  }
-
-  if (lower.includes("change sheet") || lower.includes("rollback")) {
-    return "shieldCheck";
-  }
-
-  if (lower.includes("read-only") || lower.includes("analytics")) {
-    return "barChart3";
-  }
-
-  if (lower.includes("/review/") || lower.includes("client link")) {
-    return "link2";
-  }
-
-  return "check";
+  return match?.icon ?? "check";
 };
 
-const cardCtaLabel = (card: MarketingPricingCard): string => {
-  if (card.tier === "free") {
-    return "Start with Free";
-  }
+const TIER_CTA_LABELS = {
+  agency: "Start with Agency",
+  free: "Start with Free",
+  pro: "Start with Pro",
+  scale: "Start with Scale",
+  selfHosted: "Self-host with Docker",
+} as const;
 
-  if (card.tier === "pro") {
-    return "Start with Pro";
-  }
+const CELL_BORDER_BY_INDEX: readonly string[] = [
+  "border-b md:border-r lg:border-b-0",
+  "border-b lg:border-r lg:border-b-0",
+  "border-b md:border-r md:border-b-0",
+];
 
-  if (card.tier === "agency") {
-    return "Start with Agency";
-  }
+const preparedCloudCards = cloudCards.map((card, idx) => {
+  const priceParts = card.priceLabel.split("/");
+  const priceAmount = priceParts[0] ?? card.priceLabel;
+  const isForever = card.tier === "free" || priceParts[1] === undefined;
+  const isLast = idx === cloudCards.length - 1;
 
-  if (card.tier === "scale") {
-    return "Start with Scale";
-  }
+  const ctaVariant: "primary" | "secondary" = card.featured
+    ? "primary"
+    : "secondary";
 
-  return card.ctaLabel;
-};
+  const borderClass = isLast
+    ? ""
+    : (CELL_BORDER_BY_INDEX[idx] ?? "border-b lg:border-r lg:border-b-0");
 
-const cellBorderClasses = (idx: number, total: number): string => {
-  const isLast = idx === total - 1;
-
-  if (isLast) {
-    return "";
-  }
-
-  if (idx === 0) {
-    return "border-b md:border-r lg:border-b-0";
-  }
-
-  if (idx === 1) {
-    return "border-b lg:border-r lg:border-b-0";
-  }
-
-  if (idx === 2) {
-    return "border-b md:border-r md:border-b-0";
-  }
-
-  return "border-b lg:border-r lg:border-b-0";
-};
+  return {
+    badge: card.badge,
+    cardClass: cn(
+      "border-border bg-background relative flex min-h-[600px] flex-col justify-between p-5 xl:p-[30px]",
+      borderClass
+    ),
+    ctaHref: card.ctaHref,
+    ctaLabel: TIER_CTA_LABELS[card.tier],
+    ctaVariant,
+    featured: card.featured,
+    featuredAttr: card.featured ? "true" : undefined,
+    highlightClass: cn(
+      "flex items-start gap-[10px] text-[15px] leading-6 font-normal tracking-[-0.02em]",
+      card.featured ? "text-foreground-soft" : "text-muted-foreground"
+    ),
+    highlights: card.highlights.map((text) => ({
+      icon: highlightIcon(text),
+      text,
+    })),
+    name: card.name,
+    priceAmount,
+    priceCadence: isForever ? "forever" : "per month",
+    tier: card.tier,
+  };
+});
 ---
 
 <SectionFrame id={id} corners={false} innerClass="pt-10">
   <!-- Flush Hairline Cloud Tiers Grid (Monitor /pricing card geometry + corner nodes) -->
   <div class="border-border relative grid grid-cols-1 border-t md:grid-cols-2 lg:grid-cols-4">
-    {cloudCards.map((card, idx) => {
-      const priceParts = card.priceLabel.split("/");
-      const priceAmount = priceParts[0] ?? card.priceLabel;
-      const isForever = card.tier === "free" || priceParts[1] === undefined;
-      const priceCadence = isForever ? "forever" : "per month";
-      const ctaVariant = card.featured ? "primary" : "secondary";
+    {preparedCloudCards.map((card) => (
+      <div
+        data-pricing-card={card.tier}
+        data-featured={card.featuredAttr}
+        class={card.cardClass}
+      >
+        <CornerNodes />
 
-      return (
-        <div
-          data-pricing-card={card.tier}
-          data-featured={card.featured ? "true" : undefined}
-          class={cn(
-            "border-border bg-background relative flex min-h-[600px] flex-col justify-between p-5 xl:p-[30px]",
-            cellBorderClasses(idx, cloudCards.length)
-          )}
-        >
-          <CornerNodes />
+        {card.featured && (
+          <div
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-0 overflow-hidden"
+          >
+            <div class="peal-pricing-prism absolute -inset-6 blur-[33px]"></div>
+            <div class="monitor-dither-mask peal-pricing-dither absolute inset-0 opacity-55"></div>
+          </div>
+        )}
 
-          {card.featured && (
-            <div
-              aria-hidden="true"
-              class="pointer-events-none absolute inset-0 overflow-hidden"
-            >
-              <div class="peal-pricing-prism absolute -inset-6 blur-[33px]"></div>
-              <div class="monitor-dither-mask peal-pricing-dither absolute inset-0 opacity-55"></div>
+        <div class="relative z-[1] flex flex-col gap-[30px]">
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <h2 class="text-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
+                {card.name}
+              </h2>
+              {card.featured && (
+                <span class="bg-foreground text-background inline-flex h-5 items-center rounded-none px-2.5 font-sans text-[12px] leading-none font-medium tracking-[-0.02em] uppercase">
+                  POPULAR
+                </span>
+              )}
             </div>
-          )}
-
-          <div class="relative z-[1] flex flex-col gap-[30px]">
-            <div class="space-y-1.5">
-              <div class="flex flex-wrap items-center gap-2.5">
-                <h2 class="text-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
-                  {card.name}
-                </h2>
-                {card.featured && (
-                  <span class="bg-foreground text-background inline-flex h-5 items-center rounded-none px-2.5 font-sans text-[12px] leading-none font-medium tracking-[-0.02em] uppercase">
-                    POPULAR
-                  </span>
-                )}
-              </div>
-              <p class="text-muted-foreground text-base leading-6 font-normal tracking-[-0.02em]">
-                {card.badge}
-              </p>
-            </div>
-
-            <div class="flex items-baseline gap-[7px]">
-              <span class="text-foreground text-[36px] leading-none font-semibold tracking-[-0.02em] tabular-nums">
-                {priceAmount}
-              </span>
-              <span class="text-muted-foreground text-[15px] leading-none font-medium tracking-[-0.02em]">
-                {priceCadence}
-              </span>
-            </div>
-
-            <ul class="space-y-1.5">
-              {card.highlights.map((highlight) => (
-                <li
-                  class={cn(
-                    "flex items-start gap-[10px] text-[15px] leading-6 font-normal tracking-[-0.02em]",
-                    card.featured
-                      ? "text-foreground-soft"
-                      : "text-muted-foreground"
-                  )}
-                >
-                  <Icon
-                    name={highlightIcon(highlight)}
-                    size={16}
-                    strokeWidth={1.75}
-                    class="text-foreground mt-1 shrink-0"
-                  />
-                  <span>{highlight}</span>
-                </li>
-              ))}
-            </ul>
+            <p class="text-muted-foreground text-base leading-6 font-normal tracking-[-0.02em]">
+              {card.badge}
+            </p>
           </div>
 
-          <div class="relative z-[1] pt-10">
-            <ButtonLink
-              href={card.ctaHref}
-              variant={ctaVariant}
-              size="md"
-              class="h-10 w-full gap-[6px] border-transparent px-4 text-[15.04px] leading-none font-medium tracking-[-0.02em] shadow-none"
-            >
-              {cardCtaLabel(card)}
-            </ButtonLink>
+          <div class="flex items-baseline gap-[7px]">
+            <span class="text-foreground text-[36px] leading-none font-semibold tracking-[-0.02em] tabular-nums">
+              {card.priceAmount}
+            </span>
+            <span class="text-muted-foreground text-[15px] leading-none font-medium tracking-[-0.02em]">
+              {card.priceCadence}
+            </span>
           </div>
+
+          <ul class="space-y-1.5">
+            {card.highlights.map((highlight) => (
+              <li class={card.highlightClass}>
+                <Icon
+                  name={highlight.icon}
+                  size={16}
+                  strokeWidth={1.75}
+                  class="text-foreground mt-1 shrink-0"
+                />
+                <span>{highlight.text}</span>
+              </li>
+            ))}
+          </ul>
         </div>
-      );
-    })}
+
+        <div class="relative z-[1] pt-10">
+          <ButtonLink
+            href={card.ctaHref}
+            variant={card.ctaVariant}
+            size="md"
+            class="h-10 w-full gap-[6px] border-transparent px-4 text-[15.04px] leading-none font-medium tracking-[-0.02em] shadow-none"
+          >
+            {card.ctaLabel}
+          </ButtonLink>
+        </div>
+      </div>
+    ))}
   </div>
 
   <!-- Full-width Horizontal Self-Hosted Bar (Monitor Enterprise bar geometry) -->

@@ -511,16 +511,28 @@ const wireIsometricScene = (scene: Element): (() => void) | undefined => {
   return handle.cleanup;
 };
 
-const wireMotionStagger = (container: Element): (() => void) | undefined => {
-  if (staggerCleanups.has(container) || prefersReducedMotion()) {
+interface ScrollRevealGroupOptions {
+  readonly activeSet: Set<() => void>;
+  readonly amount: number;
+  readonly cleanups: WeakMap<Element, () => void>;
+  readonly itemSelector: string;
+  readonly opacityStart: number;
+  readonly staggerSeconds: number;
+}
+
+const wireScrollRevealGroup = (
+  container: Element,
+  options: ScrollRevealGroupOptions
+): (() => void) | undefined => {
+  if (options.cleanups.has(container) || prefersReducedMotion()) {
     return undefined;
   }
 
-  const items = [
-    ...container.querySelectorAll<HTMLElement>("[data-motion-item]"),
+  const targets = [
+    ...container.querySelectorAll<HTMLElement>(options.itemSelector),
   ];
 
-  if (items.length === 0 || isLcpProtected(container)) {
+  if (targets.length === 0 || isLcpProtected(container)) {
     return undefined;
   }
 
@@ -542,8 +554,8 @@ const wireMotionStagger = (container: Element): (() => void) | undefined => {
     }
 
     stopControlSet(controls);
-    activeStaggers.delete(cleanup);
-    staggerCleanups.delete(container);
+    options.activeSet.delete(cleanup);
+    options.cleanups.delete(container);
     maybeTeardownGlobalListeners();
   };
 
@@ -562,10 +574,10 @@ const wireMotionStagger = (container: Element): (() => void) | undefined => {
       }
 
       const control = animate(
-        items,
-        { opacity: [0.01, 1], y: [10, 0] },
+        targets,
+        { opacity: [options.opacityStart, 1], y: [10, 0] },
         {
-          delay: stagger(0.05),
+          delay: stagger(options.staggerSeconds),
           duration: TRANSITION_REVEAL.duration,
           ease: EASE_PEAL,
         }
@@ -573,87 +585,35 @@ const wireMotionStagger = (container: Element): (() => void) | undefined => {
 
       controls.add(control);
     },
-    { amount: 0.1 }
+    { amount: options.amount }
   );
 
-  staggerCleanups.set(container, cleanup);
-  activeStaggers.add(cleanup);
+  options.cleanups.set(container, cleanup);
+  options.activeSet.add(cleanup);
   ensureGlobalListeners();
 
   return cleanup;
 };
 
-const wireWordReveal = (container: Element): (() => void) | undefined => {
-  if (wordRevealCleanups.has(container) || prefersReducedMotion()) {
-    return undefined;
-  }
+const wireMotionStagger = (container: Element): (() => void) | undefined =>
+  wireScrollRevealGroup(container, {
+    activeSet: activeStaggers,
+    amount: 0.1,
+    cleanups: staggerCleanups,
+    itemSelector: "[data-motion-item]",
+    opacityStart: 0.01,
+    staggerSeconds: 0.05,
+  });
 
-  const words = [
-    ...container.querySelectorAll<HTMLElement>("[data-motion-word]"),
-  ];
-
-  if (words.length === 0 || isLcpProtected(container)) {
-    return undefined;
-  }
-
-  const controls = new Set<PlaybackControl>();
-  let cleanedUp = false;
-  let revealed = false;
-  let stopReveal: (() => void) | undefined;
-
-  const cleanup = (): void => {
-    if (cleanedUp) {
-      return;
-    }
-
-    cleanedUp = true;
-
-    if (stopReveal !== undefined) {
-      stopReveal();
-      stopReveal = undefined;
-    }
-
-    stopControlSet(controls);
-    activeWordReveals.delete(cleanup);
-    wordRevealCleanups.delete(container);
-    maybeTeardownGlobalListeners();
-  };
-
-  stopReveal = inView(
-    container,
-    () => {
-      if (revealed || cleanedUp || prefersReducedMotion()) {
-        return;
-      }
-
-      revealed = true;
-
-      if (stopReveal !== undefined) {
-        stopReveal();
-        stopReveal = undefined;
-      }
-
-      const control = animate(
-        words,
-        { opacity: [0.25, 1], y: [10, 0] },
-        {
-          delay: stagger(0.025),
-          duration: TRANSITION_REVEAL.duration,
-          ease: EASE_PEAL,
-        }
-      );
-
-      controls.add(control);
-    },
-    { amount: 0.25 }
-  );
-
-  wordRevealCleanups.set(container, cleanup);
-  activeWordReveals.add(cleanup);
-  ensureGlobalListeners();
-
-  return cleanup;
-};
+const wireWordReveal = (container: Element): (() => void) | undefined =>
+  wireScrollRevealGroup(container, {
+    activeSet: activeWordReveals,
+    amount: 0.25,
+    cleanups: wordRevealCleanups,
+    itemSelector: "[data-motion-word]",
+    opacityStart: 0.25,
+    staggerSeconds: 0.025,
+  });
 
 const destroyPealIsometricMotion = (): void => {
   for (const scene of activeScenes) {
