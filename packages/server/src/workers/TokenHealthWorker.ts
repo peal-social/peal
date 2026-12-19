@@ -30,6 +30,7 @@ import {
 } from "../http/OAuthConnectRoutes.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
+import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
 import { isAdNetwork, isSocialPlatform } from "../shared/ServerHelpers.ts";
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -106,11 +107,7 @@ const withSerializedAccountRefreshLock = <R>(
               (locked) =>
                 locked ? effect : Effect.succeed<RefreshAttemptOutcome>({ kind: "healthy_skip" }),
               (locked) =>
-                locked
-                  ? onConn(sql`SELECT pg_advisory_unlock(hashtextextended(${lockKey}, 0))`).pipe(
-                      Effect.ignore,
-                    )
-                  : Effect.void,
+                locked ? releasePostgresAdvisoryLock(sql, onConn, lockKey) : Effect.void,
             );
           }).pipe(
             Effect.catchTag("SqlError", () =>

@@ -8,7 +8,12 @@ import { isApiScope } from "../shared/ServerHelpers.ts";
 
 export type AuditCategory = "ads" | "auth" | "keys" | "connections" | "workspace";
 export type AuditActorKind = "human" | "agent" | "system";
-export type ScheduledJobKind = "publishPost" | "liveVerification" | "webhookDelivery" | "erasure";
+export type ScheduledJobKind =
+  | "publishPost"
+  | "liveVerification"
+  | "webhookDelivery"
+  | "erasure"
+  | "userCleanup";
 export type ScheduledJobStatus = "pending" | "running" | "completed" | "failed";
 
 export interface WorkspaceMembershipRecord {
@@ -157,6 +162,11 @@ export interface OAuthConnectStateRecord {
   readonly redirectAfter: string;
   readonly state: string;
   readonly workspaceId: string;
+}
+
+export interface OAuthStateExpectation {
+  readonly kind: "social" | "ad";
+  readonly provider: string;
 }
 
 export interface WorkspaceBillingSnapshot {
@@ -551,11 +561,15 @@ export interface OperationalStoreShape {
   // BYO X Developer App credentials & OAuth Connect PKCE states
   readonly consumeOAuthState: (
     state: string,
+    expected?: OAuthStateExpectation,
   ) => Effect.Effect<OAuthConnectStateRecord | null, OperationalStoreError>;
   readonly deleteByoXApp: (workspaceId: string) => Effect.Effect<void, OperationalStoreError>;
   readonly getByoXApp: (
     workspaceId: string,
   ) => Effect.Effect<ByoXAppRecord | null, OperationalStoreError>;
+  readonly peekOAuthState: (
+    state: string,
+  ) => Effect.Effect<OAuthConnectStateRecord | null, OperationalStoreError>;
   readonly saveByoXApp: (record: ByoXAppRecord) => Effect.Effect<void, OperationalStoreError>;
   readonly saveOAuthState: (
     record: OAuthConnectStateRecord,

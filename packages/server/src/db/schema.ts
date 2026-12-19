@@ -74,7 +74,7 @@ export const pealScheduledJobs = pgTable("peal_scheduled_jobs", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   fingerprint: text("fingerprint"),
   id: text("id").primaryKey(),
-  kind: text("kind").notNull(), // "publishPost" | "liveVerification" | "webhookDelivery" | "erasure"
+  kind: text("kind").notNull(), // "publishPost" | "liveVerification" | "webhookDelivery" | "erasure" | "userCleanup"
   lastError: text("last_error"),
   leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
   maxAttempts: integer("max_attempts").default(3).notNull(),

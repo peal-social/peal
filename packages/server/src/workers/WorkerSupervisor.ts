@@ -13,7 +13,7 @@ import type { Mailer } from "../mail/Mailer.ts";
 import type { MediaStorage } from "../media/MediaStorage.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
 import type { PostHogService } from "../telemetry/PostHogService.ts";
-import { runErasureOnce } from "./ErasureWorker.ts";
+import { runErasureOnce, runUserCleanupOnce } from "./ErasureWorker.ts";
 import { runLiveVerificationOnce } from "./LiveVerificationWorker.ts";
 import { runMetricsSyncAllWorkspacesOnce } from "./MetricsSyncWorker.ts";
 import { runPostDispatchOnce } from "./PostDispatchWorker.ts";
@@ -97,7 +97,7 @@ export const makePealWorkersLive = (
       yield* spawnSupervisedLoop(
         "erasure",
         intervals.erasureInterval ?? "60 seconds",
-        runErasureOnce(),
+        Effect.all([runErasureOnce(), runUserCleanupOnce()], { concurrency: 2 }),
       );
     }),
   );

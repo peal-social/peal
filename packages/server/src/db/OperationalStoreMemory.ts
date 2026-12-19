@@ -318,13 +318,20 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, jobs: next };
         }),
 
-      consumeOAuthState: (oauthState) =>
+      consumeOAuthState: (oauthState, expected) =>
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
 
           return yield* Ref.modify(stateRef, (state) => {
             const found = state.oauthStates.get(oauthState);
             if (found === undefined) {
+              return [null, state] as const;
+            }
+
+            if (
+              expected !== undefined &&
+              (found.kind !== expected.kind || found.provider !== expected.provider)
+            ) {
               return [null, state] as const;
             }
 
@@ -336,6 +343,15 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               { ...state, oauthStates: next },
             ] as const;
           });
+        }),
+
+      peekOAuthState: (oauthState) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+          const state = yield* Ref.get(stateRef);
+          const found = state.oauthStates.get(oauthState);
+
+          return found !== undefined && found.expiresAtMs > now ? found : null;
         }),
 
       countWorkspaceMembers: (workspaceId) =>
@@ -806,10 +822,16 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         ),
 
       recordAuditEvent: (event) =>
-        Ref.update(stateRef, (state) => ({
-          ...state,
-          auditEvents: [event, ...state.auditEvents].slice(0, 500),
-        })),
+        Ref.update(stateRef, (state) => {
+          if (state.auditEvents.some((existing) => existing.id === event.id)) {
+            return state;
+          }
+
+          return {
+            ...state,
+            auditEvents: [event, ...state.auditEvents].slice(0, 500),
+          };
+        }),
 
       recordDeveloperLog: (log) =>
         Ref.update(stateRef, (state) => ({
@@ -1140,12 +1162,40 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         ),
 
       saveWebhookEndpoint: (record) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Map(state.webhookEndpoints);
-          next.set(record.id, record);
+        Effect.flatten(
+          Ref.modify(
+            stateRef,
+            (state): readonly [Effect.Effect<void, OperationalStoreError>, MemoryStoreState] => {
+              const existing = state.webhookEndpoints.get(record.id);
+              if (existing !== undefined && existing.workspaceId !== record.workspaceId) {
+                return [
+                  Effect.fail(
+                    new OperationalStoreError({
+                      reason: `Webhook endpoint "${record.id}" belongs to another workspace`,
+                    }),
+                  ),
+                  state,
+                ];
+              }
 
-          return { ...state, webhookEndpoints: next };
-        }),
+              const next = new Map(state.webhookEndpoints);
+              next.set(
+                record.id,
+                existing !== undefined
+                  ? {
+                      ...existing,
+                      events: record.events,
+                      revoked: record.revoked,
+                      secretCiphertext: record.secretCiphertext,
+                      url: record.url,
+                    }
+                  : record,
+              );
+
+              return [Effect.void, { ...state, webhookEndpoints: next }];
+            },
+          ),
+        ),
 
       touchApiKeyLastUsed: (id) =>
         Effect.gen(function* () {
@@ -1232,6 +1282,15 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           const existing = state.workspaceBilling.get(snapshot.workspaceId);
           const existingWatermark = existing?.lastStripeEventCreated ?? null;
           const incomingWatermark = snapshot.lastStripeEventCreated ?? null;
+          if (
+            existing !== undefined &&
+            existingWatermark !== null &&
+            incomingWatermark !== null &&
+            incomingWatermark < existingWatermark
+          ) {
+            return state;
+          }
+
           let nextWatermark: number | null;
           if (existingWatermark !== null && incomingWatermark !== null) {
             nextWatermark = Math.max(existingWatermark, incomingWatermark);

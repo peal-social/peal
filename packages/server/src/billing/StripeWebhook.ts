@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import { AuthService } from "../auth/AuthService.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
@@ -30,6 +31,38 @@ const STRIPE_TOLERANCE_SECONDS = 300;
 const utf8Encoder = new TextEncoder();
 const hmacKeyCache = new Map<string, Promise<CryptoKey>>();
 const MAX_HMAC_KEY_CACHE = 16;
+
+interface WorkspaceStripeLockEntry {
+  readonly semaphore: Semaphore.Semaphore;
+  waiters: number;
+}
+
+const workspaceStripeLocks = new Map<string, WorkspaceStripeLockEntry>();
+
+const withWorkspaceStripeLock = <A, E, R>(
+  workspaceId: string,
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> =>
+  Effect.acquireUseRelease(
+    Effect.sync(() => {
+      let entry = workspaceStripeLocks.get(workspaceId);
+      if (entry === undefined) {
+        entry = { semaphore: Semaphore.makeUnsafe(1), waiters: 0 };
+        workspaceStripeLocks.set(workspaceId, entry);
+      }
+      entry.waiters += 1;
+
+      return entry;
+    }),
+    (entry) => entry.semaphore.withPermits(1)(effect),
+    (entry) =>
+      Effect.sync(() => {
+        entry.waiters = Math.max(0, entry.waiters - 1);
+        if (entry.waiters === 0 && workspaceStripeLocks.get(workspaceId) === entry) {
+          workspaceStripeLocks.delete(workspaceId);
+        }
+      }),
+  );
 
 const bytesToHex = (bytes: Uint8Array): string =>
   Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("hex");
@@ -286,276 +319,282 @@ export const processStripeWebhook = (input: {
       }
 
       const workspaceId = WorkspaceId.make(workspaceIdRaw);
-      const existingBilling = yield* store.getWorkspaceBilling(workspaceId).pipe(
-        Effect.mapError(
-          (err) =>
-            new StripeWebhookError({
-              reason: `Failed to read workspace billing snapshot: ${err.reason}`,
-              status: 500,
-            }),
-        ),
-      );
 
-      // Ignore out-of-order Stripe events older than the workspace's persisted event watermark.
-      if (
-        event.created !== undefined &&
-        existingBilling?.lastStripeEventCreated !== null &&
-        existingBilling?.lastStripeEventCreated !== undefined &&
-        event.created < existingBilling.lastStripeEventCreated
-      ) {
-        return {
-          eventId: event.id,
-          eventType: event.type,
-          handled: false,
-          workspaceId,
-        };
-      }
-
-      const headers = yield* auth.internalSystemHeaders("stripe-webhook");
-      const customerIdRaw = nonEmpty(obj.customer);
-      const subscriptionIdRaw =
-        nonEmpty(obj.subscription) ??
-        (event.type.startsWith("customer.subscription.") ? nonEmpty(obj.id) : null);
-      const stripeCustomerId = customerIdRaw !== null ? StripeId.make(customerIdRaw) : null;
-      const stripeSubscriptionId =
-        subscriptionIdRaw !== null ? StripeId.make(subscriptionIdRaw) : null;
-      const cancelAtPeriodEnd = obj.cancel_at_period_end === true;
-
-      let handled = false;
-      let syncedTier: PlanTier | null = null;
-
-      if (
-        event.type === "checkout.session.completed" ||
-        event.type === "customer.subscription.created" ||
-        event.type === "customer.subscription.updated"
-      ) {
-        const status = nonEmpty(obj.status);
-        const paymentStatus = nonEmpty(obj.payment_status);
-        const isCheckoutUnpaid =
-          event.type === "checkout.session.completed" && paymentStatus === "unpaid";
-
-        const currentEntitlements = yield* peal.WorkspaceEntitlements.get(workspaceId, {
-          headers,
-        }).pipe(Effect.orElseSucceed(() => null));
-        const existingPaidTier: PlanTier =
-          currentEntitlements !== null &&
-          (currentEntitlements.tier === "pro" ||
-            currentEntitlements.tier === "agency" ||
-            currentEntitlements.tier === "scale")
-            ? currentEntitlements.tier
-            : "pro";
-
-        const tier =
-          isUnpaidOrInactiveSubscriptionStatus(status) || isCheckoutUnpaid
-            ? "free"
-            : extractTier(obj, existingPaidTier);
-        const effectiveHasPaymentMethod =
-          tier !== "free" ? true : (currentEntitlements?.hasPaymentMethod ?? false);
-
-        yield* peal
-          .InitializeBilling(
-            new InitializeBilling({
-              billingEnabled: config.billingEnabled,
-              workspaceId,
-            }),
-            { headers },
-          )
-          .pipe(Effect.ignore);
-
-        yield* peal
-          .ChangePlanTier(
-            new ChangePlanTier({
-              cancelAtPeriodEnd,
-              hasPaymentMethod: effectiveHasPaymentMethod,
-              stripeCustomerId,
-              stripeSubscriptionId,
-              tier,
-              workspaceId,
-            }),
-            { headers },
-          )
-          .pipe(
+      return yield* withWorkspaceStripeLock(
+        workspaceId,
+        Effect.gen(function* () {
+          const existingBilling = yield* store.getWorkspaceBilling(workspaceId).pipe(
             Effect.mapError(
               (err) =>
                 new StripeWebhookError({
-                  reason: `Failed to apply Stripe tier update: ${String(err)}`,
+                  reason: `Failed to read workspace billing snapshot: ${err.reason}`,
                   status: 500,
                 }),
             ),
           );
-        syncedTier = config.billingEnabled ? tier : "selfHosted";
-        handled = true;
-      } else if (event.type === "customer.subscription.deleted") {
-        // Ignore deletion webhooks for superseded subscriptions so cancelling an old subscription
-        // never downgrades a workspace that already upgraded/resubscribed to a newer subscription.
-        if (
-          existingBilling !== null &&
-          existingBilling.stripeSubscriptionId !== null &&
-          existingBilling.stripeSubscriptionId.length > 0 &&
-          existingBilling.stripeSubscriptionId !== subscriptionIdRaw
-        ) {
-          return {
-            eventId: event.id,
-            eventType: event.type,
-            handled: false,
-            workspaceId,
-          };
-        }
 
-        // Preserve `hasPaymentMethod` and `stripeCustomerId` on subscription deletion so the
-        // owner can still invoke 1-click `RemovePaymentMethod` to detach saved cards in Stripe!
-        const currentEntitlements = yield* peal.WorkspaceEntitlements.get(workspaceId, {
-          headers,
-        }).pipe(Effect.orElseSucceed(() => null));
-        const effectiveCustomerId =
-          stripeCustomerId ??
-          (existingBilling?.stripeCustomerId !== null &&
-          existingBilling?.stripeCustomerId !== undefined &&
-          existingBilling.stripeCustomerId.length > 0
-            ? StripeId.make(existingBilling.stripeCustomerId)
-            : null);
-
-        yield* peal
-          .ChangePlanTier(
-            new ChangePlanTier({
-              cancelAtPeriodEnd: false,
-              hasPaymentMethod: currentEntitlements?.hasPaymentMethod ?? true,
-              stripeCustomerId: effectiveCustomerId,
-              stripeSubscriptionId: null,
-              tier: "free",
+          // Ignore out-of-order Stripe events older than the workspace's persisted event watermark.
+          if (
+            event.created !== undefined &&
+            existingBilling?.lastStripeEventCreated !== null &&
+            existingBilling?.lastStripeEventCreated !== undefined &&
+            event.created < existingBilling.lastStripeEventCreated
+          ) {
+            return {
+              eventId: event.id,
+              eventType: event.type,
+              handled: false,
               workspaceId,
-            }),
-            { headers },
-          )
-          .pipe(
-            Effect.catchTag("BillingNotActive", () => Effect.void),
-            Effect.mapError(
-              (err) =>
-                new StripeWebhookError({
-                  reason: `Failed to apply Stripe subscription deletion: ${String(err)}`,
-                  status: 500,
-                }),
-            ),
-          );
-        syncedTier = config.billingEnabled ? "free" : "selfHosted";
-        handled = true;
-      } else if (event.type === "invoice.paid") {
-        yield* peal
-          .ResetBillingPeriod(new ResetBillingPeriod({ workspaceId }), { headers })
-          .pipe(Effect.ignore);
-        handled = true;
-      } else if (event.type === "payment_method.detached") {
-        // Detaching an old/expired card while a paid subscription is active must NOT silently downgrade
-        // the workspace to "free"; subscription cancellation is governed by customer.subscription.deleted.
-        // Fail closed with HTTP 500 if WorkspaceEntitlements cannot be read so paid workspaces are never downgraded.
-        const currentEntitlements = yield* peal.WorkspaceEntitlements.get(workspaceId, {
-          headers,
-        }).pipe(
-          Effect.mapError(
-            (err) =>
-              new StripeWebhookError({
-                reason: `Failed to read workspace entitlements for payment_method.detached: ${String(err)}`,
-                status: 500,
-              }),
-          ),
-        );
+            };
+          }
 
-        if (currentEntitlements !== null && currentEntitlements.tier === "free") {
-          yield* peal
-            .ChangePlanTier(
-              new ChangePlanTier({
-                cancelAtPeriodEnd: currentEntitlements.cancelAtPeriodEnd,
-                hasPaymentMethod: false,
-                stripeCustomerId,
-                stripeSubscriptionId,
-                tier: "free",
+          const headers = yield* auth.internalSystemHeaders("stripe-webhook");
+          const customerIdRaw = nonEmpty(obj.customer);
+          const subscriptionIdRaw =
+            nonEmpty(obj.subscription) ??
+            (event.type.startsWith("customer.subscription.") ? nonEmpty(obj.id) : null);
+          const stripeCustomerId = customerIdRaw !== null ? StripeId.make(customerIdRaw) : null;
+          const stripeSubscriptionId =
+            subscriptionIdRaw !== null ? StripeId.make(subscriptionIdRaw) : null;
+          const cancelAtPeriodEnd = obj.cancel_at_period_end === true;
+
+          let handled = false;
+          let syncedTier: PlanTier | null = null;
+
+          if (
+            event.type === "checkout.session.completed" ||
+            event.type === "customer.subscription.created" ||
+            event.type === "customer.subscription.updated"
+          ) {
+            const status = nonEmpty(obj.status);
+            const paymentStatus = nonEmpty(obj.payment_status);
+            const isCheckoutUnpaid =
+              event.type === "checkout.session.completed" && paymentStatus === "unpaid";
+
+            const currentEntitlements = yield* peal.WorkspaceEntitlements.get(workspaceId, {
+              headers,
+            }).pipe(Effect.orElseSucceed(() => null));
+            const existingPaidTier: PlanTier =
+              currentEntitlements !== null &&
+              (currentEntitlements.tier === "pro" ||
+                currentEntitlements.tier === "agency" ||
+                currentEntitlements.tier === "scale")
+                ? currentEntitlements.tier
+                : "pro";
+
+            const tier =
+              isUnpaidOrInactiveSubscriptionStatus(status) || isCheckoutUnpaid
+                ? "free"
+                : extractTier(obj, existingPaidTier);
+            const effectiveHasPaymentMethod =
+              tier !== "free" ? true : (currentEntitlements?.hasPaymentMethod ?? false);
+
+            yield* peal
+              .InitializeBilling(
+                new InitializeBilling({
+                  billingEnabled: config.billingEnabled,
+                  workspaceId,
+                }),
+                { headers },
+              )
+              .pipe(Effect.ignore);
+
+            yield* peal
+              .ChangePlanTier(
+                new ChangePlanTier({
+                  cancelAtPeriodEnd,
+                  hasPaymentMethod: effectiveHasPaymentMethod,
+                  stripeCustomerId,
+                  stripeSubscriptionId,
+                  tier,
+                  workspaceId,
+                }),
+                { headers },
+              )
+              .pipe(
+                Effect.mapError(
+                  (err) =>
+                    new StripeWebhookError({
+                      reason: `Failed to apply Stripe tier update: ${String(err)}`,
+                      status: 500,
+                    }),
+                ),
+              );
+            syncedTier = config.billingEnabled ? tier : "selfHosted";
+            handled = true;
+          } else if (event.type === "customer.subscription.deleted") {
+            // Ignore deletion webhooks for superseded subscriptions so cancelling an old subscription
+            // never downgrades a workspace that already upgraded/resubscribed to a newer subscription.
+            if (
+              existingBilling !== null &&
+              existingBilling.stripeSubscriptionId !== null &&
+              existingBilling.stripeSubscriptionId.length > 0 &&
+              existingBilling.stripeSubscriptionId !== subscriptionIdRaw
+            ) {
+              return {
+                eventId: event.id,
+                eventType: event.type,
+                handled: false,
                 workspaceId,
-              }),
-              { headers },
-            )
-            .pipe(
-              Effect.catchTag("BillingNotActive", () => Effect.void),
+              };
+            }
+
+            // Preserve `hasPaymentMethod` and `stripeCustomerId` on subscription deletion so the
+            // owner can still invoke 1-click `RemovePaymentMethod` to detach saved cards in Stripe!
+            const currentEntitlements = yield* peal.WorkspaceEntitlements.get(workspaceId, {
+              headers,
+            }).pipe(Effect.orElseSucceed(() => null));
+            const effectiveCustomerId =
+              stripeCustomerId ??
+              (existingBilling?.stripeCustomerId !== null &&
+              existingBilling?.stripeCustomerId !== undefined &&
+              existingBilling.stripeCustomerId.length > 0
+                ? StripeId.make(existingBilling.stripeCustomerId)
+                : null);
+
+            yield* peal
+              .ChangePlanTier(
+                new ChangePlanTier({
+                  cancelAtPeriodEnd: false,
+                  hasPaymentMethod: currentEntitlements?.hasPaymentMethod ?? true,
+                  stripeCustomerId: effectiveCustomerId,
+                  stripeSubscriptionId: null,
+                  tier: "free",
+                  workspaceId,
+                }),
+                { headers },
+              )
+              .pipe(
+                Effect.catchTag("BillingNotActive", () => Effect.void),
+                Effect.mapError(
+                  (err) =>
+                    new StripeWebhookError({
+                      reason: `Failed to apply Stripe subscription deletion: ${String(err)}`,
+                      status: 500,
+                    }),
+                ),
+              );
+            syncedTier = config.billingEnabled ? "free" : "selfHosted";
+            handled = true;
+          } else if (event.type === "invoice.paid") {
+            yield* peal
+              .ResetBillingPeriod(new ResetBillingPeriod({ workspaceId }), { headers })
+              .pipe(Effect.ignore);
+            handled = true;
+          } else if (event.type === "payment_method.detached") {
+            // Detaching an old/expired card while a paid subscription is active must NOT silently downgrade
+            // the workspace to "free"; subscription cancellation is governed by customer.subscription.deleted.
+            // Fail closed with HTTP 500 if WorkspaceEntitlements cannot be read so paid workspaces are never downgraded.
+            const currentEntitlements = yield* peal.WorkspaceEntitlements.get(workspaceId, {
+              headers,
+            }).pipe(
               Effect.mapError(
                 (err) =>
                   new StripeWebhookError({
-                    reason: `Failed to clear payment method on free workspace: ${String(err)}`,
+                    reason: `Failed to read workspace entitlements for payment_method.detached: ${String(err)}`,
                     status: 500,
                   }),
               ),
             );
-        }
-        handled = true;
-      }
 
-      if (syncedTier !== null) {
-        yield* store
-          .upsertWorkspaceBilling({
-            billingEnabled: config.billingEnabled,
-            byoXAppConfigured: existingBilling?.byoXAppConfigured ?? false,
-            ...(event.created !== undefined ? { lastStripeEventCreated: event.created } : {}),
-            stripeCustomerId: stripeCustomerId ?? existingBilling?.stripeCustomerId ?? null,
-            stripeSubscriptionId:
-              event.type === "customer.subscription.deleted"
-                ? null
-                : (stripeSubscriptionId ?? existingBilling?.stripeSubscriptionId ?? null),
-            tier: syncedTier,
+            if (currentEntitlements !== null && currentEntitlements.tier === "free") {
+              yield* peal
+                .ChangePlanTier(
+                  new ChangePlanTier({
+                    cancelAtPeriodEnd: currentEntitlements.cancelAtPeriodEnd,
+                    hasPaymentMethod: false,
+                    stripeCustomerId,
+                    stripeSubscriptionId,
+                    tier: "free",
+                    workspaceId,
+                  }),
+                  { headers },
+                )
+                .pipe(
+                  Effect.catchTag("BillingNotActive", () => Effect.void),
+                  Effect.mapError(
+                    (err) =>
+                      new StripeWebhookError({
+                        reason: `Failed to clear payment method on free workspace: ${String(err)}`,
+                        status: 500,
+                      }),
+                  ),
+                );
+            }
+            handled = true;
+          }
+
+          if (syncedTier !== null) {
+            yield* store
+              .upsertWorkspaceBilling({
+                billingEnabled: config.billingEnabled,
+                byoXAppConfigured: existingBilling?.byoXAppConfigured ?? false,
+                ...(event.created !== undefined ? { lastStripeEventCreated: event.created } : {}),
+                stripeCustomerId: stripeCustomerId ?? existingBilling?.stripeCustomerId ?? null,
+                stripeSubscriptionId:
+                  event.type === "customer.subscription.deleted"
+                    ? null
+                    : (stripeSubscriptionId ?? existingBilling?.stripeSubscriptionId ?? null),
+                tier: syncedTier,
+                workspaceId,
+              })
+              .pipe(
+                Effect.mapError(
+                  (err) =>
+                    new StripeWebhookError({
+                      reason: `Failed to persist workspace billing snapshot: ${err.reason}`,
+                      status: 500,
+                    }),
+                ),
+              );
+          }
+
+          if (handled) {
+            const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+            const metadataJson = yield* Schema.encodeEffect(StripeAuditMetadataSchema)({
+              eventId: event.id,
+              eventType: event.type,
+            }).pipe(Effect.orElseSucceed(() => "{}"));
+            yield* store
+              .recordAuditEvent({
+                action: `billing.stripe.${event.type}`,
+                actorId: "system:stripe",
+                actorKind: "system",
+                actorLabel: "Stripe Billing Webhook",
+                category: "workspace",
+                createdAtIso,
+                id: `aud_stripe_${event.id}`,
+                ipAddress: "stripe-webhook",
+                metadataJson,
+                targetId: workspaceId,
+                workspaceId,
+              })
+              .pipe(Effect.ignore);
+
+            yield* store
+              .recordDeveloperLog({
+                createdAtIso,
+                endpoint: "/webhooks/stripe",
+                id: `log_stripe_${event.id}`,
+                kind: "webhook",
+                latencyMs: 12,
+                method: "POST",
+                requestSummary: `${event.type} (${event.id})`,
+                responseSummary: "200 OK — billing aggregate synchronized",
+                statusCode: 200,
+                workspaceId,
+              })
+              .pipe(Effect.ignore);
+          }
+
+          return {
+            eventId: event.id,
+            eventType: event.type,
+            handled,
             workspaceId,
-          })
-          .pipe(
-            Effect.mapError(
-              (err) =>
-                new StripeWebhookError({
-                  reason: `Failed to persist workspace billing snapshot: ${err.reason}`,
-                  status: 500,
-                }),
-            ),
-          );
-      }
-
-      if (handled) {
-        const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
-        const metadataJson = yield* Schema.encodeEffect(StripeAuditMetadataSchema)({
-          eventId: event.id,
-          eventType: event.type,
-        }).pipe(Effect.orElseSucceed(() => "{}"));
-        yield* store
-          .recordAuditEvent({
-            action: `billing.stripe.${event.type}`,
-            actorId: "system:stripe",
-            actorKind: "system",
-            actorLabel: "Stripe Billing Webhook",
-            category: "workspace",
-            createdAtIso,
-            id: `aud_stripe_${event.id}`,
-            ipAddress: "stripe-webhook",
-            metadataJson,
-            targetId: workspaceId,
-            workspaceId,
-          })
-          .pipe(Effect.ignore);
-
-        yield* store
-          .recordDeveloperLog({
-            createdAtIso,
-            endpoint: "/webhooks/stripe",
-            id: `log_stripe_${event.id}`,
-            kind: "webhook",
-            latencyMs: 12,
-            method: "POST",
-            requestSummary: `${event.type} (${event.id})`,
-            responseSummary: "200 OK — billing aggregate synchronized",
-            statusCode: 200,
-            workspaceId,
-          })
-          .pipe(Effect.ignore);
-      }
-
-      return {
-        eventId: event.id,
-        eventType: event.type,
-        handled,
-        workspaceId,
-      };
+          };
+        }),
+      );
     });
 
     // Release event.id deduplication lock on ANY non-success exit (typed failure, defect, or

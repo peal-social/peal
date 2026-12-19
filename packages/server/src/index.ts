@@ -36,6 +36,7 @@ export {
   type EnterpriseScimRecord,
   type MediaAssetRecord,
   type OAuthConnectStateRecord,
+  type OAuthStateExpectation,
   type OperationalStoreShape,
   type PersistedApiKeyRecord,
   type ScheduledJobRecord,

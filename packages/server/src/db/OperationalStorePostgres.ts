@@ -57,7 +57,8 @@ const isScheduledJobKind = (value: string): value is ScheduledJobKind =>
   value === "publishPost" ||
   value === "liveVerification" ||
   value === "webhookDelivery" ||
-  value === "erasure";
+  value === "erasure" ||
+  value === "userCleanup";
 
 const isScheduledJobStatus = (value: string): value is ScheduledJobStatus =>
   value === "pending" || value === "running" || value === "completed" || value === "failed";
@@ -335,6 +336,27 @@ const mapTokenRow = (row: typeof EncryptedTokenRowSchema.Type): EncryptedOAuthTo
   xAnalyticsOptIn: row.x_analytics_opt_in,
 });
 
+const mapOAuthStateRow = (
+  row: typeof OAuthStateRowSchema.Type,
+  nowMs: number,
+): OAuthConnectStateRecord | null => {
+  const expiresAtMs = toMs(row.expires_at) ?? 0;
+  if (expiresAtMs <= nowMs) {
+    return null;
+  }
+
+  return {
+    codeVerifier: row.code_verifier,
+    connectTokenHash: row.connect_token_hash,
+    expiresAtMs,
+    kind: row.kind === "ad" ? "ad" : "social",
+    provider: row.provider,
+    redirectAfter: row.redirect_after,
+    state: row.state,
+    workspaceId: row.workspace_id,
+  };
+};
+
 const mapMembershipRow = (row: typeof MembershipRowSchema.Type): WorkspaceMembershipRecord => ({
   email: row.email,
   mfaEnabled: row.mfa_enabled,
@@ -589,6 +611,17 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const peekOAuthStateQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: OAuthStateRowSchema,
+      execute: (state) =>
+        sql`
+          SELECT * FROM peal_oauth_states
+          WHERE state = ${state}
+          LIMIT 1
+        `,
+    });
+
     const consumeOAuthStateQuery = SqlSchema.findOneOption({
       Request: Schema.String,
       Result: OAuthStateRowSchema,
@@ -596,6 +629,23 @@ export const OperationalStorePostgres: Layer.Layer<
         sql`
           DELETE FROM peal_oauth_states
           WHERE state = ${state}
+          RETURNING *
+        `,
+    });
+
+    const consumeOAuthStateExpectedQuery = SqlSchema.findOneOption({
+      Request: Schema.Struct({
+        kind: Schema.String,
+        provider: Schema.String,
+        state: Schema.String,
+      }),
+      Result: OAuthStateRowSchema,
+      execute: (req) =>
+        sql`
+          DELETE FROM peal_oauth_states
+          WHERE state = ${req.state}
+            AND kind = ${req.kind}
+            AND provider = ${req.provider}
           RETURNING *
         `,
     });
@@ -968,6 +1018,30 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const upsertWebhookEndpointQuery = SqlSchema.findAll({
+      Request: Schema.Struct({
+        eventsJson: Schema.String,
+        id: Schema.String,
+        revoked: Schema.Boolean,
+        secretCiphertext: Schema.String,
+        url: Schema.String,
+        workspaceId: Schema.String,
+      }),
+      Result: IdRowSchema,
+      execute: (record) =>
+        sql`
+          INSERT INTO peal_webhook_endpoints (id, workspace_id, url, secret_ciphertext, events_json, revoked)
+          VALUES (${record.id}, ${record.workspaceId}, ${record.url}, ${record.secretCiphertext}, ${record.eventsJson}, ${record.revoked})
+          ON CONFLICT (id) DO UPDATE SET
+            url = excluded.url,
+            secret_ciphertext = excluded.secret_ciphertext,
+            events_json = excluded.events_json,
+            revoked = excluded.revoked
+          WHERE peal_webhook_endpoints.workspace_id = excluded.workspace_id
+          RETURNING id
+        `,
+    });
+
     return {
       cancelJob: (jobId) =>
         sql`
@@ -1085,30 +1159,33 @@ export const OperationalStorePostgres: Layer.Layer<
             `
         ).pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
-      consumeOAuthState: (oauthState) =>
+      consumeOAuthState: (oauthState, expected) =>
         Effect.gen(function* () {
           const nowMs = yield* Clock.currentTimeMillis;
-          const maybe = yield* consumeOAuthStateQuery(oauthState);
+          const maybe =
+            expected === undefined
+              ? yield* consumeOAuthStateQuery(oauthState)
+              : yield* consumeOAuthStateExpectedQuery({
+                  kind: expected.kind,
+                  provider: expected.provider,
+                  state: oauthState,
+                });
           if (Option.isNone(maybe)) {
             return null;
           }
 
-          const row = maybe.value;
-          const expiresAtMs = toMs(row.expires_at) ?? 0;
-          if (expiresAtMs <= nowMs) {
+          return mapOAuthStateRow(maybe.value, nowMs);
+        }).pipe(Effect.mapError(mapSqlError)),
+
+      peekOAuthState: (oauthState) =>
+        Effect.gen(function* () {
+          const nowMs = yield* Clock.currentTimeMillis;
+          const maybe = yield* peekOAuthStateQuery(oauthState);
+          if (Option.isNone(maybe)) {
             return null;
           }
 
-          return {
-            codeVerifier: row.code_verifier,
-            connectTokenHash: row.connect_token_hash,
-            expiresAtMs,
-            kind: row.kind === "ad" ? ("ad" as const) : ("social" as const),
-            provider: row.provider,
-            redirectAfter: row.redirect_after,
-            state: row.state,
-            workspaceId: row.workspace_id,
-          } satisfies OAuthConnectStateRecord;
+          return mapOAuthStateRow(maybe.value, nowMs);
         }).pipe(Effect.mapError(mapSqlError)),
 
       countWorkspaceMembers: (workspaceId) =>
@@ -1684,6 +1761,7 @@ export const OperationalStorePostgres: Layer.Layer<
             ${event.ipAddress}, ${event.metadataJson},
             COALESCE(NULLIF(${event.createdAtIso}, '')::timestamptz, now())
           )
+          ON CONFLICT (id) DO NOTHING
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       recordDeveloperLog: (log) =>
@@ -1957,16 +2035,24 @@ export const OperationalStorePostgres: Layer.Layer<
       saveWebhookEndpoint: (record) =>
         Effect.gen(function* () {
           const eventsJson = yield* encodeStringArrayEffect(record.events);
-          yield* sql`
-            INSERT INTO peal_webhook_endpoints (id, workspace_id, url, secret_ciphertext, events_json, revoked)
-            VALUES (${record.id}, ${record.workspaceId}, ${record.url}, ${record.secretCiphertext}, ${eventsJson}, ${record.revoked})
-            ON CONFLICT (id) DO UPDATE SET
-              url = excluded.url,
-              secret_ciphertext = excluded.secret_ciphertext,
-              events_json = excluded.events_json,
-              revoked = excluded.revoked
-          `;
-        }).pipe(Effect.mapError(mapSqlError)),
+          const rows = yield* upsertWebhookEndpointQuery({
+            eventsJson,
+            id: record.id,
+            revoked: record.revoked,
+            secretCiphertext: record.secretCiphertext,
+            url: record.url,
+            workspaceId: record.workspaceId,
+          });
+          if (rows.length === 0) {
+            return yield* new OperationalStoreError({
+              reason: `Webhook endpoint "${record.id}" belongs to another workspace`,
+            });
+          }
+        }).pipe(
+          Effect.mapError((err) =>
+            Schema.is(OperationalStoreError)(err) ? err : mapSqlError(err),
+          ),
+        ),
 
       touchApiKeyLastUsed: (id) =>
         sql`UPDATE peal_api_keys SET last_used_at = now() WHERE id = ${id}`.pipe(
@@ -2071,6 +2157,9 @@ export const OperationalStorePostgres: Layer.Layer<
               excluded.last_stripe_event_created
             ),
             updated_at = now()
+          WHERE peal_workspace_billing.last_stripe_event_created IS NULL
+             OR excluded.last_stripe_event_created IS NULL
+             OR excluded.last_stripe_event_created >= peal_workspace_billing.last_stripe_event_created
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
     };
   }),
