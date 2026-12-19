@@ -145,7 +145,7 @@ runs:
           printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 644 "$HOME/.ssh/known_hosts"
 
-          local proxy_block=""
+          local proxy_host=""
           if [ -n "${CF_ACCESS_CLIENT_ID:-}" ] && [ -n "${CF_ACCESS_CLIENT_SECRET:-}" ]; then
             if [[ "$CF_ACCESS_CLIENT_ID" == *$'\n'* || "$CF_ACCESS_CLIENT_ID" == *$'\r'* || \
                   "$CF_ACCESS_CLIENT_SECRET" == *$'\n'* || "$CF_ACCESS_CLIENT_SECRET" == *$'\r'* ]]; then
@@ -171,15 +171,15 @@ runs:
         PROXYSH
               chmod 700 "$HOME/.ssh/cf-access-proxy.sh"
 
-              proxy_block="$(printf 'Host %s\n  ProxyCommand "%s/.ssh/cf-access-proxy.sh" %%h\n\n' "$cf_host" "$HOME")"
+              proxy_host="$cf_host"
             else
               echo "::warning title=Cloudflare Access SSH skipped::cf_access_client_id and cf_access_client_secret are set, but docker-ssh-host did not contain a valid ssh:// hostname."
             fi
           fi
 
           {
-            if [ -n "$proxy_block" ]; then
-              printf '%s' "$proxy_block"
+            if [ -n "$proxy_host" ]; then
+              printf 'Host %s\n  ProxyCommand "%s/.ssh/cf-access-proxy.sh" %%h\n\n' "$proxy_host" "$HOME"
             fi
             cat <<'SSHCFG'
         Host *

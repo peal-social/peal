@@ -813,6 +813,7 @@ jobs:
           GITHUB_ACCESS_TOKEN: ${{ secrets.PEAL_GITHUB_TOKEN }}
           GITHUB_CLIENT_ID: ${{ vars.PEAL_GITHUB_OAUTH_CLIENT_ID }}
           GITHUB_CLIENT_SECRET: ${{ secrets.PEAL_GITHUB_OAUTH_CLIENT_SECRET }}
+          GLOBAL_CLOUDFLARE_API_TOKEN: ${{ secrets.GLOBAL_CLOUDFLARE_API_TOKEN }}
           GOOGLE_ADS_CLIENT_ID: ${{ vars.GOOGLE_ADS_CLIENT_ID }}
           GOOGLE_ADS_CLIENT_SECRET: ${{ secrets.GOOGLE_ADS_CLIENT_SECRET }}
           GOOGLE_ADS_DEVELOPER_TOKEN: ${{ secrets.GOOGLE_ADS_DEVELOPER_TOKEN }}
@@ -844,6 +845,10 @@ jobs:
           YOUTUBE_CLIENT_ID: ${{ vars.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
         run: |
+          if [ "$STACK" = "global" ] && [ -n "${GLOBAL_CLOUDFLARE_API_TOKEN:-}" ]; then
+            export CLOUDFLARE_API_TOKEN="$GLOBAL_CLOUDFLARE_API_TOKEN"
+          fi
+
           missing=()
           [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] || missing+=(CLOUDFLARE_ACCOUNT_ID)
           [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || missing+=(CLOUDFLARE_API_TOKEN)
