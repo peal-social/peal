@@ -31,6 +31,8 @@ import {
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
   AppMessage,
+  clearModalSubmittingForWorkspace,
+  clearSamlVerifyingForWorkspace,
   hasWorkspaceId,
   isLiveMutating,
   isTargetWorkspaceActive,
@@ -54,20 +56,21 @@ export const enterpriseHandlers = {
       workspaceId,
     }: AppMsg<"ApiKeyCreatedRemote">,
   ) => {
+    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
+    const clearModal = clearModalSubmittingForWorkspace($.model, workspaceId, isTargetActive);
     if (!hasWorkspaceId($.model.snapshot, workspaceId)) {
-      return $.model;
+      return Object.keys(clearModal).length > 0 ? $.evolve(clearModal) : $.model;
     }
 
-    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
     const seq = $.model.nextSeq;
 
     if (!ok) {
       if (!isTargetActive) {
-        return $.model;
+        return Object.keys(clearModal).length > 0 ? $.evolve(clearModal) : $.model;
       }
 
       return $.evolve({
-        modalSubmitting: false,
+        ...clearModal,
         nextSeq: seq + 1,
         toasts: appendToast(
           $.model.toasts,
@@ -95,13 +98,13 @@ export const enterpriseHandlers = {
     }));
 
     return $.evolve({
+      ...clearModal,
       ...(isTargetActive
         ? {
             activeModal: "tokenReveal" as const,
             apiKeyPreset: "all" as const,
             apiKeyScopes: [...allApiKeyScopes],
             copiedFieldId: null,
-            modalSubmitting: false,
             newApiKeyName: "",
             nextSeq: seq + 1,
             revealTokenLabel: `API key (${name})`,
@@ -244,7 +247,7 @@ export const enterpriseHandlers = {
 
     // In live browser mode, NEVER fabricate a fake API key secret before HTTP 2xx!
     if (isLiveMutating($.model)) {
-      return $.evolve({ modalSubmitting: true }).run(
+      return $.evolve({ modalSubmitting: true, submittingModalWorkspaceId: workspace.id }).run(
         CreateApiKeyCommand.make({
           name,
           scopes,
@@ -323,7 +326,7 @@ export const enterpriseHandlers = {
 
     // In live browser mode, NEVER fabricate an OAuth app/secret before HTTP 2xx!
     if (isLiveMutating($.model)) {
-      return $.evolve({ modalSubmitting: true }).run(
+      return $.evolve({ modalSubmitting: true, submittingModalWorkspaceId: workspace.id }).run(
         RegisterOAuthAppCommand.make({
           name,
           redirectUri,
@@ -399,7 +402,7 @@ export const enterpriseHandlers = {
     const events = toSubscribableWebhookEvents($.model.newWebhookEvents);
 
     if (isLiveMutating($.model)) {
-      return $.evolve({ modalSubmitting: true }).run(
+      return $.evolve({ modalSubmitting: true, submittingModalWorkspaceId: workspace.id }).run(
         RegisterWebhookCommand.make({
           events: [...events],
           url,
@@ -524,20 +527,21 @@ export const enterpriseHandlers = {
     $: AppUpdate<"EnterpriseStateHydrated">,
     { authoritative, error, notice, state, workspaceId }: AppMsg<"EnterpriseStateHydrated">,
   ) => {
+    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
+    const clearModal = clearModalSubmittingForWorkspace($.model, workspaceId, isTargetActive);
     if (!hasWorkspaceId($.model.snapshot, workspaceId)) {
-      return $.model;
+      return Object.keys(clearModal).length > 0 ? $.evolve(clearModal) : $.model;
     }
 
-    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
     const seq = $.model.nextSeq;
 
     if (error !== undefined && error !== null) {
       if (!isTargetActive) {
-        return $.model;
+        return Object.keys(clearModal).length > 0 ? $.evolve(clearModal) : $.model;
       }
 
       return $.evolve({
-        modalSubmitting: false,
+        ...clearModal,
         nextSeq: seq + 1,
         toasts: appendToast($.model.toasts, seq, "Action failed", "danger", error),
       });
@@ -546,25 +550,25 @@ export const enterpriseHandlers = {
     const decoded = Schema.decodeUnknownOption(EnterpriseBackendStateSchema)(state);
     if (Option.isNone(decoded)) {
       if (!isTargetActive) {
-        return $.model;
+        return Object.keys(clearModal).length > 0 ? $.evolve(clearModal) : $.model;
       }
 
       return notice !== undefined && notice !== null
         ? $.evolve({
-            modalSubmitting: false,
+            ...clearModal,
             nextSeq: seq + 1,
             toasts: appendToast($.model.toasts, seq, notice, "info"),
           })
-        : $.evolve({ modalSubmitting: false });
+        : $.evolve(clearModal);
     }
 
     const remote = decoded.value;
     const useAuthoritative = authoritative === true || !$.model.isDemoMode;
 
     return $.evolve({
+      ...clearModal,
       ...(isTargetActive
         ? {
-            modalSubmitting: false,
             ...(notice !== undefined && notice !== null
               ? {
                   nextSeq: seq + 1,
@@ -608,20 +612,21 @@ export const enterpriseHandlers = {
       workspaceId,
     }: AppMsg<"OAuthAppRegisteredRemote">,
   ) => {
+    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
+    const clearModal = clearModalSubmittingForWorkspace($.model, workspaceId, isTargetActive);
     if (!hasWorkspaceId($.model.snapshot, workspaceId)) {
-      return $.model;
+      return Object.keys(clearModal).length > 0 ? $.evolve(clearModal) : $.model;
     }
 
-    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
     const seq = $.model.nextSeq;
 
     if (!ok) {
       if (!isTargetActive) {
-        return $.model;
+        return Object.keys(clearModal).length > 0 ? $.evolve(clearModal) : $.model;
       }
 
       return $.evolve({
-        modalSubmitting: false,
+        ...clearModal,
         nextSeq: seq + 1,
         toasts: appendToast(
           $.model.toasts,
@@ -650,11 +655,11 @@ export const enterpriseHandlers = {
     }));
 
     return $.evolve({
+      ...clearModal,
       ...(isTargetActive
         ? {
             activeModal: clientSecret !== null ? ("tokenReveal" as const) : ("none" as const),
             copiedFieldId: null,
-            modalSubmitting: false,
             newOAuthAppName: "",
             newOAuthRedirectUri: "",
             nextSeq: seq + 1,
@@ -675,19 +680,20 @@ export const enterpriseHandlers = {
     $: AppUpdate<"RemoteWebhookCreated">,
     { endpointId, error, events, ok, secret, url, workspaceId }: AppMsg<"RemoteWebhookCreated">,
   ) => {
+    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
+    const clearModal = clearModalSubmittingForWorkspace($.model, workspaceId, isTargetActive);
     if (!hasWorkspaceId($.model.snapshot, workspaceId)) {
-      return $.model;
+      return Object.keys(clearModal).length > 0 ? $.evolve(clearModal) : $.model;
     }
 
-    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
     const seq = $.model.nextSeq;
     if (!ok) {
       if (!isTargetActive) {
-        return $.model;
+        return Object.keys(clearModal).length > 0 ? $.evolve(clearModal) : $.model;
       }
 
       return $.evolve({
-        modalSubmitting: false,
+        ...clearModal,
         nextSeq: seq + 1,
         toasts: appendToast(
           $.model.toasts,
@@ -717,11 +723,11 @@ export const enterpriseHandlers = {
     persistTargetWorkspaceIfLive($.model, nextSnap, workspaceId);
 
     return $.evolve({
+      ...clearModal,
       ...(isTargetActive
         ? {
             activeModal: "tokenReveal" as const,
             copiedFieldId: null,
-            modalSubmitting: false,
             newWebhookEvents: [
               "post.published",
               "post.failed",
@@ -918,19 +924,20 @@ export const enterpriseHandlers = {
     $: AppUpdate<"SamlDomainVerifiedRemote">,
     { error, reason, state, verified, workspaceId }: AppMsg<"SamlDomainVerifiedRemote">,
   ) => {
+    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
+    const clearSaml = clearSamlVerifyingForWorkspace($.model, workspaceId, isTargetActive);
     if (!hasWorkspaceId($.model.snapshot, workspaceId)) {
-      return $.model;
+      return Object.keys(clearSaml).length > 0 ? $.evolve(clearSaml) : $.model;
     }
 
-    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
     const seq = $.model.nextSeq;
     const decoded = Schema.decodeUnknownOption(EnterpriseBackendStateSchema)(state);
 
     return $.evolve({
+      ...clearSaml,
       ...(isTargetActive
         ? {
             nextSeq: seq + 1,
-            samlVerifyingDomain: false,
             toasts: appendToast(
               $.model.toasts,
               seq,
@@ -1253,7 +1260,10 @@ export const enterpriseHandlers = {
       return $.model;
     }
 
-    return $.evolve({ samlVerifyingDomain: true }).run(
+    return $.evolve({
+      samlVerifyingDomain: true,
+      samlVerifyingDomainWorkspaceId: workspace.id,
+    }).run(
       VerifySamlDomainCommand.make({ workspaceId: workspace.id }).pipe(
         Command.map((res) =>
           AppMessage.SamlDomainVerifiedRemote({

@@ -756,10 +756,12 @@ export const AppModel = Schema.Struct({
   samlIssuerDraft: Schema.String,
   samlMetadataUrlDraft: Schema.String,
   samlVerifyingDomain: Schema.Boolean,
+  samlVerifyingDomainWorkspaceId: Schema.NullOr(Schema.String),
   savingComposerWorkspaceId: Schema.NullOr(Schema.String),
   serverBillingEnabled: Schema.NullOr(Schema.Boolean),
   sessionEpoch: Schema.Int,
   snapshot: WorkspaceSnapshot,
+  submittingModalWorkspaceId: Schema.NullOr(Schema.String),
   systemDark: Schema.Boolean,
   theme: Schema.Literals(["system", "light", "dark"]),
   toasts: Schema.Array(ToastItemSchema),
@@ -812,6 +814,26 @@ export const isTargetWorkspaceActive = (
 
 export const hasWorkspaceId = (snapshot: WorkspaceSnapshot, workspaceId: string): boolean =>
   snapshot.workspaces.some((ws) => ws.id === workspaceId);
+
+export const clearModalSubmittingForWorkspace = (
+  model: { readonly submittingModalWorkspaceId: string | null },
+  workspaceId: string,
+  isTargetActive: boolean,
+) =>
+  model.submittingModalWorkspaceId === workspaceId ||
+  (isTargetActive && model.submittingModalWorkspaceId === null)
+    ? { modalSubmitting: false, submittingModalWorkspaceId: null }
+    : {};
+
+export const clearSamlVerifyingForWorkspace = (
+  model: { readonly samlVerifyingDomainWorkspaceId: string | null },
+  workspaceId: string,
+  isTargetActive: boolean,
+) =>
+  model.samlVerifyingDomainWorkspaceId === workspaceId ||
+  (isTargetActive && model.samlVerifyingDomainWorkspaceId === null)
+    ? { samlVerifyingDomain: false, samlVerifyingDomainWorkspaceId: null }
+    : {};
 
 export const defaultNotifications = () => makeEmptyWorkspaceSnapshot().account.notifications;
 
@@ -1144,8 +1166,10 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   samlIssuerDraft: "",
   samlMetadataUrlDraft: "",
   samlVerifyingDomain: false,
+  samlVerifyingDomainWorkspaceId: null,
   savingComposerWorkspaceId: null,
   sessionEpoch: model.sessionEpoch + 1,
+  submittingModalWorkspaceId: null,
   toasts: [],
   twoFactorSetupCode: "",
   twoFactorSetupError: null,

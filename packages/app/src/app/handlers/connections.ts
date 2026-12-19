@@ -27,6 +27,7 @@ import {
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
   AppMessage,
+  clearModalSubmittingForWorkspace,
   hasWorkspaceId,
   isLiveMutating,
   isTargetWorkspaceActive,
@@ -152,19 +153,20 @@ export const connectionsHandlers = {
     $: AppUpdate<"ClientConnectLinkCreated">,
     { connectUrl, error, ok, workspaceId }: AppMsg<"ClientConnectLinkCreated">,
   ) => {
+    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
+    const clearModal = clearModalSubmittingForWorkspace($.model, workspaceId, isTargetActive);
     if (!hasWorkspaceId($.model.snapshot, workspaceId)) {
-      return $.model;
+      return Object.keys(clearModal).length > 0 ? $.evolve(clearModal) : $.model;
     }
 
-    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
     const seq = $.model.nextSeq;
     if (!ok || connectUrl.length === 0) {
       if (!isTargetActive) {
-        return $.model;
+        return Object.keys(clearModal).length > 0 ? $.evolve(clearModal) : $.model;
       }
 
       return $.evolve({
-        modalSubmitting: false,
+        ...clearModal,
         nextSeq: seq + 1,
         toasts: appendToast(
           $.model.toasts,
@@ -187,10 +189,10 @@ export const connectionsHandlers = {
     }
 
     return $.evolve({
+      ...clearModal,
       ...(isTargetActive
         ? {
             copiedFieldId: "client-connect-link",
-            modalSubmitting: false,
             nextSeq: seq + 1,
             toasts: appendToast(
               $.model.toasts,
@@ -490,7 +492,11 @@ export const connectionsHandlers = {
         return $.model;
       }
 
-      return $.evolve({ copiedFieldId: null, modalSubmitting: true }).run(
+      return $.evolve({
+        copiedFieldId: null,
+        modalSubmitting: true,
+        submittingModalWorkspaceId: workspace.id,
+      }).run(
         CreateConnectLinkCommand.make({
           allowedAdNetworks: ["meta", "google"],
           allowedPlatforms: [
@@ -654,7 +660,7 @@ export const connectionsHandlers = {
 
     const workspace = activeWorkspaceOf($.model.snapshot);
     if (isLiveMutating($.model)) {
-      return $.evolve({ modalSubmitting: true }).run(
+      return $.evolve({ modalSubmitting: true, submittingModalWorkspaceId: workspace.id }).run(
         ConnectBlueskyCommand.make({
           appPassword,
           identifier,

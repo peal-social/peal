@@ -29,6 +29,7 @@ import {
   appendToast,
   AppNavigation,
   findWorkspaceBySlug,
+  modalClosePatch,
   sanitizeSlug,
   toggleDisplayProp,
   updateActiveWorkspace,
@@ -38,6 +39,7 @@ import {
   activateWorkspaceSideEffects,
   allocateWorkspaceHydration,
   AppMessage,
+  clearModalSubmittingForWorkspace,
   hasWorkspaceId,
   isLiveMutating,
   makeHydrateWorkspaceCmd,
@@ -242,7 +244,7 @@ export const workspaceHandlers = {
 
       const acct = $.model.snapshot.account;
 
-      return $.evolve({ modalSubmitting: true }).run(
+      return $.evolve({ modalSubmitting: true, submittingModalWorkspaceId: null }).run(
         BootstrapWorkspaceCommand.make({
           name,
           slug,
@@ -338,7 +340,7 @@ export const workspaceHandlers = {
         return $.model;
       }
 
-      return $.evolve({ modalSubmitting: true }).run(
+      return $.evolve({ modalSubmitting: true, submittingModalWorkspaceId: workspace.id }).run(
         EraseWorkspaceCommand.make({ workspaceId: workspace.id }).pipe(
           Command.map((res) =>
             AppMessage.WorkspaceErasedRemote({
@@ -456,6 +458,7 @@ export const workspaceHandlers = {
       return $.evolve({
         modalSubmitting: false,
         nextSeq: seq + 1,
+        submittingModalWorkspaceId: null,
         toasts: appendToast(
           $.model.toasts,
           seq,
@@ -491,6 +494,7 @@ export const workspaceHandlers = {
         activeWorkspaceId: workspace.id,
         workspaces: [...$.model.snapshot.workspaces, workspace],
       },
+      submittingModalWorkspaceId: null,
       toasts: appendToast($.model.toasts, seq, `Workspace "${workspace.name}" created`, "success"),
       workspaceMenuOpen: false,
       ...syncDraftsForWorkspace(workspace),
@@ -749,7 +753,11 @@ export const workspaceHandlers = {
       }
       const slug = sanitizeSlug(defaultName) || `workspace-${String($.model.nextSeq)}`;
 
-      return $.evolve({ modalSubmitting: true, onboardingRole: role }).run(
+      return $.evolve({
+        modalSubmitting: true,
+        onboardingRole: role,
+        submittingModalWorkspaceId: null,
+      }).run(
         BootstrapWorkspaceCommand.make({
           name: defaultName,
           slug,
@@ -816,12 +824,17 @@ export const workspaceHandlers = {
     const shouldHydrate = isLiveMutating($.model) && workspaceChanged && target.id.length > 0;
     const hydration = shouldHydrate ? allocateWorkspaceHydration($.model, target.id) : undefined;
     const next = $.evolve({
+      ...modalClosePatch,
       commandPaletteOpen: false,
       commandQuery: "",
       composerSavedNotice: null,
+      modalSubmitting: false,
       openFilterBarMenu: null,
       openRowMenuId: null,
+      samlVerifyingDomain: false,
+      samlVerifyingDomainWorkspaceId: null,
       snapshot: { ...$.model.snapshot, activeWorkspaceId: target.id },
+      submittingModalWorkspaceId: null,
       ...(hydration !== undefined
         ? { workspaceHydrationSeq: hydration.workspaceHydrationSeq }
         : {}),
@@ -898,9 +911,16 @@ export const workspaceHandlers = {
     { error, ok, workspaceId }: AppMsg<"WorkspaceErasedRemote">,
   ) => {
     const seq = $.model.nextSeq;
+    const wasActive = workspaceId.length > 0 && workspaceId === $.model.snapshot.activeWorkspaceId;
+    const clearModal = clearModalSubmittingForWorkspace($.model, workspaceId, wasActive);
+
     if (!ok) {
+      if (!wasActive) {
+        return Object.keys(clearModal).length > 0 ? $.evolve(clearModal) : $.model;
+      }
+
       return $.evolve({
-        modalSubmitting: false,
+        ...clearModal,
         nextSeq: seq + 1,
         toasts: appendToast(
           $.model.toasts,
@@ -919,6 +939,18 @@ export const workspaceHandlers = {
     captureAppEvent("workspace_erased", { workspaceId });
 
     const remaining = $.model.snapshot.workspaces.filter((ws) => ws.id !== workspaceId);
+    if (!wasActive) {
+      const nextSnap: WorkspaceSnapshot = {
+        ...$.model.snapshot,
+        workspaces: remaining,
+      };
+
+      return $.evolve({
+        ...clearModal,
+        snapshot: nextSnap,
+      });
+    }
+
     const nextWs = remaining[0];
     setActiveBackendWorkspaceId(nextWs?.id ?? "");
     if (userId.length > 0) {
@@ -931,16 +963,43 @@ export const workspaceHandlers = {
       activeWorkspaceId: nextWs?.id ?? "",
       workspaces: remaining,
     };
+    const nextDrafts =
+      nextWs !== undefined
+        ? {
+            composerDraft: makeDefaultComposerDraft(nextWs.connections),
+            ...syncDraftsForWorkspace(nextWs),
+          }
+        : {
+            byoXClientIdDraft: "",
+            byoXClientSecretDraft: "",
+            composerDraft: makeDefaultComposerDraft([]),
+            samlCertificateDraft: "",
+            samlDomainDraft: "",
+            samlEntryPointDraft: "",
+            samlIssuerDraft: "",
+            samlMetadataUrlDraft: "",
+            wsLogoColorDraft: "",
+            wsNameDraft: "",
+            wsSlugDraft: "",
+            wsTimezoneDraft: "",
+            xMonthlyCapDraft: "0",
+          };
 
     return $.evolve({
-      activeModal: "none" as const,
-      deleteWorkspacePhrase: "",
-      deleteWorkspaceSlugConfirm: "",
+      ...modalClosePatch,
+      adDailyCapDrafts: {},
+      adMonthlyCeilingDrafts: {},
+      composerPreviewPlatform: null,
+      composerSavedNotice: null,
       erasureCompleted: true,
       modalSubmitting: false,
       nextSeq: seq + 1,
+      samlVerifyingDomain: false,
+      samlVerifyingDomainWorkspaceId: null,
       snapshot: nextSnap,
+      submittingModalWorkspaceId: null,
       toasts: appendToast($.model.toasts, seq, "Workspace erased", "warning"),
+      ...nextDrafts,
     }).run(
       (nextWs !== undefined
         ? AppNavigation.Publish.replace({ params: { workspace: nextWs.slug } })
