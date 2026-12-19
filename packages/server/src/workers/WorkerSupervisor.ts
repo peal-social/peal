@@ -1,6 +1,7 @@
 import type { PealApi } from "@peal/domain";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import type { AdAdapterRegistry } from "../adapters/ads/AdAdapter.ts";
@@ -37,8 +38,7 @@ const spawnSupervisedLoop = <R>(
   task.pipe(
     Effect.catchCause((cause) => Effect.logWarning(`Peal worker "${name}" cycle failed`, cause)),
     Effect.repeat(Schedule.spaced(Duration.fromInputUnsafe(interval))),
-    Effect.forkScoped,
-    Effect.asVoid,
+    Effect.forkDetach,
   );
 
 /**
@@ -68,38 +68,55 @@ export const makePealWorkersLive = (
   | PostHogService
 > =>
   Layer.effectDiscard(
-    Effect.gen(function* () {
-      yield* spawnSupervisedLoop(
-        "post-dispatch",
-        intervals.postDispatchInterval ?? "15 seconds",
-        runPostDispatchOnce(),
-      );
-      yield* spawnSupervisedLoop(
-        "live-verification",
-        intervals.liveVerificationInterval ?? "60 seconds",
-        runLiveVerificationOnce(),
-      );
-      yield* spawnSupervisedLoop(
-        "webhook-delivery",
-        intervals.webhookDeliveryInterval ?? "15 seconds",
-        runWebhookDeliveryOnce(),
-      );
-      yield* spawnSupervisedLoop(
-        "token-health",
-        intervals.tokenHealthInterval ?? "15 minutes",
-        runTokenHealthOnce(),
-      );
-      yield* spawnSupervisedLoop(
-        "metrics-sync",
-        intervals.metricsSyncInterval ?? "30 minutes",
-        runMetricsSyncAllWorkspacesOnce,
-      );
-      yield* spawnSupervisedLoop(
-        "erasure",
-        intervals.erasureInterval ?? "60 seconds",
-        Effect.all([runErasureOnce(), runUserCleanupOnce()], { concurrency: 2 }),
-      );
-    }),
+    Effect.uninterruptible(
+      Effect.gen(function* () {
+        const fibers: Fiber.Fiber<number, never>[] = [];
+        yield* Effect.addFinalizer(() => Fiber.interruptAll(fibers));
+
+        const register = <R>(
+          name: string,
+          interval: Duration.Input,
+          task: Effect.Effect<unknown, never, R>,
+        ) =>
+          spawnSupervisedLoop(name, interval, task).pipe(
+            Effect.tap((fiber) =>
+              Effect.sync(() => {
+                fibers.push(fiber);
+              }),
+            ),
+            Effect.asVoid,
+          );
+
+        yield* register(
+          "post-dispatch",
+          intervals.postDispatchInterval ?? "15 seconds",
+          runPostDispatchOnce(),
+        );
+        yield* register(
+          "live-verification",
+          intervals.liveVerificationInterval ?? "60 seconds",
+          runLiveVerificationOnce(),
+        );
+        yield* register(
+          "webhook-delivery",
+          intervals.webhookDeliveryInterval ?? "15 seconds",
+          runWebhookDeliveryOnce(),
+        );
+        yield* register(
+          "token-health",
+          intervals.tokenHealthInterval ?? "15 minutes",
+          runTokenHealthOnce(),
+        );
+        yield* register(
+          "metrics-sync",
+          intervals.metricsSyncInterval ?? "30 minutes",
+          runMetricsSyncAllWorkspacesOnce,
+        );
+        const erasureInterval = intervals.erasureInterval ?? "60 seconds";
+        yield* register("erasure", erasureInterval, runErasureOnce());
+        yield* register("user-cleanup", erasureInterval, runUserCleanupOnce());
+      }),
+    ),
   );
 
 export const PealWorkersLive = makePealWorkersLive();
