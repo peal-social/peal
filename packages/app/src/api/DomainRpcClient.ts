@@ -1,3 +1,4 @@
+import type * as Api from "@alchemy.run/domain/Api";
 import {
   AcceptInvitation,
   ApproveAdChange,
@@ -50,6 +51,7 @@ import type { XBillingMode } from "@peal/shared/Pricing";
 import type { WorkspaceRole } from "@peal/shared/Roles";
 import { TimeZone } from "@peal/shared/TimeZone";
 import type { SubscribableEventType } from "@peal/shared/WebhookEvents";
+import { initialsOf } from "@peal/ui/app";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -60,6 +62,7 @@ import * as Redacted from "effect/Redacted";
 import * as RpcClient from "effect/rpc/RpcClient";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Schema from "effect/Schema";
+import { MONTH_ABBRS } from "../app/AppHelpers.ts";
 import type {
   ConnectionHealth,
   PostStatus,
@@ -158,6 +161,34 @@ const formatRpcError = (parsed: Option.Option<typeof RpcRejectionSchema.Type>): 
   return "Action was rejected by the server.";
 };
 
+const statusForRpcTag = (tag: string | undefined): number => {
+  if (tag === undefined) {
+    return 400;
+  }
+
+  if (tag === "NotSignedIn" || tag === "Unauthorized") {
+    return 401;
+  }
+
+  if (tag === "Forbidden" || tag === "HumanSessionRequired") {
+    return 403;
+  }
+
+  if (tag === "NotFound" || tag.endsWith("NotFound")) {
+    return 404;
+  }
+
+  if (tag === "Conflict" || tag === "WorkspaceNotActive" || tag.endsWith("AlreadyExists")) {
+    return 409;
+  }
+
+  if (tag.startsWith("RateLimit")) {
+    return 429;
+  }
+
+  return 400;
+};
+
 const runRpc = <A, E>(
   effect: Effect.Effect<A, E, PealRpcClientService>,
 ): Promise<RemoteResult<A>> => {
@@ -171,33 +202,43 @@ const runRpc = <A, E>(
 
   const program = effect.pipe(
     Effect.map((data) => ({ data, ok: true as const })),
-    Effect.catch((err) =>
-      Effect.succeed({
-        error: formatRpcError(Schema.decodeUnknownOption(RpcRejectionSchema)(err)),
+    Effect.catch((err) => {
+      const parsed = Schema.decodeUnknownOption(RpcRejectionSchema)(err);
+      const tag = Option.isSome(parsed) ? parsed.value._tag?.trim() : undefined;
+
+      return Effect.succeed({
+        error: formatRpcError(parsed),
         ok: false as const,
-        status: 400,
-      }),
-    ),
+        status: statusForRpcTag(tag),
+      });
+    }),
   );
 
   return getSharedRpcRuntime().runPromise(program);
 };
 
+const runWorkspaceRpc = <A, E>(
+  workspaceId: string,
+  operation: (
+    client: Api.ClientOf<typeof PealApi>,
+    wsId: WorkspaceId,
+    headers: ReturnType<typeof defaultApiHeaders>,
+  ) => Effect.Effect<A, E>,
+): Promise<RemoteResult<A>> => {
+  const headers = defaultApiHeaders(workspaceId);
+  const wsId = WorkspaceId.make(workspaceId);
+
+  return runRpc(
+    Effect.gen(function* () {
+      const client = yield* PealApi.Client;
+      const result = yield* operation(client, wsId, headers);
+
+      return result;
+    }),
+  );
+};
+
 const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-const MONTH_NAMES = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
 
 const DAY_TO_MON_ZERO: Readonly<Record<SamplePost["dayOfWeek"], number>> = {
   Fri: 4,
@@ -216,7 +257,7 @@ const formatDateTimeShort = (dt: DateTime.Utc | null): string => {
 
   const parts = DateTime.toPartsUtc(dt);
   const weekday = WEEKDAY_NAMES[parts.weekDay] ?? "Mon";
-  const month = MONTH_NAMES[parts.month - 1] ?? "Jan";
+  const month = MONTH_ABBRS[parts.month - 1] ?? "Jan";
   const hh = String(parts.hour).padStart(2, "0");
   const mm = String(parts.minute).padStart(2, "0");
 
@@ -400,14 +441,7 @@ export const hydrateLiveWorkspace = async (
     );
 
     const hydratedName = views.membersView.name ?? next.name;
-    const hydratedInitials =
-      hydratedName
-        .trim()
-        .split(/\s+/u)
-        .filter((part) => part.length > 0)
-        .slice(0, 2)
-        .map((part) => part[0]?.toUpperCase() ?? "")
-        .join("") || next.logoInitials;
+    const hydratedInitials = initialsOf(hydratedName) || next.logoInitials;
 
     next = {
       ...next,
@@ -736,14 +770,7 @@ export const hydrateLiveWorkspaceSummary = async (
   }
 
   const hydratedName = membersView.name ?? baseWorkspace.name;
-  const hydratedInitials =
-    hydratedName
-      .trim()
-      .split(/\s+/u)
-      .filter((part) => part.length > 0)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? "")
-      .join("") || baseWorkspace.logoInitials;
+  const hydratedInitials = initialsOf(hydratedName) || baseWorkspace.logoInitials;
 
   return {
     ...baseWorkspace,
@@ -868,15 +895,11 @@ export const savePostRpc = (input: {
     });
   }
 
-  const headers = defaultApiHeaders(input.workspaceId);
-  const wsId = WorkspaceId.make(input.workspaceId);
   const postId = PostId.make(input.editingPostId ?? nextOpaqueId("post"));
   const resolvedTz = TimeZone.make(input.timeZone || "UTC");
 
-  return runRpc(
+  return runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
     Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-
       if (input.editingPostId === null) {
         yield* client.CreatePost(
           new CreatePost({
@@ -931,92 +954,68 @@ export const reviewPostRpc = (input: {
   readonly postId: string;
   readonly reviewerName: string;
   readonly workspaceId: string;
-}): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(input.workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.ReviewPost(
+}): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.ReviewPost(
         new ReviewPost({
           comment: input.comment,
           decision: input.decision,
           postId: PostId.make(input.postId),
           reviewerName: input.reviewerName || "Reviewer",
-          workspaceId: WorkspaceId.make(input.workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
-export const cancelPostRpc = (workspaceId: string, postId: string): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.CancelPost(
+export const cancelPostRpc = (workspaceId: string, postId: string): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.CancelPost(
         new CancelPost({
           postId: PostId.make(postId),
-          workspaceId: WorkspaceId.make(workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
 export const disconnectSocialAccountRpc = (
   workspaceId: string,
   socialAccountId: string,
-): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.DisconnectSocialAccount(
+): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.DisconnectSocialAccount(
         new DisconnectSocialAccount({
           socialAccountId: SocialAccountId.make(socialAccountId),
-          workspaceId: WorkspaceId.make(workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
 export const setXAnalyticsOptInRpc = (
   workspaceId: string,
   socialAccountId: string,
   enabled: boolean,
-): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.SetXAnalyticsOptIn(
+): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.SetXAnalyticsOptIn(
         new SetXAnalyticsOptIn({
           enabled,
           socialAccountId: SocialAccountId.make(socialAccountId),
-          workspaceId: WorkspaceId.make(workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
 export const proposeAdChangeRpc = (input: {
   readonly adAccountId: string;
@@ -1033,13 +1032,11 @@ export const proposeAdChangeRpc = (input: {
   readonly targetRef: string;
   readonly workspaceId: string;
 }): Promise<RemoteResult<{ readonly proposalId: string }>> => {
-  const headers = defaultApiHeaders(input.workspaceId);
   const proposalId = AdChangeProposalId.make(nextOpaqueId("prop"));
 
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.ProposeAdChange(
+  return runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
+    Effect.as(
+      client.ProposeAdChange(
         new ProposeAdChange({
           adAccountId: AdAccountId.make(input.adAccountId),
           campaignId: input.campaignId !== null ? AdCampaignId.make(input.campaignId) : null,
@@ -1054,13 +1051,12 @@ export const proposeAdChangeRpc = (input: {
           proposedValue: input.proposedValue,
           rationale: input.rationale,
           targetRef: input.targetRef,
-          workspaceId: WorkspaceId.make(input.workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return { proposalId: String(proposalId) };
-    }),
+      ),
+      { proposalId: String(proposalId) },
+    ),
   );
 };
 
@@ -1068,71 +1064,53 @@ export const approveAdChangeRpc = (input: {
   readonly adAccountId: string;
   readonly proposalId: string;
   readonly workspaceId: string;
-}): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(input.workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.ApproveAdChange(
+}): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.ApproveAdChange(
         new ApproveAdChange({
           adAccountId: AdAccountId.make(input.adAccountId),
           proposalId: AdChangeProposalId.make(input.proposalId),
-          workspaceId: WorkspaceId.make(input.workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
 export const rejectAdChangeRpc = (input: {
   readonly proposalId: string;
   readonly reason: string;
   readonly workspaceId: string;
-}): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(input.workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.RejectAdChange(
+}): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.RejectAdChange(
         new RejectAdChange({
           proposalId: AdChangeProposalId.make(input.proposalId),
           reason: input.reason,
-          workspaceId: WorkspaceId.make(input.workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
 export const rollbackAdChangeRpc = (input: {
   readonly proposalId: string;
   readonly workspaceId: string;
-}): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(input.workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.RollbackAdChange(
+}): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.RollbackAdChange(
         new RollbackAdChange({
           proposalId: AdChangeProposalId.make(input.proposalId),
-          workspaceId: WorkspaceId.make(input.workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
 export const configureAdAccountWritesRpc = (input: {
   readonly adAccountId: string;
@@ -1140,161 +1118,122 @@ export const configureAdAccountWritesRpc = (input: {
   readonly enableWrites: boolean;
   readonly monthlySpendCeilingCents: number;
   readonly workspaceId: string;
-}): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(input.workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.ConfigureAdAccountWrites(
+}): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.ConfigureAdAccountWrites(
         new ConfigureAdAccountWrites({
           adAccountId: AdAccountId.make(input.adAccountId),
           dailyBudgetCapCents: Math.max(0, Math.trunc(input.dailyBudgetCapCents)),
           enableWrites: input.enableWrites,
           monthlySpendCeilingCents: Math.max(0, Math.trunc(input.monthlySpendCeilingCents)),
-          workspaceId: WorkspaceId.make(input.workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
 export const disconnectAdAccountRpc = (
   workspaceId: string,
   adAccountId: string,
-): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.DisconnectAdAccount(
+): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.DisconnectAdAccount(
         new DisconnectAdAccount({
           adAccountId: AdAccountId.make(adAccountId),
-          workspaceId: WorkspaceId.make(workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
 export const cancelSubscriptionRpc = (
   workspaceId: string,
   cancelImmediately: boolean,
-): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.CancelSubscription(
+): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.CancelSubscription(
         new CancelSubscription({
           cancelImmediately,
-          workspaceId: WorkspaceId.make(workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
-export const removePaymentMethodRpc = (workspaceId: string): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.RemovePaymentMethod(
+export const removePaymentMethodRpc = (workspaceId: string): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.RemovePaymentMethod(
         new RemovePaymentMethod({
-          workspaceId: WorkspaceId.make(workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
 export const configureXGuardrailRpc = (
   workspaceId: string,
   mode: XBillingMode,
   monthlyCapCents: number,
-): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.ConfigureXGuardrail(
+): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.ConfigureXGuardrail(
         new ConfigureXGuardrail({
           mode,
           monthlyCapCents: Math.max(0, Math.trunc(monthlyCapCents)),
-          workspaceId: WorkspaceId.make(workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
 export const renameWorkspaceRpc = (
   workspaceId: string,
   name: string,
   timeZone: string,
-): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.RenameWorkspace(
+): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.RenameWorkspace(
         new RenameWorkspace({
           name: name.trim(),
           timeZone: TimeZone.make(timeZone || "UTC"),
-          workspaceId: WorkspaceId.make(workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
 export const inviteMemberRpc = (input: {
   readonly email: string;
   readonly role: WorkspaceRole;
   readonly workspaceId: string;
 }): Promise<RemoteResult<{ readonly invitationId: string }>> => {
-  const headers = defaultApiHeaders(input.workspaceId);
   const invitationId = InvitationId.make(nextOpaqueId("inv"));
 
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.InviteMember(
+  return runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
+    Effect.as(
+      client.InviteMember(
         new InviteMember({
           email: input.email.trim(),
           invitationId,
           role: input.role,
-          workspaceId: WorkspaceId.make(input.workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return { invitationId: String(invitationId) };
-    }),
+      ),
+      { invitationId: String(invitationId) },
+    ),
   );
 };
 
@@ -1303,162 +1242,120 @@ export const acceptInvitationRpc = (input: {
   readonly invitationId: string;
   readonly userId: string;
   readonly workspaceId: string;
-}): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(input.workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.AcceptInvitation(
+}): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.AcceptInvitation(
         new AcceptInvitation({
           email: input.email.trim(),
           invitationId: InvitationId.make(input.invitationId),
           userId: UserId.make(input.userId),
-          workspaceId: WorkspaceId.make(input.workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
 export const revokeInvitationRpc = (
   workspaceId: string,
   invitationId: string,
-): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.RevokeInvitation(
+): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.RevokeInvitation(
         new RevokeInvitation({
           invitationId: InvitationId.make(invitationId),
-          workspaceId: WorkspaceId.make(workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
 export const changeMemberRoleRpc = (
   workspaceId: string,
   userId: string,
   role: WorkspaceRole,
-): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.ChangeMemberRole(
+): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.ChangeMemberRole(
         new ChangeMemberRole({
           role,
           userId: UserId.make(userId),
-          workspaceId: WorkspaceId.make(workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
-export const removeMemberRpc = (
-  workspaceId: string,
-  userId: string,
-): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.RemoveMember(
+export const removeMemberRpc = (workspaceId: string, userId: string): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.RemoveMember(
         new RemoveMember({
           userId: UserId.make(userId),
-          workspaceId: WorkspaceId.make(workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
-export const eraseWorkspaceRpc = (workspaceId: string): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.EraseWorkspace(
+export const eraseWorkspaceRpc = (workspaceId: string): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.EraseWorkspace(
         new EraseWorkspace({
-          workspaceId: WorkspaceId.make(workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
 export const registerWebhookEndpointRpc = (input: {
   readonly events: readonly SubscribableEventType[];
   readonly url: string;
   readonly workspaceId: string;
 }): Promise<RemoteResult<{ readonly endpointId: string; readonly secret: string }>> => {
-  const headers = defaultApiHeaders(input.workspaceId);
   const endpointId = WebhookEndpointId.make(nextOpaqueId("wh"));
   const secret = generateClientWebhookSecret();
 
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.RegisterWebhookEndpoint(
+  return runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
+    Effect.as(
+      client.RegisterWebhookEndpoint(
         new RegisterWebhookEndpoint({
           endpointId,
           events: [...input.events],
           secret: Redacted.make(secret),
           url: input.url.trim(),
-          workspaceId: WorkspaceId.make(input.workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return { endpointId: String(endpointId), secret };
-    }),
+      ),
+      { endpointId: String(endpointId), secret },
+    ),
   );
 };
 
 export const revokeWebhookEndpointRpc = (
   workspaceId: string,
   endpointId: string,
-): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.RevokeWebhookEndpoint(
+): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.RevokeWebhookEndpoint(
         new RevokeWebhookEndpoint({
           endpointId: WebhookEndpointId.make(endpointId),
-          workspaceId: WorkspaceId.make(workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};
 
 export const rotateWebhookEndpointRpc = (input: {
   readonly events: readonly SubscribableEventType[];
@@ -1466,14 +1363,11 @@ export const rotateWebhookEndpointRpc = (input: {
   readonly url: string;
   readonly workspaceId: string;
 }): Promise<RemoteResult<{ readonly endpointId: string; readonly secret: string }>> => {
-  const headers = defaultApiHeaders(input.workspaceId);
-  const wsId = WorkspaceId.make(input.workspaceId);
   const nextEndpointId = WebhookEndpointId.make(nextOpaqueId("wh"));
   const nextSecret = generateClientWebhookSecret();
 
-  return runRpc(
+  return runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
     Effect.gen(function* () {
-      const client = yield* PealApi.Client;
       yield* client.RegisterWebhookEndpoint(
         new RegisterWebhookEndpoint({
           endpointId: nextEndpointId,
@@ -1516,14 +1410,11 @@ export const recordUploadedMediaRpc = (input: {
   readonly width: number | null;
   readonly workspaceId: string;
 }): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(input.workspaceId);
-  const wsId = WorkspaceId.make(input.workspaceId);
   const mediaId = MediaAssetId.make(input.mediaId);
   const safeBytes = Math.max(0, Math.trunc(input.byteSize));
 
-  return runRpc(
+  return runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
     Effect.gen(function* () {
-      const client = yield* PealApi.Client;
       yield* client.ReserveMediaUpload(
         new ReserveMediaUpload({
           byteSize: safeBytes,
@@ -1556,21 +1447,15 @@ export const recordUploadedMediaRpc = (input: {
 export const deleteMediaAssetRpc = (
   workspaceId: string,
   mediaId: string,
-): Promise<RemoteResult<void>> => {
-  const headers = defaultApiHeaders(workspaceId);
-
-  return runRpc(
-    Effect.gen(function* () {
-      const client = yield* PealApi.Client;
-      yield* client.DeleteMediaAsset(
+): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.DeleteMediaAsset(
         new DeleteMediaAsset({
           mediaId: MediaAssetId.make(mediaId),
-          workspaceId: WorkspaceId.make(workspaceId),
+          workspaceId: wsId,
         }),
         { headers },
-      );
-
-      return undefined;
-    }),
+      ),
+    ),
   );
-};

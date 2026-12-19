@@ -6,7 +6,6 @@ export {
   formatUsdCents,
   formatViewingCount,
   initialsOf,
-  pealBrandColors,
   pealMark,
   socialPlatformMeta,
 } from "../tokens/index.ts";

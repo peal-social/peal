@@ -1,0 +1,1332 @@
+import { AdNetwork } from "@peal/shared/Ads";
+import { MediaType, SocialPlatform } from "@peal/shared/Platforms";
+import { PlanTier, XBillingMode } from "@peal/shared/Pricing";
+import { SubscribableEventType } from "@peal/shared/WebhookEvents";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import type { Component } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
+import { HtmlSubscription } from "effect/ui/html";
+import type {
+  PublicConnectLinkPayload,
+  PublicReviewBatchPayload,
+} from "../../api/PealBackendClient.ts";
+import { isLiveBrowserSession, setActiveBackendWorkspaceId } from "../../api/PealBackendClient.ts";
+import { ComposerDraft, makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
+import {
+  readWorkspaceLocalMeta,
+  savePersistedSessionScope,
+  saveWorkspaceLocalMeta,
+} from "../../persistence/AppPersistence.ts";
+import { AppRoute } from "../../routes.ts";
+import type { SampleWorkspace, WorkspaceSnapshotQuery } from "../../state/WorkspaceData.ts";
+import {
+  makeEmptyWorkspaceSnapshot,
+  SampleReviewDecision,
+  SampleUserSession,
+  SampleWorkspace as SampleWorkspaceSchema,
+  WorkspaceSnapshot,
+} from "../../state/WorkspaceData.ts";
+import { groupAppWorkspace } from "../../telemetry/PostHogClient.ts";
+import { HydrateWorkspaceCommand, LoadBrowserSessionCommand } from "../AppCommands.ts";
+import {
+  activeWorkspaceOf,
+  isDemoRoute,
+  isFilterableRoute,
+  isSafeRelativeRedirect,
+  isStandaloneRoute,
+  modalClosePatch,
+  overlayClosePatch,
+} from "../AppHelpers.ts";
+
+export const SettingsNavLiteral = Schema.Literals([
+  "general",
+  "connections",
+  "members",
+  "billing",
+  "security",
+  "apiKeys",
+  "oauthApps",
+  "mcp",
+  "webhooks",
+  "logs",
+  "accountGeneral",
+  "accountSecurity",
+  "accountAppearance",
+  "accountNotifications",
+]);
+
+export const NotificationKeyLiteral = Schema.Literals([
+  "expiringTokens",
+  "publishingFailures",
+  "reviewDecisions",
+  "adProposals",
+  "weeklyDigest",
+]);
+
+export const ActiveModalLiteral = Schema.Literals([
+  "none",
+  "createWorkspace",
+  "clientConnectLink",
+  "addConnection",
+  "inviteMember",
+  "createApiKey",
+  "tokenReveal",
+  "registerOAuthApp",
+  "createWebhook",
+  "uploadMedia",
+  "deleteWorkspace",
+  "deleteAccount",
+  "cancelPlan",
+  "recoveryCodes",
+  "twoFactorSetup",
+]);
+
+export const ToastItemSchema = Schema.Struct({
+  description: Schema.optional(Schema.String),
+  id: Schema.String,
+  title: Schema.String,
+  tone: Schema.Literals(["success", "info", "warning", "danger"]),
+});
+
+const OAuthProviderEntrySchema = Schema.Struct({
+  configured: Schema.Boolean,
+  mode: Schema.String,
+});
+
+const AdProviderEntrySchema = Schema.Struct({
+  configured: Schema.Boolean,
+  developerTokenConfigured: Schema.Boolean,
+});
+
+export const OAuthProvidersModelSchema = Schema.Struct({
+  ads: Schema.Struct({
+    google: AdProviderEntrySchema,
+    meta: AdProviderEntrySchema,
+  }),
+  social: Schema.Struct({
+    bluesky: OAuthProviderEntrySchema,
+    facebook: OAuthProviderEntrySchema,
+    instagram: OAuthProviderEntrySchema,
+    linkedin: OAuthProviderEntrySchema,
+    threads: OAuthProviderEntrySchema,
+    tiktok: OAuthProviderEntrySchema,
+    x: OAuthProviderEntrySchema,
+    youtube: OAuthProviderEntrySchema,
+  }),
+});
+
+export const PublicReviewStateSchema = Schema.Struct({
+  decisions: Schema.Array(SampleReviewDecision),
+  error: Schema.NullOr(Schema.String),
+  loading: Schema.Boolean,
+  posts: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      platforms: Schema.Array(SocialPlatform),
+      scheduledAtLabel: Schema.String,
+      text: Schema.String,
+      title: Schema.String,
+    }),
+  ),
+  reviewBatchId: Schema.String,
+  title: Schema.String,
+  token: Schema.String,
+});
+
+export const PublicConnectStateSchema = Schema.Struct({
+  allowedAdNetworks: Schema.Array(AdNetwork),
+  allowedPlatforms: Schema.Array(SocialPlatform),
+  connectedAdNetworks: Schema.Array(AdNetwork),
+  connectedPlatforms: Schema.Array(SocialPlatform),
+  error: Schema.NullOr(Schema.String),
+  label: Schema.String,
+  loading: Schema.Boolean,
+  token: Schema.String,
+});
+
+export const AppMessage = UiSchema.TaggedEnum({
+  AcceptedInvitation: {},
+  AccountDeletedRemote: {
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+  },
+  ApiKeyCreatedRemote: {
+    createdAt: Schema.String,
+    error: Schema.NullOr(Schema.String),
+    id: Schema.String,
+    name: Schema.String,
+    ok: Schema.Boolean,
+    prefix: Schema.String,
+    scopes: Schema.Array(Schema.String),
+    secret: Schema.String,
+    workspaceId: Schema.String,
+  },
+  ApprovedAdProposal: { proposalId: Schema.String },
+  AttachedMediaToComposer: { assetId: Schema.String },
+  BackedFilterCategory: {},
+  BrowserSessionHydrated: {
+    authenticated: Schema.Boolean,
+    billingEnabled: Schema.NullOr(Schema.Boolean),
+    email: Schema.NullOr(Schema.String),
+    githubEnabled: Schema.Boolean,
+    googleEnabled: Schema.Boolean,
+    name: Schema.NullOr(Schema.String),
+    oauthProviders: Schema.NullOr(OAuthProvidersModelSchema),
+    sessionEpoch: Schema.Int,
+    sessions: Schema.Array(SampleUserSession),
+    twoFactorEnabled: Schema.Boolean,
+    userId: Schema.NullOr(Schema.String),
+    workspaces: Schema.Array(SampleWorkspaceSchema),
+  },
+  ByoXAppUpdatedRemote: {
+    clientId: Schema.NullOr(Schema.String),
+    configured: Schema.Boolean,
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+    workspaceId: Schema.String,
+  },
+  CancelledSubscription: {},
+  CancelledTwoFactor: {},
+  ChangedAccountAvatarDraft: { initials: Schema.String },
+  ChangedAccountDefaultWorkspaceDraft: { slug: Schema.String },
+  ChangedAccountEmailDraft: { email: Schema.String },
+  ChangedAccountMfaPasswordDraft: { value: Schema.String },
+  ChangedAccountNameDraft: { name: Schema.String },
+  ChangedAdAccountDailyCap: { accountId: Schema.String, dollars: Schema.String },
+  ChangedAdAccountMonthlyCeiling: { accountId: Schema.String, dollars: Schema.String },
+  ChangedAdsMetric: { metric: Schema.Literals(["spend", "clicks", "conversions"]) },
+  ChangedAdsTab: { tab: Schema.Literals(["overview", "queue", "accounts"]) },
+  ChangedAnalyticsMetric: { metric: Schema.Literals(["impressions", "engagements", "clicks"]) },
+  ChangedAnalyticsOriginFilter: { filter: Schema.Literals(["all", "peal", "native"]) },
+  ChangedAuditCategory: {
+    category: Schema.Literals(["all", "ads", "auth", "keys", "connections", "workspace"]),
+  },
+  ChangedAuditSearch: { query: Schema.String },
+  ChangedAuditSort: { sort: Schema.Literals(["newest", "actor"]) },
+  ChangedAuthEmail: { value: Schema.String },
+  ChangedAuthName: { value: Schema.String },
+  ChangedAuthPassword: { value: Schema.String },
+  ChangedAuthSamlDomain: { value: Schema.String },
+  ChangedAuthTwoFactorCode: { value: Schema.String },
+  ChangedBlueskyAppPassword: { value: Schema.String },
+  ChangedBlueskyIdentifier: { value: Schema.String },
+  ChangedByoXClientId: { value: Schema.String },
+  ChangedByoXClientSecret: { value: Schema.String },
+  ChangedCalendarRange: { range: Schema.Literals(["week", "month"]) },
+  ChangedChartRange: { range: Schema.Literals(["7d", "14d", "30d"]) },
+  ChangedCommandQuery: { query: Schema.String },
+  ChangedComposerDay: { day: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) },
+  ChangedComposerFirstComment: { value: Schema.String },
+  ChangedComposerInstagramFormat: { format: Schema.Literals(["feed", "reel", "story"]) },
+  ChangedComposerScheduledAt: { value: Schema.String },
+  ChangedComposerText: { value: Schema.String },
+  ChangedComposerThreadFollowUp: { value: Schema.String },
+  ChangedComposerTiktokMode: { mode: Schema.Literals(["directPost", "draftInbox"]) },
+  ChangedComposerTitle: { value: Schema.String },
+  ChangedComposerXOverride: { value: Schema.String },
+  ChangedConnectionsHealthFilter: {
+    filter: Schema.Literals(["all", "connected", "expiringSoon", "reconnectRequired"]),
+  },
+  ChangedConnectionsPlatformFilter: {
+    filter: Schema.Union([Schema.Literal("all"), SocialPlatform]),
+  },
+  ChangedConnectionsSearch: { query: Schema.String },
+  ChangedConnectionsSort: { sort: Schema.Literals(["name", "expiry", "platform"]) },
+  ChangedDeleteAccountConfirm: { value: Schema.String },
+  ChangedDeleteAccountPassword: { value: Schema.String },
+  ChangedDeleteWorkspacePhrase: { value: Schema.String },
+  ChangedDeleteWorkspaceSlug: { value: Schema.String },
+  ChangedDevLogKindFilter: { filter: Schema.Literals(["all", "api", "webhook"]) },
+  ChangedDevLogSearch: { query: Schema.String },
+  ChangedDevLogSort: { sort: Schema.Literals(["newest", "latency"]) },
+  ChangedDevLogStatusFilter: { filter: Schema.Literals(["all", "2xx", "errors"]) },
+  ChangedFilterPopoverQuery: { query: Schema.String },
+  ChangedInviteEmail: { email: Schema.String },
+  ChangedInviteRole: { role: Schema.Literals(["owner", "editor", "approver"]) },
+  ChangedMcpClientTab: { client: Schema.Literals(["claude", "cursor", "codex", "generic"]) },
+  ChangedMediaFilter: { filter: Schema.Literals(["all", "document", "image", "video"]) },
+  ChangedMediaLayout: { layout: Schema.Literals(["grid", "list"]) },
+  ChangedMediaSearch: { query: Schema.String },
+  ChangedMediaSort: { sort: Schema.Literals(["name", "largest", "smallest"]) },
+  ChangedMembersRoleFilter: { filter: Schema.Literals(["all", "owner", "editor", "approver"]) },
+  ChangedMembersSearch: { query: Schema.String },
+  ChangedMembersSort: { sort: Schema.Literals(["name", "role"]) },
+  ChangedMembersTab: { tab: Schema.Literals(["members", "invitations"]) },
+  ChangedNewApiKeyName: { name: Schema.String },
+  ChangedNewOAuthAppName: { name: Schema.String },
+  ChangedNewOAuthRedirectUri: { uri: Schema.String },
+  ChangedNewWebhookUrl: { url: Schema.String },
+  ChangedNewWorkspaceName: { name: Schema.String },
+  ChangedNewWorkspaceSlug: { slug: Schema.String },
+  ChangedOnboardingWorkspaceName: { name: Schema.String },
+  ChangedPlanTier: { tier: PlanTier },
+  ChangedPreviewPlatform: { platform: SocialPlatform },
+  ChangedPublishDensity: { density: Schema.Literals(["cards", "rows"]) },
+  ChangedPublishPlatformFilter: {
+    filter: Schema.Union([Schema.Literal("all"), SocialPlatform]),
+  },
+  ChangedPublishSearchQuery: { query: Schema.String },
+  ChangedPublishSort: { sort: Schema.Literals(["soonest", "latest", "status", "title"]) },
+  ChangedPublishStatusFilter: {
+    filter: Schema.Literals(["all", "draft", "inReview", "scheduled", "published", "failed"]),
+  },
+  ChangedPublishViewMode: { view: Schema.Literals(["list", "calendar"]) },
+  ChangedReviewComment: { comment: Schema.String, postId: Schema.String },
+  ChangedReviewerName: { name: Schema.String },
+  ChangedRoute: { route: AppRoute },
+  ChangedSamlCertificateDraft: { value: Schema.String },
+  ChangedSamlDomainDraft: { value: Schema.String },
+  ChangedSamlEntryPointDraft: { value: Schema.String },
+  ChangedSamlIssuerDraft: { value: Schema.String },
+  ChangedSamlMetadataUrlDraft: { url: Schema.String },
+  ChangedSystemTheme: { dark: Schema.Boolean },
+  ChangedTheme: { theme: Schema.Literals(["system", "light", "dark"]) },
+  ChangedTwoFactorSetupCode: { value: Schema.String },
+  ChangedUploadAltText: { value: Schema.String },
+  ChangedUploadFilename: { value: Schema.String },
+  ChangedUploadMediaType: { contentType: MediaType },
+  ChangedWorkspaceLogoColorDraft: { color: Schema.String },
+  ChangedWorkspaceNameDraft: { name: Schema.String },
+  ChangedWorkspaceSlugDraft: { slug: Schema.String },
+  ChangedWorkspaceTimezoneDraft: { timezone: Schema.String },
+  ChangedXBillingMode: { mode: XBillingMode },
+  ChangedXMonthlyCapDollars: { dollars: Schema.String },
+  ClearedAuditFilters: {},
+  ClearedConnectionsFilters: {},
+  ClearedDevLogFilters: {},
+  ClearedMediaFilters: {},
+  ClearedMembersFilters: {},
+  ClearedPublishFilters: {},
+  ClientConnectLinkCreated: {
+    connectUrl: Schema.String,
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+    workspaceId: Schema.String,
+  },
+  ClosedComposer: {},
+  ClosedModal: {},
+  ClosedOverlays: {},
+  CommittedXMonthlyCap: {},
+  ConfirmedTwoFactorSetup: {},
+  ConnectedClientAdNetwork: { network: AdNetwork },
+  ConnectedClientPlatform: { platform: SocialPlatform },
+  CopiedValue: { fieldId: Schema.String, label: Schema.String, value: Schema.String },
+  CreatedApiKey: {},
+  CreatedBoostProposal: { postId: Schema.String },
+  CreatedMediaAsset: {},
+  CreatedOAuthApp: {},
+  CreatedWebhookEndpoint: {},
+  CreatedWorkspace: {},
+  DeletedAccount: {},
+  DeletedMediaAsset: { assetId: Schema.String },
+  DeletedOAuthApp: { appId: Schema.String },
+  DeletedPost: { postId: Schema.String },
+  DeletedWebhook: { webhookId: Schema.String },
+  DisconnectedAdAccount: { accountId: Schema.String },
+  DisconnectedConnection: { connectionId: Schema.String },
+  DismissedBoostPrompt: {},
+  DismissedSampleBanner: {},
+  DismissedToast: { id: Schema.String },
+  DownloadedAnalyticsCsv: {},
+  DuplicatedPost: { postId: Schema.String },
+  EmailAuthCompleted: {
+    authenticated: Schema.Boolean,
+    billingEnabled: Schema.NullOr(Schema.Boolean),
+    email: Schema.NullOr(Schema.String),
+    error: Schema.NullOr(Schema.String),
+    githubEnabled: Schema.Boolean,
+    googleEnabled: Schema.Boolean,
+    name: Schema.NullOr(Schema.String),
+    oauthProviders: Schema.NullOr(OAuthProvidersModelSchema),
+    ok: Schema.Boolean,
+    redirected: Schema.optional(Schema.Boolean),
+    requiresEmailVerification: Schema.optional(Schema.Boolean),
+    sessions: Schema.Array(SampleUserSession),
+    twoFactorEnabled: Schema.Boolean,
+    twoFactorRequired: Schema.Boolean,
+    userId: Schema.NullOr(Schema.String),
+    workspaces: Schema.Array(SampleWorkspaceSchema),
+  },
+  EnterpriseStateHydrated: {
+    authoritative: Schema.optional(Schema.Boolean),
+    error: Schema.optional(Schema.NullOr(Schema.String)),
+    notice: Schema.optional(Schema.NullOr(Schema.String)),
+    state: Schema.Unknown,
+    workspaceId: Schema.String,
+  },
+  EnteredDemoMode: {},
+  ErasedWorkspace: {},
+  HoveredChartPoint: { index: Schema.NullOr(Schema.Finite) },
+  InvitationAccepted: {
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+    workspaceId: Schema.String,
+  },
+  InvitedMember: {},
+  MediaFileUploadFailed: {
+    error: Schema.String,
+    filename: Schema.String,
+  },
+  MediaFileUploaded: {
+    altText: Schema.String,
+    byteSize: Schema.Finite,
+    filename: Schema.String,
+    mediaAssetId: Schema.String,
+    mimeType: Schema.String,
+    publicUrl: Schema.String,
+    workspaceId: Schema.String,
+  },
+  MovedXLinkToSelfReply: {},
+  NavigatedAuthMode: { mode: Schema.Literals(["login", "signup"]) },
+  NavigatedBackToWorkspace: {},
+  NavigatedToLogin: {},
+  NavigatedToSection: {
+    section: Schema.Literals(["publish", "media", "analytics", "ads", "settings"]),
+  },
+  NavigatedToSettings: { page: SettingsNavLiteral },
+  OAuthAppRegisteredRemote: {
+    clientId: Schema.String,
+    clientSecret: Schema.NullOr(Schema.String),
+    error: Schema.NullOr(Schema.String),
+    id: Schema.String,
+    name: Schema.String,
+    ok: Schema.Boolean,
+    redirectUri: Schema.String,
+    scopes: Schema.Array(Schema.String),
+    workspaceId: Schema.String,
+  },
+  OAuthConsentCompleted: {
+    accepted: Schema.Boolean,
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+    redirected: Schema.optional(Schema.Boolean),
+  },
+  OpenedBillingPortal: {},
+  OpenedBoostForPost: { postId: Schema.String },
+  OpenedClientConnectPreview: {},
+  OpenedFilterCategory: { categoryId: Schema.String },
+  OpenedFilterShortcut: {},
+  OpenedModal: { modal: ActiveModalLiteral },
+  OpenedNewPost: {},
+  OpenedNewPostForDay: { day: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) },
+  OpenedPostInComposer: { postId: Schema.String },
+  OpenedReviewBatchPreview: {},
+  PickedUploadFile: {},
+  PostSavedRemote: {
+    draft: ComposerDraft,
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+    postId: Schema.String,
+    status: Schema.Literals(["draft", "inReview", "scheduled"]),
+    workspaceId: Schema.String,
+  },
+  PressedEscape: {},
+  PublicConnectLoaded: {
+    allowedAdNetworks: Schema.Array(AdNetwork),
+    allowedPlatforms: Schema.Array(SocialPlatform),
+    error: Schema.NullOr(Schema.String),
+    label: Schema.String,
+    ok: Schema.Boolean,
+    token: Schema.String,
+  },
+  PublicReviewLoaded: {
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+    posts: Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        platforms: Schema.Array(SocialPlatform),
+        scheduledAtLabel: Schema.String,
+        text: Schema.String,
+        title: Schema.String,
+      }),
+    ),
+    reviewBatchId: Schema.String,
+    title: Schema.String,
+    token: Schema.String,
+  },
+  ReconnectedConnection: { connectionId: Schema.String },
+  RecordedReviewDecision: {
+    decision: Schema.Literals(["approved", "changesRequested"]),
+    postId: Schema.String,
+  },
+  RegeneratedRecoveryCodes: {},
+  RejectedAdProposal: { proposalId: Schema.String },
+  RemoteActionCompleted: {
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+    successMessage: Schema.NullOr(Schema.String),
+  },
+  RemoteBackupCodesCompleted: {
+    backupCodes: Schema.Array(Schema.String),
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+  },
+  RemoteMfaToggleCompleted: {
+    backupCodes: Schema.Array(Schema.String),
+    enabled: Schema.Boolean,
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+    pendingVerification: Schema.optional(Schema.Boolean),
+    totpUri: Schema.optional(Schema.String),
+  },
+  RemoteMfaVerifiedCompleted: {
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+  },
+  RemoteWebhookCreated: {
+    endpointId: Schema.String,
+    error: Schema.NullOr(Schema.String),
+    events: Schema.Array(Schema.String),
+    ok: Schema.Boolean,
+    secret: Schema.String,
+    url: Schema.String,
+    workspaceId: Schema.String,
+  },
+  RemoteWorkspaceBootstrapped: {
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+    workspace: Schema.NullOr(SampleWorkspaceSchema),
+  },
+  RemovedByoXApp: {},
+  RemovedMember: { memberId: Schema.String },
+  RemovedPaymentMethod: {},
+  RemovedXLinksForCloud: {},
+  ResetAuditDisplay: {},
+  ResetClientConnectLink: {},
+  ResetConnectionsDisplay: {},
+  ResetDevLogsDisplay: {},
+  ResetMediaDisplay: {},
+  ResetMembersDisplay: {},
+  ResetPublishDisplay: {},
+  RetriedFailedPost: { postId: Schema.String },
+  ReviewBatchCreated: {
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+    reviewUrl: Schema.String,
+    workspaceId: Schema.String,
+  },
+  RevokedAllOtherSessions: {},
+  RevokedApiKey: { keyId: Schema.String },
+  RevokedInvitation: { invitationId: Schema.String },
+  RevokedOAuthApp: { appId: Schema.String },
+  RevokedSession: { sessionId: Schema.String },
+  RolledBackAdProposal: { proposalId: Schema.String },
+  RotatedScimToken: {},
+  RotatedWebhookSecret: { webhookId: Schema.String },
+  SamlDomainVerifiedRemote: {
+    error: Schema.NullOr(Schema.String),
+    reason: Schema.NullOr(Schema.String),
+    state: Schema.Unknown,
+    verified: Schema.Boolean,
+    workspaceId: Schema.String,
+  },
+  SamlSsoCompleted: { error: Schema.NullOr(Schema.String), ok: Schema.Boolean },
+  SavedAccountDefaultWorkspace: {},
+  SavedAccountIdentity: {},
+  SavedAdAccountCaps: { accountId: Schema.String },
+  SavedByoXApp: {},
+  SavedComposerPost: { status: Schema.Literals(["draft", "inReview", "scheduled"]) },
+  SavedSamlConfig: {},
+  SavedWorkspaceIdentity: {},
+  SavedWorkspaceTimezone: {},
+  ScimTokenRotatedRemote: {
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+    token: Schema.String,
+    tokenPrefix: Schema.String,
+    workspaceId: Schema.String,
+  },
+  SelectedApiKeyPreset: { preset: Schema.Literals(["all", "readOnly", "restricted"]) },
+  SelectedIdentityMediaFile: {
+    filename: Schema.String,
+    scope: Schema.Literals(["workspace", "account"]),
+  },
+  SelectedOnboardingRole: { role: Schema.Literals(["creator", "agency"]) },
+  SelectedWorkspace: { workspaceId: Schema.String },
+  SentTestWebhook: { webhookId: Schema.String },
+  SignedOut: {},
+  StartedAdOAuth: { network: AdNetwork },
+  StartedSocialAuth: { provider: Schema.Literals(["google", "github"]) },
+  SteppedCalendarPeriod: { delta: Schema.Literals([-1, 0, 1]) },
+  SubmittedBlueskyConnect: {},
+  SubmittedEmailAuth: {},
+  SubmittedOAuthConsent: { accept: Schema.Boolean },
+  SubmittedSamlSso: {},
+  SubmittedTwoFactor: {},
+  SwitchedWelcomeAccount: {},
+  ToggledAccountMfa: { enabled: Schema.Boolean },
+  ToggledAccountNotification: { enabled: Schema.Boolean, key: NotificationKeyLiteral },
+  ToggledAccountOAuthProvider: { provider: Schema.Literals(["google", "github"]) },
+  ToggledAdAccountWrites: { accountId: Schema.String, enableWrites: Schema.Boolean },
+  ToggledAnalyticsCsvPreview: {},
+  ToggledApiKeyScope: { scope: Schema.String },
+  ToggledAuditDisplayProp: { propId: Schema.String },
+  ToggledCommandPalette: {},
+  ToggledComposerMedia: { mediaId: Schema.String },
+  ToggledComposerPlatform: { platform: SocialPlatform },
+  ToggledComposerXLinkCap: { confirmed: Schema.Boolean },
+  ToggledConnectionsDisplayProp: { propId: Schema.String },
+  ToggledConnectionsOnlyExpiring: { onlyExpiring: Schema.Boolean },
+  ToggledDevLogsDisplayProp: { propId: Schema.String },
+  ToggledDevLogsVolumeChart: { show: Schema.Boolean },
+  ToggledExpandedDevLog: { logId: Schema.String },
+  ToggledFilterBarMenu: { menu: Schema.Literals(["filter", "display"]) },
+  ToggledIdentityMediaMenu: {},
+  ToggledMcpSnippet: {},
+  ToggledMediaDisplayProp: { propId: Schema.String },
+  ToggledMembersDisplayProp: { propId: Schema.String },
+  ToggledMobileMenu: {},
+  ToggledPublishDisplayProp: { propId: Schema.String },
+  ToggledPublishShowPublished: { show: Schema.Boolean },
+  ToggledRowMenu: { rowId: Schema.String },
+  ToggledSamlEnabled: { enabled: Schema.Boolean },
+  ToggledScimEnabled: { enabled: Schema.Boolean },
+  ToggledTheme: {},
+  ToggledTwoFactorBackupMode: {},
+  ToggledUserMenu: {},
+  ToggledWebhookActive: { webhookId: Schema.String },
+  ToggledWebhookEvent: { eventName: Schema.String },
+  ToggledWelcomeHelp: {},
+  ToggledWorkspaceMenu: {},
+  ToggledXAnalyticsOptIn: { connectionId: Schema.String, enabled: Schema.Boolean },
+  UpdatedMediaAltText: { altText: Schema.String, assetId: Schema.String },
+  UpdatedMemberRole: {
+    memberId: Schema.String,
+    role: Schema.Literals(["owner", "editor", "approver"]),
+  },
+  VerifiedSamlDomain: {},
+  WebhookRotatedRemote: {
+    error: Schema.NullOr(Schema.String),
+    newEndpointId: Schema.String,
+    ok: Schema.Boolean,
+    oldEndpointId: Schema.String,
+    secret: Schema.String,
+    workspaceId: Schema.String,
+  },
+  WorkspaceErasedRemote: {
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+    workspaceId: Schema.String,
+  },
+  WorkspaceHydratedRemote: {
+    hydrationSeq: Schema.Int,
+    syncDrafts: Schema.Boolean,
+    workspace: SampleWorkspaceSchema,
+  },
+});
+
+export type AppMessage = typeof AppMessage.Type;
+
+export const AppModel = Schema.Struct({
+  accountDeleted: Schema.Boolean,
+  acctAvatarDraft: Schema.String,
+  acctDefaultWorkspaceDraft: Schema.String,
+  acctEmailDraft: Schema.String,
+  acctMfaPasswordDraft: Schema.String,
+  acctNameDraft: Schema.String,
+  activeFilterCategory: Schema.NullOr(Schema.String),
+  activeModal: ActiveModalLiteral,
+  adDailyCapDrafts: Schema.Record(Schema.String, Schema.String),
+  adMonthlyCeilingDrafts: Schema.Record(Schema.String, Schema.String),
+  adsMetric: Schema.Literals(["spend", "clicks", "conversions"]),
+  adsTab: Schema.Literals(["overview", "queue", "accounts"]),
+  analyticsCsvOpen: Schema.Boolean,
+  analyticsMetric: Schema.Literals(["impressions", "engagements", "clicks"]),
+  analyticsOriginFilter: Schema.Literals(["all", "peal", "native"]),
+  apiKeyPreset: Schema.Literals(["all", "readOnly", "restricted"]),
+  apiKeyScopes: Schema.Array(Schema.String),
+  auditCategory: Schema.Literals(["all", "ads", "auth", "keys", "connections", "workspace"]),
+  auditDisplayProps: Schema.Array(Schema.String),
+  auditSearch: Schema.String,
+  auditSort: Schema.Literals(["newest", "actor"]),
+  authEmail: Schema.String,
+  authError: Schema.NullOr(Schema.String),
+  authName: Schema.String,
+  authNotice: Schema.NullOr(Schema.String),
+  authPassword: Schema.String,
+  authSamlDomain: Schema.String,
+  authStatus: Schema.Literals(["checking", "authenticated", "unauthenticated"]),
+  authSubmitting: Schema.Boolean,
+  authTwoFactorCode: Schema.String,
+  authTwoFactorRequired: Schema.Boolean,
+  authTwoFactorUseBackup: Schema.Boolean,
+  blueskyAppPassword: Schema.String,
+  blueskyIdentifier: Schema.String,
+  boostPostId: Schema.NullOr(Schema.String),
+  byoXClientIdDraft: Schema.String,
+  byoXClientSecretDraft: Schema.String,
+  calendarPeriodOffset: Schema.Finite,
+  calendarRange: Schema.Literals(["week", "month"]),
+  chartRange: Schema.Literals(["7d", "14d", "30d"]),
+  commandPaletteOpen: Schema.Boolean,
+  commandQuery: Schema.String,
+  composerDraft: ComposerDraft,
+  composerPreviewPlatform: Schema.NullOr(SocialPlatform),
+  composerSavedNotice: Schema.NullOr(Schema.String),
+  connectionsDisplayProps: Schema.Array(Schema.String),
+  connectionsHealthFilter: Schema.Literals([
+    "all",
+    "connected",
+    "expiringSoon",
+    "reconnectRequired",
+  ]),
+  connectionsOnlyExpiring: Schema.Boolean,
+  connectionsPlatformFilter: Schema.Union([Schema.Literal("all"), SocialPlatform]),
+  connectionsSearch: Schema.String,
+  connectionsSort: Schema.Literals(["name", "expiry", "platform"]),
+  copiedFieldId: Schema.NullOr(Schema.String),
+  deleteAccountConfirm: Schema.String,
+  deleteAccountPassword: Schema.String,
+  deleteWorkspacePhrase: Schema.String,
+  deleteWorkspaceSlugConfirm: Schema.String,
+  devLogKindFilter: Schema.Literals(["all", "api", "webhook"]),
+  devLogSearch: Schema.String,
+  devLogSort: Schema.Literals(["newest", "latency"]),
+  devLogStatusFilter: Schema.Literals(["all", "2xx", "errors"]),
+  devLogsDisplayProps: Schema.Array(Schema.String),
+  devLogsShowChart: Schema.Boolean,
+  erasureCompleted: Schema.Boolean,
+  expandedDevLogId: Schema.NullOr(Schema.String),
+  filterPopoverQuery: Schema.String,
+  githubAuthEnabled: Schema.Boolean,
+  googleAuthEnabled: Schema.Boolean,
+  hoveredChartIndex: Schema.NullOr(Schema.Finite),
+  identityMediaMenuOpen: Schema.Boolean,
+  inviteEmail: Schema.String,
+  inviteRole: Schema.Literals(["owner", "editor", "approver"]),
+  isDemoMode: Schema.Boolean,
+  mcpClientTab: Schema.Literals(["claude", "cursor", "codex", "generic"]),
+  mcpSnippetOpen: Schema.Boolean,
+  mediaDisplayProps: Schema.Array(Schema.String),
+  mediaFilter: Schema.Literals(["all", "document", "image", "video"]),
+  mediaLayout: Schema.Literals(["grid", "list"]),
+  mediaSearch: Schema.String,
+  mediaSort: Schema.Literals(["name", "largest", "smallest"]),
+  membersDisplayProps: Schema.Array(Schema.String),
+  membersRoleFilter: Schema.Literals(["all", "owner", "editor", "approver"]),
+  membersSearch: Schema.String,
+  membersSort: Schema.Literals(["name", "role"]),
+  membersTab: Schema.Literals(["members", "invitations"]),
+  mobileMenuOpen: Schema.Boolean,
+  modalSubmitting: Schema.Boolean,
+  newApiKeyName: Schema.String,
+  newOAuthAppName: Schema.String,
+  newOAuthRedirectUri: Schema.String,
+  newWebhookEvents: Schema.Array(Schema.String),
+  newWebhookUrl: Schema.String,
+  newWorkspaceName: Schema.String,
+  newWorkspaceSlug: Schema.String,
+  nextSeq: Schema.Finite,
+  oauthProviders: Schema.NullOr(OAuthProvidersModelSchema),
+  onboardingRole: Schema.NullOr(Schema.Literals(["creator", "agency"])),
+  onboardingWorkspaceName: Schema.String,
+  openFilterBarMenu: Schema.NullOr(Schema.Literals(["filter", "display"])),
+  openRowMenuId: Schema.NullOr(Schema.String),
+  pendingMfaBackupCodes: Schema.Array(Schema.String),
+  pendingMfaTotpUri: Schema.String,
+  pendingOAuthQuery: Schema.String,
+  publicConnect: Schema.NullOr(PublicConnectStateSchema),
+  publicReview: Schema.NullOr(PublicReviewStateSchema),
+  publishDensity: Schema.Literals(["cards", "rows"]),
+  publishDisplayProps: Schema.Array(Schema.String),
+  publishPlatformFilter: Schema.Union([Schema.Literal("all"), SocialPlatform]),
+  publishSearchQuery: Schema.String,
+  publishShowPublished: Schema.Boolean,
+  publishSort: Schema.Literals(["soonest", "latest", "status", "title"]),
+  publishStatusFilter: Schema.Literals([
+    "all",
+    "draft",
+    "inReview",
+    "scheduled",
+    "published",
+    "failed",
+  ]),
+  publishViewMode: Schema.Literals(["list", "calendar"]),
+  recoveryCodes: Schema.Array(Schema.String),
+  revealTokenLabel: Schema.String,
+  revealTokenValue: Schema.String,
+  reviewCommentDrafts: Schema.Record(Schema.String, Schema.String),
+  reviewerName: Schema.String,
+  route: AppRoute,
+  samlCertificateDraft: Schema.String,
+  samlDomainDraft: Schema.String,
+  samlEntryPointDraft: Schema.String,
+  samlIssuerDraft: Schema.String,
+  samlMetadataUrlDraft: Schema.String,
+  samlVerifyingDomain: Schema.Boolean,
+  savingComposerWorkspaceId: Schema.NullOr(Schema.String),
+  serverBillingEnabled: Schema.NullOr(Schema.Boolean),
+  sessionEpoch: Schema.Int,
+  snapshot: WorkspaceSnapshot,
+  systemDark: Schema.Boolean,
+  theme: Schema.Literals(["system", "light", "dark"]),
+  toasts: Schema.Array(ToastItemSchema),
+  twoFactorSetupCode: Schema.String,
+  twoFactorSetupError: Schema.NullOr(Schema.String),
+  uploadAltText: Schema.String,
+  uploadFilename: Schema.String,
+  uploadMediaType: MediaType,
+  userMenuOpen: Schema.Boolean,
+  welcomeHelpOpen: Schema.Boolean,
+  welcomeSwitchNotice: Schema.Boolean,
+  workspaceHydrationSeq: Schema.Record(Schema.String, Schema.Int),
+  workspaceMenuOpen: Schema.Boolean,
+  wsLogoColorDraft: Schema.String,
+  wsNameDraft: Schema.String,
+  wsSlugDraft: Schema.String,
+  wsTimezoneDraft: Schema.String,
+  xMonthlyCapDraft: Schema.String,
+});
+
+export type AppModel = typeof AppModel.Type;
+
+export type AppProps = { readonly route: AppRoute };
+
+export type AppQueries = {
+  readonly persistedWorkspace: Component.QueryOne<typeof WorkspaceSnapshotQuery>;
+};
+
+export type AppUpdate<Tag extends AppMessage["_tag"]> = Component.Update<
+  AppModel,
+  AppMessage,
+  never,
+  AppProps,
+  AppQueries,
+  Extract<AppMessage, { readonly _tag: Tag }>
+>;
+
+export type AppMsg<Tag extends AppMessage["_tag"]> = Extract<AppMessage, { readonly _tag: Tag }>;
+
+export const isLiveMutating = (model: { readonly isDemoMode: boolean }): boolean =>
+  isLiveBrowserSession() && !model.isDemoMode;
+
+export const isTargetWorkspaceActive = (
+  model: { readonly isDemoMode: boolean; readonly snapshot: WorkspaceSnapshot },
+  workspaceId: string,
+): boolean =>
+  workspaceId.length > 0 &&
+  workspaceId === activeWorkspaceOf(model.snapshot).id &&
+  !model.isDemoMode;
+
+export const hasWorkspaceId = (snapshot: WorkspaceSnapshot, workspaceId: string): boolean =>
+  snapshot.workspaces.some((ws) => ws.id === workspaceId);
+
+export const defaultNotifications = () => makeEmptyWorkspaceSnapshot().account.notifications;
+
+export const isPublicUnauthRoute = (route: AppRoute): boolean =>
+  route._tag === "Login" ||
+  route._tag === "Signup" ||
+  route._tag === "Review" ||
+  route._tag === "Connect" ||
+  route._tag === "Invite" ||
+  isDemoRoute(route);
+
+export const readInitialSystemDark = (): boolean => {
+  try {
+    return globalThis.window?.matchMedia?.("(prefers-color-scheme: dark)").matches === true;
+  } catch {
+    return false;
+  }
+};
+
+export const currentBrowserRelativePath = (route: AppRoute): string => {
+  if (typeof globalThis.window !== "undefined") {
+    const { pathname, search } = globalThis.window.location;
+    if (isSafeRelativeRedirect(pathname)) {
+      return `${pathname}${search}`;
+    }
+  }
+
+  return AppRoute.printPath(route);
+};
+
+export const assignRelativeRedirectIfSafe = (redirectTarget: string | undefined): boolean => {
+  if (
+    redirectTarget === undefined ||
+    !isSafeRelativeRedirect(redirectTarget) ||
+    typeof globalThis.window === "undefined"
+  ) {
+    return false;
+  }
+
+  globalThis.window.location.assign(redirectTarget);
+
+  return true;
+};
+
+export interface ParsedConnectedSearch {
+  readonly adNetworks: readonly AdNetwork[];
+  readonly oauthError: string | null;
+  readonly platforms: readonly SocialPlatform[];
+}
+
+export const parseConnectedFromLocationSearch = (): ParsedConnectedSearch => {
+  if (typeof globalThis.window === "undefined") {
+    return { adNetworks: [], oauthError: null, platforms: [] };
+  }
+
+  const params = new URLSearchParams(globalThis.window.location.search);
+  const connectedRaw = params.get("connected")?.trim() ?? "";
+  const oauthErrorRaw = params.get("oauth_error")?.trim() ?? "";
+  const platforms: SocialPlatform[] = [];
+  const adNetworks: AdNetwork[] = [];
+
+  if (connectedRaw.length > 0) {
+    const social = Schema.decodeUnknownOption(SocialPlatform)(connectedRaw);
+    if (Option.isSome(social)) {
+      platforms.push(social.value);
+    }
+
+    const adNet = Schema.decodeUnknownOption(AdNetwork)(connectedRaw);
+    if (Option.isSome(adNet)) {
+      adNetworks.push(adNet.value);
+    }
+  }
+
+  return {
+    adNetworks,
+    oauthError: oauthErrorRaw.length > 0 ? oauthErrorRaw : null,
+    platforms,
+  };
+};
+
+export const triggerCsvBlobDownload = (csv: string, filename: string): void => {
+  if (typeof globalThis.document === "undefined" || typeof globalThis.URL === "undefined") {
+    return;
+  }
+
+  try {
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const objectUrl = globalThis.URL.createObjectURL(blob);
+    const link = globalThis.document.createElement("a");
+    link.href = objectUrl;
+    link.download = filename;
+    link.click();
+    globalThis.URL.revokeObjectURL(objectUrl);
+  } catch {
+    // Ignore download failures in headless/non-DOM environments.
+  }
+};
+
+export const readBrowserSearchParams = (): URLSearchParams => {
+  const search = globalThis.window?.location?.search ?? "";
+
+  return new URLSearchParams(search);
+};
+
+export const extractPendingOAuthQueryFromWindow = (): string => {
+  const raw = (globalThis.window?.location?.search ?? "").replace(/^\?/u, "");
+  if (raw.includes("response_type=") || raw.includes("client_id=") || raw.includes("sig=")) {
+    return raw;
+  }
+
+  return "";
+};
+
+export const toSubscribableWebhookEvents = (
+  rawEvents: readonly string[],
+): readonly SubscribableEventType[] => {
+  const result: SubscribableEventType[] = [];
+  for (const name of rawEvents) {
+    const decoded = Schema.decodeUnknownOption(SubscribableEventType)(name);
+    if (Option.isSome(decoded)) {
+      result.push(decoded.value);
+    }
+  }
+
+  return result.length > 0 ? result : ["post.published"];
+};
+
+export const normalizeMediaTypeValue = (mimeType: string): MediaType => {
+  const decoded = Schema.decodeUnknownOption(MediaType)(mimeType);
+
+  return Option.isSome(decoded) ? decoded.value : "image/png";
+};
+
+export const persistWorkspaceLocalMeta = (userId: string, workspace: SampleWorkspace): void => {
+  if (userId.trim().length === 0 || workspace.id.trim().length === 0) {
+    return;
+  }
+
+  const postMetaById: Record<
+    string,
+    {
+      readonly firstComment: string;
+      readonly linkedAdCampaignId: string | null;
+      readonly liveVerified: boolean;
+      readonly liveVerifiedNote: string | null;
+      readonly sortOrder: number;
+      readonly title: string;
+      readonly xThreadFollowUpOverride?: string;
+    }
+  > = {};
+
+  for (const post of workspace.posts) {
+    postMetaById[post.id] = {
+      firstComment: post.firstComment,
+      linkedAdCampaignId: post.linkedAdCampaignId,
+      liveVerified: post.liveVerified,
+      liveVerifiedNote: post.liveVerifiedNote,
+      sortOrder: post.sortOrder,
+      title: post.title,
+      ...(post.xThreadFollowUpOverride !== undefined
+        ? { xThreadFollowUpOverride: post.xThreadFollowUpOverride }
+        : {}),
+    };
+  }
+
+  saveWorkspaceLocalMeta(userId, workspace.id, {
+    clientConnectLink: workspace.clientConnectLink,
+    logoColor: workspace.logoColor,
+    mediaAssets: [...workspace.mediaAssets],
+    postMetaById,
+    reviewShareLink: workspace.reviewShareLink,
+    webhooks: [...workspace.webhooks],
+  });
+};
+
+export const persistTargetWorkspaceIfLive = (
+  model: { readonly isDemoMode: boolean },
+  snapshot: WorkspaceSnapshot,
+  workspaceId: string,
+): void => {
+  if (!isLiveMutating(model)) {
+    return;
+  }
+
+  const target = snapshot.workspaces.find((ws) => ws.id === workspaceId);
+  if (target !== undefined) {
+    persistWorkspaceLocalMeta(snapshot.account.id ?? "", target);
+  }
+};
+
+export const mergeHydratedWorkspace = (
+  userId: string,
+  existing: SampleWorkspace | undefined,
+  incoming: SampleWorkspace,
+): SampleWorkspace => {
+  const persisted = readWorkspaceLocalMeta(userId, incoming.id);
+  const existingPostsById = new Map((existing?.posts ?? []).map((post) => [post.id, post]));
+  const persistedPostMeta = persisted?.postMetaById ?? {};
+
+  const mergedPosts = incoming.posts.map((post) => {
+    const localPost = existingPostsById.get(post.id);
+    const savedMeta = persistedPostMeta[post.id];
+
+    const xFollowUpOverride =
+      localPost?.xThreadFollowUpOverride ?? savedMeta?.xThreadFollowUpOverride;
+
+    return {
+      ...post,
+      firstComment: localPost?.firstComment || savedMeta?.firstComment || post.firstComment,
+      linkedAdCampaignId:
+        localPost?.linkedAdCampaignId ?? savedMeta?.linkedAdCampaignId ?? post.linkedAdCampaignId,
+      liveVerified: localPost?.liveVerified ?? savedMeta?.liveVerified ?? post.liveVerified,
+      liveVerifiedNote:
+        localPost?.liveVerifiedNote ?? savedMeta?.liveVerifiedNote ?? post.liveVerifiedNote,
+      sortOrder: localPost?.sortOrder ?? savedMeta?.sortOrder ?? post.sortOrder,
+      title:
+        (localPost?.title && localPost.title !== "Untitled post" ? localPost.title : undefined) ??
+        (savedMeta?.title && savedMeta.title !== "Untitled post" ? savedMeta.title : undefined) ??
+        post.title,
+      ...(xFollowUpOverride !== undefined ? { xThreadFollowUpOverride: xFollowUpOverride } : {}),
+    };
+  });
+
+  let mergedMedia = persisted?.mediaAssets ?? [];
+  if (incoming.mediaAssets.length > 0) {
+    mergedMedia = incoming.mediaAssets;
+  } else if (existing !== undefined && existing.mediaAssets.length > 0) {
+    mergedMedia = existing.mediaAssets;
+  }
+
+  let mergedWebhooks = persisted?.webhooks ?? [];
+  if (incoming.webhooks.length > 0) {
+    mergedWebhooks = incoming.webhooks;
+  } else if (existing !== undefined && existing.webhooks.length > 0) {
+    mergedWebhooks = existing.webhooks;
+  }
+
+  const mergedConnectLink =
+    incoming.clientConnectLink || existing?.clientConnectLink || persisted?.clientConnectLink || "";
+  const mergedReviewLink =
+    incoming.reviewShareLink || existing?.reviewShareLink || persisted?.reviewShareLink || "";
+  const mergedLogoColor = existing?.logoColor || persisted?.logoColor || incoming.logoColor;
+
+  return {
+    ...incoming,
+    clientConnectLink: mergedConnectLink,
+    logoColor: mergedLogoColor,
+    mediaAssets: [...mergedMedia],
+    posts: mergedPosts,
+    reviewShareLink: mergedReviewLink,
+    webhooks: [...mergedWebhooks],
+  };
+};
+
+export const syncDraftsForWorkspace = (workspace: SampleWorkspace) => ({
+  byoXClientIdDraft: workspace.byoXAppClientId ?? "",
+  byoXClientSecretDraft: "",
+  samlCertificateDraft: workspace.samlSso.certificate ?? "",
+  samlDomainDraft: workspace.samlSso.domain,
+  samlEntryPointDraft: workspace.samlSso.entryPoint ?? "",
+  samlIssuerDraft: workspace.samlSso.issuer ?? "",
+  samlMetadataUrlDraft: workspace.samlSso.metadataUrl,
+  wsLogoColorDraft: workspace.logoColor,
+  wsNameDraft: workspace.name,
+  wsSlugDraft: workspace.slug,
+  wsTimezoneDraft: workspace.timezone,
+  xMonthlyCapDraft: String(Math.round(workspace.xMonthlyCapCents / 100)),
+});
+
+/**
+ * Shared session-boundary reset patch applied across sign-out, account deletion,
+ * and welcome account switching to wipe drafts, secrets, overlays, in-flight flags,
+ * public viewer payloads, and toasts while advancing `sessionEpoch`.
+ */
+export const resetSessionStatePatch = (model: AppModel) => ({
+  ...modalClosePatch,
+  ...overlayClosePatch,
+  accountDeleted: false,
+  acctAvatarDraft: "",
+  acctDefaultWorkspaceDraft: "",
+  acctEmailDraft: "",
+  acctMfaPasswordDraft: "",
+  acctNameDraft: "",
+  adDailyCapDrafts: {},
+  adMonthlyCeilingDrafts: {},
+  authEmail: "",
+  authError: null,
+  authName: "",
+  authNotice: null,
+  authPassword: "",
+  authSamlDomain: "",
+  authSubmitting: false,
+  authTwoFactorCode: "",
+  authTwoFactorRequired: false,
+  authTwoFactorUseBackup: false,
+  blueskyAppPassword: "",
+  blueskyIdentifier: "",
+  boostPostId: null,
+  byoXClientIdDraft: "",
+  byoXClientSecretDraft: "",
+  composerDraft: makeDefaultComposerDraft([]),
+  composerPreviewPlatform: null,
+  composerSavedNotice: null,
+  copiedFieldId: null,
+  deleteAccountPassword: "",
+  erasureCompleted: false,
+  inviteEmail: "",
+  mobileMenuOpen: false,
+  modalSubmitting: false,
+  newApiKeyName: "",
+  newOAuthAppName: "",
+  newOAuthRedirectUri: "",
+  newWebhookUrl: "",
+  newWorkspaceName: "",
+  newWorkspaceSlug: "",
+  onboardingWorkspaceName: "",
+  pendingMfaBackupCodes: [],
+  pendingMfaTotpUri: "",
+  pendingOAuthQuery: "",
+  publicConnect: null,
+  publicReview: null,
+  recoveryCodes: [],
+  revealTokenLabel: "",
+  revealTokenValue: "",
+  reviewCommentDrafts: {},
+  reviewerName: "",
+  samlCertificateDraft: "",
+  samlDomainDraft: "",
+  samlEntryPointDraft: "",
+  samlIssuerDraft: "",
+  samlMetadataUrlDraft: "",
+  samlVerifyingDomain: false,
+  savingComposerWorkspaceId: null,
+  sessionEpoch: model.sessionEpoch + 1,
+  toasts: [],
+  twoFactorSetupCode: "",
+  twoFactorSetupError: null,
+  uploadAltText: "",
+  uploadFilename: "",
+  workspaceHydrationSeq: {},
+  wsLogoColorDraft: "",
+  wsNameDraft: "",
+  wsSlugDraft: "",
+  wsTimezoneDraft: "",
+  xMonthlyCapDraft: "0",
+});
+
+export const activateWorkspaceSideEffects = (
+  accountId: string | undefined,
+  workspace: SampleWorkspace,
+  isDemoMode: boolean,
+): void => {
+  if (isDemoMode || workspace.id.length === 0) {
+    setActiveBackendWorkspaceId("");
+
+    return;
+  }
+
+  setActiveBackendWorkspaceId(workspace.id);
+  if (accountId !== undefined && accountId.length > 0) {
+    savePersistedSessionScope(accountId, workspace.id);
+  }
+  groupAppWorkspace(workspace.id, { name: workspace.name, planTier: workspace.planTier });
+};
+
+export const allocateWorkspaceHydration = (model: AppModel, workspaceId: string) => {
+  const hydrationSeq = (model.workspaceHydrationSeq[workspaceId] ?? 0) + 1;
+
+  return {
+    hydrationSeq,
+    workspaceHydrationSeq: {
+      ...model.workspaceHydrationSeq,
+      [workspaceId]: hydrationSeq,
+    },
+  };
+};
+
+export const makeSessionHydrateCommand = (sessionEpoch: number) =>
+  LoadBrowserSessionCommand.make({}).pipe(
+    Command.map((bundle) =>
+      AppMessage.BrowserSessionHydrated({
+        authenticated: bundle.session?.authenticated === true,
+        billingEnabled: bundle.billingEnabled,
+        email: bundle.session?.user?.email ?? null,
+        githubEnabled: bundle.runtimeConfig?.providers.github === true,
+        googleEnabled: bundle.runtimeConfig?.providers.google === true,
+        name: bundle.session?.user?.name ?? null,
+        oauthProviders: bundle.oauthProviders,
+        sessionEpoch,
+        sessions: [...bundle.sessions],
+        twoFactorEnabled: bundle.session?.user?.twoFactorEnabled === true,
+        userId: bundle.session?.user?.id ?? null,
+        workspaces: [...bundle.workspaces],
+      }),
+    ),
+  );
+
+export const makeHydrateWorkspaceCmd = (
+  model: AppModel,
+  ws: SampleWorkspace,
+  hydrationSeq: number,
+  syncDrafts: boolean,
+) =>
+  HydrateWorkspaceCommand.make({
+    billingEnabled: model.serverBillingEnabled ?? ws.planTier !== "selfHosted",
+    userEmail: model.snapshot.account.email,
+    userId: model.snapshot.account.id ?? "",
+    userName: model.snapshot.account.name,
+    userTwoFactorEnabled: model.snapshot.account.mfaEnabled,
+    workspaceId: ws.id,
+    workspaceName: ws.name,
+    workspaceSlug: ws.slug,
+  }).pipe(
+    Command.map(({ workspace }) =>
+      AppMessage.WorkspaceHydratedRemote({ hydrationSeq, syncDrafts, workspace }),
+    ),
+  );
+
+export const mapPublicReviewPayload = (token: string, payload: PublicReviewBatchPayload) => ({
+  error: null as string | null,
+  ok: true,
+  posts: payload.posts.map((post) => ({
+    id: post.postId,
+    platforms: Array.from(new Set((post.targets ?? []).map((t) => t.platform))),
+    scheduledAtLabel: post.scheduledAt ?? "Unscheduled",
+    text: post.parts?.[0]?.text ?? post.previewText,
+    title: (post.parts?.[0]?.text ?? post.previewText).split("\n")[0]?.slice(0, 64) || post.postId,
+  })),
+  reviewBatchId: payload.reviewBatchId,
+  title: payload.title,
+  token,
+});
+
+export const mapPublicConnectPayload = (token: string, payload: PublicConnectLinkPayload) => ({
+  allowedAdNetworks: [...payload.allowedAdNetworks],
+  allowedPlatforms: [...payload.allowedPlatforms],
+  error: null as string | null,
+  label: payload.label,
+  ok: true,
+  token,
+});
+
+const isOverlayOrComposerOpen = (model: {
+  readonly activeModal: string;
+  readonly commandPaletteOpen: boolean;
+  readonly route: AppRoute;
+}): boolean =>
+  model.route._tag === "PublishNew" ||
+  model.route._tag === "PublishPost" ||
+  model.activeModal !== "none" ||
+  model.commandPaletteOpen;
+
+export const keyboardSubscriptionFor = (model: {
+  readonly activeModal: string;
+  readonly commandPaletteOpen: boolean;
+  readonly route: AppRoute;
+}) => {
+  if (isStandaloneRoute(model.route)) {
+    return HtmlSubscription.keySequences([
+      {
+        key: "Escape",
+        message: AppMessage.PressedEscape(),
+        whileModal: true,
+        whileTyping: true,
+      },
+    ]);
+  }
+
+  const inComposer = model.route._tag === "PublishNew" || model.route._tag === "PublishPost";
+  const modalOrPaletteOpen = model.activeModal !== "none" || model.commandPaletteOpen;
+
+  if (isOverlayOrComposerOpen(model)) {
+    return HtmlSubscription.keySequences([
+      {
+        key: "k",
+        message: AppMessage.ToggledCommandPalette(),
+        mod: true,
+        whileModal: true,
+        whileTyping: true,
+      },
+      {
+        key: "Escape",
+        message: AppMessage.PressedEscape(),
+        whileModal: true,
+        // Never close Composer while typing inside an input/textarea; keep whileTyping for modals/command palette.
+        whileTyping: modalOrPaletteOpen || !inComposer,
+      },
+    ]);
+  }
+
+  return HtmlSubscription.keySequences([
+    {
+      key: "k",
+      message: AppMessage.ToggledCommandPalette(),
+      mod: true,
+      whileModal: true,
+      whileTyping: true,
+    },
+    {
+      key: "Escape",
+      message: AppMessage.PressedEscape(),
+      whileModal: true,
+      whileTyping: true,
+    },
+    { key: "c", message: AppMessage.OpenedNewPost() },
+    ...(isFilterableRoute(model.route)
+      ? [{ key: "f", message: AppMessage.OpenedFilterShortcut() }]
+      : []),
+    ...(model.route._tag === "SettingsMembers"
+      ? [{ key: "m", message: AppMessage.OpenedModal({ modal: "inviteMember" }) }]
+      : []),
+    { keys: ["g", "p"], message: AppMessage.NavigatedToSection({ section: "publish" }) },
+    { keys: ["g", "m"], message: AppMessage.NavigatedToSection({ section: "media" }) },
+    { keys: ["g", "a"], message: AppMessage.NavigatedToSection({ section: "analytics" }) },
+    { keys: ["g", "d"], message: AppMessage.NavigatedToSection({ section: "ads" }) },
+    { keys: ["g", "s"], message: AppMessage.NavigatedToSection({ section: "settings" }) },
+  ]);
+};

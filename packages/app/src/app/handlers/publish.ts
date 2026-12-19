@@ -1,0 +1,1095 @@
+import { isXLinkPostBlocked } from "@peal/shared/Pricing";
+import { Command } from "effect/ui";
+import {
+  evaluateComposerDraft,
+  makeDefaultComposerDraft,
+} from "../../features/composer/ComposerView.ts";
+import { defaultPublishDisplayProps } from "../../features/publish/PublishView.ts";
+import type { SamplePost, SampleReviewDecision } from "../../state/WorkspaceData.ts";
+import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
+import {
+  CancelPostCommand,
+  CreateReviewBatchCommand,
+  SavePostCommand,
+  SubmitPublicReviewDecisionCommand,
+} from "../AppCommands.ts";
+import {
+  activeWorkspaceOf,
+  appendToast,
+  AppNavigation,
+  copyTextSafely,
+  formatTodayUtcLabel,
+  postToDraft,
+  reviewTokenOf,
+  scheduledLabelForDayOfWeek,
+  stripXLinksForCloud,
+  stripXLinksToReply,
+  toggleDisplayProp,
+  updateActiveWorkspace,
+  updateWorkspaceById,
+} from "../AppHelpers.ts";
+import type { AppMsg, AppUpdate } from "./shared.ts";
+import {
+  allocateWorkspaceHydration,
+  AppMessage,
+  hasWorkspaceId,
+  isLiveMutating,
+  isTargetWorkspaceActive,
+  makeHydrateWorkspaceCmd,
+  persistTargetWorkspaceIfLive,
+} from "./shared.ts";
+
+export const publishHandlers = {
+  AttachedMediaToComposer: (
+    $: AppUpdate<"AttachedMediaToComposer">,
+    { assetId }: AppMsg<"AttachedMediaToComposer">,
+  ) => {
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    const exists = $.model.composerDraft.mediaIds.includes(assetId);
+    const nextMediaIds = exists
+      ? $.model.composerDraft.mediaIds
+      : [...$.model.composerDraft.mediaIds, assetId];
+
+    return $.evolve({
+      composerDraft: { ...$.model.composerDraft, mediaIds: nextMediaIds },
+      composerSavedNotice: null,
+    }).run(
+      AppNavigation.PublishNew.push({ params: { workspace: workspace.slug } }).pipe(Command.asNoop),
+    );
+  },
+
+  ChangedCalendarRange: (
+    $: AppUpdate<"ChangedCalendarRange">,
+    { range }: AppMsg<"ChangedCalendarRange">,
+  ) => $.evolve({ calendarPeriodOffset: 0, calendarRange: range }),
+
+  ChangedComposerDay: ($: AppUpdate<"ChangedComposerDay">, { day }: AppMsg<"ChangedComposerDay">) =>
+    $.evolve({
+      composerDraft: {
+        ...$.model.composerDraft,
+        dayOfWeek: day,
+        scheduledAtLabel: scheduledLabelForDayOfWeek(day, $.model.composerDraft.scheduledAtLabel),
+      },
+      composerSavedNotice: null,
+    }),
+
+  ChangedComposerFirstComment: (
+    $: AppUpdate<"ChangedComposerFirstComment">,
+    { value }: AppMsg<"ChangedComposerFirstComment">,
+  ) =>
+    $.evolve({
+      composerDraft: { ...$.model.composerDraft, firstComment: value },
+      composerSavedNotice: null,
+    }),
+
+  ChangedComposerInstagramFormat: (
+    $: AppUpdate<"ChangedComposerInstagramFormat">,
+    { format }: AppMsg<"ChangedComposerInstagramFormat">,
+  ) =>
+    $.evolve({
+      composerDraft: { ...$.model.composerDraft, instagramFormat: format },
+      composerSavedNotice: null,
+    }),
+
+  ChangedComposerScheduledAt: (
+    $: AppUpdate<"ChangedComposerScheduledAt">,
+    { value }: AppMsg<"ChangedComposerScheduledAt">,
+  ) =>
+    $.evolve({
+      composerDraft: { ...$.model.composerDraft, scheduledAtLabel: value },
+      composerSavedNotice: null,
+    }),
+
+  ChangedComposerText: (
+    $: AppUpdate<"ChangedComposerText">,
+    { value }: AppMsg<"ChangedComposerText">,
+  ) =>
+    $.evolve({
+      composerDraft: { ...$.model.composerDraft, text: value },
+      composerSavedNotice: null,
+    }),
+
+  ChangedComposerThreadFollowUp: (
+    $: AppUpdate<"ChangedComposerThreadFollowUp">,
+    { value }: AppMsg<"ChangedComposerThreadFollowUp">,
+  ) =>
+    $.evolve({
+      composerDraft: {
+        ...$.model.composerDraft,
+        threadFollowUp: value,
+        xThreadFollowUpOverride: null,
+      },
+      composerSavedNotice: null,
+    }),
+
+  ChangedComposerTiktokMode: (
+    $: AppUpdate<"ChangedComposerTiktokMode">,
+    { mode }: AppMsg<"ChangedComposerTiktokMode">,
+  ) =>
+    $.evolve({
+      composerDraft: { ...$.model.composerDraft, tiktokMode: mode },
+      composerSavedNotice: null,
+    }),
+
+  ChangedComposerTitle: (
+    $: AppUpdate<"ChangedComposerTitle">,
+    { value }: AppMsg<"ChangedComposerTitle">,
+  ) =>
+    $.evolve({
+      composerDraft: { ...$.model.composerDraft, title: value },
+      composerSavedNotice: null,
+    }),
+
+  ChangedComposerXOverride: (
+    $: AppUpdate<"ChangedComposerXOverride">,
+    { value }: AppMsg<"ChangedComposerXOverride">,
+  ) =>
+    $.evolve({
+      composerDraft: { ...$.model.composerDraft, xOverrideText: value },
+      composerSavedNotice: null,
+    }),
+
+  ChangedPreviewPlatform: (
+    $: AppUpdate<"ChangedPreviewPlatform">,
+    { platform }: AppMsg<"ChangedPreviewPlatform">,
+  ) => $.evolve({ composerPreviewPlatform: platform }),
+
+  ChangedPublishDensity: (
+    $: AppUpdate<"ChangedPublishDensity">,
+    { density }: AppMsg<"ChangedPublishDensity">,
+  ) => {
+    if ($.model.publishViewMode !== "list") {
+      const workspace = activeWorkspaceOf($.model.snapshot);
+
+      return $.evolve({ publishDensity: density, publishViewMode: "list" as const }).run(
+        AppNavigation.Publish.replace({
+          params: { workspace: workspace.slug },
+          search: { view: "list" },
+        }).pipe(Command.asNoop),
+      );
+    }
+
+    return $.evolve({ publishDensity: density });
+  },
+
+  ChangedPublishPlatformFilter: (
+    $: AppUpdate<"ChangedPublishPlatformFilter">,
+    { filter }: AppMsg<"ChangedPublishPlatformFilter">,
+  ) =>
+    $.evolve({
+      activeFilterCategory: null,
+      filterPopoverQuery: "",
+      openFilterBarMenu: null,
+      publishPlatformFilter: filter,
+    }),
+
+  ChangedPublishSearchQuery: (
+    $: AppUpdate<"ChangedPublishSearchQuery">,
+    { query }: AppMsg<"ChangedPublishSearchQuery">,
+  ) => $.evolve({ publishSearchQuery: query }),
+
+  ChangedPublishSort: (
+    $: AppUpdate<"ChangedPublishSort">,
+    { sort }: AppMsg<"ChangedPublishSort">,
+  ) => $.evolve({ publishSort: sort }),
+
+  ChangedPublishStatusFilter: (
+    $: AppUpdate<"ChangedPublishStatusFilter">,
+    { filter }: AppMsg<"ChangedPublishStatusFilter">,
+  ) =>
+    $.evolve({
+      activeFilterCategory: null,
+      filterPopoverQuery: "",
+      openFilterBarMenu: null,
+      publishStatusFilter: filter,
+    }),
+
+  ChangedPublishViewMode: (
+    $: AppUpdate<"ChangedPublishViewMode">,
+    { view }: AppMsg<"ChangedPublishViewMode">,
+  ) => {
+    const workspace = activeWorkspaceOf($.model.snapshot);
+
+    return $.evolve({ openFilterBarMenu: null, openRowMenuId: null, publishViewMode: view }).run(
+      AppNavigation.Publish.replace({
+        params: { workspace: workspace.slug },
+        search: { view },
+      }).pipe(Command.asNoop),
+    );
+  },
+
+  ChangedReviewComment: (
+    $: AppUpdate<"ChangedReviewComment">,
+    { comment, postId }: AppMsg<"ChangedReviewComment">,
+  ) =>
+    $.evolve({
+      reviewCommentDrafts: { ...$.model.reviewCommentDrafts, [postId]: comment },
+    }),
+
+  ChangedReviewerName: (
+    $: AppUpdate<"ChangedReviewerName">,
+    { name }: AppMsg<"ChangedReviewerName">,
+  ) => $.evolve({ reviewerName: name }),
+
+  ClearedPublishFilters: ($: AppUpdate<"ClearedPublishFilters">) =>
+    $.evolve({
+      activeFilterCategory: null,
+      filterPopoverQuery: "",
+      openFilterBarMenu: null,
+      publishPlatformFilter: "all" as const,
+      publishSearchQuery: "",
+      publishStatusFilter: "all" as const,
+    }),
+
+  ClosedComposer: ($: AppUpdate<"ClosedComposer">) => {
+    const workspace = activeWorkspaceOf($.model.snapshot);
+
+    return $.evolve({ composerSavedNotice: null }).run(
+      AppNavigation.Publish.push({
+        params: { workspace: workspace.slug },
+        search: { view: $.model.publishViewMode },
+      }).pipe(Command.asNoop),
+    );
+  },
+
+  DeletedPost: ($: AppUpdate<"DeletedPost">, { postId }: AppMsg<"DeletedPost">) => {
+    const seq = $.model.nextSeq;
+    const workspace = activeWorkspaceOf($.model.snapshot);
+
+    const next = $.evolve({
+      nextSeq: seq + 1,
+      openRowMenuId: null,
+      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
+        ...ws,
+        posts: ws.posts.filter((post) => post.id !== postId),
+      })),
+      toasts: appendToast($.model.toasts, seq, "Post deleted", "info"),
+    });
+
+    if (isLiveMutating($.model)) {
+      return next.run(
+        CancelPostCommand.make({ postId, workspaceId: workspace.id }).pipe(
+          Command.map((res) =>
+            AppMessage.RemoteActionCompleted({
+              error: res.ok ? null : res.error,
+              ok: res.ok,
+              successMessage: null,
+            }),
+          ),
+        ),
+      );
+    }
+
+    return next;
+  },
+
+  DuplicatedPost: ($: AppUpdate<"DuplicatedPost">, { postId }: AppMsg<"DuplicatedPost">) => {
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    const source = workspace.posts.find((item) => item.id === postId);
+
+    if (source === undefined) {
+      return $.evolve({ openRowMenuId: null });
+    }
+
+    const seq = $.model.nextSeq;
+    const copy: SamplePost = {
+      ...source,
+      failureReason: null,
+      id: `post_copy_${String(seq)}`,
+      linkedAdCampaignId: null,
+      liveVerified: false,
+      liveVerifiedNote: null,
+      sortOrder: source.sortOrder + 1,
+      status: "draft",
+      title: `${source.title} (Copy)`,
+    };
+
+    const next = $.evolve({
+      nextSeq: seq + 1,
+      openRowMenuId: null,
+      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
+        ...ws,
+        posts: [copy, ...ws.posts],
+      })),
+      toasts: appendToast($.model.toasts, seq, `Duplicated "${source.title}" as draft`, "success"),
+    });
+
+    if (isLiveMutating($.model)) {
+      return next.run(
+        SavePostCommand.make({
+          connections: [...workspace.connections],
+          dayOfWeek: copy.dayOfWeek,
+          editingPostId: null,
+          instagramFormat: copy.instagramFormat,
+          mediaIds: [...copy.mediaIds],
+          mode: "draft",
+          platforms: [...copy.platforms],
+          scheduledAtLabel: copy.scheduledAtLabel,
+          text: copy.text,
+          threadFollowUp: copy.threadFollowUp,
+          tiktokMode: copy.tiktokMode,
+          timeZone: workspace.timezone,
+          workspaceId: workspace.id,
+          xOverrideText: copy.xOverrideText,
+          xThreadFollowUpOverride: null,
+        }).pipe(
+          Command.map((res) =>
+            AppMessage.RemoteActionCompleted({
+              error: res.ok ? null : res.error,
+              ok: res.ok,
+              successMessage: null,
+            }),
+          ),
+        ),
+      );
+    }
+
+    return next;
+  },
+
+  MovedXLinkToSelfReply: ($: AppUpdate<"MovedXLinkToSelfReply">) => {
+    const moved = stripXLinksToReply($.model.composerDraft);
+
+    return $.evolve({
+      composerDraft: {
+        ...$.model.composerDraft,
+        threadFollowUp: moved.replyText,
+        xLinkCapConfirmed: false,
+        xOverrideText: moved.cleanedText,
+        xThreadFollowUpOverride: null,
+      },
+    });
+  },
+
+  OpenedNewPost: ($: AppUpdate<"OpenedNewPost">) => {
+    const workspace = activeWorkspaceOf($.model.snapshot);
+
+    return $.evolve({
+      activeModal: "none" as const,
+      commandPaletteOpen: false,
+      commandQuery: "",
+      composerDraft: makeDefaultComposerDraft(workspace.connections),
+      composerPreviewPlatform: workspace.connections[0]?.platform ?? null,
+      composerSavedNotice: null,
+    }).run(
+      AppNavigation.PublishNew.push({ params: { workspace: workspace.slug } }).pipe(Command.asNoop),
+    );
+  },
+
+  OpenedNewPostForDay: (
+    $: AppUpdate<"OpenedNewPostForDay">,
+    { day }: AppMsg<"OpenedNewPostForDay">,
+  ) => {
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    const base = makeDefaultComposerDraft(workspace.connections);
+
+    return $.evolve({
+      commandPaletteOpen: false,
+      composerDraft: {
+        ...base,
+        dayOfWeek: day,
+        scheduledAtLabel: scheduledLabelForDayOfWeek(day, base.scheduledAtLabel),
+      },
+      composerPreviewPlatform: base.platforms[0] ?? null,
+      composerSavedNotice: null,
+    }).run(
+      AppNavigation.PublishNew.push({ params: { workspace: workspace.slug } }).pipe(Command.asNoop),
+    );
+  },
+
+  OpenedPostInComposer: (
+    $: AppUpdate<"OpenedPostInComposer">,
+    { postId }: AppMsg<"OpenedPostInComposer">,
+  ) => {
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    const found = workspace.posts.find((post) => post.id === postId);
+
+    if (found === undefined) {
+      return $.model;
+    }
+
+    return $.evolve({
+      commandPaletteOpen: false,
+      commandQuery: "",
+      composerDraft: postToDraft(found),
+      composerPreviewPlatform: found.platforms[0] ?? null,
+      composerSavedNotice: null,
+      openRowMenuId: null,
+    }).run(
+      AppNavigation.PublishPost.push({
+        params: { postId: found.id, workspace: workspace.slug },
+      }).pipe(Command.asNoop),
+    );
+  },
+
+  OpenedReviewBatchPreview: ($: AppUpdate<"OpenedReviewBatchPreview">) => {
+    const workspace = activeWorkspaceOf($.model.snapshot);
+
+    if (isLiveMutating($.model)) {
+      const postIds = workspace.posts
+        .filter((post) => post.status === "inReview" || post.status === "draft")
+        .map((post) => post.id);
+      if (postIds.length === 0) {
+        const seq = $.model.nextSeq;
+
+        return $.evolve({
+          commandPaletteOpen: false,
+          commandQuery: "",
+          nextSeq: seq + 1,
+          toasts: appendToast(
+            $.model.toasts,
+            seq,
+            "Create or submit at least one post before sharing a review link",
+            "info",
+          ),
+        });
+      }
+
+      return $.evolve({ commandPaletteOpen: false, commandQuery: "" }).run(
+        CreateReviewBatchCommand.make({
+          postIds,
+          title: `${workspace.name} Review Batch`,
+          workspaceId: workspace.id,
+        }).pipe(
+          Command.map((res) =>
+            AppMessage.ReviewBatchCreated({
+              error: res.ok ? null : res.error,
+              ok: res.ok,
+              reviewUrl: res.ok ? res.data.reviewUrl : "",
+              workspaceId: workspace.id,
+            }),
+          ),
+        ),
+      );
+    }
+
+    const token = reviewTokenOf(workspace.reviewShareLink);
+    if (token.length === 0) {
+      const seq = $.model.nextSeq;
+
+      return $.evolve({
+        commandPaletteOpen: false,
+        commandQuery: "",
+        nextSeq: seq + 1,
+        toasts: appendToast($.model.toasts, seq, "No review link available yet", "info"),
+      });
+    }
+
+    return $.evolve({ commandPaletteOpen: false, commandQuery: "" }).run(
+      AppNavigation.Review.push({
+        params: { token },
+      }).pipe(Command.asNoop),
+    );
+  },
+
+  PostSavedRemote: (
+    $: AppUpdate<"PostSavedRemote">,
+    { draft, error, ok, postId, status, workspaceId }: AppMsg<"PostSavedRemote">,
+  ) => {
+    const clearSaving =
+      $.model.savingComposerWorkspaceId === workspaceId ? { savingComposerWorkspaceId: null } : {};
+    if (!hasWorkspaceId($.model.snapshot, workspaceId)) {
+      return Object.keys(clearSaving).length > 0 ? $.evolve(clearSaving) : $.model;
+    }
+
+    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
+    const seq = $.model.nextSeq;
+    if (!ok || postId.length === 0) {
+      if (!isTargetActive) {
+        return Object.keys(clearSaving).length > 0 ? $.evolve(clearSaving) : $.model;
+      }
+
+      return $.evolve({
+        ...clearSaving,
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "Could not save post",
+          "danger",
+          error ?? "Server rejected this post.",
+        ),
+      });
+    }
+
+    const targetWorkspace = $.model.snapshot.workspaces.find((ws) => ws.id === workspaceId);
+    const existingPost = targetWorkspace?.posts.find((item) => item.id === postId);
+    const nextPost: SamplePost = {
+      dayOfWeek: draft.dayOfWeek,
+      draftPreservedOnFailure: false,
+      failureReason: null,
+      firstComment: draft.firstComment,
+      id: postId,
+      instagramFormat: draft.instagramFormat,
+      linkedAdCampaignId: existingPost?.linkedAdCampaignId ?? null,
+      liveVerified: existingPost?.liveVerified ?? false,
+      liveVerifiedNote: existingPost?.liveVerifiedNote ?? null,
+      mediaIds: [...draft.mediaIds],
+      platforms: [...draft.platforms],
+      scheduledAtLabel: draft.scheduledAtLabel,
+      sortOrder: existingPost?.sortOrder ?? 202612181000 + seq,
+      status,
+      text: draft.text,
+      threadFollowUp: draft.threadFollowUp,
+      tiktokMode: draft.tiktokMode,
+      title: draft.title.trim().length > 0 ? draft.title.trim() : "Untitled post",
+      xOverrideText: draft.xOverrideText,
+      ...(draft.xThreadFollowUpOverride !== undefined && draft.xThreadFollowUpOverride !== null
+        ? { xThreadFollowUpOverride: draft.xThreadFollowUpOverride }
+        : {}),
+    };
+
+    if (status === "scheduled") {
+      captureAppEvent("post_scheduled", {
+        platformCount: draft.platforms.length,
+        status,
+      });
+    }
+
+    const nextSnapshot = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => {
+      const exists = ws.posts.some((item) => item.id === postId);
+      const posts = exists
+        ? ws.posts.map((item) => (item.id === postId ? nextPost : item))
+        : [nextPost, ...ws.posts];
+
+      return { ...ws, posts };
+    });
+    persistTargetWorkspaceIfLive($.model, nextSnapshot, workspaceId);
+
+    const savedStatusLabel: Readonly<Record<"draft" | "inReview" | "scheduled", string>> = {
+      draft: "Draft saved",
+      inReview: "Sent for client review",
+      scheduled: "Post scheduled",
+    };
+    const statusPhrase = savedStatusLabel[status];
+
+    if (!isTargetActive) {
+      return $.evolve({
+        ...clearSaving,
+        nextSeq: seq + 1,
+        snapshot: nextSnapshot,
+      });
+    }
+
+    const updatedTarget = nextSnapshot.workspaces.find((ws) => ws.id === workspaceId);
+    const hydration =
+      updatedTarget !== undefined && updatedTarget.id.length > 0
+        ? allocateWorkspaceHydration($.model, updatedTarget.id)
+        : undefined;
+
+    const nextState = $.evolve({
+      ...clearSaving,
+      composerDraft: { ...draft, editingPostId: postId },
+      composerSavedNotice: `${statusPhrase}: "${nextPost.title}".`,
+      nextSeq: seq + 1,
+      snapshot: nextSnapshot,
+      toasts: appendToast($.model.toasts, seq, statusPhrase, "success", nextPost.title),
+      ...(hydration !== undefined
+        ? { workspaceHydrationSeq: hydration.workspaceHydrationSeq }
+        : {}),
+    });
+
+    const cmds = [];
+    if ($.model.route._tag === "PublishNew" && targetWorkspace !== undefined) {
+      cmds.push(
+        AppNavigation.PublishPost.replace({
+          params: { postId, workspace: targetWorkspace.slug },
+        }).pipe(Command.asNoop),
+      );
+    }
+    if (updatedTarget !== undefined && hydration !== undefined) {
+      cmds.push(makeHydrateWorkspaceCmd($.model, updatedTarget, hydration.hydrationSeq, false));
+    }
+
+    return cmds.length > 0 ? nextState.run(...cmds) : nextState;
+  },
+
+  PublicReviewLoaded: (
+    $: AppUpdate<"PublicReviewLoaded">,
+    { error, ok, posts, reviewBatchId, title, token }: AppMsg<"PublicReviewLoaded">,
+  ) => {
+    if ($.model.route._tag !== "Review" || $.model.route.params.token !== token) {
+      return $.model;
+    }
+
+    return $.evolve({
+      publicReview: {
+        decisions: [],
+        error: ok ? null : (error ?? "Review link is invalid or expired."),
+        loading: false,
+        posts: [...posts],
+        reviewBatchId,
+        title,
+        token,
+      },
+    });
+  },
+
+  RecordedReviewDecision: (
+    $: AppUpdate<"RecordedReviewDecision">,
+    { decision, postId }: AppMsg<"RecordedReviewDecision">,
+  ) => {
+    const reviewer = $.model.reviewerName.trim();
+    const comment = $.model.reviewCommentDrafts[postId] ?? "";
+
+    if (decision === "approved") {
+      captureAppEvent("review_batch_approved", { postId });
+    }
+
+    const nextDecision: SampleReviewDecision = {
+      comment,
+      decidedAt: isLiveMutating($.model) ? formatTodayUtcLabel() : "Dec 16, 2026",
+      decision,
+      postId,
+      reviewerName: reviewer,
+    };
+
+    const nextPublicReview =
+      $.model.publicReview !== null
+        ? {
+            ...$.model.publicReview,
+            decisions: $.model.publicReview.decisions.some((item) => item.postId === postId)
+              ? $.model.publicReview.decisions.map((item) =>
+                  item.postId === postId ? nextDecision : item,
+                )
+              : [...$.model.publicReview.decisions, nextDecision],
+          }
+        : null;
+
+    const next = $.evolve({
+      publicReview: nextPublicReview,
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => {
+        const exists = workspace.reviewDecisions.some((item) => item.postId === postId);
+
+        return {
+          ...workspace,
+          posts:
+            decision === "approved"
+              ? workspace.posts.map((post) =>
+                  post.id === postId && post.status === "inReview"
+                    ? { ...post, status: "scheduled" as const }
+                    : post,
+                )
+              : workspace.posts,
+          reviewDecisions: exists
+            ? workspace.reviewDecisions.map((item) =>
+                item.postId === postId ? nextDecision : item,
+              )
+            : [...workspace.reviewDecisions, nextDecision],
+        };
+      }),
+    });
+
+    if (isLiveMutating($.model) && $.model.route._tag === "Review") {
+      return next.run(
+        SubmitPublicReviewDecisionCommand.make({
+          comment: comment.trim().length > 0 ? comment.trim() : null,
+          decision,
+          postId,
+          reviewerName: reviewer,
+          token: $.model.route.params.token,
+        }).pipe(
+          Command.map((res) =>
+            AppMessage.RemoteActionCompleted({
+              error: res.ok ? null : res.error,
+              ok: res.ok,
+              successMessage: res.ok ? "Review decision recorded" : null,
+            }),
+          ),
+        ),
+      );
+    }
+
+    return next;
+  },
+
+  RemovedXLinksForCloud: ($: AppUpdate<"RemovedXLinksForCloud">) => {
+    const stripped = stripXLinksForCloud($.model.composerDraft);
+    const seq = $.model.nextSeq;
+    const hasBluesky = $.model.composerDraft.platforms.includes("bluesky");
+
+    return $.evolve({
+      composerDraft: {
+        ...$.model.composerDraft,
+        // Preserve shared threadFollowUp intact for Bluesky by placing X-stripped follow-up in xThreadFollowUpOverride!
+        ...(hasBluesky
+          ? { xThreadFollowUpOverride: stripped.replyText }
+          : { threadFollowUp: stripped.replyText, xThreadFollowUpOverride: null }),
+        xLinkCapConfirmed: false,
+        xOverrideText: stripped.cleanedText,
+      },
+      nextSeq: seq + 1,
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        "Removed outbound links from X copy",
+        "info",
+        "Links remain intact on your other selected connections.",
+      ),
+    });
+  },
+
+  ResetPublishDisplay: ($: AppUpdate<"ResetPublishDisplay">) => {
+    const next = $.evolve({
+      publishDensity: "cards" as const,
+      publishDisplayProps: [...defaultPublishDisplayProps],
+      publishShowPublished: true,
+      publishSort: "soonest" as const,
+      publishViewMode: "list" as const,
+    });
+
+    if ($.model.publishViewMode !== "list") {
+      const workspace = activeWorkspaceOf($.model.snapshot);
+
+      return next.run(
+        AppNavigation.Publish.replace({
+          params: { workspace: workspace.slug },
+          search: { view: "list" },
+        }).pipe(Command.asNoop),
+      );
+    }
+
+    return next;
+  },
+
+  RetriedFailedPost: (
+    $: AppUpdate<"RetriedFailedPost">,
+    { postId }: AppMsg<"RetriedFailedPost">,
+  ) => {
+    const seq = $.model.nextSeq;
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    const target = workspace.posts.find((item) => item.id === postId);
+
+    const next = $.evolve({
+      nextSeq: seq + 1,
+      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
+        ...ws,
+        posts: ws.posts.map((post) =>
+          post.id === postId
+            ? {
+                ...post,
+                draftPreservedOnFailure: false,
+                failureReason: null,
+                status: "scheduled" as const,
+              }
+            : post,
+        ),
+      })),
+      toasts: appendToast($.model.toasts, seq, "Post re-queued for publishing", "success"),
+    });
+
+    if (isLiveMutating($.model) && target !== undefined) {
+      return next.run(
+        SavePostCommand.make({
+          connections: [...workspace.connections],
+          dayOfWeek: target.dayOfWeek,
+          editingPostId: target.id,
+          instagramFormat: target.instagramFormat,
+          mediaIds: [...target.mediaIds],
+          mode: "schedule",
+          platforms: [...target.platforms],
+          scheduledAtLabel: target.scheduledAtLabel,
+          text: target.text,
+          threadFollowUp: target.threadFollowUp,
+          tiktokMode: target.tiktokMode,
+          timeZone: workspace.timezone,
+          workspaceId: workspace.id,
+          xOverrideText: target.xOverrideText,
+          xThreadFollowUpOverride: null,
+        }).pipe(
+          Command.map((res) =>
+            AppMessage.RemoteActionCompleted({
+              error: res.ok ? null : res.error,
+              ok: res.ok,
+              successMessage: null,
+            }),
+          ),
+        ),
+      );
+    }
+
+    return next;
+  },
+
+  ReviewBatchCreated: (
+    $: AppUpdate<"ReviewBatchCreated">,
+    { error, ok, reviewUrl, workspaceId }: AppMsg<"ReviewBatchCreated">,
+  ) => {
+    if (!hasWorkspaceId($.model.snapshot, workspaceId)) {
+      return $.model;
+    }
+
+    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
+    const seq = $.model.nextSeq;
+    if (!ok || reviewUrl.length === 0) {
+      if (!isTargetActive) {
+        return $.model;
+      }
+
+      return $.evolve({
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "Could not create review link",
+          "danger",
+          error ?? "Server rejected review batch creation.",
+        ),
+      });
+    }
+
+    const nextSnap = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
+      ...ws,
+      reviewShareLink: reviewUrl,
+    }));
+    persistTargetWorkspaceIfLive($.model, nextSnap, workspaceId);
+
+    if (isTargetActive) {
+      copyTextSafely(reviewUrl);
+    }
+
+    return $.evolve({
+      ...(isTargetActive
+        ? {
+            nextSeq: seq + 1,
+            toasts: appendToast(
+              $.model.toasts,
+              seq,
+              "Review link created & copied",
+              "success",
+              reviewUrl,
+            ),
+          }
+        : {}),
+      snapshot: nextSnap,
+    });
+  },
+
+  SavedComposerPost: (
+    $: AppUpdate<"SavedComposerPost">,
+    { status }: AppMsg<"SavedComposerPost">,
+  ) => {
+    const draft = $.model.composerDraft;
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    const xLinkPostsBlockedOnCloud = isXLinkPostBlocked({
+      billingEnabled: $.model.serverBillingEnabled ?? workspace.planTier !== "selfHosted",
+      tier: workspace.planTier,
+      xBillingMode: workspace.xBillingMode,
+    });
+
+    if (status !== "draft") {
+      const evaluation = evaluateComposerDraft(
+        draft,
+        workspace.mediaAssets,
+        xLinkPostsBlockedOnCloud,
+        workspace.connections,
+      );
+
+      if (evaluation.hasBlockingIssues) {
+        const seq = $.model.nextSeq;
+
+        return $.evolve({
+          nextSeq: seq + 1,
+          toasts: appendToast(
+            $.model.toasts,
+            seq,
+            evaluation.xLinkBlocked && xLinkPostsBlockedOnCloud
+              ? "X link posts are blocked on Peal Cloud"
+              : "Resolve validation checks before scheduling",
+            "danger",
+          ),
+        });
+      }
+    }
+
+    if (isLiveMutating($.model)) {
+      if ($.model.savingComposerWorkspaceId === workspace.id) {
+        return $.model;
+      }
+
+      let rpcMode: "draft" | "review" | "schedule" = "draft";
+      if (status === "inReview") {
+        rpcMode = "review";
+      } else if (status === "scheduled") {
+        rpcMode = "schedule";
+      }
+
+      return $.evolve({
+        composerSavedNotice: null,
+        savingComposerWorkspaceId: workspace.id,
+      }).run(
+        SavePostCommand.make({
+          connections: [...workspace.connections],
+          dayOfWeek: draft.dayOfWeek,
+          editingPostId: draft.editingPostId,
+          instagramFormat: draft.instagramFormat,
+          mediaIds: [...draft.mediaIds],
+          mode: rpcMode,
+          platforms: [...draft.platforms],
+          scheduledAtLabel: draft.scheduledAtLabel,
+          text: draft.text,
+          threadFollowUp: draft.threadFollowUp,
+          tiktokMode: draft.tiktokMode,
+          timeZone: workspace.timezone,
+          workspaceId: workspace.id,
+          xOverrideText: draft.xOverrideText,
+          xThreadFollowUpOverride: draft.xThreadFollowUpOverride ?? null,
+        }).pipe(
+          Command.map((res) =>
+            AppMessage.PostSavedRemote({
+              draft,
+              error: res.ok ? null : res.error,
+              ok: res.ok,
+              postId: res.ok ? res.data.postId : "",
+              status,
+              workspaceId: workspace.id,
+            }),
+          ),
+        ),
+      );
+    }
+
+    const seq = $.model.nextSeq;
+    const postId = draft.editingPostId ?? `post_custom_${String(seq)}`;
+    const existingPost = workspace.posts.find((item) => item.id === postId);
+
+    // Preserve existing metadata (`linkedAdCampaignId`, `liveVerified`, `liveVerifiedNote`, `sortOrder`) on edit!
+    const nextPost: SamplePost = {
+      dayOfWeek: draft.dayOfWeek,
+      draftPreservedOnFailure: false,
+      failureReason: null,
+      firstComment: draft.firstComment,
+      id: postId,
+      instagramFormat: draft.instagramFormat,
+      linkedAdCampaignId: existingPost?.linkedAdCampaignId ?? null,
+      liveVerified: existingPost?.liveVerified ?? false,
+      liveVerifiedNote: existingPost?.liveVerifiedNote ?? null,
+      mediaIds: [...draft.mediaIds],
+      platforms: [...draft.platforms],
+      scheduledAtLabel: draft.scheduledAtLabel,
+      sortOrder: existingPost?.sortOrder ?? 202612181000 + seq,
+      status,
+      text: draft.text,
+      threadFollowUp: draft.threadFollowUp,
+      tiktokMode: draft.tiktokMode,
+      title: draft.title.trim().length > 0 ? draft.title.trim() : "Untitled post",
+      xOverrideText: draft.xOverrideText,
+      ...(draft.xThreadFollowUpOverride !== undefined && draft.xThreadFollowUpOverride !== null
+        ? { xThreadFollowUpOverride: draft.xThreadFollowUpOverride }
+        : {}),
+    };
+
+    if (status === "scheduled") {
+      captureAppEvent("post_scheduled", {
+        platformCount: draft.platforms.length,
+        status,
+      });
+    }
+
+    const nextSnapshot = updateActiveWorkspace($.model.snapshot, (ws) => {
+      const exists = ws.posts.some((item) => item.id === postId);
+      const posts = exists
+        ? ws.posts.map((item) => (item.id === postId ? nextPost : item))
+        : [nextPost, ...ws.posts];
+
+      return { ...ws, posts };
+    });
+
+    const savedStatusLabel: Readonly<Record<"draft" | "inReview" | "scheduled", string>> = {
+      draft: "Draft saved",
+      inReview: "Sent for client review",
+      scheduled: "Post scheduled",
+    };
+    const statusPhrase = savedStatusLabel[status];
+
+    const nextState = $.evolve({
+      composerDraft: { ...draft, editingPostId: postId },
+      composerSavedNotice: `${statusPhrase}: "${nextPost.title}".`,
+      nextSeq: seq + 1,
+      snapshot: nextSnapshot,
+      toasts: appendToast($.model.toasts, seq, statusPhrase, "success", nextPost.title),
+    });
+
+    return $.model.route._tag === "PublishNew"
+      ? nextState.run(
+          AppNavigation.PublishPost.replace({
+            params: { postId, workspace: workspace.slug },
+          }).pipe(Command.asNoop),
+        )
+      : nextState;
+  },
+
+  SteppedCalendarPeriod: (
+    $: AppUpdate<"SteppedCalendarPeriod">,
+    { delta }: AppMsg<"SteppedCalendarPeriod">,
+  ) =>
+    $.evolve({
+      calendarPeriodOffset: delta === 0 ? 0 : $.model.calendarPeriodOffset + delta,
+    }),
+
+  ToggledComposerMedia: (
+    $: AppUpdate<"ToggledComposerMedia">,
+    { mediaId }: AppMsg<"ToggledComposerMedia">,
+  ) => {
+    const current = $.model.composerDraft.mediaIds;
+    const nextMediaIds = current.includes(mediaId)
+      ? current.filter((item) => item !== mediaId)
+      : [...current, mediaId];
+
+    return $.evolve({
+      composerDraft: { ...$.model.composerDraft, mediaIds: nextMediaIds },
+      composerSavedNotice: null,
+    });
+  },
+
+  ToggledComposerPlatform: (
+    $: AppUpdate<"ToggledComposerPlatform">,
+    { platform }: AppMsg<"ToggledComposerPlatform">,
+  ) => {
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    const current = $.model.composerDraft.platforms;
+    const isSelected = current.includes(platform);
+
+    // Guard unconnected platform toggle-on
+    if (!isSelected && !workspace.connections.some((item) => item.platform === platform)) {
+      const seq = $.model.nextSeq;
+
+      return $.evolve({
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          `Connect ${platform} first in Settings → Connections`,
+          "info",
+        ),
+      });
+    }
+
+    const nextPlatforms = isSelected
+      ? current.filter((item) => item !== platform)
+      : [...current, platform];
+
+    return $.evolve({
+      composerDraft: { ...$.model.composerDraft, platforms: nextPlatforms },
+      composerSavedNotice: null,
+    });
+  },
+
+  ToggledComposerXLinkCap: (
+    $: AppUpdate<"ToggledComposerXLinkCap">,
+    { confirmed }: AppMsg<"ToggledComposerXLinkCap">,
+  ) =>
+    $.evolve({
+      composerDraft: { ...$.model.composerDraft, xLinkCapConfirmed: confirmed },
+    }),
+
+  ToggledPublishDisplayProp: (
+    $: AppUpdate<"ToggledPublishDisplayProp">,
+    { propId }: AppMsg<"ToggledPublishDisplayProp">,
+  ) => $.evolve({ publishDisplayProps: toggleDisplayProp($.model.publishDisplayProps, propId) }),
+
+  ToggledPublishShowPublished: (
+    $: AppUpdate<"ToggledPublishShowPublished">,
+    { show }: AppMsg<"ToggledPublishShowPublished">,
+  ) => $.evolve({ publishShowPublished: show }),
+};
