@@ -269,7 +269,7 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
         ? { ...state, status: "revoked" as const }
         : state,
     ReviewDecisionRecorded: (state, event) =>
-      state._tag === "Active"
+      state._tag === "Active" && state.status !== "completed" && state.status !== "revoked"
         ? {
             ...state,
             decisions: putReviewDecision(state.decisions, {
@@ -344,7 +344,7 @@ export class WorkspaceReviews extends Domain.View("WorkspaceReviews", {
     ReviewDecisionRecorded: (view, event) => {
       const existing = view.batches[event.reviewBatchId];
 
-      return existing === undefined
+      return existing === undefined || existing.status !== "open"
         ? view
         : {
             ...view,

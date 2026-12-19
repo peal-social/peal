@@ -1,0 +1,341 @@
+import { Story } from "@alchemy.run/domain/Story";
+import { describe, expect, it } from "@effect/vitest";
+import {
+  AdAccountId,
+  AdCampaignId,
+  AdChangeProposalId,
+  PostId,
+  PostTargetId,
+  SocialAccountId,
+  UserId,
+  WorkspaceId,
+} from "@peal/shared/Ids";
+import { TimeZone } from "@peal/shared/TimeZone";
+import * as DateTime from "effect/DateTime";
+import { Access, AccessHandlers } from "../src/access/Access.model.ts";
+import { ErasureDeliveryFailed, ErasureNotifier } from "../src/access/ErasureNotifier.external.ts";
+import { Workspace } from "../src/access/Workspace.aggregate.ts";
+import {
+  EraseWorkspace,
+  WorkspaceCreated,
+  WorkspaceErased,
+} from "../src/access/Workspace.command.ts";
+import {
+  AdAccount,
+  AdAccountCommittedSpendUpdated,
+  AdAccountConnected,
+  AdAccountWritesConfigured,
+} from "../src/ads/AdAccount.aggregate.ts";
+import {
+  AdChangeApproved,
+  AdChangeExecutionFailed,
+  AdChangeProposal,
+  AdChangeProposed,
+  AdChangeRollbackRequested,
+  AdChangeVerified,
+  MarkAdChangeFailed,
+  RollbackAdChange,
+} from "../src/ads/AdChangeProposal.aggregate.ts";
+import { AdExecutor, Ads, AdsHandlers, WorkspaceAds } from "../src/ads/Ads.model.ts";
+import { Post } from "../src/publishing/Post.aggregate.ts";
+import { PostCreated, PostScheduled, SchedulePost } from "../src/publishing/Post.command.ts";
+import {
+  PublishDispatcher,
+  PublishDispatchFailed,
+  Publishing,
+  PublishingHandlers,
+} from "../src/publishing/Publishing.model.ts";
+import { humanMember, system } from "../src/shared/Actor.ts";
+import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
+
+const wsId = WorkspaceId.make("ws_policy_guard");
+const ownerId = UserId.make("usr_policy_owner");
+
+const accessStory = Story.make(Access, {
+  layer: AccessHandlers,
+  stub: [ErasureNotifier],
+});
+
+const publishingStory = Story.make(Publishing, {
+  layer: PublishingHandlers,
+  stub: [PublishDispatcher],
+});
+
+const adsStory = Story.make(Ads, {
+  layer: AdsHandlers,
+  stub: [AdExecutor],
+});
+
+describe("Policy retry guards & pre-upgrade rollback safety", () => {
+  it.effect("ErasureCleanupLive invokes purgeWorkspace once instead of retry-looping 3x", () => {
+    const wsRef = Workspace.ref(wsId);
+
+    return accessStory(
+      Story.given(
+        wsRef,
+        new WorkspaceCreated({
+          name: "Policy Guard WS",
+          ownerId,
+          slug: "policy-guard-ws",
+          timeZone: TimeZone.make("UTC"),
+          workspaceId: wsId,
+        }),
+      ),
+      Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+      Story.when(new EraseWorkspace({ workspaceId: wsId })),
+      Story.then(wsRef, new WorkspaceErased({ erasedBy: ownerId, workspaceId: wsId })),
+      Story.call(ErasureNotifier.purgeWorkspace, { erasedBy: ownerId, workspaceId: wsId }),
+      Story.fail(
+        ErasureNotifier.purgeWorkspace,
+        new ErasureDeliveryFailed({ reason: "transient failure" }),
+      ),
+    );
+  });
+
+  it.live(
+    "PublishNotificationsLive emits webhook once on failure while still retrying deterministic queue jobs",
+    () => {
+      const postId = PostId.make("post_policy_retry_1");
+      const postRef = Post.ref(postId);
+      const scheduledAt = DateTime.makeUnsafe("2026-12-20T12:00:00Z");
+
+      return publishingStory(
+        Story.given(
+          postRef,
+          new PostCreated({
+            idempotencyKey: "idem_policy_retry",
+            parts: [{ mediaIds: [], text: "Scheduled post" }],
+            postId,
+            targets: [
+              {
+                platform: "linkedin",
+                socialAccountId: SocialAccountId.make("sa_policy_li"),
+                targetId: PostTargetId.make("tgt_policy_li"),
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new SchedulePost({
+            postId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          postRef,
+          new PostScheduled({
+            approvedByHuman: true,
+            postId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.enqueueScheduledPublish, {
+          postId,
+          scheduledAt,
+          workspaceId: wsId,
+        }),
+        Story.fail(
+          PublishDispatcher.enqueueScheduledPublish,
+          new PublishDispatchFailed({ reason: "transient queue outage" }),
+        ),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventType: "post.scheduled",
+          postId,
+          workspaceId: wsId,
+        }),
+        Story.fail(
+          PublishDispatcher.emitWebhook,
+          new PublishDispatchFailed({ reason: "partial webhook failure" }),
+        ),
+        Story.call(PublishDispatcher.enqueueScheduledPublish, {
+          postId,
+          scheduledAt,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.enqueueScheduledPublish, { queued: true }),
+      );
+    },
+  );
+
+  it.effect(
+    "omits previousTargetDailyBudgetCents on pre-upgrade proposals and skips spend release",
+    () => {
+      const adAccountId = AdAccountId.make("ad_legacy_1");
+      const rollbackPropId = AdChangeProposalId.make("prop_legacy_rollback");
+      const failedPropId = AdChangeProposalId.make("prop_legacy_failed");
+      const accountRef = AdAccount.ref(adAccountId);
+      const rollbackRef = AdChangeProposal.ref(rollbackPropId);
+      const failedRef = AdChangeProposal.ref(failedPropId);
+      const ceiling = {
+        currency: "USD" as const,
+        dailyBudgetCapCents: 10_000,
+        monthlySpendCeilingCents: 200_000,
+      };
+
+      return adsStory(
+        Story.given(
+          accountRef,
+          new AdAccountConnected({
+            adAccountId,
+            defaultAttributionWindow: "1d_view_7d_click",
+            displayName: "Legacy Meta Ads",
+            externalAccountId: "act_legacy",
+            network: "meta",
+            vaultRef: "vault:meta:legacy",
+            workspaceId: wsId,
+          }),
+          new AdAccountWritesConfigured({
+            adAccountId,
+            ceiling,
+            status: "writesApproved",
+            workspaceId: wsId,
+          }),
+          new AdAccountCommittedSpendUpdated({
+            adAccountId,
+            committedDailyBudgetCents: 7500,
+            targetDailyBudgetCents: 7500,
+            targetRef: "campaign:camp_legacy",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.given(
+          rollbackRef,
+          new AdChangeProposed({
+            adAccountId,
+            campaignId: AdCampaignId.make("camp_legacy"),
+            currentValue: "$50.00/day",
+            estimatedDailySpendDeltaCents: 2500,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            linkedPostId: null,
+            network: "meta",
+            proposalId: rollbackPropId,
+            proposedByKind: "member",
+            proposedDailyBudgetCents: 7500,
+            proposedValue: "$75.00/day",
+            rationale: "Pre-upgrade verified proposal",
+            targetRef: "campaign:camp_legacy",
+            workspaceId: wsId,
+          }),
+          new AdChangeApproved({
+            adAccountId,
+            approvedBy: ownerId,
+            approvedWithinCeiling: true,
+            ceilingDailyBudgetCapCents: 10_000,
+            ceilingMonthlySpendCents: 200_000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            network: "meta",
+            proposalId: rollbackPropId,
+            proposedDailyBudgetCents: 7500,
+            proposedValue: "$75.00/day",
+            targetRef: "campaign:camp_legacy",
+            workspaceId: wsId,
+          }),
+          new AdChangeVerified({
+            liveVerifiedValue: "$75.00/day",
+            previousValueSnapshot: "$50.00/day",
+            proposalId: rollbackPropId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.given(
+          failedRef,
+          new AdChangeProposed({
+            adAccountId,
+            campaignId: AdCampaignId.make("camp_legacy"),
+            currentValue: "$50.00/day",
+            estimatedDailySpendDeltaCents: 2500,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            linkedPostId: null,
+            network: "meta",
+            proposalId: failedPropId,
+            proposedByKind: "member",
+            proposedDailyBudgetCents: 7500,
+            proposedValue: "$75.00/day",
+            rationale: "Pre-upgrade approved proposal",
+            targetRef: "campaign:camp_legacy",
+            workspaceId: wsId,
+          }),
+          new AdChangeApproved({
+            adAccountId,
+            approvedBy: ownerId,
+            approvedWithinCeiling: true,
+            ceilingDailyBudgetCapCents: 10_000,
+            ceilingMonthlySpendCents: 200_000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            network: "meta",
+            proposalId: failedPropId,
+            proposedDailyBudgetCents: 7500,
+            proposedValue: "$75.00/day",
+            targetRef: "campaign:camp_legacy",
+            workspaceId: wsId,
+          }),
+        ),
+        // Rolling back a pre-upgrade proposal omits previousTargetDailyBudgetCents and skips spend release.
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(new RollbackAdChange({ proposalId: rollbackPropId, workspaceId: wsId })),
+        Story.then(
+          rollbackRef,
+          new AdChangeRollbackRequested({
+            adAccountId,
+            expectedTargetDailyBudgetCents: 7500,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            network: "meta",
+            previousValueSnapshot: "$50.00/day",
+            proposalId: rollbackPropId,
+            requestedBy: ownerId,
+            targetRef: "campaign:camp_legacy",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(AdExecutor.rollbackChange, {
+          adAccountId,
+          field: "dailyBudgetCents",
+          network: "meta",
+          previousValueSnapshot: "$50.00/day",
+          proposalId: rollbackPropId,
+          targetRef: "campaign:camp_legacy",
+          workspaceId: wsId,
+        }),
+        Story.succeed(AdExecutor.rollbackChange, { reverted: true }),
+        // Marking a pre-upgrade proposal failed omits previousTargetDailyBudgetCents and skips spend release.
+        Story.provide(CurrentActor, system("ads-executor")),
+        Story.when(
+          new MarkAdChangeFailed({
+            errorMessage: "upstream timeout",
+            proposalId: failedPropId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          failedRef,
+          new AdChangeExecutionFailed({
+            adAccountId,
+            errorMessage: "upstream timeout",
+            expectedTargetDailyBudgetCents: 7500,
+            kind: "updateBudget",
+            proposalId: failedPropId,
+            targetRef: "campaign:camp_legacy",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.view(WorkspaceAds, wsId, (view) => {
+          expect(view.accounts[adAccountId]?.committedDailyBudgetCents).toBe(7500);
+          expect(view.proposals[rollbackPropId]?.status).toBe("rolledBack");
+          expect(view.proposals[failedPropId]?.status).toBe("failed");
+        }),
+      );
+    },
+  );
+});

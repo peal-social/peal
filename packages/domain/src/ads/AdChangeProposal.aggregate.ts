@@ -259,7 +259,9 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
           expectedTargetDailyBudgetCents:
             state.kind === "pauseCampaign" ? 0 : state.proposedDailyBudgetCents,
           kind: state.kind,
-          previousTargetDailyBudgetCents: state.previousTargetDailyBudgetCents ?? 0,
+          ...(state.previousTargetDailyBudgetCents !== undefined
+            ? { previousTargetDailyBudgetCents: state.previousTargetDailyBudgetCents }
+            : {}),
           proposalId: cmd.proposalId,
           targetRef: state.targetRef,
           workspaceId: cmd.workspaceId,
@@ -359,7 +361,9 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
           field: state.field,
           kind: state.kind,
           network: state.network,
-          previousTargetDailyBudgetCents: state.previousTargetDailyBudgetCents ?? 0,
+          ...(state.previousTargetDailyBudgetCents !== undefined
+            ? { previousTargetDailyBudgetCents: state.previousTargetDailyBudgetCents }
+            : {}),
           previousValueSnapshot: state.previousValueSnapshot,
           proposalId: cmd.proposalId,
           requestedBy,

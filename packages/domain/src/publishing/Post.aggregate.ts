@@ -11,7 +11,7 @@ import {
   requireSystem,
   requireWorkspaceAccess,
 } from "../shared/Authorization.ts";
-import { HumanSessionRequired } from "../shared/Rejections.ts";
+import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import {
   CancelPost,
   CreatePost,
@@ -281,6 +281,12 @@ export class Post extends Domain.Aggregate("Post", {
 
       if (post.status === "cancelled" || post.status === "published") {
         return [];
+      }
+
+      if (post.status === "publishing") {
+        return yield* new Forbidden({
+          reason: "Cannot cancel a post while publishing is in progress.",
+        });
       }
 
       return [new PostCancelled({ postId: cmd.postId, workspaceId: cmd.workspaceId })];

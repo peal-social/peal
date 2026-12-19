@@ -1,6 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import { policyRetryOptions, retryPolicyDelivery } from "../shared/PolicyRetry.ts";
 import { ErasureNotifier } from "./ErasureNotifier.external.ts";
 import { Workspace } from "./Workspace.aggregate.ts";
 import { WorkspaceErased } from "./Workspace.command.ts";
@@ -16,15 +15,26 @@ export const ErasureCleanupLive = ErasureCleanup.toLayer(
     const notifier = yield* ErasureNotifier;
 
     return Effect.fn(function* ({ event }) {
-      yield* retryPolicyDelivery(
-        "ErasureCleanup.purgeWorkspace",
-        { erasedBy: event.erasedBy, workspaceId: event.workspaceId },
-        notifier.purgeWorkspace({
+      // Single attempt: the server adapter persists a durable erasure retry job on failure,
+      // so retrying here would enqueue duplicate jobs and risk re-running non-idempotent cleanup.
+      yield* notifier
+        .purgeWorkspace({
           erasedBy: event.erasedBy,
           workspaceId: event.workspaceId,
-        }),
-      );
+        })
+        .pipe(
+          Effect.asVoid,
+          Effect.catchTag("ErasureDeliveryFailed", (error) =>
+            Effect.logWarning("ErasureCleanup.purgeWorkspace failed; durable retry expected").pipe(
+              Effect.annotateLogs({
+                erasedBy: event.erasedBy,
+                errorTag: error._tag,
+                reason: error.reason,
+                workspaceId: event.workspaceId,
+              }),
+            ),
+          ),
+        );
     });
   }),
-  policyRetryOptions,
 );
