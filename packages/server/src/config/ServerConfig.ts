@@ -122,6 +122,24 @@ const defaultAxiomStage = (nodeEnv: string): string => {
  * Accepts either a root OTLP base URL (`https://eu-central-1.aws.edge.axiom.co`) or a
  * signal-suffixed endpoint (`.../v1/traces`, `.../v1/logs`, `.../v1/metrics`).
  */
+const stripTrailingSlashes = (value: string): string => {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return value.slice(0, end);
+};
+
+const stripOtlpSignalSuffix = (value: string): string => {
+  const lower = value.toLowerCase();
+  for (const suffix of ["/v1/traces", "/v1/logs", "/v1/metrics"]) {
+    if (lower.endsWith(suffix)) {
+      return stripTrailingSlashes(value.slice(0, value.length - suffix.length));
+    }
+  }
+  return value;
+};
+
 export const resolveAxiomOtlpConfig = (
   config: Pick<
     ServerConfigValues,
@@ -137,10 +155,9 @@ export const resolveAxiomOtlpConfig = (
     return Option.none();
   }
 
-  const normalizedEndpoint = config.axiomOtlpEndpoint.value
-    .trim()
-    .replace(/\/+$/u, "")
-    .replace(/\/v1\/(?:traces|logs|metrics)$/iu, "");
+  const normalizedEndpoint = stripOtlpSignalSuffix(
+    stripTrailingSlashes(config.axiomOtlpEndpoint.value.trim()),
+  );
 
   try {
     const parsed = new URL(normalizedEndpoint);

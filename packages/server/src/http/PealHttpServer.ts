@@ -89,12 +89,20 @@ export const httpDurationHistogram = Metric.histogram("peal.http.duration_ms", {
   description: "HTTP request latency in milliseconds by method and normalized route",
 });
 
+const stripTrailingSlashesKeepRoot = (pathname: string): string => {
+  let end = pathname.length;
+  while (end > 1 && pathname.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return pathname.slice(0, end);
+};
+
 /**
  * Normalizes an incoming request pathname into a low-cardinality route template.
  * Never returns dynamic IDs, capability tokens, or query strings.
  */
 export const normalizeHttpRoute = (pathname: string): string => {
-  const clean = pathname.length > 1 ? pathname.replace(/\/+$/u, "") : pathname;
+  const clean = stripTrailingSlashesKeepRoot(pathname);
 
   if (EXACT_METRIC_ROUTES.has(clean)) {
     return clean;
