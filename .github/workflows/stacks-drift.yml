@@ -38,7 +38,7 @@ jobs:
   drift:
     name: Detect Alchemy Infrastructure Drift
     if: github.repository == 'peal-social/peal' || github.event_name == 'workflow_dispatch'
-    environment: stacks-plan
+    environment: stacks-drift
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     permissions:
@@ -61,33 +61,11 @@ jobs:
 
       - name: Configure SSH for remote Docker host (if provisioned)
         id: ssh
-        env:
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-        run: |
-          if [ -n "${SSH_PRIVATE_KEY:-}" ] && [ -n "${SSH_KNOWN_HOSTS:-}" ]; then
-            mkdir -p "$HOME/.ssh"
-            chmod 700 "$HOME/.ssh"
-            printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/peal_deploy_ed25519"
-            chmod 600 "$HOME/.ssh/peal_deploy_ed25519"
-            printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-            chmod 644 "$HOME/.ssh/known_hosts"
-            cat <<'SSHCFG' > "$HOME/.ssh/config"
-          Host *
-            IdentityFile ~/.ssh/peal_deploy_ed25519
-            IdentitiesOnly yes
-            BatchMode yes
-            StrictHostKeyChecking yes
-            UserKnownHostsFile ~/.ssh/known_hosts
-            ConnectTimeout 15
-            ServerAliveInterval 30
-            ServerAliveCountMax 3
-          SSHCFG
-            chmod 600 "$HOME/.ssh/config"
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-          fi
+        uses: ./.github/actions/setup-ssh
+        with:
+          mode: optional
+          ssh-known-hosts: ${{ secrets.SSH_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
       - name: Run read-only Alchemy drift checks
         id: drift
@@ -184,7 +162,7 @@ jobs:
             if [ "${#missing[@]}" -gt 0 ]; then
               missing_list="$(IFS=', '; printf '%s' "${missing[*]}")"
               skipped_count=$((skipped_count + 1))
-              printf "| \`%s\` | \`%s\` | Skipped | — | Missing \`stacks-plan\` config: \`%s\` |\n" \
+              printf "| \`%s\` | \`%s\` | Skipped | — | Missing \`stacks-drift\` config: \`%s\` |\n" \
                 "$stack" "$stage" "$missing_list" >> "$table_file"
               continue
             fi
@@ -399,5 +377,5 @@ jobs:
             exit 1
           fi
           if [ "$CHECKED_COUNT" -eq 0 ] && [ "$SKIPPED_COUNT" -gt 0 ]; then
-            echo "::notice title=Stacks drift skipped::No stacks had required credentials configured in the stacks-plan environment."
+            echo "::notice title=Stacks drift skipped::No stacks had required credentials configured in the stacks-drift environment."
           fi

@@ -1,58 +1,15 @@
 ---
-import { getCollection } from "astro:content";
-
 import type { BlogCategoryTab } from "../../../components/blocks/blog-post-grid.astro";
 import BlogPostGrid from "../../../components/blocks/blog-post-grid.astro";
 import PageHero from "../../../components/blocks/page-hero.astro";
-import type { BlogAuthor } from "../../../components/blog/author-byline.astro";
-import type { BlogPostSummary } from "../../../components/blog/related-posts.astro";
 import BaseLayout from "../../../layouts/base-layout.astro";
 import {
-  estimateReadingMinutes,
   formatBlogCategory,
+  loadPublishedBlogSummaries,
 } from "../../../lib/site-content.ts";
 
 export const getStaticPaths = async () => {
-  const [rawPosts, rawAuthors] = await Promise.all([
-    getCollection("blog"),
-    getCollection("authors"),
-  ]);
-
-  const authorById = new Map<string, BlogAuthor>(
-    rawAuthors.map((author) => [author.id, author.data])
-  );
-
-  const fallbackAuthor: BlogAuthor = {
-    bio: "Building an open-source social publishing and Meta/Google Ads control plane for teams and AI agents.",
-    id: "peal-team",
-    name: "Peal Engineering",
-    role: "Core Maintainers",
-  };
-
-  const published = rawPosts
-    .filter((entry) => entry.data.draft !== true)
-    .toSorted(
-      (left, right) =>
-        right.data.publishedAt.getTime() - left.data.publishedAt.getTime()
-    );
-
-  const allSummaries: readonly BlogPostSummary[] = published.map((entry) => {
-    const resolvedAuthors = entry.data.authors
-      .map((id) => authorById.get(id))
-      .filter((author): author is BlogAuthor => author !== undefined);
-
-    return {
-      authors: resolvedAuthors.length > 0 ? resolvedAuthors : [fallbackAuthor],
-      category: entry.data.category,
-      description: entry.data.description,
-      publishedAt: entry.data.publishedAt,
-      readingMinutes: estimateReadingMinutes(entry.body ?? ""),
-      slug: entry.id,
-      tags: entry.data.tags,
-      title: entry.data.title,
-      visual: entry.data.visual,
-    };
-  });
+  const { summaries: allSummaries } = await loadPublishedBlogSummaries();
 
   const categories = [
     ...new Set(allSummaries.map((post) => post.category)),

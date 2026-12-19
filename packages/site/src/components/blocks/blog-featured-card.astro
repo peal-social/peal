@@ -3,12 +3,7 @@ import { initialsOf } from "@peal/ui/tokens";
 
 import type { BlogPostSummary } from "../../layouts/blog-post-layout.astro";
 import { formatBlogCategory } from "../../lib/site-content.ts";
-import IsoAdsChangeSheet from "../visuals/iso-ads-change-sheet.astro";
-import IsoAgencyReview from "../visuals/iso-agency-review.astro";
-import IsoMcpBridge from "../visuals/iso-mcp-bridge.astro";
-import IsoMediaVault from "../visuals/iso-media-vault.astro";
-import IsoPublishingStack from "../visuals/iso-publishing-stack.astro";
-import IsoSelfHostContainers from "../visuals/iso-self-host-containers.astro";
+import IsoVisual from "../visuals/iso-visual.astro";
 import SectionFrame from "./section-frame.astro";
 
 export interface Props {
@@ -51,12 +46,7 @@ const categoryLabel = formatBlogCategory(post.category);
       ></div>
 
       <div class="relative z-[1] w-full max-w-[400px]">
-        {visual === "publishing" && <IsoPublishingStack />}
-        {visual === "ads" && <IsoAdsChangeSheet />}
-        {visual === "mcp" && <IsoMcpBridge />}
-        {visual === "media" && <IsoMediaVault />}
-        {visual === "self-host" && <IsoSelfHostContainers />}
-        {visual === "agency" && <IsoAgencyReview />}
+        <IsoVisual visual={visual} />
       </div>
     </div>
 

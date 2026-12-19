@@ -4,12 +4,7 @@ import { cn } from "@peal/ui/tokens";
 import type { BlogPostSummary } from "../../layouts/blog-post-layout.astro";
 import { formatBlogCategory } from "../../lib/site-content.ts";
 import Icon from "../primitives/icon.astro";
-import IsoAdsChangeSheet from "../visuals/iso-ads-change-sheet.astro";
-import IsoAgencyReview from "../visuals/iso-agency-review.astro";
-import IsoMcpBridge from "../visuals/iso-mcp-bridge.astro";
-import IsoMediaVault from "../visuals/iso-media-vault.astro";
-import IsoPublishingStack from "../visuals/iso-publishing-stack.astro";
-import IsoSelfHostContainers from "../visuals/iso-self-host-containers.astro";
+import IsoVisual from "../visuals/iso-visual.astro";
 import CornerNodes from "./corner-nodes.astro";
 import SectionFrame from "./section-frame.astro";
 
@@ -125,12 +120,7 @@ const formatShortDate = (date: Date): string =>
                 class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-60 transition-opacity duration-150 group-hover:opacity-85"
               ></div>
               <div class="relative z-[1] w-full max-w-[300px]">
-                {visual === "publishing" && <IsoPublishingStack compact />}
-                {visual === "ads" && <IsoAdsChangeSheet compact />}
-                {visual === "mcp" && <IsoMcpBridge compact />}
-                {visual === "media" && <IsoMediaVault compact />}
-                {visual === "self-host" && <IsoSelfHostContainers compact />}
-                {visual === "agency" && <IsoAgencyReview compact />}
+                <IsoVisual visual={visual} compact />
               </div>
             </div>
 

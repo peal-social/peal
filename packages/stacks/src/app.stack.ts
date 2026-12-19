@@ -454,8 +454,9 @@ export const appStackProgram = Effect.gen(function* () {
     },
     image: CLOUDFLARED_IMAGE,
     init: true,
+    // Route via the stable Docker bridge DNS alias (`http://peal:3001`) instead of
+    // labeling `server.id`, so routine app releases never replace the tunnel container.
     labels: {
-      "peal.server-container-id": server.id,
       "peal.stage": stage,
       "peal.tunnel-id": tunnelConfig.tunnelId,
     },

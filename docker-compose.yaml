@@ -37,8 +37,8 @@ services:
       PEAL_API_URL: ${PEAL_API_URL:-http://localhost:3001}
       PEAL_APP_URL: ${PEAL_APP_URL:-http://localhost:3001}
       PEAL_BILLING_ENABLED: ${PEAL_BILLING_ENABLED:-false}
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-replace-me-with-openssl-rand-hex-32}
-      PEAL_ENCRYPTION_KEY: ${PEAL_ENCRYPTION_KEY:-replace-me-with-openssl-rand-hex-32}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET (e.g. openssl rand -hex 32)}
+      PEAL_ENCRYPTION_KEY: ${PEAL_ENCRYPTION_KEY:?Set PEAL_ENCRYPTION_KEY (e.g. openssl rand -hex 32)}
       PEAL_EMAIL_FROM: ${PEAL_EMAIL_FROM:-Peal <no-reply@peal.social>}
       # S3 / Cloudflare R2 / MinIO media storage
       S3_BUCKET: ${S3_BUCKET:-peal-media}

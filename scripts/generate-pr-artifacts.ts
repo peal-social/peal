@@ -15,6 +15,12 @@ import {
   pealHttpExpose,
   pealMcpExpose,
 } from "../packages/domain/src/Apis.api.ts";
+import {
+  parseStrictFlags,
+  readBooleanFlag,
+  readStringFlag,
+} from "./lib/cli.ts";
+import { runGitStdout as runGit } from "./lib/git.ts";
 
 export interface GateCheckResult {
   readonly command: string;
@@ -123,18 +129,6 @@ const escapeHtml = (input: string): string =>
 
 const escapeScriptJson = (input: string): string =>
   input.replaceAll("<", "\\u003c").replaceAll(">", "\\u003e");
-
-const runGit = (rootDir: string, args: readonly string[]): string => {
-  try {
-    return execFileSync("git", [...args], {
-      cwd: rootDir,
-      encoding: "utf-8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-  } catch {
-    return "";
-  }
-};
 
 const areaOfFile = (filePath: string): string => {
   const parts = filePath.split("/");
@@ -1188,54 +1182,26 @@ interface ParsedCliArgs {
 }
 
 const parseCliArgs = (argv: readonly string[]): ParsedCliArgs => {
-  let baseRef = "origin/main";
-  let gatesJsonPath: string | undefined;
-  let outDir: string | undefined;
-  let prNumber: string | undefined;
-  let prTitle: string | undefined;
-  let publish = false;
-  let repo: string | undefined;
-  let sha: string | undefined;
-
-  for (let i = 0; i < argv.length; i += 1) {
-    const token = argv[i];
-    const next = argv[i + 1];
-
-    if (token === "--publish") {
-      publish = true;
-    } else if (token === "--base-ref" && next !== undefined) {
-      baseRef = next;
-      i += 1;
-    } else if (token === "--gates-json" && next !== undefined) {
-      gatesJsonPath = next;
-      i += 1;
-    } else if (token === "--out-dir" && next !== undefined) {
-      outDir = next;
-      i += 1;
-    } else if (token === "--pr-title" && next !== undefined) {
-      prTitle = next;
-      i += 1;
-    } else if (token === "--repo" && next !== undefined) {
-      repo = next;
-      i += 1;
-    } else if (token === "--pr" && next !== undefined) {
-      prNumber = next;
-      i += 1;
-    } else if (token === "--sha" && next !== undefined) {
-      sha = next;
-      i += 1;
-    }
-  }
+  const flags = parseStrictFlags(argv, {
+    "base-ref": { type: "string" },
+    "gates-json": { type: "string" },
+    "out-dir": { type: "string" },
+    pr: { type: "string" },
+    "pr-title": { type: "string" },
+    publish: { type: "boolean" },
+    repo: { type: "string" },
+    sha: { type: "string" },
+  });
 
   return {
-    baseRef,
-    gatesJsonPath,
-    outDir,
-    prNumber,
-    prTitle,
-    publish,
-    repo,
-    sha,
+    baseRef: readStringFlag(flags, "base-ref") ?? "origin/main",
+    gatesJsonPath: readStringFlag(flags, "gates-json"),
+    outDir: readStringFlag(flags, "out-dir"),
+    prNumber: readStringFlag(flags, "pr"),
+    prTitle: readStringFlag(flags, "pr-title"),
+    publish: readBooleanFlag(flags, "publish"),
+    repo: readStringFlag(flags, "repo"),
+    sha: readStringFlag(flags, "sha"),
   };
 };
 

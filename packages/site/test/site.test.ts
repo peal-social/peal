@@ -114,11 +114,8 @@ describe("@peal/site documentation and marketing invariants", () => {
       "utf-8"
     );
 
-    const showcaseSource = readFileSync(
-      path.join(
-        siteRoot,
-        "src/components/marketing/product-stage-showcase.astro"
-      ),
+    const codeTabsSource = readFileSync(
+      path.join(siteRoot, "src/components/primitives/code-tabs.astro"),
       "utf-8"
     );
 
@@ -136,13 +133,13 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(indexSource).toContain('"workspace_id": "ws_northstar"');
     expect(indexSource).toContain('"proposed_daily_budget_cents": 15000');
 
-    // Preview tabs implement roving tabindex and ArrowLeft/ArrowRight/Home/End navigation
-    expect(showcaseSource).toContain('tabindex="0"');
-    expect(showcaseSource).toContain('tabindex="-1"');
-    expect(showcaseSource).toContain("ArrowLeft");
-    expect(showcaseSource).toContain("ArrowRight");
-    expect(showcaseSource).toContain("Home");
-    expect(showcaseSource).toContain("End");
+    // Code tabs implement roving tabindex and ArrowLeft/ArrowRight/Home/End navigation
+    expect(codeTabsSource).toContain('tabindex={isFirst ? "0" : "-1"}');
+    expect(codeTabsSource).toContain("button.tabIndex = isSelected ? 0 : -1");
+    expect(codeTabsSource).toContain("ArrowLeft");
+    expect(codeTabsSource).toContain("ArrowRight");
+    expect(codeTabsSource).toContain("Home");
+    expect(codeTabsSource).toContain("End");
   });
 
   it("preserves table accessibility, self-hosting Postgres defaults, SEO metadata, AI endpoints, blog, and changelog routes", () => {

@@ -1,30 +1,15 @@
 ---
 import { cn } from "@peal/ui/tokens";
 
+import type { BlogPostSummary } from "../../lib/site-content.ts";
 import CardGrid from "../primitives/card-grid.astro";
 import Icon from "../primitives/icon.astro";
 import LinkCard from "../primitives/link-card.astro";
-import type { BlogAuthor } from "./author-byline.astro";
 
-export type EditorialVisual =
-  | "publishing"
-  | "ads"
-  | "mcp"
-  | "media"
-  | "self-host"
-  | "agency";
-
-export interface BlogPostSummary {
-  readonly authors: readonly BlogAuthor[];
-  readonly category: string;
-  readonly description: string;
-  readonly publishedAt: Date;
-  readonly readingMinutes: number;
-  readonly slug: string;
-  readonly tags?: readonly string[];
-  readonly title: string;
-  readonly visual?: EditorialVisual;
-}
+export type {
+  BlogPostSummary,
+  EditorialVisual,
+} from "../../lib/site-content.ts";
 
 export type RelatedPostsVariant = "rail" | "grid";
 

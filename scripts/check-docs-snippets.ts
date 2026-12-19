@@ -8,6 +8,9 @@ import path from "node:path";
 
 import { Glob } from "bun";
 
+import { parseStrictFlags, readStringFlag } from "./lib/cli.ts";
+import { isClosingFenceLine } from "./lib/markdown.ts";
+
 export type SnippetLanguage = "typescript" | "python";
 
 export interface ExtractedSnippet {
@@ -95,13 +98,6 @@ const detectLanguage = (info: string): SnippetLanguage | null => {
 };
 
 const isOptedOut = (info: string): boolean => OPT_OUT_TOKEN_RE.test(info);
-
-const isClosingFenceLine = (
-  trimmed: string,
-  fenceChar: string,
-  fenceLength: number
-): boolean =>
-  trimmed.length >= fenceLength && trimmed === fenceChar.repeat(trimmed.length);
 
 const dedentLines = (lines: readonly string[], indent: string): string => {
   if (indent.length === 0) {
@@ -621,14 +617,11 @@ export const checkDocsSnippets = async (
 };
 
 const parseCliArgs = (argv: readonly string[]): DocsSnippetsCheckOptions => {
-  let contentDir: string | undefined;
+  const flags = parseStrictFlags(argv, {
+    "content-dir": { type: "string" },
+  });
 
-  for (let index = 0; index < argv.length; index += 1) {
-    if (argv[index] === "--content-dir") {
-      contentDir = argv[index + 1];
-      index += 1;
-    }
-  }
+  const contentDir = readStringFlag(flags, "content-dir");
 
   return contentDir === undefined ? {} : { contentDir };
 };

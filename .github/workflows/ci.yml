@@ -220,6 +220,9 @@ jobs:
 
       - id: compose
         name: Validate 2-container self-host Compose
+        env:
+          BETTER_AUTH_SECRET: ci-compose-config-validation-placeholder-not-used
+          PEAL_ENCRYPTION_KEY: ci-compose-config-validation-placeholder-not-used
         run: |
           services="$(docker compose config --services | sort | tr '\n' ' ' | xargs)"
           test "$services" = "peal postgres"

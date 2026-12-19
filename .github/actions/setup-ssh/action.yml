@@ -1,0 +1,115 @@
+name: Configure SSH for remote Docker host
+description: >-
+  Writes the deployment SSH private key, known_hosts, and hardened SSH config
+  for Alchemy Docker host connections. Pass all secret inputs via this action
+  and remove `$HOME/.ssh` in an `if: always()` cleanup step.
+
+inputs:
+  enabled:
+    description: "Whether SSH setup should run for this job."
+    required: false
+    default: "true"
+  mode:
+    description: >-
+      Requirement mode: 'optional' skips when secrets are absent,
+      'if-remote-host' fails when docker-ssh-host uses ssh:// without keys,
+      and 'required' fails when host, key, or known_hosts is missing.
+    required: false
+    default: "optional"
+  docker-ssh-host:
+    description: "Optional Docker SSH endpoint (e.g. ssh://user@host or host=ssh://user@host)."
+    required: false
+    default: ""
+  ssh-private-key:
+    description: "SSH private key material."
+    required: false
+    default: ""
+  ssh-known-hosts:
+    description: "Verified SSH known_hosts entries."
+    required: false
+    default: ""
+  missing-message:
+    description: "Optional error message emitted when required SSH credentials are absent."
+    required: false
+    default: ""
+
+outputs:
+  configured:
+    description: "Whether SSH configuration was written ('true' or 'false')."
+    value: ${{ steps.ssh.outputs.configured }}
+
+runs:
+  using: composite
+  steps:
+    - id: ssh
+      name: Write hardened SSH config for Docker host
+      shell: bash
+      env:
+        DOCKER_SSH_HOST: ${{ inputs.docker-ssh-host }}
+        ENABLED: ${{ inputs.enabled }}
+        MISSING_MESSAGE: ${{ inputs.missing-message }}
+        MODE: ${{ inputs.mode }}
+        SSH_KNOWN_HOSTS: ${{ inputs.ssh-known-hosts }}
+        SSH_PRIVATE_KEY: ${{ inputs.ssh-private-key }}
+      run: |
+        if [ "$ENABLED" != "true" ]; then
+          echo "configured=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        write_ssh_config() {
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/peal_deploy_ed25519"
+          chmod 600 "$HOME/.ssh/peal_deploy_ed25519"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 644 "$HOME/.ssh/known_hosts"
+          cat <<'SSHCFG' > "$HOME/.ssh/config"
+        Host *
+          IdentityFile ~/.ssh/peal_deploy_ed25519
+          IdentitiesOnly yes
+          BatchMode yes
+          StrictHostKeyChecking yes
+          UserKnownHostsFile ~/.ssh/known_hosts
+          ConnectTimeout 15
+          ServerAliveInterval 30
+          ServerAliveCountMax 3
+        SSHCFG
+          chmod 600 "$HOME/.ssh/config"
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+        }
+
+        case "$MODE" in
+          optional)
+            if [ -n "${SSH_PRIVATE_KEY:-}" ] && [ -n "${SSH_KNOWN_HOSTS:-}" ]; then
+              write_ssh_config
+            else
+              echo "configured=false" >> "$GITHUB_OUTPUT"
+            fi
+            ;;
+          if-remote-host)
+            case "${DOCKER_SSH_HOST:-}" in
+              ssh://*|host=ssh://*)
+                if [ -z "${SSH_PRIVATE_KEY:-}" ] || [ -z "${SSH_KNOWN_HOSTS:-}" ]; then
+                  echo "${MISSING_MESSAGE:-Remote PEAL_DOCKER_SSH_HOST requires SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS.}" >&2
+                  exit 1
+                fi
+                write_ssh_config
+                ;;
+              *)
+                echo "configured=false" >> "$GITHUB_OUTPUT"
+                ;;
+            esac
+            ;;
+          required)
+            if [ -z "${DOCKER_SSH_HOST:-}" ] || [ -z "${SSH_PRIVATE_KEY:-}" ] || [ -z "${SSH_KNOWN_HOSTS:-}" ]; then
+              echo "::error title=Missing SSH credentials::${MISSING_MESSAGE:-PEAL_DOCKER_SSH_HOST, SSH_PRIVATE_KEY, and SSH_KNOWN_HOSTS are required.}"
+              exit 1
+            fi
+            write_ssh_config
+            ;;
+          *)
+            echo "Invalid setup-ssh mode: $MODE" >&2
+            exit 1
+            ;;
+        esac

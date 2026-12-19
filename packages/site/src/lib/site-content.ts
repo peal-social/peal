@@ -3,6 +3,37 @@ import path from "node:path";
 
 import type { PealIconName } from "@peal/ui/tokens";
 import { z } from "astro/zod";
+import type { CollectionEntry } from "astro:content";
+import { getCollection } from "astro:content";
+
+export type EditorialVisual =
+  | "publishing"
+  | "ads"
+  | "mcp"
+  | "media"
+  | "self-host"
+  | "agency";
+
+export interface BlogAuthor {
+  readonly avatar?: string | undefined;
+  readonly bio: string;
+  readonly id: string;
+  readonly name: string;
+  readonly role: string;
+  readonly url?: string | undefined;
+}
+
+export interface BlogPostSummary {
+  readonly authors: readonly BlogAuthor[];
+  readonly category: string;
+  readonly description: string;
+  readonly publishedAt: Date;
+  readonly readingMinutes: number;
+  readonly slug: string;
+  readonly tags?: readonly string[] | undefined;
+  readonly title: string;
+  readonly visual?: EditorialVisual | undefined;
+}
 
 export type ApiEndpointMethod = "GET" | "POST" | "PATCH" | "DELETE" | "SSE";
 
@@ -145,6 +176,62 @@ export const estimateReadingMinutes = (markdownBody: string): number => {
 
   return Math.max(1, Math.ceil(words / 220));
 };
+
+export const FALLBACK_BLOG_AUTHOR: BlogAuthor = {
+  bio: "Building an open-source social publishing and Meta/Google Ads control plane for teams and AI agents.",
+  id: "peal-team",
+  name: "Peal Engineering",
+  role: "Core Maintainers",
+};
+
+export interface LoadedBlogSummaries {
+  readonly publishedPosts: readonly CollectionEntry<"blog">[];
+  readonly summaries: readonly BlogPostSummary[];
+}
+
+export const loadPublishedBlogSummaries =
+  async (): Promise<LoadedBlogSummaries> => {
+    const [rawPosts, rawAuthors] = await Promise.all([
+      getCollection("blog"),
+      getCollection("authors"),
+    ]);
+
+    const authorById = new Map<string, BlogAuthor>(
+      rawAuthors.map((author) => [author.id, author.data])
+    );
+
+    const publishedPosts = rawPosts
+      .filter((entry) => entry.data.draft !== true)
+      .toSorted(
+        (left, right) =>
+          right.data.publishedAt.getTime() - left.data.publishedAt.getTime()
+      );
+
+    const summaries: readonly BlogPostSummary[] = publishedPosts.map(
+      (entry) => {
+        const resolvedAuthors = entry.data.authors
+          .map((id) => authorById.get(id))
+          .filter((author): author is BlogAuthor => author !== undefined);
+
+        return {
+          authors:
+            resolvedAuthors.length > 0
+              ? resolvedAuthors
+              : [FALLBACK_BLOG_AUTHOR],
+          category: entry.data.category,
+          description: entry.data.description,
+          publishedAt: entry.data.publishedAt,
+          readingMinutes: estimateReadingMinutes(entry.body ?? ""),
+          slug: entry.id,
+          tags: entry.data.tags,
+          title: entry.data.title,
+          visual: entry.data.visual,
+        };
+      }
+    );
+
+    return { publishedPosts, summaries };
+  };
 
 /** Strips MDX import/comment scaffolding so `.md` and `llms-full.txt` stay clean Markdown. */
 export const cleanRawMarkdown = (body: string): string =>

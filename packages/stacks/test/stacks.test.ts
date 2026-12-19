@@ -619,6 +619,13 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         });
         assert.equal(readProp(prodCompiled.resources, "PealCloudflared", "memory"), "512m");
         assert.equal(readProp(prodCompiled.resources, "PealCloudflared", "pidsLimit"), 128);
+        const cloudflaredLabels = readProp(prodCompiled.resources, "PealCloudflared", "labels");
+        assert.isTrue(Predicate.isObject(cloudflaredLabels));
+        if (Predicate.isObject(cloudflaredLabels)) {
+          assert.isUndefined(cloudflaredLabels["peal.server-container-id"]);
+          assert.equal(cloudflaredLabels["peal.stage"], "prod");
+          assert.isDefined(cloudflaredLabels["peal.tunnel-id"]);
+        }
         const cfImage = readProp(prodCompiled.resources, "PealCloudflared", "image");
         assert.isTrue(
           Predicate.isString(cfImage) &&
@@ -699,6 +706,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isTrue(unsetIds.includes("PealMainRuleset"));
         assert.isTrue(unsetIds.includes("PealSitePreviewEnv"));
         assert.isTrue(unsetIds.includes("PealStacksPlanEnv"));
+        assert.isTrue(unsetIds.includes("PealStacksDriftEnv"));
         assert.isTrue(unsetIds.includes("PealStagingEnv"));
         assert.isTrue(unsetIds.includes("PealProductionEnv"));
         assert.isTrue(unsetIds.includes("PealNpmReleaseEnv"));
@@ -708,6 +716,9 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isTrue(unsetIds.includes("PealStacksPlanCloudflareToken"));
         assert.isTrue(unsetIds.includes("PealStacksPlanCloudflareApiToken"));
         assert.isTrue(unsetIds.includes("PealStacksPlanCloudflareAccountId"));
+        assert.isTrue(unsetIds.includes("PealStacksDriftCloudflareToken"));
+        assert.isTrue(unsetIds.includes("PealStacksDriftCloudflareApiToken"));
+        assert.isTrue(unsetIds.includes("PealStacksDriftCloudflareAccountId"));
         assert.isTrue(unsetIds.includes("PealStagingCloudflareToken"));
         assert.isTrue(unsetIds.includes("PealStagingCloudflareApiToken"));
         assert.isTrue(unsetIds.includes("PealStagingCloudflareAccountId"));
@@ -722,6 +733,10 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.equal(
           readProp(unsetCompiled.resources, "PealStacksPlanCloudflareToken", "name"),
           "peal-stacks-plan-ci",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, "PealStacksDriftCloudflareToken", "name"),
+          "peal-stacks-drift-ci",
         );
         assert.equal(
           readProp(unsetCompiled.resources, "PealStagingCloudflareToken", "name"),
@@ -788,6 +803,22 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           readProp(unsetCompiled.resources, "PealStacksPlanEnv", "deploymentBranchPolicy"),
         );
 
+        assert.equal(
+          readProp(unsetCompiled.resources, "PealStacksDriftEnv", "owner"),
+          "peal-social",
+        );
+        assert.equal(readProp(unsetCompiled.resources, "PealStacksDriftEnv", "repository"), "peal");
+        assert.equal(
+          readProp(unsetCompiled.resources, "PealStacksDriftEnv", "name"),
+          "stacks-drift",
+        );
+        assert.deepEqual(
+          readProp(unsetCompiled.resources, "PealStacksDriftEnv", "deploymentBranchPolicy"),
+          {
+            customBranchPolicies: ["main"],
+          },
+        );
+
         assert.equal(readProp(unsetCompiled.resources, "PealStagingEnv", "owner"), "peal-social");
         assert.equal(readProp(unsetCompiled.resources, "PealStagingEnv", "repository"), "peal");
         assert.equal(readProp(unsetCompiled.resources, "PealStagingEnv", "name"), "staging");
@@ -840,6 +871,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isTrue(Output.isOutput(unsetCompiled.output.mainRulesetName));
         assert.isTrue(Output.isOutput(unsetCompiled.output.sitePreviewEnvironmentName));
         assert.isTrue(Output.isOutput(unsetCompiled.output.stacksPlanEnvironmentName));
+        assert.isTrue(Output.isOutput(unsetCompiled.output.stacksDriftEnvironmentName));
         assert.isTrue(Output.isOutput(unsetCompiled.output.stagingEnvironmentName));
         assert.isTrue(Output.isOutput(unsetCompiled.output.productionEnvironmentName));
         assert.isTrue(Output.isOutput(unsetCompiled.output.npmReleaseEnvironmentName));
@@ -847,6 +879,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.equal(unsetCompiled.output.sitePreviewCloudflareAccountIdConfigured, true);
         assert.equal(unsetCompiled.output.sitePreviewCloudflareTokenManaged, true);
         assert.equal(unsetCompiled.output.stacksPlanCloudflareTokenManaged, true);
+        assert.equal(unsetCompiled.output.stacksDriftCloudflareTokenManaged, true);
         assert.equal(unsetCompiled.output.stagingCloudflareTokenManaged, true);
         assert.equal(unsetCompiled.output.productionCloudflareTokenManaged, true);
 
@@ -873,6 +906,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         for (const [prefix, envId] of [
           ["PealSitePreview", "PealSitePreviewEnv"],
           ["PealStacksPlan", "PealStacksPlanEnv"],
+          ["PealStacksDrift", "PealStacksDriftEnv"],
           ["PealStaging", "PealStagingEnv"],
           ["PealProduction", "PealProductionEnv"],
         ] as const) {
