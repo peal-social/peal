@@ -703,6 +703,22 @@ const stackEnvCatalog = new Map<string, SimpleEnvVarMeta>([
     },
   ],
   [
+    "AXIOM_TELEGRAM_BOT_TOKEN",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "Optional Telegram bot token used by `packages/stacks/src/telemetry.stack.ts` together with `AXIOM_TELEGRAM_CHAT_ID` to create an Axiom `TelegramAlertNotifier` (`customWebhook` to Telegram `sendMessage`) attached to baseline EU alert monitors (redacted; fails closed if only one of the pair is set).",
+    },
+  ],
+  [
+    "AXIOM_TELEGRAM_CHAT_ID",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "Optional numeric Telegram chat ID or `@channel` username used by `packages/stacks/src/telemetry.stack.ts` together with `AXIOM_TELEGRAM_BOT_TOKEN` to deliver Axiom alert notifications to Telegram (redacted; fails closed if only one of the pair is set).",
+    },
+  ],
+  [
     "PEAL_DOCKER_SSH_HOST",
     {
       defaultDisplay: "—",

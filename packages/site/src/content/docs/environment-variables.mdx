@@ -10,7 +10,7 @@ badge: Reference
 
 # Environment Variables
 
-Peal keeps self-hosting clean with zero root `.env.example` clutter. Every environment variable below (58 server, 4 CLI/SDK, 5 Docker Compose, and 4 Alchemy stack variables) is extracted directly from source (`ServerConfig.ts`, `packages/cli`, `packages/sdk/fern/custom`, `docker-compose.yaml`, and `packages/stacks`) and enforced against drift in CI.
+Peal keeps self-hosting clean with zero root `.env.example` clutter. Every environment variable below (58 server, 4 CLI/SDK, 5 Docker Compose, and 6 Alchemy stack variables) is extracted directly from source (`ServerConfig.ts`, `packages/cli`, `packages/sdk/fern/custom`, `docker-compose.yaml`, and `packages/stacks`) and enforced against drift in CI.
 
 ## Core Runtime & Security
 
@@ -120,5 +120,7 @@ Peal keeps self-hosting clean with zero root `.env.example` clutter. Every envir
 | --- | --- | --- |
 | `AXIOM_ALERT_WEBHOOK_SECRET` | — | Optional bearer token attached as `secretHeaders.Authorization` on the Axiom `customWebhook` notifier in `packages/stacks/src/telemetry.stack.ts` when `AXIOM_ALERT_WEBHOOK_URL` is configured (redacted; omit to send unsigned webhook notifications). |
 | `AXIOM_ALERT_WEBHOOK_URL` | — | Optional `https://` webhook URL (no embedded credentials) used by `packages/stacks/src/telemetry.stack.ts` to create an Axiom `OpsAlertWebhookNotifier` attached to baseline EU alert monitors (redacted; omit to deploy monitors without a notifier). |
+| `AXIOM_TELEGRAM_BOT_TOKEN` | — | Optional Telegram bot token used by `packages/stacks/src/telemetry.stack.ts` together with `AXIOM_TELEGRAM_CHAT_ID` to create an Axiom `TelegramAlertNotifier` (`customWebhook` to Telegram `sendMessage`) attached to baseline EU alert monitors (redacted; fails closed if only one of the pair is set). |
+| `AXIOM_TELEGRAM_CHAT_ID` | — | Optional numeric Telegram chat ID or `@channel` username used by `packages/stacks/src/telemetry.stack.ts` together with `AXIOM_TELEGRAM_BOT_TOKEN` to deliver Axiom alert notifications to Telegram (redacted; fails closed if only one of the pair is set). |
 | `PEAL_DOCKER_SSH_HOST` | — | Remote Scaleway Start-2-L Docker host endpoint (`ssh://deploy@host`, no embedded password; required fail-closed in `prod`) passed to `Docker.Context` in `packages/stacks/src/app.stack.ts`. |
 | `PEAL_POSTGRES_PASSWORD` | _(local dev fallback)_ | PostgreSQL 18 password provisioned by `packages/stacks/src/app.stack.ts` (required >= 16 chars in `prod` or remote SSH deploys). |
