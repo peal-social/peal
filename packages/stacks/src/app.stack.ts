@@ -149,19 +149,24 @@ const hasNonEmptyRedactedToken = (entry: PersistedState | undefined): boolean =>
   return Predicate.isString(raw) && raw.trim().length > 0;
 };
 
+const PROD_DATASET_PREFIX_PATTERN = /^peal-prod(?:uction)?-/iu;
+
 const ensureNonProdDatasetIsolation = (
   stage: string,
   envName: string,
   datasetName: string,
-): Effect.Effect<string, Config.ConfigError> =>
-  stage !== "prod" && datasetName.trim().startsWith("peal-prod-")
+): Effect.Effect<string, Config.ConfigError> => {
+  const trimmed = datasetName.trim();
+
+  return stage !== "prod" && PROD_DATASET_PREFIX_PATTERN.test(trimmed)
     ? Effect.fail(
         makeAxiomConfigError(
           stage,
           `${envName}="${datasetName}" targets a production dataset from non-prod stage "${stage}".`,
         ),
       )
-    : Effect.succeed(datasetName.trim());
+    : Effect.succeed(trimmed);
+};
 
 /**
  * Wires `PealServer` to EU Axiom OTLP telemetry.

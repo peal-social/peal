@@ -506,17 +506,27 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           STRIPE_API_KEY: "sk_test_synthetic_peal_stacks_01",
         };
 
-        // Staging must reject any override targeting peal-prod-* datasets
-        const stagingProdDatasetExit = yield* testAppStack.pipe(
-          Effect.provide(
-            makeTestHarness("staging", {
-              AXIOM_TRACES_DATASET: "peal-prod-traces",
-            }),
-          ),
-          Effect.scoped,
-          Effect.exit,
-        );
-        assert.isTrue(Exit.isFailure(stagingProdDatasetExit));
+        // Staging must reject any override targeting peal-prod-* or legacy peal-production-* datasets (case-insensitive)
+        for (const forbiddenDataset of [
+          "peal-prod-traces",
+          "PEAL-PROD-LOGS",
+          "peal-production-traces",
+          "Peal-Production-Metrics",
+        ]) {
+          const stagingProdDatasetExit = yield* testAppStack.pipe(
+            Effect.provide(
+              makeTestHarness("staging", {
+                AXIOM_TRACES_DATASET: forbiddenDataset,
+              }),
+            ),
+            Effect.scoped,
+            Effect.exit,
+          );
+          assert.isTrue(
+            Exit.isFailure(stagingProdDatasetExit),
+            `Expected staging to reject production dataset override "${forbiddenDataset}"`,
+          );
+        }
 
         // Prod stage fails closed when neither TelemetryStack state nor Axiom deploy env is set
         const {
