@@ -258,6 +258,7 @@ export const globalStackProgram = Effect.gen(function* () {
   yield* provisionCloudflareEnvironmentToken({
     accountIdSecretLogicalId: "PealStacksDriftCloudflareAccountId",
     accountPermissionGroups: [
+      "Account API Tokens Read",
       "Account Settings Read",
       "Cloudflare Tunnel Read",
       "Secrets Store Write",
