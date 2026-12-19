@@ -46,7 +46,6 @@ interface PostSummarySnapshot {
     readonly status?: string;
     readonly targetId: string;
   }[];
-  readonly targetStatuses?: Readonly<Record<string, string>>;
 }
 
 const extractSettledTargetStatuses = (
@@ -64,12 +63,6 @@ const extractSettledTargetStatuses = (
   ) {
     for (const target of postSummary.targets ?? []) {
       statuses.set(target.targetId, postSummary.status);
-    }
-  }
-
-  if (postSummary.targetStatuses !== undefined) {
-    for (const [id, status] of Object.entries(postSummary.targetStatuses)) {
-      statuses.set(id, status);
     }
   }
 
@@ -725,6 +718,11 @@ export const runPostDispatchOnce = (
                       workspaceId: parsed.workspaceId,
                     });
                   } else if (job.attempts > 1) {
+                    if (dedupe.confirmed) {
+                      // Target already published on an earlier attempt and confirmed atomically on
+                      // peal_publish_fingerprints; skip cleanly without marking "unconfirmed" or alerting.
+                      return;
+                    }
                     // Retry of the same post after an ambiguous network_error where fingerprint lock was retained:
                     // settle as "unconfirmed" rather than leaving the post permanently stuck in "publishing".
                     const reason =
@@ -903,6 +901,26 @@ export const runPostDispatchOnce = (
                 if (Result.isSuccess(publishResult)) {
                   const outcome = publishResult.success;
                   publishedTargets += 1;
+                  yield* store
+                    .confirmPublishFingerprint(
+                      parsed.workspaceId,
+                      target.socialAccountId,
+                      fingerprint,
+                    )
+                    .pipe(
+                      Effect.catch((error) =>
+                        Effect.logWarning("Failed to confirm publish fingerprint").pipe(
+                          Effect.annotateLogs({
+                            errorTag: error._tag,
+                            fingerprint,
+                            postId: parsed.postId,
+                            reason: error.reason,
+                            socialAccountId: target.socialAccountId,
+                            workspaceId: parsed.workspaceId,
+                          }),
+                        ),
+                      ),
+                    );
                   const needsDelayedVerify =
                     target.platform === "tiktok" || target.platform === "youtube";
 

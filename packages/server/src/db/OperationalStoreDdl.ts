@@ -55,6 +55,13 @@ export const ensureOperationalTables = (
               AND table_name = 'peal_workspace_billing'
               AND column_name = 'last_stripe_event_created'
           )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'peal_publish_fingerprints'
+              AND column_name = 'confirmed'
+          )
         ) AS ready
       `,
     });
@@ -145,9 +152,15 @@ export const ensureOperationalTables = (
         workspace_id TEXT NOT NULL,
         post_id TEXT NOT NULL,
         target_id TEXT NOT NULL,
+        confirmed BOOLEAN NOT NULL DEFAULT false,
         expires_at TIMESTAMPTZ NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
+    `;
+
+    yield* sql`
+      ALTER TABLE peal_publish_fingerprints
+      ADD COLUMN IF NOT EXISTS confirmed BOOLEAN NOT NULL DEFAULT false
     `;
 
     yield* sql`

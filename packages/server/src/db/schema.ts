@@ -88,6 +88,7 @@ export const pealScheduledJobs = pgTable("peal_scheduled_jobs", {
 
 /** 23-hour idempotency fingerprint table preventing accidental duplicate publishes across retries/restarts. */
 export const pealPublishFingerprints = pgTable("peal_publish_fingerprints", {
+  confirmed: boolean("confirmed").default(false).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   fingerprint: text("fingerprint").primaryKey(),

@@ -1825,7 +1825,7 @@ describe("ServerConfig placeholder secret rejection", () => {
 
 describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
   it.live(
-    "PostDispatchWorker skips already-published target in a 2-target post retry via summary.targetStatuses without false unconfirmed alert (#12 #1)",
+    "PostDispatchWorker skips confirmed published target and settles ambiguous network_error target as unconfirmed on 2-target retry (#12 #1)",
     () =>
       Effect.gen(function* () {
         const wsId = WorkspaceId.make("ws_mt_retry");
@@ -1833,18 +1833,25 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
         const socialA = SocialAccountId.make("soc_mt_a");
         const socialB = SocialAccountId.make("soc_mt_b");
         const postId = PostId.make("post_mt_1");
+        const ambigPostId = PostId.make("post_mt_ambig");
         const targetA = PostTargetId.make("tgt_mt_a");
         const targetB = PostTargetId.make("tgt_mt_b");
+        const ambigTargetA = PostTargetId.make("tgt_mt_ambig_a");
+        const ambigTargetB = PostTargetId.make("tgt_mt_ambig_b");
 
         let callsA = 0;
         let callsB = 0;
         let rateLimitB = true;
+        let ambigNetworkErrorA = false;
 
         const fakeHttp = PublicHttpFake((req) => {
           if (req.url.includes("com.atproto.repo.createRecord")) {
             const authHeader = req.headers["authorization"] ?? "";
             if (authHeader.includes("jwt_soc_mt_a")) {
               callsA += 1;
+              if (ambigNetworkErrorA) {
+                return { body: JSON.stringify({ error: "ServiceUnavailable" }), status: 503 };
+              }
               return {
                 body: JSON.stringify({ cid: "cid_a", uri: "at://did:plc:mt_a/post/1" }),
                 status: 200,
@@ -2019,58 +2026,82 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
           const callsBAfterFirst = callsB;
           yield* runtime.control.drain;
 
-          // Re-arm job due now and simulate WorkspacePosts.targetStatuses projecting target A as published.
+          // (a) Re-arm job due now: target A fingerprint is confirmed=true, so attempt 2 skips A
+          // with zero "unconfirmed" settlement or failure alert while publishing target B.
           rateLimitB = false;
           const job = yield* store.getJob(`pub_${wsId}_${postId}`);
           expect(job).not.toBeNull();
-          yield* store.enqueueJob({
-            fingerprint: null,
-            id: `pub_${wsId}_${postId}`,
-            kind: "publishPost",
-            maxAttempts: 3,
-            payloadJson: job?.payloadJson ?? "{}",
-            runAtMs: nowMs - 1_000,
-            targetRef: postId,
-            workspaceId: wsId,
-          });
+          expect(job?.attempts).toBe(1);
+          yield* store.failJob(`pub_${wsId}_${postId}`, "retry now", nowMs - 1_000);
 
-          const postsPealWithTargetStatuses: typeof peal = {
-            ...peal,
-            WorkspacePosts: {
-              ...peal.WorkspacePosts,
-              get: (key, options) =>
-                peal.WorkspacePosts.get(key, options).pipe(
-                  Effect.map((view) => {
-                    if (view === null) return null;
-                    const existing = view.posts[postId];
-                    if (existing === undefined) return view;
-                    const patchedSummary = {
-                      ...existing,
-                      status: "publishing" as const,
-                      targetStatuses: { [targetA]: "published" as const },
-                    };
-                    return {
-                      ...view,
-                      posts: {
-                        ...view.posts,
-                        [postId]: patchedSummary,
-                      },
-                    };
-                  }),
-                ),
-            },
-          };
-
-          const secondRun = yield* runPostDispatchOnce(10).pipe(
-            Effect.provideService(PealApi.Client, postsPealWithTargetStatuses),
-          );
+          const secondRun = yield* runPostDispatchOnce(10);
           expect(secondRun.deduplicatedTargets).toBe(1);
           expect(secondRun.publishedTargets).toBe(1);
           expect(secondRun.failedTargets).toBe(0);
           expect(callsA).toBe(1);
           expect(callsB).toBe(callsBAfterFirst + 1);
-          const sentEmails = yield* mailer.getSentEmails;
-          expect(sentEmails).toEqual([]);
+          const sentEmailsAfterConfirmedRetry = yield* mailer.getSentEmails;
+          expect(sentEmailsAfterConfirmedRetry).toEqual([]);
+
+          // (b) Ambiguous network_error leaves target A fingerprint confirmed=false, so attempt 2
+          // still settles target A as "unconfirmed" and alerts the workspace owner.
+          ambigNetworkErrorA = true;
+          rateLimitB = true;
+          yield* peal.CreatePost(
+            new CreatePost({
+              idempotencyKey: "mt_ambig_post_key",
+              parts: [{ mediaIds: [], text: "Multi-target ambiguous retry post" }],
+              postId: ambigPostId,
+              targets: [
+                { platform: "bluesky", socialAccountId: socialA, targetId: ambigTargetA },
+                { platform: "bluesky", socialAccountId: socialB, targetId: ambigTargetB },
+              ],
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          yield* peal.SchedulePost(
+            new SchedulePost({
+              postId: ambigPostId,
+              scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          yield* runtime.control.drain;
+          const ambigJobId = `pub_${wsId}_${ambigPostId}`;
+          let ambigJob = yield* store.getJob(ambigJobId);
+          for (let attempt = 0; attempt < 50 && ambigJob === null; attempt += 1) {
+            yield* Effect.sleep("5 millis");
+            yield* runtime.control.drain;
+            ambigJob = yield* store.getJob(ambigJobId);
+          }
+          expect(ambigJob).not.toBeNull();
+
+          const ambigFirstRun = yield* runPostDispatchOnce(10);
+          expect(ambigFirstRun.publishedTargets).toBe(0);
+          expect(ambigFirstRun.retriedJobs).toBe(1);
+          yield* runtime.control.drain;
+
+          ambigNetworkErrorA = false;
+          rateLimitB = false;
+          const ambigRetryJob = yield* store.getJob(ambigJobId);
+          expect(ambigRetryJob).not.toBeNull();
+          expect(ambigRetryJob?.attempts).toBe(1);
+          yield* store.failJob(ambigJobId, "retry now", nowMs - 1_000);
+
+          const ambigSecondRun = yield* runPostDispatchOnce(10);
+          expect(ambigSecondRun.deduplicatedTargets).toBe(1);
+          expect(ambigSecondRun.failedTargets).toBe(1);
+          expect(ambigSecondRun.publishedTargets).toBe(1);
+          const sentEmailsAfterAmbig = yield* mailer.getSentEmails;
+          expect(sentEmailsAfterAmbig.length).toBeGreaterThanOrEqual(1);
+          expect(
+            sentEmailsAfterAmbig.some(
+              (entry) => entry.email.kind === "postPublishFailed" && entry.email.unconfirmed,
+            ),
+          ).toBe(true);
         }).pipe(Effect.provide(fullLayer));
       }),
   );

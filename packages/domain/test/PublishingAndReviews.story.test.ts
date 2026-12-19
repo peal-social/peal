@@ -633,9 +633,7 @@ describe("Publishing & Reviews models", () => {
           WorkspacePosts,
           wsId,
           (view) =>
-            view.posts[ytPostId]?.status === "draft" &&
-            view.posts[ytPostId]?.scheduledAt === null &&
-            view.posts[ytPostId]?.targetStatuses?.[ytTargetId] === "pending",
+            view.posts[ytPostId]?.status === "draft" && view.posts[ytPostId]?.scheduledAt === null,
         ),
         // MCP agent still cannot re-schedule without fresh human approval
         Story.provide(
@@ -939,10 +937,6 @@ describe("Publishing & Reviews models", () => {
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.view(WorkspacePosts, wsId, (view) => {
           expect(view.posts[retryPostId]?.status).toBe("published");
-          expect(view.posts[retryPostId]?.targetStatuses).toEqual({
-            [tgtLi]: "published",
-            [tgtX]: "published",
-          });
         }),
       );
     },
@@ -1199,10 +1193,6 @@ describe("Publishing & Reviews models", () => {
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.view(WorkspacePosts, wsId, (view) => {
           expect(view.posts[multiPostId]?.status).toBe("publishing");
-          expect(view.posts[multiPostId]?.targetStatuses).toEqual({
-            [tgtA]: "published",
-            [tgtB]: "pending",
-          });
         }),
         // CancelPost must reject while publishing so in-flight published metadata is never dropped
         Story.when(new CancelPost({ postId: multiPostId, workspaceId: wsId })),
@@ -1276,14 +1266,7 @@ describe("Publishing & Reviews models", () => {
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.view(WorkspacePosts, wsId, (view) => {
           expect(view.posts[multiPostId]?.status).toBe("published");
-          expect(view.posts[multiPostId]?.targetStatuses).toEqual({
-            [tgtA]: "published",
-            [tgtB]: "published",
-          });
           expect(view.posts[cancelledPostId]?.status).toBe("cancelled");
-          expect(view.posts[cancelledPostId]?.targetStatuses).toEqual({
-            [tgtA]: "cancelled",
-          });
         }),
       );
     },

@@ -427,9 +427,18 @@ export interface OperationalStoreShape {
     readonly ttlMs: number;
     readonly workspaceId: string;
   }) => Effect.Effect<
-    { readonly duplicate: boolean; readonly existingPostId: string | null },
+    {
+      readonly confirmed: boolean;
+      readonly duplicate: boolean;
+      readonly existingPostId: string | null;
+    },
     OperationalStoreError
   >;
+  readonly confirmPublishFingerprint: (
+    workspaceId: string,
+    accountRefId: string,
+    fingerprint: string,
+  ) => Effect.Effect<void, OperationalStoreError>;
   readonly claimDueJobs: (
     kind: ScheduledJobKind,
     limit?: number,

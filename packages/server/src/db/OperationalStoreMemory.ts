@@ -45,7 +45,12 @@ interface MemoryStoreState {
   readonly developerLogs: readonly DeveloperLogRecord[];
   readonly fingerprints: ReadonlyMap<
     string,
-    { readonly expiresAtMs: number; readonly postId: string; readonly workspaceId: string }
+    {
+      readonly confirmed: boolean;
+      readonly expiresAtMs: number;
+      readonly postId: string;
+      readonly workspaceId: string;
+    }
   >;
   readonly jobs: ReadonlyMap<string, MemoryJobEntry>;
   readonly mediaAssets: ReadonlyMap<string, MediaAssetRecord>;
@@ -202,22 +207,47 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
           return yield* Ref.modify<
             MemoryStoreState,
-            { readonly duplicate: boolean; readonly existingPostId: string | null }
+            {
+              readonly confirmed: boolean;
+              readonly duplicate: boolean;
+              readonly existingPostId: string | null;
+            }
           >(stateRef, (state) => {
             const existing = state.fingerprints.get(fingerprint);
 
             if (existing !== undefined && existing.expiresAtMs > now) {
-              return [{ duplicate: true, existingPostId: existing.postId }, state];
+              return [
+                { confirmed: existing.confirmed, duplicate: true, existingPostId: existing.postId },
+                state,
+              ];
             }
 
             const next = new Map(state.fingerprints);
-            next.set(fingerprint, { expiresAtMs: now + ttlMs, postId, workspaceId });
+            next.set(fingerprint, {
+              confirmed: false,
+              expiresAtMs: now + ttlMs,
+              postId,
+              workspaceId,
+            });
 
             return [
-              { duplicate: false, existingPostId: null },
+              { confirmed: false, duplicate: false, existingPostId: null },
               { ...state, fingerprints: next },
             ];
           });
+        }),
+
+      confirmPublishFingerprint: (workspaceId, _accountRefId, fingerprint) =>
+        Ref.update(stateRef, (state) => {
+          const existing = state.fingerprints.get(fingerprint);
+          if (existing === undefined || existing.workspaceId !== workspaceId) {
+            return state;
+          }
+
+          const next = new Map(state.fingerprints);
+          next.set(fingerprint, { ...existing, confirmed: true });
+
+          return { ...state, fingerprints: next };
         }),
 
       checkUserDeletionSafety: (userId) =>

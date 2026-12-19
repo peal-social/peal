@@ -63,7 +63,10 @@ const isScheduledJobKind = (value: string): value is ScheduledJobKind =>
 const isScheduledJobStatus = (value: string): value is ScheduledJobStatus =>
   value === "pending" || value === "running" || value === "completed" || value === "failed";
 
-const PostIdRowSchema = Schema.Struct({ post_id: Schema.String });
+const FingerprintStatusRowSchema = Schema.Struct({
+  confirmed: Schema.Boolean,
+  post_id: Schema.String,
+});
 const FingerprintRowSchema = Schema.Struct({ fingerprint: Schema.String });
 const EmailRowSchema = Schema.Struct({ email: Schema.String });
 const IdRowSchema = Schema.Struct({ id: Schema.String });
@@ -427,9 +430,9 @@ export const OperationalStorePostgres: Layer.Layer<
 
     const findExistingFingerprint = SqlSchema.findOneOption({
       Request: Schema.String,
-      Result: PostIdRowSchema,
+      Result: FingerprintStatusRowSchema,
       execute: (fingerprint) =>
-        sql`SELECT post_id FROM peal_publish_fingerprints WHERE fingerprint = ${fingerprint} LIMIT 1`,
+        sql`SELECT post_id, confirmed FROM peal_publish_fingerprints WHERE fingerprint = ${fingerprint} LIMIT 1`,
     });
 
     const upsertFingerprintIfAbsentOrExpired = SqlSchema.findAll({
@@ -443,12 +446,13 @@ export const OperationalStorePostgres: Layer.Layer<
       Result: FingerprintRowSchema,
       execute: (req) =>
         sql`
-          INSERT INTO peal_publish_fingerprints (fingerprint, workspace_id, post_id, target_id, expires_at)
-          VALUES (${req.fingerprint}, ${req.workspaceId}, ${req.postId}, ${req.targetId}, now() + (${req.ttlMs} * interval '1 millisecond'))
+          INSERT INTO peal_publish_fingerprints (fingerprint, workspace_id, post_id, target_id, confirmed, expires_at)
+          VALUES (${req.fingerprint}, ${req.workspaceId}, ${req.postId}, ${req.targetId}, false, now() + (${req.ttlMs} * interval '1 millisecond'))
           ON CONFLICT (fingerprint) DO UPDATE SET
             workspace_id = excluded.workspace_id,
             post_id = excluded.post_id,
             target_id = excluded.target_id,
+            confirmed = false,
             expires_at = excluded.expires_at
           WHERE peal_publish_fingerprints.expires_at <= now()
           RETURNING fingerprint
@@ -1060,16 +1064,25 @@ export const OperationalStorePostgres: Layer.Layer<
           });
 
           if (inserted.length > 0) {
-            return { duplicate: false, existingPostId: null };
+            return { confirmed: false, duplicate: false, existingPostId: null };
           }
 
           const existing = yield* findExistingFingerprint(fingerprint);
 
           return {
+            confirmed: Option.isSome(existing) ? existing.value.confirmed : false,
             duplicate: true,
             existingPostId: Option.isSome(existing) ? existing.value.post_id : null,
           };
         }).pipe(Effect.mapError(mapSqlError)),
+
+      confirmPublishFingerprint: (workspaceId, _accountRefId, fingerprint) =>
+        sql`
+          UPDATE peal_publish_fingerprints
+          SET confirmed = true
+          WHERE fingerprint = ${fingerprint}
+            AND workspace_id = ${workspaceId}
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       checkUserDeletionSafety: (userId) =>
         Effect.gen(function* (): Effect.fn.Return<
