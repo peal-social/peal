@@ -1,0 +1,575 @@
+import type { PlanTier } from "@peal/shared/Pricing";
+import type { ApiScope, WorkspaceRole } from "@peal/shared/Roles";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import { isApiScope } from "../shared/ServerHelpers.ts";
+
+export type AuditCategory = "ads" | "auth" | "keys" | "connections" | "workspace";
+export type AuditActorKind = "human" | "agent" | "system";
+export type ScheduledJobKind = "publishPost" | "liveVerification" | "webhookDelivery" | "erasure";
+export type ScheduledJobStatus = "pending" | "running" | "completed" | "failed";
+
+export interface WorkspaceMembershipRecord {
+  readonly email: string;
+  readonly mfaEnabled: boolean;
+  readonly name: string;
+  readonly role: WorkspaceRole;
+  readonly userId: string;
+  readonly workspaceId: string;
+}
+
+export interface PersistedApiKeyRecord {
+  readonly createdAtIso: string;
+  readonly id: string;
+  readonly lastUsedAtIso: string | null;
+  readonly name: string;
+  readonly prefix: string;
+  readonly revoked: boolean;
+  readonly role: WorkspaceRole;
+  readonly scopes: readonly ApiScope[];
+  readonly secretHash: string;
+  readonly userId: string;
+  readonly workspaceId: string;
+}
+
+export interface EncryptedOAuthTokenRecord {
+  readonly accessTokenCiphertext: string;
+  readonly accountKind: "social" | "ad";
+  readonly accountRefId: string;
+  readonly expiresAtMs: number | null;
+  readonly externalAccountId: string;
+  readonly handle: string;
+  readonly loginCustomerId: string | null;
+  readonly platform: string;
+  readonly refreshTokenCiphertext: string | null;
+  readonly scopes: string;
+  readonly serviceUrl: string | null;
+  readonly workspaceId: string;
+  readonly xAnalyticsOptIn: boolean;
+}
+
+export interface ScheduledJobRecord {
+  readonly attempts: number;
+  readonly fingerprint: string | null;
+  readonly id: string;
+  readonly kind: ScheduledJobKind;
+  readonly lastError: string | null;
+  readonly maxAttempts: number;
+  readonly payloadJson: string;
+  readonly runAtMs: number;
+  readonly status: ScheduledJobStatus;
+  readonly targetRef: string;
+  readonly workspaceId: string;
+}
+
+export interface AuditEventRecord {
+  readonly action: string;
+  readonly actorId: string;
+  readonly actorKind: AuditActorKind;
+  readonly actorLabel: string;
+  readonly category: AuditCategory;
+  readonly createdAtIso: string;
+  readonly id: string;
+  readonly ipAddress: string;
+  readonly metadataJson: string;
+  readonly targetId: string;
+  readonly workspaceId: string;
+}
+
+export interface DeveloperLogRecord {
+  readonly createdAtIso: string;
+  readonly endpoint: string;
+  readonly id: string;
+  readonly kind: "api" | "webhook";
+  readonly latencyMs: number;
+  readonly method: string;
+  readonly requestSummary: string;
+  readonly responseSummary: string;
+  readonly statusCode: number;
+  readonly workspaceId: string;
+}
+
+export interface EnterpriseSamlRecord {
+  readonly acsUrl: string;
+  readonly certificate: string;
+  readonly domain: string;
+  readonly domainVerified: boolean;
+  readonly enabled: boolean;
+  readonly entityId: string;
+  readonly entryPoint?: string;
+  readonly issuer: string;
+  readonly metadataUrl: string;
+  readonly providerId: string;
+  readonly verificationToken?: string;
+  readonly workspaceId: string;
+}
+
+export interface WebhookEndpointRecord {
+  readonly createdAtIso: string;
+  readonly events: readonly string[];
+  readonly id: string;
+  readonly revoked: boolean;
+  readonly secretCiphertext: string;
+  readonly url: string;
+  readonly workspaceId: string;
+}
+
+export interface WebhookDeliveryRecord {
+  readonly attempt: number;
+  readonly deliveredAtIso: string | null;
+  readonly endpointId: string;
+  readonly eventId: string;
+  readonly eventType: string;
+  readonly id: string;
+  readonly lastError: string | null;
+  readonly latencyMs: number;
+  readonly requestSummary: string;
+  readonly responseSummary: string;
+  readonly statusCode: number | null;
+  readonly workspaceId: string;
+}
+
+export interface VisitorTokenRecord {
+  readonly expiresAtMs: number;
+  readonly kind: "review" | "connect";
+  readonly metadataJson: string;
+  readonly resourceId: string;
+  readonly revoked: boolean;
+  readonly tokenHash: string;
+  readonly workspaceId: string;
+}
+
+export interface ByoXAppRecord {
+  readonly clientId: string;
+  readonly clientSecretCiphertext: string;
+  readonly updatedAtIso: string;
+  readonly workspaceId: string;
+}
+
+export interface OAuthConnectStateRecord {
+  readonly codeVerifier: string;
+  readonly connectTokenHash: string | null;
+  readonly expiresAtMs: number;
+  readonly kind: "social" | "ad";
+  readonly provider: string;
+  readonly redirectAfter: string;
+  readonly state: string;
+  readonly workspaceId: string;
+}
+
+export interface WorkspaceBillingSnapshot {
+  readonly billingEnabled: boolean;
+  readonly byoXAppConfigured: boolean;
+  readonly lastStripeEventCreated?: number | null;
+  readonly stripeCustomerId: string | null;
+  readonly stripeSubscriptionId: string | null;
+  readonly tier: PlanTier;
+  readonly workspaceId: string;
+}
+
+export interface EnterpriseScimRecord {
+  readonly connectionId: string;
+  readonly enabled: boolean;
+  readonly endpointUrl: string;
+  readonly lastSyncedAt: string;
+  readonly syncedMembersCount: number;
+  readonly tokenHash: string;
+  readonly tokenPrefix: string;
+  readonly workspaceId: string;
+}
+
+export interface EnterpriseOAuthAppRecord {
+  readonly clientId: string;
+  readonly createdAtIso: string;
+  readonly createdByUserId: string;
+  readonly id: string;
+  readonly name: string;
+  readonly redirectUri: string;
+  readonly scopes: readonly string[];
+  readonly status: "active" | "revoked";
+  readonly workspaceId: string;
+}
+
+export interface MediaAssetRecord {
+  readonly byteSize: number;
+  readonly contentType: string;
+  readonly createdAtIso: string;
+  readonly fileName: string;
+  readonly mediaAssetId: string;
+  readonly objectKey: string;
+  readonly publicUrl: string;
+  readonly workspaceId: string;
+}
+
+export class OperationalStoreError extends Schema.TaggedError<
+  OperationalStoreError,
+  { readonly brand: unique symbol }
+>()("OperationalStoreError", {
+  reason: Schema.String,
+}) {}
+
+export const DEFAULT_JOB_LEASE_MS = 5 * 60 * 1000;
+export const FINAL_ATTEMPT_LEASE_EXPIRED_ERROR = "Job lease expired on final attempt";
+
+const StringArrayJson = Schema.fromJsonString(Schema.Array(Schema.String));
+
+export const encodeStringArrayEffect = (items: readonly string[]): Effect.Effect<string> =>
+  Schema.encodeEffect(StringArrayJson)([...items]).pipe(Effect.orElseSucceed(() => "[]"));
+
+export const decodeStringArrayOption = (raw: string): readonly string[] =>
+  Option.getOrElse(Schema.decodeOption(StringArrayJson)(raw), () => []);
+
+export const decodeApiScopes = (raw: string): readonly ApiScope[] =>
+  decodeStringArrayOption(raw).filter(isApiScope);
+
+const utf8Encoder = new TextEncoder();
+
+export const sha256Hex = (value: string): Effect.Effect<string> =>
+  Effect.promise(async () => {
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", utf8Encoder.encode(value));
+
+    return Buffer.from(digest).toString("hex");
+  });
+
+export interface ApiKeyAuthContextRecord {
+  readonly activeSocialAccountCount: number;
+  readonly apiKey: PersistedApiKeyRecord;
+  readonly billing: WorkspaceBillingSnapshot | null;
+  readonly membershipRole: WorkspaceRole;
+}
+
+export interface MemberAuthContextRecord {
+  readonly activeSocialAccountCount: number;
+  readonly billing: WorkspaceBillingSnapshot | null;
+  readonly membership: WorkspaceMembershipRecord;
+}
+
+export type DeleteUserDataIfSafeResult =
+  | {
+      readonly blockedWorkspaceIds: readonly string[];
+      readonly deleted: false;
+    }
+  | {
+      readonly deleted: true;
+      readonly deletedMemberships: number;
+      readonly revokedApiKeys: number;
+      readonly survivingOwnersByWorkspace: Readonly<Record<string, readonly string[]>>;
+    };
+
+export type UserDeletionSafetyResult =
+  | {
+      readonly allowed: false;
+      readonly blockedWorkspaceIds: readonly string[];
+    }
+  | {
+      readonly allowed: true;
+      readonly survivingOwnersByWorkspace: Readonly<Record<string, readonly string[]>>;
+      readonly workspaceIds: readonly string[];
+    };
+
+export interface UserDeletionSafety {
+  readonly blockedWorkspaceIds: readonly string[];
+  readonly survivingOwnersByWorkspace: Readonly<Record<string, readonly string[]>>;
+}
+
+export const evaluateUserDeletionSafety = (
+  userId: string,
+  workspaceMembers: readonly {
+    readonly role: string;
+    readonly userId: string;
+    readonly workspaceId: string;
+  }[],
+): UserDeletionSafety => {
+  const membersByWorkspace = new Map<
+    string,
+    Array<{ readonly role: string; readonly userId: string }>
+  >();
+
+  for (const member of workspaceMembers) {
+    const existing = membersByWorkspace.get(member.workspaceId);
+    if (existing !== undefined) {
+      existing.push(member);
+    } else {
+      membersByWorkspace.set(member.workspaceId, [member]);
+    }
+  }
+
+  const blockedWorkspaceIds: string[] = [];
+  const survivingOwnersByWorkspace: Record<string, readonly string[]> = {};
+  const sortedWorkspaceIds = Array.from(membersByWorkspace.keys()).toSorted();
+
+  for (const workspaceId of sortedWorkspaceIds) {
+    const members = membersByWorkspace.get(workspaceId) ?? [];
+    const targetMembership = members.find((member) => member.userId === userId);
+    const otherOwners = members
+      .filter((member) => member.userId !== userId && member.role === "owner")
+      .map((member) => member.userId)
+      .toSorted();
+    const hasOtherMembers = members.some((member) => member.userId !== userId);
+
+    if (targetMembership?.role === "owner" && hasOtherMembers && otherOwners.length === 0) {
+      blockedWorkspaceIds.push(workspaceId);
+    } else if (otherOwners.length > 0) {
+      survivingOwnersByWorkspace[workspaceId] = otherOwners;
+    }
+  }
+
+  return { blockedWorkspaceIds, survivingOwnersByWorkspace };
+};
+
+export interface OperationalStoreShape {
+  // Memberships & RBAC
+  readonly checkUserDeletionSafety: (
+    userId: string,
+  ) => Effect.Effect<UserDeletionSafetyResult, OperationalStoreError>;
+  readonly countWorkspaceMembers: (
+    workspaceId: string,
+  ) => Effect.Effect<number, OperationalStoreError>;
+  readonly deleteMembership: (
+    workspaceId: string,
+    userId: string,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly deleteUserData: (
+    userId: string,
+  ) => Effect.Effect<
+    { readonly deletedMemberships: number; readonly revokedApiKeys: number },
+    OperationalStoreError
+  >;
+  readonly deleteUserDataIfNotSoleOwner: (
+    userId: string,
+  ) => Effect.Effect<DeleteUserDataIfSafeResult, OperationalStoreError>;
+  readonly deleteWorkspaceData: (
+    workspaceId: string,
+  ) => Effect.Effect<{ readonly purgedTables: number }, OperationalStoreError>;
+  readonly getMembership: (
+    workspaceId: string,
+    userId: string,
+  ) => Effect.Effect<WorkspaceMembershipRecord | null, OperationalStoreError>;
+  readonly listMembershipsForUser: (
+    userId: string,
+  ) => Effect.Effect<readonly WorkspaceMembershipRecord[], OperationalStoreError>;
+  readonly listOwnerEmails: (
+    workspaceId: string,
+  ) => Effect.Effect<readonly string[], OperationalStoreError>;
+  readonly listWorkspaceMembers: (
+    workspaceId: string,
+  ) => Effect.Effect<readonly WorkspaceMembershipRecord[], OperationalStoreError>;
+  readonly resolveApiKeyAuthContext: (
+    secretHash: string,
+  ) => Effect.Effect<ApiKeyAuthContextRecord | null, OperationalStoreError>;
+  readonly resolveMemberAuthContext: (
+    userId: string,
+    requestedWorkspaceId?: string,
+  ) => Effect.Effect<MemberAuthContextRecord | null, OperationalStoreError>;
+  readonly upsertMembership: (
+    record: WorkspaceMembershipRecord,
+  ) => Effect.Effect<void, OperationalStoreError>;
+
+  // Hashed API keys
+  readonly findApiKeyByHash: (
+    secretHash: string,
+  ) => Effect.Effect<PersistedApiKeyRecord | null, OperationalStoreError>;
+  readonly listApiKeys: (
+    workspaceId: string,
+  ) => Effect.Effect<readonly PersistedApiKeyRecord[], OperationalStoreError>;
+  readonly revokeApiKey: (id: string) => Effect.Effect<void, OperationalStoreError>;
+  readonly saveApiKey: (
+    record: PersistedApiKeyRecord,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly touchApiKeyLastUsed: (id: string) => Effect.Effect<void, OperationalStoreError>;
+
+  // Encrypted OAuth credential vault
+  readonly countWorkspaceTokens: (
+    workspaceId: string,
+    accountKind: "social" | "ad",
+  ) => Effect.Effect<number, OperationalStoreError>;
+  readonly deleteEncryptedToken: (
+    accountRefId: string,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly getEncryptedToken: (
+    accountRefId: string,
+  ) => Effect.Effect<EncryptedOAuthTokenRecord | null, OperationalStoreError>;
+  readonly listDistinctTokenWorkspaces: Effect.Effect<readonly string[], OperationalStoreError>;
+  readonly listExpiringTokens: (
+    withinMs: number,
+  ) => Effect.Effect<readonly EncryptedOAuthTokenRecord[], OperationalStoreError>;
+  readonly listWorkspaceTokens: (
+    workspaceId: string,
+    accountKind?: "social" | "ad",
+  ) => Effect.Effect<readonly EncryptedOAuthTokenRecord[], OperationalStoreError>;
+  readonly saveEncryptedToken: (
+    record: EncryptedOAuthTokenRecord,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly updateTokenXAnalyticsOptIn: (
+    workspaceId: string,
+    accountRefId: string,
+    enabled: boolean,
+  ) => Effect.Effect<void, OperationalStoreError>;
+
+  // Scheduled jobs + 23h publish dedupe fingerprint
+  readonly cancelJob: (jobId: string) => Effect.Effect<void, OperationalStoreError>;
+  readonly checkAndRecordFingerprint: (input: {
+    readonly fingerprint: string;
+    readonly postId: string;
+    readonly targetId: string;
+    readonly ttlMs: number;
+    readonly workspaceId: string;
+  }) => Effect.Effect<
+    { readonly duplicate: boolean; readonly existingPostId: string | null },
+    OperationalStoreError
+  >;
+  readonly claimDueJobs: (
+    kind: ScheduledJobKind,
+    limit?: number,
+    leaseMs?: number,
+  ) => Effect.Effect<readonly ScheduledJobRecord[], OperationalStoreError>;
+  readonly completeJob: (
+    jobId: string,
+    expectedAttempts?: number,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly enqueueJob: (
+    job: Omit<ScheduledJobRecord, "attempts" | "lastError" | "status">,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly failJob: (
+    jobId: string,
+    reason: string,
+    retryAtMs: number | null,
+    expectedAttempts?: number,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly getJob: (
+    jobId: string,
+  ) => Effect.Effect<ScheduledJobRecord | null, OperationalStoreError>;
+  readonly releaseFingerprint: (
+    fingerprint: string,
+    postId: string,
+  ) => Effect.Effect<void, OperationalStoreError>;
+
+  // Audit & Developer logs
+  readonly listAuditEvents: (
+    workspaceId: string,
+    limit?: number,
+  ) => Effect.Effect<readonly AuditEventRecord[], OperationalStoreError>;
+  readonly listDeveloperLogs: (
+    workspaceId: string,
+    limit?: number,
+  ) => Effect.Effect<readonly DeveloperLogRecord[], OperationalStoreError>;
+  readonly recordAuditEvent: (
+    event: AuditEventRecord,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly recordDeveloperLog: (
+    log: DeveloperLogRecord,
+  ) => Effect.Effect<void, OperationalStoreError>;
+
+  // Enterprise SAML, SCIM & OAuth Apps
+  readonly createOAuthApp: (
+    app: EnterpriseOAuthAppRecord,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly deleteOAuthApp: (
+    workspaceId: string,
+    appId: string,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly findOAuthAppByClientId: (
+    clientId: string,
+  ) => Effect.Effect<EnterpriseOAuthAppRecord | null, OperationalStoreError>;
+  readonly findScimByTokenHash: (
+    tokenHash: string,
+  ) => Effect.Effect<EnterpriseScimRecord | null, OperationalStoreError>;
+  readonly getSamlConfig: (
+    workspaceId: string,
+  ) => Effect.Effect<EnterpriseSamlRecord | null, OperationalStoreError>;
+  readonly getScimConfig: (
+    workspaceId: string,
+  ) => Effect.Effect<EnterpriseScimRecord | null, OperationalStoreError>;
+  readonly listOAuthApps: (
+    workspaceId: string,
+  ) => Effect.Effect<readonly EnterpriseOAuthAppRecord[], OperationalStoreError>;
+  readonly revokeOAuthApp: (
+    workspaceId: string,
+    appId: string,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly updateScimSyncStatus: (
+    workspaceId: string,
+    lastSyncedAt: string,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly upsertSamlConfig: (
+    record: EnterpriseSamlRecord,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly upsertScimConfig: (
+    record: EnterpriseScimRecord,
+  ) => Effect.Effect<void, OperationalStoreError>;
+
+  // Webhook endpoints & deliveries
+  readonly listActiveWebhookEndpoints: (
+    workspaceId: string,
+    eventType?: string,
+  ) => Effect.Effect<readonly WebhookEndpointRecord[], OperationalStoreError>;
+  readonly recordWebhookDelivery: (
+    record: WebhookDeliveryRecord,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly revokeWebhookEndpoint: (
+    workspaceId: string,
+    endpointId: string,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly saveWebhookEndpoint: (
+    record: WebhookEndpointRecord,
+  ) => Effect.Effect<void, OperationalStoreError>;
+
+  // Durable Visitor Tokens (/review/:token, /connect/:token)
+  readonly findVisitorTokenByHash: (
+    tokenHash: string,
+  ) => Effect.Effect<VisitorTokenRecord | null, OperationalStoreError>;
+  readonly revokeVisitorTokenByResource: (
+    workspaceId: string,
+    kind: "review" | "connect",
+    resourceId: string,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly saveVisitorToken: (
+    record: VisitorTokenRecord,
+  ) => Effect.Effect<void, OperationalStoreError>;
+
+  // Stripe Webhook event deduplication & Workspace billing snapshot
+  readonly deleteStripeEvent: (eventId: string) => Effect.Effect<void, OperationalStoreError>;
+  readonly getWorkspaceBilling: (
+    workspaceId: string,
+  ) => Effect.Effect<WorkspaceBillingSnapshot | null, OperationalStoreError>;
+  readonly recordStripeEventIfNew: (
+    eventId: string,
+  ) => Effect.Effect<boolean, OperationalStoreError>;
+  readonly upsertWorkspaceBilling: (
+    snapshot: WorkspaceBillingSnapshot,
+  ) => Effect.Effect<void, OperationalStoreError>;
+
+  // Uploaded media asset metadata
+  readonly getMediaAsset: (
+    workspaceId: string,
+    mediaAssetId: string,
+  ) => Effect.Effect<MediaAssetRecord | null, OperationalStoreError>;
+  readonly saveMediaAsset: (record: MediaAssetRecord) => Effect.Effect<void, OperationalStoreError>;
+
+  // BYO X Developer App credentials & OAuth Connect PKCE states
+  readonly consumeOAuthState: (
+    state: string,
+  ) => Effect.Effect<OAuthConnectStateRecord | null, OperationalStoreError>;
+  readonly deleteByoXApp: (workspaceId: string) => Effect.Effect<void, OperationalStoreError>;
+  readonly getByoXApp: (
+    workspaceId: string,
+  ) => Effect.Effect<ByoXAppRecord | null, OperationalStoreError>;
+  readonly saveByoXApp: (record: ByoXAppRecord) => Effect.Effect<void, OperationalStoreError>;
+  readonly saveOAuthState: (
+    record: OAuthConnectStateRecord,
+  ) => Effect.Effect<void, OperationalStoreError>;
+
+  // Token health alert deduplication
+  readonly recordTokenAlertIfNew: (input: {
+    readonly accountRefId: string;
+    readonly alertKey: string;
+    readonly cooldownMs: number;
+    readonly workspaceId: string;
+  }) => Effect.Effect<boolean, OperationalStoreError>;
+}
+
+export class OperationalStore extends Context.Service<OperationalStore, OperationalStoreShape>()(
+  "Peal/OperationalStore",
+) {}

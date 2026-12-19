@@ -172,6 +172,22 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
   youtubeClientSecret: optionalNonEmptyRedacted("YOUTUBE_CLIENT_SECRET"),
 });
 
+const PLACEHOLDER_SECRET_FRAGMENTS = ["replace-me", "dev-only", "replace-in-production"] as const;
+
+const isWeakOrPlaceholderSecret = (secret: string): boolean => {
+  const trimmed = secret.trim();
+  if (trimmed.length < 32) {
+    return true;
+  }
+
+  const normalized = trimmed.toLowerCase();
+  if (normalized === "peal") {
+    return true;
+  }
+
+  return PLACEHOLDER_SECRET_FRAGMENTS.some((fragment) => normalized.includes(fragment));
+};
+
 /**
  * Fails closed whenever default dev placeholder secrets or short secrets (< 32 chars)
  * are used in production or against a real `DATABASE_URL`, or if `PEAL_ENABLE_DEV_SEED`
@@ -195,20 +211,23 @@ export const validateServerConfigSecrets = (
     const authSecret = Redacted.value(config.authSecret);
     const encryptionKey = Redacted.value(config.encryptionKey);
 
-    if (authSecret === DEV_AUTH_SECRET_PLACEHOLDER || authSecret.length < 32) {
+    if (authSecret === DEV_AUTH_SECRET_PLACEHOLDER || isWeakOrPlaceholderSecret(authSecret)) {
       return Effect.fail(
         new ServerConfigValidationError({
           reason:
-            "BETTER_AUTH_SECRET must be set to a unique secret of at least 32 characters in production or when DATABASE_URL is configured.",
+            "BETTER_AUTH_SECRET must be set to a unique non-placeholder secret of at least 32 characters in production or when DATABASE_URL is configured.",
         }),
       );
     }
 
-    if (encryptionKey === DEV_ENCRYPTION_KEY_PLACEHOLDER || encryptionKey.length < 32) {
+    if (
+      encryptionKey === DEV_ENCRYPTION_KEY_PLACEHOLDER ||
+      isWeakOrPlaceholderSecret(encryptionKey)
+    ) {
       return Effect.fail(
         new ServerConfigValidationError({
           reason:
-            "PEAL_ENCRYPTION_KEY must be set to a unique secret of at least 32 characters in production or when DATABASE_URL is configured.",
+            "PEAL_ENCRYPTION_KEY must be set to a unique non-placeholder secret of at least 32 characters in production or when DATABASE_URL is configured.",
         }),
       );
     }

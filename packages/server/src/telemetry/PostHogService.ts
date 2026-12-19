@@ -1,7 +1,7 @@
 import * as PosthogCredentials from "@distilled.cloud/posthog/Credentials";
 import { personsBulkDeleteCreate } from "@distilled.cloud/posthog/persons";
 import { ErasureDeliveryFailed, ErasureNotifier } from "@peal/domain";
-import type { UserId, WorkspaceId } from "@peal/shared/Ids";
+import type { WorkspaceId } from "@peal/shared/Ids";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
@@ -34,11 +34,6 @@ export interface FunnelEventInput {
   readonly posthogSessionId?: string;
   readonly properties?: Readonly<Record<string, string | number | boolean | null>>;
   readonly workspaceId?: WorkspaceId;
-}
-
-export interface RecordedErasure {
-  readonly erasedBy: UserId;
-  readonly workspaceId: WorkspaceId;
 }
 
 export interface PostHogServiceShape {

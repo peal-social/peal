@@ -14,7 +14,6 @@ import { remainingDaysInUtcMonth } from "@peal/shared/Ads";
 import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { entitlementsFor } from "@peal/shared/Pricing";
 import type { ApiScope, WorkspaceRole } from "@peal/shared/Roles";
-import { betterAuth } from "better-auth";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -23,13 +22,12 @@ import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
-import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { WorkspaceBillingSnapshot } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
+import { isApiScope, timingSafeEqualString } from "../shared/ServerHelpers.ts";
 import { PealBetterAuth } from "./EnterpriseAuth.ts";
 
 export interface SessionRecord {
@@ -105,44 +103,6 @@ const authMemoKey = (headers: Headers.Headers): string =>
 const API_KEY_TOUCH_INTERVAL_MS = 60_000;
 const MAX_API_KEY_TOUCH_TRACKED = 2048;
 
-/**
- * Creates a Better Auth instance wired from `ServerConfigValues` (email/password + optional Google & GitHub).
- */
-export const createPealBetterAuth = (config: ServerConfigValues) => {
-  const google =
-    Option.isSome(config.googleClientId) && Option.isSome(config.googleClientSecret)
-      ? {
-          google: {
-            clientId: config.googleClientId.value,
-            clientSecret: Redacted.value(config.googleClientSecret.value),
-          },
-        }
-      : {};
-
-  const github =
-    Option.isSome(config.githubClientId) && Option.isSome(config.githubClientSecret)
-      ? {
-          github: {
-            clientId: config.githubClientId.value,
-            clientSecret: Redacted.value(config.githubClientSecret.value),
-          },
-        }
-      : {};
-
-  return betterAuth({
-    baseURL: config.apiUrl,
-    emailAndPassword: {
-      enabled: true,
-    },
-    secret: Redacted.value(config.authSecret),
-    socialProviders: {
-      ...google,
-      ...github,
-    },
-    trustedOrigins: [config.appUrl, config.apiUrl],
-  });
-};
-
 const extractBearerToken = (authHeader: string | undefined): string | null => {
   if (authHeader === undefined) {
     return null;
@@ -205,20 +165,6 @@ const emptyAuthState: AuthMemoryState = {
   mcpTokens: new Map(),
   sessions: new Map(),
   visitors: new Map(),
-};
-
-const timingSafeEqualString = (left: string, right: string): boolean => {
-  if (left.length !== right.length) {
-    return false;
-  }
-
-  let diff = 0;
-
-  for (let idx = 0; idx < left.length; idx += 1) {
-    diff |= (left.codePointAt(idx) ?? 0) ^ (right.codePointAt(idx) ?? 0);
-  }
-
-  return diff === 0;
 };
 
 const makeProcessSystemSecret: Effect.Effect<string> = Effect.gen(function* () {
@@ -393,13 +339,6 @@ export const AuthServiceMemory: Layer.Layer<AuthService> = Layer.effect(
     };
   }),
 );
-
-const isApiScope = (value: string): value is ApiScope =>
-  value === "workspace:read" ||
-  value === "workspace:write" ||
-  value === "workspace:publish" ||
-  value === "ads:read" ||
-  value === "ads:propose";
 
 /**
  * Live `AuthService` combining:

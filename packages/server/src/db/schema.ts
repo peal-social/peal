@@ -1,4 +1,12 @@
-import { boolean, integer, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  boolean,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
 
 /**
  * Operational PostgreSQL 18 Drizzle schema for Peal V2.
@@ -231,6 +239,7 @@ export const pealOAuthStates = pgTable("peal_oauth_states", {
 export const pealWorkspaceBilling = pgTable("peal_workspace_billing", {
   billingEnabled: boolean("billing_enabled").default(false).notNull(),
   byoXAppConfigured: boolean("byo_x_app_configured").default(false).notNull(),
+  lastStripeEventCreated: bigint("last_stripe_event_created", { mode: "number" }),
   stripeCustomerId: text("stripe_customer_id"),
   stripeSubscriptionId: text("stripe_subscription_id"),
   tier: text("tier").default("free").notNull(),
