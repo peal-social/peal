@@ -20,6 +20,7 @@ export {
   type MediaAssetRecord,
   type MemberAuthContextRecord,
   type OAuthConnectStateRecord,
+  type OAuthStateExpectation,
   type OperationalStoreShape,
   type PersistedApiKeyRecord,
   type ScheduledJobKind,

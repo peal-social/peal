@@ -32,6 +32,17 @@ export const ErasureJobPayloadSchema = Schema.fromJsonString(
   }),
 );
 
+export const UserCleanupJobPayloadSchema = Schema.fromJsonString(
+  Schema.Struct({
+    userId: Schema.String,
+  }),
+);
+
+export interface UserCleanupRunSummary {
+  readonly cleanedUsers: number;
+  readonly failedCleanups: number;
+}
+
 export interface ErasureRunSummary {
   readonly erasedWorkspaces: number;
   readonly failedErasures: number;
@@ -304,6 +315,67 @@ export const runErasureOnce = (
   });
 
 /**
+ * Claims pending `userCleanup` fallback jobs enqueued when Better Auth `afterDelete`
+ * exhausts bounded retries, ensuring ghost owner memberships and API keys are purged.
+ */
+export const runUserCleanupOnce = (
+  limit = 10,
+): Effect.Effect<UserCleanupRunSummary, never, OperationalStore> =>
+  Effect.gen(function* () {
+    const store = yield* OperationalStore;
+    const jobs = yield* store
+      .claimDueJobs("userCleanup", limit)
+      .pipe(Effect.orElseSucceed(() => []));
+
+    let cleanedUsers = 0;
+    let failedCleanups = 0;
+
+    yield* Effect.forEach(
+      jobs,
+      (job) =>
+        Effect.gen(function* () {
+          const parsed = yield* Schema.decodeEffect(UserCleanupJobPayloadSchema)(
+            job.payloadJson,
+          ).pipe(Effect.orElseSucceed(() => null));
+
+          if (parsed === null) {
+            yield* store
+              .failJob(job.id, "Malformed userCleanup job payload", null, job.attempts)
+              .pipe(Effect.ignore);
+            failedCleanups += 1;
+            return;
+          }
+
+          const outcome = yield* store.deleteUserData(parsed.userId).pipe(Effect.result);
+          if (Result.isFailure(outcome)) {
+            const nowMs = yield* Clock.currentTimeMillis;
+            const canRetry = job.attempts < job.maxAttempts;
+            const backoffMs = Math.min(
+              60_000 * 2 ** Math.max(0, job.attempts - 1),
+              MAX_ERASURE_BACKOFF_MS,
+            );
+            yield* store
+              .failJob(
+                job.id,
+                outcome.failure.reason,
+                canRetry ? nowMs + backoffMs : null,
+                job.attempts,
+              )
+              .pipe(Effect.ignore);
+            failedCleanups += 1;
+            return;
+          }
+
+          cleanedUsers += 1;
+          yield* store.completeJob(job.id, job.attempts).pipe(Effect.ignore);
+        }),
+      { concurrency: 4, discard: true },
+    );
+
+    return { cleanedUsers, failedCleanups };
+  });
+
+/**
  * Production `ErasureNotifier` ExternalSystem executing full GDPR cascade erasure
  * (Stripe cancel/detach, S3/R2 purge, Better Auth SSO/OAuth purge, Postgres operational & domain purge,
  * and PostHog person deletion for all workspace members) and queueing a durable retry job on failure.
@@ -346,7 +418,7 @@ export const ErasureCascadeLive = ErasureNotifier.toLayer(
               yield* store
                 .enqueueJob({
                   fingerprint: null,
-                  id: `erase_${args.workspaceId}_${String(nowMs)}`,
+                  id: `erase_${args.workspaceId}`,
                   kind: "erasure",
                   maxAttempts: 5,
                   payloadJson,

@@ -22,6 +22,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
@@ -35,7 +36,64 @@ import type { OperationalStoreShape } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
 import { toMs } from "../shared/ServerHelpers.ts";
+
+const USER_CLEANUP_RETRY_SCHEDULE = Schedule.exponential("100 millis").pipe(
+  Schedule.upTo({ times: 3 }),
+);
+export const USER_CLEANUP_JOB_WORKSPACE_ID = "__system_user_cleanup__";
+const UserCleanupJobPayloadJson = Schema.fromJsonString(
+  Schema.Struct({
+    userId: Schema.String,
+  }),
+);
+const encodeUserCleanupPayload = Schema.encodeEffect(UserCleanupJobPayloadJson);
+
+/**
+ * Deletes a deleted user's operational memberships and revokes API keys with bounded retries.
+ * If all retries fail, logs a critical error alert and enqueues a durable `userCleanup` retry job
+ * so ghost owner rows cannot survive transient database errors.
+ */
+export const cleanupDeletedUserOperationalData = (
+  store: OperationalStoreShape,
+  userId: string,
+): Effect.Effect<void> =>
+  store.deleteUserData(userId).pipe(
+    Effect.retry(USER_CLEANUP_RETRY_SCHEDULE),
+    Effect.asVoid,
+    Effect.catchCause((cause) =>
+      Effect.gen(function* () {
+        yield* Effect.logError(
+          `CRITICAL: post-delete operational cleanup exhausted retries for deleted user ${userId}; enqueueing durable userCleanup job`,
+          cause,
+        );
+        const nowMs = yield* Clock.currentTimeMillis;
+        const payloadJson = yield* encodeUserCleanupPayload({ userId }).pipe(
+          Effect.orElseSucceed(() => "{}"),
+        );
+        yield* store
+          .enqueueJob({
+            fingerprint: null,
+            id: `user_cleanup_${userId}`,
+            kind: "userCleanup",
+            maxAttempts: 5,
+            payloadJson,
+            runAtMs: nowMs + 15_000,
+            targetRef: userId,
+            workspaceId: USER_CLEANUP_JOB_WORKSPACE_ID,
+          })
+          .pipe(
+            Effect.catchCause((enqueueCause) =>
+              Effect.logError(
+                `CRITICAL: failed to enqueue durable userCleanup fallback job for deleted user ${userId}`,
+                enqueueCause,
+              ),
+            ),
+          );
+      }),
+    ),
+  );
 
 export const PEAL_OAUTH_SCOPES = [
   "openid",
@@ -531,18 +589,7 @@ const buildBetterAuthInstance = (input: {
     user: {
       deleteUser: {
         afterDelete: async (deletedUser) => {
-          await Effect.runPromise(
-            store
-              .deleteUserData(deletedUser.id)
-              .pipe(
-                Effect.catchCause((cause) =>
-                  Effect.logWarning(
-                    `Failed to run post-delete operational cleanup for deleted user ${deletedUser.id}`,
-                    cause,
-                  ),
-                ),
-              ),
-          );
+          await Effect.runPromise(cleanupDeletedUserOperationalData(store, deletedUser.id));
           if (cleanupDeletedUserPluginData !== null) {
             await cleanupDeletedUserPluginData(deletedUser.id);
           }
@@ -1416,10 +1463,7 @@ export const PealBetterAuthLive: Layer.Layer<
                       sql`SELECT pg_advisory_lock(hashtextextended('peal_account_delete', 0))`,
                     ),
                     () => Effect.promise(() => auth.handler(request)),
-                    () =>
-                      onConn(
-                        sql`SELECT pg_advisory_unlock(hashtextextended('peal_account_delete', 0))`,
-                      ).pipe(Effect.ignore),
+                    () => releasePostgresAdvisoryLock(sql, onConn, "peal_account_delete"),
                   );
                 }),
               ).pipe(

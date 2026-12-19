@@ -1081,7 +1081,7 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
                 actorLabel: "Publish Dispatcher",
                 category: "workspace",
                 createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
-                id: `aud_wh_${args.postId}_${String(nowMs)}`,
+                id: `aud_wh_${args.workspaceId}_${args.postId}_${args.eventType}`,
                 ipAddress: "internal-worker",
                 metadataJson,
                 targetId: args.postId,
@@ -1099,7 +1099,7 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
           endpoints,
           (endpoint) =>
             Effect.gen(function* () {
-              const eventId = `evt_${endpoint.id}_${args.postId}_${args.eventType}_${String(nowMs)}`;
+              const eventId = `evt_${endpoint.id}_${args.postId}_${args.eventType}`;
               const envelopeJson = yield* Schema.encodeEffect(WebhookEnvelopePayloadSchema)({
                 data: {
                   postId: args.postId,
@@ -1122,7 +1122,7 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
               yield* store
                 .enqueueJob({
                   fingerprint: null,
-                  id: `wh_${endpoint.id}_${args.postId}_${args.eventType}_${String(nowMs)}`,
+                  id: `wh_${endpoint.id}_${args.postId}_${args.eventType}`,
                   kind: "webhookDelivery",
                   maxAttempts: 3,
                   payloadJson: deliveryPayloadJson,

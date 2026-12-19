@@ -6,14 +6,17 @@ import {
   CreatePost,
   CreateWorkspace,
   ErasureDeliveryFailed,
+  ErasureNotifier,
   Forbidden,
   InitializeBilling,
   PealApi,
+  PublishDispatcher,
   SchedulePost,
   StripeId,
 } from "@peal/domain";
 import { PostId, PostTargetId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
+import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -42,6 +45,7 @@ import {
   EnterpriseAuthError,
   PealBetterAuth,
   PealBetterAuthLive,
+  cleanupDeletedUserOperationalData,
 } from "../src/auth/EnterpriseAuth.ts";
 import { TokenVault, TokenVaultLive, encryptSecret } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
@@ -57,9 +61,10 @@ import {
   OperationalStore,
   OperationalStoreError,
   OperationalStoreMemory,
+  OperationalStorePostgres,
   sha256Hex,
 } from "../src/db/OperationalStore.ts";
-import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
+import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import {
   MediaStorage,
   MediaStorageError,
@@ -79,12 +84,18 @@ import {
   makePublishDispatcherMemory,
 } from "../src/runtime/PealRuntime.ts";
 import { invalidatePostgresObjectCacheForWorkspace } from "../src/runtime/PostgresClusterRuntime.ts";
+import { releasePostgresAdvisoryLock } from "../src/shared/AdvisoryLock.ts";
 import {
   ErasureNotifierLive,
   PostHogService,
   PostHogServiceMemory,
 } from "../src/telemetry/PostHogService.ts";
-import { eraseWorkspaceCascade, runErasureOnce } from "../src/workers/ErasureWorker.ts";
+import {
+  ErasureCascadeLive,
+  eraseWorkspaceCascade,
+  runErasureOnce,
+  runUserCleanupOnce,
+} from "../src/workers/ErasureWorker.ts";
 import { runLiveVerificationOnce } from "../src/workers/LiveVerificationWorker.ts";
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 import { runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
@@ -1809,5 +1820,815 @@ describe("ServerConfig placeholder secret rejection", () => {
         );
         expect(validResult.nodeEnv).toBe("production");
       }),
+  );
+});
+
+describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
+  it.live(
+    "PostDispatchWorker skips already-published target in a 2-target post retry via summary.targetStatuses without false unconfirmed alert (#12 #1)",
+    () =>
+      Effect.gen(function* () {
+        const wsId = WorkspaceId.make("ws_mt_retry");
+        const ownerId = UserId.make("usr_mt_owner");
+        const socialA = SocialAccountId.make("soc_mt_a");
+        const socialB = SocialAccountId.make("soc_mt_b");
+        const postId = PostId.make("post_mt_1");
+        const targetA = PostTargetId.make("tgt_mt_a");
+        const targetB = PostTargetId.make("tgt_mt_b");
+
+        let callsA = 0;
+        let callsB = 0;
+        let rateLimitB = true;
+
+        const fakeHttp = PublicHttpFake((req) => {
+          if (req.url.includes("com.atproto.repo.createRecord")) {
+            const authHeader = req.headers["authorization"] ?? "";
+            if (authHeader.includes("jwt_soc_mt_a")) {
+              callsA += 1;
+              return {
+                body: JSON.stringify({ cid: "cid_a", uri: "at://did:plc:mt_a/post/1" }),
+                status: 200,
+              };
+            }
+            callsB += 1;
+            if (rateLimitB) {
+              return { body: JSON.stringify({ error: "RateLimitExceeded" }), status: 429 };
+            }
+            return {
+              body: JSON.stringify({ cid: "cid_b", uri: "at://did:plc:mt_b/post/1" }),
+              status: 200,
+            };
+          }
+          return { body: "{}", status: 200 };
+        });
+
+        const configLayer = ServerConfigTest({ billingEnabled: false });
+        const base = Layer.mergeAll(
+          configLayer,
+          OperationalStoreMemory,
+          MailerMemory,
+          PostHogServiceMemory,
+          MediaStorageMemory,
+        );
+        const betterAuthLayer = PealBetterAuthLive.pipe(Layer.provide(base));
+        const vaultLayer = TokenVaultLive.pipe(Layer.provide(base));
+        const authServiceLayer = AuthServiceLive.pipe(
+          Layer.provide(Layer.mergeAll(base, betterAuthLayer)),
+        );
+        const sessionLayer = SessionLive.pipe(Layer.provide(authServiceLayer));
+        const reconnectAlertsLayer = ReconnectAlertsLive.pipe(Layer.provide(base));
+        const erasureNotifierLayer = ErasureNotifierLive.pipe(Layer.provide(base));
+        const infra = Layer.mergeAll(
+          base,
+          betterAuthLayer,
+          vaultLayer,
+          authServiceLayer,
+          sessionLayer,
+          reconnectAlertsLayer,
+          erasureNotifierLayer,
+        );
+        const runtime = makePealRuntimeInMemory();
+        const payments = makePaymentProviderMemory();
+        const executor = makeAdExecutorMemory();
+        const adapters = SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp));
+        const dispatcherLayer = PublishDispatcherLive.pipe(Layer.provide(infra));
+        const deps = Layer.mergeAll(
+          infra,
+          fakeHttp,
+          adapters,
+          payments.layer,
+          executor.layer,
+          dispatcherLayer,
+        );
+        const fullLayer = Layer.mergeAll(deps, runtime.layer.pipe(Layer.provide(deps)));
+
+        yield* Effect.gen(function* () {
+          const auth = yield* AuthService;
+          const mailer = yield* Mailer;
+          const peal = yield* PealApi.Client;
+          const store = yield* OperationalStore;
+          const vault = yield* TokenVault;
+
+          yield* store.upsertMembership({
+            email: "owner@mt.example",
+            mfaEnabled: true,
+            name: "MT Owner",
+            role: "owner",
+            userId: ownerId,
+            workspaceId: wsId,
+          });
+          yield* auth.registerSession({
+            secondFactor: true,
+            token: "tok_mt_person",
+            userId: ownerId,
+          });
+          yield* auth.registerSession({
+            role: "owner",
+            secondFactor: true,
+            token: "tok_mt_owner",
+            userId: ownerId,
+            workspaceId: wsId,
+          });
+          const personHeaders = Headers.fromInput({ authorization: "Bearer tok_mt_person" });
+          const ownerHeaders = Headers.fromInput({ authorization: "Bearer tok_mt_owner" });
+
+          yield* peal.CreateWorkspace(
+            new CreateWorkspace({
+              name: "MT Workspace",
+              ownerId,
+              slug: "mt-workspace",
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: wsId,
+            }),
+            { headers: personHeaders },
+          );
+          for (const [socId, did, handle] of [
+            [socialA, "did:plc:mt_a", "@a.bsky.social"],
+            [socialB, "did:plc:mt_b", "@b.bsky.social"],
+          ] as const) {
+            yield* peal.ConnectSocialAccount(
+              new ConnectSocialAccount({
+                displayName: handle,
+                externalAccountId: did,
+                handle,
+                loginKind: null,
+                platform: "bluesky",
+                socialAccountId: socId,
+                tokenExpiresAt: null,
+                vaultRef: `vault/${socId}`,
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* vault.storeSocialCredential({
+              accountRefId: socId,
+              credentials: {
+                accessToken: Redacted.make(`jwt_${socId}`),
+                externalAccountId: did,
+                handle,
+                serviceUrl: "https://bsky.social",
+              },
+              expiresAtMs: null,
+              platform: "bluesky",
+              refreshToken: null,
+              scopes: "atproto",
+              workspaceId: wsId,
+              xAnalyticsOptIn: false,
+            });
+          }
+
+          yield* peal.CreatePost(
+            new CreatePost({
+              idempotencyKey: "mt_post_key",
+              parts: [{ mediaIds: [], text: "Multi-target retry post" }],
+              postId,
+              targets: [
+                { platform: "bluesky", socialAccountId: socialA, targetId: targetA },
+                { platform: "bluesky", socialAccountId: socialB, targetId: targetB },
+              ],
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          const nowMs = yield* Clock.currentTimeMillis;
+          yield* peal.SchedulePost(
+            new SchedulePost({
+              postId,
+              scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          yield* runtime.control.drain;
+          const jobId = `pub_${wsId}_${postId}`;
+          let scheduledJob = yield* store.getJob(jobId);
+          for (let attempt = 0; attempt < 50 && scheduledJob === null; attempt += 1) {
+            yield* Effect.sleep("5 millis");
+            yield* runtime.control.drain;
+            scheduledJob = yield* store.getJob(jobId);
+          }
+          expect(scheduledJob).not.toBeNull();
+
+          // Attempt 1: target A publishes; target B hits 429 rate limit -> job retries.
+          const firstRun = yield* runPostDispatchOnce(10);
+          expect(firstRun.publishedTargets).toBe(1);
+          expect(firstRun.retriedJobs).toBe(1);
+          expect(callsA).toBe(1);
+          expect(callsB).toBeGreaterThanOrEqual(1);
+          const callsBAfterFirst = callsB;
+          yield* runtime.control.drain;
+
+          // Re-arm job due now and simulate WorkspacePosts.targetStatuses projecting target A as published.
+          rateLimitB = false;
+          const job = yield* store.getJob(`pub_${wsId}_${postId}`);
+          expect(job).not.toBeNull();
+          yield* store.enqueueJob({
+            fingerprint: null,
+            id: `pub_${wsId}_${postId}`,
+            kind: "publishPost",
+            maxAttempts: 3,
+            payloadJson: job?.payloadJson ?? "{}",
+            runAtMs: nowMs - 1_000,
+            targetRef: postId,
+            workspaceId: wsId,
+          });
+
+          const postsPealWithTargetStatuses: typeof peal = {
+            ...peal,
+            WorkspacePosts: {
+              ...peal.WorkspacePosts,
+              get: (key, options) =>
+                peal.WorkspacePosts.get(key, options).pipe(
+                  Effect.map((view) => {
+                    if (view === null) return null;
+                    const existing = view.posts[postId];
+                    if (existing === undefined) return view;
+                    const patchedSummary = {
+                      ...existing,
+                      status: "publishing" as const,
+                      targetStatuses: { [targetA]: "published" },
+                    };
+                    return {
+                      ...view,
+                      posts: {
+                        ...view.posts,
+                        [postId]: patchedSummary,
+                      },
+                    };
+                  }),
+                ),
+            },
+          };
+
+          const secondRun = yield* runPostDispatchOnce(10).pipe(
+            Effect.provideService(PealApi.Client, postsPealWithTargetStatuses),
+          );
+          expect(secondRun.deduplicatedTargets).toBe(1);
+          expect(secondRun.publishedTargets).toBe(1);
+          expect(secondRun.failedTargets).toBe(0);
+          expect(callsA).toBe(1);
+          expect(callsB).toBe(callsBAfterFirst + 1);
+          const sentEmails = yield* mailer.getSentEmails;
+          expect(sentEmails).toEqual([]);
+        }).pipe(Effect.provide(fullLayer));
+      }),
+  );
+
+  it.effect(
+    "emitWebhook and ErasureCascadeLive use deterministic IDs across retries (#11 #4)",
+    () =>
+      Effect.gen(function* () {
+        const wsId = WorkspaceId.make("ws_det_ids");
+        const failingMedia = Layer.succeed(MediaStorage, {
+          deleteWorkspaceMedia: () =>
+            Effect.fail(new MediaStorageError({ reason: "Transient S3 error" })),
+          presignDownload: () => Effect.succeed("https://cdn.peal.example/file"),
+          presignUpload: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
+        });
+        const storeLayer = OperationalStoreMemory;
+        const deps = Layer.mergeAll(storeLayer, PostHogServiceMemory, failingMedia);
+        const testRuntimeContext = {
+          Type: "Peal.TestRuntimeContext",
+          env: {},
+          get: <T>() => Effect.succeed<T | undefined>(undefined),
+          id: "test-det-ids",
+          set: (key: string) => Effect.succeed(key),
+        };
+        const fullLayer = Layer.mergeAll(
+          deps,
+          PublishDispatcherLive.pipe(Layer.provide(storeLayer)),
+          ErasureCascadeLive.pipe(Layer.provide(deps)),
+          Layer.succeed(RuntimeContext, testRuntimeContext),
+        );
+
+        yield* Effect.gen(function* () {
+          const store = yield* OperationalStore;
+          const dispatcher = yield* PublishDispatcher;
+          const erasure = yield* ErasureNotifier;
+
+          yield* store.saveWebhookEndpoint({
+            createdAtIso: "2026-01-01T00:00:00.000Z",
+            events: ["post.published"],
+            id: "wh_ep_det",
+            revoked: false,
+            secretCiphertext: "enc_secret",
+            url: "https://hooks.example.com/peal",
+            workspaceId: wsId,
+          });
+
+          // Advance clock between two emitWebhook retries -> still 1 audit event & 1 delivery job.
+          yield* dispatcher.emitWebhook({
+            eventType: "post.published",
+            postId: PostId.make("post_det_1"),
+            workspaceId: wsId,
+          });
+          yield* TestClock.adjust("5 seconds");
+          yield* dispatcher.emitWebhook({
+            eventType: "post.published",
+            postId: PostId.make("post_det_1"),
+            workspaceId: wsId,
+          });
+
+          const audits = yield* store.listAuditEvents(wsId, 10);
+          expect(audits).toHaveLength(1);
+          expect(audits[0]?.id).toBe(`aud_wh_${wsId}_post_det_1_post.published`);
+
+          const jobs = yield* store.claimDueJobs("webhookDelivery", 10);
+          expect(jobs).toHaveLength(1);
+          expect(jobs[0]?.id).toBe("wh_wh_ep_det_post_det_1_post.published");
+
+          // Advance clock between two ErasureCascadeLive failures -> still 1 deterministic erase_<wsId> job.
+          const firstErase = yield* Effect.exit(
+            erasure.purgeWorkspace({ erasedBy: UserId.make("usr_owner"), workspaceId: wsId }),
+          );
+          expect(Exit.isFailure(firstErase)).toBe(true);
+          yield* TestClock.adjust("5 seconds");
+          const secondErase = yield* Effect.exit(
+            erasure.purgeWorkspace({ erasedBy: UserId.make("usr_owner"), workspaceId: wsId }),
+          );
+          expect(Exit.isFailure(secondErase)).toBe(true);
+
+          const eraseJob = yield* store.getJob(`erase_${wsId}`);
+          expect(eraseJob).not.toBeNull();
+          expect(eraseJob?.kind).toBe("erasure");
+          yield* TestClock.adjust("20 seconds");
+          const allEraseJobs = yield* store.claimDueJobs("erasure", 10);
+          expect(allEraseJobs).toHaveLength(1);
+          expect(allEraseJobs[0]?.id).toBe(`erase_${wsId}`);
+        }).pipe(Effect.provide(fullLayer));
+      }),
+  );
+
+  it.live(
+    "StripeWebhook serializes concurrent per-workspace events and OperationalStoreMemory rejects stale billing watermarks (#12 #3)",
+    () =>
+      Effect.gen(function* () {
+        const wsId = WorkspaceId.make("ws_stripe_race");
+        const ownerId = UserId.make("usr_stripe_race");
+        const webhookSecret = "whsec_race_test_secret";
+
+        const configLayer = ServerConfigTest({
+          billingEnabled: true,
+          stripeWebhookSecret: Option.some(Redacted.make(webhookSecret)),
+        });
+        const infra = makeInfraBundle(configLayer, OperationalStoreMemory);
+        const runtime = makePealRuntimeInMemory();
+        const payments = makePaymentProviderMemory();
+        const executor = makeAdExecutorMemory();
+        const dispatcher = makePublishDispatcherMemory();
+        const deps = Layer.mergeAll(infra, payments.layer, executor.layer, dispatcher.layer);
+        const fullLayer = Layer.mergeAll(deps, runtime.layer.pipe(Layer.provide(deps)));
+
+        yield* Effect.gen(function* () {
+          const auth = yield* AuthService;
+          const peal = yield* PealApi.Client;
+          const store = yield* OperationalStore;
+
+          yield* store.upsertMembership({
+            email: "owner@striperace.example",
+            mfaEnabled: true,
+            name: "Owner",
+            role: "owner",
+            userId: ownerId,
+            workspaceId: wsId,
+          });
+          yield* auth.registerSession({
+            secondFactor: true,
+            token: "tok_sr_person",
+            userId: ownerId,
+          });
+          yield* auth.registerSession({
+            role: "owner",
+            secondFactor: true,
+            token: "tok_sr_owner",
+            userId: ownerId,
+            workspaceId: wsId,
+          });
+          const personHeaders = Headers.fromInput({ authorization: "Bearer tok_sr_person" });
+          const ownerHeaders = Headers.fromInput({ authorization: "Bearer tok_sr_owner" });
+
+          yield* peal.CreateWorkspace(
+            new CreateWorkspace({
+              name: "Stripe Race WS",
+              ownerId,
+              slug: "stripe-race-ws",
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: wsId,
+            }),
+            { headers: personHeaders },
+          );
+          const systemHeaders = yield* auth.internalSystemHeaders("stripe-race-test");
+          yield* peal.InitializeBilling(
+            new InitializeBilling({ billingEnabled: true, workspaceId: wsId }),
+            { headers: systemHeaders },
+          );
+
+          interface StripeWebhookTestEvent {
+            readonly created: number;
+            readonly data: {
+              readonly object: {
+                readonly customer: string;
+                readonly id: string;
+                readonly metadata: {
+                  readonly planTier: string;
+                  readonly workspace_id: string;
+                };
+                readonly status: string;
+              };
+            };
+            readonly id: string;
+            readonly type: string;
+          }
+
+          const sendSigned = (payload: StripeWebhookTestEvent) =>
+            Effect.gen(function* () {
+              const rawBody = JSON.stringify(payload);
+              const nowSeconds = Math.floor((yield* Clock.currentTimeMillis) / 1000);
+              const signatureHeader = yield* signStripeWebhookPayload(
+                rawBody,
+                webhookSecret,
+                nowSeconds,
+              );
+              return yield* processStripeWebhook({ rawBody, signatureHeader });
+            });
+
+          // Hold newer event (created=200, scale, sub_2) inside the per-workspace lock before
+          // launching older event (created=100, pro, sub_1), proving the semaphore serializes
+          // them so older observes watermark=200 and returns handled=false without regressing tier.
+          const newerEnteredBilling = yield* Deferred.make<void>();
+          const allowNewerFinish = yield* Deferred.make<void>();
+          let readCount = 0;
+          const gatedStore: typeof store = {
+            ...store,
+            getWorkspaceBilling: (id) =>
+              Effect.gen(function* () {
+                readCount += 1;
+                if (readCount === 1) {
+                  yield* Deferred.succeed(newerEnteredBilling, undefined);
+                  yield* Deferred.await(allowNewerFinish);
+                }
+                return yield* store.getWorkspaceBilling(id);
+              }),
+          };
+
+          const newerFiber = yield* Effect.forkChild(
+            sendSigned({
+              created: 200,
+              data: {
+                object: {
+                  customer: "cus_race_1",
+                  id: "sub_2",
+                  metadata: { planTier: "scale", workspace_id: wsId },
+                  status: "active",
+                },
+              },
+              id: "evt_race_new",
+              type: "customer.subscription.updated",
+            }).pipe(Effect.provideService(OperationalStore, gatedStore)),
+          );
+          yield* Deferred.await(newerEnteredBilling);
+
+          const olderFiber = yield* Effect.forkChild(
+            sendSigned({
+              created: 100,
+              data: {
+                object: {
+                  customer: "cus_race_1",
+                  id: "sub_1",
+                  metadata: { planTier: "pro", workspace_id: wsId },
+                  status: "active",
+                },
+              },
+              id: "evt_race_old",
+              type: "customer.subscription.updated",
+            }).pipe(Effect.provideService(OperationalStore, gatedStore)),
+          );
+          yield* Effect.sleep("20 millis");
+          expect(readCount).toBe(1);
+          yield* Deferred.succeed(allowNewerFinish, undefined);
+
+          const newerRes = yield* Fiber.join(newerFiber);
+          const olderRes = yield* Fiber.join(olderFiber);
+          expect(newerRes.handled).toBe(true);
+          expect(olderRes.handled).toBe(false);
+
+          const billingAfterRace = yield* store.getWorkspaceBilling(wsId);
+          expect(billingAfterRace?.tier).toBe("scale");
+          expect(billingAfterRace?.stripeSubscriptionId).toBe("sub_2");
+          expect(billingAfterRace?.lastStripeEventCreated).toBe(200);
+
+          yield* runtime.control.drain;
+          const entAfterRace = yield* peal.WorkspaceEntitlements.get(wsId, {
+            headers: ownerHeaders,
+          });
+          expect(entAfterRace?.tier).toBe("scale");
+
+          // Direct stale upsertWorkspaceBilling must also be ignored by watermark guard.
+          yield* store.upsertWorkspaceBilling({
+            billingEnabled: true,
+            byoXAppConfigured: false,
+            lastStripeEventCreated: 150,
+            stripeCustomerId: "cus_stale",
+            stripeSubscriptionId: "sub_stale",
+            tier: "pro",
+            workspaceId: wsId,
+          });
+          const billingAfterStale = yield* store.getWorkspaceBilling(wsId);
+          expect(billingAfterStale?.tier).toBe("scale");
+          expect(billingAfterStale?.stripeSubscriptionId).toBe("sub_2");
+          expect(billingAfterStale?.lastStripeEventCreated).toBe(200);
+        }).pipe(Effect.provide(fullLayer));
+      }),
+  );
+
+  it.effect(
+    "OperationalStoreMemory enforces saveWebhookEndpoint workspace ownership (#12 #6) and non-destructive peekOAuthState + expected consumeOAuthState (#14 #3)",
+    () =>
+      Effect.gen(function* () {
+        const store = yield* OperationalStore;
+        const nowMs = yield* Clock.currentTimeMillis;
+
+        // Cross-workspace webhook endpoint overwrite MUST fail.
+        yield* store.saveWebhookEndpoint({
+          createdAtIso: "2026-01-01T00:00:00.000Z",
+          events: ["post.published"],
+          id: "wh_shared_id",
+          revoked: false,
+          secretCiphertext: "enc_a",
+          url: "https://a.example.com/hook",
+          workspaceId: "ws_owner_a",
+        });
+        const hijackExit = yield* Effect.exit(
+          store.saveWebhookEndpoint({
+            createdAtIso: "2026-01-02T00:00:00.000Z",
+            events: ["post.failed"],
+            id: "wh_shared_id",
+            revoked: false,
+            secretCiphertext: "enc_b",
+            url: "https://b.example.com/hook",
+            workspaceId: "ws_attacker_b",
+          }),
+        );
+        expect(Exit.isFailure(hijackExit)).toBe(true);
+        const ownerEndpoints = yield* store.listActiveWebhookEndpoints("ws_owner_a");
+        expect(ownerEndpoints).toHaveLength(1);
+        expect(ownerEndpoints[0]?.url).toBe("https://a.example.com/hook");
+
+        // OAuth state peek + conditional consume must never burn valid state on mismatched kind/provider.
+        yield* store.saveOAuthState({
+          codeVerifier: "verifier_123",
+          connectTokenHash: null,
+          expiresAtMs: nowMs + 60_000,
+          kind: "social",
+          provider: "x",
+          redirectAfter: "/settings",
+          state: "state_xyz",
+          workspaceId: "ws_owner_a",
+        });
+
+        const peeked = yield* store.peekOAuthState("state_xyz");
+        expect(peeked?.provider).toBe("x");
+
+        const wrongKind = yield* store.consumeOAuthState("state_xyz", {
+          kind: "ad",
+          provider: "x",
+        });
+        expect(wrongKind).toBeNull();
+        const wrongProvider = yield* store.consumeOAuthState("state_xyz", {
+          kind: "social",
+          provider: "linkedin",
+        });
+        expect(wrongProvider).toBeNull();
+
+        // Valid state still survives!
+        expect((yield* store.peekOAuthState("state_xyz"))?.codeVerifier).toBe("verifier_123");
+
+        const consumed = yield* store.consumeOAuthState("state_xyz", {
+          kind: "social",
+          provider: "x",
+        });
+        expect(consumed?.workspaceId).toBe("ws_owner_a");
+        const afterConsume = yield* store.peekOAuthState("state_xyz");
+        expect(afterConsume).toBeNull();
+      }).pipe(Effect.provide(OperationalStoreMemory)),
+  );
+
+  it.effect(
+    "OperationalStorePostgres emits atomic SQL guards for billing watermark, webhook ownership, OAuth state expectation, and audit dedupe (#11 #4, #12 #3/#6, #14 #3)",
+    () =>
+      Effect.gen(function* () {
+        const queries: string[] = [];
+        const unsupported = Effect.fail(makeSqlConnectionError("Unsupported fake SQL operation"));
+        const connection: Connection = {
+          execute: (query) => {
+            queries.push(query.replace(/\s+/gu, " ").trim());
+            return Effect.succeed([]);
+          },
+          executeRaw: (query) => {
+            queries.push(query.replace(/\s+/gu, " ").trim());
+            return Effect.succeed([]);
+          },
+          executeStream: () => Stream.fail(makeSqlConnectionError("Streaming unsupported")),
+          executeUnprepared: (query) => {
+            queries.push(query.replace(/\s+/gu, " ").trim());
+            return Effect.succeed([]);
+          },
+          executeValues: () => unsupported,
+          executeValuesUnprepared: () => unsupported,
+        };
+        const captureSqlLayer = Layer.effect(
+          SqlClient.SqlClient,
+          SqlClient.make({
+            acquirer: Effect.succeed(connection),
+            compiler: PgClient.makeCompiler(),
+            driver: "pg",
+            spanAttributes: [],
+          }).pipe(Effect.provide(Reactivity.layer)),
+        );
+
+        const storeLayer = OperationalStorePostgres.pipe(Layer.provide(captureSqlLayer));
+
+        yield* Effect.gen(function* () {
+          const store = yield* OperationalStore;
+          yield* store.upsertWorkspaceBilling({
+            billingEnabled: true,
+            byoXAppConfigured: false,
+            lastStripeEventCreated: 200,
+            stripeCustomerId: "cus_1",
+            stripeSubscriptionId: "sub_1",
+            tier: "scale",
+            workspaceId: "ws_pg_1",
+          });
+          const billingSql = queries.find((q) => q.includes("INSERT INTO peal_workspace_billing"));
+          expect(billingSql).toContain(
+            "WHERE peal_workspace_billing.last_stripe_event_created IS NULL OR excluded.last_stripe_event_created IS NULL OR excluded.last_stripe_event_created >= peal_workspace_billing.last_stripe_event_created",
+          );
+
+          const conflictExit = yield* Effect.exit(
+            store.saveWebhookEndpoint({
+              createdAtIso: "2026-01-01T00:00:00.000Z",
+              events: ["post.published"],
+              id: "wh_pg_1",
+              revoked: false,
+              secretCiphertext: "enc",
+              url: "https://example.com/hook",
+              workspaceId: "ws_pg_2",
+            }),
+          );
+          expect(Exit.isFailure(conflictExit)).toBe(true);
+          const webhookSql = queries.find((q) => q.includes("INSERT INTO peal_webhook_endpoints"));
+          expect(webhookSql).toContain(
+            "WHERE peal_webhook_endpoints.workspace_id = excluded.workspace_id",
+          );
+
+          const peekMissing = yield* store.peekOAuthState("st_1");
+          expect(peekMissing).toBeNull();
+          expect(queries.some((q) => q.includes("SELECT * FROM peal_oauth_states"))).toBe(true);
+
+          const consumeMismatch = yield* store.consumeOAuthState("st_1", {
+            kind: "social",
+            provider: "bluesky",
+          });
+          expect(consumeMismatch).toBeNull();
+          const consumeSql = queries.find((q) => q.includes("DELETE FROM peal_oauth_states"));
+          expect(consumeSql).toContain("AND kind =");
+          expect(consumeSql).toContain("AND provider =");
+
+          yield* store.recordAuditEvent({
+            action: "webhook.queued.post.published",
+            actorId: "system:publisher",
+            actorKind: "system",
+            actorLabel: "Publish Dispatcher",
+            category: "workspace",
+            createdAtIso: "2026-01-01T00:00:00.000Z",
+            id: "aud_det_1",
+            ipAddress: "internal",
+            metadataJson: "{}",
+            targetId: "post_1",
+            workspaceId: "ws_pg_1",
+          });
+          const auditSql = queries.find((q) => q.includes("INSERT INTO peal_audit_events"));
+          expect(auditSql).toContain("ON CONFLICT (id) DO NOTHING");
+        }).pipe(Effect.provide(storeLayer));
+      }),
+  );
+
+  it.effect(
+    "releasePostgresAdvisoryLock retries pg_advisory_unlock_all and terminates backend when unlock stays broken (#12 #4)",
+    () =>
+      Effect.gen(function* () {
+        const calls: string[] = [];
+        let unlockAllAttempts = 0;
+
+        const makeMockSql = (failUnlockAllAlways: boolean) => {
+          const unsupported = Effect.fail(makeSqlConnectionError("Unsupported fake SQL operation"));
+          const runQuery = (query: string) => {
+            const normalized = query.replace(/\s+/gu, " ").trim();
+            calls.push(normalized);
+            if (normalized.includes("pg_advisory_unlock(")) {
+              return Effect.fail(makeSqlConnectionError("statement timeout during unlock"));
+            }
+            if (normalized.includes("pg_advisory_unlock_all()")) {
+              unlockAllAttempts += 1;
+              if (failUnlockAllAlways || unlockAllAttempts === 1) {
+                return Effect.fail(makeSqlConnectionError("transient unlock_all error"));
+              }
+              return Effect.succeed([]);
+            }
+            return Effect.succeed([]);
+          };
+          const connection: Connection = {
+            execute: runQuery,
+            executeRaw: runQuery,
+            executeStream: () => Stream.fail(makeSqlConnectionError("Streaming unsupported")),
+            executeUnprepared: runQuery,
+            executeValues: () => unsupported,
+            executeValuesUnprepared: () => unsupported,
+          };
+          return SqlClient.make({
+            acquirer: Effect.succeed(connection),
+            compiler: PgClient.makeCompiler(),
+            driver: "pg",
+            spanAttributes: [],
+          }).pipe(Effect.provide(Reactivity.layer));
+        };
+
+        // Case 1: unlock fails, unlock_all fails once then succeeds -> no backend termination.
+        const sql1 = yield* makeMockSql(false);
+        const fiber1 = yield* Effect.forkChild(
+          releasePostgresAdvisoryLock(sql1, (eff) => eff, "lock_a"),
+        );
+        yield* TestClock.adjust("50 millis");
+        yield* Fiber.join(fiber1);
+        expect(calls.filter((q) => q.includes("pg_advisory_unlock_all()"))).toHaveLength(2);
+        expect(calls.some((q) => q.includes("pg_terminate_backend"))).toBe(false);
+
+        // Case 2: unlock and unlock_all always fail -> terminates backend session.
+        calls.length = 0;
+        const sql2 = yield* makeMockSql(true);
+        const fiber2 = yield* Effect.forkChild(
+          releasePostgresAdvisoryLock(sql2, (eff) => eff, "lock_b"),
+        );
+        yield* TestClock.adjust("50 millis");
+        yield* Fiber.join(fiber2);
+        expect(calls.filter((q) => q.includes("pg_advisory_unlock_all()"))).toHaveLength(2);
+        expect(calls.some((q) => q.includes("pg_terminate_backend(pg_backend_pid())"))).toBe(true);
+      }),
+  );
+
+  it.effect(
+    "cleanupDeletedUserOperationalData retries deleteUserData and enqueues durable userCleanup fallback when retries exhaust (#12 #5)",
+    () =>
+      Effect.gen(function* () {
+        const store = yield* OperationalStore;
+        const userId = "usr_ghost_owner";
+        const wsId = "ws_ghost_test";
+
+        yield* store.upsertMembership({
+          email: "ghost@example.com",
+          mfaEnabled: false,
+          name: "Ghost Owner",
+          role: "owner",
+          userId,
+          workspaceId: wsId,
+        });
+
+        let attempts = 0;
+        let failDeletes = true;
+        const flakyStore: typeof store = {
+          ...store,
+          deleteUserData: (id) =>
+            Effect.suspend(() => {
+              attempts += 1;
+              if (failDeletes) {
+                return Effect.fail(new OperationalStoreError({ reason: "DB blip" }));
+              }
+              return store.deleteUserData(id);
+            }),
+        };
+
+        const cleanupFiber = yield* Effect.forkChild(
+          cleanupDeletedUserOperationalData(flakyStore, userId),
+        );
+        yield* TestClock.adjust("2 seconds");
+        yield* Fiber.join(cleanupFiber);
+
+        expect(attempts).toBe(4);
+        const fallbackJob = yield* store.getJob(`user_cleanup_${userId}`);
+        expect(fallbackJob).not.toBeNull();
+        expect(fallbackJob?.kind).toBe("userCleanup");
+        const ghostBefore = yield* store.getMembership(wsId, userId);
+        expect(ghostBefore).not.toBeNull();
+
+        // Once DB recovers, runUserCleanupOnce finishes purging the ghost owner row.
+        failDeletes = false;
+        yield* TestClock.adjust("20 seconds");
+        const summary = yield* runUserCleanupOnce(10);
+        expect(summary.cleanedUsers).toBe(1);
+        expect(summary.failedCleanups).toBe(0);
+        const ghostAfter = yield* store.getMembership(wsId, userId);
+        expect(ghostAfter).toBeNull();
+      }).pipe(Effect.provide(OperationalStoreMemory)),
   );
 });
