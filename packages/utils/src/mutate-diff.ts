@@ -129,6 +129,44 @@ export const isEligibleMutationFile = (
   return highRiskGlobs.some((glob) => glob.match(normalized));
 };
 
+const parseHunkRange = (
+  line: string
+): { readonly count: number; readonly start: number } | undefined => {
+  const match = /\+(?<start>\d+)(?:,(?<count>\d+))?/u.exec(line);
+  const startRaw = match?.groups?.["start"];
+
+  if (startRaw === undefined) {
+    return undefined;
+  }
+
+  const countRaw = match?.groups?.["count"];
+  const count = countRaw === undefined ? 1 : Math.trunc(Number(countRaw));
+
+  if (count <= 0) {
+    return undefined;
+  }
+
+  return { count, start: Math.trunc(Number(startRaw)) };
+};
+
+const addLineRange = (
+  map: Map<string, Set<number>>,
+  file: string,
+  start: number,
+  count: number
+): void => {
+  let lines = map.get(file);
+
+  if (lines === undefined) {
+    lines = new Set<number>();
+    map.set(file, lines);
+  }
+
+  for (let offset = 0; offset < count; offset += 1) {
+    lines.add(start + offset);
+  }
+};
+
 /**
  * Parses `git diff --unified=0` output into a map of repo-relative file path -> set of
  * added/modified 1-indexed line numbers in the post-image.
@@ -154,115 +192,75 @@ export const parseUnifiedDiffLines = (
       continue;
     }
 
-    const match = /\+(?<start>\d+)(?:,(?<count>\d+))?/u.exec(line);
-    const startRaw = match?.groups?.["start"];
+    const range = parseHunkRange(line);
 
-    if (startRaw === undefined) {
-      continue;
-    }
-
-    const start = Math.trunc(Number(startRaw));
-    const countRaw = match?.groups?.["count"];
-    const count = countRaw === undefined ? 1 : Math.trunc(Number(countRaw));
-
-    if (count <= 0) {
-      continue;
-    }
-
-    let lines = map.get(currentFile);
-
-    if (lines === undefined) {
-      lines = new Set<number>();
-      map.set(currentFile, lines);
-    }
-
-    for (let offset = 0; offset < count; offset += 1) {
-      lines.add(start + offset);
+    if (range !== undefined) {
+      addLineRange(map, currentFile, range.start, range.count);
     }
   }
 
   return map;
 };
 
-const mergeLineMaps = (
-  maps: readonly ReadonlyMap<string, ReadonlySet<number>>[]
-): Map<string, Set<number>> => {
-  const merged = new Map<string, Set<number>>();
-
-  for (const source of maps) {
-    for (const [file, lines] of source) {
-      let target = merged.get(file);
-
-      if (target === undefined) {
-        target = new Set<number>();
-        merged.set(file, target);
-      }
-
-      for (const line of lines) {
-        target.add(line);
-      }
-    }
-  }
-
-  return merged;
-};
-
-export const collectChangedLinesByFile = (
+const addUntrackedFileLines = (
   rootDir: string,
-  baseRef: string
-): ReadonlyMap<string, ReadonlySet<number>> => {
-  const parts: ReadonlyMap<string, ReadonlySet<number>>[] = [];
-
-  if (baseRef !== "HEAD") {
-    const branchDiff = runGit(rootDir, [
-      "diff",
-      "--unified=0",
-      `${baseRef}...HEAD`,
-    ]);
-
-    if (branchDiff.exitCode === 0) {
-      parts.push(parseUnifiedDiffLines(branchDiff.stdout));
-    }
-  }
-
-  const worktreeDiff = runGit(rootDir, ["diff", "--unified=0", "HEAD"]);
-
-  if (worktreeDiff.exitCode === 0) {
-    parts.push(parseUnifiedDiffLines(worktreeDiff.stdout));
-  }
-
-  const merged = mergeLineMaps(parts);
-
+  merged: Map<string, Set<number>>
+): void => {
   const untracked = runGit(rootDir, [
     "ls-files",
     "--others",
     "--exclude-standard",
   ]);
 
-  if (untracked.exitCode === 0) {
-    for (const rawFile of untracked.stdout.split("\n")) {
-      const file = normalizeRepoPath(rawFile);
+  if (untracked.exitCode !== 0) {
+    return;
+  }
 
-      if (file.length === 0) {
-        continue;
-      }
+  for (const rawFile of untracked.stdout.split("\n")) {
+    const file = normalizeRepoPath(rawFile);
 
-      const fullPath = path.join(rootDir, file);
+    if (file.length === 0) {
+      continue;
+    }
 
-      if (!existsSync(fullPath)) {
-        continue;
-      }
+    const fullPath = path.join(rootDir, file);
 
-      const lineCount = readFileSync(fullPath, "utf-8").split("\n").length;
-      const lines = merged.get(file) ?? new Set<number>();
+    if (!existsSync(fullPath)) {
+      continue;
+    }
 
-      for (let idx = 1; idx <= lineCount; idx += 1) {
-        lines.add(idx);
-      }
+    const lineCount = readFileSync(fullPath, "utf-8").split("\n").length;
+    addLineRange(merged, file, 1, lineCount);
+  }
+};
 
-      merged.set(file, lines);
+const resolveMergeBase = (rootDir: string, baseRef: string): string => {
+  if (baseRef === "HEAD") {
+    return "HEAD";
+  }
+
+  const mergeBase = runGit(rootDir, ["merge-base", baseRef, "HEAD"]);
+
+  return mergeBase.exitCode === 0 && mergeBase.stdout.trim().length > 0
+    ? mergeBase.stdout.trim()
+    : baseRef;
+};
+
+export const collectChangedLinesByFile = (
+  rootDir: string,
+  baseRef: string
+): ReadonlyMap<string, ReadonlySet<number>> => {
+  const diffBase = resolveMergeBase(rootDir, baseRef);
+  const diffResult = runGit(rootDir, ["diff", "--unified=0", diffBase]);
+  const merged = new Map<string, Set<number>>();
+
+  if (diffResult.exitCode === 0) {
+    for (const [file, lines] of parseUnifiedDiffLines(diffResult.stdout)) {
+      merged.set(file, new Set(lines));
     }
   }
+
+  addUntrackedFileLines(rootDir, merged);
 
   return merged;
 };
@@ -433,35 +431,47 @@ export const generateMutantsForFile = (
     });
   };
 
+  const pushInfixOperatorMutant = (
+    node: {
+      readonly end: number;
+      readonly left: { readonly end: number };
+      readonly operator: string;
+      readonly right: { readonly start: number };
+      readonly start: number;
+    },
+    replacement: string,
+    operator: MutantOperator
+  ): void => {
+    const gap = source.slice(node.left.end, node.right.start);
+    const opIndex = gap.indexOf(node.operator);
+
+    if (opIndex === -1) {
+      return;
+    }
+
+    const start = node.left.end + opIndex;
+    const end = start + node.operator.length;
+    const fullBefore = source.slice(node.start, node.end);
+
+    const fullAfter = `${source.slice(node.start, start)}${replacement}${source.slice(end, node.end)}`;
+
+    pushMutant({
+      afterSnippet: fullAfter,
+      beforeSnippet: fullBefore,
+      end,
+      operator,
+      replacement,
+      start,
+    });
+  };
+
   const visitor = new Visitor({
     BinaryExpression(node) {
       const mapping = BINARY_MUTATION_MAP.get(node.operator);
 
-      if (mapping === undefined) {
-        return;
+      if (mapping !== undefined) {
+        pushInfixOperatorMutant(node, mapping.replacement, mapping.operator);
       }
-
-      const gap = source.slice(node.left.end, node.right.start);
-      const opIndex = gap.indexOf(node.operator);
-
-      if (opIndex === -1) {
-        return;
-      }
-
-      const start = node.left.end + opIndex;
-      const end = start + node.operator.length;
-      const fullBefore = source.slice(node.start, node.end);
-
-      const fullAfter = `${source.slice(node.start, start)}${mapping.replacement}${source.slice(end, node.end)}`;
-
-      pushMutant({
-        afterSnippet: fullAfter,
-        beforeSnippet: fullBefore,
-        end,
-        operator: mapping.operator,
-        replacement: mapping.replacement,
-        start,
-      });
     },
     IfStatement(node) {
       const branchSource = source.slice(
@@ -501,27 +511,7 @@ export const generateMutantsForFile = (
       const swapped = LOGICAL_MUTATION_MAP.get(node.operator);
 
       if (swapped !== undefined) {
-        const gap = source.slice(node.left.end, node.right.start);
-        const opIndex = gap.indexOf(node.operator);
-
-        if (opIndex === -1) {
-          return;
-        }
-
-        const start = node.left.end + opIndex;
-        const end = start + node.operator.length;
-        const fullBefore = source.slice(node.start, node.end);
-
-        const fullAfter = `${source.slice(node.start, start)}${swapped}${source.slice(end, node.end)}`;
-
-        pushMutant({
-          afterSnippet: fullAfter,
-          beforeSnippet: fullBefore,
-          end,
-          operator: "logical-operator",
-          replacement: swapped,
-          start,
-        });
+        pushInfixOperatorMutant(node, swapped, "logical-operator");
 
         return;
       }
@@ -878,6 +868,74 @@ const parseNumericFlag = (
   return parsed;
 };
 
+interface FileMutantPoolEntry {
+  readonly file: string;
+  readonly mutants: readonly GeneratedMutant[];
+}
+
+const buildFileMutantPool = (
+  rootDir: string,
+  candidateFiles: readonly string[],
+  changedLinesMap: ReadonlyMap<string, ReadonlySet<number>> | undefined
+): readonly FileMutantPoolEntry[] => {
+  const pool: FileMutantPoolEntry[] = [];
+
+  for (const file of candidateFiles) {
+    const fullPath = path.join(rootDir, file);
+
+    if (!existsSync(fullPath)) {
+      continue;
+    }
+
+    const source = readFileSync(fullPath, "utf-8");
+
+    const fileMutants = generateMutantsForFile(
+      file,
+      source,
+      changedLinesMap?.get(file)
+    );
+
+    if (fileMutants.length > 0) {
+      pool.push({ file, mutants: fileMutants });
+    }
+  }
+
+  return pool;
+};
+
+// Round-robin across files so one large file cannot starve other changed high-risk files.
+const roundRobinMutants = (
+  perFilePool: readonly FileMutantPoolEntry[],
+  maxMutants: number
+): ReadonlyMap<string, readonly GeneratedMutant[]> => {
+  const mutantsByFile = new Map<string, GeneratedMutant[]>();
+  let remaining = maxMutants;
+
+  for (let round = 0; remaining > 0; round += 1) {
+    let addedInRound = false;
+
+    for (const entry of perFilePool) {
+      const candidate = entry.mutants[round];
+
+      if (candidate === undefined || remaining <= 0) {
+        continue;
+      }
+
+      const bucket = mutantsByFile.get(entry.file) ?? [];
+      bucket.push(candidate);
+      mutantsByFile.set(entry.file, bucket);
+      remaining -= 1;
+      addedInRound = true;
+    }
+
+    if (!addedInRound) {
+      break;
+    }
+  }
+
+  return mutantsByFile;
+};
+
 const selectMutantsByFile = (input: {
   readonly allFiles: boolean;
   readonly baseRef: string;
@@ -904,61 +962,13 @@ const selectMutantsByFile = (input: {
       .filter((file) => isEligibleMutationFile(file, input.allFiles))
       .toSorted();
 
-  const perFilePool: {
-    readonly file: string;
-    readonly mutants: readonly GeneratedMutant[];
-  }[] = [];
+  const perFilePool = buildFileMutantPool(
+    input.rootDir,
+    candidateFiles,
+    changedLinesMap
+  );
 
-  for (const file of candidateFiles) {
-    const fullPath = path.join(input.rootDir, file);
-
-    if (!existsSync(fullPath)) {
-      continue;
-    }
-
-    const source = readFileSync(fullPath, "utf-8");
-    const changedLines = changedLinesMap?.get(file);
-    const fileMutants = generateMutantsForFile(file, source, changedLines);
-
-    if (fileMutants.length > 0) {
-      perFilePool.push({ file, mutants: fileMutants });
-    }
-  }
-
-  // Round-robin across files so one large file cannot starve other changed high-risk files.
-  const mutantsByFile = new Map<string, GeneratedMutant[]>();
-  let remaining = input.maxMutants;
-  let round = 0;
-
-  while (remaining > 0) {
-    let addedInRound = false;
-
-    for (const entry of perFilePool) {
-      if (remaining <= 0) {
-        break;
-      }
-
-      const candidate = entry.mutants[round];
-
-      if (candidate === undefined) {
-        continue;
-      }
-
-      const bucket = mutantsByFile.get(entry.file) ?? [];
-      bucket.push(candidate);
-      mutantsByFile.set(entry.file, bucket);
-      remaining -= 1;
-      addedInRound = true;
-    }
-
-    if (!addedInRound) {
-      break;
-    }
-
-    round += 1;
-  }
-
-  return mutantsByFile;
+  return roundRobinMutants(perFilePool, input.maxMutants);
 };
 
 const printDryRun = (

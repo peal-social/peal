@@ -421,6 +421,41 @@ const PealRpcRoute = HttpRouter.use(
   }),
 );
 
+const handleDomainSyncFailure = (input: {
+  readonly cause?: unknown;
+  readonly err: DomainSyncError;
+  readonly method: string;
+  readonly metricRoute: string;
+  readonly pathname: string;
+  readonly strictDomainSync: boolean;
+}): Effect.Effect<void, DomainSyncError> =>
+  Effect.gen(function* () {
+    yield* Metric.update(
+      Metric.withAttributes(domainSyncErrorsCounter, {
+        command: input.err.commandName,
+        route: input.metricRoute,
+      }),
+      1,
+    );
+    yield* Effect.logError(
+      `Domain sync side-effect failed on ${input.method} ${input.pathname} (${input.err.commandName}): ${input.err.reason}`,
+      ...(input.cause !== undefined ? [input.cause] : []),
+    );
+    if (input.strictDomainSync) {
+      return yield* input.err;
+    }
+  });
+
+const buildStrictSyncErrorResponse = (err: DomainSyncError) =>
+  HttpServerResponse.jsonUnsafe(
+    {
+      commandName: err.commandName,
+      error: "DomainSyncError",
+      reason: err.reason,
+    },
+    { status: 500 },
+  );
+
 /**
  * Global split-origin CORS (`PEAL_APP_URL` <-> `PEAL_API_URL`), CSRF protection on cookie-authenticated
  * mutations, RFC 9728 HTTP 401 `WWW-Authenticate` gate on `/api/mcp`, `kind: "api"` developer logs,
@@ -610,21 +645,6 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
             ),
           );
 
-          const recordDomainSyncFailure = (commandName: string, reason: string, cause?: unknown) =>
-            Effect.gen(function* () {
-              yield* Metric.update(
-                Metric.withAttributes(domainSyncErrorsCounter, {
-                  command: commandName,
-                  route: metricRoute,
-                }),
-                1,
-              );
-              yield* Effect.logError(
-                `Domain sync side-effect failed on ${method} ${pathname} (${commandName}): ${reason}`,
-                ...(cause !== undefined ? [cause] : []),
-              );
-            });
-
           const runSyncContext = (
             commandName: string,
             effect: Effect.Effect<
@@ -639,38 +659,31 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
               Effect.provideService(AuthService, auth),
               Effect.provideService(PealApi.Client, peal),
               Effect.catchTag("DomainSyncError", (err) =>
-                Effect.gen(function* () {
-                  yield* recordDomainSyncFailure(err.commandName, err.reason);
-                  if (config.strictDomainSync) {
-                    return yield* err;
-                  }
+                handleDomainSyncFailure({
+                  err,
+                  method,
+                  metricRoute,
+                  pathname,
+                  strictDomainSync: config.strictDomainSync,
                 }),
               ),
               Effect.catchDefect((defect) =>
-                Effect.gen(function* () {
-                  const err = new DomainSyncError({
+                handleDomainSyncFailure({
+                  cause: defect,
+                  err: new DomainSyncError({
                     commandName,
                     reason: `Unexpected defect: ${String(defect)}`,
-                  });
-                  yield* recordDomainSyncFailure(err.commandName, err.reason, defect);
-                  if (config.strictDomainSync) {
-                    return yield* err;
-                  }
+                  }),
+                  method,
+                  metricRoute,
+                  pathname,
+                  strictDomainSync: config.strictDomainSync,
                 }),
               ),
             );
 
           const strictSyncErrorResponse = (err: DomainSyncError) =>
-            finishWithMetrics(
-              HttpServerResponse.jsonUnsafe(
-                {
-                  commandName: err.commandName,
-                  error: "DomainSyncError",
-                  reason: err.reason,
-                },
-                { status: 500 },
-              ),
-            );
+            finishWithMetrics(buildStrictSyncErrorResponse(err));
 
           const resolveActorMeta = Effect.gen(function* () {
             if (resolvedActor === null) {

@@ -7,7 +7,7 @@ import path from "node:path";
 
 import { Schema } from "effect";
 
-import { runBounded } from "./lib/async.ts";
+import { runBounded, spawnCapture } from "./lib/async.ts";
 import {
   parseStrictFlags,
   readBooleanFlag,
@@ -37,6 +37,7 @@ export type VerifyRingId =
   | "check"
   | "compose"
   | "docs"
+  | "fallow-audit"
   | "fern"
   | "mutate"
   | "postgres"
@@ -101,6 +102,55 @@ const COMPOSE_TRIGGER_FILES: ReadonlySet<string> = new Set([
   "docker-compose.yaml",
 ]);
 
+interface RawWorkspaceNode {
+  readonly depNames: readonly string[];
+  readonly dir: string;
+  readonly hasTestScript: boolean;
+  readonly name: string;
+}
+
+const collectWorkspaceDepNames = (
+  manifest: Schema.Schema.Type<typeof WorkspaceManifestSchema>
+): readonly string[] => {
+  const depNames = new Set<string>();
+
+  for (const depMap of [
+    manifest.dependencies ?? {},
+    manifest.devDependencies ?? {},
+    manifest.peerDependencies ?? {},
+  ]) {
+    for (const [depName, version] of Object.entries(depMap)) {
+      if (version.startsWith("workspace:")) {
+        depNames.add(depName);
+      }
+    }
+  }
+
+  return [...depNames].toSorted();
+};
+
+const readRawWorkspaceNode = (
+  packagesDir: string,
+  dir: string
+): RawWorkspaceNode | undefined => {
+  const manifestPath = path.join(packagesDir, dir, "package.json");
+
+  if (!existsSync(manifestPath)) {
+    return undefined;
+  }
+
+  const manifest = Schema.decodeUnknownSync(
+    Schema.fromJsonString(WorkspaceManifestSchema)
+  )(readFileSync(manifestPath, "utf-8"));
+
+  return {
+    depNames: collectWorkspaceDepNames(manifest),
+    dir,
+    hasTestScript: manifest.scripts?.["test"] !== undefined,
+    name: manifest.name,
+  };
+};
+
 export const loadWorkspaceGraph = (
   rootDir: string = REPO_ROOT
 ): readonly WorkspaceNode[] => {
@@ -115,53 +165,11 @@ export const loadWorkspaceGraph = (
     .map((entry) => entry.name)
     .toSorted();
 
-  const rawNodes: {
-    readonly depNames: readonly string[];
-    readonly dir: string;
-    readonly hasTestScript: boolean;
-    readonly name: string;
-  }[] = [];
+  const rawNodes = dirs
+    .map((dir) => readRawWorkspaceNode(packagesDir, dir))
+    .filter((node): node is RawWorkspaceNode => node !== undefined);
 
-  for (const dir of dirs) {
-    const manifestPath = path.join(packagesDir, dir, "package.json");
-
-    if (!existsSync(manifestPath)) {
-      continue;
-    }
-
-    const manifest = Schema.decodeUnknownSync(
-      Schema.fromJsonString(WorkspaceManifestSchema)
-    )(readFileSync(manifestPath, "utf-8"));
-
-    const allDepMaps = [
-      manifest.dependencies ?? {},
-      manifest.devDependencies ?? {},
-      manifest.peerDependencies ?? {},
-    ];
-
-    const depNames = new Set<string>();
-
-    for (const depMap of allDepMaps) {
-      for (const [depName, version] of Object.entries(depMap)) {
-        if (version.startsWith("workspace:")) {
-          depNames.add(depName);
-        }
-      }
-    }
-
-    rawNodes.push({
-      depNames: [...depNames].toSorted(),
-      dir,
-      hasTestScript: manifest.scripts?.["test"] !== undefined,
-      name: manifest.name,
-    });
-  }
-
-  const nameToDir = new Map<string, string>();
-
-  for (const node of rawNodes) {
-    nameToDir.set(node.name, node.dir);
-  }
+  const nameToDir = new Map(rawNodes.map((node) => [node.name, node.dir]));
 
   return rawNodes.map((node) => ({
     dir: node.dir,
@@ -174,10 +182,9 @@ export const loadWorkspaceGraph = (
   }));
 };
 
-export const expandAffectedPackages = (
-  graph: readonly WorkspaceNode[],
-  directDirs: readonly string[]
-): readonly string[] => {
+const buildReverseEdgeMap = (
+  graph: readonly WorkspaceNode[]
+): ReadonlyMap<string, readonly string[]> => {
   const reverseEdges = new Map<string, string[]>();
 
   for (const node of graph) {
@@ -188,16 +195,17 @@ export const expandAffectedPackages = (
     }
   }
 
-  const knownDirs = new Set(graph.map((node) => node.dir));
-  const visited = new Set<string>();
-  const queue: string[] = [];
+  return reverseEdges;
+};
 
-  for (const dir of directDirs) {
-    if (knownDirs.has(dir) && !visited.has(dir)) {
-      visited.add(dir);
-      queue.push(dir);
-    }
-  }
+export const expandAffectedPackages = (
+  graph: readonly WorkspaceNode[],
+  directDirs: readonly string[]
+): readonly string[] => {
+  const reverseEdges = buildReverseEdgeMap(graph);
+  const knownDirs = new Set(graph.map((node) => node.dir));
+  const queue = [...new Set(directDirs.filter((dir) => knownDirs.has(dir)))];
+  const visited = new Set<string>(queue);
 
   while (queue.length > 0) {
     const current = queue.shift();
@@ -377,12 +385,18 @@ const addUnitSteps = (
   }
 };
 
+const hasAnyPackage = (
+  fullSweep: boolean,
+  affectedSet: ReadonlySet<string>,
+  packages: readonly string[]
+): boolean => fullSweep || packages.some((pkg) => affectedSet.has(pkg));
+
 const addContractSteps = (
   steps: VerifyStep[],
   fullSweep: boolean,
   affectedSet: ReadonlySet<string>
 ): void => {
-  if (fullSweep || affectedSet.has("domain")) {
+  if (hasAnyPackage(fullSweep, affectedSet, ["domain"])) {
     steps.push({
       cmd: ["bun", "run", "test:prove"],
       id: "prove",
@@ -391,7 +405,7 @@ const addContractSteps = (
     });
   }
 
-  if (fullSweep || affectedSet.has("domain") || affectedSet.has("sdk")) {
+  if (hasAnyPackage(fullSweep, affectedSet, ["domain", "sdk"])) {
     steps.push({
       cmd: ["bun", "run", "fern:check"],
       id: "fern",
@@ -400,15 +414,15 @@ const addContractSteps = (
     });
   }
 
-  const docsAffected =
-    fullSweep ||
-    affectedSet.has("domain") ||
-    affectedSet.has("cli") ||
-    affectedSet.has("skills") ||
-    affectedSet.has("site") ||
-    affectedSet.has("utils");
-
-  if (docsAffected) {
+  if (
+    hasAnyPackage(fullSweep, affectedSet, [
+      "domain",
+      "cli",
+      "skills",
+      "site",
+      "utils",
+    ])
+  ) {
     steps.push({
       cmd: ["bun", "run", "docs:check"],
       id: "docs",
@@ -418,32 +432,11 @@ const addContractSteps = (
   }
 };
 
-const addTearSteps = (
+const addBrowserTearStep = (
   steps: VerifyStep[],
   skippedReasons: string[],
-  fullSweep: boolean,
-  affectedSet: ReadonlySet<string>,
   options: VerifyPlanOptions
 ): void => {
-  if (fullSweep || affectedSet.has("server") || affectedSet.has("domain")) {
-    steps.push({
-      cmd: ["bun", "run", "test:tear"],
-      id: "tear",
-      label: "test:tear (concurrent Effect worker models)",
-      phase: 2,
-    });
-  }
-
-  const needsBrowser =
-    fullSweep ||
-    affectedSet.has("app") ||
-    affectedSet.has("ui") ||
-    affectedSet.has("e2e");
-
-  if (!needsBrowser) {
-    return;
-  }
-
   const browserReady = options.browserAvailable ?? hasChromiumHeadlessShell();
 
   if (browserReady || options.requireBrowser === true) {
@@ -453,11 +446,90 @@ const addTearSteps = (
       label: "test:tear:browser (@anomaly/tear-browser Chromium model)",
       phase: 3,
     });
-  } else {
-    skippedReasons.push(
-      "tear-browser skipped: Playwright chromium-headless-shell not installed locally (install via playwright-core install chromium-headless-shell or pass --require-browser)."
-    );
+
+    return;
   }
+
+  skippedReasons.push(
+    "tear-browser skipped: Playwright chromium-headless-shell not installed locally (install via playwright-core install chromium-headless-shell or pass --require-browser)."
+  );
+};
+
+const addTearSteps = (
+  steps: VerifyStep[],
+  skippedReasons: string[],
+  fullSweep: boolean,
+  affectedSet: ReadonlySet<string>,
+  options: VerifyPlanOptions
+): void => {
+  if (hasAnyPackage(fullSweep, affectedSet, ["server", "domain"])) {
+    steps.push({
+      cmd: ["bun", "run", "test:tear"],
+      id: "tear",
+      label: "test:tear (concurrent Effect worker models)",
+      phase: 2,
+    });
+  }
+
+  if (hasAnyPackage(fullSweep, affectedSet, ["app", "ui", "e2e"])) {
+    addBrowserTearStep(steps, skippedReasons, options);
+  }
+};
+
+const addComposeStep = (
+  steps: VerifyStep[],
+  skippedReasons: string[],
+  options: VerifyPlanOptions
+): void => {
+  const dockerReady = options.dockerAvailable ?? Bun.which("docker") !== null;
+
+  if (!dockerReady) {
+    skippedReasons.push("compose skipped: docker CLI not found in PATH.");
+
+    return;
+  }
+
+  steps.push({
+    cmd: ["docker", "compose", "config", "--services"],
+    env: {
+      BETTER_AUTH_SECRET: "local-verify-compose-placeholder-secret-32chars",
+      PEAL_ENCRYPTION_KEY: "local-verify-compose-placeholder-secret-32chars",
+    },
+    id: "compose",
+    label: "compose (2-container self-host config validation)",
+    phase: 2,
+  });
+};
+
+const addPostgresStep = (
+  steps: VerifyStep[],
+  fullSweep: boolean,
+  affectedSet: ReadonlySet<string>,
+  options: VerifyPlanOptions
+): void => {
+  const postgresUrl =
+    options.postgresUrl ?? process.env["PEAL_TEST_POSTGRES_URL"] ?? "";
+
+  if (
+    postgresUrl.trim().length === 0 ||
+    !hasAnyPackage(fullSweep, affectedSet, ["server", "e2e"])
+  ) {
+    return;
+  }
+
+  steps.push({
+    cmd: [
+      "bun",
+      "test",
+      "--preload",
+      "./packages/utils/src/test-preload.ts",
+      "packages/e2e/test/postgres-persistence.test.ts",
+    ],
+    env: { PEAL_TEST_POSTGRES_URL: postgresUrl },
+    id: "postgres",
+    label: "postgres-persistence (PostgreSQL 18 E2E suite)",
+    phase: 2,
+  });
 };
 
 const addInfraSteps = (
@@ -468,7 +540,7 @@ const addInfraSteps = (
   uniqueFiles: readonly string[],
   options: VerifyPlanOptions
 ): void => {
-  if (fullSweep || affectedSet.has("site")) {
+  if (hasAnyPackage(fullSweep, affectedSet, ["site"])) {
     steps.push({
       beforeCmd: ["vp", "run", "--cache", "-F", "@peal/site", "build"],
       cmd: ["bun", "run", "site:check"],
@@ -487,46 +559,10 @@ const addInfraSteps = (
     );
 
   if (composeTouched) {
-    const dockerReady = options.dockerAvailable ?? Bun.which("docker") !== null;
-
-    if (dockerReady) {
-      steps.push({
-        cmd: ["docker", "compose", "config", "--services"],
-        env: {
-          BETTER_AUTH_SECRET: "local-verify-compose-placeholder-secret-32chars",
-          PEAL_ENCRYPTION_KEY:
-            "local-verify-compose-placeholder-secret-32chars",
-        },
-        id: "compose",
-        label: "compose (2-container self-host config validation)",
-        phase: 2,
-      });
-    } else {
-      skippedReasons.push("compose skipped: docker CLI not found in PATH.");
-    }
+    addComposeStep(steps, skippedReasons, options);
   }
 
-  const postgresUrl =
-    options.postgresUrl ?? process.env["PEAL_TEST_POSTGRES_URL"] ?? "";
-
-  if (
-    postgresUrl.trim().length > 0 &&
-    (fullSweep || affectedSet.has("server") || affectedSet.has("e2e"))
-  ) {
-    steps.push({
-      cmd: [
-        "bun",
-        "test",
-        "--preload",
-        "./packages/utils/src/test-preload.ts",
-        "packages/e2e/test/postgres-persistence.test.ts",
-      ],
-      env: { PEAL_TEST_POSTGRES_URL: postgresUrl },
-      id: "postgres",
-      label: "postgres-persistence (PostgreSQL 18 E2E suite)",
-      phase: 2,
-    });
-  }
+  addPostgresStep(steps, fullSweep, affectedSet, options);
 };
 
 export const computeVerifyPlan = (
@@ -569,6 +605,12 @@ export const computeVerifyPlan = (
       id: "typecheck",
       label: "typecheck (tsrs + vp workspace)",
       phase: 1,
+    },
+    {
+      cmd: ["fallow", "audit", "--base", baseRef],
+      id: "fallow-audit",
+      label: "fallow:audit (PR diff complexity, duplication & dead-code gate)",
+      phase: 2,
     },
   ];
 
@@ -636,53 +678,34 @@ const runStep = async (
   step: VerifyStep
 ): Promise<VerifyStepOutcome> => {
   const startedAt = performance.now();
+  const env = sanitizedEnv(rootDir, step.env);
 
   if (step.beforeCmd !== undefined) {
-    const pre = Bun.spawn([...step.beforeCmd], {
+    const pre = await spawnCapture({
+      cmd: step.beforeCmd,
       cwd: rootDir,
-      env: sanitizedEnv(rootDir, step.env),
-      stderr: "pipe",
-      stdout: "pipe",
+      env,
     });
 
-    const [preOut, preErr, preCode] = await Promise.all([
-      new Response(pre.stdout).text(),
-      new Response(pre.stderr).text(),
-      pre.exited,
-    ]);
-
-    if (preCode !== 0) {
+    if (pre.exitCode !== 0) {
       return {
         durationMs: Math.round(performance.now() - startedAt),
         id: step.id,
         label: step.label,
         ok: false,
-        output: `${preOut}\n${preErr}`.trim(),
+        output: pre.output,
       };
     }
   }
 
-  const proc = Bun.spawn([...step.cmd], {
-    cwd: rootDir,
-    env: sanitizedEnv(rootDir, step.env),
-    stderr: "pipe",
-    stdout: "pipe",
-  });
-
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-
-  const durationMs = Math.round(performance.now() - startedAt);
+  const result = await spawnCapture({ cmd: step.cmd, cwd: rootDir, env });
 
   return {
-    durationMs,
+    durationMs: Math.round(performance.now() - startedAt),
     id: step.id,
     label: step.label,
-    ok: exitCode === 0,
-    output: `${stdout}\n${stderr}`.trim(),
+    ok: result.exitCode === 0,
+    output: result.output,
   };
 };
 
@@ -717,8 +740,14 @@ interface MutableVerifyPlanOptions {
   skipMutate: boolean;
 }
 
-const main = async (): Promise<void> => {
-  const flags = parseStrictFlags(process.argv.slice(2), {
+interface ParsedVerifyCli {
+  readonly dryRun: boolean;
+  readonly jsonOutput: boolean;
+  readonly planOptions: MutableVerifyPlanOptions;
+}
+
+const parseVerifyCli = (argv: readonly string[]): ParsedVerifyCli => {
+  const flags = parseStrictFlags(argv, {
     all: { default: false, type: "boolean" },
     base: { type: "string" },
     "dry-run": { default: false, type: "boolean" },
@@ -730,19 +759,12 @@ const main = async (): Promise<void> => {
 
   const baseArg = readStringFlag(flags, "base");
   const filesArg = readStringFlag(flags, "files");
-  const all = readBooleanFlag(flags, "all");
-  const dryRun = readBooleanFlag(flags, "dry-run");
-  const jsonOutput = readBooleanFlag(flags, "json");
-  const requireBrowser = readBooleanFlag(flags, "require-browser");
-  const skipMutate = readBooleanFlag(flags, "skip-mutate");
-
-  const graph = loadWorkspaceGraph(REPO_ROOT);
 
   const planOptions: MutableVerifyPlanOptions = {
-    all,
-    requireBrowser,
+    all: readBooleanFlag(flags, "all"),
+    requireBrowser: readBooleanFlag(flags, "require-browser"),
     rootDir: REPO_ROOT,
-    skipMutate,
+    skipMutate: readBooleanFlag(flags, "skip-mutate"),
   };
 
   if (baseArg !== undefined) {
@@ -756,65 +778,65 @@ const main = async (): Promise<void> => {
       .filter((item) => item.length > 0);
   }
 
-  const plan = computeVerifyPlan(graph, planOptions);
+  return {
+    dryRun: readBooleanFlag(flags, "dry-run"),
+    jsonOutput: readBooleanFlag(flags, "json"),
+    planOptions,
+  };
+};
 
-  if (dryRun) {
-    printDryRun(plan, jsonOutput);
+// Phase 1: fast static checks (concurrency 2)
+// Phase 2: bounded parallel suites (concurrency 3 to prevent CPU saturation timeouts)
+// Phase 3: sequential browser model + diff-scoped mutation gate with clean CPU headroom
+const PHASE_CONCURRENCY: readonly (readonly [1 | 2 | 3, number])[] = [
+  [1, 2],
+  [2, 3],
+  [3, 1],
+];
 
-    return;
+const runPhaseSequence = async (
+  rootDir: string,
+  plan: VerifyPlan,
+  index: number,
+  collected: VerifyStepOutcome[]
+): Promise<readonly VerifyStepOutcome[]> => {
+  const spec = PHASE_CONCURRENCY[index];
+
+  if (spec === undefined) {
+    return collected;
   }
 
-  const startedAt = performance.now();
+  const [phase, concurrency] = spec;
+  const phaseSteps = plan.steps.filter((step) => step.phase === phase);
 
-  if (!jsonOutput) {
-    process.stdout.write(
-      `[verify] mode=${plan.fullSweep ? "full-sweep" : "affected"} changed=${String(plan.changedFiles.length)} affected=[${plan.affectedPackages.join(", ")}] steps=${String(plan.steps.length)}\n`
-    );
-
-    for (const reason of plan.skippedReasons) {
-      process.stdout.write(`[verify] note: ${reason}\n`);
-    }
-  }
-
-  const phase1Steps = plan.steps.filter((step) => step.phase === 1);
-  const phase2Steps = plan.steps.filter((step) => step.phase === 2);
-  const phase3Steps = plan.steps.filter((step) => step.phase === 3);
-
-  const phase1Outcomes = await runBounded(
-    phase1Steps,
-    2,
-    async (step) => await runStep(REPO_ROOT, step)
+  const outcomes = await runBounded(
+    phaseSteps,
+    concurrency,
+    async (step) => await runStep(rootDir, step)
   );
 
-  const phase1Failed = phase1Outcomes.filter((outcome) => !outcome.ok);
+  collected.push(...outcomes);
 
-  // Bound Phase 2 concurrency to 3 so Z3 SMT proofs, Tear worker pools, and unit suites
-  // do not saturate CPU and trigger false timeouts.
-  const phase2Outcomes =
-    phase1Failed.length === 0
-      ? await runBounded(
-          phase2Steps,
-          3,
-          async (step) => await runStep(REPO_ROOT, step)
-        )
-      : [];
+  if (outcomes.some((outcome) => !outcome.ok)) {
+    return collected;
+  }
 
-  const phase2Failed = phase2Outcomes.filter((outcome) => !outcome.ok);
+  return await runPhaseSequence(rootDir, plan, index + 1, collected);
+};
 
-  // Phase 3 runs Chromium browser model tests and diff-scoped mutation testing sequentially
-  // with clean CPU headroom after Phase 2 completes.
-  const phase3Outcomes =
-    phase1Failed.length === 0 && phase2Failed.length === 0
-      ? await runBounded(
-          phase3Steps,
-          1,
-          async (step) => await runStep(REPO_ROOT, step)
-        )
-      : [];
+const executePlanPhases = async (
+  rootDir: string,
+  plan: VerifyPlan
+): Promise<readonly VerifyStepOutcome[]> =>
+  await runPhaseSequence(rootDir, plan, 0, []);
 
-  const allOutcomes = [...phase1Outcomes, ...phase2Outcomes, ...phase3Outcomes];
+const emitVerifyReport = (
+  plan: VerifyPlan,
+  allOutcomes: readonly VerifyStepOutcome[],
+  elapsedMs: number,
+  jsonOutput: boolean
+): void => {
   const failed = allOutcomes.filter((outcome) => !outcome.ok);
-  const elapsedMs = Math.round(performance.now() - startedAt);
 
   if (jsonOutput) {
     process.stdout.write(
@@ -837,24 +859,60 @@ const main = async (): Promise<void> => {
         2
       )}\n`
     );
-  } else {
-    for (const outcome of allOutcomes) {
-      const tag = outcome.ok ? "PASS" : "FAIL";
-      const secs = (outcome.durationMs / 1000).toFixed(2);
-      process.stdout.write(`[verify] ${tag} ${outcome.label} (${secs}s)\n`);
-    }
 
-    for (const outcome of failed) {
-      process.stderr.write(`\n--- [verify] FAILED: ${outcome.label} ---\n`);
-      process.stderr.write(`${outcome.output}\n`);
-    }
-
-    process.stdout.write(
-      `[verify] ${failed.length === 0 ? "passed" : "failed"} ${String(allOutcomes.length)} checks in ${(elapsedMs / 1000).toFixed(2)}s\n`
-    );
+    return;
   }
 
-  if (failed.length > 0) {
+  for (const outcome of allOutcomes) {
+    const tag = outcome.ok ? "PASS" : "FAIL";
+    const secs = (outcome.durationMs / 1000).toFixed(2);
+    process.stdout.write(`[verify] ${tag} ${outcome.label} (${secs}s)\n`);
+  }
+
+  for (const outcome of failed) {
+    process.stderr.write(`\n--- [verify] FAILED: ${outcome.label} ---\n`);
+    process.stderr.write(`${outcome.output}\n`);
+  }
+
+  process.stdout.write(
+    `[verify] ${failed.length === 0 ? "passed" : "failed"} ${String(allOutcomes.length)} checks in ${(elapsedMs / 1000).toFixed(2)}s\n`
+  );
+};
+
+const emitPlanHeader = (plan: VerifyPlan): void => {
+  process.stdout.write(
+    `[verify] mode=${plan.fullSweep ? "full-sweep" : "affected"} changed=${String(plan.changedFiles.length)} affected=[${plan.affectedPackages.join(", ")}] steps=${String(plan.steps.length)}\n`
+  );
+
+  for (const reason of plan.skippedReasons) {
+    process.stdout.write(`[verify] note: ${reason}\n`);
+  }
+};
+
+const main = async (): Promise<void> => {
+  const { dryRun, jsonOutput, planOptions } = parseVerifyCli(
+    process.argv.slice(2)
+  );
+
+  const plan = computeVerifyPlan(loadWorkspaceGraph(REPO_ROOT), planOptions);
+
+  if (dryRun) {
+    printDryRun(plan, jsonOutput);
+
+    return;
+  }
+
+  const startedAt = performance.now();
+
+  if (!jsonOutput) {
+    emitPlanHeader(plan);
+  }
+
+  const allOutcomes = await executePlanPhases(REPO_ROOT, plan);
+  const elapsedMs = Math.round(performance.now() - startedAt);
+  emitVerifyReport(plan, allOutcomes, elapsedMs, jsonOutput);
+
+  if (allOutcomes.some((outcome) => !outcome.ok)) {
     process.exitCode = 1;
   }
 };

@@ -114,6 +114,7 @@ describe("bun run verify planner (packages/utils/src/verify.ts)", () => {
 
     expect(ids).toContain("check");
     expect(ids).toContain("typecheck");
+    expect(ids).toContain("fallow-audit");
     expect(ids).toContain("unit");
     expect(ids).toContain("tear");
     expect(ids).toContain("tear-browser");

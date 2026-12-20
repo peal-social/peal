@@ -1,4 +1,33 @@
-// Small bounded-concurrency runner shared by `verify.ts` and `mutate-diff.ts`.
+// Small async & subprocess helpers shared by `verify.ts`, `mutate-diff.ts`, and `local-pre-push.ts`.
+
+interface SpawnCaptureResult {
+  readonly exitCode: number;
+  readonly output: string;
+}
+
+export const spawnCapture = async (options: {
+  readonly cmd: readonly string[];
+  readonly cwd: string;
+  readonly env: NodeJS.ProcessEnv;
+}): Promise<SpawnCaptureResult> => {
+  const proc = Bun.spawn([...options.cmd], {
+    cwd: options.cwd,
+    env: options.env,
+    stderr: "pipe",
+    stdout: "pipe",
+  });
+
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+
+  return {
+    exitCode,
+    output: `${stdout}\n${stderr}`.trim(),
+  };
+};
 
 export const runBounded = async <T, R>(
   items: readonly T[],

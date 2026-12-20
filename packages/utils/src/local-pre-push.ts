@@ -5,6 +5,7 @@
 // Phase 2 runs the scoped local zero-PAYG `agy` docs & skills drift audit
 // whenever mapped code/contract areas changed (cached by content hash; skips
 // cleanly in ~15ms on unrelated pushes or when `agy` is not signed in).
+import { spawnCapture } from "./lib/async.ts";
 import { REPO_ROOT } from "./lib/repo.ts";
 
 const repoRoot = REPO_ROOT;
@@ -26,23 +27,16 @@ const sanitizedEnv = (): NodeJS.ProcessEnv =>
   );
 
 const runStep = async (step: Step): Promise<StepOutcome> => {
-  const proc = Bun.spawn([...step.cmd], {
+  const result = await spawnCapture({
+    cmd: step.cmd,
     cwd: repoRoot,
     env: sanitizedEnv(),
-    stderr: "pipe",
-    stdout: "pipe",
   });
-
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
 
   return {
     label: step.label,
-    ok: exitCode === 0,
-    output: `${stdout}\n${stderr}`.trim(),
+    ok: result.exitCode === 0,
+    output: result.output,
   };
 };
 
@@ -67,55 +61,57 @@ const buildDriftAuditStep = (): Step => {
   };
 };
 
-const main = async (): Promise<void> => {
-  const startedAt = performance.now();
-  const verifyOutcome = await runStep(verifyStep);
+const reportFailure = (outcome: StepOutcome, startedAt: number): void => {
+  const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2);
+  process.stderr.write(`\n--- [pre-push] FAILED: ${outcome.label} ---\n`);
+  process.stderr.write(`${outcome.output}\n`);
+  process.stderr.write(`[pre-push] failed (${elapsed}s): ${outcome.label}\n`);
+  process.exitCode = 1;
+};
 
-  if (!verifyOutcome.ok) {
-    const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2);
+const buildPhaseSteps = (): readonly Step[] =>
+  process.env["PEAL_SKIP_DRIFT_AUDIT"] === "1"
+    ? [verifyStep]
+    : [verifyStep, buildDriftAuditStep()];
 
-    process.stderr.write(
-      `\n--- [pre-push] FAILED: ${verifyOutcome.label} ---\n`
-    );
-    process.stderr.write(`${verifyOutcome.output}\n`);
-    process.stderr.write(
-      `[pre-push] failed (${elapsed}s): ${verifyOutcome.label}\n`
-    );
-    process.exitCode = 1;
+const runSequentialPhases = async (
+  steps: readonly Step[],
+  index: number,
+  startedAt: number
+): Promise<boolean> => {
+  const step = steps[index];
 
-    return;
+  if (step === undefined) {
+    return true;
   }
 
-  let totalChecks = 1;
+  const outcome = await runStep(step);
 
-  if (process.env["PEAL_SKIP_DRIFT_AUDIT"] !== "1") {
-    const driftStep = buildDriftAuditStep();
-    const driftOutcome = await runStep(driftStep);
+  if (!outcome.ok) {
+    reportFailure(outcome, startedAt);
 
-    totalChecks += 1;
+    return false;
+  }
 
-    if (!driftOutcome.ok) {
-      const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2);
-      process.stderr.write(
-        `\n--- [pre-push] FAILED: ${driftOutcome.label} ---\n`
-      );
-      process.stderr.write(`${driftOutcome.output}\n`);
-      process.stderr.write(
-        `[pre-push] failed (${elapsed}s): ${driftOutcome.label}\n`
-      );
-      process.exitCode = 1;
+  if (outcome.output.includes("<!-- peal-docs-drift -->")) {
+    process.stderr.write(`${outcome.output}\n`);
+  }
 
-      return;
-    }
+  return await runSequentialPhases(steps, index + 1, startedAt);
+};
 
-    if (driftOutcome.output.includes("<!-- peal-docs-drift -->")) {
-      process.stderr.write(`${driftOutcome.output}\n`);
-    }
+const main = async (): Promise<void> => {
+  const startedAt = performance.now();
+  const steps = buildPhaseSteps();
+  const allOk = await runSequentialPhases(steps, 0, startedAt);
+
+  if (!allOk) {
+    return;
   }
 
   const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2);
   process.stdout.write(
-    `[pre-push] passed ${String(totalChecks)} phases in ${elapsed}s\n`
+    `[pre-push] passed ${String(steps.length)} phases in ${elapsed}s\n`
   );
 };
 
