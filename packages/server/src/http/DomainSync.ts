@@ -1,19 +1,50 @@
-import { InitializeBilling, PealApi } from "@peal/domain";
+import {
+  AcceptInvitation,
+  ChangeMemberRole,
+  CreateWorkspace,
+  DisconnectAdAccount,
+  DisconnectSocialAccount,
+  InitializeBilling,
+  InviteMember,
+  IssueApiKey,
+  PealApi,
+  ProposeAdChange,
+  RegisterWebhookEndpoint,
+  RemoveMember,
+  RevokeApiKey,
+  RevokeConnectLink,
+  RevokeReviewBatch,
+  RevokeWebhookEndpoint,
+  SetXAnalyticsOptIn,
+} from "@peal/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
-import { ApiScope, WorkspaceRole } from "@peal/shared/Roles";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
+import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import { AuthService } from "../auth/AuthService.ts";
 import { encryptSecret, TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
+
+export class DomainSyncError extends Schema.TaggedError<
+  DomainSyncError,
+  { readonly brand: unique symbol }
+>()("DomainSyncError", {
+  commandName: Schema.String,
+  reason: Schema.String,
+}) {}
+
+export const domainSyncErrorsCounter = Metric.counter("peal.domain_sync.errors", {
+  description: "Total DomainSync side-effect failures across /v1, /rpc, and /api/mcp",
+  incremental: true,
+});
 
 export const SYNCED_DOMAIN_COMMANDS: ReadonlySet<string> = new Set([
   "CreateWorkspace",
@@ -39,118 +70,97 @@ const CommandEnvelopeSchema = Schema.fromJsonString(
   }),
 );
 
-const CreateWorkspaceInputSchema = Schema.Struct({
-  name: Schema.String,
-  ownerId: Schema.String,
-  workspaceId: Schema.String,
-});
+/**
+ * Derives a wire-payload `Schema.Struct` directly from a canonical `@peal/domain` `Domain.Command`
+ * class (stripping `_tag`), so any domain field rename or schema change is enforced at compile time
+ * and can never silently drift in `DomainSync`.
+ */
+const commandInputSchema = <
+  const Fields extends Schema.Struct.Fields & { readonly _tag: Schema.Top },
+>(command: {
+  readonly fields: Fields;
+}) => Schema.toCodecJson(Schema.Struct(Struct.omit(command.fields, ["_tag"])));
 
-const InviteMemberInputSchema = Schema.Struct({
-  email: Schema.String,
-  invitationId: Schema.String,
-  role: WorkspaceRole,
-  workspaceId: Schema.String,
-});
+const CreateWorkspaceInputSchema = commandInputSchema(CreateWorkspace);
+const InviteMemberInputSchema = commandInputSchema(InviteMember);
+const AcceptInvitationInputSchema = commandInputSchema(AcceptInvitation);
+const ChangeMemberRoleInputSchema = commandInputSchema(ChangeMemberRole);
+const RemoveMemberInputSchema = commandInputSchema(RemoveMember);
+const IssueApiKeyInputSchema = commandInputSchema(IssueApiKey);
+const RevokeApiKeyInputSchema = commandInputSchema(RevokeApiKey);
+const SetXAnalyticsOptInInputSchema = commandInputSchema(SetXAnalyticsOptIn);
+const DisconnectSocialAccountInputSchema = commandInputSchema(DisconnectSocialAccount);
+const DisconnectAdAccountInputSchema = commandInputSchema(DisconnectAdAccount);
+const RegisterWebhookEndpointInputSchema = commandInputSchema(RegisterWebhookEndpoint);
+const RevokeWebhookEndpointInputSchema = commandInputSchema(RevokeWebhookEndpoint);
+const RevokeReviewBatchInputSchema = commandInputSchema(RevokeReviewBatch);
+const RevokeConnectLinkInputSchema = commandInputSchema(RevokeConnectLink);
+const ProposeAdChangeInputSchema = commandInputSchema(ProposeAdChange);
 
-const AcceptInvitationInputSchema = Schema.Struct({
-  email: Schema.String,
-  invitationId: Schema.String,
-  userId: Schema.String,
-  workspaceId: Schema.String,
-});
-
-const ChangeMemberRoleInputSchema = Schema.Struct({
-  role: WorkspaceRole,
-  userId: Schema.String,
-  workspaceId: Schema.String,
-});
-
-const RemoveMemberInputSchema = Schema.Struct({
-  userId: Schema.String,
-  workspaceId: Schema.String,
-});
-
-const IssueApiKeyInputSchema = Schema.Struct({
-  apiKeyId: Schema.String,
-  digest: Schema.String,
-  label: Schema.String,
-  prefix: Schema.String,
-  scopes: Schema.Array(ApiScope),
-  workspaceId: Schema.String,
-});
-
-const RevokeApiKeyInputSchema = Schema.Struct({
-  apiKeyId: Schema.String,
-  workspaceId: Schema.String,
-});
-
-const SetXAnalyticsOptInInputSchema = Schema.Struct({
-  enabled: Schema.Boolean,
-  socialAccountId: Schema.String,
-  workspaceId: Schema.String,
-});
-
-const DisconnectSocialAccountInputSchema = Schema.Struct({
-  socialAccountId: Schema.String,
-  workspaceId: Schema.String,
-});
-
-const DisconnectAdAccountInputSchema = Schema.Struct({
-  adAccountId: Schema.String,
-  workspaceId: Schema.String,
-});
-
-const RegisterWebhookEndpointInputSchema = Schema.Struct({
-  endpointId: Schema.String,
-  events: Schema.Array(Schema.String),
-  secret: Schema.String,
-  url: Schema.String,
-  workspaceId: Schema.String,
-});
-
-const RevokeWebhookEndpointInputSchema = Schema.Struct({
-  endpointId: Schema.String,
-  workspaceId: Schema.String,
-});
-
-const RevokeReviewBatchInputSchema = Schema.Struct({
-  reviewBatchId: Schema.String,
-  workspaceId: Schema.String,
-});
-
-const RevokeConnectLinkInputSchema = Schema.Struct({
-  connectLinkId: Schema.String,
-  workspaceId: Schema.String,
-});
-
-const ProposeAdChangeInputSchema = Schema.Struct({
-  adAccountId: Schema.String,
-  currentValue: Schema.String,
-  field: Schema.String,
-  network: Schema.Literals(["meta", "google"]),
-  proposalId: Schema.String,
-  proposedValue: Schema.String,
-  rationale: Schema.String,
-  workspaceId: Schema.String,
-});
-
-const decodeInput = <S extends Schema.Decoder<unknown, never>>(
+const decodeCommandInput = <S extends Schema.Decoder<unknown, never>>(
+  commandName: string,
   raw: Schema.Json,
   schema: S,
-): Option.Option<S["Type"]> => Schema.decodeOption(schema)(raw);
+): Effect.Effect<S["Type"], DomainSyncError> =>
+  Schema.decodeEffect(schema)(raw).pipe(
+    Effect.mapError(
+      (err) =>
+        new DomainSyncError({
+          commandName,
+          reason: `Payload decode failed: ${String(err)}`,
+        }),
+    ),
+  );
+
+const SyncErrorDetailsSchema = Schema.Struct({
+  _tag: Schema.String,
+  reason: Schema.String,
+});
+
+const decodeSyncErrorDetails = Schema.decodeUnknownOption(SyncErrorDetailsSchema);
+
+const formatSyncError = <E>(err: E): string => {
+  const details = decodeSyncErrorDetails(err);
+
+  return Option.isSome(details) ? `${details.value._tag}: ${details.value.reason}` : String(err);
+};
+
+const mapSyncError =
+  (commandName: string, step: string) =>
+  <E>(err: E): DomainSyncError =>
+    new DomainSyncError({
+      commandName,
+      reason: `${step}: ${formatSyncError(err)}`,
+    });
+
+const whenPresent = <A, E>(
+  service: Option.Option<A>,
+  run: (value: A) => Effect.Effect<void, E>,
+): Effect.Effect<void, E> =>
+  Option.match(service, {
+    onNone: () => Effect.void,
+    onSome: run,
+  });
 
 /**
  * Synchronizes a verified, successful domain command mutation (from `/v1/*`, `/rpc`, or `/api/mcp`)
  * into `OperationalStore`, `TokenVault`, and `Mailer` so Auth memberships, API keys, webhooks,
  * visitor revocations, X analytics opt-in, and transactional emails (`workspaceInvitation`,
  * `adChangePendingApproval`) stay in sync with the domain event store across every transport.
+ *
+ * Fails explicitly with `DomainSyncError` on schema decode failure or operational side-effect error
+ * so callers (e.g., `PealHttpServer` in `strictDomainSync` mode) never swallow dropped syncs silently.
  */
 export const syncDomainCommandPayload = (input: {
   readonly actorEmail?: string;
   readonly actorUserId?: string;
   readonly commandName: string;
   readonly payload: Schema.Json;
-}): Effect.Effect<void, never, ServerConfig | AuthService | typeof PealApi.Client.Identifier> =>
+}): Effect.Effect<
+  void,
+  DomainSyncError,
+  ServerConfig | AuthService | typeof PealApi.Client.Identifier
+> =>
   Effect.gen(function* () {
     const maybeStore = yield* Effect.serviceOption(OperationalStore);
     const maybeVault = yield* Effect.serviceOption(TokenVault);
@@ -160,15 +170,14 @@ export const syncDomainCommandPayload = (input: {
     const peal = yield* PealApi.Client;
 
     const payload = input.payload;
+    const commandName = input.commandName;
     const nowMs = yield* Clock.currentTimeMillis;
     const appBase = config.appUrl.replace(/\/+$/u, "");
 
-    yield* Match.value(input.commandName).pipe(
+    yield* Match.value(commandName).pipe(
       Match.when("CreateWorkspace", () =>
         Effect.gen(function* () {
-          const parsed = decodeInput(payload, CreateWorkspaceInputSchema);
-          if (Option.isNone(parsed)) return;
-          const data = parsed.value;
+          const data = yield* decodeCommandInput(commandName, payload, CreateWorkspaceInputSchema);
 
           const sysHeaders = yield* auth.internalSystemHeaders("domain-sync");
           yield* peal
@@ -179,12 +188,15 @@ export const syncDomainCommandPayload = (input: {
               }),
               { headers: sysHeaders },
             )
-            .pipe(Effect.ignore);
+            .pipe(
+              Effect.catchTag("BillingAlreadyInitialized", () => Effect.void),
+              Effect.mapError(mapSyncError(commandName, "InitializeBilling failed")),
+            );
 
-          if (Option.isSome(maybeStore)) {
-            yield* Effect.all(
+          yield* whenPresent(maybeStore, (store) =>
+            Effect.all(
               [
-                maybeStore.value
+                store
                   .upsertMembership({
                     email: input.actorEmail ?? `${data.ownerId}@peal.local`,
                     mfaEnabled: false,
@@ -193,8 +205,8 @@ export const syncDomainCommandPayload = (input: {
                     userId: data.ownerId,
                     workspaceId: data.workspaceId,
                   })
-                  .pipe(Effect.ignore),
-                maybeStore.value
+                  .pipe(Effect.mapError(mapSyncError(commandName, "upsertMembership failed"))),
+                store
                   .upsertWorkspaceBilling({
                     billingEnabled: config.billingEnabled,
                     byoXAppConfigured: false,
@@ -203,272 +215,291 @@ export const syncDomainCommandPayload = (input: {
                     tier: "free",
                     workspaceId: data.workspaceId,
                   })
-                  .pipe(Effect.ignore),
+                  .pipe(
+                    Effect.mapError(mapSyncError(commandName, "upsertWorkspaceBilling failed")),
+                  ),
               ],
               { concurrency: 2 },
-            );
-          }
+            ),
+          );
         }),
       ),
       Match.when("InviteMember", () =>
         Effect.gen(function* () {
-          const parsed = decodeInput(payload, InviteMemberInputSchema);
-          if (Option.isNone(parsed) || Option.isNone(maybeMailer)) return;
-          const data = parsed.value;
-          const inviteUrl = `${appBase}/invite/${encodeURIComponent(data.invitationId)}?workspace=${encodeURIComponent(data.workspaceId)}`;
-          yield* maybeMailer.value
-            .send({
-              email: {
-                inviterName: input.actorEmail ?? input.actorUserId ?? "A workspace owner",
-                inviteUrl,
-                kind: "workspaceInvitation",
-                role: data.role,
-                workspaceName: data.workspaceId,
-              },
-              idempotencyKey: `invite-${data.workspaceId}-${data.invitationId}-${data.email}`,
-              to: data.email,
-            })
-            .pipe(Effect.ignore);
+          const data = yield* decodeCommandInput(commandName, payload, InviteMemberInputSchema);
+          yield* whenPresent(maybeMailer, (mailer) => {
+            const inviteUrl = `${appBase}/invite/${encodeURIComponent(data.invitationId)}?workspace=${encodeURIComponent(data.workspaceId)}`;
+            return mailer
+              .send({
+                email: {
+                  inviterName: input.actorEmail ?? input.actorUserId ?? "A workspace owner",
+                  inviteUrl,
+                  kind: "workspaceInvitation",
+                  role: data.role,
+                  workspaceName: data.workspaceId,
+                },
+                idempotencyKey: `invite-${data.workspaceId}-${data.invitationId}-${data.email}`,
+                to: data.email,
+              })
+              .pipe(Effect.mapError(mapSyncError(commandName, "workspaceInvitation email failed")));
+          });
         }),
       ),
       Match.when("AcceptInvitation", () =>
         Effect.gen(function* () {
-          const parsed = decodeInput(payload, AcceptInvitationInputSchema);
-          if (Option.isNone(parsed) || Option.isNone(maybeStore)) return;
-          const data = parsed.value;
-          const sysHeaders = yield* auth.internalSystemHeaders("domain-sync");
-          const membersResult = yield* peal.WorkspaceMembers.get(
-            WorkspaceId.make(data.workspaceId),
-            {
-              headers: sysHeaders,
-            },
-          ).pipe(Effect.result);
-          if (Result.isFailure(membersResult)) {
-            yield* Effect.logError(
-              `DomainSync AcceptInvitation failed to load WorkspaceMembers for workspace "${data.workspaceId}" and user "${data.userId}": ${String(membersResult.failure)}`,
-            );
-            return;
-          }
-          const memberRole = membersResult.success?.members[data.userId];
-          if (memberRole === undefined) {
-            yield* Effect.logWarning(
-              `DomainSync AcceptInvitation skipped membership sync: user "${data.userId}" missing from WorkspaceMembers view for workspace "${data.workspaceId}"`,
-            );
-            return;
-          }
-          yield* maybeStore.value
-            .upsertMembership({
-              email: input.actorEmail ?? data.email,
-              mfaEnabled: false,
-              name: input.actorEmail ?? data.email,
-              role: memberRole,
-              userId: data.userId,
-              workspaceId: data.workspaceId,
-            })
-            .pipe(Effect.ignore);
+          const data = yield* decodeCommandInput(commandName, payload, AcceptInvitationInputSchema);
+          yield* whenPresent(maybeStore, (store) =>
+            Effect.gen(function* () {
+              const sysHeaders = yield* auth.internalSystemHeaders("domain-sync");
+              const membersView = yield* peal.WorkspaceMembers.get(
+                WorkspaceId.make(data.workspaceId),
+                {
+                  headers: sysHeaders,
+                },
+              ).pipe(Effect.mapError(mapSyncError(commandName, "WorkspaceMembers.get failed")));
+              const memberRole = membersView?.members[data.userId];
+              if (memberRole === undefined) {
+                return yield* new DomainSyncError({
+                  commandName,
+                  reason: `User "${data.userId}" missing from WorkspaceMembers view for workspace "${data.workspaceId}"`,
+                });
+              }
+              const memberEmail = input.actorEmail ?? data.email;
+              yield* store
+                .upsertMembership({
+                  email: memberEmail,
+                  mfaEnabled: false,
+                  name: memberEmail,
+                  role: memberRole,
+                  userId: data.userId,
+                  workspaceId: data.workspaceId,
+                })
+                .pipe(Effect.mapError(mapSyncError(commandName, "upsertMembership failed")));
+            }),
+          );
         }),
       ),
       Match.when("ChangeMemberRole", () =>
         Effect.gen(function* () {
-          const parsed = decodeInput(payload, ChangeMemberRoleInputSchema);
-          if (Option.isNone(parsed) || Option.isNone(maybeStore)) return;
-          const data = parsed.value;
-          const existingResult = yield* maybeStore.value
-            .getMembership(data.workspaceId, data.userId)
-            .pipe(Effect.result);
-          if (Result.isFailure(existingResult)) {
-            yield* Effect.logError(
-              `DomainSync ChangeMemberRole failed to load membership for workspace "${data.workspaceId}" and user "${data.userId}": ${String(existingResult.failure)}`,
-            );
-            return;
-          }
-          const existing = existingResult.success;
-          if (existing === null) {
-            yield* Effect.logWarning(
-              `DomainSync ChangeMemberRole skipped role sync: membership not found for workspace "${data.workspaceId}" and user "${data.userId}"`,
-            );
-            return;
-          }
-          yield* maybeStore.value
-            .upsertMembership({
-              email: existing.email,
-              mfaEnabled: existing.mfaEnabled,
-              name: existing.name,
-              role: data.role,
-              userId: data.userId,
-              workspaceId: data.workspaceId,
-            })
-            .pipe(Effect.ignore);
+          const data = yield* decodeCommandInput(commandName, payload, ChangeMemberRoleInputSchema);
+          yield* whenPresent(maybeStore, (store) =>
+            Effect.gen(function* () {
+              const existing = yield* store
+                .getMembership(data.workspaceId, data.userId)
+                .pipe(Effect.mapError(mapSyncError(commandName, "getMembership failed")));
+              if (existing === null) {
+                yield* Effect.logWarning(
+                  `DomainSync ChangeMemberRole skipped role sync: membership not found for workspace "${data.workspaceId}" and user "${data.userId}"`,
+                );
+                return;
+              }
+              yield* store
+                .upsertMembership({
+                  email: existing.email,
+                  mfaEnabled: existing.mfaEnabled,
+                  name: existing.name,
+                  role: data.role,
+                  userId: data.userId,
+                  workspaceId: data.workspaceId,
+                })
+                .pipe(Effect.mapError(mapSyncError(commandName, "upsertMembership failed")));
+            }),
+          );
         }),
       ),
       Match.when("RemoveMember", () =>
         Effect.gen(function* () {
-          const parsed = decodeInput(payload, RemoveMemberInputSchema);
-          if (Option.isNone(parsed) || Option.isNone(maybeStore)) return;
-          yield* maybeStore.value
-            .deleteMembership(parsed.value.workspaceId, parsed.value.userId)
-            .pipe(Effect.ignore);
+          const data = yield* decodeCommandInput(commandName, payload, RemoveMemberInputSchema);
+          yield* whenPresent(maybeStore, (store) =>
+            store
+              .deleteMembership(data.workspaceId, data.userId)
+              .pipe(Effect.mapError(mapSyncError(commandName, "deleteMembership failed"))),
+          );
         }),
       ),
       Match.when("IssueApiKey", () =>
         Effect.gen(function* () {
-          const parsed = decodeInput(payload, IssueApiKeyInputSchema);
-          if (Option.isNone(parsed) || Option.isNone(maybeStore)) return;
-          const data = parsed.value;
-          yield* maybeStore.value
-            .saveApiKey({
-              createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
-              id: data.apiKeyId,
-              lastUsedAtIso: null,
-              name: data.label,
-              prefix: data.prefix,
-              revoked: false,
-              role: "editor",
-              scopes: [...data.scopes],
-              secretHash: data.digest,
-              userId: input.actorUserId ?? `key_owner_${data.workspaceId}`,
-              workspaceId: data.workspaceId,
-            })
-            .pipe(Effect.ignore);
+          const data = yield* decodeCommandInput(commandName, payload, IssueApiKeyInputSchema);
+          yield* whenPresent(maybeStore, (store) =>
+            store
+              .saveApiKey({
+                createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+                id: data.apiKeyId,
+                lastUsedAtIso: null,
+                name: data.label,
+                prefix: data.prefix,
+                revoked: false,
+                role: "editor",
+                scopes: [...data.scopes],
+                secretHash: Redacted.value(data.digest),
+                userId: input.actorUserId ?? `key_owner_${data.workspaceId}`,
+                workspaceId: data.workspaceId,
+              })
+              .pipe(Effect.mapError(mapSyncError(commandName, "saveApiKey failed"))),
+          );
         }),
       ),
       Match.when("RevokeApiKey", () =>
         Effect.gen(function* () {
-          const parsed = decodeInput(payload, RevokeApiKeyInputSchema);
-          if (Option.isNone(parsed) || Option.isNone(maybeStore)) return;
-          yield* maybeStore.value.revokeApiKey(parsed.value.apiKeyId).pipe(Effect.ignore);
+          const data = yield* decodeCommandInput(commandName, payload, RevokeApiKeyInputSchema);
+          yield* whenPresent(maybeStore, (store) =>
+            store
+              .revokeApiKey(data.apiKeyId)
+              .pipe(Effect.mapError(mapSyncError(commandName, "revokeApiKey failed"))),
+          );
         }),
       ),
       Match.when("SetXAnalyticsOptIn", () =>
         Effect.gen(function* () {
-          const parsed = decodeInput(payload, SetXAnalyticsOptInInputSchema);
-          if (Option.isNone(parsed) || Option.isNone(maybeVault)) return;
-          yield* maybeVault.value
-            .updateXAnalyticsOptIn(
-              parsed.value.workspaceId,
-              parsed.value.socialAccountId,
-              parsed.value.enabled,
-            )
-            .pipe(Effect.ignore);
+          const data = yield* decodeCommandInput(
+            commandName,
+            payload,
+            SetXAnalyticsOptInInputSchema,
+          );
+          yield* whenPresent(maybeVault, (vault) =>
+            vault
+              .updateXAnalyticsOptIn(data.workspaceId, data.socialAccountId, data.enabled)
+              .pipe(Effect.mapError(mapSyncError(commandName, "updateXAnalyticsOptIn failed"))),
+          );
         }),
       ),
       Match.when("DisconnectSocialAccount", () =>
         Effect.gen(function* () {
-          const parsed = decodeInput(payload, DisconnectSocialAccountInputSchema);
-          if (Option.isNone(parsed) || Option.isNone(maybeVault)) return;
-          yield* maybeVault.value
-            .deleteCredential(parsed.value.socialAccountId)
-            .pipe(Effect.ignore);
+          const data = yield* decodeCommandInput(
+            commandName,
+            payload,
+            DisconnectSocialAccountInputSchema,
+          );
+          yield* whenPresent(maybeVault, (vault) =>
+            vault
+              .deleteCredential(data.socialAccountId)
+              .pipe(Effect.mapError(mapSyncError(commandName, "deleteCredential failed"))),
+          );
         }),
       ),
       Match.when("DisconnectAdAccount", () =>
         Effect.gen(function* () {
-          const parsed = decodeInput(payload, DisconnectAdAccountInputSchema);
-          if (Option.isNone(parsed) || Option.isNone(maybeVault)) return;
-          yield* maybeVault.value.deleteCredential(parsed.value.adAccountId).pipe(Effect.ignore);
+          const data = yield* decodeCommandInput(
+            commandName,
+            payload,
+            DisconnectAdAccountInputSchema,
+          );
+          yield* whenPresent(maybeVault, (vault) =>
+            vault
+              .deleteCredential(data.adAccountId)
+              .pipe(Effect.mapError(mapSyncError(commandName, "deleteCredential failed"))),
+          );
         }),
       ),
       Match.when("RegisterWebhookEndpoint", () =>
         Effect.gen(function* () {
-          const parsed = decodeInput(payload, RegisterWebhookEndpointInputSchema);
-          if (Option.isNone(parsed) || Option.isNone(maybeStore)) return;
-          const data = parsed.value;
-          const encryptedResult = yield* encryptSecret(
-            Redacted.value(config.encryptionKey),
-            data.secret,
-          ).pipe(Effect.result);
-          if (Result.isFailure(encryptedResult)) {
-            yield* Effect.logError(
-              `DomainSync RegisterWebhookEndpoint aborted for endpoint "${data.endpointId}" in workspace "${data.workspaceId}": failed to encrypt webhook secret (${String(encryptedResult.failure)})`,
-            );
-            return;
-          }
-          yield* maybeStore.value
-            .saveWebhookEndpoint({
-              createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
-              events: [...data.events],
-              id: data.endpointId,
-              revoked: false,
-              secretCiphertext: encryptedResult.success,
-              url: data.url,
-              workspaceId: data.workspaceId,
-            })
-            .pipe(
-              Effect.tapError((err) =>
-                Effect.logError(
-                  `DomainSync RegisterWebhookEndpoint failed to persist endpoint "${data.endpointId}" in workspace "${data.workspaceId}": ${err.reason}`,
-                ),
-              ),
-              Effect.ignore,
-            );
+          const data = yield* decodeCommandInput(
+            commandName,
+            payload,
+            RegisterWebhookEndpointInputSchema,
+          );
+          yield* whenPresent(maybeStore, (store) =>
+            Effect.gen(function* () {
+              const encrypted = yield* encryptSecret(
+                Redacted.value(config.encryptionKey),
+                Redacted.value(data.secret),
+              ).pipe(Effect.mapError(mapSyncError(commandName, "encryptSecret failed")));
+              yield* store
+                .saveWebhookEndpoint({
+                  createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+                  events: [...data.events],
+                  id: data.endpointId,
+                  revoked: false,
+                  secretCiphertext: encrypted,
+                  url: data.url,
+                  workspaceId: data.workspaceId,
+                })
+                .pipe(Effect.mapError(mapSyncError(commandName, "saveWebhookEndpoint failed")));
+            }),
+          );
         }),
       ),
       Match.when("RevokeWebhookEndpoint", () =>
         Effect.gen(function* () {
-          const parsed = decodeInput(payload, RevokeWebhookEndpointInputSchema);
-          if (Option.isNone(parsed) || Option.isNone(maybeStore)) return;
-          yield* maybeStore.value
-            .revokeWebhookEndpoint(parsed.value.workspaceId, parsed.value.endpointId)
-            .pipe(Effect.ignore);
+          const data = yield* decodeCommandInput(
+            commandName,
+            payload,
+            RevokeWebhookEndpointInputSchema,
+          );
+          yield* whenPresent(maybeStore, (store) =>
+            store
+              .revokeWebhookEndpoint(data.workspaceId, data.endpointId)
+              .pipe(Effect.mapError(mapSyncError(commandName, "revokeWebhookEndpoint failed"))),
+          );
         }),
       ),
       Match.when("RevokeReviewBatch", () =>
         Effect.gen(function* () {
-          const parsed = decodeInput(payload, RevokeReviewBatchInputSchema);
-          if (Option.isNone(parsed) || Option.isNone(maybeStore)) return;
-          yield* maybeStore.value
-            .revokeVisitorTokenByResource(
-              parsed.value.workspaceId,
-              "review",
-              parsed.value.reviewBatchId,
-            )
-            .pipe(Effect.ignore);
+          const data = yield* decodeCommandInput(
+            commandName,
+            payload,
+            RevokeReviewBatchInputSchema,
+          );
+          yield* whenPresent(maybeStore, (store) =>
+            store
+              .revokeVisitorTokenByResource(data.workspaceId, "review", data.reviewBatchId)
+              .pipe(
+                Effect.mapError(mapSyncError(commandName, "revokeVisitorTokenByResource failed")),
+              ),
+          );
         }),
       ),
       Match.when("RevokeConnectLink", () =>
         Effect.gen(function* () {
-          const parsed = decodeInput(payload, RevokeConnectLinkInputSchema);
-          if (Option.isNone(parsed) || Option.isNone(maybeStore)) return;
-          yield* maybeStore.value
-            .revokeVisitorTokenByResource(
-              parsed.value.workspaceId,
-              "connect",
-              parsed.value.connectLinkId,
-            )
-            .pipe(Effect.ignore);
+          const data = yield* decodeCommandInput(
+            commandName,
+            payload,
+            RevokeConnectLinkInputSchema,
+          );
+          yield* whenPresent(maybeStore, (store) =>
+            store
+              .revokeVisitorTokenByResource(data.workspaceId, "connect", data.connectLinkId)
+              .pipe(
+                Effect.mapError(mapSyncError(commandName, "revokeVisitorTokenByResource failed")),
+              ),
+          );
         }),
       ),
       Match.when("ProposeAdChange", () =>
         Effect.gen(function* () {
-          const parsed = decodeInput(payload, ProposeAdChangeInputSchema);
-          if (Option.isNone(parsed) || Option.isNone(maybeStore) || Option.isNone(maybeMailer)) {
-            return;
-          }
-          const data = parsed.value;
-          const owners = yield* maybeStore.value
-            .listOwnerEmails(data.workspaceId)
-            .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
-          const reviewUrl = `${appBase}/${encodeURIComponent(data.workspaceId)}/ads?proposal=${encodeURIComponent(data.proposalId)}`;
-          yield* Effect.forEach(
-            owners,
-            (to) =>
-              maybeMailer.value
-                .send({
-                  email: {
-                    currentValue: data.currentValue,
-                    field: data.field,
-                    kind: "adChangePendingApproval",
-                    network: data.network,
-                    proposedValue: data.proposedValue,
-                    rationale: data.rationale,
-                    reviewUrl,
-                    workspaceName: data.workspaceId,
-                  },
-                  idempotencyKey: `ad-proposal-${data.proposalId}-${to}`,
-                  to,
-                })
-                .pipe(Effect.ignore),
-            { concurrency: 4 },
+          const data = yield* decodeCommandInput(commandName, payload, ProposeAdChangeInputSchema);
+          yield* whenPresent(Option.all([maybeStore, maybeMailer]), ([store, mailer]) =>
+            Effect.gen(function* () {
+              const owners = yield* store
+                .listOwnerEmails(data.workspaceId)
+                .pipe(Effect.mapError(mapSyncError(commandName, "listOwnerEmails failed")));
+              const reviewUrl = `${appBase}/${encodeURIComponent(data.workspaceId)}/ads?proposal=${encodeURIComponent(data.proposalId)}`;
+              yield* Effect.forEach(
+                owners,
+                (to) =>
+                  mailer
+                    .send({
+                      email: {
+                        currentValue: data.currentValue,
+                        field: data.field,
+                        kind: "adChangePendingApproval",
+                        network: data.network,
+                        proposedValue: data.proposedValue,
+                        rationale: data.rationale,
+                        reviewUrl,
+                        workspaceName: data.workspaceId,
+                      },
+                      idempotencyKey: `ad-proposal-${data.proposalId}-${to}`,
+                      to,
+                    })
+                    .pipe(
+                      Effect.mapError(
+                        mapSyncError(commandName, "adChangePendingApproval email failed"),
+                      ),
+                    ),
+                { concurrency: 4 },
+              );
+            }),
           );
         }),
       ),
@@ -481,14 +512,21 @@ export const syncDomainCommandSideEffects = (input: {
   readonly actorUserId?: string;
   readonly commandName: string;
   readonly rawBodyText: string;
-}): Effect.Effect<void, never, ServerConfig | AuthService | typeof PealApi.Client.Identifier> =>
+}): Effect.Effect<
+  void,
+  DomainSyncError,
+  ServerConfig | AuthService | typeof PealApi.Client.Identifier
+> =>
   Effect.gen(function* () {
     const envelope = yield* Schema.decodeEffect(CommandEnvelopeSchema)(input.rawBodyText).pipe(
-      Effect.orElseSucceed(() => null),
+      Effect.mapError(
+        (err) =>
+          new DomainSyncError({
+            commandName: input.commandName,
+            reason: `Command envelope decode failed: ${String(err)}`,
+          }),
+      ),
     );
-    if (envelope === null) {
-      return;
-    }
 
     yield* syncDomainCommandPayload({
       ...(input.actorEmail !== undefined ? { actorEmail: input.actorEmail } : {}),

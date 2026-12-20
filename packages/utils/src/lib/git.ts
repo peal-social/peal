@@ -4,6 +4,9 @@ interface GitExecResult {
   readonly stdout: string;
 }
 
+export const normalizeRepoPath = (raw: string): string =>
+  raw.trim().replaceAll("\\", "/").replace(/^\.\//u, "");
+
 /** Runs a git command in `rootDir` and returns trimmed stdout/stderr with exit code. */
 export const runGit = (
   rootDir: string,

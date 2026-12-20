@@ -299,6 +299,42 @@ jobs:
           fi
           ./node_modules/.bin/fallow audit --base "$base_ref"
 
+  mutate-diff:
+    name: Diff-Scoped AST Mutant Gate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            packages
+          sparse-checkout-cone-mode: true
+
+      - uses: ./.github/actions/setup-peal
+        with:
+          node: "false"
+          install-args: "--frozen-lockfile --ignore-scripts"
+
+      - name: Run AST diff-scoped mutation gate on high-risk changed lines
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          if git rev-parse --verify --quiet HEAD^2 >/dev/null 2>&1; then
+            base_ref="$(git rev-parse HEAD^1)"
+          else
+            base_branch="${BASE_REF:-main}"
+            git fetch --no-tags --filter=blob:none origin "+refs/heads/${base_branch}:refs/remotes/origin/${base_branch}"
+            base_ref="origin/${base_branch}"
+          fi
+          bun run mutate:diff -- --base "$base_ref"
+
   unit-and-tear:
     name: Unit, Story, PBT & Tear Concurrency Tests
     runs-on: ubuntu-24.04-arm
@@ -343,6 +379,50 @@ jobs:
         with:
           path: node_modules/.vite/task-cache
           key: vp-test-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
+
+  tear-browser:
+    name: Browser Model Tests (@anomaly/tear-browser)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            packages
+          sparse-checkout-cone-mode: true
+
+      - id: setup
+        uses: ./.github/actions/setup-peal
+        with:
+          node: "false"
+          install-args: "--frozen-lockfile --ignore-scripts"
+          cache-key-prefix: vp-tear-browser
+
+      - id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/e2e/package.json', 'bun.lock') }}
+
+      - name: Install Playwright Chromium Headless Shell
+        run: |
+          playwright_cli="$(find node_modules/.bun -path '*/playwright-core/cli.js' -print -quit)"
+          bun "$playwright_cli" install chromium-headless-shell
+          bun "$playwright_cli" install-deps chromium-headless-shell
+
+      - name: Run deterministic browser model tests (@anomaly/tear-browser)
+        run: bun run test:tear:browser
+
+      - if: github.ref == 'refs/heads/main' && steps.playwright-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/e2e/package.json', 'bun.lock') }}
 
   prove:
     name: Formal SMT Proofs (Z3 via Node Vitest)
@@ -598,7 +678,9 @@ jobs:
         workflows,
         verify,
         fallow-audit,
+        mutate-diff,
         unit-and-tear,
+        tear-browser,
         prove,
         postgres-persistence,
         docker-build,
@@ -616,7 +698,7 @@ jobs:
             [
               to_entries[]
               | select(
-                  if ((.key == "dependency-review" or .key == "fallow-audit") and $event != "pull_request") then
+                  if ((.key == "dependency-review" or .key == "fallow-audit" or .key == "mutate-diff") and $event != "pull_request") then
                     (.value.result != "success" and .value.result != "skipped")
                   else
                     .value.result != "success"
@@ -633,7 +715,17 @@ jobs:
   pr-artifacts:
     name: Publish PR Artifacts
     if: ${{ always() && github.event_name == 'pull_request' }}
-    needs: [verify, fallow-audit, unit-and-tear, prove, postgres-persistence, docker-build]
+    needs:
+      [
+        verify,
+        fallow-audit,
+        mutate-diff,
+        unit-and-tear,
+        tear-browser,
+        prove,
+        postgres-persistence,
+        docker-build,
+      ]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     permissions:
@@ -665,6 +757,7 @@ jobs:
         env:
           CHECK_OUTCOME: ${{ needs.verify.outputs.check }}
           FALLOW_AUDIT_RESULT: ${{ needs.fallow-audit.result }}
+          MUTATE_DIFF_RESULT: ${{ needs.mutate-diff.result }}
           TYPECHECK_OUTCOME: ${{ needs.verify.outputs.typecheck }}
           BUILD_OUTCOME: ${{ needs.verify.outputs.build }}
           FERN_OUTCOME: ${{ needs.verify.outputs.fern }}
@@ -672,6 +765,7 @@ jobs:
           COMPOSE_OUTCOME: ${{ needs.verify.outputs.compose }}
           TEST_UNIT_OUTCOME: ${{ needs.unit-and-tear.outputs.test_unit }}
           TEAR_OUTCOME: ${{ needs.unit-and-tear.outputs.tear }}
+          TEAR_BROWSER_RESULT: ${{ needs.tear-browser.result }}
           PROVE_RESULT: ${{ needs.prove.result }}
           POSTGRES_RESULT: ${{ needs.postgres-persistence.result }}
           DOCKER_RESULT: ${{ needs.docker-build.result }}
@@ -688,10 +782,12 @@ jobs:
           [
             { "name": "Format, Oxlint & Fallow Dead-Code/Architecture", "command": "bun run check", "status": "$(to_status "$CHECK_OUTCOME")" },
             { "name": "Fallow PR Diff Audit (dead code, complexity, dupes, CSS)", "command": "fallow audit --base", "status": "$(to_status "$FALLOW_AUDIT_RESULT")" },
+            { "name": "Diff-Scoped AST Mutant Gate", "command": "bun run mutate:diff", "status": "$(to_status "$MUTATE_DIFF_RESULT")" },
             { "name": "TypeScript 7 / tsrs Workspace Check", "command": "bun run typecheck", "status": "$(to_status "$TYPECHECK_OUTCOME")" },
             { "name": "Root & Workspace Unit Suites", "command": "bun run test:unit", "status": "$(to_status "$TEST_UNIT_OUTCOME")" },
             { "name": "Formal SMT Proofs (Z3 via Node Vitest)", "command": "bun run test:prove", "status": "$(to_status "$PROVE_RESULT")" },
             { "name": "Concurrent Effect Model Tests (Tear)", "command": "bun run test:tear", "status": "$(to_status "$TEAR_OUTCOME")" },
+            { "name": "Browser Model Tests (@anomaly/tear-browser)", "command": "bun run test:tear:browser", "status": "$(to_status "$TEAR_BROWSER_RESULT")" },
             { "name": "Full Workspace Build (app, site, cli, server)", "command": "bun run build", "status": "$(to_status "$BUILD_OUTCOME")" },
             { "name": "OpenAPI 3.1.0 & Fern SDK Contract", "command": "bun --cwd packages/sdk test", "status": "$(to_status "$FERN_OUTCOME")" },
             { "name": "Zero Documentation Drift", "command": "bun run docs:check", "status": "$(to_status "$DOCS_OUTCOME")" },

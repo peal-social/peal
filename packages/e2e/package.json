@@ -15,7 +15,8 @@
   "scripts": {
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
     "build": "tsrs --noEmit --fast -p tsconfig.json",
-    "test": "bun test --preload ../../packages/utils/src/test-preload.ts"
+    "test": "bun test --preload ../../packages/utils/src/test-preload.ts",
+    "test:browser": "../../node_modules/.bin/tear test ./test/app-browser.system.ts --runs 10 --fixed"
   },
   "dependencies": {
     "@peal/app": "workspace:*",
@@ -25,6 +26,8 @@
     "effect": "4.2.1"
   },
   "devDependencies": {
+    "@anomaly/tear": "0.3.1",
+    "@anomaly/tear-browser": "0.3.1",
     "@effect/vitest": "4.2.1",
     "@types/bun": "1.4.5",
     "typescript": "7.0.2"

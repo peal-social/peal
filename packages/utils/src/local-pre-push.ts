@@ -1,9 +1,11 @@
 // Fast local pre-push check invoked by `hk.pkl`:
-// Phase 1 runs formatting, Oxlint (via effect-tsgo), code-derived docs check,
-// typechecking, unit tests, and SMT proofs in parallel.
+// Phase 1 runs `bun run verify` (change-aware, transitively graph-expanded full-stack inner loop:
+// check, typecheck, affected unit suites, Z3 SMT proofs, Fern/OpenAPI, docs:check, Tear worker &
+// browser models, and diff-scoped AST mutant gate on high-risk files).
 // Phase 2 runs the scoped local zero-PAYG `agy` docs & skills drift audit
 // whenever mapped code/contract areas changed (cached by content hash; skips
 // cleanly in ~15ms on unrelated pushes or when `agy` is not signed in).
+import { spawnCapture } from "./lib/async.ts";
 import { REPO_ROOT } from "./lib/repo.ts";
 
 const repoRoot = REPO_ROOT;
@@ -25,36 +27,23 @@ const sanitizedEnv = (): NodeJS.ProcessEnv =>
   );
 
 const runStep = async (step: Step): Promise<StepOutcome> => {
-  const proc = Bun.spawn([...step.cmd], {
+  const result = await spawnCapture({
+    cmd: step.cmd,
     cwd: repoRoot,
     env: sanitizedEnv(),
-    stderr: "pipe",
-    stdout: "pipe",
   });
-
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
 
   return {
     label: step.label,
-    ok: exitCode === 0,
-    output: `${stdout}${stderr}`.trim(),
+    ok: result.exitCode === 0,
+    output: result.output,
   };
 };
 
-const deterministicSteps: readonly Step[] = [
-  { cmd: ["bun", "run", "check"], label: "check (fmt + effect-tsgo oxlint)" },
-  { cmd: ["bun", "run", "docs:check"], label: "docs:check (zero-drift docs)" },
-  { cmd: ["bun", "run", "typecheck"], label: "typecheck (tsrs + vp)" },
-  { cmd: ["bun", "run", "test:unit"], label: "test:unit (utils + vp)" },
-  {
-    cmd: ["bun", "run", "test:prove"],
-    label: "test:prove (Node Z3 SMT proofs)",
-  },
-];
+const verifyStep: Step = {
+  cmd: ["bun", "packages/utils/src/verify.ts"],
+  label: "verify (change-aware full-stack inner loop + diff mutant gate)",
+};
 
 const buildDriftAuditStep = (): Step => {
   const gateMode = (process.env["PEAL_DRIFT_GATE_MODE"] ?? "enforce").trim();
@@ -72,55 +61,57 @@ const buildDriftAuditStep = (): Step => {
   };
 };
 
+const reportFailure = (outcome: StepOutcome, startedAt: number): void => {
+  const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2);
+  process.stderr.write(`\n--- [pre-push] FAILED: ${outcome.label} ---\n`);
+  process.stderr.write(`${outcome.output}\n`);
+  process.stderr.write(`[pre-push] failed (${elapsed}s): ${outcome.label}\n`);
+  process.exitCode = 1;
+};
+
+const buildPhaseSteps = (): readonly Step[] =>
+  process.env["PEAL_SKIP_DRIFT_AUDIT"] === "1"
+    ? [verifyStep]
+    : [verifyStep, buildDriftAuditStep()];
+
+const runSequentialPhases = async (
+  steps: readonly Step[],
+  index: number,
+  startedAt: number
+): Promise<boolean> => {
+  const step = steps[index];
+
+  if (step === undefined) {
+    return true;
+  }
+
+  const outcome = await runStep(step);
+
+  if (!outcome.ok) {
+    reportFailure(outcome, startedAt);
+
+    return false;
+  }
+
+  if (outcome.output.includes("<!-- peal-docs-drift -->")) {
+    process.stderr.write(`${outcome.output}\n`);
+  }
+
+  return await runSequentialPhases(steps, index + 1, startedAt);
+};
+
 const main = async (): Promise<void> => {
   const startedAt = performance.now();
-  const outcomes = await Promise.all(deterministicSteps.map(runStep));
-  const failed = outcomes.filter((outcome) => !outcome.ok);
+  const steps = buildPhaseSteps();
+  const allOk = await runSequentialPhases(steps, 0, startedAt);
 
-  if (failed.length > 0) {
-    const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2);
-
-    for (const outcome of failed) {
-      process.stderr.write(`\n--- [pre-push] FAILED: ${outcome.label} ---\n`);
-      process.stderr.write(`${outcome.output}\n`);
-    }
-
-    process.stderr.write(
-      `[pre-push] failed (${elapsed}s): ${failed.map((outcome) => outcome.label).join(", ")}\n`
-    );
-    process.exitCode = 1;
-
+  if (!allOk) {
     return;
   }
 
-  let totalChecks = deterministicSteps.length;
-
-  if (process.env["PEAL_SKIP_DRIFT_AUDIT"] !== "1") {
-    const driftStep = buildDriftAuditStep();
-    const driftOutcome = await runStep(driftStep);
-
-    totalChecks += 1;
-
-    if (!driftOutcome.ok) {
-      const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2);
-      process.stderr.write(`\n--- [pre-push] FAILED: ${driftStep.label} ---\n`);
-      process.stderr.write(`${driftOutcome.output}\n`);
-      process.stderr.write(
-        `[pre-push] failed (${elapsed}s): ${driftStep.label}\n`
-      );
-      process.exitCode = 1;
-
-      return;
-    }
-
-    if (driftOutcome.output.includes("<!-- peal-docs-drift -->")) {
-      process.stderr.write(`${driftOutcome.output}\n`);
-    }
-  }
-
   const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2);
-  process.stderr.write(
-    `[pre-push] passed ${String(totalChecks)} checks in ${elapsed}s\n`
+  process.stdout.write(
+    `[pre-push] passed ${String(steps.length)} phases in ${elapsed}s\n`
   );
 };
 

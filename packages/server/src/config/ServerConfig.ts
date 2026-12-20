@@ -70,6 +70,7 @@ export interface ServerConfigValues {
   readonly s3Region: string;
   readonly s3SecretAccessKey: Option.Option<Redacted.Redacted<string>>;
   readonly serverImage: Option.Option<string>;
+  readonly strictDomainSync: boolean;
   readonly stripeApiKey: Option.Option<Redacted.Redacted<string>>;
   readonly stripePriceAgency: Option.Option<string>;
   readonly stripePricePro: Option.Option<string>;
@@ -276,7 +277,12 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
   xClientSecret: optionalNonEmptyRedacted("X_CLIENT_SECRET"),
   youtubeClientId: optionalNonEmptyString("YOUTUBE_CLIENT_ID"),
   youtubeClientSecret: optionalNonEmptyRedacted("YOUTUBE_CLIENT_SECRET"),
-});
+}).pipe(
+  Config.map((cfg) => ({
+    ...cfg,
+    strictDomainSync: cfg.nodeEnv.trim().toLowerCase() === "test",
+  })),
+);
 
 const PLACEHOLDER_SECRET_FRAGMENTS = ["replace-me", "dev-only", "replace-in-production"] as const;
 
@@ -406,6 +412,7 @@ export const makeTestServerConfig = (
   s3Region: "us-east-1",
   s3SecretAccessKey: Option.some(Redacted.make("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY")),
   serverImage: Option.none(),
+  strictDomainSync: true,
   stripeApiKey: Option.none(),
   stripePriceAgency: Option.some("price_test_agency"),
   stripePricePro: Option.some("price_test_pro"),

@@ -5,7 +5,11 @@
   "supportEntry": [
     "oxfmt.config.ts",
     "packages/utils/src/local-pre-push.ts",
+    "packages/utils/src/verify.ts",
+    "packages/utils/src/mutate-diff.ts",
+    "packages/utils/src/mutant-preload.ts",
     "packages/server/test/*.tear.ts",
+    "packages/e2e/test/*.system.ts",
   ],
   // Silence local skipped-source-dotdir diagnostic for vendored reference repos.
   "ignorePatterns": [".repos/**"],
