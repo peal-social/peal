@@ -51,6 +51,14 @@ export const updatePost = () => {
   if (t2 !== "published") t2 = "pending";
 };
 
+const derivePostStatus = (first: TargetStatus, second: TargetStatus): PostStatus => {
+  if (first === "pending" || second === "pending") return "publishing";
+  if (first === "published" && second === "published") return "published";
+  if (first === "published" || second === "published") return "partialFailure";
+
+  return "failed";
+};
+
 export const recordOutcome = (target: TargetId, outcome: Outcome) => {
   if (postStatus === "cancelled") return;
   if (target === "t1" && t1 === "published") return;
@@ -65,15 +73,7 @@ export const recordOutcome = (target: TargetId, outcome: Outcome) => {
     t2 = outcome;
   }
 
-  if (t1 === "pending" || t2 === "pending") {
-    postStatus = "publishing";
-  } else if (t1 === "published" && t2 === "published") {
-    postStatus = "published";
-  } else if (t1 === "published" || t2 === "published") {
-    postStatus = "partialFailure";
-  } else {
-    postStatus = "failed";
-  }
+  postStatus = derivePostStatus(t1, t2);
 };
 
 export const cancelledStaysCancelled = () => !everCancelled || postStatus === "cancelled";

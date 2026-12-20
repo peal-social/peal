@@ -168,153 +168,160 @@ export const makeXAdsAdapter = (
       });
     });
 
-  return {
-    applyAndVerify: Effect.fn(function* (input) {
-      const credsLayer = yield* buildCredentialsLayer(input.credentials.accessToken);
-      const accountId = input.credentials.externalAccountId;
-      const currency = input.credentials.currency ?? "USD";
-
-      if (input.kind === "addNegativeKeyword" || input.kind === "boostOrganicPost") {
-        return yield* new AdAdapterError({
-          kind: "invalid_request",
-          network: "x",
-          reason: `X Ads adapter does not support kind "${input.kind}"`,
-        });
-      }
-
-      if (input.kind === "createPausedCampaign") {
-        const budgetMinor = yield* parseProposedDailyBudgetCents(
-          "x",
-          input.proposedDailyBudgetCents,
-          input.proposedValue,
-        ).pipe(Effect.orElseSucceed(() => 5000));
-        const budgetMicros = minorUnitsToMicros(budgetMinor, currency);
-
-        const fundingRes = yield* listFundingInstruments({
-          account_id: accountId,
-        }).pipe(
-          Effect.provide(credsLayer),
-          XAdsRetry.none,
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyAdAdapterError("x", err)),
-        );
-
-        const eligibleFunding =
-          (fundingRes.data ?? []).find(
-            (fi) => fi.id !== undefined && fi.id.length > 0 && fi.able_to_fund !== false,
-          ) ?? (fundingRes.data ?? []).find((fi) => fi.id !== undefined && fi.id.length > 0);
-
-        const fundingInstrumentId =
-          eligibleFunding?.id ?? (input.targetRef.trim().length > 0 ? input.targetRef.trim() : "");
-        if (fundingInstrumentId.length === 0) {
-          return yield* new AdAdapterError({
-            kind: "invalid_request",
-            network: "x",
-            reason: `X Ads account ${accountId} has no active funding instrument for campaign creation`,
-          });
-        }
-
-        const created = yield* createCampaign({
-          account_id: accountId,
-          daily_budget_amount_local_micro: budgetMicros,
-          entity_status: "PAUSED",
-          funding_instrument_id: fundingInstrumentId,
-          name: input.proposedValue,
-        }).pipe(
-          Effect.provide(credsLayer),
-          XAdsRetry.none,
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyAdAdapterError("x", err)),
-        );
-
-        const campaignId = created.data?.id;
-        if (campaignId === undefined || campaignId.length === 0) {
-          return yield* new AdAdapterError({
-            kind: "unknown",
-            network: "x",
-            reason: "X Ads campaign creation returned no campaign id",
-          });
-        }
-
-        const verified = yield* getCampaign({
-          account_id: accountId,
-          campaign_id: campaignId,
-        }).pipe(
-          Effect.provide(credsLayer),
-          XAdsRetry.none,
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyAdAdapterError("x", err)),
-        );
-
-        return {
-          liveVerifiedValue: `${verified.data?.id ?? campaignId}:${verified.data?.entity_status ?? created.data?.entity_status ?? "PAUSED"}`,
-          previousValueSnapshot: `delete:${campaignId}`,
-        };
-      }
-
-      const campId = input.targetRef;
-      const before = yield* getCampaign({
+  const resolveFundingInstrumentId = (
+    credsLayer: Effect.Success<ReturnType<typeof buildCredentialsLayer>>,
+    accountId: string,
+    fallbackTargetRef: string,
+  ) =>
+    Effect.gen(function* () {
+      const fundingRes = yield* listFundingInstruments({
         account_id: accountId,
-        campaign_id: campId,
       }).pipe(
         Effect.provide(credsLayer),
+        XAdsRetry.none,
         Effect.provideService(HttpClient.HttpClient, httpClient),
         Effect.mapError((err) => classifyAdAdapterError("x", err)),
       );
 
-      if (input.kind === "updateBudget") {
-        const prevMinor = microsToMinorUnits(
-          before.data?.daily_budget_amount_local_micro ?? 0,
-          currency,
-        );
-        const nextMinor = yield* parseProposedDailyBudgetCents(
-          "x",
-          input.proposedDailyBudgetCents,
-          input.proposedValue,
-        );
-        const nextMicros = minorUnitsToMicros(nextMinor, currency);
+      const items = (fundingRes.data ?? []).filter(
+        (fi): fi is typeof fi & { readonly id: string } => fi.id !== undefined && fi.id.length > 0,
+      );
+      const eligible = items.find((fi) => fi.able_to_fund !== false) ?? items[0];
+      const fundingInstrumentId = eligible?.id ?? fallbackTargetRef.trim();
 
-        yield* updateCampaign({
-          account_id: accountId,
-          campaign_id: campId,
-          daily_budget_amount_local_micro: nextMicros,
-        }).pipe(
-          Effect.provide(credsLayer),
-          XAdsRetry.none,
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyAdAdapterError("x", err)),
-        );
-
-        const after = yield* getCampaign({
-          account_id: accountId,
-          campaign_id: campId,
-        }).pipe(
-          Effect.provide(credsLayer),
-          XAdsRetry.none,
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyAdAdapterError("x", err)),
-        );
-
-        const verifiedMinor = microsToMinorUnits(
-          after.data?.daily_budget_amount_local_micro ?? 0,
-          currency,
-        );
-        if (verifiedMinor !== nextMinor) {
-          return yield* new AdAdapterError({
-            kind: "unknown",
-            network: "x",
-            reason: `X Ads live verification mismatch: expected ${String(nextMinor)}, got ${String(verifiedMinor)}`,
-          });
-        }
-
-        return {
-          liveVerifiedValue: String(verifiedMinor),
-          previousValueSnapshot: String(prevMinor),
-        };
+      if (fundingInstrumentId.length === 0) {
+        return yield* new AdAdapterError({
+          kind: "invalid_request",
+          network: "x",
+          reason: `X Ads account ${accountId} has no active funding instrument for campaign creation`,
+        });
       }
 
+      return fundingInstrumentId;
+    });
+
+  const createPausedXCampaign = (
+    credsLayer: Effect.Success<ReturnType<typeof buildCredentialsLayer>>,
+    input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0],
+    accountId: string,
+    currency: string,
+  ) =>
+    Effect.gen(function* () {
+      const budgetMinor = yield* parseProposedDailyBudgetCents(
+        "x",
+        input.proposedDailyBudgetCents,
+        input.proposedValue,
+      ).pipe(Effect.orElseSucceed(() => 5000));
+      const budgetMicros = minorUnitsToMicros(budgetMinor, currency);
+      const fundingInstrumentId = yield* resolveFundingInstrumentId(
+        credsLayer,
+        accountId,
+        input.targetRef,
+      );
+
+      const created = yield* createCampaign({
+        account_id: accountId,
+        daily_budget_amount_local_micro: budgetMicros,
+        entity_status: "PAUSED",
+        funding_instrument_id: fundingInstrumentId,
+        name: input.proposedValue,
+      }).pipe(
+        Effect.provide(credsLayer),
+        XAdsRetry.none,
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.mapError((err) => classifyAdAdapterError("x", err)),
+      );
+
+      const campaignId = created.data?.id;
+      if (campaignId === undefined || campaignId.length === 0) {
+        return yield* new AdAdapterError({
+          kind: "unknown",
+          network: "x",
+          reason: "X Ads campaign creation returned no campaign id",
+        });
+      }
+
+      const verified = yield* getCampaign({
+        account_id: accountId,
+        campaign_id: campaignId,
+      }).pipe(
+        Effect.provide(credsLayer),
+        XAdsRetry.none,
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.mapError((err) => classifyAdAdapterError("x", err)),
+      );
+
+      return {
+        liveVerifiedValue: `${verified.data?.id ?? campaignId}:${verified.data?.entity_status ?? created.data?.entity_status ?? "PAUSED"}`,
+        previousValueSnapshot: `delete:${campaignId}`,
+      };
+    });
+
+  const updateXCampaignBudget = (
+    credsLayer: Effect.Success<ReturnType<typeof buildCredentialsLayer>>,
+    input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0],
+    accountId: string,
+    currency: string,
+    beforeMicros: number,
+  ) =>
+    Effect.gen(function* () {
+      const campId = input.targetRef;
+      const prevMinor = microsToMinorUnits(beforeMicros, currency);
+      const nextMinor = yield* parseProposedDailyBudgetCents(
+        "x",
+        input.proposedDailyBudgetCents,
+        input.proposedValue,
+      );
+      const nextMicros = minorUnitsToMicros(nextMinor, currency);
+
+      yield* updateCampaign({
+        account_id: accountId,
+        campaign_id: campId,
+        daily_budget_amount_local_micro: nextMicros,
+      }).pipe(
+        Effect.provide(credsLayer),
+        XAdsRetry.none,
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.mapError((err) => classifyAdAdapterError("x", err)),
+      );
+
+      const after = yield* getCampaign({
+        account_id: accountId,
+        campaign_id: campId,
+      }).pipe(
+        Effect.provide(credsLayer),
+        XAdsRetry.none,
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.mapError((err) => classifyAdAdapterError("x", err)),
+      );
+
+      const verifiedMinor = microsToMinorUnits(
+        after.data?.daily_budget_amount_local_micro ?? 0,
+        currency,
+      );
+      if (verifiedMinor !== nextMinor) {
+        return yield* new AdAdapterError({
+          kind: "unknown",
+          network: "x",
+          reason: `X Ads live verification mismatch: expected ${String(nextMinor)}, got ${String(verifiedMinor)}`,
+        });
+      }
+
+      return {
+        liveVerifiedValue: String(verifiedMinor),
+        previousValueSnapshot: String(prevMinor),
+      };
+    });
+
+  const updateXCampaignStatus = (
+    credsLayer: Effect.Success<ReturnType<typeof buildCredentialsLayer>>,
+    input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0],
+    accountId: string,
+    prevStatus: string,
+  ) =>
+    Effect.gen(function* () {
+      const campId = input.targetRef;
       const nextStatus = input.kind === "pauseCampaign" ? "PAUSED" : "ACTIVE";
-      const prevStatus = before.data?.entity_status ?? "PAUSED";
 
       yield* updateCampaign({
         account_id: accountId,
@@ -347,6 +354,112 @@ export const makeXAdsAdapter = (
         liveVerifiedValue: nextStatus,
         previousValueSnapshot: prevStatus,
       };
+    });
+
+  const aggregateXCampaignMetrics = (
+    rows: readonly {
+      readonly id?: string | undefined;
+      readonly id_data?: readonly { readonly metrics?: unknown }[] | undefined;
+    }[],
+    currency: string,
+  ): ReadonlyMap<
+    string,
+    {
+      readonly clicks: number;
+      readonly impressions: number;
+      readonly spendMinorUnits: number;
+    }
+  > => {
+    const metricsByCampaignId = new Map<
+      string,
+      {
+        readonly clicks: number;
+        readonly impressions: number;
+        readonly spendMinorUnits: number;
+      }
+    >();
+
+    for (const row of rows) {
+      if (row.id === undefined || row.id.length === 0) {
+        continue;
+      }
+      const totals = sumXStatBuckets(row.id_data ?? []);
+      metricsByCampaignId.set(row.id, {
+        clicks: Math.trunc(totals.clicks),
+        impressions: Math.trunc(totals.impressions),
+        spendMinorUnits: microsToMinorUnits(totals.billedMicros, currency),
+      });
+    }
+
+    return metricsByCampaignId;
+  };
+
+  const sumXStatBuckets = (buckets: readonly { readonly metrics?: unknown }[]) => {
+    let clicks = 0;
+    let impressions = 0;
+    let billedMicros = 0;
+
+    for (const bucket of buckets) {
+      const parsedMetrics = Schema.decodeUnknownOption(XAdsMetricBucketSchema)(bucket.metrics);
+      if (parsedMetrics._tag === "None") {
+        continue;
+      }
+      const metrics = parsedMetrics.value;
+      billedMicros += sumMetricSeries(
+        metrics.billing?.billed_charge_local_micro ?? metrics.billed_charge_local_micro,
+      );
+      impressions += sumMetricSeries(metrics.engagement?.impressions ?? metrics.impressions);
+      clicks += sumMetricSeries(
+        metrics.engagement?.clicks ?? metrics.engagement?.url_clicks ?? metrics.clicks,
+      );
+    }
+
+    return { billedMicros, clicks, impressions };
+  };
+
+  return {
+    applyAndVerify: Effect.fn(function* (input) {
+      const credsLayer = yield* buildCredentialsLayer(input.credentials.accessToken);
+      const accountId = input.credentials.externalAccountId;
+      const currency = input.credentials.currency ?? "USD";
+
+      if (input.kind === "addNegativeKeyword" || input.kind === "boostOrganicPost") {
+        return yield* new AdAdapterError({
+          kind: "invalid_request",
+          network: "x",
+          reason: `X Ads adapter does not support kind "${input.kind}"`,
+        });
+      }
+
+      if (input.kind === "createPausedCampaign") {
+        return yield* createPausedXCampaign(credsLayer, input, accountId, currency);
+      }
+
+      const before = yield* getCampaign({
+        account_id: accountId,
+        campaign_id: input.targetRef,
+      }).pipe(
+        Effect.provide(credsLayer),
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.mapError((err) => classifyAdAdapterError("x", err)),
+      );
+
+      if (input.kind === "updateBudget") {
+        return yield* updateXCampaignBudget(
+          credsLayer,
+          input,
+          accountId,
+          currency,
+          before.data?.daily_budget_amount_local_micro ?? 0,
+        );
+      }
+
+      return yield* updateXCampaignStatus(
+        credsLayer,
+        input,
+        accountId,
+        before.data?.entity_status ?? "PAUSED",
+      );
     }, Effect.tapError(recordAdAdapterErrorMetric)),
 
     fetchCampaignSnapshots: Effect.fn(function* ({
@@ -371,14 +484,14 @@ export const makeXAdsAdapter = (
           camp.id !== undefined && camp.id.length > 0,
       );
 
-      const metricsByCampaignId = new Map<
+      let metricsByCampaignId: ReadonlyMap<
         string,
         {
           readonly clicks: number;
           readonly impressions: number;
           readonly spendMinorUnits: number;
         }
-      >();
+      > = new Map();
 
       if (campaigns.length > 0) {
         const nowMs = yield* Clock.currentTimeMillis;
@@ -403,39 +516,7 @@ export const makeXAdsAdapter = (
           Effect.orElseSucceed(() => ({ data: [] })),
         );
 
-        for (const row of statsRes.data ?? []) {
-          const id = row.id;
-          if (id === undefined || id.length === 0) {
-            continue;
-          }
-          let clicks = 0;
-          let impressions = 0;
-          let billedMicros = 0;
-
-          for (const bucket of row.id_data ?? []) {
-            const parsedMetrics = Schema.decodeUnknownOption(XAdsMetricBucketSchema)(
-              bucket.metrics,
-            );
-            if (parsedMetrics._tag === "None") {
-              continue;
-            }
-            const metrics = parsedMetrics.value;
-
-            billedMicros += sumMetricSeries(
-              metrics.billing?.billed_charge_local_micro ?? metrics.billed_charge_local_micro,
-            );
-            impressions += sumMetricSeries(metrics.engagement?.impressions ?? metrics.impressions);
-            clicks += sumMetricSeries(
-              metrics.engagement?.clicks ?? metrics.engagement?.url_clicks ?? metrics.clicks,
-            );
-          }
-
-          metricsByCampaignId.set(id, {
-            clicks: Math.trunc(clicks),
-            impressions: Math.trunc(impressions),
-            spendMinorUnits: microsToMinorUnits(billedMicros, currency),
-          });
-        }
+        metricsByCampaignId = aggregateXCampaignMetrics(statsRes.data ?? [], currency);
       }
 
       return campaigns.map((camp) => {

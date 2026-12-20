@@ -276,6 +276,63 @@ const isUrlOwnershipUnverifiedError = (err: TikTokTaggedErrorLike): boolean => {
   return formatTikTokErrorDetail(err).toLowerCase().includes("url_ownership_unverified");
 };
 
+const TIKTOK_AUTH_ERROR_TAGS: ReadonlySet<string> = new Set([
+  "AccessTokenInvalid",
+  "ClientNotAuthorized",
+  "ScopeNotAuthorized",
+  "ScopePermissionMissed",
+  "TokenRequestFailed",
+  "Unauthorized",
+]);
+
+const TIKTOK_RATE_LIMIT_TAGS: ReadonlySet<string> = new Set([
+  "ReachedActiveUserCap",
+  "SpamRiskTooManyPendingShare",
+  "SpamRiskTooManyPosts",
+  "TooManyRequests",
+]);
+
+const TIKTOK_CONTENT_ERROR_TAGS: ReadonlySet<string> = new Set([
+  "AppVersionCheckFailed",
+  "BadRequest",
+  "FileFormatCheckFailed",
+  "InvalidFileUpload",
+  "PhotoPullFailed",
+  "PictureSizeCheckFailed",
+  "PrivacyLevelOptionMismatch",
+  "SpamRiskUserBannedFromPosting",
+  "TiktokApiError",
+  "UrlOwnershipUnverified",
+  "VideoPullFailed",
+]);
+
+const TIKTOK_AUTH_CODE_NEEDLES: readonly string[] = [
+  "token",
+  "unauthorized",
+  "auth",
+  "scope_not_authorized",
+];
+
+const TIKTOK_RATE_LIMIT_CODE_NEEDLES: readonly string[] = [
+  "rate_limit",
+  "spam_risk",
+  "active_user_cap",
+];
+
+const classifyTikTokContentCode = (
+  code: string,
+): "auth_expired" | "content_rejected" | "rate_limited" => {
+  const lowerCode = code.toLowerCase();
+  if (TIKTOK_AUTH_CODE_NEEDLES.some((needle) => lowerCode.includes(needle))) {
+    return "auth_expired";
+  }
+  if (TIKTOK_RATE_LIMIT_CODE_NEEDLES.some((needle) => lowerCode.includes(needle))) {
+    return "rate_limited";
+  }
+
+  return "content_rejected";
+};
+
 const mapTikTokSdkError = (
   err: TikTokTaggedErrorLike | SocialAdapterError,
   context: string,
@@ -285,91 +342,32 @@ const mapTikTokSdkError = (
   }
 
   const tag = err._tag;
-  if (tag !== undefined) {
-    const code = err.code !== undefined ? String(err.code) : tag;
-    const message = formatTikTokErrorDetail(err);
-    const reason = `TikTok rejected ${context} (${code}): ${message}`;
+  if (tag === undefined) {
+    return classifyDistilledError("tiktok", formatTikTokErrorDetail(err));
+  }
 
-    if (
-      tag === "AccessTokenInvalid" ||
-      tag === "ScopeNotAuthorized" ||
-      tag === "ScopePermissionMissed" ||
-      tag === "ClientNotAuthorized" ||
-      tag === "Unauthorized" ||
-      tag === "TokenRequestFailed"
-    ) {
-      return new SocialAdapterError({
-        kind: "auth_expired",
-        platform: "tiktok",
-        reason,
-      });
-    }
+  const code = err.code !== undefined ? String(err.code) : tag;
+  const reason = `TikTok rejected ${context} (${code}): ${formatTikTokErrorDetail(err)}`;
 
-    if (tag === "UnauditedClientCanOnlyPostToPrivateAccounts") {
-      return new SocialAdapterError({
-        kind: "content_rejected",
-        platform: "tiktok",
-        reason: `UNAUDITED_SELF_ONLY_LOCK: ${reason}`,
-      });
-    }
-
-    if (
-      tag === "TooManyRequests" ||
-      tag === "SpamRiskTooManyPosts" ||
-      tag === "SpamRiskTooManyPendingShare" ||
-      tag === "ReachedActiveUserCap"
-    ) {
-      return new SocialAdapterError({
-        kind: "rate_limited",
-        platform: "tiktok",
-        reason,
-      });
-    }
-
-    if (
-      tag === "PrivacyLevelOptionMismatch" ||
-      tag === "SpamRiskUserBannedFromPosting" ||
-      tag === "UrlOwnershipUnverified" ||
-      tag === "AppVersionCheckFailed" ||
-      tag === "FileFormatCheckFailed" ||
-      tag === "PictureSizeCheckFailed" ||
-      tag === "InvalidFileUpload" ||
-      tag === "VideoPullFailed" ||
-      tag === "PhotoPullFailed" ||
-      tag === "TiktokApiError" ||
-      tag === "BadRequest"
-    ) {
-      const lowerCode = code.toLowerCase();
-      if (
-        lowerCode.includes("token") ||
-        lowerCode.includes("unauthorized") ||
-        lowerCode.includes("auth") ||
-        lowerCode.includes("scope_not_authorized")
-      ) {
-        return new SocialAdapterError({
-          kind: "auth_expired",
-          platform: "tiktok",
-          reason,
-        });
-      }
-      if (
-        lowerCode.includes("rate_limit") ||
-        lowerCode.includes("spam_risk") ||
-        lowerCode.includes("active_user_cap")
-      ) {
-        return new SocialAdapterError({
-          kind: "rate_limited",
-          platform: "tiktok",
-          reason,
-        });
-      }
-
-      return new SocialAdapterError({
-        kind: "content_rejected",
-        platform: "tiktok",
-        reason,
-      });
-    }
+  if (TIKTOK_AUTH_ERROR_TAGS.has(tag)) {
+    return new SocialAdapterError({ kind: "auth_expired", platform: "tiktok", reason });
+  }
+  if (tag === "UnauditedClientCanOnlyPostToPrivateAccounts") {
+    return new SocialAdapterError({
+      kind: "content_rejected",
+      platform: "tiktok",
+      reason: `UNAUDITED_SELF_ONLY_LOCK: ${reason}`,
+    });
+  }
+  if (TIKTOK_RATE_LIMIT_TAGS.has(tag)) {
+    return new SocialAdapterError({ kind: "rate_limited", platform: "tiktok", reason });
+  }
+  if (TIKTOK_CONTENT_ERROR_TAGS.has(tag)) {
+    return new SocialAdapterError({
+      kind: classifyTikTokContentCode(code),
+      platform: "tiktok",
+      reason,
+    });
   }
 
   return classifyDistilledError("tiktok", formatTikTokErrorDetail(err));

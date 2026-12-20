@@ -114,6 +114,171 @@ const parseCursorSeq = (raw: string | undefined): number => {
   return Number.isNaN(parsed) || parsed < 0 ? 0 : parsed;
 };
 
+interface PostValidationDiagnostic<P extends string = string> {
+  readonly code: string;
+  readonly message: string;
+  readonly partIndex: number;
+  readonly platform: P;
+  readonly targetId: string;
+}
+
+const collectTargetValidationDiagnostics = <P extends Parameters<typeof validatePostPart>[0]>(
+  target: {
+    readonly options?: Parameters<typeof validatePostPart>[3];
+    readonly platform: P;
+    readonly targetId: string;
+  },
+  parts: readonly {
+    readonly media?: Parameters<typeof validatePostPart>[2];
+    readonly text: string;
+  }[],
+) => {
+  const issues: PostValidationDiagnostic<P>[] = [];
+  const warnings: PostValidationDiagnostic<P>[] = [];
+
+  if (target.platform === "youtube") {
+    warnings.push({
+      code: "YOUTUBE_HUMAN_APPROVAL_REQUIRED",
+      message:
+        "API/MCP YouTube posts enter PendingApproval and require interactive HumanSession approval before publish.",
+      partIndex: 0,
+      platform: target.platform,
+      targetId: target.targetId,
+    });
+  }
+
+  if (target.options?.platform === "tiktok") {
+    for (const issue of validateTikTokDisclosures(target.options)) {
+      issues.push({
+        code: issue.code,
+        message: issue.message,
+        partIndex: 0,
+        platform: target.platform,
+        targetId: target.targetId,
+      });
+    }
+  }
+
+  for (const [partIndex, part] of parts.entries()) {
+    for (const issue of validatePostPart(
+      target.platform,
+      part.text,
+      part.media ?? [],
+      target.options,
+      partIndex > 0,
+    )) {
+      issues.push({
+        code: issue.code,
+        message: issue.message,
+        partIndex,
+        platform: target.platform,
+        targetId: target.targetId,
+      });
+    }
+
+    if (target.platform === "x" && hasXLink(part.text)) {
+      warnings.push({
+        code: "X_LINK_POST_COST_WARNING",
+        message:
+          "X outbound link posts incur $0.20/post on X API v2 Pay-Per-Use (blocked on Peal Cloud without BYO X App).",
+        partIndex,
+        platform: target.platform,
+        targetId: target.targetId,
+      });
+    }
+  }
+
+  return { issues, warnings };
+};
+
+const partitionAnalyticsDeltaItems = (
+  items: readonly {
+    readonly deltaSeq: number;
+    readonly payloadJson: string;
+    readonly scope: "organic_account" | "organic_post" | "paid_ad";
+  }[],
+  hasAdsRead: boolean,
+) => {
+  const organicPosts: OrganicPostMetricSnapshot[] = [];
+  const organicAccounts: OrganicAccountMetricSnapshot[] = [];
+  const paidAds: PaidAdDailyMetric[] = [];
+
+  for (const row of items) {
+    if (row.scope === "organic_post") {
+      const decoded = Schema.decodeOption(OrganicPostJson)(row.payloadJson);
+      if (Option.isSome(decoded)) {
+        organicPosts.push({ ...decoded.value, deltaSeq: row.deltaSeq });
+      }
+    } else if (row.scope === "organic_account") {
+      const decoded = Schema.decodeOption(OrganicAccountJson)(row.payloadJson);
+      if (Option.isSome(decoded)) {
+        organicAccounts.push({ ...decoded.value, deltaSeq: row.deltaSeq });
+      }
+    } else if (hasAdsRead) {
+      const decoded = Schema.decodeOption(PaidAdJson)(row.payloadJson);
+      if (Option.isSome(decoded)) {
+        paidAds.push({ ...decoded.value, deltaSeq: row.deltaSeq });
+      }
+    }
+  }
+
+  return { organicAccounts, organicPosts, paidAds };
+};
+
+const evaluateProposedBudgetDelta = (
+  payload: {
+    readonly currentDailyBudgetMinorUnits?: number | undefined;
+    readonly kind: string;
+    readonly proposedDailyBudgetMinorUnits?: number | undefined;
+  },
+  safety:
+    | {
+        readonly learningPhaseWarnDeltaPct: number;
+        readonly max24hBudgetDeltaPct: number;
+      }
+    | undefined,
+): Effect.Effect<
+  { readonly budgetDeltaPct: number | null; readonly learningPhaseWarning: boolean },
+  ApiBadRequestError
+> => {
+  if (
+    payload.kind !== "updateBudget" ||
+    payload.currentDailyBudgetMinorUnits === undefined ||
+    payload.proposedDailyBudgetMinorUnits === undefined
+  ) {
+    return Effect.succeed({ budgetDeltaPct: null, learningPhaseWarning: false });
+  }
+
+  const max24hBudgetDeltaPct = safety?.max24hBudgetDeltaPct ?? DEFAULT_MAX_24H_BUDGET_DELTA_PCT;
+  const evalResult = evaluateBudgetDeltaPct(
+    payload.currentDailyBudgetMinorUnits,
+    payload.proposedDailyBudgetMinorUnits,
+    {
+      learningPhaseWarnDeltaPct:
+        safety?.learningPhaseWarnDeltaPct ?? DEFAULT_LEARNING_PHASE_WARN_DELTA_PCT,
+      max24hBudgetDeltaPct,
+    },
+  );
+
+  if (evalResult.exceedsHardCap) {
+    return Effect.fail(
+      new ApiBadRequestError({
+        error: {
+          code: "SPEND_CEILING_EXCEEDED",
+          hint: `Keep 24h budget changes within ${String(max24hBudgetDeltaPct)}% or update the account safety ceiling.`,
+          message: `Proposed budget delta (${String(evalResult.deltaPct)}%) exceeds configured max24hBudgetDeltaPct.`,
+          retryable: false,
+        },
+      }),
+    );
+  }
+
+  return Effect.succeed({
+    budgetDeltaPct: evalResult.deltaPct,
+    learningPhaseWarning: evalResult.triggersLearningPhaseWarning,
+  });
+};
+
 /**
  * Thin REST handlers for `PublicRestGroup` endpoints mounted inside `PealPublicHttpApi`.
  * Dependencies are resolved once at Layer construction so per-request `ReqR` stays `never`.
@@ -1123,80 +1288,15 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
         Effect.gen(function* () {
           yield* requireWorkspace(request.headers);
 
-          const issues: {
-            readonly code: string;
-            readonly message: string;
-            readonly partIndex: number;
-            readonly platform: (typeof payload.targets)[number]["platform"];
-            readonly targetId: string;
-          }[] = [];
-          const warnings: {
-            readonly code: string;
-            readonly message: string;
-            readonly partIndex: number;
-            readonly platform: (typeof payload.targets)[number]["platform"];
-            readonly targetId: string;
-          }[] = [];
+          const issues: PostValidationDiagnostic<(typeof payload.targets)[number]["platform"]>[] =
+            [];
+          const warnings: PostValidationDiagnostic<(typeof payload.targets)[number]["platform"]>[] =
+            [];
 
           for (const target of payload.targets) {
-            if (target.platform === "youtube") {
-              warnings.push({
-                code: "YOUTUBE_HUMAN_APPROVAL_REQUIRED",
-                message:
-                  "API/MCP YouTube posts enter PendingApproval and require interactive HumanSession approval before publish.",
-                partIndex: 0,
-                platform: target.platform,
-                targetId: target.targetId,
-              });
-            }
-
-            if (target.options?.platform === "tiktok") {
-              for (const issue of validateTikTokDisclosures(target.options)) {
-                issues.push({
-                  code: issue.code,
-                  message: issue.message,
-                  partIndex: 0,
-                  platform: target.platform,
-                  targetId: target.targetId,
-                });
-              }
-            }
-
-            for (let partIndex = 0; partIndex < payload.parts.length; partIndex += 1) {
-              const part = payload.parts[partIndex];
-              if (part === undefined) {
-                continue;
-              }
-
-              const partIssues = validatePostPart(
-                target.platform,
-                part.text,
-                part.media ?? [],
-                target.options,
-                partIndex > 0,
-              );
-
-              for (const issue of partIssues) {
-                issues.push({
-                  code: issue.code,
-                  message: issue.message,
-                  partIndex,
-                  platform: target.platform,
-                  targetId: target.targetId,
-                });
-              }
-
-              if (target.platform === "x" && hasXLink(part.text)) {
-                warnings.push({
-                  code: "X_LINK_POST_COST_WARNING",
-                  message:
-                    "X outbound link posts incur $0.20/post on X API v2 Pay-Per-Use (blocked on Peal Cloud without BYO X App).",
-                  partIndex,
-                  platform: target.platform,
-                  targetId: target.targetId,
-                });
-              }
-            }
+            const diag = collectTargetValidationDiagnostics(target, payload.parts);
+            issues.push(...diag.issues);
+            warnings.push(...diag.warnings);
           }
 
           return {
@@ -1478,28 +1578,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               ),
             );
 
-          const organicPosts: OrganicPostMetricSnapshot[] = [];
-          const organicAccounts: OrganicAccountMetricSnapshot[] = [];
-          const paidAds: PaidAdDailyMetric[] = [];
-
-          for (const row of delta.items) {
-            if (row.scope === "organic_post") {
-              const decoded = Schema.decodeOption(OrganicPostJson)(row.payloadJson);
-              if (Option.isSome(decoded)) {
-                organicPosts.push({ ...decoded.value, deltaSeq: row.deltaSeq });
-              }
-            } else if (row.scope === "organic_account") {
-              const decoded = Schema.decodeOption(OrganicAccountJson)(row.payloadJson);
-              if (Option.isSome(decoded)) {
-                organicAccounts.push({ ...decoded.value, deltaSeq: row.deltaSeq });
-              }
-            } else if (hasAdsRead) {
-              const decoded = Schema.decodeOption(PaidAdJson)(row.payloadJson);
-              if (Option.isSome(decoded)) {
-                paidAds.push({ ...decoded.value, deltaSeq: row.deltaSeq });
-              }
-            }
-          }
+          const { organicAccounts, organicPosts, paidAds } = partitionAnalyticsDeltaItems(
+            delta.items,
+            hasAdsRead,
+          );
 
           return {
             data: {
@@ -1917,39 +1999,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                       }),
                   ),
                 );
-              const safety = Option.isSome(safetyOpt) ? safetyOpt.value : undefined;
-              let budgetDeltaPct: number | null = null;
-              let learningPhaseWarning = false;
-
-              if (
-                payload.kind === "updateBudget" &&
-                payload.currentDailyBudgetMinorUnits !== undefined &&
-                payload.proposedDailyBudgetMinorUnits !== undefined
-              ) {
-                const evalResult = evaluateBudgetDeltaPct(
-                  payload.currentDailyBudgetMinorUnits,
-                  payload.proposedDailyBudgetMinorUnits,
-                  {
-                    learningPhaseWarnDeltaPct:
-                      safety?.learningPhaseWarnDeltaPct ?? DEFAULT_LEARNING_PHASE_WARN_DELTA_PCT,
-                    max24hBudgetDeltaPct:
-                      safety?.max24hBudgetDeltaPct ?? DEFAULT_MAX_24H_BUDGET_DELTA_PCT,
-                  },
-                );
-                budgetDeltaPct = evalResult.deltaPct;
-                learningPhaseWarning = evalResult.triggersLearningPhaseWarning;
-
-                if (evalResult.exceedsHardCap) {
-                  return yield* new ApiBadRequestError({
-                    error: {
-                      code: "SPEND_CEILING_EXCEEDED",
-                      hint: `Keep 24h budget changes within ${String(safety?.max24hBudgetDeltaPct ?? DEFAULT_MAX_24H_BUDGET_DELTA_PCT)}% or update the account safety ceiling.`,
-                      message: `Proposed budget delta (${String(evalResult.deltaPct)}%) exceeds configured max24hBudgetDeltaPct.`,
-                      retryable: false,
-                    },
-                  });
-                }
-              }
+              const { budgetDeltaPct, learningPhaseWarning } = yield* evaluateProposedBudgetDelta(
+                payload,
+                Option.getOrUndefined(safetyOpt),
+              );
 
               const nowMs = yield* Clock.currentTimeMillis;
               const id = `acs_prop_${randomTokenHex(8)}`;

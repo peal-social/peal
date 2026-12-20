@@ -140,6 +140,229 @@ const verifyMetaCampaignOwnership = (
  * - Mandatory post-write live read verification via `getCampaign`
  * - 1-click rollback restoring `previousValueSnapshot`
  */
+type MetaCredsLayer = ReturnType<typeof MetaCredentials.fromAccessToken>;
+
+const attachMetaBoostEntities = (
+  httpClient: HttpClient.HttpClient,
+  creds: MetaCredsLayer,
+  input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0],
+  campaignId: string,
+  boostDailyBudgetCents: number,
+  cleanupCampaign: () => Effect.Effect<void>,
+) =>
+  Effect.gen(function* () {
+    const adSetRes = yield* createAdAccountAdsets({
+      ad_account_id: input.credentials.externalAccountId,
+      billing_event: "IMPRESSIONS",
+      campaign_id: campaignId,
+      daily_budget: minorUnitsToMetaAmount(
+        boostDailyBudgetCents,
+        input.credentials.currency ?? "USD",
+      ),
+      name: `${input.proposedValue} — Ad Set`,
+      optimization_goal: "POST_ENGAGEMENT",
+      status: "PAUSED",
+      targeting: {
+        geo_locations: { countries: ["US"] },
+      },
+    }).pipe(
+      Effect.provide(creds),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.mapError((err) => classifyAdAdapterError("meta", err)),
+      Effect.tapError(cleanupCampaign),
+    );
+
+    const parsedAdSetId = Schema.decodeUnknownOption(Schema.String)(adSetRes["id"]);
+    const adSetId = parsedAdSetId._tag === "Some" ? parsedAdSetId.value : undefined;
+    if (adSetId === undefined || adSetId.length === 0) {
+      yield* cleanupCampaign();
+
+      return yield* new AdAdapterError({
+        kind: "unknown",
+        network: "meta",
+        reason: "Meta createAdAccountAdsets returned no adset id for boost",
+      });
+    }
+
+    const creativeRes = yield* createAdAccountAdcreatives({
+      ad_account_id: input.credentials.externalAccountId,
+      name: `${input.proposedValue} — Creative`,
+      object_story_id: input.targetRef,
+    }).pipe(
+      Effect.provide(creds),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.mapError((err) => classifyAdAdapterError("meta", err)),
+      Effect.tapError(cleanupCampaign),
+    );
+
+    const creativeId = creativeRes.id;
+    if (creativeId === undefined || creativeId.length === 0) {
+      yield* cleanupCampaign();
+
+      return yield* new AdAdapterError({
+        kind: "unknown",
+        network: "meta",
+        reason: "Meta createAdAccountAdcreatives returned no creative id for boost",
+      });
+    }
+
+    yield* createAdAccountAds({
+      ad_account_id: input.credentials.externalAccountId,
+      adset_id: adSetId,
+      creative: { id: creativeId, object_story_id: input.targetRef },
+      name: `${input.proposedValue} — Ad`,
+      status: "PAUSED",
+    }).pipe(
+      Effect.provide(creds),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.mapError((err) => classifyAdAdapterError("meta", err)),
+      Effect.tapError(cleanupCampaign),
+    );
+  });
+
+const createPausedMetaCampaign = (
+  httpClient: HttpClient.HttpClient,
+  creds: MetaCredsLayer,
+  input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0],
+) =>
+  Effect.gen(function* () {
+    // Parse and validate daily budget BEFORE creating any Meta campaign/adset/creative/ad.
+    const boostDailyBudgetCents =
+      input.kind === "boostOrganicPost"
+        ? yield* parseProposedDailyBudgetCents(
+            "meta",
+            input.proposedDailyBudgetCents,
+            input.proposedValue,
+          )
+        : undefined;
+
+    const created = yield* createAdAccountCampaigns({
+      ad_account_id: input.credentials.externalAccountId,
+      name: input.proposedValue,
+      objective: "OUTCOME_ENGAGEMENT",
+      special_ad_categories: [],
+      status: "PAUSED",
+    }).pipe(
+      Effect.provide(creds),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.mapError((err) => classifyAdAdapterError("meta", err)),
+    );
+
+    const newId = created.id;
+    if (newId === undefined || newId.length === 0) {
+      return yield* new AdAdapterError({
+        kind: "unknown",
+        network: "meta",
+        reason: "Meta createAdAccountCampaigns returned no campaign id",
+      });
+    }
+
+    const cleanupCampaign = () =>
+      updateCampaign({ campaign_id: newId, status: "DELETED" }).pipe(
+        Effect.provide(creds),
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.ignore,
+      );
+
+    if (input.kind === "boostOrganicPost" && boostDailyBudgetCents !== undefined) {
+      yield* attachMetaBoostEntities(
+        httpClient,
+        creds,
+        input,
+        newId,
+        boostDailyBudgetCents,
+        cleanupCampaign,
+      );
+    }
+
+    const verified = yield* getCampaign({
+      campaign_id: newId,
+      fields: ["id", "account_id", "status", "name"],
+    }).pipe(
+      Effect.provide(creds),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.mapError((err) => classifyAdAdapterError("meta", err)),
+      Effect.tapError(cleanupCampaign),
+    );
+
+    return {
+      liveVerifiedValue: `${verified.id ?? newId}:${verified.status ?? "PAUSED"}`,
+      previousValueSnapshot: `delete:${newId}`,
+    };
+  });
+
+const applyExistingMetaCampaignUpdate = (
+  httpClient: HttpClient.HttpClient,
+  creds: MetaCredsLayer,
+  input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0],
+  before: { readonly daily_budget?: string | undefined; readonly status?: string | undefined },
+) =>
+  Effect.gen(function* () {
+    if (input.kind === "updateBudget") {
+      if (before.daily_budget === undefined || !/^\d+$/u.test(before.daily_budget)) {
+        return yield* new AdAdapterError({
+          kind: "invalid_request",
+          network: "meta",
+          reason: `Could not resolve live Meta campaign daily_budget for ${input.targetRef}`,
+        });
+      }
+      const safeCents = yield* parseProposedDailyBudgetCents(
+        "meta",
+        input.proposedDailyBudgetCents,
+        input.proposedValue,
+      );
+      const metaAmount = minorUnitsToMetaAmount(safeCents, input.credentials.currency ?? "USD");
+
+      yield* updateCampaign({
+        campaign_id: input.targetRef,
+        daily_budget: metaAmount,
+      }).pipe(
+        Effect.provide(creds),
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.mapError((err) => classifyAdAdapterError("meta", err)),
+      );
+
+      return {
+        expectedValue: String(metaAmount),
+        previousValueSnapshot: before.daily_budget,
+      };
+    }
+
+    // Verify live daily budget before resuming so hidden high-budget campaigns cannot bypass caps.
+    if (
+      input.kind === "resumeCampaign" &&
+      input.proposedDailyBudgetCents !== undefined &&
+      before.daily_budget !== undefined
+    ) {
+      const liveDailyBudgetCents = Number.parseInt(before.daily_budget, 10);
+      if (
+        Number.isFinite(liveDailyBudgetCents) &&
+        liveDailyBudgetCents > input.proposedDailyBudgetCents
+      ) {
+        return yield* new AdAdapterError({
+          kind: "invalid_request",
+          network: "meta",
+          reason: `Refusing to resume Meta campaign: live daily budget ($${(liveDailyBudgetCents / 100).toFixed(2)}) exceeds approved budget ($${(input.proposedDailyBudgetCents / 100).toFixed(2)})`,
+        });
+      }
+    }
+
+    const nextStatus = input.kind === "pauseCampaign" ? "PAUSED" : "ACTIVE";
+    yield* updateCampaign({
+      campaign_id: input.targetRef,
+      status: nextStatus,
+    }).pipe(
+      Effect.provide(creds),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.mapError((err) => classifyAdAdapterError("meta", err)),
+    );
+
+    return {
+      expectedValue: nextStatus,
+      previousValueSnapshot: before.status ?? "PAUSED",
+    };
+  });
+
 export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetworkAdapter => ({
   applyAndVerify: (input) =>
     withAdvisoryLock(
@@ -150,128 +373,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
         });
 
         if (input.kind === "createPausedCampaign" || input.kind === "boostOrganicPost") {
-          // Parse and validate daily budget BEFORE creating any Meta campaign/adset/creative/ad.
-          const boostDailyBudgetCents =
-            input.kind === "boostOrganicPost"
-              ? yield* parseProposedDailyBudgetCents(
-                  "meta",
-                  input.proposedDailyBudgetCents,
-                  input.proposedValue,
-                )
-              : undefined;
-
-          const created = yield* createAdAccountCampaigns({
-            ad_account_id: input.credentials.externalAccountId,
-            name: input.proposedValue,
-            objective: "OUTCOME_ENGAGEMENT",
-            special_ad_categories: [],
-            status: "PAUSED",
-          }).pipe(
-            Effect.provide(creds),
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.mapError((err) => classifyAdAdapterError("meta", err)),
-          );
-
-          const newId = created.id;
-          if (newId === undefined || newId.length === 0) {
-            return yield* new AdAdapterError({
-              kind: "unknown",
-              network: "meta",
-              reason: "Meta createAdAccountCampaigns returned no campaign id",
-            });
-          }
-
-          const cleanupCampaign = () =>
-            updateCampaign({ campaign_id: newId, status: "DELETED" }).pipe(
-              Effect.provide(creds),
-              Effect.provideService(HttpClient.HttpClient, httpClient),
-              Effect.ignore,
-            );
-
-          if (input.kind === "boostOrganicPost" && boostDailyBudgetCents !== undefined) {
-            const adSetRes = yield* createAdAccountAdsets({
-              ad_account_id: input.credentials.externalAccountId,
-              billing_event: "IMPRESSIONS",
-              campaign_id: newId,
-              daily_budget: minorUnitsToMetaAmount(
-                boostDailyBudgetCents,
-                input.credentials.currency ?? "USD",
-              ),
-              name: `${input.proposedValue} — Ad Set`,
-              optimization_goal: "POST_ENGAGEMENT",
-              status: "PAUSED",
-              targeting: {
-                geo_locations: { countries: ["US"] },
-              },
-            }).pipe(
-              Effect.provide(creds),
-              Effect.provideService(HttpClient.HttpClient, httpClient),
-              Effect.mapError((err) => classifyAdAdapterError("meta", err)),
-              Effect.tapError(cleanupCampaign),
-            );
-
-            const parsedAdSetId = Schema.decodeUnknownOption(Schema.String)(adSetRes["id"]);
-            const adSetId = parsedAdSetId._tag === "Some" ? parsedAdSetId.value : undefined;
-            if (adSetId === undefined || adSetId.length === 0) {
-              yield* cleanupCampaign();
-
-              return yield* new AdAdapterError({
-                kind: "unknown",
-                network: "meta",
-                reason: "Meta createAdAccountAdsets returned no adset id for boost",
-              });
-            }
-
-            const creativeRes = yield* createAdAccountAdcreatives({
-              ad_account_id: input.credentials.externalAccountId,
-              name: `${input.proposedValue} — Creative`,
-              object_story_id: input.targetRef,
-            }).pipe(
-              Effect.provide(creds),
-              Effect.provideService(HttpClient.HttpClient, httpClient),
-              Effect.mapError((err) => classifyAdAdapterError("meta", err)),
-              Effect.tapError(cleanupCampaign),
-            );
-
-            const creativeId = creativeRes.id;
-            if (creativeId === undefined || creativeId.length === 0) {
-              yield* cleanupCampaign();
-
-              return yield* new AdAdapterError({
-                kind: "unknown",
-                network: "meta",
-                reason: "Meta createAdAccountAdcreatives returned no creative id for boost",
-              });
-            }
-
-            yield* createAdAccountAds({
-              ad_account_id: input.credentials.externalAccountId,
-              adset_id: adSetId,
-              creative: { id: creativeId, object_story_id: input.targetRef },
-              name: `${input.proposedValue} — Ad`,
-              status: "PAUSED",
-            }).pipe(
-              Effect.provide(creds),
-              Effect.provideService(HttpClient.HttpClient, httpClient),
-              Effect.mapError((err) => classifyAdAdapterError("meta", err)),
-              Effect.tapError(cleanupCampaign),
-            );
-          }
-
-          const verified = yield* getCampaign({
-            campaign_id: newId,
-            fields: ["id", "account_id", "status", "name"],
-          }).pipe(
-            Effect.provide(creds),
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.mapError((err) => classifyAdAdapterError("meta", err)),
-            Effect.tapError(cleanupCampaign),
-          );
-
-          return {
-            liveVerifiedValue: `${verified.id ?? newId}:${verified.status ?? "PAUSED"}`,
-            previousValueSnapshot: `delete:${newId}`,
-          };
+          return yield* createPausedMetaCampaign(httpClient, creds, input);
         }
 
         if (input.kind === "addNegativeKeyword") {
@@ -297,66 +399,12 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
           input.targetRef,
         );
 
-        let previousValueSnapshot = before.status ?? "PAUSED";
-        let expectedValue: string;
-
-        if (input.kind === "updateBudget") {
-          if (before.daily_budget === undefined || !/^\d+$/u.test(before.daily_budget)) {
-            return yield* new AdAdapterError({
-              kind: "invalid_request",
-              network: "meta",
-              reason: `Could not resolve live Meta campaign daily_budget for ${input.targetRef}`,
-            });
-          }
-          previousValueSnapshot = before.daily_budget;
-          const safeCents = yield* parseProposedDailyBudgetCents(
-            "meta",
-            input.proposedDailyBudgetCents,
-            input.proposedValue,
-          );
-          const metaAmount = minorUnitsToMetaAmount(safeCents, input.credentials.currency ?? "USD");
-          expectedValue = String(metaAmount);
-
-          yield* updateCampaign({
-            campaign_id: input.targetRef,
-            daily_budget: metaAmount,
-          }).pipe(
-            Effect.provide(creds),
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.mapError((err) => classifyAdAdapterError("meta", err)),
-          );
-        } else {
-          // Verify live daily budget before resuming so hidden high-budget campaigns cannot bypass caps.
-          if (
-            input.kind === "resumeCampaign" &&
-            input.proposedDailyBudgetCents !== undefined &&
-            before.daily_budget !== undefined
-          ) {
-            const liveDailyBudgetCents = Number.parseInt(before.daily_budget, 10);
-            if (
-              Number.isFinite(liveDailyBudgetCents) &&
-              liveDailyBudgetCents > input.proposedDailyBudgetCents
-            ) {
-              return yield* new AdAdapterError({
-                kind: "invalid_request",
-                network: "meta",
-                reason: `Refusing to resume Meta campaign: live daily budget ($${(liveDailyBudgetCents / 100).toFixed(2)}) exceeds approved budget ($${(input.proposedDailyBudgetCents / 100).toFixed(2)})`,
-              });
-            }
-          }
-
-          const nextStatus = input.kind === "pauseCampaign" ? "PAUSED" : "ACTIVE";
-          expectedValue = nextStatus;
-
-          yield* updateCampaign({
-            campaign_id: input.targetRef,
-            status: nextStatus,
-          }).pipe(
-            Effect.provide(creds),
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.mapError((err) => classifyAdAdapterError("meta", err)),
-          );
-        }
+        const { expectedValue, previousValueSnapshot } = yield* applyExistingMetaCampaignUpdate(
+          httpClient,
+          creds,
+          input,
+          before,
+        );
 
         const after = yield* getCampaign({
           campaign_id: input.targetRef,

@@ -985,6 +985,51 @@ const trimTrailingUrlPunct = (raw: string): string => {
   return end === raw.length ? raw : raw.slice(0, end);
 };
 
+const hasOverlappingFacet = (
+  facets: readonly BlueskyFacet[],
+  byteStart: number,
+  byteEnd: number,
+): boolean =>
+  facets.some(
+    (existing) => byteStart < existing.index.byteEnd && byteEnd > existing.index.byteStart,
+  );
+
+const appendFacetMatches = (
+  text: string,
+  pattern: RegExp,
+  facets: BlueskyFacet[],
+  checkOverlap: boolean,
+  buildFacet: (
+    match: RegExpExecArray,
+    byteStart: number,
+  ) => { readonly byteEnd: number; readonly feature: BlueskyFacet["features"][number] } | undefined,
+): void => {
+  let lastCharIdx = 0;
+  let lastByteOffset = 0;
+
+  for (const match of text.matchAll(pattern)) {
+    const idx = match.index;
+    if (idx > lastCharIdx) {
+      lastByteOffset += utf8BytesOf(text.slice(lastCharIdx, idx));
+      lastCharIdx = idx;
+    }
+
+    const built = buildFacet(match, lastByteOffset);
+    if (built === undefined) {
+      continue;
+    }
+
+    if (checkOverlap && hasOverlappingFacet(facets, lastByteOffset, built.byteEnd)) {
+      continue;
+    }
+
+    facets.push({
+      features: [built.feature],
+      index: { byteEnd: built.byteEnd, byteStart: lastByteOffset },
+    });
+  }
+};
+
 /**
  * Extracts ATProto rich-text facets (`link`, `tag`, and optionally resolved `@mention` DIDs)
  * using exact portable UTF-8 byte offsets (no Node `Buffer` dependency).
@@ -1002,90 +1047,44 @@ export const extractBlueskyFacets = (
 
   const facets: BlueskyFacet[] = [];
 
-  const overlaps = (byteStart: number, byteEnd: number): boolean =>
-    facets.some(
-      (existing) => byteStart < existing.index.byteEnd && byteEnd > existing.index.byteStart,
-    );
-
   if (hasHttp) {
-    let lastCharIdx = 0;
-    let lastByteOffset = 0;
-    for (const match of text.matchAll(BSKY_URL_RE)) {
+    appendFacetMatches(text, BSKY_URL_RE, facets, false, (match, byteStart) => {
       const uri = trimTrailingUrlPunct(match[0]);
-      if (uri.length === 0) {
-        continue;
-      }
 
-      const idx = match.index;
-      if (idx > lastCharIdx) {
-        lastByteOffset += utf8BytesOf(text.slice(lastCharIdx, idx));
-        lastCharIdx = idx;
-      }
-
-      const byteStart = lastByteOffset;
-      const byteEnd = byteStart + utf8BytesOf(uri);
-      facets.push({
-        features: [{ $type: "app.bsky.richtext.facet#link", uri }],
-        index: { byteEnd, byteStart },
-      });
-    }
+      return uri.length === 0
+        ? undefined
+        : {
+            byteEnd: byteStart + utf8BytesOf(uri),
+            feature: { $type: "app.bsky.richtext.facet#link", uri },
+          };
+    });
   }
 
   if (hasHash) {
-    let lastCharIdx = 0;
-    let lastByteOffset = 0;
-    for (const match of text.matchAll(BSKY_TAG_RE)) {
+    appendFacetMatches(text, BSKY_TAG_RE, facets, true, (match, byteStart) => {
       const tag = match[1];
-      if (tag === undefined || tag.length === 0 || tag.length > 64) {
-        continue;
-      }
 
-      const idx = match.index;
-      if (idx > lastCharIdx) {
-        lastByteOffset += utf8BytesOf(text.slice(lastCharIdx, idx));
-        lastCharIdx = idx;
-      }
-
-      const byteStart = lastByteOffset;
-      const byteEnd = byteStart + utf8BytesOf(match[0]);
-      if (overlaps(byteStart, byteEnd)) {
-        continue;
-      }
-
-      facets.push({
-        features: [{ $type: "app.bsky.richtext.facet#tag", tag }],
-        index: { byteEnd, byteStart },
-      });
-    }
+      return tag === undefined || tag.length === 0 || tag.length > 64
+        ? undefined
+        : {
+            byteEnd: byteStart + utf8BytesOf(match[0]),
+            feature: { $type: "app.bsky.richtext.facet#tag", tag },
+          };
+    });
   }
 
   if (hasAt && resolvedMentions !== undefined) {
-    let lastCharIdx = 0;
-    let lastByteOffset = 0;
-    for (const match of text.matchAll(BSKY_MENTION_RE)) {
+    appendFacetMatches(text, BSKY_MENTION_RE, facets, true, (match, byteStart) => {
       const handle = match[1]?.toLowerCase();
       const did = handle === undefined ? undefined : resolvedMentions[handle];
-      if (did === undefined || did.length === 0) {
-        continue;
-      }
 
-      const idx = match.index;
-      if (idx > lastCharIdx) {
-        lastByteOffset += utf8BytesOf(text.slice(lastCharIdx, idx));
-        lastCharIdx = idx;
-      }
-
-      const byteStart = lastByteOffset;
-      const byteEnd = byteStart + utf8BytesOf(match[0]);
-      if (overlaps(byteStart, byteEnd)) {
-        continue;
-      }
-
-      facets.push({
-        features: [{ $type: "app.bsky.richtext.facet#mention", did }],
-        index: { byteEnd, byteStart },
-      });
-    }
+      return did === undefined || did.length === 0
+        ? undefined
+        : {
+            byteEnd: byteStart + utf8BytesOf(match[0]),
+            feature: { $type: "app.bsky.richtext.facet#mention", did },
+          };
+    });
   }
 
   return facets.length > 1
