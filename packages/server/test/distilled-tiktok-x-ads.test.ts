@@ -96,7 +96,11 @@ describe("@distilled.cloud/tiktok Effect-native SDK adapter", () => {
               };
             }
 
-            if (req.url.includes("business-api.tiktok.com") && req.url.includes("comment")) {
+            const parsedUrl = new URL(req.url);
+            if (
+              parsedUrl.hostname === "business-api.tiktok.com" &&
+              parsedUrl.pathname.includes("comment")
+            ) {
               return {
                 body: JSON.stringify({
                   code: 0,
