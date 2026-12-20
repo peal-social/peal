@@ -910,10 +910,18 @@ describe("Background workers hardening (PostDispatch, Erasure, LiveVerification,
 
         // 1. S3 deletion failure propagates -> job retries and operational rows remain intact.
         const failingMediaLayer = Layer.succeed(MediaStorage, {
+          abortMultipartUpload: () =>
+            Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
+          completeMultipartUpload: () =>
+            Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
           deleteWorkspaceMedia: () =>
             Effect.fail(new MediaStorageError({ reason: "S3 503 during deleteObjects" })),
+          initiateMultipartUpload: () =>
+            Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
           presignDownload: () => Effect.succeed("https://cdn.peal.example/file"),
           presignUpload: () =>
+            Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
+          presignUploadParts: () =>
             Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
         });
 
@@ -970,15 +978,20 @@ describe("Background workers hardening (PostDispatch, Erasure, LiveVerification,
         expect(Exit.isFailure(sqlFailExit)).toBe(true);
 
         // 3. PostHog erasePersons failure propagates!
-        const failingPosthogLayer = Layer.succeed(PostHogService, {
-          capture: () => Effect.void,
-          erasePerson: () =>
-            Effect.fail(new ErasureDeliveryFailed({ reason: "PostHog 502 Bad Gateway" })),
-          erasePersons: () =>
-            Effect.fail(new ErasureDeliveryFailed({ reason: "PostHog 502 Bad Gateway" })),
-          getCapturedEvents: Effect.succeed([]),
-          getErasures: Effect.succeed([]),
-        });
+        const failingPosthogLayer = Layer.effect(
+          PostHogService,
+          Effect.gen(function* () {
+            const inner = yield* PostHogService;
+
+            return {
+              ...inner,
+              erasePerson: () =>
+                Effect.fail(new ErasureDeliveryFailed({ reason: "PostHog 502 Bad Gateway" })),
+              erasePersons: () =>
+                Effect.fail(new ErasureDeliveryFailed({ reason: "PostHog 502 Bad Gateway" })),
+            };
+          }),
+        ).pipe(Layer.provide(PostHogServiceMemory));
         const posthogFailExit = yield* Effect.exit(
           eraseWorkspaceCascade({ actorUserId: "usr_alice", workspaceId: wsId }).pipe(
             Effect.provide([OperationalStoreMemory, failingPosthogLayer, MediaStorageMemory]),
@@ -2112,10 +2125,14 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
       Effect.gen(function* () {
         const wsId = WorkspaceId.make("ws_det_ids");
         const failingMedia = Layer.succeed(MediaStorage, {
+          abortMultipartUpload: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
+          completeMultipartUpload: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
           deleteWorkspaceMedia: () =>
             Effect.fail(new MediaStorageError({ reason: "Transient S3 error" })),
+          initiateMultipartUpload: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
           presignDownload: () => Effect.succeed("https://cdn.peal.example/file"),
           presignUpload: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
+          presignUploadParts: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
         });
         const storeLayer = OperationalStoreMemory;
         const deps = Layer.mergeAll(storeLayer, PostHogServiceMemory, failingMedia);

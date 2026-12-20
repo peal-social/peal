@@ -2,7 +2,7 @@ import * as PosthogCredentials from "@distilled.cloud/posthog/Credentials";
 import { personsBulkDeleteCreate } from "@distilled.cloud/posthog/persons";
 import type { CapabilitiesResponse } from "@peal/domain";
 import { ErasureDeliveryFailed, ErasureNotifier } from "@peal/domain";
-import type { UserId, WorkspaceId } from "@peal/shared/Ids";
+import type { WorkspaceId } from "@peal/shared/Ids";
 import type { PlatformCapabilityState } from "@peal/shared/Platforms";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

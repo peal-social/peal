@@ -12,14 +12,19 @@ import {
 } from "@distilled.cloud/x/x";
 import { xLinksIn } from "@peal/shared/XLinks";
 import * as Effect from "effect/Effect";
-import type * as HttpClient from "effect/http/HttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 import { bytesToBase64, fetchMediaBytes } from "./MediaFetch.ts";
 import type {
   PollStepResult,
   SocialMediaAttachment,
   SocialPlatformAdapter,
 } from "./SocialAdapter.ts";
-import { SocialAdapterError, pollUntilReady, runDistilled } from "./SocialAdapter.ts";
+import {
+  SocialAdapterError,
+  classifyDistilledError,
+  pollUntilReady,
+  runDistilled,
+} from "./SocialAdapter.ts";
 
 const X_CHUNK_BYTES = 2 * 1024 * 1024;
 const X_DIRECT_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;

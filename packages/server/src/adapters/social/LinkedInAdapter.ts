@@ -13,7 +13,7 @@ import {
 } from "@distilled.cloud/linkedin/linkedin";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import type * as HttpClient from "effect/http/HttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 import * as Redacted from "effect/Redacted";
 import { fetchMediaBytes, uploadBinaryPut } from "./MediaFetch.ts";
 import type { SocialMediaAttachment, SocialPlatformAdapter } from "./SocialAdapter.ts";

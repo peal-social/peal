@@ -1,14 +1,23 @@
 import * as TikTokBusinessCredentials from "@distilled.cloud/tiktok-business/Credentials";
 import { createBusinessComment } from "@distilled.cloud/tiktok-business/tiktok-business";
+import * as TikTokCredentials from "@distilled.cloud/tiktok/Credentials";
+import * as TikTokRetry from "@distilled.cloud/tiktok/Retry";
+import {
+  fetchPublishStatus,
+  initInboxVideoPublish,
+  initVideoPublish,
+  listVideos,
+  queryCreatorInfo,
+} from "@distilled.cloud/tiktok/tiktok";
+import * as TikTokUpload from "@distilled.cloud/tiktok/Upload";
 import { validateTikTokDisclosures } from "@peal/shared/PostText";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as Redacted from "effect/Redacted";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { PublicHttpShape } from "../../outbound/PublicHttp.ts";
-import { fetchMediaBytes, uploadBinaryPut } from "./MediaFetch.ts";
+import { fetchMediaBytes } from "./MediaFetch.ts";
 import type { SocialPlatformAdapter } from "./SocialAdapter.ts";
 import { SocialAdapterError, classifyDistilledError } from "./SocialAdapter.ts";
 
@@ -16,11 +25,6 @@ export const TIKTOK_MIN_CHUNK_BYTES = 5 * 1024 * 1024;
 export const TIKTOK_DEFAULT_CHUNK_BYTES = 10 * 1024 * 1024;
 export const TIKTOK_MAX_CHUNK_BYTES = 64 * 1024 * 1024;
 const TIKTOK_MAX_CHUNKS = 1000;
-
-const TIKTOK_CREATOR_INFO_URL = "https://open.tiktokapis.com/v2/post/publish/creator_info/query/";
-const TIKTOK_DIRECT_INIT_URL = "https://open.tiktokapis.com/v2/post/publish/video/init/";
-const TIKTOK_INBOX_INIT_URL = "https://open.tiktokapis.com/v2/post/publish/inbox/video/init/";
-const TIKTOK_STATUS_FETCH_URL = "https://open.tiktokapis.com/v2/post/publish/status/fetch/";
 
 const UNVERIFIED_STORAGE_HOST_SUFFIXES = [
   ".r2.cloudflarestorage.com",
@@ -70,59 +74,13 @@ export interface TikTokUploadPlan {
   readonly videoSize: number;
 }
 
-const TikTokApiErrorSchema = Schema.Struct({
-  code: Schema.optional(Schema.String),
-  message: Schema.optional(Schema.String),
-});
-
-const TikTokCreatorInfoResponse = Schema.Struct({
-  data: Schema.optional(
-    Schema.Struct({
-      comment_disabled: Schema.optional(Schema.Boolean),
-      creator_nickname: Schema.optional(Schema.String),
-      creator_username: Schema.optional(Schema.String),
-      duet_disabled: Schema.optional(Schema.Boolean),
-      max_video_post_duration_sec: Schema.optional(Schema.Finite),
-      privacy_level_options: Schema.optional(Schema.Array(Schema.String)),
-      stitch_disabled: Schema.optional(Schema.Boolean),
-    }),
-  ),
-  error: Schema.optional(TikTokApiErrorSchema),
-});
-
-const TikTokPublishInitResponse = Schema.Struct({
-  data: Schema.optional(
-    Schema.Struct({
-      publish_id: Schema.optional(Schema.String),
-      upload_url: Schema.optional(Schema.String),
-    }),
-  ),
-  error: Schema.optional(TikTokApiErrorSchema),
-});
-
-const TikTokErrorEnvelopeJson = Schema.fromJsonString(
-  Schema.Struct({
-    error: Schema.optional(TikTokApiErrorSchema),
-  }),
-);
-
-const TikTokStatusFetchResponse = Schema.Struct({
-  data: Schema.optional(
-    Schema.Struct({
-      fail_reason: Schema.optional(Schema.String),
-      publicaly_available_post_id: Schema.optional(
-        Schema.Array(Schema.Union([Schema.String, Schema.Finite])),
-      ),
-      status: Schema.optional(Schema.String),
-    }),
-  ),
-});
-
 /**
  * Computes TikTok Content Posting API v2 `FILE_UPLOAD` chunk parameters.
- * TikTok expects `total_chunk_count = Math.floor(video_size / chunk_size)` with the final chunk
- * absorbing any trailing remainder bytes (up to 128 MiB), and `chunk_size = video_size` when
- * uploading in a single chunk.
+ *
+ * Per TikTok's official chunking rules:
+ * - Videos `< 5 MB` (or `<= preferredChunkBytes`) are uploaded as a single chunk where `chunk_size === video_size`.
+ * - Multi-chunk uploads use `5 MB <= chunk_size <= 64 MB`, `total_chunk_count = floor(video_size / chunk_size)`,
+ *   and fold trailing remainder bytes into the final chunk (up to `128 MB`), capped at 1,000 chunks.
  */
 export const computeTikTokUploadPlan = (
   videoSize: number,
@@ -180,19 +138,6 @@ export const computeTikTokUploadPlan = (
     totalChunkCount,
     videoSize,
   };
-};
-
-const isLocalMediaPath = (rawUrl: string): boolean => {
-  const trimmed = rawUrl.trim();
-  if (trimmed.startsWith("/")) {
-    return true;
-  }
-
-  try {
-    return new URL(trimmed).pathname.startsWith("/api/media/local/");
-  } catch {
-    return false;
-  }
 };
 
 /**
@@ -253,8 +198,21 @@ const matchesVerifiedOrigin = (mediaUrl: string, verifiedOrigin: string): boolea
   }
 };
 
+const isLocalMediaPath = (rawUrl: string): boolean => {
+  const trimmed = rawUrl.trim();
+  if (trimmed.startsWith("/")) {
+    return true;
+  }
+
+  try {
+    return new URL(trimmed).pathname.startsWith("/api/media/local/");
+  } catch {
+    return false;
+  }
+};
+
 /**
- * Decides whether TikTok upload should proactively use `FILE_UPLOAD` before attempting `PULL_FROM_URL`.
+ * Decides whether TikTok publishing should start directly with `FILE_UPLOAD` instead of `PULL_FROM_URL`.
  */
 export const shouldUseTikTokFileUpload = (
   mediaUrl: string,
@@ -263,7 +221,6 @@ export const shouldUseTikTokFileUpload = (
   if (options?.uploadMode === "file_upload") {
     return true;
   }
-
   if (options?.uploadMode === "pull_from_url") {
     return false;
   }
@@ -283,158 +240,201 @@ export const shouldUseTikTokFileUpload = (
   return false;
 };
 
-const isTikTokApiErrorCode = (code: string | undefined): code is string =>
-  code !== undefined && code.length > 0 && code !== "ok";
-
-const classifyTikTokApiError = (
-  code: string,
-  message: string | undefined,
-  context: string,
-): SocialAdapterError => {
-  const lowerCode = code.toLowerCase();
-  const reason = `TikTok rejected ${context} (${code}): ${message ?? "unknown"}`;
-
+const toTikTokVideoContentType = (mimeType: string): TikTokUpload.VideoContentType => {
+  const normalized = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
   if (
-    lowerCode.includes("token") ||
-    lowerCode.includes("unauthorized") ||
-    lowerCode.includes("auth") ||
-    lowerCode.includes("scope_not_authorized")
+    normalized === "video/mp4" ||
+    normalized === "video/quicktime" ||
+    normalized === "video/webm"
   ) {
-    return new SocialAdapterError({
-      kind: "auth_expired",
-      platform: "tiktok",
-      reason,
-    });
+    return normalized;
   }
 
-  if (lowerCode.includes("unaudited_client_can_only_post_to_private_accounts")) {
-    return new SocialAdapterError({
-      kind: "content_rejected",
-      platform: "tiktok",
-      reason: `UNAUDITED_SELF_ONLY_LOCK: ${reason}`,
-    });
-  }
-
-  if (lowerCode.includes("user_banned")) {
-    return new SocialAdapterError({
-      kind: "content_rejected",
-      platform: "tiktok",
-      reason,
-    });
-  }
-
-  if (
-    lowerCode.includes("rate_limit") ||
-    lowerCode.includes("spam_risk") ||
-    lowerCode.includes("active_user_cap")
-  ) {
-    return new SocialAdapterError({
-      kind: "rate_limited",
-      platform: "tiktok",
-      reason,
-    });
-  }
-
-  return new SocialAdapterError({
-    kind: "content_rejected",
-    platform: "tiktok",
-    reason,
-  });
+  return "application/octet-stream";
 };
 
-const isUrlOwnershipUnverifiedCode = (code: string | undefined, rawText?: string): boolean => {
-  if (code !== undefined && code.toLowerCase() === "url_ownership_unverified") {
+interface TikTokTaggedErrorLike {
+  readonly _tag?: string | undefined;
+  readonly code?: string | number | undefined;
+  readonly message?: string | undefined;
+}
+
+const formatTikTokErrorDetail = (err: TikTokTaggedErrorLike): string =>
+  err.message ??
+  (err.code !== undefined ? String(err.code) : undefined) ??
+  err._tag ??
+  "unknown error";
+
+const isUrlOwnershipUnverifiedError = (err: TikTokTaggedErrorLike): boolean => {
+  if (err._tag === "UrlOwnershipUnverified") {
+    return true;
+  }
+  if (err.code !== undefined && String(err.code).toLowerCase() === "url_ownership_unverified") {
     return true;
   }
 
-  return rawText !== undefined && rawText.toLowerCase().includes("url_ownership_unverified");
+  return formatTikTokErrorDetail(err).toLowerCase().includes("url_ownership_unverified");
 };
 
-const decodeErrorEnvelope = (
-  rawText: string,
-): Effect.Effect<typeof TikTokErrorEnvelopeJson.Type | null> =>
-  Schema.decodeEffect(TikTokErrorEnvelopeJson)(rawText).pipe(Effect.orElseSucceed(() => null));
+const mapTikTokSdkError = (
+  err: TikTokTaggedErrorLike | SocialAdapterError,
+  context: string,
+): SocialAdapterError => {
+  if (Schema.is(SocialAdapterError)(err)) {
+    return err;
+  }
+
+  const tag = err._tag;
+  if (tag !== undefined) {
+    const code = err.code !== undefined ? String(err.code) : tag;
+    const message = formatTikTokErrorDetail(err);
+    const reason = `TikTok rejected ${context} (${code}): ${message}`;
+
+    if (
+      tag === "AccessTokenInvalid" ||
+      tag === "ScopeNotAuthorized" ||
+      tag === "ScopePermissionMissed" ||
+      tag === "ClientNotAuthorized" ||
+      tag === "Unauthorized" ||
+      tag === "TokenRequestFailed"
+    ) {
+      return new SocialAdapterError({
+        kind: "auth_expired",
+        platform: "tiktok",
+        reason,
+      });
+    }
+
+    if (tag === "UnauditedClientCanOnlyPostToPrivateAccounts") {
+      return new SocialAdapterError({
+        kind: "content_rejected",
+        platform: "tiktok",
+        reason: `UNAUDITED_SELF_ONLY_LOCK: ${reason}`,
+      });
+    }
+
+    if (
+      tag === "TooManyRequests" ||
+      tag === "SpamRiskTooManyPosts" ||
+      tag === "SpamRiskTooManyPendingShare" ||
+      tag === "ReachedActiveUserCap"
+    ) {
+      return new SocialAdapterError({
+        kind: "rate_limited",
+        platform: "tiktok",
+        reason,
+      });
+    }
+
+    if (
+      tag === "PrivacyLevelOptionMismatch" ||
+      tag === "SpamRiskUserBannedFromPosting" ||
+      tag === "UrlOwnershipUnverified" ||
+      tag === "AppVersionCheckFailed" ||
+      tag === "FileFormatCheckFailed" ||
+      tag === "PictureSizeCheckFailed" ||
+      tag === "InvalidFileUpload" ||
+      tag === "VideoPullFailed" ||
+      tag === "PhotoPullFailed" ||
+      tag === "TiktokApiError" ||
+      tag === "BadRequest"
+    ) {
+      const lowerCode = code.toLowerCase();
+      if (
+        lowerCode.includes("token") ||
+        lowerCode.includes("unauthorized") ||
+        lowerCode.includes("auth") ||
+        lowerCode.includes("scope_not_authorized")
+      ) {
+        return new SocialAdapterError({
+          kind: "auth_expired",
+          platform: "tiktok",
+          reason,
+        });
+      }
+      if (
+        lowerCode.includes("rate_limit") ||
+        lowerCode.includes("spam_risk") ||
+        lowerCode.includes("active_user_cap")
+      ) {
+        return new SocialAdapterError({
+          kind: "rate_limited",
+          platform: "tiktok",
+          reason,
+        });
+      }
+
+      return new SocialAdapterError({
+        kind: "content_rejected",
+        platform: "tiktok",
+        reason,
+      });
+    }
+  }
+
+  return classifyDistilledError("tiktok", formatTikTokErrorDetail(err));
+};
 
 /**
- * TikTok adapter combining:
- * - TikTok Content Posting API v2 over SSRF-guarded `PublicHttp` + `mediaHttpClient`:
- *   - Mandatory `/v2/post/publish/creator_info/query/` pre-publish check for Direct Post
- *   - Both `FILE_UPLOAD` (binary chunked PUT with `Content-Range`) and `PULL_FROM_URL` (with automatic `url_ownership_unverified` fallback to `FILE_UPLOAD`)
- *   - Direct Post mode (`/v2/post/publish/video/init/`, `video.publish`)
- *   - Draft / Inbox mode (`/v2/post/publish/inbox/video/init/`, `video.upload`)
- *   - Watermark warning when filename/URL indicates cross-platform re-upload
- *   - 5-minute live public-visibility verification (`/v2/post/publish/status/fetch/`) catching private quarantine
- * - `@distilled.cloud/tiktok-business` (`createBusinessComment`) for optional pinned first comment
+ * TikTok adapter powered by Effect-native `@distilled.cloud/tiktok` (Open API v2) and
+ * `@distilled.cloud/tiktok-business`:
+ * - Mandatory `queryCreatorInfo` (`/v2/post/publish/creator_info/query/`) pre-publish check for Direct Post
+ * - Both `FILE_UPLOAD` (`@distilled.cloud/tiktok/Upload` chunked PUT with `Content-Range`) and `PULL_FROM_URL`
+ *   (with automatic `UrlOwnershipUnverified` fallback to `FILE_UPLOAD`)
+ * - Direct Post (`initVideoPublish`) and Draft/Inbox (`initInboxVideoPublish`) modes
+ * - 5-minute live public-visibility verification (`fetchPublishStatus`) catching private quarantine
+ * - Organic video analytics (`listVideos`) with nullable unsupported metrics
+ * - Optional pinned first comment via `@distilled.cloud/tiktok-business` (`createBusinessComment`)
  */
-const TikTokVideoListResponse = Schema.Struct({
-  data: Schema.optional(
-    Schema.Struct({
-      videos: Schema.optional(
-        Schema.Array(
-          Schema.Struct({
-            comment_count: Schema.optional(Schema.Finite),
-            create_time: Schema.optional(Schema.Finite),
-            id: Schema.String,
-            like_count: Schema.optional(Schema.Finite),
-            share_count: Schema.optional(Schema.Finite),
-            share_url: Schema.optional(Schema.String),
-            view_count: Schema.optional(Schema.Finite),
-          }),
-        ),
-      ),
-    }),
-  ),
-});
-
 export const makeTikTokAdapter = (
   publicHttp: PublicHttpShape,
   httpClient: HttpClient.HttpClient,
   options?: TikTokAdapterOptions,
 ): SocialPlatformAdapter => ({
   fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
-    const req = yield* HttpClientRequest.post(
-      "https://open.tiktokapis.com/v2/video/list/?fields=id,create_time,share_url,view_count,like_count,comment_count,share_count",
-    ).pipe(
-      HttpClientRequest.setHeader(
-        "authorization",
-        `Bearer ${Redacted.value(credentials.accessToken)}`,
-      ),
-      HttpClientRequest.bodyJson({ max_count: Math.min(20, Math.max(1, limit)) }),
-      Effect.option,
-    );
-    if (req._tag === "None") {
-      return [];
-    }
+    const ttCreds = TikTokCredentials.fromAccessToken({
+      accessToken: credentials.accessToken,
+    });
 
-    const parsed = yield* publicHttp.execute(req.value).pipe(
-      Effect.flatMap((res) =>
-        res.status >= 200 && res.status < 300
-          ? res.json.pipe(Effect.flatMap(Schema.decodeUnknownEffect(TikTokVideoListResponse)))
-          : Effect.succeed({ data: { videos: [] } }),
-      ),
+    const parsed = yield* listVideos({
+      fields: "id,create_time,share_url,view_count,like_count,comment_count,share_count",
+      max_count: Math.min(20, Math.max(1, limit)),
+    }).pipe(
+      TikTokRetry.none,
+      Effect.provide(ttCreds),
+      Effect.provideService(HttpClient.HttpClient, publicHttp.client),
       Effect.orElseSucceed(() => ({ data: { videos: [] } })),
     );
 
     const handle = credentials.handle.replace(/^@/, "");
 
-    return (parsed.data?.videos ?? []).map((video) => ({
-      clicks: null,
-      comments: video.comment_count !== undefined ? Math.trunc(video.comment_count) : null,
-      externalPostId: video.id,
-      impressions: null,
-      likes: video.like_count !== undefined ? Math.trunc(video.like_count) : null,
-      permalink: video.share_url ?? `https://www.tiktok.com/@${handle}/video/${video.id}`,
-      platform: "tiktok" as const,
-      publishedAtIso:
-        video.create_time !== undefined
-          ? DateTime.formatIso(DateTime.makeUnsafe(video.create_time * 1000))
-          : "2026-12-15T00:00:00.000Z",
-      reach: null,
-      saves: null,
-      shares: video.share_count !== undefined ? Math.trunc(video.share_count) : null,
-      source: "native" as const,
-      views: video.view_count !== undefined ? Math.trunc(video.view_count) : null,
-    }));
+    return (parsed.data?.videos ?? []).flatMap((video) => {
+      const id = video.id;
+      if (id === undefined || id.length === 0) {
+        return [];
+      }
+
+      return [
+        {
+          clicks: null,
+          comments: video.comment_count !== undefined ? Math.trunc(video.comment_count) : null,
+          externalPostId: id,
+          impressions: null,
+          likes: video.like_count !== undefined ? Math.trunc(video.like_count) : null,
+          permalink: video.share_url ?? `https://www.tiktok.com/@${handle}/video/${id}`,
+          platform: "tiktok" as const,
+          publishedAtIso:
+            video.create_time !== undefined
+              ? DateTime.formatIso(DateTime.makeUnsafe(video.create_time * 1000))
+              : "2026-12-15T00:00:00.000Z",
+          reach: null,
+          saves: null,
+          shares: video.share_count !== undefined ? Math.trunc(video.share_count) : null,
+          source: "native" as const,
+          views: video.view_count !== undefined ? Math.trunc(video.view_count) : null,
+        },
+      ];
+    });
   }),
 
   platform: "tiktok",
@@ -465,7 +465,6 @@ export const makeTikTokAdapter = (
 
     const mode = tiktokOptions?.deliveryMode === "draftInbox" ? "draftInbox" : "direct";
     const privacyLevel = tiktokOptions?.privacyLevel ?? "PUBLIC_TO_EVERYONE";
-    const authHeader = `Bearer ${Redacted.value(input.credentials.accessToken)}`;
 
     if (mode === "direct" && privacyLevel === "SELF_ONLY" && tiktokOptions?.brandContent === true) {
       return yield* new SocialAdapterError({
@@ -483,58 +482,31 @@ export const makeTikTokAdapter = (
       );
     }
 
-    let creatorInfo: typeof TikTokCreatorInfoResponse.Type.data;
+    const ttCreds = TikTokCredentials.fromAccessToken({
+      accessToken: input.credentials.accessToken,
+    });
+
+    let creatorInfo:
+      | {
+          readonly comment_disabled?: boolean | undefined;
+          readonly duet_disabled?: boolean | undefined;
+          readonly privacy_level_options?: readonly string[] | undefined;
+          readonly stitch_disabled?: boolean | undefined;
+        }
+      | undefined;
 
     // TikTok Content Posting API audit requires querying creator_info before Direct Post
     // to confirm posting eligibility, allowed privacy_level_options, and interaction restrictions.
     // Draft/Inbox (`/inbox/video/init/`) uses `video.upload` and does not accept post_info.
     if (mode === "direct") {
-      const creatorInfoRequest = yield* HttpClientRequest.post(TIKTOK_CREATOR_INFO_URL).pipe(
-        HttpClientRequest.setHeader("authorization", authHeader),
-        HttpClientRequest.setHeader("content-type", "application/json; charset=UTF-8"),
-        HttpClientRequest.bodyJson({}),
-        Effect.mapError((err) =>
-          Schema.is(SocialAdapterError)(err) ? err : classifyDistilledError("tiktok", String(err)),
-        ),
+      const creatorInfoRes = yield* queryCreatorInfo({}).pipe(
+        TikTokRetry.none,
+        Effect.provide(ttCreds),
+        Effect.provideService(HttpClient.HttpClient, publicHttp.client),
+        Effect.mapError((err) => mapTikTokSdkError(err, "creator_info query")),
       );
 
-      const creatorInfoResponse = yield* publicHttp
-        .execute(creatorInfoRequest)
-        .pipe(Effect.mapError((err) => classifyDistilledError("tiktok", String(err))));
-
-      if (creatorInfoResponse.status >= 400) {
-        const errorText = yield* creatorInfoResponse.text.pipe(Effect.orElseSucceed(() => ""));
-        const decodedError = yield* decodeErrorEnvelope(errorText);
-        if (isTikTokApiErrorCode(decodedError?.error?.code)) {
-          return yield* classifyTikTokApiError(
-            decodedError.error.code,
-            decodedError.error.message,
-            "creator_info query",
-          );
-        }
-
-        return yield* classifyDistilledError(
-          "tiktok",
-          `HTTP ${String(creatorInfoResponse.status)}: ${errorText.slice(0, 300)}`,
-        );
-      }
-
-      const creatorInfoJson = yield* creatorInfoResponse.json.pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(TikTokCreatorInfoResponse)),
-        Effect.mapError((err) =>
-          Schema.is(SocialAdapterError)(err) ? err : classifyDistilledError("tiktok", String(err)),
-        ),
-      );
-
-      if (isTikTokApiErrorCode(creatorInfoJson.error?.code)) {
-        return yield* classifyTikTokApiError(
-          creatorInfoJson.error.code,
-          creatorInfoJson.error.message,
-          "creator_info query",
-        );
-      }
-
-      creatorInfo = creatorInfoJson.data;
+      creatorInfo = creatorInfoRes.data;
       const allowedPrivacyLevels = creatorInfo?.privacy_level_options;
       if (allowedPrivacyLevels !== undefined) {
         if (allowedPrivacyLevels.length === 0) {
@@ -545,35 +517,25 @@ export const makeTikTokAdapter = (
               "TikTok creator account has no available privacy_level_options for Direct Post right now",
           });
         }
-
         if (!allowedPrivacyLevels.includes(privacyLevel)) {
           return yield* new SocialAdapterError({
             kind: "content_rejected",
             platform: "tiktok",
-            reason: `TikTok creator account does not allow privacy_level "${privacyLevel}" (allowed: ${allowedPrivacyLevels.join(", ")})`,
+            reason: `TikTok creator does not permit privacy_level "${privacyLevel}" (allowed: ${allowedPrivacyLevels.join(", ")})`,
           });
         }
       }
     }
 
-    const endpoint = mode === "draftInbox" ? TIKTOK_INBOX_INIT_URL : TIKTOK_DIRECT_INIT_URL;
-
-    const disableComment =
-      creatorInfo?.comment_disabled === true || tiktokOptions?.disableComment === true;
-    const disableDuet = creatorInfo?.duet_disabled === true || tiktokOptions?.disableDuet === true;
-    const disableStitch =
-      creatorInfo?.stitch_disabled === true || tiktokOptions?.disableStitch === true;
-
     const directPostInfo = {
-      ...(tiktokOptions?.brandContent !== undefined
-        ? { brand_content_toggle: tiktokOptions.brandContent }
-        : {}),
-      ...(tiktokOptions?.brandOrganic !== undefined
-        ? { brand_organic_toggle: tiktokOptions.brandOrganic }
-        : {}),
-      ...(disableComment ? { disable_comment: true } : {}),
-      ...(disableDuet ? { disable_duet: true } : {}),
-      ...(disableStitch ? { disable_stitch: true } : {}),
+      brand_content_toggle: tiktokOptions?.brandContent ?? false,
+      brand_organic_toggle: tiktokOptions?.brandOrganic ?? false,
+      disable_comment:
+        creatorInfo?.comment_disabled === true ? true : (tiktokOptions?.disableComment ?? false),
+      disable_duet:
+        creatorInfo?.duet_disabled === true ? true : (tiktokOptions?.disableDuet ?? false),
+      disable_stitch:
+        creatorInfo?.stitch_disabled === true ? true : (tiktokOptions?.disableStitch ?? false),
       ...(tiktokOptions?.aiGenerated !== undefined ? { is_aigc: tiktokOptions.aiGenerated } : {}),
       privacy_level: privacyLevel,
       title: input.text.slice(0, 2200),
@@ -596,75 +558,43 @@ export const makeTikTokAdapter = (
           },
       allowUnverifiedFallback: boolean,
     ): Effect.Effect<
-      | { readonly _tag: "ok"; readonly publishId: string; readonly uploadUrl: string | undefined }
+      | {
+          readonly _tag: "ok";
+          readonly publishId: string;
+          readonly uploadUrl: string | undefined;
+        }
       | { readonly _tag: "unverified_url" },
       SocialAdapterError
     > =>
       Effect.gen(function* () {
-        const bodyPayload =
+        const initCall =
           mode === "draftInbox"
-            ? { source_info: sourceInfo }
-            : { post_info: directPostInfo, source_info: sourceInfo };
+            ? initInboxVideoPublish({ source_info: sourceInfo })
+            : initVideoPublish({ post_info: directPostInfo, source_info: sourceInfo });
 
-        const request = yield* HttpClientRequest.post(endpoint).pipe(
-          HttpClientRequest.setHeader("authorization", authHeader),
-          HttpClientRequest.setHeader("content-type", "application/json; charset=UTF-8"),
-          HttpClientRequest.bodyJson(bodyPayload),
-          Effect.mapError((err) =>
-            Schema.is(SocialAdapterError)(err)
-              ? err
-              : classifyDistilledError("tiktok", String(err)),
-          ),
+        const outcome = yield* initCall.pipe(
+          TikTokRetry.none,
+          Effect.provide(ttCreds),
+          Effect.provideService(HttpClient.HttpClient, publicHttp.client),
+          Effect.map((res) => ({
+            _tag: "ok" as const,
+            publishId: res.data?.publish_id,
+            uploadUrl: res.data?.upload_url,
+          })),
+          Effect.catch((err) => {
+            if (allowUnverifiedFallback && isUrlOwnershipUnverifiedError(err)) {
+              return Effect.succeed({ _tag: "unverified_url" as const });
+            }
+
+            return Effect.fail(mapTikTokSdkError(err, "publish"));
+          }),
         );
 
-        const response = yield* publicHttp
-          .execute(request)
-          .pipe(Effect.mapError((err) => classifyDistilledError("tiktok", String(err))));
-
-        if (response.status >= 400) {
-          const errorText = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
-          const decodedError = yield* decodeErrorEnvelope(errorText);
-
-          if (
-            allowUnverifiedFallback &&
-            isUrlOwnershipUnverifiedCode(decodedError?.error?.code, errorText)
-          ) {
-            return { _tag: "unverified_url" as const };
-          }
-
-          if (isTikTokApiErrorCode(decodedError?.error?.code)) {
-            return yield* classifyTikTokApiError(
-              decodedError.error.code,
-              decodedError.error.message,
-              "publish",
-            );
-          }
-
-          return yield* classifyDistilledError(
-            "tiktok",
-            `HTTP ${String(response.status)}: ${errorText.slice(0, 300)}`,
-          );
+        if (outcome._tag === "unverified_url") {
+          return outcome;
         }
 
-        const json = yield* response.json.pipe(
-          Effect.flatMap(Schema.decodeUnknownEffect(TikTokPublishInitResponse)),
-          Effect.mapError((err) =>
-            Schema.is(SocialAdapterError)(err)
-              ? err
-              : classifyDistilledError("tiktok", String(err)),
-          ),
-        );
-
-        if (isTikTokApiErrorCode(json.error?.code)) {
-          if (allowUnverifiedFallback && isUrlOwnershipUnverifiedCode(json.error.code)) {
-            return { _tag: "unverified_url" as const };
-          }
-
-          return yield* classifyTikTokApiError(json.error.code, json.error.message, "publish");
-        }
-
-        const publishId = json.data?.publish_id;
-        if (publishId === undefined || publishId.length === 0) {
+        if (outcome.publishId === undefined || outcome.publishId.length === 0) {
           return yield* new SocialAdapterError({
             kind: "network_error",
             platform: "tiktok",
@@ -674,8 +604,8 @@ export const makeTikTokAdapter = (
 
         return {
           _tag: "ok" as const,
-          publishId,
-          uploadUrl: json.data?.upload_url,
+          publishId: outcome.publishId,
+          uploadUrl: outcome.uploadUrl,
         };
       });
 
@@ -727,20 +657,21 @@ export const makeTikTokAdapter = (
           });
         }
 
+        const contentType = toTikTokVideoContentType(firstVideo.mimeType);
+
         // TikTok requires sequential chunk PUTs with exact Content-Range and Content-Length headers.
         yield* Effect.forEach(
           uploadPlan.chunks,
           (chunk) =>
-            uploadBinaryPut(
-              httpClient,
-              "tiktok",
+            TikTokUpload.uploadVideoChunk({
+              contentType,
+              data: videoBytes.subarray(chunk.firstByte, chunk.lastByte + 1),
+              rangeStart: chunk.firstByte,
+              totalSize: uploadPlan.videoSize,
               uploadUrl,
-              videoBytes.subarray(chunk.firstByte, chunk.lastByte + 1),
-              firstVideo.mimeType,
-              {
-                "content-length": String(chunk.byteLength),
-                "content-range": `bytes ${String(chunk.firstByte)}-${String(chunk.lastByte)}/${String(uploadPlan.videoSize)}`,
-              },
+            }).pipe(
+              Effect.provideService(HttpClient.HttpClient, httpClient),
+              Effect.mapError((err) => mapTikTokSdkError(err, "FILE_UPLOAD chunk")),
             ),
           { concurrency: 1 },
         );
@@ -776,7 +707,7 @@ export const makeTikTokAdapter = (
       input.firstComment !== undefined &&
       input.firstComment.trim().length > 0
     ) {
-      const ttCreds = TikTokBusinessCredentials.fromAccessToken({
+      const ttBusinessCreds = TikTokBusinessCredentials.fromAccessToken({
         accessToken: input.credentials.accessToken,
       });
 
@@ -785,7 +716,7 @@ export const makeTikTokAdapter = (
         text: input.firstComment.trim(),
         video_id: publishId,
       }).pipe(
-        Effect.provide(ttCreds),
+        Effect.provide(ttBusinessCreds),
         Effect.provideService(HttpClient.HttpClient, httpClient),
         Effect.option,
       );
@@ -810,57 +741,45 @@ export const makeTikTokAdapter = (
     };
   }),
 
-  verifyLive: Effect.fn(
-    function* (credentials, externalPostId) {
-      const request = yield* HttpClientRequest.post(TIKTOK_STATUS_FETCH_URL).pipe(
-        HttpClientRequest.setHeader(
-          "authorization",
-          `Bearer ${Redacted.value(credentials.accessToken)}`,
-        ),
-        HttpClientRequest.setHeader("content-type", "application/json; charset=UTF-8"),
-        HttpClientRequest.bodyJson({ publish_id: externalPostId }),
-      );
+  verifyLive: Effect.fn(function* (credentials, externalPostId) {
+    const ttCreds = TikTokCredentials.fromAccessToken({
+      accessToken: credentials.accessToken,
+    });
 
-      const response = yield* publicHttp.execute(request);
+    const decoded = yield* fetchPublishStatus({
+      publish_id: externalPostId,
+    }).pipe(
+      TikTokRetry.none,
+      Effect.provide(ttCreds),
+      Effect.provideService(HttpClient.HttpClient, publicHttp.client),
+      Effect.mapError((err) => mapTikTokSdkError(err, "status fetch")),
+    );
 
-      if (response.status >= 400) {
-        const errorText = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
+    const status = decoded.data?.status ?? "UNKNOWN";
+    const publicIds = decoded.data?.publicaly_available_post_id ?? [];
+    const firstPublicId = publicIds[0];
+    const hasPublicId =
+      firstPublicId !== undefined &&
+      (Predicate.isNumber(firstPublicId) ||
+        (Predicate.isString(firstPublicId) && String(firstPublicId).length > 0));
+    const publiclyVisible = status === "PUBLISH_COMPLETE" && hasPublicId;
+    const handleSlug = credentials.handle.replace(/^@/, "");
 
-        return yield* classifyDistilledError(
-          "tiktok",
-          `HTTP ${String(response.status)}: ${errorText.slice(0, 300)}`,
-        );
-      }
-
-      const decoded = yield* response.json.pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(TikTokStatusFetchResponse)),
-      );
-
-      const status = decoded.data?.status ?? "UNKNOWN";
-      const publicIds = decoded.data?.publicaly_available_post_id ?? [];
-      const firstPublicId = publicIds[0];
-      const publiclyVisible = status === "PUBLISH_COMPLETE" && firstPublicId !== undefined;
-      const handleSlug = credentials.handle.replace(/^@/, "");
-
-      return {
-        externalPostId,
-        ...(firstPublicId !== undefined
-          ? { permalink: `https://www.tiktok.com/@${handleSlug}/video/${String(firstPublicId)}` }
-          : {}),
-        platform: "tiktok" as const,
-        publiclyVisible,
-        ...(publiclyVisible
-          ? {}
-          : {
-              reason:
-                decoded.data?.fail_reason ??
-                `TikTok publish status=${status} with ${String(publicIds.length)} publicly visible post id(s) (private/quarantined or still processing)`,
-            }),
-        verified: status === "PUBLISH_COMPLETE" || status === "SEND_TO_USER_INBOX",
-      };
-    },
-    Effect.mapError((err) =>
-      Schema.is(SocialAdapterError)(err) ? err : classifyDistilledError("tiktok", String(err)),
-    ),
-  ),
+    return {
+      externalPostId,
+      ...(hasPublicId
+        ? { permalink: `https://www.tiktok.com/@${handleSlug}/video/${String(firstPublicId)}` }
+        : {}),
+      platform: "tiktok" as const,
+      publiclyVisible,
+      ...(publiclyVisible
+        ? {}
+        : {
+            reason:
+              decoded.data?.fail_reason ??
+              `TikTok publish status=${status} with ${String(publicIds.length)} publicly visible post id(s) (private/quarantined or still processing)`,
+          }),
+      verified: status === "PUBLISH_COMPLETE" || status === "SEND_TO_USER_INBOX",
+    };
+  }),
 });

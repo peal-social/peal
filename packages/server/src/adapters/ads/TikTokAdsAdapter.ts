@@ -13,7 +13,12 @@ import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { randomTokenHex } from "../../http/HttpHelpers.ts";
 import type { AdNetworkAdapter } from "./AdAdapter.ts";
-import { AdAdapterError, parseProposedDailyBudgetCents } from "./AdAdapter.ts";
+import {
+  AdAdapterError,
+  classifyAdAdapterError,
+  parseProposedDailyBudgetCents,
+  recordAdAdapterErrorMetric,
+} from "./AdAdapter.ts";
 
 const TikTokCampaignRowSchema = Schema.Struct({
   budget: Schema.optionalKey(Schema.Finite),
@@ -91,14 +96,22 @@ const unwrapTikTokEnvelope = <A>(
     const code = response.code ?? 0;
     const kind = classifyTikTokAdsError(code);
     if (kind !== "ok") {
+      let adapterKind: "auth_expired" | "invalid_request" | "rate_limited" = "invalid_request";
+      if (kind === "auth_expired") {
+        adapterKind = "auth_expired";
+      } else if (kind === "rate_limited") {
+        adapterKind = "rate_limited";
+      }
+
       return yield* new AdAdapterError({
+        kind: adapterKind,
         network: "tiktok",
         reason: `TikTok Ads API error [${kind}] code=${String(code)}: ${response.message ?? "unknown error"}`,
       });
     }
 
     return yield* Schema.decodeEffect(dataSchema)(response.data ?? {}).pipe(
-      Effect.mapError((err) => new AdAdapterError({ network: "tiktok", reason: String(err) })),
+      Effect.mapError((err) => classifyAdAdapterError("tiktok", err)),
     );
   });
 
@@ -124,7 +137,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
       }).pipe(
         Effect.provide(creds),
         Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => new AdAdapterError({ network: "tiktok", reason: String(err) })),
+        Effect.mapError((err) => classifyAdAdapterError("tiktok", err)),
       );
       const data = yield* unwrapTikTokEnvelope(res, TikTokCampaignListDataSchema);
 
@@ -141,6 +154,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
 
       if (input.kind === "addNegativeKeyword" || input.kind === "boostOrganicPost") {
         return yield* new AdAdapterError({
+          kind: "invalid_request",
           network: "tiktok",
           reason: `TikTok Ads adapter does not support kind "${input.kind}"`,
         });
@@ -164,7 +178,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
         }).pipe(
           Effect.provide(creds),
           Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => new AdAdapterError({ network: "tiktok", reason: String(err) })),
+          Effect.mapError((err) => classifyAdAdapterError("tiktok", err)),
         );
         const created = yield* unwrapTikTokEnvelope(raw, TikTokCreateCampaignDataSchema);
         const live = yield* fetchCampaign(
@@ -186,6 +200,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
       );
       if (before === undefined) {
         return yield* new AdAdapterError({
+          kind: "permission_denied",
           network: "tiktok",
           reason: `Cross-account or missing campaign: "${input.targetRef}" not found in TikTok advertiser "${advertiserId}"`,
         });
@@ -206,7 +221,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
         }).pipe(
           Effect.provide(creds),
           Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => new AdAdapterError({ network: "tiktok", reason: String(err) })),
+          Effect.mapError((err) => classifyAdAdapterError("tiktok", err)),
         );
         yield* unwrapTikTokEnvelope(raw, Schema.Unknown);
 
@@ -218,6 +233,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
         const verifiedMinor = majorDecimalToMinorUnits(after?.budget ?? 0, currency, "tiktok");
         if (verifiedMinor !== nextMinor) {
           return yield* new AdAdapterError({
+            kind: "unknown",
             network: "tiktok",
             reason: `Post-write live verification mismatch: expected ${String(nextMinor)} minor units, got ${String(verifiedMinor)}`,
           });
@@ -238,7 +254,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
       }).pipe(
         Effect.provide(creds),
         Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => new AdAdapterError({ network: "tiktok", reason: String(err) })),
+        Effect.mapError((err) => classifyAdAdapterError("tiktok", err)),
       );
       yield* unwrapTikTokEnvelope(raw, Schema.Unknown);
 
@@ -249,6 +265,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
       );
       if ((after?.operation_status ?? "") !== nextStatus) {
         return yield* new AdAdapterError({
+          kind: "unknown",
           network: "tiktok",
           reason: `Post-write live verification mismatch: expected "${nextStatus}", got "${after?.operation_status ?? ""}"`,
         });
@@ -258,7 +275,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
         liveVerifiedValue: nextStatus,
         previousValueSnapshot: prevStatus,
       };
-    }),
+    }, Effect.tapError(recordAdAdapterErrorMetric)),
 
     fetchCampaignSnapshots: Effect.fn(function* ({
       attributionWindow,
@@ -278,7 +295,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
       }).pipe(
         Effect.provide(creds),
         Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => new AdAdapterError({ network: "tiktok", reason: String(err) })),
+        Effect.mapError((err) => classifyAdAdapterError("tiktok", err)),
       );
       const report = yield* unwrapTikTokEnvelope(raw, TikTokReportDataSchema);
 
@@ -326,7 +343,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
         }).pipe(
           Effect.provide(creds),
           Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => new AdAdapterError({ network: "tiktok", reason: String(err) })),
+          Effect.mapError((err) => classifyAdAdapterError("tiktok", err)),
         );
         yield* unwrapTikTokEnvelope(raw, Schema.Unknown);
 
@@ -342,7 +359,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
         }).pipe(
           Effect.provide(creds),
           Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => new AdAdapterError({ network: "tiktok", reason: String(err) })),
+          Effect.mapError((err) => classifyAdAdapterError("tiktok", err)),
         );
         yield* unwrapTikTokEnvelope(raw, Schema.Unknown);
 
@@ -357,7 +374,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
         }).pipe(
           Effect.provide(creds),
           Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => new AdAdapterError({ network: "tiktok", reason: String(err) })),
+          Effect.mapError((err) => classifyAdAdapterError("tiktok", err)),
         );
         yield* unwrapTikTokEnvelope(raw, Schema.Unknown);
 
@@ -365,9 +382,10 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
       }
 
       return yield* new AdAdapterError({
+        kind: "invalid_request",
         network: "tiktok",
         reason: `Unsupported TikTok Ads rollback snapshot "${input.previousValueSnapshot}"`,
       });
-    }),
+    }, Effect.tapError(recordAdAdapterErrorMetric)),
   };
 };

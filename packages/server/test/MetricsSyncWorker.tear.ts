@@ -315,8 +315,11 @@ const makeFakeSocialAdapter = (
                 permalink: "https://linkedin.example/posts/ext_li_1",
                 platform: "linkedin",
                 publishedAtIso: PUBLISHED_AT_ISO,
+                reach: null,
+                saves: null,
                 shares: 1,
                 source: "native",
+                views: null,
               },
             ];
 
@@ -334,8 +337,11 @@ const makeFakeSocialAdapter = (
                 permalink: "https://x.example/status/ext_x_1",
                 platform: "x",
                 publishedAtIso: PUBLISHED_AT_ISO,
+                reach: null,
+                saves: null,
                 shares: 1,
                 source: "native",
+                views: null,
               },
             ];
 

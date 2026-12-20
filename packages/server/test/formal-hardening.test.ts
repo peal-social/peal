@@ -4,7 +4,7 @@ import {
   CreatePost,
   RecordTargetOutcome,
   SchedulePost,
-  UpdatePost,
+  StartPostPublishing,
 } from "@peal/domain";
 import { exceedsSpendCeiling } from "@peal/shared/Ads";
 import {
@@ -447,6 +447,22 @@ describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () =>
             }),
             { headers: ownerHeaders },
           );
+          yield* peal.SchedulePost(
+            new SchedulePost({
+              postId: pfPostId,
+              scheduledAt: DateTime.makeUnsafe("2026-12-20T00:00:00.000Z"),
+              timeZone: TimeZone.make("UTC"),
+              workspaceId,
+            }),
+            { headers: ownerHeaders },
+          );
+          yield* peal.StartPostPublishing(
+            new StartPostPublishing({
+              postId: pfPostId,
+              workspaceId,
+            }),
+            { headers: systemHeaders },
+          );
           yield* peal.RecordTargetOutcome(
             new RecordTargetOutcome({
               failureReason: null,
@@ -460,7 +476,7 @@ describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () =>
             }),
             { headers: systemHeaders },
           );
-          yield* peal.RecordTargetOutcome(
+          const failT2Receipt = yield* peal.RecordTargetOutcome(
             new RecordTargetOutcome({
               failureReason: "Threads timeout",
               liveVerification: "pending",
@@ -474,26 +490,15 @@ describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () =>
             { headers: systemHeaders },
           );
 
-          const updateReceipt = yield* peal.UpdatePost(
-            new UpdatePost({
-              parts: [{ mediaIds: [], text: "Retry failed target only" }],
+          // Retry partialFailure directly via StartPostPublishing: preserves t1="published" and resets only failed t2="pending"!
+          const retryReceipt = yield* peal.StartPostPublishing(
+            new StartPostPublishing({
               postId: pfPostId,
-              targets: [
-                {
-                  platform: "bluesky",
-                  socialAccountId: SocialAccountId.make("soc_1"),
-                  targetId: t1,
-                },
-                {
-                  platform: "threads",
-                  socialAccountId: SocialAccountId.make("soc_2"),
-                  targetId: t2,
-                },
-              ],
               workspaceId,
             }),
-            { headers: ownerHeaders },
+            { headers: systemHeaders },
           );
+          expect(retryReceipt.version).toBeGreaterThan(failT2Receipt.version);
 
           // Verify late "failed" callback on already-published target t1 is a no-op (version unchanged)!
           const lateFailReceipt = yield* peal.RecordTargetOutcome(
@@ -509,10 +514,10 @@ describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () =>
             }),
             { headers: systemHeaders },
           );
-          expect(lateFailReceipt.version).toBe(updateReceipt.version);
+          expect(lateFailReceipt.version).toBe(retryReceipt.version);
 
           // Recording t2="published" immediately transitions post to "published" — proving
-          // UpdatePost preserved t1="published" (if t1 had been reset to "pending", status would be "publishing")!
+          // StartPostPublishing preserved t1="published" (if t1 had been reset to "pending", status would be "publishing")!
           const t2Receipt = yield* peal.RecordTargetOutcome(
             new RecordTargetOutcome({
               failureReason: null,
@@ -671,6 +676,22 @@ describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () =>
               workspaceId,
             }),
             { headers: { authorization: "Bearer sess_owner_formal" } },
+          );
+          yield* peal.SchedulePost(
+            new SchedulePost({
+              postId,
+              scheduledAt: DateTime.makeUnsafe("2026-12-20T00:00:00.000Z"),
+              timeZone: TimeZone.make("UTC"),
+              workspaceId,
+            }),
+            { headers: { authorization: "Bearer sess_owner_formal" } },
+          );
+          yield* peal.StartPostPublishing(
+            new StartPostPublishing({
+              postId,
+              workspaceId,
+            }),
+            { headers: systemHeaders },
           );
           const rec = yield* peal.RecordTargetOutcome(
             new RecordTargetOutcome({

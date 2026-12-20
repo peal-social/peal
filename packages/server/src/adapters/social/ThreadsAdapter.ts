@@ -7,7 +7,7 @@ import {
   listProfilePosts,
 } from "@distilled.cloud/meta-threads/meta-threads";
 import * as Effect from "effect/Effect";
-import type * as HttpClient from "effect/http/HttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { PollStepResult, SocialPlatformAdapter } from "./SocialAdapter.ts";

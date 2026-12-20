@@ -763,7 +763,7 @@ const webhookWorkerHost = host<WorkerApp, Act, typeof ReplySchema.Type, Snap>({
           const summary: WebhookDeliveryRunSummary =
             raceOutcome.exit._tag === "Success"
               ? raceOutcome.exit.value
-              : { delivered: 0, failed: 0, retried: 0 };
+              : { delivered: 0, failed: 0, quarantined: 0, retried: 0 };
           yield* refreshSnapshot(app);
 
           return {

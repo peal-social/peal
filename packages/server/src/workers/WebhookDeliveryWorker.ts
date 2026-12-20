@@ -368,7 +368,7 @@ export const runWebhookDeliveryOnce = (
                 const errorText = ok ? null : `Webhook returned HTTP ${String(status)}`;
 
                 return {
-                  backoffMs: decision.backoffMs ?? backoffMs,
+                  backoffMs,
                   canRetry: decision.retryable,
                   deliveredAtIso: ok ? createdAtIso : null,
                   lastError: errorText,
@@ -391,7 +391,7 @@ export const runWebhookDeliveryOnce = (
                 );
 
                 return {
-                  backoffMs: decision.backoffMs ?? backoffMs,
+                  backoffMs,
                   canRetry: decision.retryable,
                   deliveredAtIso: null,
                   lastError: reason,
@@ -473,7 +473,7 @@ export const runWebhookDeliveryOnce = (
             retried += 1;
           } else {
             failed += 1;
-            if (decision.quarantineToDlq) {
+            if (attemptResult.quarantineToDlq) {
               quarantined += 1;
             }
           }
