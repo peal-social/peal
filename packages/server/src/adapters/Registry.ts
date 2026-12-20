@@ -15,6 +15,8 @@ import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { AdAdapterRegistry, AdCredentialStore } from "./ads/AdAdapter.ts";
 import { makeGoogleAdsAdapter } from "./ads/GoogleAdsAdapter.ts";
 import { makeMetaAdsAdapter } from "./ads/MetaAdsAdapter.ts";
+import { makeTikTokAdsAdapter } from "./ads/TikTokAdsAdapter.ts";
+import { makeXAdsAdapter } from "./ads/XAdsAdapter.ts";
 import { makeBlueskyAdapter } from "./social/BlueskyAdapter.ts";
 import { makeFacebookAdapter } from "./social/FacebookAdapter.ts";
 import { makeInstagramAdapter } from "./social/InstagramAdapter.ts";
@@ -91,7 +93,7 @@ export const SocialAdapterRegistryLive: Layer.Layer<
 );
 
 /**
- * Provides both Meta Ads (`@distilled.cloud/meta-business`) and Google Ads v26 (`@distilled.cloud/gcp/googleads_v26`) adapters.
+ * Provides Meta Ads, Google Ads v26, TikTok Ads v1.3, and conditional X Ads v12 adapters.
  */
 export const AdAdapterRegistryLive: Layer.Layer<AdAdapterRegistry, never, HttpClient.HttpClient> =
   Layer.effect(
@@ -102,17 +104,32 @@ export const AdAdapterRegistryLive: Layer.Layer<AdAdapterRegistry, never, HttpCl
       const developerToken = Option.isSome(maybeConfig)
         ? Option.map(maybeConfig.value.googleAdsDeveloperToken, Redacted.value)
         : Option.none<string>();
+      const xAdsEnabled = Option.isSome(maybeConfig) ? maybeConfig.value.xAdsEnabled : false;
+      const xAdsConsumerKey = Option.isSome(maybeConfig)
+        ? maybeConfig.value.xAdsConsumerKey
+        : Option.none<string>();
+      const xAdsConsumerSecret = Option.isSome(maybeConfig)
+        ? Option.map(maybeConfig.value.xAdsConsumerSecret, Redacted.value)
+        : Option.none<string>();
 
       const meta = makeMetaAdsAdapter(httpClient);
-      const google = makeGoogleAdsAdapter(
-        httpClient,
-        Option.isSome(developerToken) ? { developerToken: developerToken.value } : {},
-      );
+      const google = makeGoogleAdsAdapter(httpClient, {
+        ...(Option.isSome(developerToken) ? { developerToken: developerToken.value } : {}),
+        requireDeveloperToken: false,
+      });
+      const tiktok = makeTikTokAdsAdapter(httpClient);
+      const x = makeXAdsAdapter(httpClient, {
+        ...(Option.isSome(xAdsConsumerKey) ? { consumerKey: xAdsConsumerKey.value } : {}),
+        ...(Option.isSome(xAdsConsumerSecret) ? { consumerSecret: xAdsConsumerSecret.value } : {}),
+        enabled: xAdsEnabled,
+      });
 
       const get = (network: AdNetwork) =>
         Match.value(network).pipe(
           Match.when("meta", () => meta),
           Match.when("google", () => google),
+          Match.when("tiktok", () => tiktok),
+          Match.when("x", () => x),
           Match.exhaustive,
         );
 

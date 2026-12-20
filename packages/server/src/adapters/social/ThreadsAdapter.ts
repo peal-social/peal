@@ -3,6 +3,7 @@ import {
   createUserThreads,
   createUserThreadsPublish,
   getMedia,
+  getMediaInsights,
   listProfilePosts,
 } from "@distilled.cloud/meta-threads/meta-threads";
 import * as Effect from "effect/Effect";
@@ -16,7 +17,7 @@ import { SocialAdapterError, pollUntilReady, runDistilled } from "./SocialAdapte
  * Threads adapter powered by `@distilled.cloud/meta-threads`:
  * - 2-step container + publish flow (`createUserThreads` -> `createUserThreadsPublish`)
  * - Text, image, video, and multi-item carousels + thread replies (`reply_to_id`)
- * - Live verification (`getMedia`) & Day-1 native posts (`listProfilePosts`)
+ * - Live verification (`getMedia`) & Day-1 native post insights (`listProfilePosts` + `getMediaInsights`)
  */
 export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
   fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
@@ -36,30 +37,56 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     );
 
     const posts = response.data ?? [];
+    const validPosts = posts.filter((post) => post.id !== undefined && post.id.length > 0);
 
-    return posts.flatMap((post) => {
-      const id = post.id;
-      if (id === undefined || id.length === 0) {
-        return [];
-      }
+    return yield* Effect.forEach(
+      validPosts,
+      (post) =>
+        Effect.gen(function* () {
+          const id = post.id ?? "";
+          const insights = yield* getMediaInsights({
+            metric: ["views", "likes", "replies", "reposts", "quotes", "shares"],
+            threads_media_id: id,
+          }).pipe(
+            Effect.provide(creds),
+            Effect.provideService(HttpClient.HttpClient, httpClient),
+            Effect.orElseSucceed(() => ({ data: [] })),
+          );
+          const rows = insights.data ?? [];
+          const pick = (name: string): number | null => {
+            const v = rows.find((m) => m.name === name)?.values?.[0]?.value;
 
-      return [
-        {
-          clicks: 0,
-          comments: 0,
-          externalPostId: id,
-          impressions: 0,
-          likes: 0,
-          permalink:
-            post.permalink ??
-            `https://www.threads.net/@${credentials.handle.replace(/^@/, "")}/post/${id}`,
-          platform: "threads" as const,
-          publishedAtIso: post.timestamp ?? "2026-12-15T00:00:00.000Z",
-          shares: 0,
-          source: "native" as const,
-        },
-      ];
-    });
+            return Schema.is(Schema.Finite)(v) ? Math.max(0, Math.trunc(v)) : null;
+          };
+
+          const reposts = pick("reposts");
+          const quotes = pick("quotes");
+          const shares = pick("shares");
+          const totalShares =
+            reposts !== null || quotes !== null || shares !== null
+              ? (reposts ?? 0) + (quotes ?? 0) + (shares ?? 0)
+              : null;
+
+          return {
+            clicks: null,
+            comments: pick("replies"),
+            externalPostId: id,
+            impressions: null,
+            likes: pick("likes"),
+            permalink:
+              post.permalink ??
+              `https://www.threads.net/@${credentials.handle.replace(/^@/, "")}/post/${id}`,
+            platform: "threads" as const,
+            publishedAtIso: post.timestamp ?? "2026-12-15T00:00:00.000Z",
+            reach: null,
+            saves: null,
+            shares: totalShares,
+            source: "native" as const,
+            views: pick("views"),
+          };
+        }),
+      { concurrency: 4 },
+    );
   }),
 
   platform: "threads",

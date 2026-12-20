@@ -911,7 +911,13 @@ export const runTokenHealthOnce = (
 
                     adAccountsAlerted += 1;
                     const reconnectUrl = `${appBase}/${encodeURIComponent(beforeRow.workspaceId)}/ads?reconnect=${encodeURIComponent(beforeRow.accountRefId)}`;
-                    const adPlatformLabel = adNetwork === "google" ? "Google Ads" : "Meta Ads";
+                    const adPlatformLabel = Match.value(adNetwork).pipe(
+                      Match.when("google", () => "Google Ads"),
+                      Match.when("meta", () => "Meta Ads"),
+                      Match.when("tiktok", () => "TikTok Ads"),
+                      Match.when("x", () => "X Ads"),
+                      Match.exhaustive,
+                    );
                     const refreshSuffix = refreshFailed ? " Automatic token refresh failed." : "";
                     const within72hSuffix = within72h ? " (within 72 hours)" : "";
                     const reason = isExpired

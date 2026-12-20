@@ -166,6 +166,24 @@ export const setTargetOutcome = (
       };
 };
 
+const mergeUpdatedTargets = (
+  existingTargets: Readonly<Record<string, TargetDeliveryState>>,
+  nextSpecs: readonly PostTargetSpec[],
+): Readonly<Record<string, TargetDeliveryState>> => {
+  const rebuilt = buildTargetMap(nextSpecs);
+  const merged: Record<string, TargetDeliveryState> = { ...rebuilt };
+
+  // Never reset or drop targets that have already been published live on a social network.
+  for (const id of Object.keys(existingTargets)) {
+    const existing = existingTargets[id];
+    if (existing !== undefined && existing.status === "published") {
+      merged[id] = existing;
+    }
+  }
+
+  return merged;
+};
+
 const derivePostStatus = (
   targets: Readonly<Record<string, TargetDeliveryState>>,
   targetId: string,
@@ -337,6 +355,10 @@ export class Post extends Domain.Aggregate("Post", {
       yield* requireSystem("record post delivery outcomes");
       const post = yield* existingPost(state, cmd.workspaceId);
 
+      if (post.status === "cancelled") {
+        return [];
+      }
+
       const target = post.targets[cmd.targetId];
 
       if (target === undefined) {
@@ -402,6 +424,7 @@ export class Post extends Domain.Aggregate("Post", {
       const post = yield* existingPost(state, cmd.workspaceId);
 
       if (
+        post.status === "cancelled" ||
         post.status === "published" ||
         post.status === "publishing" ||
         post.status === "unconfirmed" ||
@@ -569,7 +592,7 @@ export class Post extends Domain.Aggregate("Post", {
             ...resetStatusOnPostUpdate(state),
             approvedByHuman: false,
             parts: event.parts,
-            targets: buildTargetMap(event.targets),
+            targets: mergeUpdatedTargets(state.targets, event.targets),
           }
         : state,
     TargetLiveVerified: (state, event) =>

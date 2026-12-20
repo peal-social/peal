@@ -516,6 +516,23 @@ const ExternalUploadHttpLayer = FetchHttpClient.layer.pipe(
   Layer.provide(Layer.succeed(HttpClient.TracerPropagationEnabled, false)),
 );
 
+/**
+ * Live `@alchemy.run/domain/EffectUI` RPC layer talking to `/rpc` (or split-origin `VITE_PEAL_API_URL/rpc`),
+ * automatically injecting `x-peal-workspace-id`, `x-posthog-session-id`, and `credentials: "include"`.
+ */
+export const LiveDomainUiLayer = Layer.fresh(
+  Layer.suspend(() =>
+    pealDomainUi.layer.pipe(
+      Layer.provide(
+        Layer.succeed(DomainEffectUI.CommandHeaders, {
+          get: () => Effect.sync(() => defaultApiHeaders()),
+        }),
+      ),
+      Layer.provide(PealApi.layerClientHttp(apiUrl("/rpc"))),
+      Layer.provide(BrowserApiHttpLayer),
+    ),
+  ),
+);
 const extractErrorFromParsedBody = (
   parsed: Option.Option<typeof ErrorBodySchema.Type>,
   status: number,

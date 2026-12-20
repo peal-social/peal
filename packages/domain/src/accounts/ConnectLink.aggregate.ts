@@ -1,7 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
-import { AdNetwork } from "@peal/shared/Ads";
 import { ConnectLinkId, WorkspaceId } from "@peal/shared/Ids";
-import { SocialPlatform } from "@peal/shared/Platforms";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -10,6 +8,8 @@ import { requireHumanOwner } from "../shared/Authorization.ts";
 import { CurrentActor } from "../shared/CurrentActor.context.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import {
+  AllowedAdNetworks,
+  AllowedPlatforms,
   ConnectLinkAlreadyExists,
   ConnectLinkCreated,
   ConnectLinkExhausted,
@@ -41,8 +41,8 @@ export const matchesConnectToken = (
 export const ConnectLinkState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Open", {
-    allowedAdNetworks: Schema.Array(AdNetwork),
-    allowedPlatforms: Schema.Array(SocialPlatform),
+    allowedAdNetworks: AllowedAdNetworks,
+    allowedPlatforms: AllowedPlatforms,
     connectLinkId: ConnectLinkId,
     expiresAt: Schema.DateTimeUtc,
     label: ConnectLinkLabel,
@@ -79,8 +79,8 @@ export class ConnectLink extends Domain.Aggregate("ConnectLink", {
 
       return [
         new ConnectLinkCreated({
-          allowedAdNetworks: [...new Set(cmd.allowedAdNetworks)],
-          allowedPlatforms: [...new Set(cmd.allowedPlatforms)],
+          allowedAdNetworks: cmd.allowedAdNetworks,
+          allowedPlatforms: cmd.allowedPlatforms,
           connectLinkId: cmd.connectLinkId,
           expiresAt: cmd.expiresAt,
           label: cmd.label,

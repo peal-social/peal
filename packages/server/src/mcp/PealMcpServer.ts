@@ -81,3 +81,79 @@ export const PealMcpHttpLayer = PealMcpToolsLayer.pipe(
     }),
   ),
 );
+export interface CompactAnalyticsSummary {
+  readonly organicPostsCount: number;
+  readonly organicViewsTotal: number | null;
+  readonly paidCampaignsCount: number;
+  readonly paidSpendMinorUnitsTotal: number | null;
+  readonly strictSeparationInvariant: "organic_and_paid_never_blended";
+}
+
+/**
+ * Produces a token-efficient compact analytics summary for MCP clients while preserving
+ * strict organic/paid separation and never coercing missing (`null`) metrics to `0`.
+ */
+export const formatMcpCompactAnalytics = (input: {
+  readonly organicPosts: ReadonlyArray<{ readonly views: number | null }>;
+  readonly paidCampaigns: ReadonlyArray<{ readonly spendMinorUnits: number }> | null;
+}): CompactAnalyticsSummary => {
+  let organicViewsTotal: number | null = null;
+  for (const post of input.organicPosts) {
+    if (post.views !== null) {
+      organicViewsTotal = (organicViewsTotal ?? 0) + post.views;
+    }
+  }
+
+  let paidSpendMinorUnitsTotal: number | null = null;
+  if (input.paidCampaigns !== null) {
+    paidSpendMinorUnitsTotal = 0;
+    for (const row of input.paidCampaigns) {
+      paidSpendMinorUnitsTotal += row.spendMinorUnits;
+    }
+  }
+
+  return {
+    organicPostsCount: input.organicPosts.length,
+    organicViewsTotal,
+    paidCampaignsCount: input.paidCampaigns?.length ?? 0,
+    paidSpendMinorUnitsTotal,
+    strictSeparationInvariant: "organic_and_paid_never_blended",
+  };
+};
+
+export interface McpErrorHint {
+  readonly code: string;
+  readonly hint: string;
+  readonly isError: true;
+  readonly retryable: boolean;
+}
+
+/**
+ * Formats structured MCP `isError: true` hints so agents self-recover cleanly
+ * without guessing or attempting forbidden human-only actions.
+ */
+export const formatMcpErrorHint = (code: string, message: string): McpErrorHint => {
+  if (code === "HUMAN_SESSION_REQUIRED") {
+    return {
+      code,
+      hint: `${message} Surface the Change Sheet or approval URL to a human workspace owner instead of retrying via MCP.`,
+      isError: true,
+      retryable: false,
+    };
+  }
+  if (code === "RATE_LIMITED") {
+    return {
+      code,
+      hint: `${message} Respect Retry-After before re-issuing this MCP call.`,
+      isError: true,
+      retryable: true,
+    };
+  }
+
+  return {
+    code,
+    hint: message,
+    isError: true,
+    retryable: code === "UPSTREAM_UNAVAILABLE",
+  };
+};

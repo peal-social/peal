@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import typing
+import uuid
 
 import httpx
 
@@ -19,6 +20,96 @@ from .webhooks_custom import (
     construct_standard_webhook_event,
     verify_standard_webhook_signature,
 )
+
+
+class PealApiError(Exception):
+    """Typed base error raised for structured Peal REST API error envelopes."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str = "API_ERROR",
+        status_code: int = 500,
+        retryable: bool = False,
+        hint: typing.Optional[str] = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.status_code = status_code
+        self.retryable = retryable
+        self.hint = hint
+
+
+class PartialPublishError(PealApiError):
+    """Raised when a multi-target publish partially fails while keeping successful targets live."""
+
+    def __init__(self, message: str, failed_target_ids: typing.Sequence[str]) -> None:
+        super().__init__(
+            message,
+            code="PARTIAL_PUBLISH_FAILURE",
+            status_code=207,
+            retryable=True,
+            hint="Retry only failed targets via POST /v1/posts/{postId}/targets/{targetId}/retry.",
+        )
+        self.failed_target_ids = list(failed_target_ids)
+
+
+class HumanApprovalRequiredError(PealApiError):
+    """Raised when an API key or MCP token attempts a human-session-only approval."""
+
+    def __init__(self, message: str, *, hint: typing.Optional[str] = None) -> None:
+        super().__init__(
+            message,
+            code="HUMAN_SESSION_REQUIRED",
+            status_code=403,
+            retryable=False,
+            hint=hint or "Complete this approval in an interactive human browser session.",
+        )
+
+
+class RateLimitError(PealApiError):
+    """Raised on HTTP 429 Too Many Requests responses."""
+
+    def __init__(
+        self, message: str, *, retry_after_seconds: typing.Optional[int] = None
+    ) -> None:
+        super().__init__(
+            message,
+            code="RATE_LIMITED",
+            status_code=429,
+            retryable=True,
+            hint=(
+                f"Wait {retry_after_seconds}s before retrying."
+                if retry_after_seconds is not None
+                else "Back off exponentially before retrying."
+            ),
+        )
+        self.retry_after_seconds = retry_after_seconds
+
+
+def generate_idempotency_key() -> str:
+    """Generates a UUIDv4 idempotency key for safe mutation retries."""
+    return str(uuid.uuid4())
+
+
+T = typing.TypeVar("T")
+
+
+def iterate_cursor_pages(
+    fetch_page: typing.Callable[[typing.Optional[str]], typing.Mapping[str, typing.Any]],
+) -> typing.Iterator[typing.Any]:
+    """Iterates across cursor-paginated Peal REST list responses."""
+    cursor: typing.Optional[str] = None
+    while True:
+        page = fetch_page(cursor)
+        for item in page.get("data", []):
+            yield item
+        pagination = page.get("pagination") or {}
+        next_cursor = pagination.get("nextCursor")
+        if not next_cursor:
+            break
+        cursor = str(next_cursor)
 
 
 def _resolve_client_kwargs(
@@ -38,7 +129,11 @@ def _resolve_client_kwargs(
     if base_url is not None and environment is not None:
         raise ValueError("Cannot specify both base_url and environment")
 
-    env_base_url = (os.getenv("PEAL_BASE_URL") or "").strip() or None
+    env_base_url = (
+        (os.getenv("PEAL_BASE_URL") or "").strip()
+        or (os.getenv("PEAL_API_URL") or "").strip()
+        or None
+    )
     env_token = (os.getenv("PEAL_API_KEY") or "").strip() or None
 
     normalized_base_url = base_url.strip() if base_url is not None else None

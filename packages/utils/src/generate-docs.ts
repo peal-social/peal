@@ -156,6 +156,16 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     },
   ],
   [
+    "GOOGLE_ADS_GCP_TIER",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "Optional Google Ads GCP project access tier hint (`explorer`, `basic`, or `standard`) for adaptive quota budgeting.",
+      requiredDisplay: "No",
+      section: "socialAndAds",
+    },
+  ],
+  [
     "GOOGLE_CLIENT_ID",
     {
       defaultDisplay: "—",
@@ -183,6 +193,16 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
         "Network interface bound by `@peal/server` (`127.0.0.1` for local dev, `0.0.0.0` inside Docker containers).",
       requiredDisplay: "No",
       section: "core",
+    },
+  ],
+  [
+    "LINKEDIN_API_VERSION",
+    {
+      defaultDisplay: "`202611`",
+      purpose:
+        "Active LinkedIn REST API `Linkedin-Version` monthly header (`YYYYMM`).",
+      requiredDisplay: "No",
+      section: "socialAndAds",
     },
   ],
   [
@@ -541,6 +561,25 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     },
   ],
   [
+    "TIKTOK_ADS_APP_ID",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "TikTok Marketing API v1.3 app ID for paid ad account OAuth and campaign reporting.",
+      requiredDisplay: "No",
+      section: "socialAndAds",
+    },
+  ],
+  [
+    "TIKTOK_ADS_APP_SECRET",
+    {
+      defaultDisplay: "—",
+      purpose: "TikTok Marketing API v1.3 app secret (redacted).",
+      requiredDisplay: "No",
+      section: "socialAndAds",
+    },
+  ],
+  [
     "TIKTOK_CLIENT_KEY",
     {
       defaultDisplay: "—",
@@ -555,6 +594,36 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
       defaultDisplay: "—",
       purpose:
         "TikTok Login Kit / Content Posting API client secret (redacted).",
+      requiredDisplay: "No",
+      section: "socialAndAds",
+    },
+  ],
+  [
+    "X_ADS_CONSUMER_KEY",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "BYO approved X Ads OAuth 1.0a Consumer Key (only active when `X_ADS_ENABLED=true`; note OAuth 1.0a retires `2027-03-31`).",
+      requiredDisplay: "No",
+      section: "socialAndAds",
+    },
+  ],
+  [
+    "X_ADS_CONSUMER_SECRET",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "BYO approved X Ads OAuth 1.0a Consumer Secret (redacted; only active when `X_ADS_ENABLED=true`).",
+      requiredDisplay: "No",
+      section: "socialAndAds",
+    },
+  ],
+  [
+    "X_ADS_ENABLED",
+    {
+      defaultDisplay: "`false`",
+      purpose:
+        "Fail-closed feature gate for conditional X Ads REST v12 integration (`true` enables BYO OAuth 1.0a X Ads routes and adapter).",
       requiredDisplay: "No",
       section: "socialAndAds",
     },
@@ -770,27 +839,23 @@ const humanOnlyCommands = [
   "EraseWorkspace",
 ] as const;
 
+const OpenApiOperationSummarySchema = Schema.Struct({
+  summary: Schema.optional(Schema.String),
+  "x-fern-sdk-group-name": Schema.optional(Schema.String),
+  "x-fern-sdk-method-name": Schema.optional(Schema.String),
+  "x-fern-streaming": Schema.optional(Schema.Json),
+});
+
 const OpenApiSummarySchema = Schema.fromJsonString(
   Schema.Struct({
     paths: Schema.Record(
       Schema.String,
       Schema.Struct({
-        get: Schema.optional(
-          Schema.Struct({
-            summary: Schema.optional(Schema.String),
-            "x-fern-sdk-group-name": Schema.optional(Schema.String),
-            "x-fern-sdk-method-name": Schema.optional(Schema.String),
-            "x-fern-streaming": Schema.optional(Schema.Json),
-          })
-        ),
-        post: Schema.optional(
-          Schema.Struct({
-            summary: Schema.optional(Schema.String),
-            "x-fern-sdk-group-name": Schema.optional(Schema.String),
-            "x-fern-sdk-method-name": Schema.optional(Schema.String),
-            "x-fern-streaming": Schema.optional(Schema.Json),
-          })
-        ),
+        delete: Schema.optional(OpenApiOperationSummarySchema),
+        get: Schema.optional(OpenApiOperationSummarySchema),
+        patch: Schema.optional(OpenApiOperationSummarySchema),
+        post: Schema.optional(OpenApiOperationSummarySchema),
+        put: Schema.optional(OpenApiOperationSummarySchema),
       })
     ),
   })
@@ -1283,6 +1348,13 @@ peal create-post --json '{"workspaceId":"ws_northstar","postId":"post_1","idempo
 peal workspace-posts get --key ws_northstar
 peal workspace-ads get --key ws_northstar
 \`\`\`
+
+## Deep Reference Guides
+
+- [Multi-Tenant Profiles, Connect Sessions & Media Uploads](references/connect-and-media.md)
+- [Platform Publishing Rules & Pre-Flight Validation](references/publishing-rules.md)
+- [Paid Ads Safety Containment & Change Sheets](references/ads-safety.md)
+- [Strictly Separated Analytics, Delta Sync & Webhook DLQ](references/analytics-delta.md)
 `;
 };
 
@@ -1298,19 +1370,19 @@ const buildSdkAndApiMdx = (rootDir: string): string => {
   let endpointCount = 0;
 
   for (const [routePath, item] of Object.entries(spec.paths)) {
-    const op = item.post ?? item.get;
+    for (const op of [item.get, item.post, item.put, item.patch, item.delete]) {
+      if (op !== undefined) {
+        endpointCount += 1;
+        const group = op["x-fern-sdk-group-name"] ?? "other";
+        const method = op["x-fern-sdk-method-name"] ?? routePath;
+        const list = grouped.get(group) ?? [];
 
-    if (op !== undefined) {
-      endpointCount += 1;
-      const group = op["x-fern-sdk-group-name"] ?? "other";
-      const method = op["x-fern-sdk-method-name"] ?? routePath;
-      const list = grouped.get(group) ?? [];
+        list.push(method);
+        grouped.set(group, list);
 
-      list.push(method);
-      grouped.set(group, list);
-
-      if (op["x-fern-streaming"] !== undefined) {
-        streamPaths.push(`\`${group}.${method}()\` (\`${routePath}\`)`);
+        if (op["x-fern-streaming"] !== undefined) {
+          streamPaths.push(`\`${group}.${method}()\` (\`${routePath}\`)`);
+        }
       }
     }
   }

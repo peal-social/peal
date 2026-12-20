@@ -36,7 +36,7 @@ export const isSocialPlatform = (value: string): value is SocialPlatform =>
   value === "bluesky";
 
 export const isAdNetwork = (value: string): value is AdNetwork =>
-  value === "meta" || value === "google";
+  value === "meta" || value === "google" || value === "tiktok" || value === "x";
 
 export const isApiScope = (value: string): value is ApiScope =>
   value === "workspace:read" ||

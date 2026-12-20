@@ -298,6 +298,12 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                       size: "sm",
                       variant: "secondary",
                     }),
+                    PealButton(h, {
+                      children: ["Connect TikTok Ads"],
+                      onPress: options.onConnectAdNetwork("tiktok"),
+                      size: "sm",
+                      variant: "secondary",
+                    }),
                   ],
                 }
               : {}),
@@ -537,6 +543,12 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
               size: "sm",
               variant: "secondary",
             }),
+            PealButton(h, {
+              children: ["Connect TikTok Ads"],
+              onPress: options.onConnectAdNetwork("tiktok"),
+              size: "sm",
+              variant: "secondary",
+            }),
           ),
         options.accounts.length === 0 &&
           PealEmptyState(h, {
@@ -552,6 +564,12 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                     PealButton(h, {
                       children: ["Connect Google Ads"],
                       onPress: options.onConnectAdNetwork("google"),
+                      size: "sm",
+                      variant: "secondary",
+                    }),
+                    PealButton(h, {
+                      children: ["Connect TikTok Ads"],
+                      onPress: options.onConnectAdNetwork("tiktok"),
                       size: "sm",
                       variant: "secondary",
                     }),
@@ -604,7 +622,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                       h.div.class("grid grid-cols-2 gap-2.5").children(
                         PealInput(h, {
                           id: `ad-daily-cap-${account.id}`,
-                          label: "Daily cap (USD)",
+                          label: `Daily cap (${account.currency})`,
                           onInput: (val) =>
                             options.onChangeAccountDailyCap?.(account.id, val) ??
                             options.onToggleAccountWrites(account.id, writesEnabled),
@@ -613,7 +631,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                         }),
                         PealInput(h, {
                           id: `ad-monthly-cap-${account.id}`,
-                          label: "Monthly ceiling (USD)",
+                          label: `Monthly ceiling (${account.currency})`,
                           onInput: (val) =>
                             options.onChangeAccountMonthlyCeiling?.(account.id, val) ??
                             options.onToggleAccountWrites(account.id, writesEnabled),

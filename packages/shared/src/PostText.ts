@@ -1,7 +1,8 @@
 import * as Schema from "effect/Schema";
 import type { MediaType, SocialPlatform } from "./Platforms.ts";
 import { mediaKindOf } from "./Platforms.ts";
-import type { TargetOptions } from "./TargetOptions.ts";
+import type { TargetOptions, TikTokOptions } from "./TargetOptions.ts";
+import { maxTikTokPhotoTitleLength } from "./TargetOptions.ts";
 import { xLinksIn } from "./XLinks.ts";
 
 export { xLinksIn, type XLink } from "./XLinks.ts";
@@ -480,7 +481,7 @@ const firstComment = (
   maximum: 1,
 });
 
-/** Official V1 text, media, thread, and first-comment rules for all 8 social platforms. */
+/** Official text, media, thread, and first-comment rules for all 8 social platforms. */
 export const platformRules: Readonly<Record<SocialPlatform, PlatformRules>> = {
   bluesky: {
     followUps: thread,
@@ -943,6 +944,197 @@ export const validatePostPart = (
         });
       }
     }
+  }
+
+  return issues;
+};
+
+/** Maximum UTF-16 length for TikTok video captions (`title`) and Photo Mode `description`. */
+export const maxTikTokVideoTitleLength = 2200;
+export const maxTikTokPhotoDescriptionLength = 4000;
+
+/** Portable ATProto rich-text facet using exact UTF-8 byte offsets. */
+export type BlueskyFacetFeature =
+  | { readonly $type: "app.bsky.richtext.facet#link"; readonly uri: string }
+  | { readonly $type: "app.bsky.richtext.facet#tag"; readonly tag: string }
+  | { readonly $type: "app.bsky.richtext.facet#mention"; readonly did: string };
+
+export interface BlueskyFacet {
+  readonly features: readonly BlueskyFacetFeature[];
+  readonly index: { readonly byteEnd: number; readonly byteStart: number };
+}
+
+const BSKY_URL_RE = /https?:\/\/[^\s<>()[\]{}"']+/gu;
+const BSKY_TAG_RE = /(?<![\p{L}\p{N}_&#])#([\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*)/gu;
+const BSKY_MENTION_RE =
+  /(?<![\p{L}\p{N}_@.-])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+)/gu;
+
+const isTrailingUrlPunctCode = (code: number): boolean =>
+  code === 46 || // '.'
+  code === 44 || // ','
+  code === 33 || // '!'
+  code === 63 || // '?'
+  code === 59 || // ';'
+  code === 58; // ':'
+
+const trimTrailingUrlPunct = (raw: string): string => {
+  let end = raw.length;
+  while (end > 0 && isTrailingUrlPunctCode(raw.charCodeAt(end - 1))) {
+    end -= 1;
+  }
+  return end === raw.length ? raw : raw.slice(0, end);
+};
+
+/**
+ * Extracts ATProto rich-text facets (`link`, `tag`, and optionally resolved `@mention` DIDs)
+ * using exact portable UTF-8 byte offsets (no Node `Buffer` dependency).
+ */
+export const extractBlueskyFacets = (
+  text: string,
+  resolvedMentions?: Readonly<Record<string, string>>,
+): readonly BlueskyFacet[] => {
+  const hasHttp = text.includes("http");
+  const hasHash = text.includes("#");
+  const hasAt = resolvedMentions !== undefined && text.includes("@");
+  if (!hasHttp && !hasHash && !hasAt) {
+    return [];
+  }
+
+  const facets: BlueskyFacet[] = [];
+
+  const overlaps = (byteStart: number, byteEnd: number): boolean =>
+    facets.some(
+      (existing) => byteStart < existing.index.byteEnd && byteEnd > existing.index.byteStart,
+    );
+
+  if (hasHttp) {
+    let lastCharIdx = 0;
+    let lastByteOffset = 0;
+    for (const match of text.matchAll(BSKY_URL_RE)) {
+      const uri = trimTrailingUrlPunct(match[0]);
+      if (uri.length === 0) {
+        continue;
+      }
+
+      const idx = match.index;
+      if (idx > lastCharIdx) {
+        lastByteOffset += utf8BytesOf(text.slice(lastCharIdx, idx));
+        lastCharIdx = idx;
+      }
+
+      const byteStart = lastByteOffset;
+      const byteEnd = byteStart + utf8BytesOf(uri);
+      facets.push({
+        features: [{ $type: "app.bsky.richtext.facet#link", uri }],
+        index: { byteEnd, byteStart },
+      });
+    }
+  }
+
+  if (hasHash) {
+    let lastCharIdx = 0;
+    let lastByteOffset = 0;
+    for (const match of text.matchAll(BSKY_TAG_RE)) {
+      const tag = match[1];
+      if (tag === undefined || tag.length === 0 || tag.length > 64) {
+        continue;
+      }
+
+      const idx = match.index;
+      if (idx > lastCharIdx) {
+        lastByteOffset += utf8BytesOf(text.slice(lastCharIdx, idx));
+        lastCharIdx = idx;
+      }
+
+      const byteStart = lastByteOffset;
+      const byteEnd = byteStart + utf8BytesOf(match[0]);
+      if (overlaps(byteStart, byteEnd)) {
+        continue;
+      }
+
+      facets.push({
+        features: [{ $type: "app.bsky.richtext.facet#tag", tag }],
+        index: { byteEnd, byteStart },
+      });
+    }
+  }
+
+  if (hasAt && resolvedMentions !== undefined) {
+    let lastCharIdx = 0;
+    let lastByteOffset = 0;
+    for (const match of text.matchAll(BSKY_MENTION_RE)) {
+      const handle = match[1]?.toLowerCase();
+      const did = handle === undefined ? undefined : resolvedMentions[handle];
+      if (did === undefined || did.length === 0) {
+        continue;
+      }
+
+      const idx = match.index;
+      if (idx > lastCharIdx) {
+        lastByteOffset += utf8BytesOf(text.slice(lastCharIdx, idx));
+        lastCharIdx = idx;
+      }
+
+      const byteStart = lastByteOffset;
+      const byteEnd = byteStart + utf8BytesOf(match[0]);
+      if (overlaps(byteStart, byteEnd)) {
+        continue;
+      }
+
+      facets.push({
+        features: [{ $type: "app.bsky.richtext.facet#mention", did }],
+        index: { byteEnd, byteStart },
+      });
+    }
+  }
+
+  return facets.length > 1
+    ? facets.toSorted((a, b) => a.index.byteStart - b.index.byteStart)
+    : facets;
+};
+
+export interface TikTokDisclosureIssue {
+  readonly code:
+    | "tiktok_branded_content_cannot_be_private"
+    | "tiktok_commercial_disclosure_incomplete"
+    | "tiktok_photo_title_too_long";
+  readonly message: string;
+}
+
+/**
+ * Pure pre-flight validator for TikTok commercial/UX disclosure rules required by TikTok Audit.
+ */
+export const validateTikTokDisclosures = (
+  options: TikTokOptions,
+): readonly TikTokDisclosureIssue[] => {
+  const issues: TikTokDisclosureIssue[] = [];
+
+  if (options.brandContent === true && options.privacyLevel === "SELF_ONLY") {
+    issues.push({
+      code: "tiktok_branded_content_cannot_be_private",
+      message: "TikTok branded content (brandContent=true) cannot be published as SELF_ONLY.",
+    });
+  }
+
+  if (
+    options.commercialContent === true &&
+    options.brandOrganic !== true &&
+    options.brandContent !== true
+  ) {
+    issues.push({
+      code: "tiktok_commercial_disclosure_incomplete",
+      message: "TikTok commercialContent=true requires selecting brandOrganic and/or brandContent.",
+    });
+  }
+
+  if (
+    options.photoTitle !== undefined &&
+    measureText(options.photoTitle, "utf16Units") > maxTikTokPhotoTitleLength
+  ) {
+    issues.push({
+      code: "tiktok_photo_title_too_long",
+      message: `TikTok photoTitle exceeds ${String(maxTikTokPhotoTitleLength)} UTF-16 code units.`,
+    });
   }
 
   return issues;

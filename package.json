@@ -42,6 +42,7 @@
     "test": "bun run test:unit && bun run test:prove",
     "test:tear": "cd packages/server/test && ../../../node_modules/.bin/tear test --runs 200 --fixed --schedule random",
     "test:tear:browser": "bun run --cwd packages/app build && ./node_modules/.bin/tear test packages/e2e/test/app-browser.system.ts --runs 10 --fixed",
+    "test:tla": "bun packages/utils/src/run-tla.ts",
     "mutate:diff": "bun packages/utils/src/mutate-diff.ts",
     "verify": "bun packages/utils/src/verify.ts",
     "build": "vp run --cache -F './packages/*' build"

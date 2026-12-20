@@ -1,0 +1,20 @@
+# Platform Publishing Rules & Pre-Flight Validation
+
+Always run `POST /v1/posts/validate` before scheduling or publishing to catch platform-specific rules without mutating state or spending upstream quota.
+
+## Counting Modes
+
+- **X**: weighted character count (`280` weighted units; every URL counts as `23` weighted units). Outbound links on Peal Cloud are hard-blocked (`$0.20`/link post); use an X text override or BYO X App / self-hosting.
+- **Bluesky**: Unicode grapheme clusters (`300` max) with UTF-8 byte-indexed facets.
+- **YouTube**: UTF-8 byte counting (`100` bytes title, `5,000` bytes description). API/MCP posts targeting YouTube require prior human approval (`POST /v1/posts/{postId}/approve` from an interactive human session).
+- **Instagram, Facebook Pages, Threads, LinkedIn, TikTok**: UTF-16 code units.
+
+## TikTok Commercial Disclosures & Delivery
+
+- When `commercialContent` is enabled, at least one of `brandOrganic` or `brandContent` must be `true`.
+- Paid brand-content posts (`brandContent: true`) cannot use `privacyLevel: SELF_ONLY`.
+- Unaudited apps fall back to `draftInbox` or private self-only quarantine; Direct Posts are live-verified 5 minutes after publish.
+
+## Single-Target Retry
+
+On partial multi-target failure, successful targets stay live. Retry only failed targets via `POST /v1/posts/{postId}/targets/{targetId}/retry`.

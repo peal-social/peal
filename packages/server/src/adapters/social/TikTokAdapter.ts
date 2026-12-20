@@ -1,5 +1,7 @@
 import * as TikTokBusinessCredentials from "@distilled.cloud/tiktok-business/Credentials";
 import { createBusinessComment } from "@distilled.cloud/tiktok-business/tiktok-business";
+import { validateTikTokDisclosures } from "@peal/shared/PostText";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -305,6 +307,14 @@ const classifyTikTokApiError = (
     });
   }
 
+  if (lowerCode.includes("unaudited_client_can_only_post_to_private_accounts")) {
+    return new SocialAdapterError({
+      kind: "content_rejected",
+      platform: "tiktok",
+      reason: `UNAUDITED_SELF_ONLY_LOCK: ${reason}`,
+    });
+  }
+
   if (lowerCode.includes("user_banned")) {
     return new SocialAdapterError({
       kind: "content_rejected",
@@ -356,13 +366,75 @@ const decodeErrorEnvelope = (
  *   - 5-minute live public-visibility verification (`/v2/post/publish/status/fetch/`) catching private quarantine
  * - `@distilled.cloud/tiktok-business` (`createBusinessComment`) for optional pinned first comment
  */
+const TikTokVideoListResponse = Schema.Struct({
+  data: Schema.optional(
+    Schema.Struct({
+      videos: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            comment_count: Schema.optional(Schema.Finite),
+            create_time: Schema.optional(Schema.Finite),
+            id: Schema.String,
+            like_count: Schema.optional(Schema.Finite),
+            share_count: Schema.optional(Schema.Finite),
+            share_url: Schema.optional(Schema.String),
+            view_count: Schema.optional(Schema.Finite),
+          }),
+        ),
+      ),
+    }),
+  ),
+});
+
 export const makeTikTokAdapter = (
   publicHttp: PublicHttpShape,
   httpClient: HttpClient.HttpClient,
   options?: TikTokAdapterOptions,
 ): SocialPlatformAdapter => ({
-  fetchNativePosts: Effect.fn(function* () {
-    return [];
+  fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
+    const req = yield* HttpClientRequest.post(
+      "https://open.tiktokapis.com/v2/video/list/?fields=id,create_time,share_url,view_count,like_count,comment_count,share_count",
+    ).pipe(
+      HttpClientRequest.setHeader(
+        "authorization",
+        `Bearer ${Redacted.value(credentials.accessToken)}`,
+      ),
+      HttpClientRequest.bodyJson({ max_count: Math.min(20, Math.max(1, limit)) }),
+      Effect.option,
+    );
+    if (req._tag === "None") {
+      return [];
+    }
+
+    const parsed = yield* publicHttp.execute(req.value).pipe(
+      Effect.flatMap((res) =>
+        res.status >= 200 && res.status < 300
+          ? res.json.pipe(Effect.flatMap(Schema.decodeUnknownEffect(TikTokVideoListResponse)))
+          : Effect.succeed({ data: { videos: [] } }),
+      ),
+      Effect.orElseSucceed(() => ({ data: { videos: [] } })),
+    );
+
+    const handle = credentials.handle.replace(/^@/, "");
+
+    return (parsed.data?.videos ?? []).map((video) => ({
+      clicks: null,
+      comments: video.comment_count !== undefined ? Math.trunc(video.comment_count) : null,
+      externalPostId: video.id,
+      impressions: null,
+      likes: video.like_count !== undefined ? Math.trunc(video.like_count) : null,
+      permalink: video.share_url ?? `https://www.tiktok.com/@${handle}/video/${video.id}`,
+      platform: "tiktok" as const,
+      publishedAtIso:
+        video.create_time !== undefined
+          ? DateTime.formatIso(DateTime.makeUnsafe(video.create_time * 1000))
+          : "2026-12-15T00:00:00.000Z",
+      reach: null,
+      saves: null,
+      shares: video.share_count !== undefined ? Math.trunc(video.share_count) : null,
+      source: "native" as const,
+      views: video.view_count !== undefined ? Math.trunc(video.view_count) : null,
+    }));
   }),
 
   platform: "tiktok",
@@ -379,6 +451,18 @@ export const makeTikTokAdapter = (
 
     const tiktokOptions =
       input.targetOptions.platform === "tiktok" ? input.targetOptions : undefined;
+    if (tiktokOptions !== undefined) {
+      const disclosureIssues = validateTikTokDisclosures(tiktokOptions);
+      const firstIssue = disclosureIssues[0];
+      if (firstIssue !== undefined) {
+        return yield* new SocialAdapterError({
+          kind: "content_rejected",
+          platform: "tiktok",
+          reason: firstIssue.message,
+        });
+      }
+    }
+
     const mode = tiktokOptions?.deliveryMode === "draftInbox" ? "draftInbox" : "direct";
     const privacyLevel = tiktokOptions?.privacyLevel ?? "PUBLIC_TO_EVERYONE";
     const authHeader = `Bearer ${Redacted.value(input.credentials.accessToken)}`;

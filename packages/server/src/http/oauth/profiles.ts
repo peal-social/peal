@@ -455,6 +455,22 @@ export const resolveAdAccountProfile = (
       };
     }
 
+    if (network === "tiktok") {
+      return yield* new OAuthProfileLookupError({
+        code: "no_accessible_ad_account",
+        provider: network,
+        reason: "TikTok Ads advertiser discovery requires a valid TikTok Business advertiser token",
+      });
+    }
+
+    if (network === "x") {
+      return yield* new OAuthProfileLookupError({
+        code: "no_accessible_ad_account",
+        provider: network,
+        reason: "X Ads account discovery requires approved X Ads OAuth 1.0a partner credentials",
+      });
+    }
+
     // Google Ads accessible customer lookup (developer-token header is optional since Sep 2026)
     let req = HttpClientRequest.get(
       "https://googleads.googleapis.com/v26/customers:listAccessibleCustomers",

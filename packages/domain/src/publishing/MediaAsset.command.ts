@@ -17,6 +17,7 @@ export class MediaUploadReserved extends Domain.Event("MediaUploadReserved", {
   fileName: Schema.NonEmptyString,
   mediaId: MediaAssetId,
   storageKey: Schema.NonEmptyString,
+  uploadId: Schema.optionalKey(Schema.NonEmptyString),
   workspaceId: WorkspaceId,
 }) {}
 
@@ -49,6 +50,7 @@ export class ReserveMediaUpload extends Domain.Command("ReserveMediaUpload", {
     fileName: Schema.NonEmptyString,
     mediaId: MediaAssetId,
     storageKey: Schema.NonEmptyString,
+    uploadId: Schema.optionalKey(Schema.NonEmptyString),
     workspaceId: WorkspaceId,
   },
   middleware: [Session],

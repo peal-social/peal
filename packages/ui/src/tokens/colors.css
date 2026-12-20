@@ -1,4 +1,4 @@
-/* Peal V2 calm minimalist semantic tokens (effectcn + shadcn neutral zinc foundation + Peal facets) */
+/* Peal calm minimalist semantic tokens (effectcn + shadcn neutral zinc foundation + Peal facets) */
 :root {
   --font-sans:
     "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
@@ -21,6 +21,16 @@
   --ring: #18181b;
   --primary: #18181b;
   --primary-foreground: #fafafa;
+
+  /* Semantic surface & status tokens (single source of truth across light & dark themes) */
+  --surface-subtle: #fafafa;
+  --surface-elevated: #ffffff;
+  --status-success: #059669;
+  --status-success-surface: #ecfdf5;
+  --status-warning: #d97706;
+  --status-warning-surface: #fffbeb;
+  --status-danger: #dc2626;
+  --status-danger-surface: #fef2f2;
 
   /* Peal brand facets (used selectively for focus, active series, and semantic status) */
   --peal-blue-50: #eef1fe;
@@ -68,6 +78,14 @@
   --ring: #d4d4d8;
   --primary: #fafafa;
   --primary-foreground: #09090b;
+  --surface-subtle: #18181b;
+  --surface-elevated: #1c1c21;
+  --status-success: #34d399;
+  --status-success-surface: rgb(6 78 59 / 0.3);
+  --status-warning: #fbbf24;
+  --status-warning-surface: rgb(120 53 15 / 0.28);
+  --status-danger: #f87171;
+  --status-danger-surface: rgb(127 29 29 / 0.32);
 }
 
 /* Reset browser UA [popover] box on top-layer toast stacks so utility positioning and shadows apply cleanly */

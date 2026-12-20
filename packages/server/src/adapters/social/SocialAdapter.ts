@@ -87,22 +87,33 @@ export interface LiveVerificationResult {
 }
 
 export interface NativePostMetricRow {
-  readonly clicks: number;
-  readonly comments: number;
+  readonly avgWatchTimeMs?: number | null;
+  readonly clicks: number | null;
+  readonly comments: number | null;
+  readonly completionRate?: number | null;
   readonly externalPostId: string;
-  readonly impressions: number;
-  readonly likes: number;
+  readonly impressions: number | null;
+  readonly likes: number | null;
   readonly permalink: string;
   readonly platform: SocialPlatform;
   readonly publishedAtIso: string;
-  readonly shares: number;
+  readonly reach: number | null;
+  readonly saves: number | null;
+  readonly shares: number | null;
   readonly source: "native" | "peal";
+  readonly views: number | null;
+  readonly watchTimeMs?: number | null;
+}
+
+export interface FetchNativePostsOptions {
+  readonly xAnalyticsOptIn?: boolean;
 }
 
 export interface SocialPlatformAdapter {
   readonly fetchNativePosts: (
     credentials: SocialCredentials,
     limit?: number,
+    options?: FetchNativePostsOptions,
   ) => Effect.Effect<readonly NativePostMetricRow[], SocialAdapterError>;
   readonly platform: SocialPlatform;
   readonly publish: (

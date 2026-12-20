@@ -1,0 +1,367 @@
+import { describe, expect, test } from "bun:test";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
+import { SqlClient } from "effect/sql/SqlClient";
+import * as SqlSchema from "effect/sql/SqlSchema";
+import { withAdvisoryLock } from "../src/auth/AdvisoryLock.ts";
+import { OperationalStore, OperationalStorePostgres } from "../src/db/OperationalStore.ts";
+import { PlatformStore, PlatformStoreLive } from "../src/db/PlatformStore.ts";
+import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
+
+const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
+
+describe.skipIf(!postgresUrl)(
+  "PostgreSQL 18 live integration: PlatformStore, OperationalStore fencing & AdvisoryLock",
+  () => {
+    test("verifies atomic PlatformStore SQL, OperationalStore fencing/zombie reaper, and pinned AdvisoryLock with zero leaked pg_locks", async () => {
+      const dbUrl = postgresUrl;
+      if (dbUrl === undefined || dbUrl.length === 0) {
+        return;
+      }
+
+      const suffix = `${String(Date.now())}_${Math.random().toString(36).slice(2, 8)}`;
+      const ws = `ws_pg_${suffix}`;
+      const sqlLayer = makePostgresSqlLayer(Redacted.make(dbUrl), 4);
+      const storesLayer = Layer.mergeAll(
+        sqlLayer,
+        PlatformStoreLive.pipe(Layer.provide(sqlLayer)),
+        OperationalStorePostgres.pipe(Layer.provide(sqlLayer)),
+      );
+
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const platform = yield* PlatformStore;
+          const opStore = yield* OperationalStore;
+          const sql = yield* SqlClient;
+
+          // 1. Concurrent upsertProfile ON CONFLICT uniqueness
+          const [u1, u2] = yield* Effect.all(
+            [
+              platform.upsertProfile({
+                displayName: "Acme A",
+                externalId: `ext_${suffix}`,
+                workspaceId: ws,
+              }),
+              platform.upsertProfile({
+                displayName: "Acme B",
+                externalId: `ext_${suffix}`,
+                workspaceId: ws,
+              }),
+            ],
+            { concurrency: 2 },
+          );
+          expect(u1.profile.id).toBe(u2.profile.id);
+          expect([u1.created, u2.created].filter(Boolean).length).toBe(1);
+
+          // 2. Connect session expiry + single-finalize
+          yield* platform.createConnectSession({
+            connectUrl: `https://app.peal.example/connect/cs_exp_${suffix}`,
+            credentialsMode: "managed_oauth",
+            headless: false,
+            id: `cs_exp_${suffix}`,
+            platform: "instagram",
+            profileId: u1.profile.id,
+            redirectUrl: "https://customer.example/cb",
+            scopes: ["instagram_basic"],
+            ttlSeconds: -10,
+            workspaceId: ws,
+          });
+          const expFin = yield* platform.finalizeConnectSession({
+            selectedAccountIds: ["ig_1"],
+            sessionId: `cs_exp_${suffix}`,
+            workspaceId: ws,
+          });
+          expect(expFin.kind).toBe("expired");
+
+          yield* platform.createConnectSession({
+            connectUrl: `https://app.peal.example/connect/cs_ok_${suffix}`,
+            credentialsMode: "managed_oauth",
+            headless: false,
+            id: `cs_ok_${suffix}`,
+            platform: "threads",
+            profileId: u1.profile.id,
+            redirectUrl: "https://customer.example/cb",
+            scopes: ["threads_basic"],
+            ttlSeconds: 900,
+            workspaceId: ws,
+          });
+          const [f1, f2] = yield* Effect.all(
+            [
+              platform.finalizeConnectSession({
+                selectedAccountIds: ["th_1"],
+                sessionId: `cs_ok_${suffix}`,
+                workspaceId: ws,
+              }),
+              platform.finalizeConnectSession({
+                selectedAccountIds: ["th_2"],
+                sessionId: `cs_ok_${suffix}`,
+                workspaceId: ws,
+              }),
+            ],
+            { concurrency: 2 },
+          );
+          expect([f1.kind, f2.kind].toSorted()).toEqual(["already_finalized", "completed"]);
+
+          // 3. Concurrent reserveIdempotencyKey + replay + conflict
+          const idempKey = `ik_${suffix}`;
+          const [r1, r2] = yield* Effect.all(
+            [
+              platform.reserveIdempotencyKey({
+                key: idempKey,
+                method: "POST",
+                path: "/v1/profiles",
+                requestHash: "hash_1",
+                workspaceId: ws,
+              }),
+              platform.reserveIdempotencyKey({
+                key: idempKey,
+                method: "POST",
+                path: "/v1/profiles",
+                requestHash: "hash_1",
+                workspaceId: ws,
+              }),
+            ],
+            { concurrency: 2 },
+          );
+          expect([r1.kind, r2.kind].toSorted()).toEqual(["in_flight", "reserved"]);
+
+          const conflict = yield* platform.reserveIdempotencyKey({
+            key: idempKey,
+            method: "POST",
+            path: "/v1/profiles",
+            requestHash: "hash_other",
+            workspaceId: ws,
+          });
+          expect(conflict.kind).toBe("conflict");
+
+          yield* platform.storeIdempotencyResponse({
+            key: idempKey,
+            method: "POST",
+            path: "/v1/profiles",
+            requestHash: "hash_1",
+            responseJson: '{"ok":true}',
+            statusCode: 200,
+            workspaceId: ws,
+          });
+          const replayed = yield* platform.reserveIdempotencyKey({
+            key: idempKey,
+            method: "POST",
+            path: "/v1/profiles",
+            requestHash: "hash_1",
+            workspaceId: ws,
+          });
+          expect(replayed.kind).toBe("replay");
+
+          // 4. Concurrent multipart upload complete vs abort claim
+          const mediaId = `med_${suffix}`;
+          yield* platform.createUploadSession({
+            mediaId,
+            objectKey: `${ws}/${mediaId}.mp4`,
+            publicUrl: `https://cdn.peal.example/${mediaId}.mp4`,
+            uploadId: `up_${suffix}`,
+            workspaceId: ws,
+          });
+          const [uc1, uc2] = yield* Effect.all(
+            [
+              platform.claimUploadSessionTransition({
+                mediaId,
+                targetStatus: "completing",
+                workspaceId: ws,
+              }),
+              platform.claimUploadSessionTransition({
+                mediaId,
+                targetStatus: "aborting",
+                workspaceId: ws,
+              }),
+            ],
+            { concurrency: 2 },
+          );
+          expect([uc1.kind, uc2.kind].toSorted()).toEqual(["claimed", "conflict"]);
+
+          // 5. Concurrent webhook DLQ single replay
+          const dlqId = `whd_${suffix}`;
+          yield* platform.quarantineWebhookDelivery({
+            attempts: 3,
+            deliveryId: dlqId,
+            endpointId: "ep_pg",
+            endpointUrl: "https://hook.example.com",
+            eventId: `evt_${suffix}`,
+            eventType: "post.published",
+            lastError: "500",
+            lastStatusCode: 500,
+            payloadJson: "{}",
+            workspaceId: ws,
+          });
+          const [d1, d2] = yield* Effect.all(
+            [
+              platform.claimWebhookDlqForReplay(ws, "ep_pg", dlqId),
+              platform.claimWebhookDlqForReplay(ws, "ep_pg", dlqId),
+            ],
+            { concurrency: 2 },
+          );
+          expect([d1.kind, d2.kind].toSorted()).toEqual(["already_replayed", "claimed"]);
+
+          // 6. Durable Ad Safety & Change Sheet SQL transaction
+          const sheetId = `acs_${suffix}`;
+          yield* platform.createAdChangeSheet({
+            proposedDailyBudgetMinorUnits: 10_000,
+            sheet: {
+              adAccountId: `ad_${suffix}`,
+              approvedBy: null,
+              budgetDeltaPct: 10,
+              createdAt: new Date().toISOString(),
+              currency: "USD",
+              currentValue: "9000",
+              field: "daily_budget",
+              id: sheetId,
+              kind: "updateBudget",
+              learningPhaseWarning: false,
+              network: "meta",
+              proposedBy: "usr_agent",
+              proposedByKind: "agent",
+              proposedValue: "10000",
+              rationale: "Live Postgres test",
+              status: "pendingApproval",
+              targetRef: "cmp_1",
+            },
+            workspaceId: ws,
+          });
+
+          const readOnlyRes = yield* platform.approveAdChangeSheet({
+            approvedBy: "usr_owner",
+            changeSheetId: sheetId,
+            workspaceId: ws,
+          });
+          expect(readOnlyRes.kind).toBe("read_only");
+
+          yield* platform.upsertAdAccountSafety(ws, {
+            adAccountId: `ad_${suffix}`,
+            currency: "USD",
+            dailyBudgetCapMinorUnits: 20_000,
+            enableWrites: true,
+            learningPhaseWarnDeltaPct: 20,
+            max24hBudgetDeltaPct: 50,
+            maxCampaignsCreatedPer24h: 10,
+            monthlySpendCeilingMinorUnits: 500_000,
+            status: "writesApproved",
+          });
+
+          // High MTD spend must trigger spend_ceiling_exceeded
+          const overMtd = yield* platform.approveAdChangeSheet({
+            approvedBy: "usr_owner",
+            changeSheetId: sheetId,
+            currentMonthSpendMinorUnits: 495_000,
+            workspaceId: ws,
+          });
+          expect(overMtd.kind).toBe("spend_ceiling_exceeded");
+
+          const approvedRes = yield* platform.approveAdChangeSheet({
+            approvedBy: "usr_owner",
+            changeSheetId: sheetId,
+            currentMonthSpendMinorUnits: 0,
+            workspaceId: ws,
+          });
+          expect(approvedRes.kind).toBe("approved");
+
+          const rolledBack = yield* platform.rollbackAdChangeSheet({
+            changeSheetId: sheetId,
+            workspaceId: ws,
+          });
+          expect(rolledBack.kind).toBe("updated");
+
+          const reapproveAfterRollback = yield* platform.approveAdChangeSheet({
+            approvedBy: "usr_owner",
+            changeSheetId: sheetId,
+            workspaceId: ws,
+          });
+          expect(reapproveAfterRollback.kind).toBe("invalid_status");
+
+          // 7. OperationalStorePostgres fencing + zombie reaper
+          const nowMs = yield* Clock.currentTimeMillis;
+          const jobId = `job_pg_${suffix}`;
+          yield* opStore.enqueueJob({
+            fingerprint: null,
+            id: jobId,
+            kind: "erasure",
+            maxAttempts: 2,
+            payloadJson: "{}",
+            runAtMs: nowMs - 5_000,
+            targetRef: ws,
+            workspaceId: ws,
+          });
+          const claimed1 = yield* opStore.claimDueJobs("erasure", 50, -1000);
+          const myJob1 = claimed1.find((j) => j.id === jobId);
+          expect(myJob1?.attempts).toBe(1);
+
+          const claimed2 = yield* opStore.claimDueJobs("erasure", 50, 60_000);
+          const myJob2 = claimed2.find((j) => j.id === jobId);
+          expect(myJob2?.attempts).toBe(2);
+
+          // Stale attempt=1 failJob must NOT touch attempt=2
+          yield* opStore.failJob(jobId, "stale", nowMs - 5_000, 1);
+          yield* opStore.completeJob(jobId, 2);
+
+          const zombieId = `job_pg_zombie_${suffix}`;
+          yield* opStore.enqueueJob({
+            fingerprint: null,
+            id: zombieId,
+            kind: "erasure",
+            maxAttempts: 1,
+            payloadJson: "{}",
+            runAtMs: nowMs - 5_000,
+            targetRef: ws,
+            workspaceId: ws,
+          });
+          const z1 = yield* opStore.claimDueJobs("erasure", 50, -1000);
+          expect(z1.some((j) => j.id === zombieId)).toBe(true);
+          const z2 = yield* opStore.claimDueJobs("erasure", 50, 60_000);
+          expect(z2.some((j) => j.id === zombieId)).toBe(false);
+
+          const zombieStatusQuery = SqlSchema.findOneOption({
+            Request: Schema.String,
+            Result: Schema.Struct({ status: Schema.String }),
+            execute: (id) => sql`SELECT status FROM peal_scheduled_jobs WHERE id = ${id}`,
+          });
+          const zombieRow = yield* zombieStatusQuery(zombieId);
+          expect(Option.isSome(zombieRow) ? zombieRow.value.status : null).toBe("failed");
+
+          // 8. AdvisoryLock mutual exclusion + zero leaked pg_locks on real Postgres pool
+          const lockKey = `pg_lock_${suffix}`;
+          const activeRef = yield* Ref.make(0);
+          const maxActiveRef = yield* Ref.make(0);
+
+          const criticalSection = withAdvisoryLock(
+            lockKey,
+            Effect.gen(function* () {
+              const curr = yield* Ref.updateAndGet(activeRef, (n) => n + 1);
+              yield* Ref.update(maxActiveRef, (m) => Math.max(m, curr));
+              yield* Effect.sleep("25 millis");
+              yield* Ref.update(activeRef, (n) => n - 1);
+            }),
+          );
+
+          yield* Effect.all([criticalSection, criticalSection], { concurrency: 2 });
+          const maxActive = yield* Ref.get(maxActiveRef);
+          expect(maxActive).toBe(1);
+
+          const leakedLocksQuery = SqlSchema.findAll({
+            Request: Schema.String,
+            Result: Schema.Struct({ objid: Schema.Unknown }),
+            execute: (key) => sql`
+              SELECT objid FROM pg_locks
+              WHERE locktype = 'advisory'
+                AND ((classid::bigint << 32) | objid::bigint) = hashtextextended(${key}, 0)
+            `,
+          });
+          const leaked = yield* leakedLocksQuery(lockKey);
+          expect(leaked.length).toBe(0);
+        }).pipe(Effect.provide(storesLayer)),
+      );
+    });
+  },
+);

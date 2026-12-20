@@ -2,9 +2,9 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { AdAccountId, AdCampaignId, AdChangeProposalId, PostId } from "./Ids.ts";
 
-/** The 2 paid advertising networks supported in Peal V1: Meta Ads and Google Ads. */
-export const AdNetwork = Schema.Literals(["meta", "google"]).annotate({
-  description: "Supported paid advertising network (`meta` or `google`).",
+/** The 4 paid advertising networks supported in Peal: Meta Ads, Google Ads, TikTok Ads, and gated X Ads. */
+export const AdNetwork = Schema.Literals(["meta", "google", "tiktok", "x"]).annotate({
+  description: "Supported paid advertising network (`meta`, `google`, `tiktok`, or gated `x`).",
   identifier: "AdNetwork",
 });
 export type AdNetwork = typeof AdNetwork.Type;
@@ -28,29 +28,194 @@ export type AdAccountStatus = typeof AdAccountStatus.Type;
 /** Explicit attribution window metadata kept alongside every synced paid metric. */
 export const AttributionWindow = Schema.Literals([
   "1d_view_7d_click",
+  "1d_engaged_view_7d_click",
   "7d_click",
+  "1d_click",
   "28d_click",
   "30d_click",
+  "data_driven",
   "custom",
 ]).annotate({
   description:
-    "Explicit paid-ads attribution window attached to every synced performance row so paid and organic metrics are never conflated.",
+    "Explicit paid-ads attribution window attached to every synced performance row so paid and organic metrics are never conflated (`28d_click` retained for persisted decode compatibility).",
   identifier: "AttributionWindow",
 });
 export type AttributionWindow = typeof AttributionWindow.Type;
 
+/** Uppercase ISO-4217 three-letter currency code (e.g. `USD`, `EUR`, `JPY`, `KWD`). */
+export const Iso4217Currency = Schema.String.check(
+  Schema.isPattern(/^[A-Z]{3}$/, {
+    description: "Three-letter uppercase ISO-4217 currency code",
+  }),
+).annotate({
+  description: "ISO-4217 3-letter currency code for connected external ad accounts.",
+  identifier: "Iso4217Currency",
+});
+export type Iso4217Currency = typeof Iso4217Currency.Type;
+
+const ZERO_DECIMAL_ISO_CURRENCIES = new Set([
+  "BIF",
+  "CLP",
+  "DJF",
+  "GNF",
+  "ISK",
+  "JPY",
+  "KMF",
+  "KRW",
+  "PYG",
+  "RWF",
+  "TWD",
+  "UGX",
+  "VND",
+  "VUV",
+  "XAF",
+  "XOF",
+  "XPF",
+]);
+
+const META_OFFSET_1_EXTRA_CURRENCIES = new Set(["COP", "HUF", "IDR"]);
+
+const THREE_DECIMAL_ISO_CURRENCIES = new Set(["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]);
+
+/**
+ * Returns the minor-unit multiplier (`1`, `100`, or `1000`) for an ISO-4217 currency.
+ * When `network === "meta"`, applies Meta's documented offset-1 overrides (`COP`, `HUF`, `IDR`).
+ */
+export const currencyOffset = (
+  currency: string,
+  network?: "meta" | "google" | "tiktok" | "x",
+): 1 | 100 | 1000 => {
+  const code = currency.toUpperCase();
+
+  if (THREE_DECIMAL_ISO_CURRENCIES.has(code)) {
+    return 1000;
+  }
+
+  if (
+    ZERO_DECIMAL_ISO_CURRENCIES.has(code) ||
+    (network === "meta" && META_OFFSET_1_EXTRA_CURRENCIES.has(code))
+  ) {
+    return 1;
+  }
+
+  return 100;
+};
+
+/** Converts canonical minor units to Meta Marketing API integer budget units. */
+export const minorUnitsToMetaAmount = (minorUnits: number, currency: string): number => {
+  const isoOffset = currencyOffset(currency);
+  const metaOffset = currencyOffset(currency, "meta");
+
+  return metaOffset === isoOffset
+    ? Math.round(minorUnits)
+    : Math.round((minorUnits * metaOffset) / isoOffset);
+};
+
+/** Converts canonical minor units to Google Ads / X Ads micros (`1,000,000` per major unit). */
+export const minorUnitsToMicros = (minorUnits: number, currency: string): number =>
+  Math.round((minorUnits * 1_000_000) / currencyOffset(currency));
+
+/** Converts Google Ads / X Ads micros to canonical minor units for the given currency. */
+export const microsToMinorUnits = (micros: number, currency: string): number =>
+  Math.round((micros * currencyOffset(currency)) / 1_000_000);
+
+/** Converts canonical minor units to TikTok Marketing API major-unit decimals (e.g. `5000` USD -> `50`). */
+export const minorUnitsToMajorDecimal = (minorUnits: number, currency: string): number =>
+  minorUnits / currencyOffset(currency);
+
+/** Converts major-unit decimal amounts (Meta insights spend, TikTok spend/budget) to canonical minor units. */
+export const majorDecimalToMinorUnits = (
+  amount: number,
+  currency: string,
+  network?: "meta" | "google" | "tiktok" | "x",
+): number => Math.round(amount * currencyOffset(currency, network));
+
+/**
+ * Computes dimensionless ROAS rounded to 4 decimal places without currency scaling.
+ * Returns `null` when spend is `<= 0` or conversion value is unavailable.
+ */
+export const computeRoas = (
+  conversionValueMinorUnits: number | null,
+  spendMinorUnits: number,
+): number | null => {
+  if (conversionValueMinorUnits === null || spendMinorUnits <= 0) {
+    return null;
+  }
+
+  return Math.round((conversionValueMinorUnits / spendMinorUnits) * 10_000) / 10_000;
+};
+
+/** Default learning-phase warning budget delta threshold (20%). */
+export const DEFAULT_LEARNING_PHASE_WARN_DELTA_PCT = 20;
+
+/** Default hard-block 24h budget delta threshold (50%). */
+export const DEFAULT_MAX_24H_BUDGET_DELTA_PCT = 50;
+
+/** Default maximum new campaigns created per 24h per ad account (10). */
+export const DEFAULT_MAX_CAMPAIGNS_CREATED_PER_24H = 10;
+
 /** Owner-configured hard spend guardrails enforced before any approved ad mutation runs. */
 export const AdSpendCeiling = Schema.Struct({
-  currency: Schema.Literal("USD"),
+  currency: Iso4217Currency,
   dailyBudgetCapCents: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  learningPhaseWarnDeltaPct: Schema.optionalKey(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(100)),
+  ),
+  max24hBudgetDeltaPct: Schema.optionalKey(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(500)),
+  ),
+  maxCampaignsCreatedPer24h: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   monthlySpendCeilingCents: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 }).annotate({
-  description: "Owner-set hard daily and monthly USD spend caps on an ad account.",
+  description: "Owner-set hard daily and monthly spend caps and delta guardrails on an ad account.",
   identifier: "AdSpendCeiling",
 });
 export type AdSpendCeiling = typeof AdSpendCeiling.Type;
 
-/** Ad mutations allowed through the human-approved Change Sheet in V1. */
+export interface BudgetDeltaEvaluation {
+  readonly deltaPct: number;
+  readonly exceedsHardCap: boolean;
+  readonly triggersLearningPhaseWarning: boolean;
+}
+
+/**
+ * Evaluates a proposed budget mutation against the split learning-phase warning threshold
+ * (default `20%`) and hard-block 24h delta ceiling (default `50%`).
+ */
+export const evaluateBudgetDeltaPct = (
+  currentBudgetMinorUnits: number,
+  proposedBudgetMinorUnits: number,
+  options?: {
+    readonly learningPhaseWarnDeltaPct?: number;
+    readonly max24hBudgetDeltaPct?: number;
+  },
+): BudgetDeltaEvaluation => {
+  const warnPct = options?.learningPhaseWarnDeltaPct ?? DEFAULT_LEARNING_PHASE_WARN_DELTA_PCT;
+  const maxPct = options?.max24hBudgetDeltaPct ?? DEFAULT_MAX_24H_BUDGET_DELTA_PCT;
+
+  if (currentBudgetMinorUnits <= 0) {
+    const deltaPct = proposedBudgetMinorUnits > 0 ? 100 : 0;
+    return {
+      deltaPct,
+      exceedsHardCap: proposedBudgetMinorUnits < 0,
+      triggersLearningPhaseWarning: false,
+    };
+  }
+
+  const deltaPct =
+    Math.round(
+      (Math.abs(proposedBudgetMinorUnits - currentBudgetMinorUnits) / currentBudgetMinorUnits) *
+        10_000,
+    ) / 100;
+
+  return {
+    deltaPct,
+    exceedsHardCap: proposedBudgetMinorUnits < 0 || deltaPct > maxPct,
+    triggersLearningPhaseWarning: deltaPct > warnPct,
+  };
+};
+
+/** Ad mutations allowed through the human-approved Change Sheet. */
 export const AdChangeKind = Schema.Literals([
   "pauseCampaign",
   "resumeCampaign",
@@ -115,7 +280,7 @@ export const AdPerformanceRow = Schema.Struct({
   clicks: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   conversionAction: Schema.NonEmptyString,
   conversions: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
-  currency: Schema.Literal("USD"),
+  currency: Iso4217Currency,
   impressions: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   linkedPostId: Schema.NullOr(PostId),
   network: AdNetwork,
@@ -138,7 +303,20 @@ export const exceedsSpendCeiling = (
   remainingDaysInMonth: number,
   committedDailyBudgetCents = 0,
 ): boolean => {
-  if (proposedDailyBudgetCents < 0 || remainingDaysInMonth < 0 || committedDailyBudgetCents < 0) {
+  if (
+    !Number.isFinite(ceiling.dailyBudgetCapCents) ||
+    !Number.isFinite(ceiling.monthlySpendCeilingCents) ||
+    !Number.isFinite(proposedDailyBudgetCents) ||
+    !Number.isFinite(currentMonthSpendCents) ||
+    !Number.isFinite(remainingDaysInMonth) ||
+    !Number.isFinite(committedDailyBudgetCents) ||
+    ceiling.dailyBudgetCapCents < 0 ||
+    ceiling.monthlySpendCeilingCents < 0 ||
+    proposedDailyBudgetCents < 0 ||
+    currentMonthSpendCents < 0 ||
+    remainingDaysInMonth < 1 ||
+    committedDailyBudgetCents < 0
+  ) {
     return true;
   }
 

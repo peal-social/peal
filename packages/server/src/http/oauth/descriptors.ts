@@ -96,6 +96,16 @@ export const AD_OAUTH_DESCRIPTORS: Readonly<
     scopes: "ads_read,ads_management,business_management",
     tokenUrl: `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token`,
   },
+  tiktok: {
+    authUrl: "https://business-api.tiktok.com/portal/auth",
+    scopes: "ad.read,ad.write,report.read",
+    tokenUrl: "https://business-api.tiktok.com/open_api/v1.3/oauth2/access_token/",
+  },
+  x: {
+    authUrl: "https://api.x.com/oauth/authorize",
+    scopes: "ads.read,ads.write",
+    tokenUrl: "https://api.x.com/oauth/access_token",
+  },
 };
 
 export const resolveSocialOAuthScopes = (
@@ -180,6 +190,12 @@ export const resolveAdAppCredentials = (
 ): { readonly clientId: string; readonly clientSecret: string } | null => {
   if (network === "meta") {
     return pairCreds(config.metaAppId, config.metaAppSecret);
+  }
+  if (network === "tiktok") {
+    return pairCreds(config.tiktokAdsAppId, config.tiktokAdsAppSecret);
+  }
+  if (network === "x") {
+    return config.xAdsEnabled ? pairCreds(config.xAdsConsumerKey, config.xAdsConsumerSecret) : null;
   }
 
   return (

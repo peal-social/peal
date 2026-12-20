@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { MediaAssetId } from "./Ids.ts";
 
-// Platform-specific options for Peal's 8 V1 social networks, tagged by `platform`.
+// Platform-specific options for Peal's 8 social networks, tagged by `platform`.
 
 const maxOptionTextLength = 65_536;
 const nul = String.fromCodePoint(0);
@@ -22,7 +22,8 @@ const platformTag = <Name extends string>(name: Name) =>
 
 export const maxYouTubeTitleLength = 100;
 export const maxYouTubeTagsLength = 500;
-export const maxYouTubeThumbnailByteSize = 8 * 1024 * 1024;
+export const maxYouTubeThumbnailByteSize = 50 * 1024 * 1024;
+export const maxYouTubeMoviesThumbnailByteSize = 2 * 1024 * 1024;
 export const youTubeThumbnailTypes = ["image/jpeg", "image/png"] as const;
 
 export const YouTubeLicenseSchema = Schema.Literals(["youtube", "creativeCommon"]).annotate({
@@ -88,6 +89,7 @@ export const TikTokOptionsSchema = Schema.Struct({
   brandContent: Schema.optionalKey(Schema.Boolean),
   brandOrganic: Schema.optionalKey(Schema.Boolean),
   commercialContent: Schema.optionalKey(Schema.Boolean),
+  creatorInfoPreflightChecked: Schema.optionalKey(Schema.Boolean),
   deliveryMode: Schema.optionalKey(TikTokDeliveryModeSchema),
   disableComment: Schema.optionalKey(Schema.Boolean),
   disableDuet: Schema.optionalKey(Schema.Boolean),
@@ -210,7 +212,10 @@ export const ThreadsReplyControlSchema = Schema.Literals([
 export type ThreadsReplyControl = typeof ThreadsReplyControlSchema.Type;
 
 export const ThreadsOptionsSchema = Schema.Struct({
+  isGhostPost: Schema.optionalKey(Schema.Boolean),
+  isSpoilerMedia: Schema.optionalKey(Schema.Boolean),
   linkAttachment: Schema.optionalKey(OptionTextSchema),
+  locationId: Schema.optionalKey(OptionTextSchema),
   platform: platformTag("threads"),
   replyControl: Schema.optionalKey(ThreadsReplyControlSchema),
   topicTag: Schema.optionalKey(OptionTextSchema),
@@ -314,7 +319,7 @@ export const TargetOptionsSchema = Schema.Union([
   ThreadsOptionsSchema,
   BlueskyOptionsSchema,
 ]).annotate({
-  description: "Platform-specific publishing options for any of Peal's 8 V1 social platforms.",
+  description: "Platform-specific publishing options for any of Peal's 8 social platforms.",
   identifier: "TargetOptions",
 });
 export type TargetOptions = typeof TargetOptionsSchema.Type;

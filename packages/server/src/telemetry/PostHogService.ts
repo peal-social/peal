@@ -1,8 +1,12 @@
 import * as PosthogCredentials from "@distilled.cloud/posthog/Credentials";
 import { personsBulkDeleteCreate } from "@distilled.cloud/posthog/persons";
+import type { CapabilitiesResponse } from "@peal/domain";
 import { ErasureDeliveryFailed, ErasureNotifier } from "@peal/domain";
-import type { WorkspaceId } from "@peal/shared/Ids";
+import type { UserId, WorkspaceId } from "@peal/shared/Ids";
+import type { PlatformCapabilityState } from "@peal/shared/Platforms";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
@@ -11,7 +15,12 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import { ServerConfig, resolvePostHogApiHost } from "../config/ServerConfig.ts";
+import type { ServerConfigValues } from "../config/ServerConfig.ts";
+import {
+  makeTestServerConfig,
+  ServerConfig,
+  resolvePostHogApiHost,
+} from "../config/ServerConfig.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 
 /** Canonical 9 Peal V2 server funnel events. */
@@ -42,9 +51,143 @@ export interface PostHogServiceShape {
   readonly erasePersons: (
     distinctIds: readonly string[],
   ) => Effect.Effect<boolean, ErasureDeliveryFailed>;
+  readonly getCapabilities: (distinctId?: string) => Effect.Effect<CapabilitiesResponse>;
   readonly getCapturedEvents: Effect.Effect<readonly FunnelEventInput[]>;
   readonly getErasures: Effect.Effect<readonly string[]>;
 }
+
+const CapabilityFlagOverridesSchema = Schema.Struct({
+  featureFlags: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Boolean])),
+  ),
+});
+
+const parseCapabilityState = (
+  raw: string | boolean | undefined,
+  fallback: PlatformCapabilityState,
+): PlatformCapabilityState => {
+  if (raw === "ga_cloud" || raw === "beta_testers" || raw === "byo_only" || raw === "disabled") {
+    return raw;
+  }
+
+  if (raw === true) {
+    return "ga_cloud";
+  }
+
+  if (raw === false) {
+    return "disabled";
+  }
+
+  return fallback;
+};
+
+/**
+ * Pure capabilities resolver:
+ * - Self-host (`billingEnabled === false` or PostHog unconfigured): fail-open (`ga_cloud`)
+ *   for social & core ads platforms, keeping X Ads strictly `disabled` unless `X_ADS_ENABLED=true`.
+ * - Cloud (`billingEnabled === true`): fail-closed Day-1 defaults (`bluesky=ga_cloud`,
+ *   `x=byo_only`, `x` ads=`disabled`, others=`beta_testers`), optionally overridden by PostHog flags.
+ */
+export const buildCapabilitiesFromConfig = (
+  config: ServerConfigValues,
+  flagOverrides?: Readonly<Record<string, string | boolean>>,
+): CapabilitiesResponse => {
+  const posthogConfigured = Option.isSome(config.posthogPublicKey);
+  const isCloud = config.billingEnabled;
+  const selfHostFailOpenApplied = !isCloud || !posthogConfigured;
+
+  const baseDefault: PlatformCapabilityState = selfHostFailOpenApplied
+    ? "ga_cloud"
+    : "beta_testers";
+  const xSocialDefault: PlatformCapabilityState = selfHostFailOpenApplied ? "ga_cloud" : "byo_only";
+  const xAdsDefault: PlatformCapabilityState = config.xAdsEnabled ? "byo_only" : "disabled";
+
+  const pick = (key: string, fallback: PlatformCapabilityState): PlatformCapabilityState =>
+    selfHostFailOpenApplied ? fallback : parseCapabilityState(flagOverrides?.[key], fallback);
+
+  return {
+    ads: {
+      google: {
+        apiVersion: "v26.3",
+        developerTokenRequired: false,
+        flagState: pick("ads_google", baseDefault),
+        nativeDryRun: true,
+        pausedByDefault: true,
+      },
+      meta: {
+        apiVersion: "v27.0",
+        flagState: pick("ads_meta", baseDefault),
+        nativeDryRun: true,
+        pausedByDefault: true,
+      },
+      tiktok: {
+        apiVersion: "v1.3",
+        flagState: pick("ads_tiktok", baseDefault),
+        nativeDryRun: false,
+        pausedByDefault: true,
+      },
+      x: {
+        apiVersion: "v12",
+        flagState: config.xAdsEnabled ? pick("ads_x", xAdsDefault) : "disabled",
+        nativeDryRun: false,
+        pausedByDefault: true,
+        ...(config.xAdsEnabled
+          ? {}
+          : {
+              reason:
+                "X_ADS_ENABLED=false; requires manually approved BYO OAuth 1.0a X Ads app (OAuth 1.0a retires 2027-03-31).",
+            }),
+      },
+    },
+    mode: isCloud ? "cloud" : "self_hosted",
+    posthogConfigured,
+    selfHostFailOpenApplied,
+    social: {
+      bluesky: {
+        apiVersion: "atproto",
+        credentialsModesSupported: ["managed_oauth", "byo_credentials", "app_password"],
+        flagState: pick("social_bluesky", "ga_cloud"),
+      },
+      facebook: {
+        apiVersion: "v27.0",
+        credentialsModesSupported: ["managed_oauth", "byo_credentials"],
+        flagState: pick("social_facebook", baseDefault),
+      },
+      instagram: {
+        apiVersion: "v27.0",
+        credentialsModesSupported: ["managed_oauth", "byo_credentials"],
+        flagState: pick("social_instagram", baseDefault),
+      },
+      linkedin: {
+        apiVersion: config.linkedinApiVersion,
+        credentialsModesSupported: ["managed_oauth", "byo_credentials"],
+        flagState: pick("social_linkedin", baseDefault),
+      },
+      threads: {
+        apiVersion: "v1.0",
+        credentialsModesSupported: ["managed_oauth", "byo_credentials"],
+        flagState: pick("social_threads", baseDefault),
+      },
+      tiktok: {
+        apiVersion: "v2",
+        credentialsModesSupported: ["managed_oauth", "byo_credentials"],
+        flagState: pick("social_tiktok", baseDefault),
+      },
+      x: {
+        analyticsOptInDefault: false,
+        apiVersion: "v2",
+        credentialsModesSupported: ["managed_oauth", "byo_credentials"],
+        flagState: pick("social_x", xSocialDefault),
+      },
+      youtube: {
+        apiVersion: "v3",
+        credentialsModesSupported: ["managed_oauth", "byo_credentials"],
+        flagState: pick("social_youtube", baseDefault),
+        requiresHumanApprovalOnApiPublish: true,
+      },
+    },
+  };
+};
 
 export class PostHogService extends Context.Service<PostHogService, PostHogServiceShape>()(
   "Peal/PostHogService",
@@ -82,6 +225,7 @@ export const annotatePostHogSession = (
 export const PostHogServiceMemory: Layer.Layer<PostHogService> = Layer.effect(
   PostHogService,
   Effect.gen(function* () {
+    const maybeConfig = yield* Effect.serviceOption(ServerConfig);
     const eventsRef = yield* Ref.make<readonly FunnelEventInput[]>([]);
     const erasuresRef = yield* Ref.make<readonly string[]>([]);
 
@@ -99,6 +243,12 @@ export const PostHogServiceMemory: Layer.Layer<PostHogService> = Layer.effect(
       capture: (input) => Ref.update(eventsRef, (items) => [...items, input]),
       erasePerson: (distinctId) => erasePersons([distinctId]),
       erasePersons,
+      getCapabilities: () =>
+        Effect.succeed(
+          buildCapabilitiesFromConfig(
+            Option.isSome(maybeConfig) ? maybeConfig.value : makeTestServerConfig(),
+          ),
+        ),
       getCapturedEvents: Ref.get(eventsRef),
       getErasures: Ref.get(erasuresRef),
     };
@@ -130,6 +280,19 @@ export const PostHogServiceLive: Layer.Layer<
     const captureDisabledWarnedRef = yield* Ref.make(false);
     const isProduction = config.nodeEnv.trim().toLowerCase() === "production";
     const captureUrl = `${config.posthogHost.replace(/\/+$/, "")}/capture/`;
+    const flagsUrl = `${config.posthogHost.replace(/\/+$/, "")}/flags/?v=2`;
+    const flagCacheRef = yield* Ref.make<
+      ReadonlyMap<
+        string,
+        {
+          readonly expiresAtMs: number;
+          readonly flags: Readonly<Record<string, string | boolean>>;
+          readonly staleUntilMs: number;
+        }
+      >
+    >(new Map());
+    const CACHE_TTL_MS = 60_000;
+    const SWR_TTL_MS = 300_000;
     const posthogCredsLayer =
       Option.isSome(config.posthogApiKey) && Option.isSome(config.posthogProjectId)
         ? PosthogCredentials.credentials({
@@ -241,10 +404,77 @@ export const PostHogServiceLive: Layer.Layer<
       return true;
     });
 
+    const getCapabilities: PostHogServiceShape["getCapabilities"] = Effect.fn(
+      function* (distinctId) {
+        if (!config.billingEnabled || Option.isNone(config.posthogPublicKey)) {
+          return buildCapabilitiesFromConfig(config);
+        }
+
+        const cacheKey = distinctId ?? "peal_anonymous";
+        const nowMs = yield* Clock.currentTimeMillis;
+        const cache = yield* Ref.get(flagCacheRef);
+        const cached = cache.get(cacheKey);
+        if (cached !== undefined && nowMs < cached.expiresAtMs) {
+          return buildCapabilitiesFromConfig(config, cached.flags);
+        }
+
+        const request = yield* HttpClientRequest.post(flagsUrl).pipe(
+          HttpClientRequest.bodyJson({
+            api_key: config.posthogPublicKey.value,
+            distinct_id: cacheKey,
+          }),
+          Effect.option,
+        );
+        if (Option.isNone(request)) {
+          return buildCapabilitiesFromConfig(
+            config,
+            cached !== undefined && nowMs < cached.staleUntilMs ? cached.flags : undefined,
+          );
+        }
+
+        const fetched = yield* publicHttp.execute(request.value).pipe(
+          Effect.flatMap((response) =>
+            response.status >= 200 && response.status < 300
+              ? response.json.pipe(
+                  Effect.flatMap((json) =>
+                    Schema.decodeUnknownEffect(CapabilityFlagOverridesSchema)(json),
+                  ),
+                  Effect.option,
+                )
+              : Effect.succeedNone,
+          ),
+          Effect.orElseSucceed(() => Option.none()),
+          Effect.timeoutOption(Duration.millis(1500)),
+        );
+
+        if (Option.isSome(fetched) && Option.isSome(fetched.value)) {
+          const flags = fetched.value.value.featureFlags ?? {};
+          yield* Ref.update(flagCacheRef, (current) => {
+            const next = new Map(current);
+            next.set(cacheKey, {
+              expiresAtMs: nowMs + CACHE_TTL_MS,
+              flags,
+              staleUntilMs: nowMs + SWR_TTL_MS,
+            });
+            return next;
+          });
+
+          return buildCapabilitiesFromConfig(config, flags);
+        }
+
+        // Cloud fail-closed: reuse stale cache within SWR window, otherwise static Day-1 defaults.
+        return buildCapabilitiesFromConfig(
+          config,
+          cached !== undefined && nowMs < cached.staleUntilMs ? cached.flags : undefined,
+        );
+      },
+    );
+
     return {
       capture,
       erasePerson: (distinctId) => erasePersons([distinctId]),
       erasePersons,
+      getCapabilities,
       getCapturedEvents: Ref.get(eventsRef),
       getErasures: Ref.get(erasuresRef),
     };

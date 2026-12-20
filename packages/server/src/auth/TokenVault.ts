@@ -189,7 +189,6 @@ export interface TokenVaultShape {
 }
 
 export class TokenVault extends Context.Service<TokenVault, TokenVaultShape>()("Peal/TokenVault") {}
-
 /**
  * Live AES-256-GCM encrypted OAuth credential vault persisted via `OperationalStore`.
  */

@@ -11,6 +11,7 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { AdAdapterRegistry } from "../adapters/ads/AdAdapter.ts";
 import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
@@ -22,6 +23,80 @@ import {
   orElseWarnWorkerFailure,
   warnWorkerFailure,
 } from "./WorkerMetrics.ts";
+
+export type PollingTier = "hot" | "warm" | "cool" | "frozen";
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * Classifies an organic post into its adaptive analytics polling cadence tier:
+ * - Ephemeral 24h Stories stay `hot` until expiry so final metrics are captured before eviction.
+ * - `hot`: <= 24h (poll every 15m)
+ * - `warm`: <= 7d (poll every 2h)
+ * - `cool`: <= 30d (poll every 12h)
+ * - `frozen`: > 30d (stop automatic polling; manual refresh only)
+ */
+export const selectPollingTier = (postAgeMs: number, isEphemeralStory = false): PollingTier => {
+  if (isEphemeralStory && postAgeMs <= DAY_MS) {
+    return "hot";
+  }
+  if (postAgeMs <= DAY_MS) {
+    return "hot";
+  }
+  if (postAgeMs <= 7 * DAY_MS) {
+    return "warm";
+  }
+  if (postAgeMs <= 30 * DAY_MS) {
+    return "cool";
+  }
+  return "frozen";
+};
+
+const MetaAppUsageSchema = Schema.fromJsonString(
+  Schema.Struct({
+    call_count: Schema.optionalKey(Schema.Finite),
+    total_cputime: Schema.optionalKey(Schema.Finite),
+    total_time: Schema.optionalKey(Schema.Finite),
+  }),
+);
+
+export type MetaBackpressureAction = "normal" | "slow_down" | "pause";
+
+export interface MetaBackpressureEvaluation {
+  readonly action: MetaBackpressureAction;
+  readonly maxPct: number;
+}
+
+/**
+ * Evaluates Meta `X-App-Usage` JSON header utilization percentage for proactive polling backpressure:
+ * - >= 85%: `"pause"` non-critical polling until quota resets
+ * - >= 70%: `"slow_down"` polling concurrency
+ * - < 70%: `"normal"`
+ */
+export const evaluateMetaUsageHeader = (
+  rawHeader: string | null | undefined,
+): MetaBackpressureEvaluation => {
+  if (rawHeader === null || rawHeader === undefined || rawHeader.trim().length === 0) {
+    return { action: "normal", maxPct: 0 };
+  }
+  const decoded = Schema.decodeOption(MetaAppUsageSchema)(rawHeader);
+  if (decoded._tag === "None") {
+    return { action: "normal", maxPct: 0 };
+  }
+  const maxPct = Math.max(
+    decoded.value.call_count ?? 0,
+    decoded.value.total_cputime ?? 0,
+    decoded.value.total_time ?? 0,
+  );
+  if (maxPct >= 85) {
+    return { action: "pause", maxPct };
+  }
+  if (maxPct >= 70) {
+    return { action: "slow_down", maxPct };
+  }
+  return { action: "normal", maxPct };
+};
 
 export interface MetricsSyncSummary {
   readonly adAccountsSpendSynced: number;
@@ -214,16 +289,18 @@ export const syncWorkspaceMetricsUnserialized = (
           }
 
           const adapter = socialRegistry.get(stored.platform);
-          const posts = yield* adapter.fetchNativePosts(stored.credentials, 25).pipe(
-            orElseWarnWorkerFailure({
-              entityId: stored.accountRefId,
-              fallback: () => [],
-              message: `Failed to fetch native ${stored.platform} posts during metrics sync`,
-              operation: "fetch_native_posts",
-              worker: "metrics-sync",
-              workspaceId: input.workspaceId,
-            }),
-          );
+          const posts = yield* adapter
+            .fetchNativePosts(stored.credentials, 25, { xAnalyticsOptIn: effectiveXOptIn })
+            .pipe(
+              orElseWarnWorkerFailure({
+                entityId: stored.accountRefId,
+                fallback: () => [],
+                message: `Failed to fetch native ${stored.platform} posts during metrics sync`,
+                operation: "fetch_native_posts",
+                worker: "metrics-sync",
+                workspaceId: input.workspaceId,
+              }),
+            );
 
           if (posts.length === 0) {
             return;
@@ -278,28 +355,29 @@ export const syncWorkspaceMetricsUnserialized = (
                   parsedPublished._tag === "Some"
                     ? DateTime.toUtc(parsedPublished.value)
                     : syncedAt;
-                const impressions = Math.max(0, Math.trunc(post.impressions));
+                const impressions = Math.max(0, Math.trunc(post.impressions ?? 0));
+                const views = Math.max(0, Math.trunc(post.views ?? 0));
 
                 const recorded = yield* peal
                   .RecordOrganicPostMetrics(
                     new RecordOrganicPostMetrics({
-                      clicks: Math.max(0, Math.trunc(post.clicks)),
-                      comments: Math.max(0, Math.trunc(post.comments)),
+                      clicks: Math.max(0, Math.trunc(post.clicks ?? 0)),
+                      comments: Math.max(0, Math.trunc(post.comments ?? 0)),
                       externalPostId: post.externalPostId,
                       impressions,
-                      likes: Math.max(0, Math.trunc(post.likes)),
+                      likes: Math.max(0, Math.trunc(post.likes ?? 0)),
                       metricKey: PostMetricKey.make(
                         `${stored.accountRefId}:${post.externalPostId}`,
                       ),
                       platform: post.platform,
                       postId: null,
                       publishedAt: resolvedPublishedAt,
-                      saves: 0,
-                      shares: Math.max(0, Math.trunc(post.shares)),
+                      saves: Math.max(0, Math.trunc(post.saves ?? 0)),
+                      shares: Math.max(0, Math.trunc(post.shares ?? 0)),
                       socialAccountId: SocialAccountId.make(stored.accountRefId),
                       source: post.source,
                       syncedAt,
-                      views: impressions,
+                      views,
                       workspaceId,
                     }),
                     { headers },
@@ -417,7 +495,7 @@ export const syncWorkspaceMetricsUnserialized = (
                       clicks: Math.max(0, Math.trunc(row.clicks)),
                       conversionAction: row.conversionAction,
                       conversions: Math.max(0, row.conversions),
-                      currency: "USD",
+                      currency: row.currency ?? "USD",
                       impressions: Math.max(0, Math.trunc(row.impressions)),
                       linkedPostId: null,
                       network: row.network,

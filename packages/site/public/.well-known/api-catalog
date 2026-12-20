@@ -1,0 +1,25 @@
+{
+  "linkset": [
+    {
+      "anchor": "https://api.peal.social",
+      "service-desc": [
+        {
+          "href": "https://api.peal.social/openapi.json",
+          "type": "application/openapi+json"
+        }
+      ],
+      "service-doc": [
+        {
+          "href": "https://peal.social/docs/sdk-and-api",
+          "type": "text/html"
+        }
+      ],
+      "status": [
+        {
+          "href": "https://api.peal.social/v1/capabilities",
+          "type": "application/json"
+        }
+      ]
+    }
+  ]
+}

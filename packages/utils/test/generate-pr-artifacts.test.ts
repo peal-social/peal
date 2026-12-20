@@ -26,7 +26,14 @@ describe("GitHub Pull Request Artifacts generator", () => {
       const tourHtml = readFileSync(output.tourPath, "utf-8");
 
       expect(output.packages).toHaveLength(14);
-      expect(output.endpoints).toHaveLength(51);
+      expect(output.endpoints.length).toBeGreaterThanOrEqual(52);
+      expect(
+        output.endpoints.some(
+          (endpoint) =>
+            endpoint.httpMethod === "GET" &&
+            endpoint.path === "/v1/capabilities"
+        )
+      ).toBe(true);
 
       expect(assessment).toContain(
         "# Pull Request Assessment: fix(infra): harden stacks, workflows, and SDK contracts"

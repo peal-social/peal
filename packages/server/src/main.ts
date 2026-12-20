@@ -38,6 +38,7 @@ import {
   OperationalStoreMemory,
   OperationalStorePostgres,
 } from "./db/OperationalStore.ts";
+import { PlatformStoreLive, PlatformStoreMemory } from "./db/PlatformStore.ts";
 import { PealFullServerRoutes } from "./http/PealHttpServer.ts";
 import { MailerLive, ReconnectAlertsLive } from "./mail/Mailer.ts";
 import { MediaStorageLive } from "./media/MediaStorage.ts";
@@ -57,7 +58,7 @@ const seedLocalDemo = Layer.effectDiscard(
 
     if (Option.isSome(config.databaseUrl) || isProduction || !config.enableLocalDevSeed) {
       yield* Effect.logInfo(
-        `Peal V2 server listening on http://${config.host}:${String(config.port)} (${
+        `Peal server listening on http://${config.host}:${String(config.port)} (${
           Option.isSome(config.databaseUrl)
             ? "PostgreSQL 18 + Effect Cluster + Better Auth Enterprise"
             : "in-memory runtime — set PEAL_ENABLE_DEV_SEED=true for local dev seed tokens"
@@ -349,8 +350,10 @@ const buildServerLayer = () =>
 
       const persistenceLayer =
         sharedSqlLayer !== null
-          ? OperationalStorePostgres.pipe(Layer.provideMerge(sharedSqlLayer))
-          : OperationalStoreMemory;
+          ? Layer.mergeAll(OperationalStorePostgres, PlatformStoreLive).pipe(
+              Layer.provideMerge(sharedSqlLayer),
+            )
+          : Layer.mergeAll(OperationalStoreMemory, PlatformStoreMemory);
 
       const coreServices = Layer.mergeAll(
         baseInfra,

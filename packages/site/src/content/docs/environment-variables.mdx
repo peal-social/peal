@@ -10,7 +10,7 @@ badge: Reference
 
 # Environment Variables
 
-Peal keeps self-hosting clean with zero root `.env.example` clutter. Every environment variable below (58 server, 4 CLI/SDK, 5 Docker Compose, and 9 Alchemy stack variables) is extracted directly from source (`ServerConfig.ts`, `packages/cli`, `packages/sdk/fern/custom`, `docker-compose.yaml`, and `packages/stacks`) and enforced against drift in CI.
+Peal keeps self-hosting clean with zero root `.env.example` clutter. Every environment variable below is extracted directly from source (`ServerConfig.ts`, `packages/cli`, `packages/sdk/fern/custom`, `docker-compose.yaml`, and `packages/stacks`) and enforced against drift in CI.
 
 ## Core Runtime & Security
 
@@ -46,6 +46,8 @@ Peal keeps self-hosting clean with zero root `.env.example` clutter. Every envir
 | `GOOGLE_ADS_CLIENT_ID` | No | — | Dedicated Google OAuth client ID for Google Ads v26 OAuth (falls back to `GOOGLE_CLIENT_ID` if unset). |
 | `GOOGLE_ADS_CLIENT_SECRET` | No | — | Dedicated Google OAuth client secret for Google Ads v26 OAuth (redacted; falls back to `GOOGLE_CLIENT_SECRET` if unset). |
 | `GOOGLE_ADS_DEVELOPER_TOKEN` | No | — | Optional legacy Google Ads API developer token forwarded as the `developer-token` header when set (redacted; Google Ads API access levels are managed per Google Cloud project since September 9, 2026). |
+| `GOOGLE_ADS_GCP_TIER` | No | — | Optional Google Ads GCP project access tier hint (`explorer`, `basic`, or `standard`) for adaptive quota budgeting. |
+| `LINKEDIN_API_VERSION` | No | `202611` | Active LinkedIn REST API `Linkedin-Version` monthly header (`YYYYMM`). |
 | `LINKEDIN_CLIENT_ID` | No | — | LinkedIn OAuth 2.0 app client ID for personal profile connections (`openid profile w_member_social`; also used as fallback for company pages if `LINKEDIN_PAGES_CLIENT_ID` is unset). |
 | `LINKEDIN_CLIENT_SECRET` | No | — | LinkedIn OAuth 2.0 app client secret for personal profile connections (redacted; also used as fallback for company pages if `LINKEDIN_PAGES_CLIENT_SECRET` is unset). |
 | `LINKEDIN_PAGES_CLIENT_ID` | No | — | Dedicated LinkedIn Community Management API OAuth 2.0 app client ID for company/organization page connections (`rw_organization_admin r_organization_social w_organization_social`; falls back to `LINKEDIN_CLIENT_ID` if unset). |
@@ -54,8 +56,13 @@ Peal keeps self-hosting clean with zero root `.env.example` clutter. Every envir
 | `META_APP_SECRET` | No | — | Meta Graph API app secret (redacted). |
 | `THREADS_APP_ID` | No | — | Dedicated Threads API app ID (falls back to `META_APP_ID` if unset). |
 | `THREADS_APP_SECRET` | No | — | Dedicated Threads API app secret (redacted; falls back to `META_APP_SECRET` if unset). |
+| `TIKTOK_ADS_APP_ID` | No | — | TikTok Marketing API v1.3 app ID for paid ad account OAuth and campaign reporting. |
+| `TIKTOK_ADS_APP_SECRET` | No | — | TikTok Marketing API v1.3 app secret (redacted). |
 | `TIKTOK_CLIENT_KEY` | No | — | TikTok Login Kit / Content Posting API client key. |
 | `TIKTOK_CLIENT_SECRET` | No | — | TikTok Login Kit / Content Posting API client secret (redacted). |
+| `X_ADS_CONSUMER_KEY` | No | — | BYO approved X Ads OAuth 1.0a Consumer Key (only active when `X_ADS_ENABLED=true`; note OAuth 1.0a retires `2027-03-31`). |
+| `X_ADS_CONSUMER_SECRET` | No | — | BYO approved X Ads OAuth 1.0a Consumer Secret (redacted; only active when `X_ADS_ENABLED=true`). |
+| `X_ADS_ENABLED` | No | `false` | Fail-closed feature gate for conditional X Ads REST v12 integration (`true` enables BYO OAuth 1.0a X Ads routes and adapter). |
 | `X_CLIENT_ID` | No | — | X (Twitter) OAuth 2.0 PKCE client ID (workspaces may also configure Bring Your Own X App credentials). |
 | `X_CLIENT_SECRET` | No | — | X (Twitter) OAuth 2.0 PKCE client secret (redacted). |
 | `YOUTUBE_CLIENT_ID` | No | — | Dedicated Google OAuth client ID for YouTube Data API v3 uploads and Shorts (falls back to `GOOGLE_CLIENT_ID` if unset). |

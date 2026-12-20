@@ -35,7 +35,7 @@ export interface WorkspacePackageSummary {
 
 export interface EndpointSummary {
   readonly group: string;
-  readonly httpMethod: "GET" | "POST";
+  readonly httpMethod: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   readonly method: string;
   readonly path: string;
   readonly streaming: boolean;
@@ -90,8 +90,11 @@ const OpenApiOperationSchema = Schema.Struct({
 });
 
 const OpenApiPathItemSchema = Schema.Struct({
+  delete: Schema.optional(OpenApiOperationSchema),
   get: Schema.optional(OpenApiOperationSchema),
+  patch: Schema.optional(OpenApiOperationSchema),
   post: Schema.optional(OpenApiOperationSchema),
+  put: Schema.optional(OpenApiOperationSchema),
 });
 
 const OpenApiDocSchema = Schema.Struct({
@@ -211,31 +214,31 @@ const collectEndpoints = (rootDir: string): readonly EndpointSummary[] => {
 
   const endpoints: EndpointSummary[] = [];
 
+  const methodPairs = [
+    ["post", "POST"],
+    ["get", "GET"],
+    ["put", "PUT"],
+    ["patch", "PATCH"],
+    ["delete", "DELETE"],
+  ] as const;
+
   for (const [routePath, pathItem] of Object.entries(doc.paths).toSorted(
     ([a], [b]) => a.localeCompare(b)
   )) {
-    if (pathItem.post !== undefined) {
-      endpoints.push({
-        group: pathItem.post["x-fern-sdk-group-name"] ?? "core",
-        httpMethod: "POST",
-        method: pathItem.post["x-fern-sdk-method-name"] ?? routePath,
-        path: routePath,
-        streaming: pathItem.post["x-fern-streaming"] !== undefined,
-        summary: pathItem.post.summary ?? routePath,
-        tag: pathItem.post.tags?.[0] ?? "General",
-      });
-    }
+    for (const [key, httpMethod] of methodPairs) {
+      const op = pathItem[key];
 
-    if (pathItem.get !== undefined) {
-      endpoints.push({
-        group: pathItem.get["x-fern-sdk-group-name"] ?? "core",
-        httpMethod: "GET",
-        method: pathItem.get["x-fern-sdk-method-name"] ?? routePath,
-        path: routePath,
-        streaming: pathItem.get["x-fern-streaming"] !== undefined,
-        summary: pathItem.get.summary ?? routePath,
-        tag: pathItem.get.tags?.[0] ?? "General",
-      });
+      if (op !== undefined) {
+        endpoints.push({
+          group: op["x-fern-sdk-group-name"] ?? "core",
+          httpMethod,
+          method: op["x-fern-sdk-method-name"] ?? routePath,
+          path: routePath,
+          streaming: op["x-fern-streaming"] !== undefined,
+          summary: op.summary ?? routePath,
+          tag: op.tags?.[0] ?? "General",
+        });
+      }
     }
   }
 

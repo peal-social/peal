@@ -15,8 +15,8 @@ import {
 } from "../src/PostText.ts";
 import { TargetOptionsSchema } from "../src/TargetOptions.ts";
 
-describe("8 V1 social platforms", () => {
-  it("defines exact rules for all 8 V1 platforms", () => {
+describe("8 social platforms", () => {
+  it("defines exact rules for all 8 platforms", () => {
     expect(Object.keys(platformRules).toSorted()).toEqual([...allSocialPlatforms].toSorted());
     expect(allSocialPlatforms).toHaveLength(8);
   });

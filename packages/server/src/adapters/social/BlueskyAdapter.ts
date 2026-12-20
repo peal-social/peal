@@ -2,6 +2,7 @@ import { createRecord, getRecord, uploadBlob } from "@distilled.cloud/bluesky/at
 import { getAuthorFeed } from "@distilled.cloud/bluesky/bsky-feed";
 import { getJobStatus, uploadVideo } from "@distilled.cloud/bluesky/bsky-video";
 import * as BlueskyCredentials from "@distilled.cloud/bluesky/Credentials";
+import { extractBlueskyFacets } from "@peal/shared/PostText";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -11,6 +12,8 @@ import type * as Redacted from "effect/Redacted";
 import { fetchMediaBytes } from "./MediaFetch.ts";
 import type { PollStepResult, SocialPlatformAdapter } from "./SocialAdapter.ts";
 import { SocialAdapterError, pollUntilReady, runDistilled } from "./SocialAdapter.ts";
+
+export { extractBlueskyFacets, type BlueskyFacet } from "@peal/shared/PostText";
 
 const makeBlueskySessionLayer = (
   accessJwt: Redacted.Redacted<string>,
@@ -25,110 +28,6 @@ const makeBlueskySessionLayer = (
       service: service ?? BlueskyCredentials.DEFAULT_SERVICE,
     }),
   );
-
-export interface BlueskyFacet {
-  readonly features: readonly (
-    | { readonly $type: "app.bsky.richtext.facet#link"; readonly uri: string }
-    | { readonly $type: "app.bsky.richtext.facet#tag"; readonly tag: string }
-  )[];
-  readonly index: { readonly byteEnd: number; readonly byteStart: number };
-}
-
-const BSKY_URL_RE = /https?:\/\/[^\s<>()[\]{}"']+/gu;
-const BSKY_TAG_RE = /(?<![\p{L}\p{N}_&#])#([\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*)/gu;
-
-const isTrailingUrlPunctCode = (code: number): boolean =>
-  code === 46 || // '.'
-  code === 44 || // ','
-  code === 33 || // '!'
-  code === 63 || // '?'
-  code === 59 || // ';'
-  code === 58; // ':'
-
-const trimTrailingUrlPunct = (raw: string): string => {
-  let end = raw.length;
-  while (end > 0 && isTrailingUrlPunctCode(raw.charCodeAt(end - 1))) {
-    end -= 1;
-  }
-  return end === raw.length ? raw : raw.slice(0, end);
-};
-
-/**
- * Extracts ATProto rich-text facets (`link` and `tag`) using exact UTF-8 byte offsets
- * so links and hashtags remain clickable even after multi-byte emoji or CJK characters.
- */
-export const extractBlueskyFacets = (text: string): readonly BlueskyFacet[] => {
-  const hasHttp = text.includes("http");
-  const hasHash = text.includes("#");
-  if (!hasHttp && !hasHash) {
-    return [];
-  }
-
-  const facets: BlueskyFacet[] = [];
-
-  if (hasHttp) {
-    let lastCharIdx = 0;
-    let lastByteOffset = 0;
-    for (const match of text.matchAll(BSKY_URL_RE)) {
-      const raw = match[0];
-      const uri = trimTrailingUrlPunct(raw);
-
-      if (uri.length === 0) {
-        continue;
-      }
-
-      const idx = match.index;
-      if (idx > lastCharIdx) {
-        lastByteOffset += Buffer.byteLength(text.slice(lastCharIdx, idx), "utf8");
-        lastCharIdx = idx;
-      }
-
-      const byteStart = lastByteOffset;
-      const byteEnd = byteStart + Buffer.byteLength(uri, "utf8");
-      facets.push({
-        features: [{ $type: "app.bsky.richtext.facet#link", uri }],
-        index: { byteEnd, byteStart },
-      });
-    }
-  }
-
-  if (hasHash) {
-    let lastCharIdx = 0;
-    let lastByteOffset = 0;
-    for (const match of text.matchAll(BSKY_TAG_RE)) {
-      const tag = match[1];
-      if (tag === undefined || tag.length === 0 || tag.length > 64) {
-        continue;
-      }
-
-      const idx = match.index;
-      if (idx > lastCharIdx) {
-        lastByteOffset += Buffer.byteLength(text.slice(lastCharIdx, idx), "utf8");
-        lastCharIdx = idx;
-      }
-
-      const byteStart = lastByteOffset;
-      const byteEnd = byteStart + Buffer.byteLength(match[0], "utf8");
-
-      if (
-        facets.some(
-          (existing) => byteStart < existing.index.byteEnd && byteEnd > existing.index.byteStart,
-        )
-      ) {
-        continue;
-      }
-
-      facets.push({
-        features: [{ $type: "app.bsky.richtext.facet#tag", tag }],
-        index: { byteEnd, byteStart },
-      });
-    }
-  }
-
-  return facets.length > 1
-    ? facets.toSorted((a, b) => a.index.byteStart - b.index.byteStart)
-    : facets;
-};
 
 const parseAtUri = (
   uri: string,
@@ -177,16 +76,19 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       const rkey = parsed?.rkey ?? "latest";
 
       return {
-        clicks: 0,
+        clicks: null,
         comments: item.post.replyCount ?? 0,
         externalPostId: item.post.uri,
-        impressions: 0,
+        impressions: null,
         likes: item.post.likeCount ?? 0,
         permalink: `https://bsky.app/profile/${handleSlug}/post/${rkey}`,
         platform: "bluesky" as const,
         publishedAtIso: item.post.indexedAt,
+        reach: null,
+        saves: null,
         shares: item.post.repostCount ?? 0,
         source: "native" as const,
+        views: null,
       };
     });
   }),

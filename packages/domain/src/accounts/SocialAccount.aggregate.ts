@@ -1,5 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
-import { SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
+import { ProfileId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -35,6 +35,7 @@ export const SocialAccountState = Schema.Union([
     handle: DisplayHandle,
     loginKind: Schema.NullOr(SocialLoginKind),
     platform: SocialPlatform,
+    profileId: Schema.optionalKey(ProfileId),
     socialAccountId: SocialAccountId,
     status: ConnectionStatus,
     tokenExpiresAt: Schema.NullOr(Schema.DateTimeUtc),
@@ -95,6 +96,7 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
           handle: cmd.handle,
           loginKind: cmd.loginKind,
           platform: cmd.platform,
+          ...(cmd.profileId !== undefined ? { profileId: cmd.profileId } : {}),
           reconnected,
           socialAccountId: cmd.socialAccountId,
           tokenExpiresAt: cmd.tokenExpiresAt,
@@ -213,6 +215,7 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
       handle: event.handle,
       loginKind: event.loginKind,
       platform: event.platform,
+      ...(event.profileId !== undefined ? { profileId: event.profileId } : {}),
       socialAccountId: event.socialAccountId,
       status: "active" as const,
       tokenExpiresAt: event.tokenExpiresAt,

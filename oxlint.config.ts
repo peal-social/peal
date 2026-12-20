@@ -9,7 +9,7 @@ import core from "ultracite/oxlint/core";
 
 import { effectPackages, generated } from "./oxfmt.config.ts";
 
-// Unified strictest Oxlint config for Peal V2, run in one process via
+// Unified strictest Oxlint config for Peal, run in one process via
 // `effect-tsgo --tsrs-lint oxlint --deny-warnings`:
 // - `@effect/tsgo` `strict` preset + all 38 opt-in `effecttsgo/*` rules
 // - `@cloudflare/oxlint-config` strict TS, safety, and `no-only-tests` rules
@@ -27,6 +27,7 @@ const nonEffectPackages = [
   "packages/site/**",
   "packages/site/scripts/**",
   "packages/e2e/**",
+  "**/*.tla.ts",
 ];
 
 const effectUiPackages = ["packages/ui/**", "packages/app/**"];

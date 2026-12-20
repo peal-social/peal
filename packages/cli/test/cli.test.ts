@@ -32,7 +32,7 @@ import * as Runtime from "effect/Runtime";
 import * as Schema from "effect/Schema";
 import * as Stdio from "effect/Stdio";
 import * as Terminal from "effect/Terminal";
-import { makePealCli } from "../src/cli.ts";
+import { classifyCliExitCode, makePealCli, PEAL_CLI_EXIT_CODES } from "../src/cli.ts";
 
 const wsId = WorkspaceId.make("ws_cli_test");
 const ownerId = UserId.make("usr_cli_owner");
@@ -230,6 +230,14 @@ describe("@peal-social/cli (@alchemy.run/domain/Cli)", () => {
         const unauth = yield* run(anonCli, ["workspace-members", "get", "--key", wsId]);
         expect(unauth.code).toBe(1);
         expect(unauth.stderr).toContain("NotSignedIn");
+
+        expect(classifyCliExitCode("HumanSessionRequired")).toBe(
+          PEAL_CLI_EXIT_CODES.HUMAN_APPROVAL_REQUIRED,
+        );
+        expect(classifyCliExitCode("RATE_LIMITED 429")).toBe(PEAL_CLI_EXIT_CODES.RATE_LIMITED);
+        expect(classifyCliExitCode("NotSignedIn")).toBe(PEAL_CLI_EXIT_CODES.AUTH);
+        expect(classifyCliExitCode("TEXT_TOO_LONG")).toBe(PEAL_CLI_EXIT_CODES.VALIDATION);
+        expect(classifyCliExitCode("unexpected error")).toBe(PEAL_CLI_EXIT_CODES.ERROR);
       }).pipe(Effect.provide(HostedPeal), Effect.scoped),
   );
 });

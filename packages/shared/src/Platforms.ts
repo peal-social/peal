@@ -59,6 +59,31 @@ export type MediaType = typeof MediaType.Type;
 /** High-level media category for platform compatibility checks. */
 export type MediaKind = "document" | "image" | "video";
 
+/** Live platform capability rollout state evaluated from PostHog (Cloud) or self-host config. */
+export const PlatformCapabilityState = Schema.Literals([
+  "ga_cloud",
+  "beta_testers",
+  "byo_only",
+  "disabled",
+]).annotate({
+  description:
+    "Platform availability state: `ga_cloud`, `beta_testers`, `byo_only` (bring-your-own OAuth app), or `disabled`.",
+  identifier: "PlatformCapabilityState",
+});
+export type PlatformCapabilityState = typeof PlatformCapabilityState.Type;
+
+/** How credentials were supplied for a connected social or ad account. */
+export const CredentialsMode = Schema.Literals([
+  "managed_oauth",
+  "byo_credentials",
+  "app_password",
+]).annotate({
+  description:
+    "Credential provisioning mode: managed OAuth app, bring-your-own OAuth credentials, or Bluesky app password.",
+  identifier: "CredentialsMode",
+});
+export type CredentialsMode = typeof CredentialsMode.Type;
+
 export const mediaKindOf = (type: MediaType): MediaKind => {
   if (type.startsWith("image/")) {
     return "image";

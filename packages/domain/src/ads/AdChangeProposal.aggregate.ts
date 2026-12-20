@@ -27,6 +27,9 @@ import {
   lookupCommittedTargetBudget,
 } from "./AdAccount.aggregate.ts";
 
+const NullableAdCampaignId = Schema.NullOr(AdCampaignId);
+const NullablePostId = Schema.NullOr(PostId);
+
 export class ProposalAlreadyExists extends Domain.Rejection("ProposalAlreadyExists") {}
 export class ProposalNotFound extends Domain.Rejection("ProposalNotFound") {}
 export class ProposalNotPending extends Domain.Rejection("ProposalNotPending") {}
@@ -42,12 +45,12 @@ export class AdSpendCeilingExceeded extends Domain.Rejection("AdSpendCeilingExce
 
 export class AdChangeProposed extends Domain.Event("AdChangeProposed", {
   adAccountId: AdAccountId,
-  campaignId: Schema.NullOr(AdCampaignId),
+  campaignId: NullableAdCampaignId,
   currentValue: Schema.String,
   estimatedDailySpendDeltaCents: Schema.Int,
   field: Schema.NonEmptyString,
   kind: AdChangeKind,
-  linkedPostId: Schema.NullOr(PostId),
+  linkedPostId: NullablePostId,
   network: AdNetwork,
   proposalId: AdChangeProposalId,
   proposedByKind: AdProposalActorKind,
@@ -118,12 +121,12 @@ export class ProposeAdChange extends Domain.Command("ProposeAdChange", {
   events: [AdChangeProposed],
   input: {
     adAccountId: AdAccountId,
-    campaignId: Schema.NullOr(AdCampaignId),
+    campaignId: NullableAdCampaignId,
     currentValue: Schema.String,
     estimatedDailySpendDeltaCents: Schema.Int,
     field: Schema.NonEmptyString,
     kind: AdChangeKind,
-    linkedPostId: Schema.NullOr(PostId),
+    linkedPostId: NullablePostId,
     network: AdNetwork,
     proposalId: AdChangeProposalId,
     proposedDailyBudgetCents: AdCents,
@@ -209,13 +212,13 @@ export const AdChangeProposalState = Schema.Union([
     adAccountId: AdAccountId,
     approvedBy: Schema.NullOr(UserId),
     approvedDailyCapCents: AdCents,
-    campaignId: Schema.NullOr(AdCampaignId),
+    campaignId: NullableAdCampaignId,
     currentValue: Schema.String,
     emergencyCapExempt: Schema.optionalKey(Schema.Literal(true)),
     estimatedDailySpendDeltaCents: Schema.Int,
     field: Schema.NonEmptyString,
     kind: AdChangeKind,
-    linkedPostId: Schema.NullOr(PostId),
+    linkedPostId: NullablePostId,
     liveVerifiedValue: Schema.NullOr(Schema.String),
     network: AdNetwork,
     previousTargetDailyBudgetCents: Schema.optionalKey(AdCents),
@@ -297,24 +300,13 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
 
       const proposedByKind: AdProposalActorKind =
         actor._tag === "Member" && actor.via._tag === "Session" ? "member" : "agent";
+      const cmdFields: { readonly [K in keyof ProposeAdChange]: ProposeAdChange[K] } = cmd;
 
       return [
         new AdChangeProposed({
-          adAccountId: cmd.adAccountId,
-          campaignId: cmd.campaignId,
-          currentValue: cmd.currentValue,
-          estimatedDailySpendDeltaCents: cmd.estimatedDailySpendDeltaCents,
-          field: cmd.field,
-          kind: cmd.kind,
-          linkedPostId: cmd.linkedPostId,
-          network: cmd.network,
-          proposalId: cmd.proposalId,
+          ...cmdFields,
+          _tag: "AdChangeProposed",
           proposedByKind,
-          proposedDailyBudgetCents: cmd.proposedDailyBudgetCents,
-          proposedValue: cmd.proposedValue,
-          rationale: cmd.rationale,
-          targetRef: cmd.targetRef,
-          workspaceId: cmd.workspaceId,
         }),
       ];
     }),
@@ -392,29 +384,19 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
         : state,
     AdChangeExecutionFailed: (state) =>
       state._tag === "Existing" ? { ...state, status: "failed" as const } : state,
-    AdChangeProposed: (_, event) => ({
-      _tag: "Existing" as const,
-      adAccountId: event.adAccountId,
-      approvedBy: null,
-      approvedDailyCapCents: 0,
-      campaignId: event.campaignId,
-      currentValue: event.currentValue,
-      estimatedDailySpendDeltaCents: event.estimatedDailySpendDeltaCents,
-      field: event.field,
-      kind: event.kind,
-      linkedPostId: event.linkedPostId,
-      liveVerifiedValue: null,
-      network: event.network,
-      previousValueSnapshot: null,
-      proposalId: event.proposalId,
-      proposedByKind: event.proposedByKind,
-      proposedDailyBudgetCents: event.proposedDailyBudgetCents,
-      proposedValue: event.proposedValue,
-      rationale: event.rationale,
-      status: "pendingApproval" as const,
-      targetRef: event.targetRef,
-      workspaceId: event.workspaceId,
-    }),
+    AdChangeProposed: (_, event) => {
+      const eventFields: { readonly [K in keyof AdChangeProposed]: AdChangeProposed[K] } = event;
+
+      return {
+        ...eventFields,
+        _tag: "Existing" as const,
+        approvedBy: null,
+        approvedDailyCapCents: 0,
+        liveVerifiedValue: null,
+        previousValueSnapshot: null,
+        status: "pendingApproval" as const,
+      };
+    },
     AdChangeRejected: (state) =>
       state._tag === "Existing" ? { ...state, status: "rejected" as const } : state,
     AdChangeRollbackRequested: (state) =>
