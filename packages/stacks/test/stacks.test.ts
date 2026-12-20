@@ -1581,10 +1581,13 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         );
         assert.equal(readProp(compiled.resources, "MonitorData", "name"), "peal-uptime-monitor");
         assert.equal(compiled.resources["MonitorData"]?.RemovalPolicy, "retain");
+        assert.equal(compiled.resources["MonitorData"]?.Adopt, true);
         assert.equal(readProp(compiled.resources, "StatusData", "name"), "peal-uptime-status");
         assert.equal(compiled.resources["StatusData"]?.RemovalPolicy, "retain");
+        assert.isUndefined(compiled.resources["StatusData"]?.Adopt);
         assert.equal(readProp(compiled.resources, "CaddyData", "name"), "peal-uptime-caddy-data");
         assert.equal(compiled.resources["CaddyData"]?.RemovalPolicy, "retain");
+        assert.equal(compiled.resources["CaddyData"]?.Adopt, true);
         assert.equal(compiled.output.dnsResolver, "1.1.1.1");
         assert.equal(compiled.output.prodAlerting, "telegram");
         assert.equal(compiled.output.stagingAlerting, "telegram");
