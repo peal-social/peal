@@ -3,6 +3,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Docker from "@alchemy.run/docker";
 import { DockerEnvironment } from "@alchemy.run/docker/Docker";
 import * as Alchemy from "alchemy";
+import { adopt } from "alchemy/AdoptPolicy";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import { Stage } from "alchemy/Stage";
 import * as Digest from "effect/crypto/Digest";
@@ -1062,7 +1063,7 @@ export const uptimeStackProgram = Effect.gen(function* () {
   const monitorData = yield* Docker.Volume("MonitorData", {
     context,
     name: "peal-uptime-monitor",
-  }).pipe(RemovalPolicy.retain());
+  }).pipe(RemovalPolicy.retain(), adopt(true));
 
   const monitor = yield* Docker.Container("Monitor", {
     ...CONTAINER_HARDENING,
@@ -1093,7 +1094,7 @@ export const uptimeStackProgram = Effect.gen(function* () {
   const caddyData = yield* Docker.Volume("CaddyData", {
     context,
     name: "peal-uptime-caddy-data",
-  }).pipe(RemovalPolicy.retain());
+  }).pipe(RemovalPolicy.retain(), adopt(true));
 
   const caddyConfig = yield* Docker.Volume("CaddyConfig", {
     context,
