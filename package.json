@@ -40,7 +40,10 @@
     "test:unit": "bun test ./packages/utils/test/ && vp run --cache -F './packages/*' test",
     "test:prove": "vp run --cache -F @peal/domain test:prove",
     "test": "bun run test:unit && bun run test:prove",
-    "test:tear": "cd packages && ../node_modules/.bin/tear test --runs 200 --fixed --schedule random",
+    "test:tear": "cd packages/server/test && ../../../node_modules/.bin/tear test --runs 200 --fixed --schedule random",
+    "test:tear:browser": "bun run --cwd packages/app build && ./node_modules/.bin/tear test packages/e2e/test/app-browser.system.ts --runs 10 --fixed",
+    "mutate:diff": "bun packages/utils/src/mutate-diff.ts",
+    "verify": "bun packages/utils/src/verify.ts",
     "build": "vp run --cache -F './packages/*' build"
   },
   "devDependencies": {

@@ -1,6 +1,7 @@
 // Fast local pre-push check invoked by `hk.pkl`:
-// Phase 1 runs formatting, Oxlint (via effect-tsgo), code-derived docs check,
-// typechecking, unit tests, and SMT proofs in parallel.
+// Phase 1 runs `bun run verify` (change-aware, transitively graph-expanded full-stack inner loop:
+// check, typecheck, affected unit suites, Z3 SMT proofs, Fern/OpenAPI, docs:check, Tear worker &
+// browser models, and diff-scoped AST mutant gate on high-risk files).
 // Phase 2 runs the scoped local zero-PAYG `agy` docs & skills drift audit
 // whenever mapped code/contract areas changed (cached by content hash; skips
 // cleanly in ~15ms on unrelated pushes or when `agy` is not signed in).
@@ -41,20 +42,14 @@ const runStep = async (step: Step): Promise<StepOutcome> => {
   return {
     label: step.label,
     ok: exitCode === 0,
-    output: `${stdout}${stderr}`.trim(),
+    output: `${stdout}\n${stderr}`.trim(),
   };
 };
 
-const deterministicSteps: readonly Step[] = [
-  { cmd: ["bun", "run", "check"], label: "check (fmt + effect-tsgo oxlint)" },
-  { cmd: ["bun", "run", "docs:check"], label: "docs:check (zero-drift docs)" },
-  { cmd: ["bun", "run", "typecheck"], label: "typecheck (tsrs + vp)" },
-  { cmd: ["bun", "run", "test:unit"], label: "test:unit (utils + vp)" },
-  {
-    cmd: ["bun", "run", "test:prove"],
-    label: "test:prove (Node Z3 SMT proofs)",
-  },
-];
+const verifyStep: Step = {
+  cmd: ["bun", "packages/utils/src/verify.ts"],
+  label: "verify (change-aware full-stack inner loop + diff mutant gate)",
+};
 
 const buildDriftAuditStep = (): Step => {
   const gateMode = (process.env["PEAL_DRIFT_GATE_MODE"] ?? "enforce").trim();
@@ -74,26 +69,24 @@ const buildDriftAuditStep = (): Step => {
 
 const main = async (): Promise<void> => {
   const startedAt = performance.now();
-  const outcomes = await Promise.all(deterministicSteps.map(runStep));
-  const failed = outcomes.filter((outcome) => !outcome.ok);
+  const verifyOutcome = await runStep(verifyStep);
 
-  if (failed.length > 0) {
+  if (!verifyOutcome.ok) {
     const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2);
 
-    for (const outcome of failed) {
-      process.stderr.write(`\n--- [pre-push] FAILED: ${outcome.label} ---\n`);
-      process.stderr.write(`${outcome.output}\n`);
-    }
-
     process.stderr.write(
-      `[pre-push] failed (${elapsed}s): ${failed.map((outcome) => outcome.label).join(", ")}\n`
+      `\n--- [pre-push] FAILED: ${verifyOutcome.label} ---\n`
+    );
+    process.stderr.write(`${verifyOutcome.output}\n`);
+    process.stderr.write(
+      `[pre-push] failed (${elapsed}s): ${verifyOutcome.label}\n`
     );
     process.exitCode = 1;
 
     return;
   }
 
-  let totalChecks = deterministicSteps.length;
+  let totalChecks = 1;
 
   if (process.env["PEAL_SKIP_DRIFT_AUDIT"] !== "1") {
     const driftStep = buildDriftAuditStep();
@@ -103,10 +96,12 @@ const main = async (): Promise<void> => {
 
     if (!driftOutcome.ok) {
       const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2);
-      process.stderr.write(`\n--- [pre-push] FAILED: ${driftStep.label} ---\n`);
+      process.stderr.write(
+        `\n--- [pre-push] FAILED: ${driftOutcome.label} ---\n`
+      );
       process.stderr.write(`${driftOutcome.output}\n`);
       process.stderr.write(
-        `[pre-push] failed (${elapsed}s): ${driftStep.label}\n`
+        `[pre-push] failed (${elapsed}s): ${driftOutcome.label}\n`
       );
       process.exitCode = 1;
 
@@ -119,8 +114,8 @@ const main = async (): Promise<void> => {
   }
 
   const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2);
-  process.stderr.write(
-    `[pre-push] passed ${String(totalChecks)} checks in ${elapsed}s\n`
+  process.stdout.write(
+    `[pre-push] passed ${String(totalChecks)} phases in ${elapsed}s\n`
   );
 };
 

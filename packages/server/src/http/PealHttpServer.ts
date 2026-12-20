@@ -35,7 +35,9 @@ import {
 import { handleHealthCheck, handleReadinessCheck } from "../runtime/PealRuntime.ts";
 import { BillingRoutes } from "./BillingRoutes.ts";
 import {
+  DomainSyncError,
   SYNCED_DOMAIN_COMMANDS,
+  domainSyncErrorsCounter,
   extractSuccessfulRpcExitIds,
   isSuccessfulMcpResponse,
   parseMcpSyncedCommand,
@@ -608,20 +610,65 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
             ),
           );
 
-          const runSyncContext = <A>(
+          const recordDomainSyncFailure = (commandName: string, reason: string, cause?: unknown) =>
+            Effect.gen(function* () {
+              yield* Metric.update(
+                Metric.withAttributes(domainSyncErrorsCounter, {
+                  command: commandName,
+                  route: metricRoute,
+                }),
+                1,
+              );
+              yield* Effect.logError(
+                `Domain sync side-effect failed on ${method} ${pathname} (${commandName}): ${reason}`,
+                ...(cause !== undefined ? [cause] : []),
+              );
+            });
+
+          const runSyncContext = (
+            commandName: string,
             effect: Effect.Effect<
-              A,
-              never,
+              void,
+              DomainSyncError,
               ServerConfig | AuthService | typeof PealApi.Client.Identifier
             >,
-          ) =>
+          ): Effect.Effect<void, DomainSyncError> =>
             effect.pipe(
               Effect.provideContext(services),
               Effect.provideService(ServerConfig, config),
               Effect.provideService(AuthService, auth),
               Effect.provideService(PealApi.Client, peal),
-              Effect.catchCause((cause) =>
-                Effect.logError(`Domain sync side-effect failed on ${method} ${pathname}`, cause),
+              Effect.catchTag("DomainSyncError", (err) =>
+                Effect.gen(function* () {
+                  yield* recordDomainSyncFailure(err.commandName, err.reason);
+                  if (config.strictDomainSync) {
+                    return yield* err;
+                  }
+                }),
+              ),
+              Effect.catchDefect((defect) =>
+                Effect.gen(function* () {
+                  const err = new DomainSyncError({
+                    commandName,
+                    reason: `Unexpected defect: ${String(defect)}`,
+                  });
+                  yield* recordDomainSyncFailure(err.commandName, err.reason, defect);
+                  if (config.strictDomainSync) {
+                    return yield* err;
+                  }
+                }),
+              ),
+            );
+
+          const strictSyncErrorResponse = (err: DomainSyncError) =>
+            finishWithMetrics(
+              HttpServerResponse.jsonUnsafe(
+                {
+                  commandName: err.commandName,
+                  error: "DomainSyncError",
+                  reason: err.reason,
+                },
+                { status: 500 },
               ),
             );
 
@@ -650,14 +697,18 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
             const commandName = pathname.slice("/v1/".length).split("/")[0] ?? "";
             if (SYNCED_DOMAIN_COMMANDS.has(commandName) && rawBodyText.length > 0) {
               const { actorEmail, actorUserId } = yield* resolveActorMeta;
-              yield* runSyncContext(
+              const syncResult = yield* runSyncContext(
+                commandName,
                 syncDomainCommandSideEffects({
                   ...(actorEmail !== undefined ? { actorEmail } : {}),
                   ...(actorUserId !== undefined ? { actorUserId } : {}),
                   commandName,
                   rawBodyText,
                 }),
-              );
+              ).pipe(Effect.result);
+              if (Result.isFailure(syncResult)) {
+                return yield* strictSyncErrorResponse(syncResult.failure);
+              }
             }
           }
 
@@ -673,7 +724,10 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
               const { actorEmail, actorUserId } = yield* resolveActorMeta;
               let lineBuffer = "";
 
-              const processRpcText = (chunkText: string, flush: boolean) =>
+              const processRpcText = (
+                chunkText: string,
+                flush: boolean,
+              ): Effect.Effect<void, DomainSyncError> =>
                 Effect.gen(function* () {
                   lineBuffer += chunkText;
                   const newlineIndex = lineBuffer.lastIndexOf("\n");
@@ -695,6 +749,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
                     if (matched === undefined) continue;
                     pendingRpcCommands.delete(succeededId);
                     yield* runSyncContext(
+                      matched.commandName,
                       syncDomainCommandPayload({
                         ...(actorEmail !== undefined ? { actorEmail } : {}),
                         ...(actorUserId !== undefined ? { actorUserId } : {}),
@@ -706,7 +761,13 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
                 });
 
               if (response.body._tag === "Uint8Array") {
-                yield* processRpcText(new TextDecoder().decode(response.body.body), true);
+                const syncResult = yield* processRpcText(
+                  new TextDecoder().decode(response.body.body),
+                  true,
+                ).pipe(Effect.result);
+                if (Result.isFailure(syncResult)) {
+                  return yield* strictSyncErrorResponse(syncResult.failure);
+                }
               } else if (response.body._tag === "Stream") {
                 const decoder = new TextDecoder();
                 const tapped = response.body.stream.pipe(
@@ -734,10 +795,11 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
             if (mcpCommand !== null) {
               const { actorEmail, actorUserId } = yield* resolveActorMeta;
               let synced = false;
-              const triggerOnce = () => {
+              const triggerOnce = (): Effect.Effect<void, DomainSyncError> => {
                 if (synced) return Effect.void;
                 synced = true;
                 return runSyncContext(
+                  mcpCommand.commandName,
                   syncDomainCommandPayload({
                     ...(actorEmail !== undefined ? { actorEmail } : {}),
                     ...(actorUserId !== undefined ? { actorUserId } : {}),
@@ -750,7 +812,10 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
               if (response.body._tag === "Uint8Array") {
                 const bodyText = new TextDecoder().decode(response.body.body);
                 if (isSuccessfulMcpResponse(bodyText)) {
-                  yield* triggerOnce();
+                  const syncResult = yield* triggerOnce().pipe(Effect.result);
+                  if (Result.isFailure(syncResult)) {
+                    return yield* strictSyncErrorResponse(syncResult.failure);
+                  }
                 }
               } else if (response.body._tag === "Stream") {
                 const decoder = new TextDecoder();
