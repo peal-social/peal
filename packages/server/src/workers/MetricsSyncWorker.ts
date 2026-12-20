@@ -31,18 +31,17 @@ const DAY_MS = 24 * HOUR_MS;
 
 /**
  * Classifies an organic post into its adaptive analytics polling cadence tier:
- * - Ephemeral 24h Stories stay `hot` until expiry so final metrics are captured before eviction.
- * - `hot`: <= 24h (poll every 15m)
+ * - `hot`: <= 24h (poll every 15m; ephemeral 24h Stories stay `hot` until expiry, then freeze)
  * - `warm`: <= 7d (poll every 2h)
  * - `cool`: <= 30d (poll every 12h)
- * - `frozen`: > 30d (stop automatic polling; manual refresh only)
+ * - `frozen`: > 30d, or expired ephemeral Stories (> 24h)
  */
 export const selectPollingTier = (postAgeMs: number, isEphemeralStory = false): PollingTier => {
-  if (isEphemeralStory && postAgeMs <= DAY_MS) {
-    return "hot";
-  }
   if (postAgeMs <= DAY_MS) {
     return "hot";
+  }
+  if (isEphemeralStory) {
+    return "frozen";
   }
   if (postAgeMs <= 7 * DAY_MS) {
     return "warm";

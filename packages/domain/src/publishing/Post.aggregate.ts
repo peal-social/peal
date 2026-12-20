@@ -337,10 +337,6 @@ export class Post extends Domain.Aggregate("Post", {
       yield* requireSystem("record post delivery outcomes");
       const post = yield* existingPost(state, cmd.workspaceId);
 
-      if (post.status === "cancelled") {
-        return [];
-      }
-
       const target = post.targets[cmd.targetId];
 
       if (target === undefined) {

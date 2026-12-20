@@ -126,6 +126,22 @@ describe("PR #1 canonical shared contracts", () => {
       tag: "EffectTS",
     });
     expect(slice(facets[2]?.index.byteStart ?? 0, facets[2]?.index.byteEnd ?? 0)).toBe("#EffectTS");
+
+    const punctFacets = extractBlueskyFacets(
+      "Docs https://peal.social/docs. Pricing https://peal.social/pricing, wow https://peal.social/go! Why https://peal.social/faq? More https://peal.social/a; Note https://peal.social/b:",
+    );
+    expect(
+      punctFacets.map((f) =>
+        f.features[0]?.$type === "app.bsky.richtext.facet#link" ? f.features[0].uri : "",
+      ),
+    ).toEqual([
+      "https://peal.social/docs",
+      "https://peal.social/pricing",
+      "https://peal.social/go",
+      "https://peal.social/faq",
+      "https://peal.social/a",
+      "https://peal.social/b",
+    ]);
   });
 
   it("validates TikTok audit disclosures and 50 MiB / 2 MiB YouTube thumbnail limits", () => {

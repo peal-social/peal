@@ -473,9 +473,7 @@ export const runWebhookDeliveryOnce = (
             retried += 1;
           } else {
             failed += 1;
-            if (attemptResult.quarantineToDlq) {
-              quarantined += 1;
-            }
+            quarantined += 1;
           }
         }),
       { concurrency: 8, discard: true },

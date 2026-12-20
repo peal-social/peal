@@ -1,11 +1,17 @@
 import { describe, expect, it } from "bun:test";
+import * as PgClient from "@effect/sql-pg/PgClient";
 import { ApprovePostResponseDto, ValidatePostResponseDto } from "@peal/domain";
 import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
+import * as Reactivity from "effect/reactivity/Reactivity";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import type { Connection } from "effect/sql/SqlConnection";
+import * as SqlError from "effect/sql/SqlError";
+import * as Stream from "effect/Stream";
 import { withAdvisoryLock } from "../src/auth/AdvisoryLock.ts";
 import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
@@ -79,6 +85,80 @@ const makeServerLayer = () => {
 };
 
 describe("PR #5 Pre-flight validation, HumanSession YouTube approval & rotating-token mutex", () => {
+  it("uses PostgreSQL session advisory locks when driver is pg and skips SQL reserve for pglite", async () => {
+    const makeFakeSqlLayer = (driver: "pg" | "pglite") => {
+      const statements: string[] = [];
+      let reservedCount = 0;
+
+      const unsupportedError = new SqlError.SqlError({
+        reason: new SqlError.UnknownError({
+          cause: new Error("Unsupported"),
+          message: "Unsupported",
+        }),
+      });
+      const unsupported = Effect.fail(unsupportedError);
+
+      const connection: Connection = {
+        execute: (query) =>
+          Effect.sync(() => {
+            statements.push(query);
+
+            return [];
+          }),
+        executeRaw: (query) =>
+          Effect.sync(() => {
+            statements.push(query);
+
+            return [];
+          }),
+        executeStream: () => Stream.fail(unsupportedError),
+        executeUnprepared: () => unsupported,
+        executeValues: () => unsupported,
+        executeValuesUnprepared: () => unsupported,
+      };
+
+      const clientEffect = SqlClient.make({
+        acquirer: Effect.sync(() => {
+          reservedCount += 1;
+
+          return connection;
+        }),
+        compiler: PgClient.makeCompiler(),
+        driver,
+        spanAttributes: [],
+      }).pipe(Effect.provide(Reactivity.layer));
+
+      return {
+        getReservedCount: () => reservedCount,
+        layer: Layer.effect(SqlClient.SqlClient, clientEffect),
+        statements,
+      };
+    };
+
+    const pgFake = makeFakeSqlLayer("pg");
+    const pgValue = await Effect.runPromise(
+      withAdvisoryLock("oauth_refresh:pg_test_1", Effect.succeed("pg_ok")).pipe(
+        Effect.provide(pgFake.layer),
+      ),
+    );
+    expect(pgValue).toBe("pg_ok");
+    expect(pgFake.getReservedCount()).toBe(1);
+    expect(pgFake.statements).toEqual([
+      "SELECT pg_advisory_lock(hashtextextended($1, 0))",
+      "SELECT pg_advisory_unlock(hashtextextended($1, 0))",
+    ]);
+
+    const pgliteFake = makeFakeSqlLayer("pglite");
+    const pgliteValue = await Effect.runPromise(
+      withAdvisoryLock("oauth_refresh:pglite_test_1", Effect.succeed("pglite_ok")).pipe(
+        Effect.provide(pgliteFake.layer),
+      ),
+    );
+    expect(pgliteValue).toBe("pglite_ok");
+    expect(pgliteFake.getReservedCount()).toBe(0);
+    expect(pgliteFake.statements).toEqual([]);
+  });
+
   it("strictly serializes concurrent rotating-token refreshes per accountRefId with zero overlap", async () => {
     const result = await Effect.runPromise(
       Effect.gen(function* () {

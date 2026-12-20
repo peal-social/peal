@@ -370,7 +370,9 @@ describe("PR #6 — Social analytics adapters & strict nullability", () => {
     const hour = 60 * 60 * 1000;
     const day = 24 * hour;
     expect(selectPollingTier(2 * hour)).toBe("hot");
-    expect(selectPollingTier(20 * hour, true)).toBe("hot");
+    expect(selectPollingTier(day, true)).toBe("hot");
+    expect(selectPollingTier(day + 1, true)).toBe("frozen");
+    expect(selectPollingTier(day + 1, false)).toBe("warm");
     expect(selectPollingTier(3 * day)).toBe("warm");
     expect(selectPollingTier(15 * day)).toBe("cool");
     expect(selectPollingTier(45 * day)).toBe("frozen");
