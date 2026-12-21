@@ -559,7 +559,8 @@ describe("Production dogfooding UI & session regressions", () => {
         expect(connRendered.html).toContain("No connections yet");
         expect(connRendered.html).toContain('viewBox="0 0 120 100"');
         expect(connRendered.html).toContain('data-empty-variant="connections"');
-        expect(connRendered.html).toContain("peal-empty-float");
+        expect(connRendered.html).toContain("peal-empty-echo");
+        expect(connRendered.html).toContain("peal-empty-hero");
       }),
   );
 });

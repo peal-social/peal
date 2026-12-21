@@ -181,135 +181,58 @@
 
   --animate-bar-grow-x: bar-grow-x 0.3s cubic-bezier(0, 0, 0, 1) both;
 
-  @keyframes peal-stack-lid {
-    0%,
-    100% {
-      transform: translateY(0) rotate(0deg);
+  @keyframes peal-echo-converge {
+    0% {
+      opacity: 0;
+      transform: translate(0, 0);
     }
-    50% {
-      transform: translateY(-4px) rotate(-3.5deg);
+    24% {
+      opacity: 1;
+      transform: translate(0, 0);
+    }
+    52% {
+      opacity: 1;
+      transform: translate(0, 0);
+    }
+    100% {
+      opacity: 0;
+      transform: translate(var(--peal-cx, 0px), var(--peal-cy, 0px));
     }
   }
 
-  @keyframes peal-stack-lift-1 {
-    0%,
-    100% {
-      transform: translateY(0);
+  @keyframes peal-hero-settle {
+    0% {
+      opacity: 0.25;
+      transform: translateY(-5px);
     }
-    50% {
+    38% {
+      opacity: 1;
       transform: translateY(-2px);
     }
-  }
-
-  @keyframes peal-stack-lift-2 {
-    0%,
-    100% {
-      transform: translateY(0);
-    }
-    50% {
-      transform: translateY(-1px);
-    }
-  }
-  @keyframes peal-stack-float {
-    0%,
-    100% {
-      transform: translateY(0);
-    }
-    50% {
-      transform: translateY(-4px);
-    }
-  }
-
-  @keyframes peal-stack-glide {
-    0%,
-    100% {
-      transform: translate(0, 0);
-    }
-    50% {
-      transform: translate(3px, -3px);
-    }
-  }
-
-  @keyframes peal-stack-trail {
-    0%,
-    100% {
-      transform: translate(0, 0);
-    }
-    50% {
-      transform: translate(1.5px, -1.5px);
-    }
-  }
-
-  @keyframes peal-stack-pulse {
-    0%,
     100% {
       opacity: 1;
-      transform: translateX(0);
-    }
-    50% {
-      opacity: 0.45;
-      transform: translateX(2.5px);
+      transform: translateY(0);
     }
   }
 }
 
-.peal-empty-lid {
-  transform-origin: 24px 48px;
-  animation: peal-stack-lid 4.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+.peal-empty-echo {
+  animation: peal-echo-converge 1.25s cubic-bezier(0.22, 1, 0.36, 1) var(--peal-delay, 0ms) both;
 }
 
-.peal-empty-float {
-  animation: peal-stack-float 4.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
-}
-
-.peal-empty-glide {
-  animation: peal-stack-glide 4.8s cubic-bezier(0.37, 0, 0.63, 1) infinite;
-}
-
-.peal-empty-trail-1 {
-  animation: peal-stack-trail 4.8s cubic-bezier(0.37, 0, 0.63, 1) 0.14s infinite;
-}
-
-.peal-empty-trail-2 {
-  animation: peal-stack-trail 4.8s cubic-bezier(0.37, 0, 0.63, 1) 0.28s infinite;
-}
-
-.peal-empty-trail-3 {
-  animation: peal-stack-trail 4.8s cubic-bezier(0.37, 0, 0.63, 1) 0.42s infinite;
-}
-
-.peal-empty-pulse-1 {
-  animation: peal-stack-pulse 3.6s ease-in-out infinite;
-}
-
-.peal-empty-pulse-2 {
-  animation: peal-stack-pulse 3.6s ease-in-out 0.25s infinite;
-}
-
-.peal-empty-pulse-3 {
-  animation: peal-stack-pulse 3.6s ease-in-out 0.5s infinite;
-}
-
-.peal-empty-lift-1 {
-  animation: peal-stack-lift-1 4.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
-}
-
-.peal-empty-lift-2 {
-  animation: peal-stack-lift-2 4.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+.peal-empty-hero {
+  animation: peal-hero-settle 1.15s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .peal-empty-lid,
-  .peal-empty-float,
-  .peal-empty-glide,
-  .peal-empty-trail-1,
-  .peal-empty-trail-2,
-  .peal-empty-trail-3,
-  .peal-empty-pulse-1,
-  .peal-empty-pulse-2,
-  .peal-empty-pulse-3,
-  .peal-empty-lift-1,
-  .peal-empty-lift-2 {
+  .peal-empty-echo {
+    opacity: 0;
+    animation: none;
+  }
+
+  .peal-empty-hero {
+    opacity: 1;
+    transform: none;
     animation: none;
   }
 }
