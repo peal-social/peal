@@ -233,6 +233,47 @@ describe("PR #5 Pre-flight validation, HumanSession YouTube approval & rotating-
         true,
       );
 
+      // Create a YouTube draft post so approval acts on a real post aggregate
+      const createPostRes = await handler(
+        new Request("https://api.peal.example/v1/CreatePost", {
+          body: JSON.stringify({
+            commandId: "cmd_pf_create_yt_1",
+            consistency: "strong",
+            input: {
+              idempotencyKey: "idem_pf_yt_1",
+              parts: [{ mediaIds: [], text: "YouTube launch video" }],
+              postId: "post_yt_1",
+              targets: [
+                {
+                  platform: "youtube",
+                  socialAccountId: "sa_yt_pf_1",
+                  targetId: "tgt_yt_pf_1",
+                },
+              ],
+              workspaceId: wsId,
+            },
+          }),
+          headers: {
+            authorization: "Bearer sk_pf_1",
+            "content-type": "application/json",
+          },
+          method: "POST",
+        }),
+      );
+      expect(createPostRes.status).toBe(200);
+
+      // Missing post returns 404 even for an interactive human session
+      const missingApprove = await handler(
+        new Request("https://api.peal.example/v1/posts/post_does_not_exist/approve", {
+          headers: {
+            authorization: "Bearer human_pf_session",
+            origin: "https://app.peal.example",
+          },
+          method: "POST",
+        }),
+      );
+      expect(missingApprove.status).toBe(404);
+
       // API key is rejected with 403 HUMAN_SESSION_REQUIRED on POST /v1/posts/:postId/approve
       const apiKeyApprove = await handler(
         new Request("https://api.peal.example/v1/posts/post_yt_1/approve", {
@@ -242,7 +283,7 @@ describe("PR #5 Pre-flight validation, HumanSession YouTube approval & rotating-
       );
       expect(apiKeyApprove.status).toBe(403);
 
-      // Interactive human session succeeds
+      // Interactive human session succeeds and commits ReviewPost in domain
       const humanApprove = await handler(
         new Request("https://api.peal.example/v1/posts/post_yt_1/approve", {
           headers: {

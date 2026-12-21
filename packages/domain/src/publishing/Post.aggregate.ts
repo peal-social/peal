@@ -107,6 +107,36 @@ export const buildTargetMap = (
     ]),
   );
 
+export const mergeTargetsOnPostUpdate = (
+  existingTargets: Readonly<Record<string, TargetDeliveryState>>,
+  specs: readonly PostTargetSpec[],
+): Readonly<Record<string, TargetDeliveryState>> =>
+  Object.fromEntries(
+    specs.map((spec) => {
+      const existing = existingTargets[spec.targetId];
+      if (existing !== undefined && existing.status === "published") {
+        return [spec.targetId, existing];
+      }
+
+      return [
+        spec.targetId,
+        {
+          failureReason: null,
+          liveVerification: "pending" as const,
+          permalink: null,
+          platformPostId: null,
+          spec,
+          status: "pending" as const,
+        },
+      ];
+    }),
+  );
+
+const allTargetsPublished = (targets: Readonly<Record<string, TargetDeliveryState>>): boolean => {
+  const values = Object.values(targets);
+  return values.length > 0 && values.every((target) => target.status === "published");
+};
+
 export const hasTarget = (
   targets: Readonly<Record<string, TargetDeliveryState>>,
   targetId: string,
@@ -565,12 +595,24 @@ export class Post extends Domain.Aggregate("Post", {
       state._tag === "Existing" ? { ...state, status: "inReview" as const } : state,
     PostUpdated: (state, event) =>
       state._tag === "Existing"
-        ? {
-            ...resetStatusOnPostUpdate(state),
-            approvedByHuman: false,
-            parts: event.parts,
-            targets: buildTargetMap(event.targets),
-          }
+        ? (() => {
+            const nextTargets = mergeTargetsOnPostUpdate(state.targets, event.targets);
+            const nextBase = allTargetsPublished(nextTargets)
+              ? {
+                  ...state,
+                  scheduledAt: null,
+                  status: "published" as const,
+                  timeZone: null,
+                }
+              : resetStatusOnPostUpdate(state);
+
+            return {
+              ...nextBase,
+              approvedByHuman: false,
+              parts: event.parts,
+              targets: nextTargets,
+            };
+          })()
         : state,
     TargetLiveVerified: (state, event) =>
       state._tag === "Existing"

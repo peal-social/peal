@@ -11,7 +11,9 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
+import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 
 export class MediaStorageError extends Schema.TaggedError<
   MediaStorageError,
@@ -151,6 +153,48 @@ const encodeRfc3986Segment = (segment: string): string =>
 
 const encodeObjectKeyPath = (objectKey: string): string =>
   objectKey.split("/").map(encodeRfc3986Segment).join("/");
+
+/**
+ * Resolves the canonical public or authenticated-view URL for a media object key registered via
+ * domain commands (`ReserveMediaUpload` / `MarkMediaReady`) so `PostDispatchWorker` and media
+ * listings see a deterministic URL matching S3/R2/local storage configuration.
+ */
+export const resolveMediaPublicUrl = (
+  config: Pick<
+    ServerConfigValues,
+    | "apiUrl"
+    | "s3AccessKeyId"
+    | "s3Bucket"
+    | "s3Endpoint"
+    | "s3PublicBaseUrl"
+    | "s3Region"
+    | "s3SecretAccessKey"
+  >,
+  input: {
+    readonly mediaAssetId: string;
+    readonly storageKey: string;
+    readonly workspaceId: string;
+  },
+): string => {
+  const encodedKey = encodeObjectKeyPath(input.storageKey);
+  if (Option.isSome(config.s3PublicBaseUrl) && config.s3PublicBaseUrl.value.trim().length > 0) {
+    return `${stripTrailingSlashes(config.s3PublicBaseUrl.value)}/${encodedKey}`;
+  }
+
+  const hasS3Credentials =
+    Option.isSome(config.s3AccessKeyId) && Option.isSome(config.s3SecretAccessKey);
+  if (hasS3Credentials) {
+    const apiBase = stripTrailingSlashes(config.apiUrl);
+    return `${apiBase}/api/media/view/${encodeURIComponent(input.workspaceId)}/${encodeURIComponent(input.mediaAssetId)}`;
+  }
+
+  if (Option.isSome(config.s3Endpoint) && config.s3Endpoint.value.trim().length > 0) {
+    const endpointBase = stripTrailingSlashes(config.s3Endpoint.value);
+    return `${endpointBase}/${encodeRfc3986Segment(config.s3Bucket)}/${encodedKey}`;
+  }
+
+  return `https://cdn.peal.local/${encodedKey}`;
+};
 
 const isUnsafeObjectKeySegment = (segment: string): boolean => {
   const trimmed = segment.trim();

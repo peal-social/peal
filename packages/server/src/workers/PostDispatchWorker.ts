@@ -65,6 +65,53 @@ interface PostSummarySnapshot {
   }[];
 }
 
+type MediaLookupOutcome =
+  | { readonly kind: "found"; readonly media: ResolvedPublishMedia }
+  | { readonly kind: "missing" }
+  | { readonly kind: "transient_error"; readonly reason: string };
+
+interface TargetMediaResolution {
+  readonly media: readonly ResolvedPublishMedia[];
+  readonly mediaLoadError?: string;
+  readonly missingMediaIds?: readonly string[];
+}
+
+const resolveTargetMediaAttachments = (
+  effectiveParts: readonly TargetPartSpec[],
+  mediaOutcomesById: ReadonlyMap<string, MediaLookupOutcome>,
+  skipMediaCheck: boolean,
+): TargetMediaResolution => {
+  if (skipMediaCheck) {
+    return { media: [] };
+  }
+
+  const media: ResolvedPublishMedia[] = [];
+  const missingMediaIds: string[] = [];
+  let mediaLoadError: string | undefined;
+
+  for (const part of effectiveParts) {
+    for (const mediaId of part.mediaIds) {
+      const outcome = mediaOutcomesById.get(mediaId);
+      if (outcome === undefined || outcome.kind === "missing") {
+        missingMediaIds.push(mediaId);
+      } else if (outcome.kind === "transient_error") {
+        mediaLoadError ??= outcome.reason;
+      } else {
+        media.push(outcome.media);
+      }
+    }
+  }
+
+  return {
+    media,
+    ...(mediaLoadError !== undefined ? { mediaLoadError } : {}),
+    ...(missingMediaIds.length > 0 ? { missingMediaIds } : {}),
+  };
+};
+
+const isSettledSkipStatus = (status: string | undefined): boolean =>
+  status === "published" || status === "unconfirmed";
+
 const extractSettledTargetStatuses = (
   postSummary: PostSummarySnapshot | undefined,
 ): ReadonlyMap<string, string> => {
@@ -122,6 +169,8 @@ interface ResolvedPublishMedia {
 interface ResolvedPublishTarget {
   readonly firstComment?: string;
   readonly media: readonly ResolvedPublishMedia[];
+  readonly mediaLoadError?: string;
+  readonly missingMediaIds?: readonly string[];
   readonly platform: SocialPlatform;
   readonly socialAccountId: string;
   readonly targetId: string;
@@ -970,29 +1019,50 @@ export const runPostDispatchOnce = (
             }));
           } else {
             const targetSpecs = postSummary?.targets ?? [];
+            const activeTargetSpecs = targetSpecs.filter(
+              (spec) => !isSettledSkipStatus(settledTargetStatuses.get(spec.targetId)),
+            );
             // Deduplicate and pre-resolve all unique media asset IDs once per post in parallel
             // instead of re-fetching and re-presigning the same media asset per target platform.
-            const uniqueMediaIds = collectUniqueTargetMediaIds(targetSpecs, postSummary?.parts);
+            const uniqueMediaIds = collectUniqueTargetMediaIds(
+              activeTargetSpecs,
+              postSummary?.parts,
+            );
 
-            const resolvedMediaById = new Map<string, ResolvedPublishMedia>();
+            const mediaOutcomesById = new Map<string, MediaLookupOutcome>();
             if (uniqueMediaIds.length > 0) {
               const resolvedList = yield* Effect.forEach(
                 uniqueMediaIds,
                 (mediaId) =>
                   Effect.gen(function* () {
-                    const asset = yield* store.getMediaAsset(parsed.workspaceId, mediaId).pipe(
-                      orElseWarnWorkerFailure({
+                    const assetResult = yield* store
+                      .getMediaAsset(parsed.workspaceId, mediaId)
+                      .pipe(Effect.result);
+
+                    if (Result.isFailure(assetResult)) {
+                      yield* warnWorkerFailure({
                         entityId: mediaId,
-                        fallback: () => null,
+                        errorTag: assetResult.failure._tag,
                         message: "Failed to load media asset metadata during publish dispatch",
                         operation: "get_media_asset",
+                        reason: assetResult.failure.reason,
                         worker: "post-dispatch",
                         workspaceId: parsed.workspaceId,
-                      }),
-                    );
-                    if (asset === null) {
-                      return null;
+                      });
+                      return [
+                        mediaId,
+                        {
+                          kind: "transient_error",
+                          reason: `Media store unavailable while loading ${mediaId}: ${assetResult.failure.reason}`,
+                        } satisfies MediaLookupOutcome,
+                      ] as const;
                     }
+
+                    const asset = assetResult.success;
+                    if (asset === null) {
+                      return [mediaId, { kind: "missing" } satisfies MediaLookupOutcome] as const;
+                    }
+
                     const dispatchUrl = yield* resolveAssetDispatchUrl({
                       asset,
                       maybeConfig,
@@ -1003,20 +1073,21 @@ export const runPostDispatchOnce = (
                     return [
                       mediaId,
                       {
-                        byteSize: asset.byteSize,
-                        fingerprintUrl: asset.publicUrl,
-                        mimeType: asset.contentType,
-                        url: dispatchUrl,
-                      } satisfies ResolvedPublishMedia,
+                        kind: "found",
+                        media: {
+                          byteSize: asset.byteSize,
+                          fingerprintUrl: asset.publicUrl,
+                          mimeType: asset.contentType,
+                          url: dispatchUrl,
+                        },
+                      } satisfies MediaLookupOutcome,
                     ] as const;
                   }),
                 { concurrency: 4 },
               );
 
-              for (const entry of resolvedList) {
-                if (entry !== null) {
-                  resolvedMediaById.set(entry[0], entry[1]);
-                }
+              for (const [mediaId, outcome] of resolvedList) {
+                mediaOutcomesById.set(mediaId, outcome);
               }
             }
 
@@ -1025,19 +1096,15 @@ export const runPostDispatchOnce = (
                 spec,
                 postSummary,
               );
-
-              const resolvedMedia: ResolvedPublishMedia[] = [];
-              for (const part of effectiveParts) {
-                for (const mediaId of part.mediaIds) {
-                  const cached = resolvedMediaById.get(mediaId);
-                  if (cached !== undefined) {
-                    resolvedMedia.push(cached);
-                  }
-                }
-              }
+              const skipMediaCheck = isSettledSkipStatus(settledTargetStatuses.get(spec.targetId));
+              const attachmentResolution = resolveTargetMediaAttachments(
+                effectiveParts,
+                mediaOutcomesById,
+                skipMediaCheck,
+              );
 
               return {
-                media: resolvedMedia,
+                ...attachmentResolution,
                 platform: spec.platform,
                 socialAccountId: spec.socialAccountId,
                 targetId: spec.targetId,
@@ -1214,12 +1281,47 @@ export const runPostDispatchOnce = (
 
                 // Skip targets that already settled as published or unconfirmed on an earlier
                 // attempt before touching fingerprint dedupe or calling the platform adapter.
-                const existingTargetStatus = settledTargetStatuses.get(target.targetId);
-                if (
-                  existingTargetStatus === "published" ||
-                  existingTargetStatus === "unconfirmed"
-                ) {
+                if (isSettledSkipStatus(settledTargetStatuses.get(target.targetId))) {
                   deduplicatedTargets += 1;
+                  return;
+                }
+
+                // Never silently drop missing or unreadable media and publish a text-only post.
+                if (target.mediaLoadError !== undefined) {
+                  if (job.attempts < job.maxAttempts) {
+                    hadTransientError = true;
+                    lastTransientReason = target.mediaLoadError;
+                    return;
+                  }
+
+                  deferredFailures.push({
+                    countInSummary: true,
+                    failureReason: target.mediaLoadError,
+                    platform: target.platform,
+                    postPreview: target.text,
+                    status: "failed",
+                    targetId,
+                    targetIdRaw: target.targetId,
+                    unconfirmed: false,
+                  });
+                  return;
+                }
+
+                if (target.missingMediaIds !== undefined && target.missingMediaIds.length > 0) {
+                  const reason =
+                    target.missingMediaIds.length === 1
+                      ? `Media asset not found: ${target.missingMediaIds[0]}`
+                      : `Media assets not found: ${target.missingMediaIds.join(", ")}`;
+                  deferredFailures.push({
+                    countInSummary: true,
+                    failureReason: reason,
+                    platform: target.platform,
+                    postPreview: target.text,
+                    status: "failed",
+                    targetId,
+                    targetIdRaw: target.targetId,
+                    unconfirmed: false,
+                  });
                   return;
                 }
 
@@ -1281,51 +1383,50 @@ export const runPostDispatchOnce = (
                       targetIdRaw: target.targetId,
                       unconfirmed: false,
                     });
-                  } else if (job.attempts > 1) {
-                    if (dedupe.confirmed) {
-                      // Target already published on an earlier attempt and confirmed atomically on
-                      // peal_publish_fingerprints; ensure the domain aggregate records `published`
-                      // (idempotent no-op if already recorded) so a crash or transient domain write
-                      // failure after `confirmPublishFingerprint` never strands the post in `"publishing"`.
-                      const needsDelayedVerify =
-                        target.platform === "tiktok" || target.platform === "youtube";
-                      const recoverResult = yield* peal
-                        .RecordTargetOutcome(
-                          new RecordTargetOutcome({
-                            failureReason: null,
-                            liveVerification: needsDelayedVerify ? "pending" : "verifiedPublic",
-                            permalink: null,
-                            platformPostId: null,
-                            postId,
-                            status: "published",
-                            targetId,
-                            workspaceId,
-                          }),
-                          { headers },
-                        )
-                        .pipe(Effect.result);
+                  } else if (dedupe.confirmed) {
+                    // Target already published on an earlier attempt (or prior schedule round) and
+                    // confirmed atomically on peal_publish_fingerprints; ensure the domain aggregate
+                    // records `published` (idempotent no-op if already recorded) so a crash,
+                    // transient domain write failure, or rescheduled post never strands the post in
+                    // `"publishing"`.
+                    const needsDelayedVerify =
+                      target.platform === "tiktok" || target.platform === "youtube";
+                    const recoverResult = yield* peal
+                      .RecordTargetOutcome(
+                        new RecordTargetOutcome({
+                          failureReason: null,
+                          liveVerification: needsDelayedVerify ? "pending" : "verifiedPublic",
+                          permalink: null,
+                          platformPostId: null,
+                          postId,
+                          status: "published",
+                          targetId,
+                          workspaceId,
+                        }),
+                        { headers },
+                      )
+                      .pipe(Effect.result);
 
-                      if (Result.isFailure(recoverResult)) {
-                        yield* warnWorkerFailure({
-                          entityId: target.targetId,
-                          errorTag: recoverResult.failure._tag,
-                          message:
-                            "Failed to record confirmed published target outcome during retry recovery",
-                          operation: "record_target_outcome",
-                          reason: String(recoverResult.failure),
-                          worker: "post-dispatch",
-                          workspaceId: parsed.workspaceId,
-                        });
-                        if (job.attempts < job.maxAttempts) {
-                          hadTransientError = true;
-                          lastTransientReason = `Confirmed publish recovery failed: ${String(recoverResult.failure)}`;
-                        }
+                    if (Result.isFailure(recoverResult)) {
+                      yield* warnWorkerFailure({
+                        entityId: target.targetId,
+                        errorTag: recoverResult.failure._tag,
+                        message:
+                          "Failed to record confirmed published target outcome during retry recovery",
+                        operation: "record_target_outcome",
+                        reason: String(recoverResult.failure),
+                        worker: "post-dispatch",
+                        workspaceId: parsed.workspaceId,
+                      });
+                      if (job.attempts < job.maxAttempts) {
+                        hadTransientError = true;
+                        lastTransientReason = `Confirmed publish recovery failed: ${String(recoverResult.failure)}`;
                       }
-
-                      return;
                     }
-                    // Retry of the same post after an ambiguous network_error where fingerprint lock was retained:
-                    // settle as "unconfirmed" rather than leaving the post permanently stuck in "publishing".
+                  } else {
+                    // Retry or reschedule of the same post after an ambiguous network_error where
+                    // the fingerprint lock was retained: settle as "unconfirmed" rather than
+                    // silently skipping and leaving the post permanently stuck in "publishing".
                     const reason =
                       "Previous publish attempt encountered an ambiguous network error; verify on platform before republishing";
                     deferredFailures.push({

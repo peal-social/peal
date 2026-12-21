@@ -11,10 +11,12 @@ import {
   InitializeBilling,
   InviteMember,
   IssueApiKey,
+  MarkMediaReady,
   PealApi,
   ProposeAdChange,
   RegisterWebhookEndpoint,
   RemoveMember,
+  ReserveMediaUpload,
   RevokeApiKey,
   RevokeConnectLink,
   RevokeReviewBatch,
@@ -42,10 +44,11 @@ import type { TokenVaultShape } from "../auth/TokenVault.ts";
 import { encryptSecret, TokenVault } from "../auth/TokenVault.ts";
 import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
-import type { OperationalStoreShape } from "../db/OperationalStore.ts";
+import type { MediaAssetRecord, OperationalStoreShape } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { resolveMediaPublicUrl } from "../media/MediaStorage.ts";
 
 export class DomainSyncError extends Schema.TaggedError<
   DomainSyncError,
@@ -71,6 +74,8 @@ export const SYNCED_DOMAIN_COMMANDS: ReadonlySet<string> = new Set([
   "SetXAnalyticsOptIn",
   "DisconnectSocialAccount",
   "DisconnectAdAccount",
+  "ReserveMediaUpload",
+  "MarkMediaReady",
   "DeleteMediaAsset",
   "RegisterWebhookEndpoint",
   "RevokeWebhookEndpoint",
@@ -231,6 +236,8 @@ const RevokeApiKeySchemas = commandSchemas(RevokeApiKey);
 const SetXAnalyticsOptInSchemas = commandSchemas(SetXAnalyticsOptIn);
 const DisconnectSocialAccountSchemas = commandSchemas(DisconnectSocialAccount);
 const DisconnectAdAccountSchemas = commandSchemas(DisconnectAdAccount);
+const ReserveMediaUploadSchemas = commandSchemas(ReserveMediaUpload);
+const MarkMediaReadySchemas = commandSchemas(MarkMediaReady);
 const DeleteMediaAssetSchemas = commandSchemas(DeleteMediaAsset);
 const RegisterWebhookEndpointSchemas = commandSchemas(RegisterWebhookEndpoint);
 const RevokeWebhookEndpointSchemas = commandSchemas(RevokeWebhookEndpoint);
@@ -336,6 +343,82 @@ const syncCommandCore = (input: {
     const encoding = input.encoding;
     const nowMs = yield* Clock.currentTimeMillis;
     const appBase = config.appUrl.replace(/\/+$/u, "");
+
+    const syncMediaAsset = (
+      workspaceId: string,
+      mediaId: string,
+      onExisting: (
+        store: OperationalStoreShape,
+        existing: MediaAssetRecord | null,
+      ) => Effect.Effect<void, DomainSyncError>,
+    ) =>
+      whenPresent(maybeStore, (store) =>
+        Effect.gen(function* () {
+          const existing = yield* retryTransientSync(() =>
+            store
+              .getMediaAsset(workspaceId, mediaId)
+              .pipe(Effect.mapError(mapSyncError(commandName, "getMediaAsset failed"))),
+          );
+          yield* onExisting(store, existing);
+        }),
+      );
+
+    if (commandName === "ReserveMediaUpload") {
+      const data = yield* decodeCommandInput(
+        commandName,
+        payload,
+        ReserveMediaUploadSchemas,
+        encoding,
+      );
+      yield* syncMediaAsset(data.workspaceId, data.mediaId, (store, existing) => {
+        const publicUrl =
+          existing?.publicUrl ??
+          resolveMediaPublicUrl(config, {
+            mediaAssetId: data.mediaId,
+            storageKey: data.storageKey,
+            workspaceId: data.workspaceId,
+          });
+        const createdAtIso =
+          existing?.createdAtIso ?? DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+
+        return retryTransientSync(() =>
+          store
+            .saveMediaAsset({
+              byteSize: data.byteSize,
+              contentType: data.contentType,
+              createdAtIso,
+              fileName: data.fileName,
+              mediaAssetId: data.mediaId,
+              objectKey: data.storageKey,
+              publicUrl,
+              workspaceId: data.workspaceId,
+            })
+            .pipe(Effect.mapError(mapSyncError(commandName, "saveMediaAsset failed"))),
+        );
+      });
+      return;
+    }
+
+    if (commandName === "MarkMediaReady") {
+      const data = yield* decodeCommandInput(commandName, payload, MarkMediaReadySchemas, encoding);
+      yield* syncMediaAsset(data.workspaceId, data.mediaId, (store, existing) => {
+        if (existing === null) {
+          return Effect.logWarning(
+            `DomainSync MarkMediaReady skipped metadata update: media asset "${data.mediaId}" not found in OperationalStore for workspace "${data.workspaceId}"`,
+          );
+        }
+
+        return retryTransientSync(() =>
+          store
+            .saveMediaAsset({
+              ...existing,
+              byteSize: data.byteSize,
+            })
+            .pipe(Effect.mapError(mapSyncError(commandName, "saveMediaAsset failed"))),
+        );
+      });
+      return;
+    }
 
     yield* Match.value(commandName).pipe(
       Match.when("CreateWorkspace", () =>

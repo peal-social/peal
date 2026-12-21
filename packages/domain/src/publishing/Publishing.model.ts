@@ -19,6 +19,7 @@ import {
   PostTargetSpec,
   PostUpdated,
   TargetOutcomeRecorded,
+  TargetOutcomeStatus,
 } from "./Post.command.ts";
 import { PublishDispatcher } from "./PublishDispatcher.external.ts";
 import { Queue, WebhookEndpoint } from "./QueueAndWebhooks.aggregate.ts";
@@ -163,6 +164,12 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
   }),
 );
 
+export const PostSummaryTarget = Schema.Struct({
+  ...PostTargetSpec.fields,
+  status: Schema.optionalKey(TargetOutcomeStatus),
+});
+export type PostSummaryTarget = typeof PostSummaryTarget.Type;
+
 const PostSummary = Schema.Struct({
   partCount: Schema.Int,
   parts: Schema.optionalKey(Schema.Array(PostPart)),
@@ -171,22 +178,44 @@ const PostSummary = Schema.Struct({
   scheduledAt: Schema.NullOr(Schema.DateTimeUtc),
   status: PostStatus,
   targetCount: Schema.Int,
-  targets: Schema.optionalKey(Schema.Array(PostTargetSpec)),
+  targets: Schema.optionalKey(Schema.Array(PostSummaryTarget)),
   timeZone: Schema.optionalKey(Schema.NullOr(TimeZone)),
 });
 
+const updatePostSummaryStatusAndTargets = (
+  view: { readonly posts: Readonly<Record<string, typeof PostSummary.Type>> },
+  postId: string,
+  nextStatus: PostStatus,
+  mapTarget: (target: PostSummaryTarget) => PostSummaryTarget,
+) => {
+  const existing = view.posts[postId];
+  if (existing === undefined) {
+    return view;
+  }
+
+  const targets = existing.targets?.map(mapTarget);
+
+  return {
+    ...view,
+    posts: {
+      ...view.posts,
+      [postId]: {
+        ...existing,
+        status: nextStatus,
+        ...(targets !== undefined ? { targets } : {}),
+      },
+    },
+  };
+};
+
 export class WorkspacePosts extends Domain.View("WorkspacePosts", {
   evolve: {
-    PostCancelled: (view, event) => {
-      const existing = view.posts[event.postId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            posts: { ...view.posts, [event.postId]: { ...existing, status: "cancelled" as const } },
-          };
-    },
+    PostCancelled: (view, event) =>
+      updatePostSummaryStatusAndTargets(view, event.postId, "cancelled", (target) =>
+        target.status === undefined || target.status === "pending"
+          ? { ...target, status: "cancelled" as const }
+          : target,
+      ),
     PostCreated: (view, event) => ({
       ...view,
       posts: {
@@ -198,24 +227,15 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
           scheduledAt: null,
           status: "draft" as const,
           targetCount: event.targets.length,
-          targets: event.targets,
+          targets: event.targets.map((target) => ({ ...target, status: "pending" as const })),
           timeZone: null,
         },
       },
     }),
-    PostPublishingStarted: (view, event) => {
-      const existing = view.posts[event.postId];
-
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            posts: {
-              ...view.posts,
-              [event.postId]: { ...existing, status: "publishing" as const },
-            },
-          };
-    },
+    PostPublishingStarted: (view, event) =>
+      updatePostSummaryStatusAndTargets(view, event.postId, "publishing", (target) =>
+        target.status === "failed" ? { ...target, status: "pending" as const } : target,
+      ),
     PostReviewed: (view, event) => {
       const existing = view.posts[event.postId];
 
@@ -262,23 +282,44 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
     },
     PostUpdated: (view, event) => {
       const existing = view.posts[event.postId];
+      if (existing === undefined) {
+        return view;
+      }
 
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            posts: {
-              ...view.posts,
-              [event.postId]: {
-                ...resetStatusOnPostUpdate(existing),
-                partCount: event.parts.length,
-                parts: event.parts,
-                previewText: (event.parts[0]?.text ?? "").slice(0, 140),
-                targetCount: event.targets.length,
-                targets: event.targets,
-              },
-            },
-          };
+      const existingTargetsById = new Map(
+        (existing.targets ?? []).map((target) => [target.targetId, target] as const),
+      );
+      const nextTargets: PostSummaryTarget[] = event.targets.map((target) => {
+        const previous = existingTargetsById.get(target.targetId);
+        return previous?.status === "published"
+          ? previous
+          : { ...target, status: "pending" as const };
+      });
+      const allPublished =
+        nextTargets.length > 0 && nextTargets.every((target) => target.status === "published");
+      const nextBase = allPublished
+        ? {
+            ...existing,
+            scheduledAt: null,
+            status: "published" as const,
+            timeZone: null,
+          }
+        : resetStatusOnPostUpdate(existing);
+
+      return {
+        ...view,
+        posts: {
+          ...view.posts,
+          [event.postId]: {
+            ...nextBase,
+            partCount: event.parts.length,
+            parts: event.parts,
+            previewText: (event.parts[0]?.text ?? "").slice(0, 140),
+            targetCount: nextTargets.length,
+            targets: nextTargets,
+          },
+        },
+      };
     },
     TargetOutcomeRecorded: (view, event, context) => {
       const existing = view.posts[event.postId];
@@ -289,6 +330,9 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
       const isPublished =
         event.nextPostStatus === "published" || event.nextPostStatus === "partialFailure";
       const publishedAt = isPublished ? (existing.publishedAt ?? context.at) : existing.publishedAt;
+      const targets = existing.targets?.map((target) =>
+        target.targetId === event.targetId ? { ...target, status: event.status } : target,
+      );
 
       return {
         ...view,
@@ -298,6 +342,7 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
             ...existing,
             ...(publishedAt !== undefined ? { publishedAt } : {}),
             status: event.nextPostStatus,
+            ...(targets !== undefined ? { targets } : {}),
           },
         },
       };

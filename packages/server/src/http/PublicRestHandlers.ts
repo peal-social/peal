@@ -15,7 +15,9 @@ import {
   ProfileDto,
   ProposeAdChange,
   RejectAdChange,
+  ReviewPost,
   RollbackAdChange,
+  SchedulePost,
 } from "@peal/domain";
 import type { AdAccountSafetyDto, MemberActor } from "@peal/domain";
 import {
@@ -33,12 +35,14 @@ import {
   AdAccountId,
   AdChangeProposalId,
   MediaAssetId,
+  PostId,
   ProfileId,
   WorkspaceId,
 } from "@peal/shared/Ids";
 import { hasXLink, validatePostPart, validateTikTokDisclosures } from "@peal/shared/PostText";
 import type { ApiScope } from "@peal/shared/Roles";
 import { roleHasCapability } from "@peal/shared/Roles";
+import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -52,7 +56,11 @@ import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
-import type { ConnectSessionRecord, ProfileRecord } from "../db/PlatformStore.ts";
+import type {
+  ConnectSessionRecord,
+  ProfileRecord,
+  UploadSessionRecord,
+} from "../db/PlatformStore.ts";
 import { makeMemoryPlatformStore, PlatformStore } from "../db/PlatformStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import {
@@ -441,6 +449,62 @@ const countPostsPublishedInUtcMonth = (
   }
 
   return count;
+};
+
+type PostDomainCallError =
+  | { readonly _tag: "Forbidden"; readonly reason: string }
+  | { readonly _tag: "HumanSessionRequired"; readonly action: string }
+  | { readonly _tag: "PostCannotSchedule" }
+  | { readonly _tag: "PostNotEditable" }
+  | { readonly _tag: "PostNotFound" }
+  | { readonly _tag: string };
+
+const mapPostDomainError = (
+  postId: string,
+  err: PostDomainCallError,
+  actionLabel: string,
+): ApiNotFoundError | ApiConflictError | ApiForbiddenError | ApiServiceUnavailableError => {
+  if (err._tag === "PostNotFound") {
+    return new ApiNotFoundError({
+      error: {
+        code: "NOT_FOUND",
+        message: `Post "${postId}" was not found in this workspace.`,
+        retryable: false,
+      },
+    });
+  }
+
+  if (err._tag === "PostNotEditable" || err._tag === "PostCannotSchedule") {
+    return new ApiConflictError({
+      error: {
+        code: "CONFLICT",
+        message: `Post "${postId}" is not in a state that allows "${actionLabel}".`,
+        retryable: false,
+      },
+    });
+  }
+
+  if (err._tag === "HumanSessionRequired") {
+    return humanSessionRequiredError("action" in err ? err.action : actionLabel);
+  }
+
+  if (err._tag === "Forbidden") {
+    return new ApiForbiddenError({
+      error: {
+        code: "FORBIDDEN_SCOPE",
+        message: "reason" in err ? err.reason : "Forbidden.",
+        retryable: false,
+      },
+    });
+  }
+
+  return new ApiServiceUnavailableError({
+    error: {
+      code: "UPSTREAM_UNAVAILABLE",
+      message: `Unable to ${actionLabel} right now; please retry.`,
+      retryable: true,
+    },
+  });
 };
 
 const mapDisconnectAdAccountError = (
@@ -1003,6 +1067,91 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           return Effect.succeed({ actor, workspaceId: actor.workspaceId });
         }),
       );
+
+    const persistCompletedUploadAsset = (
+      pending: UploadSessionRecord,
+      workspaceId: string,
+    ): Effect.Effect<void, ApiServiceUnavailableError> =>
+      Option.match(maybeOpStore, {
+        onNone: () => Effect.void,
+        onSome: (opStore) =>
+          Effect.gen(function* () {
+            const nowMs = yield* Clock.currentTimeMillis;
+            const fallbackFileName = pending.objectKey.split("/").pop() ?? "asset.bin";
+            yield* opStore
+              .saveMediaAsset({
+                byteSize: pending.byteSize ?? 0,
+                contentType: pending.mimeType ?? "application/octet-stream",
+                createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+                fileName: pending.fileName ?? fallbackFileName,
+                mediaAssetId: pending.mediaId,
+                objectKey: pending.objectKey,
+                publicUrl: pending.publicUrl,
+                workspaceId,
+              })
+              .pipe(
+                Effect.tapError(() =>
+                  pending.uploadId === undefined
+                    ? store
+                        .finalizeUploadSession({
+                          mediaId: pending.mediaId,
+                          nextStatus: "open",
+                          workspaceId,
+                        })
+                        .pipe(Effect.ignore)
+                    : Effect.void,
+                ),
+                Effect.mapError(
+                  (err) =>
+                    new ApiServiceUnavailableError({
+                      error: {
+                        code: "UPSTREAM_UNAVAILABLE",
+                        message: `Failed to persist completed media asset metadata: ${err.reason}`,
+                        retryable: true,
+                      },
+                    }),
+                ),
+              );
+          }),
+      });
+
+    const loadWorkspacePostOrNotFound = (
+      workspaceId: string,
+      postIdRaw: string,
+      headers: Headers.Headers,
+    ) =>
+      Effect.gen(function* () {
+        if (Option.isNone(maybePealClient)) {
+          return yield* new ApiServiceUnavailableError({
+            error: {
+              code: "UPSTREAM_UNAVAILABLE",
+              message: "Domain runtime is not configured on this server.",
+              retryable: true,
+            },
+          });
+        }
+
+        const peal = maybePealClient.value;
+        const wsId = WorkspaceId.make(workspaceId);
+        const postId = PostId.make(postIdRaw);
+
+        const postsView = yield* peal.WorkspacePosts.get(wsId, {
+          headers,
+        }).pipe(Effect.mapError((err) => mapPostDomainError(postIdRaw, err, "load post")));
+
+        const post = postsView?.posts[postIdRaw];
+        if (post === undefined) {
+          return yield* new ApiNotFoundError({
+            error: {
+              code: "NOT_FOUND",
+              message: `Post "${postIdRaw}" was not found in this workspace.`,
+              retryable: false,
+            },
+          });
+        }
+
+        return { peal, post, postId, wsId };
+      });
 
     const readWorkspaceAdsOr503 = (
       workspaceId: string,
@@ -1626,7 +1775,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
 
             yield* store
               .createUploadSession({
+                byteSize: payload.byteSize,
+                fileName: payload.fileName,
                 mediaId,
+                mimeType: payload.mimeType,
                 objectKey: signed.objectKey,
                 publicUrl: signed.publicUrl,
                 uploadId: signed.uploadId,
@@ -1676,7 +1828,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
 
           yield* store
             .createUploadSession({
+              byteSize: payload.byteSize,
+              fileName: payload.fileName,
               mediaId,
+              mimeType: payload.mimeType,
               objectKey: signed.objectKey,
               publicUrl: signed.publicUrl,
               uploadId: undefined,
@@ -1837,6 +1992,8 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 ),
               );
           }
+
+          yield* persistCompletedUploadAsset(pending, workspaceId);
 
           yield* store
             .finalizeUploadSession({
@@ -2048,45 +2205,61 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:publish",
             requiredCapability: "workspace:publish",
           });
-          if (Option.isSome(maybePealClient)) {
-            const postsView = yield* maybePealClient.value.WorkspacePosts.get(
-              WorkspaceId.make(workspaceId),
-              { headers: request.headers },
-            ).pipe(Effect.option);
-            if (Option.isSome(postsView) && postsView.value !== null) {
-              const post = postsView.value.posts[params.postId];
-              if (post === undefined) {
-                return yield* new ApiNotFoundError({
-                  error: {
-                    code: "NOT_FOUND",
-                    message: `Post "${params.postId}" was not found in this workspace.`,
-                    retryable: false,
-                  },
-                });
-              }
 
-              const target = (post.targets ?? []).find((t) => t.targetId === params.targetId);
-              if (target === undefined) {
-                return yield* new ApiNotFoundError({
-                  error: {
-                    code: "NOT_FOUND",
-                    message: `Target "${params.targetId}" was not found on post "${params.postId}".`,
-                    retryable: false,
-                  },
-                });
-              }
+          const { peal, post, postId, wsId } = yield* loadWorkspacePostOrNotFound(
+            workspaceId,
+            params.postId,
+            request.headers,
+          );
 
-              if (post.status === "published") {
-                return yield* new ApiConflictError({
-                  error: {
-                    code: "TARGET_ALREADY_PUBLISHED",
-                    message: `Post "${params.postId}" target "${params.targetId}" is already published and cannot be retried.`,
-                    retryable: false,
-                  },
-                });
-              }
-            }
+          const target = (post.targets ?? []).find((t) => t.targetId === params.targetId);
+          if (target === undefined) {
+            return yield* new ApiNotFoundError({
+              error: {
+                code: "NOT_FOUND",
+                message: `Target "${params.targetId}" was not found on post "${params.postId}".`,
+                retryable: false,
+              },
+            });
           }
+
+          if (post.status === "published" || target.status === "published") {
+            return yield* new ApiConflictError({
+              error: {
+                code: "TARGET_ALREADY_PUBLISHED",
+                message: `Post "${params.postId}" target "${params.targetId}" is already published and cannot be retried.`,
+                retryable: false,
+              },
+            });
+          }
+
+          const isRetryable =
+            (post.status === "failed" || post.status === "partialFailure") &&
+            (target.status === undefined || target.status === "failed");
+          if (!isRetryable) {
+            return yield* new ApiConflictError({
+              error: {
+                code: "CONFLICT",
+                message: `Post "${params.postId}" target "${params.targetId}" is in status "${target.status ?? post.status}" and cannot be retried.`,
+                retryable: false,
+              },
+            });
+          }
+
+          const nowMs = yield* Clock.currentTimeMillis;
+          yield* peal
+            .SchedulePost(
+              new SchedulePost({
+                postId,
+                scheduledAt: DateTime.makeUnsafe(nowMs),
+                timeZone: post.timeZone ?? TimeZone.make("UTC"),
+                workspaceId: wsId,
+              }),
+              { headers: request.headers },
+            )
+            .pipe(
+              Effect.mapError((err) => mapPostDomainError(params.postId, err, "retry post target")),
+            );
 
           return {
             data: {
@@ -2099,10 +2272,32 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("approvePost", ({ params, request }) =>
         Effect.gen(function* () {
-          const { actor } = yield* requireWorkspace(request.headers, {
+          const { actor, workspaceId } = yield* requireWorkspace(request.headers, {
             humanSessionAction: "Approving posts",
             requiredCapability: "posts:review",
           });
+
+          const { peal, postId, wsId } = yield* loadWorkspacePostOrNotFound(
+            workspaceId,
+            params.postId,
+            request.headers,
+          );
+
+          const reviewerName =
+            actor.email !== undefined && actor.email.trim().length > 0 ? actor.email : actor.userId;
+
+          yield* peal
+            .ReviewPost(
+              new ReviewPost({
+                comment: null,
+                decision: "approved",
+                postId,
+                reviewerName,
+                workspaceId: wsId,
+              }),
+              { headers: request.headers },
+            )
+            .pipe(Effect.mapError((err) => mapPostDomainError(params.postId, err, "approve post")));
 
           return {
             data: {

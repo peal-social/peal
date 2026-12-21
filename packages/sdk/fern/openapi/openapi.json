@@ -9111,6 +9111,16 @@
                                       "minLength": 1,
                                       "maxLength": 128,
                                       "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                    },
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending",
+                                        "published",
+                                        "failed",
+                                        "unconfirmed",
+                                        "cancelled"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -9370,6 +9380,16 @@
                                                 "minLength": 1,
                                                 "maxLength": 128,
                                                 "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                              },
+                                              "status": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "pending",
+                                                  "published",
+                                                  "failed",
+                                                  "unconfirmed",
+                                                  "cancelled"
+                                                ]
                                               }
                                             },
                                             "required": [
