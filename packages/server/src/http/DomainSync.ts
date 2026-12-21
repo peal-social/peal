@@ -2,6 +2,7 @@ import {
   AcceptInvitation,
   ChangeMemberRole,
   CreateWorkspace,
+  DeleteMediaAsset,
   DisconnectAdAccount,
   DisconnectSocialAccount,
   InitializeBilling,
@@ -57,6 +58,7 @@ export const SYNCED_DOMAIN_COMMANDS: ReadonlySet<string> = new Set([
   "SetXAnalyticsOptIn",
   "DisconnectSocialAccount",
   "DisconnectAdAccount",
+  "DeleteMediaAsset",
   "RegisterWebhookEndpoint",
   "RevokeWebhookEndpoint",
   "RevokeReviewBatch",
@@ -91,6 +93,7 @@ const RevokeApiKeyInputSchema = commandInputSchema(RevokeApiKey);
 const SetXAnalyticsOptInInputSchema = commandInputSchema(SetXAnalyticsOptIn);
 const DisconnectSocialAccountInputSchema = commandInputSchema(DisconnectSocialAccount);
 const DisconnectAdAccountInputSchema = commandInputSchema(DisconnectAdAccount);
+const DeleteMediaAssetInputSchema = commandInputSchema(DeleteMediaAsset);
 const RegisterWebhookEndpointInputSchema = commandInputSchema(RegisterWebhookEndpoint);
 const RevokeWebhookEndpointInputSchema = commandInputSchema(RevokeWebhookEndpoint);
 const RevokeReviewBatchInputSchema = commandInputSchema(RevokeReviewBatch);
@@ -500,6 +503,20 @@ export const syncDomainCommandPayload = (input: {
                 { concurrency: 4 },
               );
             }),
+          );
+        }),
+      ),
+      Match.when("DeleteMediaAsset", () =>
+        Effect.gen(function* () {
+          const data = yield* decodeCommandInput(
+            commandName,
+            input.payload,
+            DeleteMediaAssetInputSchema,
+          );
+          yield* whenPresent(maybeStore, (store) =>
+            store
+              .deleteMediaAsset(data.workspaceId, data.mediaId)
+              .pipe(Effect.mapError(mapSyncError(commandName, "deleteMediaAsset failed"))),
           );
         }),
       ),

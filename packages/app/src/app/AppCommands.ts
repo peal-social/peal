@@ -109,27 +109,64 @@ const redirectBrowser = (url: string): boolean => {
   return true;
 };
 
-const mapBetterAuthSessions = (
+export const mapBetterAuthSessions = (
   items: readonly BetterAuthSessionItem[] | null,
+  currentSessionId: string | null = null,
+  currentSessionToken: string | null = null,
 ): readonly SampleUserSession[] => {
-  if (items === null) {
+  if (items === null || items.length === 0) {
     return [];
   }
 
-  return items.map((item, idx) => ({
-    current: idx === 0,
+  const timestampMs = (item: BetterAuthSessionItem): number => {
+    const raw = item.updatedAt ?? item.createdAt;
+    if (raw === undefined) {
+      return 0;
+    }
+    const parsed = Date.parse(raw);
+
+    return Number.isNaN(parsed) ? 0 : parsed;
+  };
+
+  const hasCurrentHint =
+    (currentSessionId !== null && currentSessionId.length > 0) ||
+    (currentSessionToken !== null && currentSessionToken.length > 0);
+  const matchesCurrent = (item: BetterAuthSessionItem): boolean =>
+    (currentSessionId !== null && currentSessionId.length > 0 && item.id === currentSessionId) ||
+    (currentSessionToken !== null &&
+      currentSessionToken.length > 0 &&
+      item.token === currentSessionToken);
+
+  const sorted = items.toSorted((left, right) => {
+    if (hasCurrentHint) {
+      const leftCurrent = matchesCurrent(left) ? 1 : 0;
+      const rightCurrent = matchesCurrent(right) ? 1 : 0;
+      if (leftCurrent !== rightCurrent) {
+        return rightCurrent - leftCurrent;
+      }
+    }
+
+    return timestampMs(right) - timestampMs(left);
+  });
+
+  const anyMatched = hasCurrentHint && sorted.some(matchesCurrent);
+
+  return sorted.map((item, idx) => ({
+    current: anyMatched ? matchesCurrent(item) : idx === 0,
     device: item.userAgent?.trim() || "Browser session",
     id: item.token,
     ip: item.ipAddress?.trim() || "Current network",
     lastActive: item.updatedAt ?? item.createdAt ?? "Active",
-    location: item.ipAddress?.trim() || "Current network",
+    location: "",
   }));
 };
 
-const hydrateAuthenticatedBundle = async () => {
-  const [session, runtimeConfig, oauthProviders] = await Promise.all([
+export const hydrateAuthenticatedBundle = async () => {
+  // Always resolve runtime API/App origins BEFORE fetching `/api/session` so split-origin
+  // deployments (`app.peal.social` -> `api.peal.social`) send session cookies to the API origin.
+  const runtimeConfig = await bootRuntimeConfig();
+  const [session, oauthProviders] = await Promise.all([
     fetchBrowserSessionRemote(),
-    bootRuntimeConfig(),
     fetchOAuthProvidersRemote(),
   ]);
 
@@ -167,7 +204,11 @@ const hydrateAuthenticatedBundle = async () => {
     oauthProviders,
     runtimeConfig,
     session,
-    sessions: mapBetterAuthSessions(rawSessions),
+    sessions: mapBetterAuthSessions(
+      rawSessions,
+      session.currentSessionId ?? null,
+      session.currentSessionToken ?? null,
+    ),
     workspaces: hydratedWorkspaces,
   };
 };
@@ -1515,7 +1556,12 @@ export const CreateConnectLinkCommand = Command.make(
 export const LoadPublicReviewCommand = Command.make(
   "LoadPublicReview",
   { args: Schema.Struct({ token: Schema.String }) },
-  ({ token }) => Effect.promise(() => fetchPublicReviewBatchRemote(token)),
+  ({ token }) =>
+    Effect.promise(async () => {
+      await bootRuntimeConfig();
+
+      return fetchPublicReviewBatchRemote(token);
+    }),
 );
 
 export const SubmitPublicReviewDecisionCommand = Command.make(
@@ -1540,6 +1586,7 @@ export const LoadPublicConnectCommand = Command.make(
   { args: Schema.Struct({ token: Schema.String }) },
   ({ token }) =>
     Effect.promise(async () => {
+      await bootRuntimeConfig();
       const [link, oauthProviders] = await Promise.all([
         fetchPublicConnectLinkRemote(token),
         fetchOAuthProvidersRemote(),

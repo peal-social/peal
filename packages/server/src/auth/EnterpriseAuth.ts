@@ -166,6 +166,15 @@ const AuthErrorBodySchema = Schema.Struct({
   message: Schema.optional(Schema.String),
 });
 
+const SessionRecordSchema = Schema.Struct({
+  id: Schema.String,
+  token: Schema.String,
+});
+
+const LinkedAccountRowSchema = Schema.Struct({
+  providerId: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
 const SessionUserSchema = Schema.Struct({
   email: Schema.String,
   emailVerified: Schema.optional(Schema.NullOr(Schema.Boolean)),
@@ -755,7 +764,10 @@ export interface PealBetterAuthShape {
   readonly getSession: (headers: globalThis.Headers) => Effect.Effect<{
     readonly email: string;
     readonly emailVerified: boolean;
+    readonly linkedProviders: readonly string[];
     readonly name: string;
+    readonly sessionId: string | null;
+    readonly sessionToken: string | null;
     readonly twoFactorEnabled: boolean;
     readonly userId: string;
   } | null>;
@@ -916,12 +928,34 @@ export const PealBetterAuthLive: Layer.Layer<
     const openIdConfigMetadata = oauthProviderOpenIdConfigMetadata(auth);
     const resourceActions = oauthProviderResourceClient(auth).getActions();
 
+    const listLinkedOAuthProviders = async (userId: string): Promise<readonly string[]> => {
+      try {
+        const ctx = await auth.$context;
+        const rawAccounts = await ctx.adapter.findMany<object>({
+          model: "account",
+          where: [{ field: "userId", value: userId }],
+        });
+        const providerSet = new Set<string>();
+        for (const rawAccount of rawAccounts) {
+          const parsedAccount = Schema.decodeOption(LinkedAccountRowSchema)(rawAccount);
+          const providerId = Option.isSome(parsedAccount)
+            ? parsedAccount.value.providerId?.trim().toLowerCase()
+            : undefined;
+          if (providerId !== undefined && providerId.length > 0 && providerId !== "credential") {
+            providerSet.add(providerId);
+          }
+        }
+        return Array.from(providerSet);
+      } catch {
+        return [];
+      }
+    };
+
     const getSession: PealBetterAuthShape["getSession"] = (headers) =>
       Effect.tryPromise({
         catch: () => null,
-        try: () => auth.api.getSession({ headers }),
-      }).pipe(
-        Effect.map((result) => {
+        try: async () => {
+          const result = await auth.api.getSession({ headers });
           if (result === null || result === undefined) {
             return null;
           }
@@ -931,16 +965,23 @@ export const PealBetterAuthLive: Layer.Layer<
             return null;
           }
 
+          const decodedSession = Schema.decodeOption(SessionRecordSchema)(result.session);
+          const sessionId = Option.isSome(decodedSession) ? decodedSession.value.id : null;
+          const sessionToken = Option.isSome(decodedSession) ? decodedSession.value.token : null;
+          const linkedProviders = await listLinkedOAuthProviders(decoded.value.id);
+
           return {
             email: decoded.value.email,
             emailVerified: decoded.value.emailVerified === true,
+            linkedProviders,
             name: decoded.value.name,
+            sessionId,
+            sessionToken,
             twoFactorEnabled: decoded.value.twoFactorEnabled === true,
             userId: decoded.value.id,
           };
-        }),
-        Effect.orElseSucceed(() => null),
-      );
+        },
+      }).pipe(Effect.orElseSucceed(() => null));
 
     const registerOAuthApp: PealBetterAuthShape["registerOAuthApp"] = ({
       name,

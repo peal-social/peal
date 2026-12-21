@@ -645,8 +645,14 @@ export const WorkspaceConnectionsSettingsView = <M>(
             variant: "primary",
           }),
         ],
-        description: "Try clearing filters or connect a new social account.",
-        title: "No matching connections",
+        description:
+          options.workspace.connections.length === 0
+            ? "Connect your first social account across LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, or Bluesky."
+            : "Try clearing filters or connect a new social account.",
+        title:
+          options.workspace.connections.length === 0
+            ? "No connections yet"
+            : "No matching connections",
       }),
     sorted.length > 0 &&
       PealSettingsListCard(h, {

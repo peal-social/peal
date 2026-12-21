@@ -879,7 +879,12 @@ ${UPTIME_MONITOR_HOST} {
 
 ${UPTIME_STATUS_HOST} {
 	import certificate
-	header -Server
+	header {
+		-Server
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
 
 	@status_read {
 		path /api/v1/endpoints/statuses

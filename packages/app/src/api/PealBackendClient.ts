@@ -158,6 +158,22 @@ const CreateApiKeyResponseSchema = Schema.Struct({
   secret: Schema.String,
 });
 
+const WorkspaceMediaAssetRemoteSchema = Schema.Struct({
+  byteSize: Schema.Finite,
+  contentType: Schema.String,
+  createdAtIso: Schema.String,
+  fileName: Schema.String,
+  id: Schema.String,
+  objectKey: Schema.String,
+  publicUrl: Schema.String,
+});
+
+const WorkspaceMediaListResponseSchema = Schema.Struct({
+  mediaAssets: Schema.Array(WorkspaceMediaAssetRemoteSchema),
+});
+
+type WorkspaceMediaAssetRemote = typeof WorkspaceMediaAssetRemoteSchema.Type;
+
 const PresignResponseSchema = Schema.Struct({
   headers: Schema.Record(Schema.String, Schema.String),
   mediaAssetId: Schema.String,
@@ -190,6 +206,9 @@ const OkAckSchema = Schema.Unknown;
 
 const BrowserSessionResponseSchema = Schema.Struct({
   authenticated: Schema.Boolean,
+  currentSessionId: Schema.optional(Schema.NullOr(Schema.String)),
+  currentSessionToken: Schema.optional(Schema.NullOr(Schema.String)),
+  linkedProviders: Schema.optional(Schema.Array(Schema.String)),
   user: Schema.NullOr(
     Schema.Struct({
       email: Schema.String,
@@ -641,6 +660,13 @@ const workspaceRequest = <A, Body = never>(
 
 let cachedRuntimeConfigPromise: Promise<RuntimePublicConfig | null> | null = null;
 
+/** Resets cached runtime API/App origin overrides (used by tests to avoid cross-test state leaks). */
+export const resetRuntimeConfig = (): void => {
+  cachedRuntimeConfigPromise = null;
+  runtimeApiBaseUrl = "";
+  runtimeAppBaseUrl = "";
+};
+
 /**
  * Fetches `/api/config` once per page load, locks runtime API/App origins for split-origin deployments,
  * and activates the first-party EU PostHog relay when `POSTHOG_PUBLIC_KEY` is configured on the server.
@@ -651,8 +677,10 @@ export const bootRuntimeConfig = (): Promise<RuntimePublicConfig | null> => {
   }
 
   cachedRuntimeConfigPromise = (async () => {
+    const configUrl =
+      resolveApiBaseUrl().length > 0 ? apiUrl("/api/config") : appUrl("/api/config");
     const cfg = await runBrowserRequest(
-      () => HttpClientRequest.get(apiUrl("/api/config")),
+      () => HttpClientRequest.get(configUrl),
       RuntimePublicConfigSchema,
     );
 
@@ -699,6 +727,20 @@ export const fetchEnterpriseState = (workspaceId: string): Promise<EnterpriseBac
       ).pipe(HttpClientRequest.setHeaders(defaultApiHeaders(workspaceId))),
     EnterpriseBackendStateSchema,
   );
+
+export const fetchWorkspaceMediaRemote = async (
+  workspaceId: string,
+): Promise<readonly WorkspaceMediaAssetRemote[] | null> => {
+  const res = await runBrowserRequest(
+    () =>
+      HttpClientRequest.get(apiUrl(`/api/media/${encodeURIComponent(workspaceId)}`)).pipe(
+        HttpClientRequest.setHeaders(defaultApiHeaders(workspaceId)),
+      ),
+    WorkspaceMediaListResponseSchema,
+  );
+
+  return res === null ? null : res.mediaAssets;
+};
 
 export const saveSamlConfigRemote = (
   workspaceId: string,

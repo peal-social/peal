@@ -426,6 +426,57 @@ export const formatUtcDateBucket = (raw: string): string => {
   return raw.slice(0, 10) || "Recent";
 };
 
+const DEMO_CHART_DATE_LABELS: readonly string[] = [
+  "Nov 18",
+  "Nov 21",
+  "Nov 24",
+  "Nov 27",
+  "Nov 30",
+  "Dec 02",
+  "Dec 04",
+  "Dec 06",
+  "Dec 08",
+  "Dec 10",
+  "Dec 12",
+  "Dec 14",
+];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Generates deterministic UTC chart X-axis labels (`MMM DD`) for `7d`, `14d`, and `30d` windows.
+ * Uses the fixed demo anchor dates only in `/demo`; live workspaces always end on today's UTC date.
+ */
+export const buildChartDateLabels = (
+  range: "7d" | "14d" | "30d",
+  isDemoMode = false,
+  referenceNowMs?: number,
+): readonly string[] => {
+  let windowCount = 12;
+  let stepDays = 3;
+  if (range === "7d") {
+    windowCount = 6;
+    stepDays = 1;
+  } else if (range === "14d") {
+    windowCount = 9;
+    stepDays = 2;
+  }
+
+  if (isDemoMode) {
+    return DEMO_CHART_DATE_LABELS.slice(-windowCount);
+  }
+
+  const endMs = referenceNowMs ?? Effect.runSync(Clock.currentTimeMillis);
+  const labels: string[] = [];
+  for (let idx = windowCount - 1; idx >= 0; idx -= 1) {
+    const parts = DateTime.toPartsUtc(DateTime.makeUnsafe(endMs - idx * stepDays * DAY_MS));
+    const abbr = MONTH_ABBRS[parts.month - 1] ?? "Jan";
+    labels.push(`${abbr} ${String(parts.day).padStart(2, "0")}`);
+  }
+
+  return labels;
+};
+
 export const scheduledLabelForDayOfWeek = (
   dayOfWeek: SamplePost["dayOfWeek"],
   currentLabel: string,

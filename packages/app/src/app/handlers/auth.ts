@@ -142,6 +142,7 @@ export const authHandlers = {
       email,
       githubEnabled,
       googleEnabled,
+      linkedProviders,
       name,
       oauthProviders,
       sessionEpoch,
@@ -259,6 +260,12 @@ export const authHandlers = {
       );
     }
 
+    const linkedSet = new Set(
+      (linkedProviders ?? []).map((provider) => provider.trim().toLowerCase()),
+    );
+    const googleConnected = linkedSet.has("google");
+    const githubConnected = linkedSet.has("github");
+
     if (matchedWorkspace === undefined) {
       savePersistedSessionScope(userId, "");
       const noWsSnapshot: WorkspaceSnapshot = {
@@ -268,6 +275,10 @@ export const authHandlers = {
             id: userId,
             name: resolvedName,
           }).account,
+          githubConnected,
+          githubHandle: githubConnected ? resolvedName : "",
+          googleConnected,
+          googleEmail: googleConnected ? resolvedEmail : "",
           mfaEnabled: twoFactorEnabled,
           sessions: [...sessions],
         },
@@ -324,10 +335,10 @@ export const authHandlers = {
         avatarInitials: nextAvatar,
         defaultWorkspaceSlug: matchedWorkspace.slug,
         email: resolvedEmail,
-        githubConnected: false,
-        githubHandle: "",
-        googleConnected: false,
-        googleEmail: "",
+        githubConnected,
+        githubHandle: githubConnected ? resolvedName : "",
+        googleConnected,
+        googleEmail: googleConnected ? resolvedEmail : "",
         id: userId,
         mfaEnabled: twoFactorEnabled,
         mfaRecoveryRemaining: twoFactorEnabled ? 10 : 0,

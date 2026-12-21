@@ -381,22 +381,27 @@ export const AccountSecuritySettingsView = <M>(
                     "flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-xs transition-colors hover:bg-sidebar/50",
                   )
                   .children(
-                    h.div
-                      .class("space-y-0.5")
-                      .children(
-                        h.div
-                          .class("flex items-center gap-2")
-                          .children(
-                            h.p
-                              .class("text-[13px] font-medium text-foreground")
-                              .children(session.device),
-                            session.current &&
-                              PealBadge(h, { label: "This device", tone: "success" }),
+                    h.div.class("space-y-0.5").children(
+                      h.div
+                        .class("flex items-center gap-2")
+                        .children(
+                          h.p
+                            .class("text-[13px] font-medium text-foreground")
+                            .children(session.device),
+                          session.current &&
+                            PealBadge(h, { label: "This device", tone: "success" }),
+                        ),
+                      h.p.class("text-muted-foreground").children(
+                        Array.from(
+                          new Set(
+                            [session.location, session.ip, session.lastActive].flatMap((part) => {
+                              const trimmed = part.trim();
+                              return trimmed.length > 0 ? [trimmed] : [];
+                            }),
                           ),
-                        h.p
-                          .class("text-muted-foreground")
-                          .children(`${session.location} · ${session.ip} · ${session.lastActive}`),
+                        ).join(" · "),
                       ),
+                    ),
                     !session.current &&
                       PealButton(h, {
                         children: ["Sign out"],

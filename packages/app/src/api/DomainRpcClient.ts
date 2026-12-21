@@ -61,7 +61,7 @@ import * as Redacted from "effect/Redacted";
 import * as RpcClient from "effect/rpc/RpcClient";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Schema from "effect/Schema";
-import { MONTH_ABBRS } from "../app/AppHelpers.ts";
+import { dimensionsForMediaType, MONTH_ABBRS } from "../app/AppHelpers.ts";
 import type {
   ConnectionHealth,
   PostStatus,
@@ -70,6 +70,7 @@ import type {
   SampleChangeProposal,
   SampleConnection,
   SampleInvitation,
+  SampleMediaAsset,
   SampleOrganicMetric,
   SamplePost,
   SampleTeamMember,
@@ -81,6 +82,7 @@ import {
   BrowserApiHttpLayer,
   defaultApiHeaders,
   fetchEnterpriseState,
+  fetchWorkspaceMediaRemote,
   getByoXAppRemote,
   isLiveBrowserSession,
 } from "./PealBackendClient.ts";
@@ -394,7 +396,7 @@ export const hydrateLiveWorkspace = async (
     };
   });
 
-  const [views, enterpriseState, byoXApp] = await Promise.all([
+  const [views, enterpriseState, byoXApp, remoteMedia] = await Promise.all([
     getSharedRpcRuntime()
       .runPromise(viewsProgram)
       .catch(() => ({
@@ -407,6 +409,7 @@ export const hydrateLiveWorkspace = async (
       })),
     fetchEnterpriseState(workspaceId),
     getByoXAppRemote(workspaceId),
+    fetchWorkspaceMediaRemote(workspaceId),
   ]);
 
   let next = { ...baseWorkspace };
@@ -733,6 +736,32 @@ export const hydrateLiveWorkspace = async (
         syncedGroups: enterpriseState.scim.syncedMembersCount,
         tokenPrefix: enterpriseState.scim.tokenPrefix,
       },
+    };
+  }
+
+  if (remoteMedia !== null) {
+    const mediaAssets: SampleMediaAsset[] = remoteMedia.map((item) => {
+      const parsedType = Schema.decodeUnknownOption(MediaType)(item.contentType);
+      const contentType: MediaType = Option.isSome(parsedType) ? parsedType.value : "image/jpeg";
+      const resolvedUrl = item.publicUrl.startsWith("/") ? apiUrl(item.publicUrl) : item.publicUrl;
+
+      return {
+        altText: item.fileName,
+        byteSize: item.byteSize,
+        contentType,
+        dimensions: dimensionsForMediaType(contentType),
+        durationLabel: null,
+        filename: item.fileName,
+        id: item.id,
+        publicUrl: resolvedUrl,
+        zeroRecompression: true,
+      };
+    });
+
+    next = {
+      ...next,
+      mediaAssets,
+      mediaSynced: true,
     };
   }
 

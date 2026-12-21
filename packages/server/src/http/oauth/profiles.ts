@@ -2,6 +2,7 @@ import type { AdNetwork } from "@peal/shared/Ads";
 import type { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -63,6 +64,56 @@ const LINKEDIN_ORG_ACLS_URL =
 const LINKEDIN_ORG_URN_PREFIX = "urn:li:organization:";
 const LINKEDIN_ORG_ID_RE = /^[A-Za-z0-9_-]+$/u;
 const META_USER_ID_LOOKUP_URL = `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me?fields=id`;
+
+const MetaGraphErrorSchema = Schema.Struct({
+  error: Schema.optional(
+    Schema.Struct({
+      code: Schema.optional(Schema.Finite),
+      error_subcode: Schema.optional(Schema.Finite),
+      message: Schema.optional(Schema.String),
+      type: Schema.optional(Schema.String),
+    }),
+  ),
+});
+
+const formatMetaGraphError = (
+  status: number,
+  graphErr: NonNullable<(typeof MetaGraphErrorSchema.Type)["error"]>,
+): string => {
+  const parts = [`HTTP ${String(status)}`];
+  if (graphErr.code !== undefined) {
+    parts.push(`code=${String(graphErr.code)}`);
+  }
+  if (graphErr.error_subcode !== undefined) {
+    parts.push(`subcode=${String(graphErr.error_subcode)}`);
+  }
+  const typeLabel = graphErr.type?.trim();
+  if (typeLabel) {
+    parts.push(typeLabel);
+  }
+  const messageLabel = graphErr.message?.trim();
+  if (messageLabel) {
+    parts.push(messageLabel.slice(0, 200));
+  }
+  return parts.join(" · ");
+};
+
+const describeUpstreamHttpFailure = (
+  res: HttpClientResponse.HttpClientResponse | null,
+): Effect.Effect<string> =>
+  Effect.gen(function* () {
+    if (res === null) {
+      return "network_error";
+    }
+
+    const bodyText = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
+    const parsed = yield* decodeJsonResponse(bodyText, MetaGraphErrorSchema);
+    const graphErr = parsed?.error;
+
+    return graphErr !== undefined
+      ? formatMetaGraphError(res.status, graphErr)
+      : `HTTP ${String(res.status)}`;
+  });
 
 const nonEmptyTrimmed = (value: string | undefined): string | null => {
   if (value === undefined) {
@@ -250,10 +301,11 @@ export const resolveSocialProfile = (
 
     const res = yield* publicHttp.execute(req).pipe(Effect.orElseSucceed(() => null));
     if (res === null || res.status < 200 || res.status >= 300) {
+      const detail = yield* describeUpstreamHttpFailure(res);
       return yield* new OAuthProfileLookupError({
         code: "profile_lookup_failed",
         provider: platform,
-        reason: `Profile lookup for "${platform}" failed (${res === null ? "network_error" : `HTTP ${String(res.status)}`})`,
+        reason: `Profile lookup for "${platform}" failed (${detail})`,
       });
     }
 
@@ -417,10 +469,11 @@ export const resolveAdAccountProfile = (
       ).pipe(HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`));
       const res = yield* publicHttp.execute(req).pipe(Effect.orElseSucceed(() => null));
       if (res === null || res.status < 200 || res.status >= 300) {
+        const detail = yield* describeUpstreamHttpFailure(res);
         return yield* new OAuthProfileLookupError({
           code: "profile_lookup_failed",
           provider: network,
-          reason: `Meta ad account lookup failed (${res === null ? "network_error" : `HTTP ${String(res.status)}`})`,
+          reason: `Meta ad account lookup failed (${detail})`,
         });
       }
 

@@ -1315,6 +1315,7 @@ export const App = Html.component({
                   chartRange: model.chartRange,
                   dailyCapDrafts: model.adDailyCapDrafts,
                   hoveredChartIndex: model.hoveredChartIndex,
+                  isDemoMode: model.isDemoMode || workspace.sampleDataActive,
                   monthlyCeilingDrafts: model.adMonthlyCeilingDrafts,
                   onApproveProposal: (proposalId) => AppMessage.ApprovedAdProposal({ proposalId }),
                   onChangeAccountDailyCap: (accountId, dollars) =>
@@ -1352,6 +1353,7 @@ export const App = Html.component({
                   csvCopied: model.copiedFieldId === "analytics-csv",
                   csvPreviewOpen: model.analyticsCsvOpen,
                   hoveredChartIndex: model.hoveredChartIndex,
+                  isDemoMode: model.isDemoMode || workspace.sampleDataActive,
                   metrics: workspace.organicMetrics,
                   onCopyCsv: AppMessage.CopiedValue({
                     fieldId: "analytics-csv",

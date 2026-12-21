@@ -140,8 +140,16 @@ const AXIOM_DOMAIN_HANDLER_SPAN_PREDICATE = ["policy", "saga", "projection", "vi
  */
 const AXIOM_ERROR_LOG_PREDICATE = `column_ifexists("severity_number", 0) >= 17`;
 
+/**
+ * Expected 401/403 client domain rejections and duplicate client-side Effect RPC wrapper spans
+ * should not page operators as server error spikes while real upstream/server failures still alert.
+ */
+const AXIOM_CLIENT_RPC_DUPLICATE_PREDICATE = `not(tostring(column_ifexists("kind", "")) == "client" and strlen(tostring(column_ifexists("attributes.rpc.method", ""))) > 0)`;
+
+const AXIOM_EXPECTED_CLIENT_REJECTION_PREDICATE = `not(tostring(column_ifexists("events", dynamic([]))) has_any ("NotSignedIn", "HumanSessionRequired", "InsufficientScope", "PlanRequired", "PlanLimitExceeded", "WorkspaceForbidden", "OwnerRoleRequired", "FeatureRequiresHigherPlan"))`;
+
 const serverErrorSpansAplQuery = (tracesDataset: string): string =>
-  `['${tracesDataset}']\n| where ${AXIOM_ERROR_SPAN_PREDICATE}\n| summarize count() by bin_auto(_time)`;
+  `['${tracesDataset}']\n| where ${AXIOM_ERROR_SPAN_PREDICATE}\n| where ${AXIOM_CLIENT_RPC_DUPLICATE_PREDICATE}\n| where ${AXIOM_EXPECTED_CLIENT_REJECTION_PREDICATE}\n| summarize count() by bin_auto(_time)`;
 
 const domainHandlerErrorsAplQuery = (tracesDataset: string): string =>
   `['${tracesDataset}']\n| ${AXIOM_DOMAIN_HANDLER_CUSTOM_BIND}\n| where ${AXIOM_DOMAIN_HANDLER_SPAN_PREDICATE}\n| where ${AXIOM_ERROR_SPAN_PREDICATE}\n| summarize count() by bin_auto(_time)`;

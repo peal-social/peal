@@ -18,7 +18,7 @@ import {
   PealTabs,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
-import { remainingDaysInCurrentUtcMonth } from "../../app/AppHelpers.ts";
+import { buildChartDateLabels, remainingDaysInCurrentUtcMonth } from "../../app/AppHelpers.ts";
 import type {
   SampleAdAccount,
   SampleAdCampaign,
@@ -39,6 +39,7 @@ interface AdsViewOptions<M> {
   readonly chartRange: AdsChartRange;
   readonly dailyCapDrafts?: Readonly<Record<string, string>>;
   readonly hoveredChartIndex: number | null;
+  readonly isDemoMode?: boolean;
   readonly monthlyCeilingDrafts?: Readonly<Record<string, string>>;
   readonly onApproveProposal: (proposalId: string) => M;
   readonly onChangeAccountDailyCap?: (accountId: string, dollars: string) => M;
@@ -83,21 +84,6 @@ const proposalLabel: Readonly<Record<SampleChangeProposal["status"], string>> = 
   verified: "Live verified",
 };
 
-const adsDateLabels: readonly string[] = [
-  "Nov 18",
-  "Nov 21",
-  "Nov 24",
-  "Nov 27",
-  "Nov 30",
-  "Dec 02",
-  "Dec 04",
-  "Dec 06",
-  "Dec 08",
-  "Dec 10",
-  "Dec 12",
-  "Dec 14",
-];
-
 const adsTrendWeights: readonly number[] = [
   0.072, 0.076, 0.079, 0.081, 0.084, 0.085, 0.086, 0.087, 0.088, 0.089, 0.09, 0.092,
 ];
@@ -112,17 +98,10 @@ const buildAdsSeries = (
   campaigns: readonly SampleAdCampaign[],
   metric: AdsMetricTab,
   range: AdsChartRange,
+  isDemoMode: boolean,
 ): readonly PealAreaChartPoint[] => {
-  let windowCount = adsDateLabels.length;
-
-  if (range === "7d") {
-    windowCount = 6;
-  } else if (range === "14d") {
-    windowCount = 9;
-  }
-
-  const labels = adsDateLabels.slice(-windowCount);
-  const rawWeights = adsTrendWeights.slice(-windowCount);
+  const labels = buildChartDateLabels(range, isDemoMode);
+  const rawWeights = adsTrendWeights.slice(-labels.length);
   const weightSum = rawWeights.reduce((sum, weight) => sum + weight, 0) || 1;
   const pick = (campaign: SampleAdCampaign): number => {
     if (metric === "spend") {
@@ -273,7 +252,12 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
           idPrefix: `paid-${options.activeMetric}`,
           onHoverPoint: options.onHoverChartPoint,
           onSelectRange: options.onSelectChartRange,
-          points: buildAdsSeries(options.campaigns, options.activeMetric, options.chartRange),
+          points: buildAdsSeries(
+            options.campaigns,
+            options.activeMetric,
+            options.chartRange,
+            options.isDemoMode === true,
+          ),
           primaryColor: adsChartMetaByMetric[options.activeMetric].color,
           primaryLabel: "Meta Ads",
           secondaryColor: "#e3a800",

@@ -24,7 +24,11 @@ import {
   saveWorkspaceLocalMeta,
 } from "../../persistence/AppPersistence.ts";
 import { AppRoute } from "../../routes.ts";
-import type { SampleWorkspace, WorkspaceSnapshotQuery } from "../../state/WorkspaceData.ts";
+import type {
+  SampleMediaAsset,
+  SampleWorkspace,
+  WorkspaceSnapshotQuery,
+} from "../../state/WorkspaceData.ts";
 import {
   makeEmptyWorkspaceSnapshot,
   SampleReviewDecision,
@@ -178,6 +182,7 @@ export const AppMessage = UiSchema.TaggedEnum({
     email: Schema.NullOr(Schema.String),
     githubEnabled: Schema.Boolean,
     googleEnabled: Schema.Boolean,
+    linkedProviders: Schema.optional(Schema.Array(Schema.String)),
     name: Schema.NullOr(Schema.String),
     oauthProviders: Schema.NullOr(OAuthProvidersModelSchema),
     sessionEpoch: Schema.Int,
@@ -1035,6 +1040,54 @@ export const persistTargetWorkspaceIfLive = (
   }
 };
 
+const mergeSingleMediaAsset = (
+  asset: SampleMediaAsset,
+  local: SampleMediaAsset | undefined,
+): SampleMediaAsset => {
+  if (local === undefined) {
+    return asset;
+  }
+
+  return {
+    ...asset,
+    altText:
+      local.altText.trim().length > 0 && local.altText !== local.filename
+        ? local.altText
+        : asset.altText,
+    dimensions: local.dimensions || asset.dimensions,
+    durationLabel: local.durationLabel ?? asset.durationLabel,
+    ...(local.durationMs !== undefined ? { durationMs: local.durationMs } : {}),
+    ...(local.height !== undefined ? { height: local.height } : {}),
+    ...(local.width !== undefined ? { width: local.width } : {}),
+  };
+};
+
+const mergeHydratedMediaAssets = (
+  existing: SampleWorkspace | undefined,
+  persisted: ReturnType<typeof readWorkspaceLocalMeta>,
+  incoming: SampleWorkspace,
+): readonly SampleMediaAsset[] => {
+  if (incoming.mediaSynced === true) {
+    const localMediaById = new Map(
+      [...(persisted?.mediaAssets ?? []), ...(existing?.mediaAssets ?? [])].map((asset) => [
+        asset.id,
+        asset,
+      ]),
+    );
+    return incoming.mediaAssets.map((asset) =>
+      mergeSingleMediaAsset(asset, localMediaById.get(asset.id)),
+    );
+  }
+
+  if (incoming.mediaAssets.length > 0) {
+    return incoming.mediaAssets;
+  }
+  if (existing !== undefined && existing.mediaAssets.length > 0) {
+    return existing.mediaAssets;
+  }
+  return persisted?.mediaAssets ?? [];
+};
+
 export const mergeHydratedWorkspace = (
   userId: string,
   existing: SampleWorkspace | undefined,
@@ -1068,12 +1121,7 @@ export const mergeHydratedWorkspace = (
     };
   });
 
-  let mergedMedia = persisted?.mediaAssets ?? [];
-  if (incoming.mediaAssets.length > 0) {
-    mergedMedia = incoming.mediaAssets;
-  } else if (existing !== undefined && existing.mediaAssets.length > 0) {
-    mergedMedia = existing.mediaAssets;
-  }
+  const mergedMedia = mergeHydratedMediaAssets(existing, persisted, incoming);
 
   let mergedWebhooks = persisted?.webhooks ?? [];
   if (incoming.webhooks.length > 0) {
@@ -1233,6 +1281,7 @@ export const makeSessionHydrateCommand = (sessionEpoch: number) =>
         email: bundle.session?.user?.email ?? null,
         githubEnabled: bundle.runtimeConfig?.providers.github === true,
         googleEnabled: bundle.runtimeConfig?.providers.google === true,
+        linkedProviders: [...(bundle.session?.linkedProviders ?? [])],
         name: bundle.session?.user?.name ?? null,
         oauthProviders: bundle.oauthProviders,
         sessionEpoch,

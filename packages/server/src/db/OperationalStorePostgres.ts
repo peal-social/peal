@@ -617,6 +617,18 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const listMediaAssetsQuery = SqlSchema.findAll({
+      Request: Schema.Struct({ limit: Schema.Finite, workspaceId: Schema.String }),
+      Result: MediaAssetRowSchema,
+      execute: (req) =>
+        sql`
+          SELECT * FROM peal_media_assets
+          WHERE workspace_id = ${req.workspaceId}
+          ORDER BY created_at DESC
+          LIMIT ${req.limit}
+        `,
+    });
+
     const peekOAuthStateQuery = SqlSchema.findOneOption({
       Request: Schema.String,
       Result: OAuthStateRowSchema,
@@ -1577,6 +1589,12 @@ export const OperationalStorePostgres: Layer.Layer<
           return Option.isSome(maybe) ? mapScheduledJobRow(maybe.value, fallbackNowMs) : null;
         }).pipe(Effect.mapError(mapSqlError)),
 
+      deleteMediaAsset: (workspaceId, mediaAssetId) =>
+        sql`
+          DELETE FROM peal_media_assets
+          WHERE workspace_id = ${workspaceId} AND media_asset_id = ${mediaAssetId}
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
       getMediaAsset: (workspaceId, mediaAssetId) =>
         getMediaAssetQuery({ mediaAssetId, workspaceId }).pipe(
           Effect.mapBoth({
@@ -1599,6 +1617,30 @@ export const OperationalStorePostgres: Layer.Layer<
                 workspaceId: row.workspace_id,
               } satisfies MediaAssetRecord;
             },
+          }),
+        ),
+
+      listMediaAssets: (workspaceId, limit = 200) =>
+        listMediaAssetsQuery({
+          limit: Math.max(1, Math.min(500, Math.trunc(limit))),
+          workspaceId,
+        }).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) =>
+              rows.map(
+                (row) =>
+                  ({
+                    byteSize: row.byte_size,
+                    contentType: row.content_type,
+                    createdAtIso: toIso(row.created_at),
+                    fileName: row.file_name,
+                    mediaAssetId: row.media_asset_id,
+                    objectKey: row.object_key,
+                    publicUrl: row.public_url,
+                    workspaceId: row.workspace_id,
+                  }) satisfies MediaAssetRecord,
+              ),
           }),
         ),
 

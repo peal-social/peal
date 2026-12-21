@@ -1,9 +1,11 @@
 import type { MediaType, SocialPlatform } from "@peal/shared/Platforms";
 import { allSocialPlatforms } from "@peal/shared/Platforms";
+import { entitlementsFor } from "@peal/shared/Pricing";
 import {
   cx,
   PealBadge,
   PealButton,
+  PealCallout,
   PealCopyButton,
   PealInput,
   PealModal,
@@ -234,9 +236,19 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
 
   if (activeModal === "clientConnectLink") {
     const hasLink = workspace.clientConnectLink.trim().length > 0;
+    const connectLinksIncluded = entitlementsFor(
+      workspace.planTier,
+      workspace.planTier !== "selfHosted",
+    ).clientConnectLinksIncluded;
 
     return PealModal(h, {
       children: [
+        !connectLinksIncluded &&
+          PealCallout(h, {
+            body: "Zero-login Client Connect links are included on Agency ($49/mo), Scale ($99/mo), and self-hosted workspaces. Upgrade under Settings → Billing to generate client links.",
+            title: "Agency or Scale plan required",
+            tone: "info",
+          }),
         h.div.class("space-y-1.5").children(
           h.label
             .attr("for", "modal-connect-link-url")
@@ -281,7 +293,8 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
       footer: [
         PealButton(h, {
           children: [hasLink ? "Reset link" : "Generate link"],
-          disabled: busy,
+          disabled: busy || !connectLinksIncluded,
+          focusableWhenDisabled: true,
           onPress: options.onResetClientConnectLink,
           size: "sm",
           variant: hasLink ? "ghost" : "primary",
