@@ -3,7 +3,11 @@ import * as Option from "effect/Option";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
 import { QueryPersistence } from "effect/ui";
-import { SampleMediaAsset, SampleWebhookEndpoint } from "../state/WorkspaceData.ts";
+import {
+  SampleMediaAsset,
+  SampleQueueSlot,
+  SampleWebhookEndpoint,
+} from "../state/WorkspaceData.ts";
 
 export const APP_CACHE_VERSION = "2.2.0";
 export const THEME_STORAGE_KEY = "peal:theme";
@@ -256,6 +260,7 @@ const WorkspaceLocalMetaSchema = Schema.Struct({
   logoColor: Schema.optional(Schema.String),
   mediaAssets: Schema.optional(Schema.Array(SampleMediaAsset)),
   postMetaById: Schema.optional(Schema.Record(Schema.String, PostLocalMetaSchema)),
+  queueSlots: Schema.optional(Schema.Array(SampleQueueSlot)),
   reviewShareLink: Schema.optional(Schema.String),
   webhooks: Schema.optional(Schema.Array(SampleWebhookEndpoint)),
 });

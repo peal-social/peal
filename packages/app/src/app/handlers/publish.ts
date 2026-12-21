@@ -55,12 +55,14 @@ const commitQueueSlots = (
 ) => {
   const workspace = activeWorkspaceOf($.model.snapshot);
   const seq = $.model.nextSeq;
+  const nextSnapshot = updateActiveWorkspace($.model.snapshot, (ws) => ({
+    ...ws,
+    queueSlots: [...nextSlots],
+  }));
+  persistTargetWorkspaceIfLive($.model, nextSnapshot, workspace.id);
   const next = $.evolve({
     nextSeq: seq + 1,
-    snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-      ...ws,
-      queueSlots: [...nextSlots],
-    })),
+    snapshot: nextSnapshot,
     toasts: appendToast($.model.toasts, seq, toastTitle, tone),
   });
 

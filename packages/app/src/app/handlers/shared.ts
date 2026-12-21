@@ -1039,6 +1039,7 @@ export const persistWorkspaceLocalMeta = (userId: string, workspace: SampleWorks
     logoColor: workspace.logoColor,
     mediaAssets: [...workspace.mediaAssets],
     postMetaById,
+    queueSlots: [...(workspace.queueSlots ?? [])],
     reviewShareLink: workspace.reviewShareLink,
     webhooks: [...workspace.webhooks],
   });
@@ -1107,6 +1108,22 @@ const mergeHydratedMediaAssets = (
   return persisted?.mediaAssets ?? [];
 };
 
+const mergeHydratedQueueSlots = (
+  existing: SampleWorkspace | undefined,
+  persisted: ReturnType<typeof readWorkspaceLocalMeta>,
+  incoming: SampleWorkspace,
+) => {
+  const incomingSlots = incoming.queueSlots ?? [];
+  if (incomingSlots.length > 0) {
+    return [...incomingSlots];
+  }
+  const existingSlots = existing?.queueSlots ?? [];
+  if (existingSlots.length > 0) {
+    return [...existingSlots];
+  }
+  return [...(persisted?.queueSlots ?? [])];
+};
+
 export const mergeHydratedWorkspace = (
   userId: string,
   existing: SampleWorkspace | undefined,
@@ -1149,6 +1166,8 @@ export const mergeHydratedWorkspace = (
     mergedWebhooks = existing.webhooks;
   }
 
+  const mergedQueueSlots = mergeHydratedQueueSlots(existing, persisted, incoming);
+
   const mergedConnectLink =
     incoming.clientConnectLink || existing?.clientConnectLink || persisted?.clientConnectLink || "";
   const mergedReviewLink =
@@ -1161,6 +1180,7 @@ export const mergeHydratedWorkspace = (
     logoColor: mergedLogoColor,
     mediaAssets: [...mergedMedia],
     posts: mergedPosts,
+    queueSlots: [...mergedQueueSlots],
     reviewShareLink: mergedReviewLink,
     webhooks: [...mergedWebhooks],
   };

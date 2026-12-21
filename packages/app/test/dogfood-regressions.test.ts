@@ -5,10 +5,11 @@ import * as Schema from "effect/Schema";
 import { UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { mapDomainPostsViewToSamplePosts } from "../src/api/DomainRpcClient.ts";
 import { resetRuntimeConfig } from "../src/api/PealBackendClient.ts";
 import { hydrateAuthenticatedBundle, mapBetterAuthSessions } from "../src/app/AppCommands.ts";
 import { buildChartDateLabels } from "../src/app/AppHelpers.ts";
-import { mergeHydratedWorkspace } from "../src/app/handlers/shared.ts";
+import { mergeHydratedWorkspace, persistWorkspaceLocalMeta } from "../src/app/handlers/shared.ts";
 import {
   ComposerStickyFooter,
   makeDefaultComposerDraft,
@@ -227,6 +228,95 @@ describe("Production dogfooding UI & session regressions", () => {
 
     const merged = mergeHydratedWorkspace("user_1", withStaleMedia, incomingFromServer);
     expect(merged.mediaAssets).toEqual([]);
+  });
+
+  it("filters cancelled posts out of domain posts view instead of resurrecting them as drafts", () => {
+    const posts = mapDomainPostsViewToSamplePosts({
+      post_active: {
+        parts: [{ mediaIds: [], text: "Still active draft" }],
+        previewText: "Still active draft",
+        scheduledAt: null,
+        status: "draft",
+        targets: [{ platform: "x" }],
+      },
+      post_deleted: {
+        parts: [{ mediaIds: [], text: "Cancelled draft" }],
+        previewText: "Cancelled draft",
+        scheduledAt: null,
+        status: "cancelled",
+        targets: [{ platform: "x" }],
+      },
+    });
+
+    expect(posts.map((post) => post.id)).toEqual(["post_active"]);
+    expect(posts[0]?.status).toBe("draft");
+  });
+
+  it("preserves configured queue slots across re-hydration and page reloads until cleared", () => {
+    const storageMap = new Map<string, string>();
+    const originalStorageDescriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        clear: () => {
+          storageMap.clear();
+        },
+        getItem: (key: string) => storageMap.get(key) ?? null,
+        key: (index: number) => Array.from(storageMap.keys())[index] ?? null,
+        get length() {
+          return storageMap.size;
+        },
+        removeItem: (key: string) => {
+          storageMap.delete(key);
+        },
+        setItem: (key: string, value: string) => {
+          storageMap.set(key, value);
+        },
+      },
+      writable: true,
+    });
+
+    try {
+      const base = makeEmptyWorkspaceRecord({
+        id: "ws_queue_test",
+        name: "Queue Studio",
+        slug: "queue-studio",
+      });
+      const addedSlot = {
+        dayOfWeek: 1,
+        time: "09:00",
+      };
+
+      const withSlot = {
+        ...base,
+        queueSlots: [addedSlot],
+      };
+      persistWorkspaceLocalMeta("user_queue", withSlot);
+
+      // 1. Re-hydration while in session (incoming server view has empty queueSlots)
+      const afterHydration = mergeHydratedWorkspace("user_queue", withSlot, base);
+      expect(afterHydration.queueSlots).toEqual([addedSlot]);
+
+      // 2. Fresh page reload (existing workspace starts empty, persisted meta restores slot)
+      const afterReload = mergeHydratedWorkspace("user_queue", base, base);
+      expect(afterReload.queueSlots).toEqual([addedSlot]);
+
+      // 3. Clearing last slot updates persisted meta so slots stay empty
+      persistWorkspaceLocalMeta("user_queue", base);
+      const afterClear = mergeHydratedWorkspace("user_queue", base, base);
+      expect(afterClear.queueSlots).toEqual([]);
+    } finally {
+      if (originalStorageDescriptor !== undefined) {
+        Object.defineProperty(globalThis, "localStorage", originalStorageDescriptor);
+      } else {
+        Object.defineProperty(globalThis, "localStorage", {
+          configurable: true,
+          value: undefined,
+          writable: true,
+        });
+      }
+    }
   });
 
   it.effect(

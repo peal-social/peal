@@ -363,6 +363,145 @@ const computeFutureUtcForDayOfWeek = (
   });
 };
 
+type DomainPostSummaryEntry = {
+  readonly parts?: ReadonlyArray<{
+    readonly mediaIds: readonly string[];
+    readonly text: string;
+  }>;
+  readonly previewText: string;
+  readonly scheduledAt: DateTime.Utc | null;
+  readonly status: string;
+  readonly targets?: ReadonlyArray<{
+    readonly options?: {
+      readonly deliveryMode?: string;
+      readonly format?: string;
+      readonly platform: string;
+    };
+    readonly overrideParts?: ReadonlyArray<{ readonly text: string }>;
+    readonly platform: SamplePost["platforms"][number];
+  }>;
+};
+
+type DomainPostsViewRecord = Readonly<Record<string, DomainPostSummaryEntry>>;
+
+const resolveInstagramFormat = (
+  targets: NonNullable<DomainPostSummaryEntry["targets"]>,
+  existing: SamplePost | undefined,
+): SamplePost["instagramFormat"] => {
+  const igTarget = targets.find((target) => target.platform === "instagram");
+  if (igTarget?.options?.platform === "instagram") {
+    if (igTarget.options.format === "story") {
+      return "story";
+    }
+    if (existing?.instagramFormat !== "reel") {
+      return "feed";
+    }
+  }
+  return existing?.instagramFormat ?? "feed";
+};
+
+const resolveTiktokDeliveryMode = (
+  targets: NonNullable<DomainPostSummaryEntry["targets"]>,
+  existing: SamplePost | undefined,
+): SamplePost["tiktokMode"] => {
+  const tiktokTarget = targets.find((target) => target.platform === "tiktok");
+  if (
+    tiktokTarget?.options?.platform === "tiktok" &&
+    tiktokTarget.options.deliveryMode === "draftInbox"
+  ) {
+    return "draftInbox";
+  }
+  return existing?.tiktokMode ?? "directPost";
+};
+
+const resolveXOverrides = (
+  targets: NonNullable<DomainPostSummaryEntry["targets"]>,
+  existing: SamplePost | undefined,
+) => {
+  const xTarget = targets.find((target) => target.platform === "x");
+  const xOverrideText = xTarget?.overrideParts?.[0]?.text ?? existing?.xOverrideText ?? "";
+  const xThreadFollowUpOverride =
+    xTarget?.overrideParts?.[1]?.text ?? existing?.xThreadFollowUpOverride;
+  return { xOverrideText, xThreadFollowUpOverride };
+};
+
+const resolvePostCopy = (summary: DomainPostSummaryEntry, existing: SamplePost | undefined) => {
+  const parts = summary.parts ?? [];
+  const firstPart = parts[0];
+  const followPart = parts[1];
+  const text = firstPart?.text ?? summary.previewText;
+  const derivedTitle =
+    existing?.title ?? (text.split("\n")[0]?.slice(0, 64).trim() || "Untitled post");
+  const mediaIds = firstPart !== undefined ? [...firstPart.mediaIds] : (existing?.mediaIds ?? []);
+  const threadFollowUp = followPart?.text ?? existing?.threadFollowUp ?? "";
+  return { derivedTitle, mediaIds, text, threadFollowUp };
+};
+
+const resolvePostSchedule = (
+  summary: DomainPostSummaryEntry,
+  existing: SamplePost | undefined,
+  idx: number,
+) => ({
+  dayOfWeek:
+    summary.scheduledAt !== null
+      ? dayOfWeekFromDateTime(summary.scheduledAt)
+      : (existing?.dayOfWeek ?? "Mon"),
+  scheduledAtLabel:
+    summary.scheduledAt !== null
+      ? formatDateTimeShort(summary.scheduledAt)
+      : (existing?.scheduledAtLabel ?? "Draft"),
+  sortOrder: existing?.sortOrder ?? idx + 1,
+});
+
+const mapDomainPostEntry = (
+  id: string,
+  summary: DomainPostSummaryEntry,
+  idx: number,
+  existing: SamplePost | undefined,
+): SamplePost => {
+  const targets = summary.targets ?? [];
+  const platforms = Array.from(new Set(targets.map((target) => target.platform)));
+  const copy = resolvePostCopy(summary, existing);
+  const schedule = resolvePostSchedule(summary, existing, idx);
+  const xOverrides = resolveXOverrides(targets, existing);
+
+  return {
+    dayOfWeek: schedule.dayOfWeek,
+    draftPreservedOnFailure: existing?.draftPreservedOnFailure ?? true,
+    failureReason: existing?.failureReason ?? null,
+    firstComment: existing?.firstComment ?? "",
+    id,
+    instagramFormat: resolveInstagramFormat(targets, existing),
+    linkedAdCampaignId: existing?.linkedAdCampaignId ?? null,
+    liveVerified: existing?.liveVerified ?? summary.status === "published",
+    liveVerifiedNote: existing?.liveVerifiedNote ?? null,
+    mediaIds: copy.mediaIds,
+    platforms: platforms.length > 0 ? platforms : (existing?.platforms ?? []),
+    scheduledAtLabel: schedule.scheduledAtLabel,
+    sortOrder: schedule.sortOrder,
+    status: normalizePostStatus(summary.status),
+    text: copy.text,
+    threadFollowUp: copy.threadFollowUp,
+    tiktokMode: resolveTiktokDeliveryMode(targets, existing),
+    title: copy.derivedTitle,
+    xOverrideText: xOverrides.xOverrideText,
+    ...(xOverrides.xThreadFollowUpOverride !== undefined
+      ? { xThreadFollowUpOverride: xOverrides.xThreadFollowUpOverride }
+      : {}),
+  };
+};
+
+export const mapDomainPostsViewToSamplePosts = (
+  postsById: DomainPostsViewRecord,
+  existingPosts: readonly SamplePost[] = [],
+): SamplePost[] => {
+  const existingPostsById = new Map(existingPosts.map((post) => [post.id, post]));
+
+  return Object.entries(postsById)
+    .filter(([, summary]) => summary.status !== "cancelled")
+    .map(([id, summary], idx) => mapDomainPostEntry(id, summary, idx, existingPostsById.get(id)));
+};
+
 export const hydrateLiveWorkspace = async (
   workspaceId: string,
   baseWorkspace: SampleWorkspace,
@@ -549,70 +688,9 @@ export const hydrateLiveWorkspace = async (
   }
 
   if (views.postsView !== null) {
-    const existingPostsById = new Map(baseWorkspace.posts.map((post) => [post.id, post]));
-    const posts: SamplePost[] = Object.entries(views.postsView.posts).map(([id, summary], idx) => {
-      const existing = existingPostsById.get(id);
-      const parts = summary.parts ?? [];
-      const firstPart = parts[0];
-      const followPart = parts[1];
-      const targets = summary.targets ?? [];
-      const platforms = Array.from(new Set(targets.map((target) => target.platform)));
-      const xTarget = targets.find((target) => target.platform === "x");
-      const xOverrideText = xTarget?.overrideParts?.[0]?.text ?? existing?.xOverrideText ?? "";
-      const xThreadFollowUpOverride =
-        xTarget?.overrideParts?.[1]?.text ?? existing?.xThreadFollowUpOverride;
-      const igTarget = targets.find((target) => target.platform === "instagram");
-      const tiktokTarget = targets.find((target) => target.platform === "tiktok");
-      let instagramFormat: SamplePost["instagramFormat"] = existing?.instagramFormat ?? "feed";
-      if (igTarget?.options?.platform === "instagram") {
-        if (igTarget.options.format === "story") {
-          instagramFormat = "story";
-        } else if (existing?.instagramFormat !== "reel") {
-          instagramFormat = "feed";
-        }
-      }
-      const tiktokMode: SamplePost["tiktokMode"] =
-        tiktokTarget?.options?.platform === "tiktok" &&
-        tiktokTarget.options.deliveryMode === "draftInbox"
-          ? "draftInbox"
-          : (existing?.tiktokMode ?? "directPost");
-      const text = firstPart?.text ?? summary.previewText;
-      const derivedTitle =
-        existing?.title ?? (text.split("\n")[0]?.slice(0, 64).trim() || "Untitled post");
-
-      return {
-        dayOfWeek:
-          summary.scheduledAt !== null
-            ? dayOfWeekFromDateTime(summary.scheduledAt)
-            : (existing?.dayOfWeek ?? "Mon"),
-        draftPreservedOnFailure: existing?.draftPreservedOnFailure ?? true,
-        failureReason: existing?.failureReason ?? null,
-        firstComment: existing?.firstComment ?? "",
-        id,
-        instagramFormat,
-        linkedAdCampaignId: existing?.linkedAdCampaignId ?? null,
-        liveVerified: existing?.liveVerified ?? summary.status === "published",
-        liveVerifiedNote: existing?.liveVerifiedNote ?? null,
-        mediaIds: firstPart !== undefined ? [...firstPart.mediaIds] : (existing?.mediaIds ?? []),
-        platforms: platforms.length > 0 ? platforms : (existing?.platforms ?? []),
-        scheduledAtLabel:
-          summary.scheduledAt !== null
-            ? formatDateTimeShort(summary.scheduledAt)
-            : (existing?.scheduledAtLabel ?? "Draft"),
-        sortOrder: existing?.sortOrder ?? idx + 1,
-        status: normalizePostStatus(summary.status),
-        text,
-        threadFollowUp: followPart?.text ?? existing?.threadFollowUp ?? "",
-        tiktokMode,
-        title: derivedTitle,
-        xOverrideText,
-        ...(xThreadFollowUpOverride !== undefined ? { xThreadFollowUpOverride } : {}),
-      };
-    });
-
     next = {
       ...next,
-      posts,
+      posts: mapDomainPostsViewToSamplePosts(views.postsView.posts, baseWorkspace.posts),
     };
   }
 
