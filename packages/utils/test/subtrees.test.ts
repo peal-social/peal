@@ -17,9 +17,12 @@ const DependabotConfigSchema = Schema.Struct({
     Schema.Record(
       Schema.String,
       Schema.Struct({
+        password: Schema.optional(Schema.String),
         "replaces-base": Schema.optional(Schema.Boolean),
+        token: Schema.optional(Schema.String),
         type: Schema.String,
         url: Schema.String,
+        username: Schema.optional(Schema.String),
       })
     )
   ),
@@ -262,6 +265,24 @@ describe("subtrees", () => {
         allowedHosts.has(host),
         `Host ${host} is pinned in workspace package.json URLs and must be declared under registries in .github/dependabot.yml so Dependabot's proxy allowlists egress`
       ).toBe(true);
+    }
+
+    for (const [name, registry] of Object.entries(config.registries ?? {})) {
+      if (registry.type === "npm-registry") {
+        // GitHub's server-side Dependabot v2 validator rejects `type: npm-registry`
+        // entries without `token` or `username` + `password`, even for public hosts.
+        const hasAuth =
+          (registry.token !== undefined && registry.token.trim().length > 0) ||
+          (registry.username !== undefined &&
+            registry.username.trim().length > 0 &&
+            registry.password !== undefined &&
+            registry.password.trim().length > 0);
+
+        expect(
+          hasAuth,
+          `registries.${name} (type: npm-registry) must declare token or username+password to satisfy GitHub's Dependabot v2 schema`
+        ).toBe(true);
+      }
     }
 
     if (externalHosts.size > 0) {

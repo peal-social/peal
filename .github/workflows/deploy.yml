@@ -374,6 +374,12 @@ jobs:
               ;;
             telemetry)
               [ -n "${AXIOM_TOKEN:-}" ] || missing+=(AXIOM_TOKEN)
+              if [ "$PLAN_STAGE" = "prod" ] || [ "$PLAN_STAGE" = "staging" ]; then
+                # Live prod/staging telemetry stacks provision TelegramAlertNotifier via
+                # stage-scoped secrets; planning without them causes a false-positive delete diff.
+                [ -n "${AXIOM_TELEGRAM_BOT_TOKEN:-}" ] || missing+=(AXIOM_TELEGRAM_BOT_TOKEN)
+                [ -n "${AXIOM_TELEGRAM_CHAT_ID:-}" ] || missing+=(AXIOM_TELEGRAM_CHAT_ID)
+              fi
               ;;
             global)
               [ -n "${GITHUB_ACCESS_TOKEN:-}" ] || missing+=(PEAL_GITHUB_TOKEN)

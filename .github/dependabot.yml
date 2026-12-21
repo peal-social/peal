@@ -6,14 +6,18 @@
 # updates only: a security update always gets a pull request of its own.
 version: 2
 
+# GitHub's Dependabot v2 schema requires `token` (or `username` + `password`)
+# on every `type: npm-registry` entry even for public/anonymous hosts.
 registries:
   npmjs:
     type: npm-registry
     url: https://registry.npmjs.org
+    token: ${{secrets.DEPENDABOT_PUBLIC_REGISTRY_TOKEN}}
     replaces-base: true
   pkg-distilled-cloud:
     type: npm-registry
     url: https://pkg.distilled.cloud
+    token: ${{secrets.DEPENDABOT_PUBLIC_REGISTRY_TOKEN}}
 
 updates:
   # The Bun workspace: the root package.json and every workspace it lists,
