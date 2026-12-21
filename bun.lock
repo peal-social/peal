@@ -139,10 +139,10 @@
         "@distilled.cloud/resend": "1.0.0-rc.24",
         "@distilled.cloud/s3": "1.0.0-rc.24",
         "@distilled.cloud/stripe": "1.0.0-rc.24",
-        "@distilled.cloud/tiktok": "https://pkg.distilled.cloud/@distilled.cloud/tiktok/pr:3659:9cae461",
+        "@distilled.cloud/tiktok": "https://pkg.distilled.cloud/@distilled.cloud/tiktok/pr:3659:d71146d",
         "@distilled.cloud/tiktok-business": "1.0.0-rc.24",
         "@distilled.cloud/x": "1.0.0-rc.24",
-        "@distilled.cloud/x-ads": "https://pkg.distilled.cloud/@distilled.cloud/x-ads/pr:3660:55de368",
+        "@distilled.cloud/x-ads": "https://pkg.distilled.cloud/@distilled.cloud/x-ads/pr:3660:dbca6cd",
         "@effect/platform-bun": "4.2.1",
         "@effect/platform-node": "4.2.1",
         "@effect/sql-pg": "4.2.1",
@@ -468,7 +468,7 @@
 
     "@distilled.cloud/stripe": ["@distilled.cloud/stripe@1.0.0-rc.24", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.24" }, "peerDependencies": { "effect": "~4.2.0" } }, "sha512-ZIIn/qa8pWcqFnAwyJmqSdGWYNdQ22d+vM9o2bt8BXC9YCciHvcOIf+xW2GqunjqH17BF7pzzsHCVDDRF0iecQ=="],
 
-    "@distilled.cloud/tiktok": ["@distilled.cloud/tiktok@https://pkg.distilled.cloud/@distilled.cloud/tiktok/pr:3659:9cae461", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9a5b46da8a31b490847e93869b3be5a412ffe4c87597c74b2e69fb2404054997.tgz", "@distilled.cloud/upload": "https://pkg.distilled.cloud/@distilled.cloud/upload/-/f52bd5544f75355433108ca838cd4f9aeee54c1cb3cb6b7c8a8431c10ed6f14e.tgz" }, "peerDependencies": { "effect": "~4.2.0" } }, "sha512-cmVSHyLGa5sNqk6lh6JocrKwtvvi4BQoGeOeLHBTbCX5UoN8PWZcTHmibuh4G76dlMEJnVbqHmgpNGukzc6R+A=="],
+    "@distilled.cloud/tiktok": ["@distilled.cloud/tiktok@https://pkg.distilled.cloud/@distilled.cloud/tiktok/pr:3659:d71146d", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9a5b46da8a31b490847e93869b3be5a412ffe4c87597c74b2e69fb2404054997.tgz", "@distilled.cloud/upload": "https://pkg.distilled.cloud/@distilled.cloud/upload/-/f52bd5544f75355433108ca838cd4f9aeee54c1cb3cb6b7c8a8431c10ed6f14e.tgz" }, "peerDependencies": { "effect": "~4.2.0" } }, "sha512-cmVSHyLGa5sNqk6lh6JocrKwtvvi4BQoGeOeLHBTbCX5UoN8PWZcTHmibuh4G76dlMEJnVbqHmgpNGukzc6R+A=="],
 
     "@distilled.cloud/tiktok-business": ["@distilled.cloud/tiktok-business@1.0.0-rc.24", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.24" }, "peerDependencies": { "effect": "~4.2.0" } }, "sha512-MPUYo2BmoFbra8XQpH/8zSq0r2cnkqfldwqpPp91gCbTPwRattlcv+7JyXmFeE/eYrql+s7c7JG2f/M6BZLF8g=="],
 
@@ -476,7 +476,7 @@
 
     "@distilled.cloud/x": ["@distilled.cloud/x@1.0.0-rc.24", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.24" }, "peerDependencies": { "effect": "~4.2.0" } }, "sha512-YPrxrLg3Ldbt3Ce4ripGfX11jcQ9nZ9iGWjYKw2Vd/My9rUBhoBi7xl9vBu8JfnWyrKSEfRBPwl9jlAM8lHN3g=="],
 
-    "@distilled.cloud/x-ads": ["@distilled.cloud/x-ads@https://pkg.distilled.cloud/@distilled.cloud/x-ads/pr:3660:55de368", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9a5b46da8a31b490847e93869b3be5a412ffe4c87597c74b2e69fb2404054997.tgz" }, "peerDependencies": { "effect": "~4.2.0" } }, "sha512-hB8jyidpUIQC+eIeMkGBPxjywIU4dtJpDnajLhEo3Nid95Sf8NEUXz491EN2F75dRzwAFIFtK9g1EtIwvGcbUQ=="],
+    "@distilled.cloud/x-ads": ["@distilled.cloud/x-ads@https://pkg.distilled.cloud/@distilled.cloud/x-ads/pr:3660:dbca6cd", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9a5b46da8a31b490847e93869b3be5a412ffe4c87597c74b2e69fb2404054997.tgz" }, "peerDependencies": { "effect": "~4.2.0" } }, "sha512-t14zbUW0b6OeuT+HeDn+ghso1p2OcrMu3DiviQOduh2N1b2IgiAEmyHDa3hm+EnOA9uk/UqvAYxSR4dsdZ4LUg=="],
 
     "@effect/platform-bun": ["@effect/platform-bun@4.2.1", "", { "dependencies": { "@effect/platform-node-shared": "4.2.1" }, "peerDependencies": { "effect": "^4.2.1" } }, "sha512-Qlb5gRX487De7gpTTcBkpBhkLqbX2LLF9PXkXDXu1Ayz6FQ7pmWc6396aa/6tGbf1rcOl5ETlprzsGQXMOflMw=="],
 

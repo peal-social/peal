@@ -80,6 +80,8 @@ jobs:
           AXIOM_API_TOKEN: ${{ secrets.AXIOM_API_TOKEN }}
           AXIOM_ORG_ID: ${{ vars.AXIOM_ORG_ID }}
           AXIOM_OTLP_ENDPOINT: ${{ vars.AXIOM_OTLP_ENDPOINT }}
+          AXIOM_TELEGRAM_BOT_TOKEN: ${{ secrets.AXIOM_TELEGRAM_BOT_TOKEN }}
+          AXIOM_TELEGRAM_CHAT_ID: ${{ secrets.AXIOM_TELEGRAM_CHAT_ID }}
           AXIOM_TOKEN: ${{ secrets.AXIOM_TOKEN }}
           AXIOM_TRACES_DATASET: ${{ vars.AXIOM_TRACES_DATASET }}
           AXIOM_URL: ${{ vars.AXIOM_URL }}
@@ -198,6 +200,12 @@ jobs:
                 ;;
               telemetry)
                 [ -n "${AXIOM_TOKEN:-}" ] || missing+=(AXIOM_TOKEN)
+                if [ "$stage" = "prod" ] || [ "$stage" = "staging" ]; then
+                  # Live prod/staging telemetry stacks provision TelegramAlertNotifier via
+                  # stage-scoped secrets; planning without them causes a false-positive delete diff.
+                  [ -n "${AXIOM_TELEGRAM_BOT_TOKEN:-}" ] || missing+=(AXIOM_TELEGRAM_BOT_TOKEN)
+                  [ -n "${AXIOM_TELEGRAM_CHAT_ID:-}" ] || missing+=(AXIOM_TELEGRAM_CHAT_ID)
+                fi
                 ;;
               global)
                 [ -n "${GITHUB_ACCESS_TOKEN:-}" ] || missing+=(PEAL_GITHUB_TOKEN)
