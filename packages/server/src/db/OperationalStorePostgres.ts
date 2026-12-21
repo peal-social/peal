@@ -41,6 +41,11 @@ import {
   encodeStringArrayEffect,
   evaluateUserDeletionSafety,
 } from "./OperationalStoreTypes.ts";
+import {
+  PLATFORM_STORE_TABLE_COUNT,
+  deletePlatformWorkspaceTables,
+  ensurePlatformTables,
+} from "./PlatformStoreDdl.ts";
 
 const PgTimestampSchema = Schema.Union([Schema.Date, Schema.String]);
 const PgBigIntSchema = Schema.Union([Schema.Finite, Schema.String]);
@@ -429,6 +434,7 @@ export const OperationalStorePostgres: Layer.Layer<
     const sql = yield* SqlClient;
 
     yield* ensureOperationalTables(sql);
+    yield* ensurePlatformTables(sql).pipe(Effect.mapError(mapSqlError));
 
     const findExistingFingerprint = SqlSchema.findOneOption({
       Request: Schema.String,
@@ -1501,8 +1507,9 @@ export const OperationalStorePostgres: Layer.Layer<
               yield* sql`DELETE FROM peal_token_health_alerts WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_media_assets WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_workspace_memberships WHERE workspace_id = ${workspaceId}`;
+              yield* deletePlatformWorkspaceTables(sql, workspaceId);
 
-              return { purgedTables: 18 };
+              return { purgedTables: 18 + PLATFORM_STORE_TABLE_COUNT };
             }),
           )
           .pipe(Effect.mapError(mapSqlError)),

@@ -18,6 +18,8 @@ import { ServerConfig } from "../config/ServerConfig.ts";
 import type { OperationalStoreError } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { DEFAULT_JOB_LEASE_MS } from "../db/OperationalStoreTypes.ts";
+import { PlatformStore } from "../db/PlatformStore.ts";
+import { PLATFORM_STORE_TABLE_COUNT } from "../db/PlatformStoreDdl.ts";
 import { MediaStorage } from "../media/MediaStorage.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { invalidatePostgresObjectCacheForWorkspace } from "../runtime/PostgresClusterRuntime.ts";
@@ -224,6 +226,60 @@ type CascadeExecutionResult =
       readonly leaseLost: true;
     };
 
+const purgePlatformStoreIfNeeded = (input: {
+  readonly actorUserId: string | undefined;
+  readonly leaseFence: { readonly expectedAttempts: number; readonly jobId: string } | undefined;
+  readonly maybePlatformStore: Option.Option<PlatformStore["Service"]>;
+  readonly memberUserIds: ReadonlySet<string>;
+  readonly purgedTables: number;
+  readonly store: OperationalStore["Service"];
+  readonly workspaceId: string;
+}): Effect.Effect<number, ErasureDeliveryFailed> =>
+  Effect.gen(function* () {
+    if (
+      input.purgedTables >= 18 + PLATFORM_STORE_TABLE_COUNT ||
+      Option.isNone(input.maybePlatformStore)
+    ) {
+      return input.purgedTables;
+    }
+
+    const platformDeleteOutcome = yield* input.maybePlatformStore.value
+      .deleteWorkspaceData(input.workspaceId)
+      .pipe(
+        Effect.mapError(
+          (err) =>
+            new ErasureDeliveryFailed({
+              reason: `PlatformStore workspace erasure failed: ${err.reason}`,
+            }),
+        ),
+        Effect.result,
+      );
+
+    if (Result.isFailure(platformDeleteOutcome)) {
+      if (input.leaseFence !== undefined) {
+        yield* enqueueContinuationJob(input.store, {
+          ...(input.actorUserId !== undefined ? { actorUserId: input.actorUserId } : {}),
+          delayMs: 60_000,
+          jobId: `erase_${input.workspaceId}`,
+          memberUserIds: [...input.memberUserIds],
+          workspaceId: input.workspaceId,
+        }).pipe(
+          catchAndWarnWorkerFailure({
+            entityId: `erase_${input.workspaceId}`,
+            message: "Failed to enqueue platform store erasure retry job",
+            operation: "enqueue_erasure_retry",
+            worker: "erasure",
+            workspaceId: input.workspaceId,
+          }),
+        );
+      }
+
+      return yield* platformDeleteOutcome.failure;
+    }
+
+    return input.purgedTables + platformDeleteOutcome.success.purgedTables;
+  });
+
 const executeWorkspaceCascade = (input: {
   readonly actorUserId?: string;
   readonly leaseFence?: { readonly expectedAttempts: number; readonly jobId: string };
@@ -241,6 +297,7 @@ const executeWorkspaceCascade = (input: {
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
     const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
     const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
+    const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
     const maybeSql = yield* Effect.serviceOption(SqlClient);
 
     const deleteMedia = () =>
@@ -451,6 +508,19 @@ const executeWorkspaceCascade = (input: {
       return yield* deleteOutcome.failure;
     }
 
+    // 8b. In-memory mode stores `PlatformStore` separately from `OperationalStore` (whereas
+    //     `OperationalStorePostgres.deleteWorkspaceData` purges all 18 operational + 9 platform
+    //     tables atomically inside one SQL transaction and returns `purgedTables: 27`).
+    const purgedTables = yield* purgePlatformStoreIfNeeded({
+      actorUserId: input.actorUserId,
+      leaseFence: input.leaseFence,
+      maybePlatformStore,
+      memberUserIds,
+      purgedTables: deleteOutcome.success.purgedTables,
+      store,
+      workspaceId: input.workspaceId,
+    });
+
     // 9. Post-purge external catch-up sweep: delete any S3 media objects or Better Auth SSO
     //    providers written by in-flight requests between Steps 2-4 and `deleteWorkspaceData`.
     const secondPassOutcome = yield* Effect.all([deleteMedia(), deleteBetterAuth()], {
@@ -485,7 +555,7 @@ const executeWorkspaceCascade = (input: {
       leaseLost: false,
       posthogPurged,
       purgedMediaObjects: firstPassMedia + secondPassMedia,
-      purgedTables: deleteOutcome.success.purgedTables,
+      purgedTables,
     };
   });
 
@@ -497,7 +567,7 @@ const executeWorkspaceCascade = (input: {
  * 4. Better Auth workspace SSO providers & OAuth 2.1 clients/tokens
  * 5. `alchemy_domain_objects` workspace event/snapshot rows (when Postgres SqlClient is active)
  * 6. PostHog person bulk deletion for all snapshotted workspace members
- * 7. All 18 `OperationalStore` tables (`deleteWorkspaceData`) + post-purge external catch-up sweep
+ * 7. All 18 `OperationalStore` + 9 `PlatformStore` tables (27 total) + post-purge external catch-up sweep
  *
  * Failures in S3 deletion (including truncated pagination), Better Auth cleanup,
  * `DELETE FROM alchemy_domain_objects`, PostHog erasure, or `OperationalStore`

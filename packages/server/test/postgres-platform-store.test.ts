@@ -281,6 +281,177 @@ describe.skipIf(!postgresUrl)(
           });
           expect(reapproveAfterRollback.kind).toBe("invalid_status");
 
+          // 6b. BIGINT ad money columns (> 2^31 - 1, e.g. COP/IDR budgets) round-trip cleanly
+          const bigAdAccountId = `ad_cop_${suffix}`;
+          const bigSheetId = `acs_cop_${suffix}`;
+          yield* platform.upsertAdAccountSafety(ws, {
+            adAccountId: bigAdAccountId,
+            currency: "COP",
+            dailyBudgetCapMinorUnits: 5_000_000_000,
+            enableWrites: true,
+            learningPhaseWarnDeltaPct: 20,
+            max24hBudgetDeltaPct: 50,
+            maxCampaignsCreatedPer24h: 10,
+            monthlySpendCeilingMinorUnits: 150_000_000_000,
+            status: "writesApproved",
+          });
+          const bigSafety = yield* platform.getAdAccountSafety(ws, bigAdAccountId);
+          expect(Option.isSome(bigSafety)).toBe(true);
+          if (Option.isSome(bigSafety)) {
+            expect(bigSafety.value.dailyBudgetCapMinorUnits).toBe(5_000_000_000);
+            expect(bigSafety.value.monthlySpendCeilingMinorUnits).toBe(150_000_000_000);
+          }
+          yield* platform.createAdChangeSheet({
+            proposedDailyBudgetMinorUnits: 4_500_000_000,
+            sheet: {
+              adAccountId: bigAdAccountId,
+              approvedBy: null,
+              budgetDeltaPct: 10,
+              createdAt: new Date().toISOString(),
+              currency: "COP",
+              currentValue: "4000000000",
+              field: "daily_budget",
+              id: bigSheetId,
+              kind: "updateBudget",
+              learningPhaseWarning: false,
+              network: "meta",
+              proposedBy: "usr_agent",
+              proposedByKind: "agent",
+              proposedValue: "4500000000",
+              rationale: "Live Postgres BIGINT COP test",
+              status: "pendingApproval",
+              targetRef: "cmp_cop",
+            },
+            workspaceId: ws,
+          });
+          const bigApproved = yield* platform.approveAdChangeSheet({
+            approvedBy: "usr_owner",
+            changeSheetId: bigSheetId,
+            currentMonthSpendMinorUnits: 0,
+            workspaceId: ws,
+          });
+          expect(bigApproved.kind).toBe("approved");
+
+          // 6c. Analytics SQL filtering BEFORE LIMIT (matches beyond limit*3)
+          for (let idx = 1; idx <= 12; idx += 1) {
+            yield* platform.recordAnalyticsSnapshot({
+              connectionId: `conn_noise_${suffix}`,
+              entityKey: `noise_${String(idx)}`,
+              payloadJson: "{}",
+              platformOrNetwork: "x",
+              profileId: `prf_noise_${suffix}`,
+              scope: "organic_post",
+              syncedAt: new Date().toISOString(),
+              workspaceId: ws,
+            });
+          }
+          for (let idx = 1; idx <= 3; idx += 1) {
+            yield* platform.recordAnalyticsSnapshot({
+              connectionId: `conn_match_${suffix}`,
+              entityKey: `match_${String(idx)}`,
+              payloadJson: "{}",
+              platformOrNetwork: "instagram",
+              profileId: `prf_match_${suffix}`,
+              scope: "organic_post",
+              syncedAt: new Date().toISOString(),
+              workspaceId: ws,
+            });
+          }
+          const filteredPage1 = yield* platform.listAnalyticsSnapshots({
+            connectionId: `conn_match_${suffix}`,
+            limit: 2,
+            platformOrNetwork: "instagram",
+            profileId: `prf_match_${suffix}`,
+            scope: "organic_post",
+            workspaceId: ws,
+          });
+          expect(filteredPage1.items.map((r) => r.entityKey)).toEqual(["match_1", "match_2"]);
+          expect(filteredPage1.nextCursor).not.toBeNull();
+          const filteredPage2 = yield* platform.listAnalyticsSnapshots({
+            connectionId: `conn_match_${suffix}`,
+            cursor: Number(filteredPage1.nextCursor),
+            limit: 2,
+            platformOrNetwork: "instagram",
+            profileId: `prf_match_${suffix}`,
+            scope: "organic_post",
+            workspaceId: ws,
+          });
+          expect(filteredPage2.items.map((r) => r.entityKey)).toEqual(["match_3"]);
+          expect(filteredPage2.nextCursor).toBeNull();
+
+          const filteredDelta1 = yield* platform.readAnalyticsDelta({
+            connectionId: `conn_match_${suffix}`,
+            includePaidAds: false,
+            limit: 2,
+            profileId: `prf_match_${suffix}`,
+            sinceSeq: 0,
+            workspaceId: ws,
+          });
+          expect(filteredDelta1.items.map((r) => r.entityKey)).toEqual(["match_1", "match_2"]);
+          expect(filteredDelta1.hasMore).toBe(true);
+          const filteredDelta2 = yield* platform.readAnalyticsDelta({
+            connectionId: `conn_match_${suffix}`,
+            includePaidAds: false,
+            limit: 2,
+            profileId: `prf_match_${suffix}`,
+            sinceSeq: filteredDelta1.nextSeq,
+            workspaceId: ws,
+          });
+          expect(filteredDelta2.items.map((r) => r.entityKey)).toEqual(["match_3"]);
+          expect(filteredDelta2.hasMore).toBe(false);
+
+          // 6d. Transactional workspace erasure deletes all 9 PlatformStore tables without touching siblings
+          const wsKeep = `ws_pg_keep_${suffix}`;
+          yield* platform.upsertBackfillJob({
+            accountRefId: `conn_match_${suffix}`,
+            scope: "organic_post",
+            status: "ready",
+            workspaceId: ws,
+          });
+          const keepProfile = yield* platform.upsertProfile({
+            displayName: "Keep Workspace",
+            externalId: `ext_keep_${suffix}`,
+            workspaceId: wsKeep,
+          });
+          const purged = yield* opStore.deleteWorkspaceData(ws);
+          expect(purged.purgedTables).toBe(27);
+          const erasedProfile = yield* platform.getProfile(ws, u1.profile.id);
+          const erasedSession = yield* platform.getConnectSession(ws, `cs_ok_${suffix}`);
+          const erasedDlq = yield* platform.listWebhookDlq(ws);
+          const erasedIdemp = yield* platform.checkIdempotencyKey({
+            key: idempKey,
+            method: "POST",
+            path: "/v1/profiles",
+            requestHash: "hash_1",
+            workspaceId: ws,
+          });
+          const erasedSheet = yield* platform.getAdChangeSheet(ws, bigSheetId);
+          const erasedSafety = yield* platform.getAdAccountSafety(ws, bigAdAccountId);
+          const erasedUpload = yield* platform.getUploadSession(ws, mediaId);
+          const erasedSnapshots = yield* platform.listAnalyticsSnapshots({
+            limit: 10,
+            scope: "organic_post",
+            workspaceId: ws,
+          });
+          const erasedBackfill = yield* platform.getBackfillJob({
+            accountRefId: `conn_match_${suffix}`,
+            scope: "organic_post",
+            workspaceId: ws,
+          });
+          const keptProfile = yield* platform.getProfile(wsKeep, keepProfile.profile.id);
+
+          expect(Option.isNone(erasedProfile)).toBe(true);
+          expect(Option.isNone(erasedSession)).toBe(true);
+          expect(erasedDlq).toEqual([]);
+          expect(erasedIdemp).toEqual({ kind: "fresh" });
+          expect(Option.isNone(erasedSheet)).toBe(true);
+          expect(Option.isNone(erasedSafety)).toBe(true);
+          expect(Option.isNone(erasedUpload)).toBe(true);
+          expect(erasedSnapshots.items).toEqual([]);
+          expect(Option.isNone(erasedBackfill)).toBe(true);
+          expect(Option.isSome(keptProfile)).toBe(true);
+          yield* opStore.deleteWorkspaceData(wsKeep);
+
           // 7. OperationalStorePostgres fencing + zombie reaper
           const nowMs = yield* Clock.currentTimeMillis;
           const jobId = `job_pg_${suffix}`;
