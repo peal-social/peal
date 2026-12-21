@@ -9001,6 +9001,12 @@
                                 "items": {
                                   "type": "object",
                                   "properties": {
+                                    "altTextByMediaId": {
+                                      "type": "object",
+                                      "additionalProperties": {
+                                        "type": "string"
+                                      }
+                                    },
                                     "mediaIds": {
                                       "type": "array",
                                       "items": {
@@ -9069,6 +9075,9 @@
                                 "items": {
                                   "type": "object",
                                   "properties": {
+                                    "firstComment": {
+                                      "type": "string"
+                                    },
                                     "options": {
                                       "$ref": "#/components/schemas/TargetOptions"
                                     },
@@ -9077,6 +9086,12 @@
                                       "items": {
                                         "type": "object",
                                         "properties": {
+                                          "altTextByMediaId": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                              "type": "string"
+                                            }
+                                          },
                                           "mediaIds": {
                                             "type": "array",
                                             "items": {
@@ -9270,6 +9285,12 @@
                                           "items": {
                                             "type": "object",
                                             "properties": {
+                                              "altTextByMediaId": {
+                                                "type": "object",
+                                                "additionalProperties": {
+                                                  "type": "string"
+                                                }
+                                              },
                                               "mediaIds": {
                                                 "type": "array",
                                                 "items": {
@@ -9338,6 +9359,9 @@
                                           "items": {
                                             "type": "object",
                                             "properties": {
+                                              "firstComment": {
+                                                "type": "string"
+                                              },
                                               "options": {
                                                 "$ref": "#/components/schemas/TargetOptions"
                                               },
@@ -9346,6 +9370,12 @@
                                                 "items": {
                                                   "type": "object",
                                                   "properties": {
+                                                    "altTextByMediaId": {
+                                                      "type": "object",
+                                                      "additionalProperties": {
+                                                        "type": "string"
+                                                      }
+                                                    },
                                                     "mediaIds": {
                                                       "type": "array",
                                                       "items": {
@@ -15109,6 +15139,12 @@
             "items": {
               "type": "object",
               "properties": {
+                "altTextByMediaId": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
                 "mediaIds": {
                   "type": "array",
                   "items": {
@@ -15140,6 +15176,9 @@
             "items": {
               "type": "object",
               "properties": {
+                "firstComment": {
+                  "type": "string"
+                },
                 "options": {
                   "$ref": "#/components/schemas/TargetOptions"
                 },
@@ -15148,6 +15187,12 @@
                   "items": {
                     "type": "object",
                     "properties": {
+                      "altTextByMediaId": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        }
+                      },
                       "mediaIds": {
                         "type": "array",
                         "items": {
@@ -17529,6 +17574,12 @@
             "items": {
               "type": "object",
               "properties": {
+                "altTextByMediaId": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
                 "mediaIds": {
                   "type": "array",
                   "items": {
@@ -17560,6 +17611,9 @@
             "items": {
               "type": "object",
               "properties": {
+                "firstComment": {
+                  "type": "string"
+                },
                 "options": {
                   "$ref": "#/components/schemas/TargetOptions"
                 },
@@ -17568,6 +17622,12 @@
                   "items": {
                     "type": "object",
                     "properties": {
+                      "altTextByMediaId": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        }
+                      },
                       "mediaIds": {
                         "type": "array",
                         "items": {

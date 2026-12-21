@@ -11,6 +11,7 @@ import {
 } from "@peal/domain";
 import { PostId, PostTargetId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialPlatform } from "@peal/shared/Platforms";
+import { rulesFor } from "@peal/shared/PostText";
 import { isXLinkPostBlocked, xApiCostCents } from "@peal/shared/Pricing";
 import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
@@ -85,20 +86,28 @@ const resolveTargetMediaAttachments = (
     return { media: [] };
   }
 
+  const primaryPart = effectiveParts[0];
+  if (primaryPart === undefined) {
+    return { media: [] };
+  }
+
   const media: ResolvedPublishMedia[] = [];
   const missingMediaIds: string[] = [];
   let mediaLoadError: string | undefined;
 
-  for (const part of effectiveParts) {
-    for (const mediaId of part.mediaIds) {
-      const outcome = mediaOutcomesById.get(mediaId);
-      if (outcome === undefined || outcome.kind === "missing") {
-        missingMediaIds.push(mediaId);
-      } else if (outcome.kind === "transient_error") {
-        mediaLoadError ??= outcome.reason;
-      } else {
-        media.push(outcome.media);
-      }
+  for (const mediaId of primaryPart.mediaIds) {
+    const outcome = mediaOutcomesById.get(mediaId);
+    if (outcome === undefined || outcome.kind === "missing") {
+      missingMediaIds.push(mediaId);
+    } else if (outcome.kind === "transient_error") {
+      mediaLoadError ??= outcome.reason;
+    } else {
+      const trimmedAlt = primaryPart.altTextByMediaId?.[mediaId]?.trim();
+      media.push(
+        trimmedAlt !== undefined && trimmedAlt.length > 0
+          ? { ...outcome.media, altText: trimmedAlt }
+          : outcome.media,
+      );
     }
   }
 
@@ -316,10 +325,11 @@ const isPermanentAdapterError = (kind: SocialAdapterErrorKind): boolean =>
 const textContainsExternalUrl = (text: string): boolean => xLinksIn(text).length > 0;
 
 /**
- * Computes a deterministic SHA-256 fingerprint for `(workspace, account, platform, text, threadParts, media)`
+ * Computes a deterministic SHA-256 fingerprint for `(workspace, account, platform, text, firstComment, threadParts, media)`
  * enforced across a 23-hour sliding window to eliminate duplicate posts.
  */
 export const computePublishFingerprint = (input: {
+  readonly firstComment?: string;
   readonly mediaUrls: readonly string[];
   readonly platform: string;
   readonly socialAccountId: string;
@@ -330,9 +340,11 @@ export const computePublishFingerprint = (input: {
   const normalizedThreadParts = (input.threadParts ?? [])
     .map((part) => part.trim())
     .filter((part) => part.length > 0);
+  const normalizedFirstComment = input.firstComment?.trim() ?? "";
 
   return sha256Hex(
     JSON.stringify({
+      ...(normalizedFirstComment.length > 0 ? { fc: normalizedFirstComment } : {}),
       m: [...input.mediaUrls],
       p: input.platform,
       s: input.socialAccountId,
@@ -427,6 +439,7 @@ const notifyPublishFailure = (input: {
   });
 
 interface TargetPartSpec {
+  readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
   readonly mediaIds: readonly string[];
   readonly text: string;
 }
@@ -449,10 +462,8 @@ const collectUniqueTargetMediaIds = (
 ): readonly string[] => {
   const uniqueMediaIds = new Set<string>();
   for (const spec of targetSpecs) {
-    for (const part of resolveEffectiveParts(spec, fallbackParts)) {
-      for (const mediaId of part.mediaIds) {
-        uniqueMediaIds.add(mediaId);
-      }
+    for (const mediaId of resolveEffectiveParts(spec, fallbackParts)[0]?.mediaIds ?? []) {
+      uniqueMediaIds.add(mediaId);
     }
   }
   return [...uniqueMediaIds];
@@ -491,14 +502,56 @@ const loadExpiredJobMediaUrls = (
   );
 
 interface ExpiredTargetSpec {
+  readonly firstComment?: string | undefined;
+  readonly options?: TargetOptions | undefined;
   readonly overrideParts?: readonly TargetPartSpec[] | undefined;
   readonly platform: SocialPlatform;
   readonly socialAccountId: string;
   readonly targetId: string;
 }
 
+interface TargetFollowUpResolution {
+  readonly extraParts: readonly string[] | undefined;
+  readonly firstComment: string | undefined;
+}
+
+const resolveTargetFollowUp = (
+  spec: {
+    readonly firstComment?: string | undefined;
+    readonly options?: TargetOptions | undefined;
+    readonly platform: SocialPlatform;
+  },
+  rawExtraParts: readonly string[] | undefined,
+): TargetFollowUpResolution => {
+  const explicitFirstComment = spec.firstComment?.trim() ?? "";
+  const isCommentFollowUpPlatform =
+    rulesFor(spec.platform, spec.options).followUps?.kind === "comment";
+
+  if (explicitFirstComment.length > 0) {
+    return {
+      extraParts: isCommentFollowUpPlatform ? undefined : rawExtraParts,
+      firstComment: explicitFirstComment,
+    };
+  }
+
+  if (isCommentFollowUpPlatform) {
+    const secondPartText = rawExtraParts?.[0]?.trim() ?? "";
+    return {
+      extraParts: undefined,
+      firstComment: secondPartText.length > 0 ? secondPartText : undefined,
+    };
+  }
+
+  return { extraParts: rawExtraParts, firstComment: undefined };
+};
+
 const extractTargetTextParts = (
-  spec: TargetSpecLike,
+  spec: {
+    readonly firstComment?: string | undefined;
+    readonly options?: TargetOptions | undefined;
+    readonly overrideParts?: readonly TargetPartSpec[] | undefined;
+    readonly platform: SocialPlatform;
+  },
   postSummary:
     | {
         readonly parts?: readonly TargetPartSpec[] | undefined;
@@ -508,9 +561,11 @@ const extractTargetTextParts = (
 ) => {
   const effectiveParts = resolveEffectiveParts(spec, postSummary?.parts);
   const primaryText = effectiveParts[0]?.text ?? postSummary?.previewText ?? "";
-  const extraParts =
+  const rawExtraParts =
     effectiveParts.length > 1 ? effectiveParts.slice(1).map((part) => part.text) : undefined;
-  return { effectiveParts, extraParts, primaryText };
+  const { extraParts, firstComment } = resolveTargetFollowUp(spec, rawExtraParts);
+
+  return { effectiveParts, extraParts, firstComment, primaryText };
 };
 
 const resolveExpiredTargetTextAndMedia = (
@@ -521,13 +576,15 @@ const resolveExpiredTargetTextAndMedia = (
   },
   mediaUrlById: ReadonlyMap<string, string>,
 ) => {
-  const { effectiveParts, extraParts, primaryText } = extractTargetTextParts(spec, postSummary);
-  const mediaUrls = effectiveParts.flatMap((part) =>
-    part.mediaIds
-      .map((mediaId) => mediaUrlById.get(mediaId))
-      .filter((url): url is string => url !== undefined),
+  const { effectiveParts, extraParts, firstComment, primaryText } = extractTargetTextParts(
+    spec,
+    postSummary,
   );
-  return { extraParts, mediaUrls, primaryText };
+  const primaryPart = effectiveParts[0];
+  const mediaUrls = (primaryPart?.mediaIds ?? [])
+    .map((mediaId) => mediaUrlById.get(mediaId))
+    .filter((url): url is string => url !== undefined);
+  return { extraParts, firstComment, mediaUrls, primaryText };
 };
 
 const SETTLED_TARGET_STATUSES = new Set(["published", "unconfirmed", "failed"]);
@@ -605,12 +662,13 @@ const settleExpiredFinalAttemptTarget = (input: {
       return 0;
     }
 
-    const { extraParts, mediaUrls, primaryText } = resolveExpiredTargetTextAndMedia(
+    const { extraParts, firstComment, mediaUrls, primaryText } = resolveExpiredTargetTextAndMedia(
       input.spec,
       input.postSummary,
       input.mediaUrlById,
     );
     const fingerprint = yield* computePublishFingerprint({
+      ...(firstComment !== undefined ? { firstComment } : {}),
       mediaUrls,
       platform: input.spec.platform,
       socialAccountId: input.spec.socialAccountId,
@@ -1092,10 +1150,8 @@ export const runPostDispatchOnce = (
             }
 
             resolvedTargets = targetSpecs.map((spec) => {
-              const { effectiveParts, extraParts, primaryText } = extractTargetTextParts(
-                spec,
-                postSummary,
-              );
+              const { effectiveParts, extraParts, firstComment, primaryText } =
+                extractTargetTextParts(spec, postSummary);
               const skipMediaCheck = isSettledSkipStatus(settledTargetStatuses.get(spec.targetId));
               const attachmentResolution = resolveTargetMediaAttachments(
                 effectiveParts,
@@ -1105,6 +1161,7 @@ export const runPostDispatchOnce = (
 
               return {
                 ...attachmentResolution,
+                ...(firstComment !== undefined ? { firstComment } : {}),
                 platform: spec.platform,
                 socialAccountId: spec.socialAccountId,
                 targetId: spec.targetId,
@@ -1326,6 +1383,9 @@ export const runPostDispatchOnce = (
                 }
 
                 const fingerprint = yield* computePublishFingerprint({
+                  ...(target.firstComment !== undefined
+                    ? { firstComment: target.firstComment }
+                    : {}),
                   mediaUrls: target.media.map((m) => m.fingerprintUrl),
                   platform: target.platform,
                   socialAccountId: target.socialAccountId,
@@ -1624,6 +1684,17 @@ export const runPostDispatchOnce = (
                 if (Result.isSuccess(publishResult)) {
                   const outcome = publishResult.success;
                   publishedTargets += 1;
+                  if (outcome.warnings.length > 0) {
+                    yield* warnWorkerFailure({
+                      entityId: target.targetId,
+                      errorTag: "AdapterPublishWarning",
+                      message: `Social adapter published ${target.platform} target with warning(s)`,
+                      operation: "adapter_publish_warning",
+                      reason: outcome.warnings.join("; "),
+                      worker: "post-dispatch",
+                      workspaceId: parsed.workspaceId,
+                    });
+                  }
                   yield* store
                     .confirmPublishFingerprint(
                       parsed.workspaceId,

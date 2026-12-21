@@ -1407,8 +1407,10 @@ export const SavePostCommand = Command.make(
   "SavePost",
   {
     args: Schema.Struct({
+      altTextByMediaId: Schema.optional(Schema.Record(Schema.String, Schema.String)),
       connections: Schema.Array(SampleConnection),
       editingPostId: Schema.NullOr(Schema.String),
+      firstComment: Schema.optional(Schema.String),
       instagramFormat: Schema.Literals(["feed", "reel", "story"]),
       mediaIds: Schema.Array(Schema.String),
       mode: Schema.Literals(["draft", "review", "schedule"]),

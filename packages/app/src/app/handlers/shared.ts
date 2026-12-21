@@ -1216,7 +1216,7 @@ const resolveMergedPostAnnotations = (
   localPost: SamplePost | undefined,
   savedMeta: PersistedPostLocalMeta | undefined,
 ) => ({
-  firstComment: localPost?.firstComment || savedMeta?.firstComment || post.firstComment,
+  firstComment: post.firstComment || localPost?.firstComment || savedMeta?.firstComment || "",
   linkedAdCampaignId:
     localPost?.linkedAdCampaignId ?? savedMeta?.linkedAdCampaignId ?? post.linkedAdCampaignId,
   liveVerified: resolveMergedLiveVerified(post, localPost, savedMeta),
@@ -1231,9 +1231,11 @@ const mergeHydratedPost = (
 ): SamplePost => {
   const xFollowUpOverride =
     localPost?.xThreadFollowUpOverride ?? savedMeta?.xThreadFollowUpOverride;
+  const altTextByMediaId = post.altTextByMediaId ?? localPost?.altTextByMediaId;
 
   return {
     ...post,
+    ...(altTextByMediaId !== undefined ? { altTextByMediaId } : {}),
     ...resolveMergedPostAnnotations(post, localPost, savedMeta),
     sortOrder: resolveMergedPostSortOrder(post, localPost, savedMeta),
     title: resolveMergedPostTitle(post, localPost, savedMeta),

@@ -9,9 +9,11 @@ import {
 } from "../../features/composer/ComposerView.ts";
 import { defaultPublishDisplayProps } from "../../features/publish/PublishView.ts";
 import type {
+  SampleMediaAsset,
   SamplePost,
   SampleQueueSlot,
   SampleReviewDecision,
+  SampleWorkspace,
 } from "../../state/WorkspaceData.ts";
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
 import {
@@ -124,6 +126,88 @@ const rpcModeForStatus = (status: "draft" | "inReview" | "scheduled") => {
   }
 
   return status === "scheduled" ? ("schedule" as const) : ("draft" as const);
+};
+
+const resolveSingleMediaAltText = (
+  mediaId: string,
+  assetsById: ReadonlyMap<string, SampleMediaAsset>,
+  fallback?: Readonly<Record<string, string>>,
+): string | undefined => {
+  const asset = assetsById.get(mediaId);
+  const assetAlt = asset?.altText.trim() ?? "";
+  if (asset !== undefined && assetAlt.length > 0 && assetAlt !== asset.filename.trim()) {
+    return assetAlt;
+  }
+
+  const fallbackAlt = fallback?.[mediaId]?.trim() ?? "";
+
+  return fallbackAlt.length > 0 ? fallbackAlt : undefined;
+};
+
+const collectPostAltTextByMediaId = (
+  mediaIds: readonly string[],
+  mediaAssets: readonly SampleMediaAsset[],
+  fallback?: Readonly<Record<string, string>>,
+): Readonly<Record<string, string>> | undefined => {
+  if (mediaIds.length === 0) {
+    return undefined;
+  }
+
+  const assetsById = new Map(mediaAssets.map((asset) => [asset.id, asset]));
+  const result: Record<string, string> = {};
+
+  for (const mediaId of mediaIds) {
+    const resolved = resolveSingleMediaAltText(mediaId, assetsById, fallback);
+    if (resolved !== undefined) {
+      result[mediaId] = resolved;
+    }
+  }
+
+  return Object.keys(result).length > 0 ? result : undefined;
+};
+
+const buildSavePostCommandArgs = (input: {
+  readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
+  readonly connections: readonly SampleWorkspace["connections"][number][];
+  readonly editingPostId: string | null;
+  readonly firstComment: string;
+  readonly instagramFormat: "feed" | "reel" | "story";
+  readonly mediaIds: readonly string[];
+  readonly mode: "draft" | "review" | "schedule";
+  readonly pendingPostId?: string | null | undefined;
+  readonly platforms: readonly SamplePost["platforms"][number][];
+  readonly scheduledAt: string | null;
+  readonly text: string;
+  readonly threadFollowUp: string;
+  readonly tiktokMode: "directPost" | "draftInbox";
+  readonly timeZone: string;
+  readonly workspaceId: string;
+  readonly xOverrideText: string;
+  readonly xThreadFollowUpOverride: string | null;
+}) => {
+  const trimmedFirstComment = input.firstComment.trim();
+
+  return {
+    ...(input.altTextByMediaId !== undefined ? { altTextByMediaId: input.altTextByMediaId } : {}),
+    connections: [...input.connections],
+    editingPostId: input.editingPostId,
+    ...(trimmedFirstComment.length > 0 ? { firstComment: trimmedFirstComment } : {}),
+    instagramFormat: input.instagramFormat,
+    mediaIds: [...input.mediaIds],
+    mode: input.mode,
+    ...(input.pendingPostId !== undefined && input.pendingPostId !== null
+      ? { pendingPostId: input.pendingPostId }
+      : {}),
+    platforms: [...input.platforms],
+    scheduledAt: input.scheduledAt,
+    text: input.text,
+    threadFollowUp: input.threadFollowUp,
+    tiktokMode: input.tiktokMode,
+    timeZone: input.timeZone,
+    workspaceId: input.workspaceId,
+    xOverrideText: input.xOverrideText,
+    xThreadFollowUpOverride: input.xThreadFollowUpOverride,
+  };
 };
 
 const allocateLivePostDraft = (
@@ -508,23 +592,33 @@ export const publishHandlers = {
     });
 
     if (isLiveMutating($.model)) {
+      const altTextByMediaId = collectPostAltTextByMediaId(
+        copy.mediaIds,
+        workspace.mediaAssets,
+        copy.altTextByMediaId,
+      );
+
       return next.run(
-        SavePostCommand.make({
-          connections: [...workspace.connections],
-          editingPostId: null,
-          instagramFormat: copy.instagramFormat,
-          mediaIds: [...copy.mediaIds],
-          mode: "draft",
-          platforms: [...copy.platforms],
-          scheduledAt: null,
-          text: copy.text,
-          threadFollowUp: copy.threadFollowUp,
-          tiktokMode: copy.tiktokMode,
-          timeZone: workspace.timezone,
-          workspaceId: workspace.id,
-          xOverrideText: copy.xOverrideText,
-          xThreadFollowUpOverride: null,
-        }).pipe(
+        SavePostCommand.make(
+          buildSavePostCommandArgs({
+            altTextByMediaId,
+            connections: workspace.connections,
+            editingPostId: null,
+            firstComment: copy.firstComment,
+            instagramFormat: copy.instagramFormat,
+            mediaIds: copy.mediaIds,
+            mode: "draft",
+            platforms: copy.platforms,
+            scheduledAt: null,
+            text: copy.text,
+            threadFollowUp: copy.threadFollowUp,
+            tiktokMode: copy.tiktokMode,
+            timeZone: workspace.timezone,
+            workspaceId: workspace.id,
+            xOverrideText: copy.xOverrideText,
+            xThreadFollowUpOverride: null,
+          }),
+        ).pipe(
           Command.map((res) =>
             AppMessage.RemoteActionCompleted({
               error: res.ok ? null : res.error,
@@ -710,10 +804,16 @@ export const publishHandlers = {
     const targetWorkspace = $.model.snapshot.workspaces.find((ws) => ws.id === workspaceId);
     const targetTimeZone = targetWorkspace?.timezone ?? "UTC";
     const existingPost = targetWorkspace?.posts.find((item) => item.id === postId);
+    const nextAltTextByMediaId = collectPostAltTextByMediaId(
+      draft.mediaIds,
+      targetWorkspace?.mediaAssets ?? [],
+      existingPost?.altTextByMediaId,
+    );
     const nextScheduledAt =
       status === "scheduled" ? (draft.scheduledAt ?? null) : (existingPost?.scheduledAt ?? null);
     const nextScheduledMs = scheduledEpochMsOf(nextScheduledAt);
     const nextPost: SamplePost = {
+      ...(nextAltTextByMediaId !== undefined ? { altTextByMediaId: nextAltTextByMediaId } : {}),
       dayOfWeek:
         nextScheduledAt !== null
           ? dayOfWeekInZone(nextScheduledAt, targetTimeZone, draft.dayOfWeek)
@@ -1187,6 +1287,14 @@ export const publishHandlers = {
         draft: draftWithPendingId,
         pendingPostId,
       } = allocateLivePostDraft(normalizedDraft, $.model.nextSeq);
+      const editingPost = workspace.posts.find(
+        (item) => item.id === draftWithPendingId.editingPostId,
+      );
+      const altTextByMediaId = collectPostAltTextByMediaId(
+        draftWithPendingId.mediaIds,
+        workspace.mediaAssets,
+        editingPost?.altTextByMediaId,
+      );
 
       return $.evolve({
         composerDraft: draftWithPendingId,
@@ -1194,23 +1302,27 @@ export const publishHandlers = {
         ...(allocated ? { nextSeq: $.model.nextSeq + 1 } : {}),
         savingComposerWorkspaceId: workspace.id,
       }).run(
-        SavePostCommand.make({
-          connections: [...workspace.connections],
-          editingPostId: draftWithPendingId.editingPostId,
-          instagramFormat: draftWithPendingId.instagramFormat,
-          mediaIds: [...draftWithPendingId.mediaIds],
-          mode: rpcMode,
-          ...(pendingPostId !== null ? { pendingPostId } : {}),
-          platforms: [...draftWithPendingId.platforms],
-          scheduledAt: status === "scheduled" ? validatedScheduleIso : null,
-          text: draftWithPendingId.text,
-          threadFollowUp: draftWithPendingId.threadFollowUp,
-          tiktokMode: draftWithPendingId.tiktokMode,
-          timeZone: workspace.timezone,
-          workspaceId: workspace.id,
-          xOverrideText: draftWithPendingId.xOverrideText,
-          xThreadFollowUpOverride: draftWithPendingId.xThreadFollowUpOverride ?? null,
-        }).pipe(
+        SavePostCommand.make(
+          buildSavePostCommandArgs({
+            altTextByMediaId,
+            connections: workspace.connections,
+            editingPostId: draftWithPendingId.editingPostId,
+            firstComment: draftWithPendingId.firstComment,
+            instagramFormat: draftWithPendingId.instagramFormat,
+            mediaIds: draftWithPendingId.mediaIds,
+            mode: rpcMode,
+            pendingPostId,
+            platforms: draftWithPendingId.platforms,
+            scheduledAt: status === "scheduled" ? validatedScheduleIso : null,
+            text: draftWithPendingId.text,
+            threadFollowUp: draftWithPendingId.threadFollowUp,
+            tiktokMode: draftWithPendingId.tiktokMode,
+            timeZone: workspace.timezone,
+            workspaceId: workspace.id,
+            xOverrideText: draftWithPendingId.xOverrideText,
+            xThreadFollowUpOverride: draftWithPendingId.xThreadFollowUpOverride ?? null,
+          }),
+        ).pipe(
           Command.map((res) =>
             AppMessage.PostSavedRemote({
               draft: draftWithPendingId,
@@ -1228,12 +1340,18 @@ export const publishHandlers = {
     const seq = $.model.nextSeq;
     const postId = normalizedDraft.editingPostId ?? `post_custom_${String(seq)}`;
     const existingPost = workspace.posts.find((item) => item.id === postId);
+    const nextAltTextByMediaId = collectPostAltTextByMediaId(
+      normalizedDraft.mediaIds,
+      workspace.mediaAssets,
+      existingPost?.altTextByMediaId,
+    );
     const nextScheduledAt =
       status === "scheduled" ? validatedScheduleIso : (existingPost?.scheduledAt ?? null);
     const nextScheduledMs = scheduledEpochMsOf(nextScheduledAt);
 
     // Preserve existing metadata (`linkedAdCampaignId`, `liveVerified`, `liveVerifiedNote`) on edit!
     const nextPost: SamplePost = {
+      ...(nextAltTextByMediaId !== undefined ? { altTextByMediaId: nextAltTextByMediaId } : {}),
       dayOfWeek:
         nextScheduledAt !== null
           ? dayOfWeekInZone(nextScheduledAt, workspace.timezone, normalizedDraft.dayOfWeek)
