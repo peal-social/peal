@@ -45,6 +45,7 @@ export {
   PealEmptyState,
   type PealEmptyStateAccent,
   type PealEmptyStateOptions,
+  type PealEmptyStateVariant,
 } from "./PealEmptyState.ts";
 export {
   PealInput,

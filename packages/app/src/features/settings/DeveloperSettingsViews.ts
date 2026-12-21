@@ -190,7 +190,6 @@ export const DeveloperApiKeysSettingsView = <M>(
   h.div.class("space-y-4").children(
     options.workspace.apiKeys.length === 0 &&
       PealEmptyState(h, {
-        accent: "lavender",
         action: [
           PealButton(h, {
             children: ["Create API key"],
@@ -202,6 +201,7 @@ export const DeveloperApiKeysSettingsView = <M>(
         description: "No API keys have been created for this workspace yet.",
         icon: pealIcons.keyRound,
         title: "No tokens found",
+        variant: "tokens",
       }),
     options.workspace.apiKeys.length > 0 &&
       PealSettingsListCard(h, {
@@ -304,7 +304,6 @@ export const DeveloperOAuthAppsSettingsView = <M>(
   h.div.class("space-y-4").children(
     options.workspace.oauthApps.length === 0 &&
       PealEmptyState(h, {
-        accent: "lavender",
         action: [
           PealButton(h, {
             children: ["Register app"],
@@ -316,6 +315,7 @@ export const DeveloperOAuthAppsSettingsView = <M>(
         description: "Register an OAuth 2.1 app or connect an MCP client to see it listed here.",
         icon: pealIcons.appWindow,
         title: "No OAuth applications found",
+        variant: "oauth",
       }),
     options.workspace.oauthApps.length > 0 &&
       PealSettingsListCard(h, {
@@ -524,7 +524,6 @@ export const DeveloperWebhooksSettingsView = <M>(
   h.div.class("space-y-4").children(
     options.workspace.webhooks.length === 0 &&
       PealEmptyState(h, {
-        accent: "lavender",
         action: [
           PealButton(h, {
             children: ["Create webhook"],
@@ -537,6 +536,7 @@ export const DeveloperWebhooksSettingsView = <M>(
           "Webhooks deliver HMAC-SHA256 signed HTTP events whenever posts publish, fail, or require reconnection.",
         icon: pealIcons.webhook,
         title: "Webhooks",
+        variant: "webhooks",
       }),
     options.workspace.webhooks.length > 0 &&
       PealSettingsListCard(h, {

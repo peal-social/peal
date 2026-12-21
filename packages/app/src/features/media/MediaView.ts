@@ -219,6 +219,7 @@ export const MediaView = <M>(h: Html.H<M>, options: MediaViewOptions<M>) => {
             ? "No media matches the current search or filters."
             : "Upload MP4, MOV, JPEG, PNG, WebP, or PDF files with zero re-compression.",
         title: "No media found",
+        variant: "media",
       }),
 
     // Grid layout

@@ -267,7 +267,6 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
         }),
         options.campaigns.length === 0 &&
           PealEmptyState(h, {
-            accent: "lavender",
             ...(options.onConnectAdNetwork !== undefined
               ? {
                   action: [
@@ -294,6 +293,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
               : {}),
             description: "Connect Meta Ads or Google Ads to view campaigns.",
             title: "No campaigns yet",
+            variant: "campaigns",
           }),
         options.campaigns.length > 0 &&
           h.div.class("grid grid-cols-1 gap-4 lg:grid-cols-2").children(
@@ -392,9 +392,9 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
     options.activeTab === "queue" &&
       options.proposals.length === 0 &&
       PealEmptyState(h, {
-        accent: "lavender",
         description: "Ad proposals from teammates and AI agents appear here for owner sign-off.",
         title: "No pending approvals",
+        variant: "approvals",
       }),
     options.activeTab === "queue" &&
       options.proposals.length > 0 &&
@@ -546,7 +546,6 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
           ),
         options.accounts.length === 0 &&
           PealEmptyState(h, {
-            accent: "lavender",
             ...(options.onConnectAdNetwork !== undefined
               ? {
                   action: [
@@ -574,6 +573,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
             description:
               "Ad accounts always connect in read-only mode with $0 spend caps until an owner enables writes.",
             title: "No ad accounts connected",
+            variant: "adAccounts",
           }),
         options.accounts.length > 0 &&
           h.div.class("grid grid-cols-1 gap-4 md:grid-cols-2").children(

@@ -126,6 +126,7 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
               PealEmptyState(h, {
                 description: "This review batch has no posts awaiting review.",
                 title: "No posts in batch",
+                variant: "review",
               }),
             reviewPosts.length > 0 &&
               h.div.class("space-y-4").children(

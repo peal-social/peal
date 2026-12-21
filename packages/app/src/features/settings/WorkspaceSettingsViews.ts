@@ -656,6 +656,7 @@ export const WorkspaceConnectionsSettingsView = <M>(
           options.workspace.connections.length === 0
             ? "No connections yet"
             : "No matching connections",
+        variant: "connections",
       }),
     sorted.length > 0 &&
       PealSettingsListCard(h, {
@@ -1042,6 +1043,7 @@ export const WorkspaceMembersSettingsView = <M>(
         ],
         description: "Invite teammates with zero per-seat charges.",
         title: "No pending invitations",
+        variant: "invitations",
       }),
     options.activeTab === "invitations" &&
       workspace.invitations.length > 0 &&
