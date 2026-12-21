@@ -15,6 +15,11 @@ import { SqlClient } from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { randomTokenHex } from "../http/HttpHelpers.ts";
+import {
+  PLATFORM_STORE_TABLE_COUNT,
+  deletePlatformWorkspaceTables,
+  ensurePlatformTables,
+} from "./PlatformStoreDdl.ts";
 
 export interface ProfileRecord {
   readonly createdAt: string;
@@ -200,6 +205,9 @@ export interface PlatformStoreShape {
   readonly createUploadSession: (
     record: Omit<UploadSessionRecord, "status">,
   ) => Effect.Effect<UploadSessionRecord, PlatformStoreError>;
+  readonly deleteWorkspaceData: (
+    workspaceId: string,
+  ) => Effect.Effect<{ readonly purgedTables: number }, PlatformStoreError>;
   readonly finalizeConnectSession: (input: {
     readonly selectedAccountIds: readonly string[];
     readonly sessionId: string;
@@ -423,6 +431,7 @@ const isoNow = Effect.map(Clock.currentTimeMillis, (ms) =>
 );
 
 const PgTimestamp = Schema.Union([Schema.Date, Schema.String]);
+const PgSafeInt = Schema.Union([Schema.Int, Schema.FiniteFromString.check(Schema.isInt())]);
 const toIsoString = (value: Date | string): string =>
   value instanceof Date ? value.toISOString() : value;
 
@@ -533,12 +542,12 @@ const UploadSessionRowSchema = Schema.Struct({
 const AdAccountSafetyRowSchema = Schema.Struct({
   ad_account_id: Schema.String,
   currency: Schema.String,
-  daily_budget_cap_minor_units: Schema.Int,
+  daily_budget_cap_minor_units: PgSafeInt,
   enable_writes: Schema.Boolean,
   learning_phase_warn_delta_pct: Schema.Int,
   max_24h_budget_delta_pct: Schema.Int,
   max_campaigns_created_per_24h: Schema.Int,
-  monthly_spend_ceiling_minor_units: Schema.Int,
+  monthly_spend_ceiling_minor_units: PgSafeInt,
   status: Schema.Literals(["connectedReadOnly", "writesApproved"]),
   workspace_id: Schema.String,
 });
@@ -564,7 +573,7 @@ const AdChangeSheetRowSchema = Schema.Struct({
   network: Schema.Literals(["meta", "google", "tiktok", "x"]),
   proposed_by: Schema.String,
   proposed_by_kind: Schema.Literals(["member", "agent"]),
-  proposed_daily_budget_minor_units: Schema.NullOr(Schema.Int),
+  proposed_daily_budget_minor_units: Schema.NullOr(PgSafeInt),
   proposed_value: Schema.String,
   rationale: Schema.String,
   status: Schema.Literals(["pendingApproval", "approved", "verified", "rejected", "rolledBack"]),
@@ -736,171 +745,18 @@ const mapError = (
   err: SqlError.SqlError | Schema.SchemaError | Cause.NoSuchElementError,
 ): PlatformStoreError => new PlatformStoreError({ reason: String(err) });
 
-const ensurePlatformTables = (sql: SqlClient): Effect.Effect<void, PlatformStoreError> =>
-  Effect.gen(function* () {
-    yield* sql`
-      CREATE TABLE IF NOT EXISTS peal_profiles (
-        id TEXT PRIMARY KEY,
-        workspace_id TEXT NOT NULL,
-        external_id TEXT NOT NULL,
-        display_name TEXT NOT NULL,
-        time_zone TEXT NOT NULL DEFAULT 'UTC',
-        metadata_json TEXT NOT NULL DEFAULT '{}',
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        UNIQUE (workspace_id, external_id)
-      )
-    `;
-    yield* sql`
-      CREATE TABLE IF NOT EXISTS peal_connect_sessions (
-        id TEXT PRIMARY KEY,
-        workspace_id TEXT NOT NULL,
-        profile_id TEXT NOT NULL,
-        platform TEXT NOT NULL,
-        credentials_mode TEXT NOT NULL DEFAULT 'managed_oauth',
-        scopes_json TEXT NOT NULL DEFAULT '[]',
-        redirect_url TEXT NOT NULL,
-        headless BOOLEAN NOT NULL DEFAULT false,
-        status TEXT NOT NULL DEFAULT 'pending',
-        candidates_json TEXT NOT NULL DEFAULT '[]',
-        selected_json TEXT NOT NULL DEFAULT '[]',
-        connect_url TEXT NOT NULL,
-        expires_at TIMESTAMPTZ NOT NULL,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      )
-    `;
-    yield* sql`
-      CREATE TABLE IF NOT EXISTS peal_idempotency_keys (
-        workspace_id TEXT NOT NULL,
-        idempotency_key TEXT NOT NULL,
-        method TEXT NOT NULL,
-        path TEXT NOT NULL,
-        request_hash TEXT NOT NULL,
-        state TEXT NOT NULL DEFAULT 'completed',
-        status_code INTEGER NOT NULL,
-        response_json TEXT NOT NULL,
-        expires_at TIMESTAMPTZ NOT NULL,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        PRIMARY KEY (workspace_id, idempotency_key, method, path)
-      )
-    `;
-    yield* sql`
-      ALTER TABLE peal_idempotency_keys
-      ADD COLUMN IF NOT EXISTS state TEXT NOT NULL DEFAULT 'completed'
-    `;
-    yield* sql`
-      CREATE TABLE IF NOT EXISTS peal_analytics_snapshots (
-        delta_seq SERIAL PRIMARY KEY,
-        workspace_id TEXT NOT NULL,
-        scope TEXT NOT NULL,
-        profile_id TEXT,
-        connection_id TEXT,
-        ad_account_id TEXT,
-        platform_or_network TEXT NOT NULL,
-        entity_key TEXT NOT NULL,
-        payload_json TEXT NOT NULL,
-        synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      )
-    `;
-    yield* sql`
-      CREATE TABLE IF NOT EXISTS peal_backfill_jobs (
-        id TEXT PRIMARY KEY,
-        workspace_id TEXT NOT NULL,
-        scope TEXT NOT NULL,
-        account_ref_id TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'pending',
-        estimated_ready_in_seconds INTEGER NOT NULL DEFAULT 45,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        UNIQUE (workspace_id, scope, account_ref_id)
-      )
-    `;
-    yield* sql`
-      CREATE TABLE IF NOT EXISTS peal_webhook_dlq (
-        delivery_id TEXT PRIMARY KEY,
-        workspace_id TEXT NOT NULL,
-        endpoint_id TEXT NOT NULL,
-        endpoint_url TEXT NOT NULL,
-        event_id TEXT NOT NULL,
-        event_type TEXT NOT NULL,
-        payload_json TEXT NOT NULL,
-        last_status_code INTEGER,
-        last_error TEXT NOT NULL,
-        attempts INTEGER NOT NULL DEFAULT 1,
-        quarantined_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        replayed_at TIMESTAMPTZ
-      )
-    `;
-    yield* sql`
-      CREATE TABLE IF NOT EXISTS peal_upload_sessions (
-        media_id TEXT PRIMARY KEY,
-        workspace_id TEXT NOT NULL,
-        object_key TEXT NOT NULL,
-        public_url TEXT NOT NULL,
-        upload_id TEXT,
-        status TEXT NOT NULL DEFAULT 'open',
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      )
-    `;
-    yield* sql`
-      CREATE TABLE IF NOT EXISTS peal_ad_account_safety (
-        workspace_id TEXT NOT NULL,
-        ad_account_id TEXT NOT NULL,
-        currency TEXT NOT NULL,
-        enable_writes BOOLEAN NOT NULL DEFAULT false,
-        status TEXT NOT NULL DEFAULT 'connectedReadOnly',
-        daily_budget_cap_minor_units INTEGER NOT NULL,
-        monthly_spend_ceiling_minor_units INTEGER NOT NULL,
-        learning_phase_warn_delta_pct INTEGER NOT NULL DEFAULT 20,
-        max_24h_budget_delta_pct INTEGER NOT NULL DEFAULT 50,
-        max_campaigns_created_per_24h INTEGER NOT NULL DEFAULT 10,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        PRIMARY KEY (workspace_id, ad_account_id)
-      )
-    `;
-    yield* sql`
-      CREATE TABLE IF NOT EXISTS peal_ad_change_sheets (
-        id TEXT PRIMARY KEY,
-        workspace_id TEXT NOT NULL,
-        ad_account_id TEXT NOT NULL,
-        network TEXT NOT NULL,
-        kind TEXT NOT NULL,
-        target_ref TEXT NOT NULL,
-        field TEXT NOT NULL,
-        current_value TEXT NOT NULL,
-        proposed_value TEXT NOT NULL,
-        currency TEXT NOT NULL,
-        proposed_daily_budget_minor_units INTEGER,
-        budget_delta_pct DOUBLE PRECISION,
-        learning_phase_warning BOOLEAN NOT NULL DEFAULT false,
-        rationale TEXT NOT NULL,
-        proposed_by TEXT NOT NULL,
-        proposed_by_kind TEXT NOT NULL,
-        approved_by TEXT,
-        status TEXT NOT NULL DEFAULT 'pendingApproval',
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      )
-    `;
-    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_profiles_ws ON peal_profiles (workspace_id)`;
-    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_connect_sessions_ws ON peal_connect_sessions (workspace_id, profile_id)`;
-    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_connect_sessions_expires ON peal_connect_sessions (expires_at)`;
-    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_idempotency_keys_expires ON peal_idempotency_keys (expires_at)`;
-    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_analytics_delta ON peal_analytics_snapshots (workspace_id, delta_seq)`;
-    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_webhook_dlq_ws ON peal_webhook_dlq (workspace_id, endpoint_id)`;
-    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_upload_sessions_ws ON peal_upload_sessions (workspace_id, status)`;
-    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_ad_change_sheets_ws ON peal_ad_change_sheets (workspace_id, ad_account_id)`;
-  }).pipe(Effect.mapError(mapError));
-
 interface MemoryIdempotencyEntry {
   readonly expiresAtMs: number;
   readonly requestHash: string;
   readonly responseJson: string;
   readonly state: "in_flight" | "completed";
   readonly statusCode: number;
+  readonly workspaceId: string;
+}
+
+interface StoredAdAccountSafetyRecord {
+  readonly safety: AdAccountSafetyDto;
+  readonly workspaceId: string;
 }
 
 /**
@@ -915,7 +771,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
   const backfillsRef = yield* Ref.make<ReadonlyMap<string, BackfillJobRecord>>(new Map());
   const dlqRef = yield* Ref.make<ReadonlyMap<string, WebhookDlqRecord>>(new Map());
   const uploadSessionsRef = yield* Ref.make<ReadonlyMap<string, UploadSessionRecord>>(new Map());
-  const adSafetyRef = yield* Ref.make<ReadonlyMap<string, AdAccountSafetyDto>>(new Map());
+  const adSafetyRef = yield* Ref.make<ReadonlyMap<string, StoredAdAccountSafetyRecord>>(new Map());
   const adChangeSheetsRef = yield* Ref.make<ReadonlyMap<string, StoredAdChangeSheetRecord>>(
     new Map(),
   );
@@ -1176,6 +1032,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
           responseJson: "",
           state: "in_flight",
           statusCode: 0,
+          workspaceId: input.workspaceId,
         });
 
         return [{ kind: "reserved" }, next];
@@ -1210,6 +1067,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
           responseJson: input.responseJson,
           state: "completed",
           statusCode: input.statusCode,
+          workspaceId: input.workspaceId,
         });
 
         return next;
@@ -1533,7 +1391,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     function* (workspaceId, safety) {
       yield* Ref.update(adSafetyRef, (current) => {
         const next = new Map(current);
-        next.set(`${workspaceId}:${safety.adAccountId}`, safety);
+        next.set(`${workspaceId}:${safety.adAccountId}`, { safety, workspaceId });
         return next;
       });
 
@@ -1546,7 +1404,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
       const map = yield* Ref.get(adSafetyRef);
       const found = map.get(`${workspaceId}:${adAccountId}`);
 
-      return found !== undefined ? Option.some(found) : Option.none();
+      return found !== undefined ? Option.some(found.safety) : Option.none();
     },
   );
 
@@ -1595,7 +1453,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
           return [{ kind: "invalid_status", currentStatus: found.sheet.status }, current];
         }
 
-        const safety = safetyMap.get(`${input.workspaceId}:${found.sheet.adAccountId}`);
+        const safety = safetyMap.get(`${input.workspaceId}:${found.sheet.adAccountId}`)?.safety;
         const safetyCheck = evaluateChangeSheetSpendSafety(
           safety,
           found.proposedDailyBudgetMinorUnits,
@@ -1719,6 +1577,72 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     },
   );
 
+  const deleteWorkspaceData: PlatformStoreShape["deleteWorkspaceData"] = Effect.fn(
+    function* (workspaceId) {
+      yield* Ref.update(
+        profilesRef,
+        (current) =>
+          new Map(
+            Array.from(current.entries()).filter(([, rec]) => rec.workspaceId !== workspaceId),
+          ),
+      );
+      yield* Ref.update(
+        sessionsRef,
+        (current) =>
+          new Map(
+            Array.from(current.entries()).filter(([, rec]) => rec.workspaceId !== workspaceId),
+          ),
+      );
+      yield* Ref.update(
+        idempotencyRef,
+        (current) =>
+          new Map(
+            Array.from(current.entries()).filter(([, rec]) => rec.workspaceId !== workspaceId),
+          ),
+      );
+      yield* Ref.update(snapshotsRef, (rows) =>
+        rows.filter((row) => row.workspaceId !== workspaceId),
+      );
+      yield* Ref.update(
+        backfillsRef,
+        (current) =>
+          new Map(
+            Array.from(current.entries()).filter(([, rec]) => rec.workspaceId !== workspaceId),
+          ),
+      );
+      yield* Ref.update(
+        dlqRef,
+        (current) =>
+          new Map(
+            Array.from(current.entries()).filter(([, rec]) => rec.workspaceId !== workspaceId),
+          ),
+      );
+      yield* Ref.update(
+        uploadSessionsRef,
+        (current) =>
+          new Map(
+            Array.from(current.entries()).filter(([, rec]) => rec.workspaceId !== workspaceId),
+          ),
+      );
+      yield* Ref.update(
+        adSafetyRef,
+        (current) =>
+          new Map(
+            Array.from(current.entries()).filter(([, rec]) => rec.workspaceId !== workspaceId),
+          ),
+      );
+      yield* Ref.update(
+        adChangeSheetsRef,
+        (current) =>
+          new Map(
+            Array.from(current.entries()).filter(([, rec]) => rec.workspaceId !== workspaceId),
+          ),
+      );
+
+      return { purgedTables: PLATFORM_STORE_TABLE_COUNT };
+    },
+  );
+
   return {
     approveAdChangeSheet,
     checkIdempotencyKey,
@@ -1727,6 +1651,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     createAdChangeSheet,
     createConnectSession,
     createUploadSession,
+    deleteWorkspaceData,
     finalizeConnectSession,
     finalizeUploadSession,
     getAdAccountSafety,
@@ -1767,7 +1692,7 @@ export const makePostgresPlatformStore = (
   sql: SqlClient,
 ): Effect.Effect<PlatformStoreShape, PlatformStoreError> =>
   Effect.gen(function* () {
-    yield* ensurePlatformTables(sql);
+    yield* ensurePlatformTables(sql).pipe(Effect.mapError(mapError));
 
     const pruneExpiredConnectSessionsQuery = SqlSchema.findOneOption({
       Request: Schema.String,
@@ -1962,8 +1887,12 @@ export const makePostgresPlatformStore = (
 
     const findSnapshotRows = SqlSchema.findAll({
       Request: Schema.Struct({
+        adAccountId: Schema.NullOr(Schema.String),
+        connectionId: Schema.NullOr(Schema.String),
         cursor: Schema.Int,
         limitPlusOne: Schema.Int,
+        platformOrNetwork: Schema.NullOr(Schema.String),
+        profileId: Schema.NullOr(Schema.String),
         scope: Schema.String,
         workspaceId: Schema.String,
       }),
@@ -1972,7 +1901,13 @@ export const makePostgresPlatformStore = (
         SELECT delta_seq, workspace_id, scope, profile_id, connection_id, ad_account_id,
                platform_or_network, entity_key, payload_json, synced_at
         FROM peal_analytics_snapshots
-        WHERE workspace_id = ${req.workspaceId} AND scope = ${req.scope} AND delta_seq > ${req.cursor}
+        WHERE workspace_id = ${req.workspaceId}
+          AND scope = ${req.scope}
+          AND delta_seq > ${req.cursor}
+          ${req.profileId !== null ? sql`AND profile_id = ${req.profileId}` : sql``}
+          ${req.connectionId !== null ? sql`AND connection_id = ${req.connectionId}` : sql``}
+          ${req.adAccountId !== null ? sql`AND ad_account_id = ${req.adAccountId}` : sql``}
+          ${req.platformOrNetwork !== null ? sql`AND platform_or_network = ${req.platformOrNetwork}` : sql``}
         ORDER BY delta_seq ASC
         LIMIT ${req.limitPlusOne}
       `,
@@ -1980,30 +1915,28 @@ export const makePostgresPlatformStore = (
 
     const findDeltaRows = SqlSchema.findAll({
       Request: Schema.Struct({
+        adAccountId: Schema.NullOr(Schema.String),
+        connectionId: Schema.NullOr(Schema.String),
         includePaidAds: Schema.Boolean,
         limitPlusOne: Schema.Int,
+        profileId: Schema.NullOr(Schema.String),
         sinceSeq: Schema.Int,
         workspaceId: Schema.String,
       }),
       Result: AnalyticsSnapshotRowSchema,
-      execute: (req) =>
-        req.includePaidAds
-          ? sql`
-              SELECT delta_seq, workspace_id, scope, profile_id, connection_id, ad_account_id,
-                     platform_or_network, entity_key, payload_json, synced_at
-              FROM peal_analytics_snapshots
-              WHERE workspace_id = ${req.workspaceId} AND delta_seq > ${req.sinceSeq}
-              ORDER BY delta_seq ASC
-              LIMIT ${req.limitPlusOne}
-            `
-          : sql`
-              SELECT delta_seq, workspace_id, scope, profile_id, connection_id, ad_account_id,
-                     platform_or_network, entity_key, payload_json, synced_at
-              FROM peal_analytics_snapshots
-              WHERE workspace_id = ${req.workspaceId} AND delta_seq > ${req.sinceSeq} AND scope <> 'paid_ad'
-              ORDER BY delta_seq ASC
-              LIMIT ${req.limitPlusOne}
-            `,
+      execute: (req) => sql`
+        SELECT delta_seq, workspace_id, scope, profile_id, connection_id, ad_account_id,
+               platform_or_network, entity_key, payload_json, synced_at
+        FROM peal_analytics_snapshots
+        WHERE workspace_id = ${req.workspaceId}
+          AND delta_seq > ${req.sinceSeq}
+          ${req.includePaidAds ? sql`` : sql`AND scope <> 'paid_ad'`}
+          ${req.profileId !== null ? sql`AND profile_id = ${req.profileId}` : sql``}
+          ${req.connectionId !== null ? sql`AND connection_id = ${req.connectionId}` : sql``}
+          ${req.adAccountId !== null ? sql`AND ad_account_id = ${req.adAccountId}` : sql``}
+        ORDER BY delta_seq ASC
+        LIMIT ${req.limitPlusOne}
+      `,
     });
 
     const insertSnapshotRow = SqlSchema.findOne({
@@ -2436,6 +2369,17 @@ export const makePostgresPlatformStore = (
 
         return { ...record, status: "open" as const };
       }),
+      deleteWorkspaceData: Effect.fn(function* (workspaceId) {
+        return yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              yield* deletePlatformWorkspaceTables(sql, workspaceId);
+
+              return { purgedTables: PLATFORM_STORE_TABLE_COUNT };
+            }),
+          )
+          .pipe(Effect.mapError(mapError));
+      }),
       finalizeConnectSession: Effect.fn(function* (input) {
         const nowMs = yield* Clock.currentTimeMillis;
         const now = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
@@ -2533,27 +2477,19 @@ export const makePostgresPlatformStore = (
         return Option.map(found, mapWebhookDlqRow);
       }),
       listAnalyticsSnapshots: Effect.fn(function* (input) {
+        const safeLimit = Math.max(0, input.limit);
         const rows = yield* findSnapshotRows({
+          adAccountId: input.adAccountId ?? null,
+          connectionId: input.connectionId ?? null,
           cursor: input.cursor ?? 0,
-          limitPlusOne: Math.max(input.limit * 3, input.limit + 1),
+          limitPlusOne: safeLimit + 1,
+          platformOrNetwork: input.platformOrNetwork ?? null,
+          profileId: input.profileId ?? null,
           scope: input.scope,
           workspaceId: input.workspaceId,
         }).pipe(Effect.mapError(mapError));
-        const filtered: AnalyticsSnapshotRecord[] = [];
-        for (const rawRow of rows) {
-          const row = mapAnalyticsSnapshotRow(rawRow);
-          if (
-            (input.profileId === undefined || row.profileId === input.profileId) &&
-            (input.connectionId === undefined || row.connectionId === input.connectionId) &&
-            (input.adAccountId === undefined || row.adAccountId === input.adAccountId) &&
-            (input.platformOrNetwork === undefined ||
-              row.platformOrNetwork === input.platformOrNetwork)
-          ) {
-            filtered.push(row);
-          }
-        }
-        const page = filtered.slice(0, input.limit);
-        const hasMore = filtered.length > page.length;
+        const hasMore = rows.length > safeLimit;
+        const page = (hasMore ? rows.slice(0, safeLimit) : rows).map(mapAnalyticsSnapshotRow);
         const last = page[page.length - 1];
 
         return {
@@ -2642,25 +2578,18 @@ export const makePostgresPlatformStore = (
         };
       }),
       readAnalyticsDelta: Effect.fn(function* (input) {
+        const safeLimit = Math.max(0, input.limit);
         const rows = yield* findDeltaRows({
+          adAccountId: input.adAccountId ?? null,
+          connectionId: input.connectionId ?? null,
           includePaidAds: input.includePaidAds,
-          limitPlusOne: Math.max(input.limit * 3, input.limit + 1),
+          limitPlusOne: safeLimit + 1,
+          profileId: input.profileId ?? null,
           sinceSeq: input.sinceSeq,
           workspaceId: input.workspaceId,
         }).pipe(Effect.mapError(mapError));
-        const filtered: AnalyticsSnapshotRecord[] = [];
-        for (const rawRow of rows) {
-          const row = mapAnalyticsSnapshotRow(rawRow);
-          if (
-            (input.profileId === undefined || row.profileId === input.profileId) &&
-            (input.connectionId === undefined || row.connectionId === input.connectionId) &&
-            (input.adAccountId === undefined || row.adAccountId === input.adAccountId)
-          ) {
-            filtered.push(row);
-          }
-        }
-        const page = filtered.slice(0, input.limit);
-        const hasMore = filtered.length > page.length;
+        const hasMore = rows.length > safeLimit;
+        const page = (hasMore ? rows.slice(0, safeLimit) : rows).map(mapAnalyticsSnapshotRow);
         const last = page[page.length - 1];
 
         return {
