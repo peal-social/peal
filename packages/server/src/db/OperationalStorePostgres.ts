@@ -894,6 +894,60 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const pruneExpiredOAuthStatesQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: Schema.Struct({ deleted_count: Schema.Finite }),
+      execute: (nowIso) =>
+        sql`
+          WITH deleted AS (
+            DELETE FROM peal_oauth_states
+            WHERE state IN (
+              SELECT state FROM peal_oauth_states
+              WHERE expires_at <= ${nowIso}::timestamptz
+              LIMIT 5000
+            )
+            RETURNING state
+          )
+          SELECT count(*)::int AS deleted_count FROM deleted
+        `,
+    });
+
+    const pruneExpiredPublishFingerprintsQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: Schema.Struct({ deleted_count: Schema.Finite }),
+      execute: (nowIso) =>
+        sql`
+          WITH deleted AS (
+            DELETE FROM peal_publish_fingerprints
+            WHERE fingerprint IN (
+              SELECT fingerprint FROM peal_publish_fingerprints
+              WHERE expires_at <= ${nowIso}::timestamptz
+              LIMIT 5000
+            )
+            RETURNING fingerprint
+          )
+          SELECT count(*)::int AS deleted_count FROM deleted
+        `,
+    });
+
+    const pruneOldDeveloperLogsQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: Schema.Struct({ deleted_count: Schema.Finite }),
+      execute: (cutoffIso) =>
+        sql`
+          WITH deleted AS (
+            DELETE FROM peal_developer_logs
+            WHERE id IN (
+              SELECT id FROM peal_developer_logs
+              WHERE created_at < ${cutoffIso}::timestamptz
+              LIMIT 5000
+            )
+            RETURNING id
+          )
+          SELECT count(*)::int AS deleted_count FROM deleted
+        `,
+    });
+
     const pruneOldScheduledJobsQuery = SqlSchema.findOneOption({
       Request: Schema.String,
       Result: Schema.Struct({ deleted_count: Schema.Finite }),
@@ -1824,6 +1878,30 @@ export const OperationalStorePostgres: Layer.Layer<
           Effect.mapBoth({
             onFailure: mapSqlError,
             onSuccess: (rows) => rows.map(mapTokenRow),
+          }),
+        ),
+
+      pruneExpiredOAuthStates: (nowMs) =>
+        pruneExpiredOAuthStatesQuery(isoFromMs(nowMs)).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (row) => (Option.isSome(row) ? row.value.deleted_count : 0),
+          }),
+        ),
+
+      pruneExpiredPublishFingerprints: (nowMs) =>
+        pruneExpiredPublishFingerprintsQuery(isoFromMs(nowMs)).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (row) => (Option.isSome(row) ? row.value.deleted_count : 0),
+          }),
+        ),
+
+      pruneOldDeveloperLogs: (olderThanMs) =>
+        pruneOldDeveloperLogsQuery(isoFromMs(olderThanMs)).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (row) => (Option.isSome(row) ? row.value.deleted_count : 0),
           }),
         ),
 

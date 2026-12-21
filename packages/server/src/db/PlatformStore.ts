@@ -274,6 +274,12 @@ export interface PlatformStoreShape {
     workspaceId: string,
     deliveryId: string,
   ) => Effect.Effect<void, PlatformStoreError>;
+  readonly pruneExpiredConnectSessions: (
+    nowMs: number,
+  ) => Effect.Effect<number, PlatformStoreError>;
+  readonly pruneExpiredIdempotencyKeys: (
+    nowMs: number,
+  ) => Effect.Effect<number, PlatformStoreError>;
   readonly quarantineWebhookDelivery: (input: {
     readonly attempts: number;
     readonly deliveryId: string;
@@ -875,6 +881,8 @@ const ensurePlatformTables = (sql: SqlClient): Effect.Effect<void, PlatformStore
     `;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_profiles_ws ON peal_profiles (workspace_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_connect_sessions_ws ON peal_connect_sessions (workspace_id, profile_id)`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_connect_sessions_expires ON peal_connect_sessions (expires_at)`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_idempotency_keys_expires ON peal_idempotency_keys (expires_at)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_analytics_delta ON peal_analytics_snapshots (workspace_id, delta_seq)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_webhook_dlq_ws ON peal_webhook_dlq (workspace_id, endpoint_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_upload_sessions_ws ON peal_upload_sessions (workspace_id, status)`;
@@ -1642,6 +1650,49 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     },
   );
 
+  const pruneExpiredConnectSessions: PlatformStoreShape["pruneExpiredConnectSessions"] = Effect.fn(
+    function* (nowMs) {
+      return yield* Ref.modify<ReadonlyMap<string, ConnectSessionRecord>, number>(
+        sessionsRef,
+        (current) => {
+          let deleted = 0;
+          const next = new Map(current);
+
+          for (const [id, session] of current) {
+            const expMs = DateTime.toEpochMillis(DateTime.makeUnsafe(session.expiresAt));
+            if (expMs <= nowMs) {
+              next.delete(id);
+              deleted += 1;
+            }
+          }
+
+          return [deleted, deleted > 0 ? next : current];
+        },
+      );
+    },
+  );
+
+  const pruneExpiredIdempotencyKeys: PlatformStoreShape["pruneExpiredIdempotencyKeys"] = Effect.fn(
+    function* (nowMs) {
+      return yield* Ref.modify<ReadonlyMap<string, MemoryIdempotencyEntry>, number>(
+        idempotencyRef,
+        (current) => {
+          let deleted = 0;
+          const next = new Map(current);
+
+          for (const [mapKey, entry] of current) {
+            if (entry.expiresAtMs <= nowMs) {
+              next.delete(mapKey);
+              deleted += 1;
+            }
+          }
+
+          return [deleted, deleted > 0 ? next : current];
+        },
+      );
+    },
+  );
+
   return {
     approveAdChangeSheet,
     checkIdempotencyKey,
@@ -1664,6 +1715,8 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     listProfiles,
     listWebhookDlq,
     markWebhookDlqReplayed,
+    pruneExpiredConnectSessions,
+    pruneExpiredIdempotencyKeys,
     quarantineWebhookDelivery,
     readAnalyticsDelta,
     recordAnalyticsSnapshot,
@@ -1688,6 +1741,41 @@ export const makePostgresPlatformStore = (
 ): Effect.Effect<PlatformStoreShape, PlatformStoreError> =>
   Effect.gen(function* () {
     yield* ensurePlatformTables(sql);
+
+    const pruneExpiredConnectSessionsQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: Schema.Struct({ deleted_count: Schema.Finite }),
+      execute: (nowIso) => sql`
+        WITH deleted AS (
+          DELETE FROM peal_connect_sessions
+          WHERE id IN (
+            SELECT id FROM peal_connect_sessions
+            WHERE expires_at <= ${nowIso}::timestamptz
+            LIMIT 5000
+          )
+          RETURNING id
+        )
+        SELECT count(*)::int AS deleted_count FROM deleted
+      `,
+    });
+
+    const pruneExpiredIdempotencyKeysQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: Schema.Struct({ deleted_count: Schema.Finite }),
+      execute: (nowIso) => sql`
+        WITH deleted AS (
+          DELETE FROM peal_idempotency_keys
+          WHERE (workspace_id, idempotency_key, method, path) IN (
+            SELECT workspace_id, idempotency_key, method, path
+            FROM peal_idempotency_keys
+            WHERE expires_at <= ${nowIso}::timestamptz
+            LIMIT 5000
+          )
+          RETURNING idempotency_key
+        )
+        SELECT count(*)::int AS deleted_count FROM deleted
+      `,
+    });
 
     const findProfileById = SqlSchema.findOneOption({
       Request: Schema.Struct({ id: Schema.String, workspaceId: Schema.String }),
@@ -2480,6 +2568,18 @@ export const makePostgresPlatformStore = (
           WHERE workspace_id = ${workspaceId} AND delivery_id = ${deliveryId}
         `.pipe(Effect.mapError(mapError));
       }),
+      pruneExpiredConnectSessions: Effect.fn(function* (nowMs) {
+        const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+        const row = yield* pruneExpiredConnectSessionsQuery(nowIso).pipe(Effect.mapError(mapError));
+
+        return Option.isSome(row) ? row.value.deleted_count : 0;
+      }),
+      pruneExpiredIdempotencyKeys: Effect.fn(function* (nowMs) {
+        const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+        const row = yield* pruneExpiredIdempotencyKeysQuery(nowIso).pipe(Effect.mapError(mapError));
+
+        return Option.isSome(row) ? row.value.deleted_count : 0;
+      }),
       quarantineWebhookDelivery: Effect.fn(function* (input) {
         const now = yield* isoNow;
         yield* sql`
@@ -2495,7 +2595,8 @@ export const makePostgresPlatformStore = (
           SET last_status_code = EXCLUDED.last_status_code,
               last_error = EXCLUDED.last_error,
               attempts = EXCLUDED.attempts,
-              quarantined_at = EXCLUDED.quarantined_at
+              quarantined_at = EXCLUDED.quarantined_at,
+              replayed_at = NULL
         `.pipe(Effect.mapError(mapError));
 
         return {
