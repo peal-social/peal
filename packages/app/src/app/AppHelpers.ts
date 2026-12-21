@@ -19,6 +19,14 @@ import type {
   WorkspaceSnapshot,
 } from "../state/WorkspaceData.ts";
 import { makeEmptyWorkspaceRecord } from "../state/WorkspaceData.ts";
+import {
+  dayOfWeekInZone,
+  daysInCalendarMonth,
+  defaultFutureScheduleInZone,
+  formatDateTimeInZone,
+  parseUtcDateTime,
+  utcToLocalDateTimeInput,
+} from "./ScheduleTime.ts";
 
 export const AppNavigation = Router.navigable(AppRoute);
 
@@ -319,17 +327,10 @@ export const parseDurationLabelMs = (durationLabel: string): number | undefined 
   return undefined;
 };
 
-const daysInUtcMonth = (year: number, monthOneBased: number): number => {
-  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-  const lengths = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
-
-  return lengths[monthOneBased - 1] ?? 31;
-};
-
 export const remainingDaysInCurrentUtcMonth = (nowMs?: number): number => {
   const resolvedNow = nowMs ?? Effect.runSync(Clock.currentTimeMillis);
   const parts = DateTime.toPartsUtc(DateTime.makeUnsafe(resolvedNow));
-  const totalDays = daysInUtcMonth(parts.year, parts.month);
+  const totalDays = daysInCalendarMonth(parts.year, parts.month);
 
   return Math.max(1, Math.min(31, totalDays - parts.day + 1));
 };
@@ -349,7 +350,7 @@ const MONTH_INDEX_BY_ABBR = new Map<string, number>([
   ["sep", 9],
 ]);
 
-export const MONTH_ABBRS = [
+const MONTH_ABBRS = [
   "Jan",
   "Feb",
   "Mar",
@@ -380,24 +381,30 @@ export const parseLogTimestampMs = (raw: string): number => {
   }
 
   const fullMatch =
-    /^([A-Za-z]{3})\s+(\d{1,2})(?:,\s*(\d{4}))?\s*[·,-]\s*(\d{1,2}):(\d{2})(?::(\d{2}))?/u.exec(
+    /^([A-Za-z]{3})\s+(\d{1,2})(?:,\s*(\d{4}))?\s*[·,-]\s*(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*([AP]M))?/iu.exec(
       trimmed,
     );
   if (fullMatch !== null) {
     const month = MONTH_INDEX_BY_ABBR.get((fullMatch[1] ?? "").toLowerCase()) ?? 1;
     const day = Number(fullMatch[2] ?? "1");
     const year = Number(fullMatch[3] ?? "2026");
-    const hours = Number(fullMatch[4] ?? "0");
-    const minutes = Number(fullMatch[5] ?? "0");
-    const seconds = Number(fullMatch[6] ?? "0");
+    let hour = Number(fullMatch[4] ?? "0");
+    const minute = Number(fullMatch[5] ?? "0");
+    const second = Number(fullMatch[6] ?? "0");
+    const meridiem = fullMatch[7]?.toUpperCase();
+    if (meridiem === "PM" && hour < 12) {
+      hour += 12;
+    } else if (meridiem === "AM" && hour === 12) {
+      hour = 0;
+    }
 
     return DateTime.toEpochMillis(
       DateTime.makeUnsafe({
         day: Math.min(31, Math.max(1, day)),
-        hours: Math.min(23, Math.max(0, hours)),
-        minutes: Math.min(59, Math.max(0, minutes)),
+        hour: Math.min(23, Math.max(0, hour)),
+        minute: Math.min(59, Math.max(0, minute)),
         month,
-        seconds: Math.min(59, Math.max(0, seconds)),
+        second: Math.min(59, Math.max(0, second)),
         year,
       }),
     );
@@ -475,16 +482,6 @@ export const buildChartDateLabels = (
   }
 
   return labels;
-};
-
-export const scheduledLabelForDayOfWeek = (
-  dayOfWeek: SamplePost["dayOfWeek"],
-  currentLabel: string,
-): string => {
-  const timeMatch = /(\d{1,2}:\d{2}(?:\s*[AP]M)?(?:\s+[A-Z]{2,5})?)/u.exec(currentLabel);
-  const timePart = timeMatch?.[1] ?? "10:00 AM UTC";
-
-  return `${dayOfWeek} · ${timePart}`;
 };
 
 export const isSettingsRoute = (route: AppRoute): boolean =>
@@ -698,22 +695,52 @@ export const planBadgeLabel = (workspace: SampleWorkspace): string => {
   return `${planShortName[workspace.planTier]} · ${formatUsdCents(entitlement.monthlyPriceUsdCents)}/mo`;
 };
 
-export const postToDraft = (post: SamplePost): ComposerDraft => ({
-  dayOfWeek: post.dayOfWeek,
-  editingPostId: post.id,
-  firstComment: post.firstComment,
-  instagramFormat: post.instagramFormat,
-  mediaIds: [...post.mediaIds],
-  platforms: [...post.platforms],
-  scheduledAtLabel: post.scheduledAtLabel,
-  text: post.text,
-  threadFollowUp: post.threadFollowUp,
-  tiktokMode: post.tiktokMode,
-  title: post.title,
-  xLinkCapConfirmed: false,
-  xOverrideText: post.xOverrideText,
-  xThreadFollowUpOverride: null,
-});
+export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft => {
+  const parsedScheduled = parseUtcDateTime(post.scheduledAt);
+  if (parsedScheduled !== null) {
+    const isoUtc = DateTime.formatIso(parsedScheduled);
+
+    return {
+      dayOfWeek: dayOfWeekInZone(parsedScheduled, timeZone, post.dayOfWeek),
+      editingPostId: post.id,
+      firstComment: post.firstComment,
+      instagramFormat: post.instagramFormat,
+      mediaIds: [...post.mediaIds],
+      platforms: [...post.platforms],
+      scheduledAt: isoUtc,
+      scheduledAtLabel: formatDateTimeInZone(parsedScheduled, timeZone, post.scheduledAtLabel),
+      scheduledAtLocal: utcToLocalDateTimeInput(parsedScheduled, timeZone),
+      text: post.text,
+      threadFollowUp: post.threadFollowUp,
+      tiktokMode: post.tiktokMode,
+      title: post.title,
+      xLinkCapConfirmed: false,
+      xOverrideText: post.xOverrideText,
+      xThreadFollowUpOverride: post.xThreadFollowUpOverride ?? null,
+    };
+  }
+
+  const fallbackSchedule = defaultFutureScheduleInZone(timeZone);
+
+  return {
+    dayOfWeek: fallbackSchedule.dayOfWeek,
+    editingPostId: post.id,
+    firstComment: post.firstComment,
+    instagramFormat: post.instagramFormat,
+    mediaIds: [...post.mediaIds],
+    platforms: [...post.platforms],
+    scheduledAt: fallbackSchedule.scheduledAt,
+    scheduledAtLabel: fallbackSchedule.scheduledAtLabel,
+    scheduledAtLocal: fallbackSchedule.scheduledAtLocal,
+    text: post.text,
+    threadFollowUp: post.threadFollowUp,
+    tiktokMode: post.tiktokMode,
+    title: post.title,
+    xLinkCapConfirmed: false,
+    xOverrideText: post.xOverrideText,
+    xThreadFollowUpOverride: post.xThreadFollowUpOverride ?? null,
+  };
+};
 
 export const stripXLinksFromText = (source: string): string => {
   let cleaned = source;

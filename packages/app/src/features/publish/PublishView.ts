@@ -21,6 +21,15 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type { Html } from "effect/ui/html";
+import {
+  addCalendarDays,
+  daysInCalendarMonth,
+  formatDateKey,
+  formatDateTimeInZone,
+  localDateKeyInZone,
+  scheduledEpochMsOf,
+  zonedPartsOfEpochMs,
+} from "../../app/ScheduleTime.ts";
 import type {
   PostStatus,
   SamplePost,
@@ -95,37 +104,32 @@ const MONTH_SHORT_NAMES = [
   "Dec",
 ] as const;
 
-const daysInMonthUtc = (year: number, monthOneBased: number): number => {
-  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-  const lengths = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
-
-  return lengths[monthOneBased - 1] ?? 31;
-};
-
-const computeWeekModel = (offsetWeeks: number, useCurrentDate: boolean) => {
+const computeWeekModel = (offsetWeeks: number, useCurrentDate: boolean, timezone: string) => {
   const anchorMs = useCurrentDate
     ? Effect.runSync(Clock.currentTimeMillis)
     : DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-16T12:00:00Z"));
-  const todayParts = DateTime.toPartsUtc(DateTime.makeUnsafe(anchorMs));
-  const mondayMs = useCurrentDate
-    ? anchorMs - ((todayParts.weekDay + 6) % 7) * 86_400_000 + offsetWeeks * 7 * 86_400_000
-    : DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-15T12:00:00Z")) +
-      offsetWeeks * 7 * 86_400_000;
+  const todayParts = zonedPartsOfEpochMs(anchorMs, timezone);
+  const monday = addCalendarDays(
+    todayParts.year,
+    todayParts.month,
+    todayParts.day,
+    -((todayParts.weekDay + 6) % 7) + offsetWeeks * 7,
+  );
 
   const days = DAY_ORDER.map((day, idx) => {
-    const dt = DateTime.makeUnsafe(mondayMs + idx * 86_400_000);
-    const parts = DateTime.toPartsUtc(dt);
+    const date = addCalendarDays(monday.year, monday.month, monday.day, idx);
     const isToday =
-      parts.year === todayParts.year &&
-      parts.month === todayParts.month &&
-      parts.day === todayParts.day;
+      date.year === todayParts.year &&
+      date.month === todayParts.month &&
+      date.day === todayParts.day;
 
     return {
-      dateNumber: String(parts.day),
+      dateKey: formatDateKey(date.year, date.month, date.day),
+      dateNumber: String(date.day),
       day,
       isToday,
-      month: parts.month,
-      year: parts.year,
+      month: date.month,
+      year: date.year,
     };
   });
 
@@ -133,7 +137,7 @@ const computeWeekModel = (offsetWeeks: number, useCurrentDate: boolean) => {
   const last = days[6];
   const startMonth = MONTH_SHORT_NAMES[(first?.month ?? 12) - 1] ?? "Dec";
   const endMonth = MONTH_SHORT_NAMES[(last?.month ?? 12) - 1] ?? "Dec";
-  let rangeLabel = "Week of Dec 15–21, 2026";
+  let rangeLabel = "Week of Dec 14–20, 2026";
   if (first !== undefined && last !== undefined) {
     rangeLabel =
       first.month === last.month
@@ -144,28 +148,30 @@ const computeWeekModel = (offsetWeeks: number, useCurrentDate: boolean) => {
   return { days, rangeLabel };
 };
 
-const computeMonthModel = (offsetMonths: number, useCurrentDate: boolean) => {
+const computeMonthModel = (offsetMonths: number, useCurrentDate: boolean, timezone: string) => {
   const anchorMs = useCurrentDate
     ? Effect.runSync(Clock.currentTimeMillis)
     : DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-16T12:00:00Z"));
-  const todayParts = DateTime.toPartsUtc(DateTime.makeUnsafe(anchorMs));
+  const todayParts = zonedPartsOfEpochMs(anchorMs, timezone);
   const totalMonths = todayParts.year * 12 + (todayParts.month - 1) + offsetMonths;
   const year = Math.floor(totalMonths / 12);
   const month = (((totalMonths % 12) + 12) % 12) + 1;
-  const totalDays = daysInMonthUtc(year, month);
+  const totalDays = daysInCalendarMonth(year, month);
   const firstDayParts = DateTime.toPartsUtc(
-    DateTime.makeUnsafe({ day: 1, hours: 12, minutes: 0, month, seconds: 0, year }),
+    DateTime.makeUnsafe({ day: 1, hour: 12, minute: 0, month, second: 0, year }),
   );
   const leadingBlanks = (firstDayParts.weekDay + 6) % 7;
   const monthTitle = `${MONTH_FULL_NAMES[month - 1] ?? "December"} ${String(year)}`;
 
   const cells: readonly {
+    readonly dateKey: string | null;
     readonly dateNumber: number | null;
     readonly dayOfWeek: SamplePost["dayOfWeek"];
     readonly isToday: boolean;
     readonly key: string;
   }[] = [
     ...Array.from({ length: leadingBlanks }, (_, idx) => ({
+      dateKey: null,
       dateNumber: null,
       dayOfWeek: DAY_ORDER[idx % 7] ?? "Mon",
       isToday: false,
@@ -178,6 +184,7 @@ const computeMonthModel = (offsetMonths: number, useCurrentDate: boolean) => {
         year === todayParts.year && month === todayParts.month && dateNumber === todayParts.day;
 
       return {
+        dateKey: formatDateKey(year, month, dateNumber),
         dateNumber,
         dayOfWeek,
         isToday,
@@ -190,6 +197,7 @@ const computeMonthModel = (offsetMonths: number, useCurrentDate: boolean) => {
 };
 
 const statusLabel: Readonly<Record<PostStatus, string>> = {
+  approved: "Approved",
   draft: "Draft",
   failed: "Failed",
   inReview: "In review",
@@ -200,6 +208,7 @@ const statusLabel: Readonly<Record<PostStatus, string>> = {
 const statusTone: Readonly<
   Record<PostStatus, "neutral" | "blue" | "lavender" | "success" | "danger">
 > = {
+  approved: "success",
   draft: "neutral",
   failed: "danger",
   inReview: "lavender",
@@ -208,6 +217,7 @@ const statusTone: Readonly<
 };
 
 const statusDotClass: Readonly<Record<PostStatus, string>> = {
+  approved: "bg-emerald-500",
   draft: "bg-zinc-400",
   failed: "bg-red-500",
   inReview: "bg-[#9278f5]",
@@ -215,14 +225,23 @@ const statusDotClass: Readonly<Record<PostStatus, string>> = {
   scheduled: "bg-[#415eee]",
 };
 
-const MONTH_DAY_NUM_REGEX = /\b(\d{1,2})\b/u;
-
 const statusSortRank: Readonly<Record<PostStatus, number>> = {
-  draft: 3,
+  approved: 2,
+  draft: 4,
   failed: 0,
   inReview: 1,
-  published: 4,
-  scheduled: 2,
+  published: 5,
+  scheduled: 3,
+};
+
+const displayScheduleLabel = (post: SamplePost, timezone: string): string => {
+  if (post.scheduledAt !== undefined && post.scheduledAt !== null) {
+    return formatDateTimeInZone(post.scheduledAt, timezone, post.scheduledAtLabel);
+  }
+
+  return post.status === "approved" && post.scheduledAtLabel === "Draft"
+    ? "Not scheduled"
+    : post.scheduledAtLabel;
 };
 
 interface PublishViewOptions<M> {
@@ -249,7 +268,7 @@ interface PublishViewOptions<M> {
   readonly onClearFilters: M;
   readonly onCloseComposer: M;
   readonly onCloseMenus: M;
-  readonly onCreateForDay: (day: SamplePost["dayOfWeek"]) => M;
+  readonly onCreateForDate: (dateIso: string) => M;
   readonly onCreatePost: M;
   readonly onDeletePost: (postId: string) => M;
   readonly onDuplicatePost: (postId: string) => M;
@@ -288,6 +307,7 @@ const isPublishStatusFilter = (value: string): value is PublishStatusFilter =>
   value === "all" ||
   value === "draft" ||
   value === "inReview" ||
+  value === "approved" ||
   value === "scheduled" ||
   value === "published" ||
   value === "failed";
@@ -298,20 +318,112 @@ const isPublishPlatformFilter = (value: string): value is PublishPlatformFilter 
 const isPublishSort = (value: string): value is PublishSort =>
   value === "soonest" || value === "latest" || value === "status" || value === "title";
 
+const compareScheduledOrder = (
+  left: SamplePost,
+  right: SamplePost,
+  direction: "asc" | "desc",
+): number => {
+  const sign = direction === "asc" ? 1 : -1;
+  const leftMs = scheduledEpochMsOf(left.scheduledAt);
+  const rightMs = scheduledEpochMsOf(right.scheduledAt);
+
+  if (leftMs !== null && rightMs !== null) {
+    return (leftMs - rightMs) * sign;
+  }
+
+  if (leftMs !== null) {
+    return -1;
+  }
+
+  if (rightMs !== null) {
+    return 1;
+  }
+
+  return (left.sortOrder - right.sortOrder) * sign;
+};
+
+const groupPostsByLocalDate = (
+  posts: readonly SamplePost[],
+  timezone: string,
+): ReadonlyMap<string, readonly SamplePost[]> => {
+  const postsByDate = new Map<string, SamplePost[]>();
+  for (const post of posts) {
+    const dateKey = localDateKeyInZone(post.scheduledAt, timezone);
+    if (dateKey === null) {
+      continue;
+    }
+    const bucket = postsByDate.get(dateKey);
+    if (bucket !== undefined) {
+      bucket.push(post);
+    } else {
+      postsByDate.set(dateKey, [post]);
+    }
+  }
+
+  return postsByDate;
+};
+
+const renderCalendarToolbar = <M>(
+  h: Html.H<M>,
+  config: {
+    readonly groupAriaLabel: string;
+    readonly nextAriaLabel: string;
+    readonly onCalendarStep: ((delta: -1 | 0 | 1) => M) | undefined;
+    readonly prevAriaLabel: string;
+    readonly rightLabel: string;
+    readonly title: string;
+  },
+) =>
+  h.div
+    .class("flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground")
+    .children(
+      h.div.class("flex items-center gap-2").children(
+        h.span.class("font-medium text-foreground").children(config.title),
+        config.onCalendarStep !== undefined &&
+          h.div
+            .attrs({ "aria-label": config.groupAriaLabel, role: "group" })
+            .class("inline-flex items-center rounded-md border border-border bg-card p-0.5")
+            .children(
+              h.button
+                .attrs({ "aria-label": config.prevAriaLabel, type: "button" })
+                .class(
+                  "h-6 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
+                )
+                .on("click", config.onCalendarStep(-1))
+                .children("‹"),
+              h.button
+                .attrs({ type: "button" })
+                .class(
+                  "h-6 rounded px-2 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
+                )
+                .on("click", config.onCalendarStep(0))
+                .children("Today"),
+              h.button
+                .attrs({ "aria-label": config.nextAriaLabel, type: "button" })
+                .class(
+                  "h-6 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
+                )
+                .on("click", config.onCalendarStep(1))
+                .children("›"),
+            ),
+      ),
+      h.span.class("tabular-nums").children(config.rightLabel),
+    );
+
 const sortPosts = (posts: readonly SamplePost[], sort: PublishSort): readonly SamplePost[] =>
   posts.toSorted((left, right) => {
     if (sort === "soonest") {
-      return left.sortOrder - right.sortOrder;
+      return compareScheduledOrder(left, right, "asc");
     }
 
     if (sort === "latest") {
-      return right.sortOrder - left.sortOrder;
+      return compareScheduledOrder(left, right, "desc");
     }
 
     if (sort === "status") {
       return (
         statusSortRank[left.status] - statusSortRank[right.status] ||
-        left.sortOrder - right.sortOrder
+        compareScheduledOrder(left, right, "asc")
       );
     }
 
@@ -351,7 +463,14 @@ const renderPostCardActions = <M>(
         .class(
           "inline-flex items-center rounded-full bg-gray-100 px-2.5 py-1 text-xs tabular-nums text-gray-600 dark:bg-obsidian-800 dark:text-obsidian-300",
         )
-        .children(post.scheduledAtLabel),
+        .children(displayScheduleLabel(post, options.timezone)),
+    post.status === "approved" &&
+      PealButton(h, {
+        children: ["Schedule"],
+        onPress: options.onOpenPost(post.id),
+        size: "sm",
+        variant: "brand",
+      }),
     reviewHandler !== undefined &&
       PealButton(h, {
         children: ["Approve"],
@@ -551,6 +670,7 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
     options.displayProps.length !== defaultPublishDisplayProps.length;
 
   const statusCounts: Record<PostStatus, number> = {
+    approved: 0,
     draft: 0,
     failed: 0,
     inReview: 0,
@@ -582,6 +702,9 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
       (post.platforms.includes("instagram") || post.platforms.includes("facebook"));
 
     return [
+      ...(post.status === "approved"
+        ? [{ id: "schedule", label: "Schedule post", onSelect: options.onOpenPost(post.id) }]
+        : []),
       { id: "edit", label: "Edit post", onSelect: options.onOpenPost(post.id) },
       {
         id: "duplicate",
@@ -688,6 +811,12 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
               dotClass: statusDotClass.inReview,
               label: "In review",
               value: "inReview",
+            },
+            {
+              count: statusCount("approved"),
+              dotClass: statusDotClass.approved,
+              label: "Approved",
+              value: "approved",
             },
             {
               count: statusCount("scheduled"),
@@ -845,7 +974,14 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
                   showSchedule &&
                     h.span
                       .class("text-xs tabular-nums text-muted-foreground")
-                      .children(post.scheduledAtLabel),
+                      .children(displayScheduleLabel(post, options.timezone)),
+                  post.status === "approved" &&
+                    PealButton(h, {
+                      children: ["Schedule"],
+                      onPress: options.onOpenPost(post.id),
+                      size: "sm",
+                      variant: "brand",
+                    }),
                   post.status === "failed" &&
                     PealButton(h, {
                       children: ["Retry"],
@@ -914,65 +1050,29 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
         const weekModel = computeWeekModel(
           options.calendarPeriodOffset ?? 0,
           options.useCurrentDate === true,
+          options.timezone,
         );
-        const postsByDay = new Map<SamplePost["dayOfWeek"], SamplePost[]>();
-        for (const post of sorted) {
-          const list = postsByDay.get(post.dayOfWeek);
-          if (list !== undefined) {
-            list.push(post);
-          } else {
-            postsByDay.set(post.dayOfWeek, [post]);
-          }
-        }
+        const postsByDate = groupPostsByLocalDate(sorted, options.timezone);
 
         return h.div.class("space-y-2").children(
-          h.div
-            .class(
-              "flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground",
-            )
-            .children(
-              h.div.class("flex items-center gap-2").children(
-                h.span.class("font-medium text-foreground").children(weekModel.rangeLabel),
-                options.onCalendarStep !== undefined &&
-                  h.div
-                    .attrs({ "aria-label": "Navigate weeks", role: "group" })
-                    .class("inline-flex items-center rounded-md border border-border bg-card p-0.5")
-                    .children(
-                      h.button
-                        .attrs({ "aria-label": "Previous week", type: "button" })
-                        .class(
-                          "h-6 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
-                        )
-                        .on("click", options.onCalendarStep(-1))
-                        .children("‹"),
-                      h.button
-                        .attrs({ type: "button" })
-                        .class(
-                          "h-6 rounded px-2 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
-                        )
-                        .on("click", options.onCalendarStep(0))
-                        .children("Today"),
-                      h.button
-                        .attrs({ "aria-label": "Next week", type: "button" })
-                        .class(
-                          "h-6 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
-                        )
-                        .on("click", options.onCalendarStep(1))
-                        .children("›"),
-                    ),
-              ),
-              h.span.class("tabular-nums").children(options.timezone),
-            ),
+          renderCalendarToolbar(h, {
+            groupAriaLabel: "Navigate weeks",
+            nextAriaLabel: "Next week",
+            onCalendarStep: options.onCalendarStep,
+            prevAriaLabel: "Previous week",
+            rightLabel: options.timezone,
+            title: weekModel.rangeLabel,
+          }),
           h.div
             .class(
               "grid grid-cols-1 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card md:grid-cols-2 lg:grid-cols-7 lg:divide-x lg:divide-y-0",
             )
             .children(
-              weekModel.days.map(({ dateNumber, day, isToday }) => {
-                const dayPosts = postsByDay.get(day) ?? [];
+              weekModel.days.map(({ dateKey, dateNumber, day, isToday }) => {
+                const dayPosts = postsByDate.get(dateKey) ?? [];
 
                 return h.section
-                  .key(day)
+                  .key(dateKey)
                   .class(cx("group/day flex min-h-56 flex-col p-2.5", isToday && "bg-sidebar/70"))
                   .children(
                     h.header.class("mb-2.5 flex items-center justify-between px-1").children(
@@ -999,20 +1099,20 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
                             .children(dateNumber),
                         ),
                       h.button
-                        .attrs({ "aria-label": `Schedule post on ${day}`, type: "button" })
+                        .attrs({ "aria-label": `Schedule post on ${dateKey}`, type: "button" })
                         .class(
                           "inline-flex h-5 w-5 items-center justify-center rounded text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer",
                         )
-                        .on("click", options.onCreateForDay(day))
+                        .on("click", options.onCreateForDate(dateKey))
                         .children("+"),
                     ),
                     dayPosts.length === 0 &&
                       h.button
-                        .attrs({ "aria-label": `Add post on ${day}`, type: "button" })
+                        .attrs({ "aria-label": `Add post on ${dateKey}`, type: "button" })
                         .class(
                           "flex flex-1 items-center justify-center rounded-lg border border-dashed border-transparent py-6 text-[11px] text-muted-foreground/70 opacity-60 transition-all group-hover/day:opacity-100 hover:border-border hover:bg-sidebar hover:text-foreground cursor-pointer",
                         )
-                        .on("click", options.onCreateForDay(day))
+                        .on("click", options.onCreateForDate(dateKey))
                         .children("+ Add"),
                     dayPosts.length > 0 &&
                       h.div.class("space-y-2").children(
@@ -1045,7 +1145,7 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
                               showSchedule &&
                                 h.p
                                   .class("mt-1 text-[11px] tabular-nums text-muted-foreground")
-                                  .children(post.scheduledAtLabel),
+                                  .children(displayScheduleLabel(post, options.timezone)),
                               showPlatforms &&
                                 h.div.class("mt-2 flex flex-wrap gap-1").children(
                                   post.platforms.map((platform) =>
@@ -1080,71 +1180,19 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
         const monthModel = computeMonthModel(
           options.calendarPeriodOffset ?? 0,
           options.useCurrentDate === true,
+          options.timezone,
         );
-        const postsByDateNumber = new Map<number, SamplePost[]>();
-        const fallbackPostsByDay = new Map<SamplePost["dayOfWeek"], SamplePost[]>();
-        for (const post of sorted) {
-          const numMatch = MONTH_DAY_NUM_REGEX.exec(post.scheduledAtLabel);
-          if (numMatch !== null) {
-            const dayNum = Number(numMatch[1]);
-            const bucket = postsByDateNumber.get(dayNum);
-            if (bucket !== undefined) {
-              bucket.push(post);
-            } else {
-              postsByDateNumber.set(dayNum, [post]);
-            }
-          } else {
-            const bucket = fallbackPostsByDay.get(post.dayOfWeek);
-            if (bucket !== undefined) {
-              bucket.push(post);
-            } else {
-              fallbackPostsByDay.set(post.dayOfWeek, [post]);
-            }
-          }
-        }
+        const postsByDate = groupPostsByLocalDate(sorted, options.timezone);
 
         return h.div.class("space-y-2").children(
-          h.div
-            .class(
-              "flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground",
-            )
-            .children(
-              h.div.class("flex items-center gap-2").children(
-                h.span.class("font-medium text-foreground").children(monthModel.monthTitle),
-                options.onCalendarStep !== undefined &&
-                  h.div
-                    .attrs({ "aria-label": "Navigate months", role: "group" })
-                    .class("inline-flex items-center rounded-md border border-border bg-card p-0.5")
-                    .children(
-                      h.button
-                        .attrs({ "aria-label": "Previous month", type: "button" })
-                        .class(
-                          "h-6 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
-                        )
-                        .on("click", options.onCalendarStep(-1))
-                        .children("‹"),
-                      h.button
-                        .attrs({ type: "button" })
-                        .class(
-                          "h-6 rounded px-2 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
-                        )
-                        .on("click", options.onCalendarStep(0))
-                        .children("Today"),
-                      h.button
-                        .attrs({ "aria-label": "Next month", type: "button" })
-                        .class(
-                          "h-6 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
-                        )
-                        .on("click", options.onCalendarStep(1))
-                        .children("›"),
-                    ),
-              ),
-              h.span
-                .class("tabular-nums")
-                .children(
-                  `${formatViewingCount(sorted.length, options.posts.length, "post")} · ${options.timezone}`,
-                ),
-            ),
+          renderCalendarToolbar(h, {
+            groupAriaLabel: "Navigate months",
+            nextAriaLabel: "Next month",
+            onCalendarStep: options.onCalendarStep,
+            prevAriaLabel: "Previous month",
+            rightLabel: `${formatViewingCount(sorted.length, options.posts.length, "post")} · ${options.timezone}`,
+            title: monthModel.monthTitle,
+          }),
           h.div.class("overflow-hidden rounded-xl border border-border bg-card").children(
             h.div
               .class(
@@ -1156,19 +1204,12 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
             h.div.class("grid grid-cols-7 divide-x divide-y divide-border").children(
               monthModel.cells.map((cell) => {
                 const cellDateNumber = cell.dateNumber;
-                if (cellDateNumber === null) {
+                const cellDateKey = cell.dateKey;
+                if (cellDateNumber === null || cellDateKey === null) {
                   return h.div.key(cell.key).class("min-h-24 bg-sidebar/40 p-2");
                 }
 
-                const datedPosts = postsByDateNumber.get(cellDateNumber);
-                const fallbackPosts =
-                  cellDateNumber <= 7 ? fallbackPostsByDay.get(cell.dayOfWeek) : undefined;
-                let matchingPosts: readonly SamplePost[];
-                if (datedPosts !== undefined && fallbackPosts !== undefined) {
-                  matchingPosts = [...datedPosts, ...fallbackPosts];
-                } else {
-                  matchingPosts = datedPosts ?? fallbackPosts ?? [];
-                }
+                const matchingPosts = postsByDate.get(cellDateKey) ?? [];
 
                 return h.div
                   .key(cell.key)
@@ -1184,16 +1225,16 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
                               : "text-muted-foreground",
                           ),
                         )
-                        .children(String(cell.dateNumber)),
+                        .children(String(cellDateNumber)),
                       h.button
                         .attrs({
-                          "aria-label": `Add post on ${monthModel.monthTitle} ${String(cell.dateNumber)}`,
+                          "aria-label": `Add post on ${monthModel.monthTitle} ${String(cellDateNumber)}`,
                           type: "button",
                         })
                         .class(
                           "inline-flex h-5 w-5 items-center justify-center rounded text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
                         )
-                        .on("click", options.onCreateForDay(cell.dayOfWeek))
+                        .on("click", options.onCreateForDate(cellDateKey))
                         .children("+"),
                     ),
                     ...matchingPosts

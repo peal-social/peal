@@ -227,7 +227,7 @@ export const chromeHandlers = {
       ...(sessionReset !== undefined
         ? {
             ...sessionReset,
-            composerDraft: makeDefaultComposerDraft(workspace.connections),
+            composerDraft: makeDefaultComposerDraft(workspace.connections, workspace.timezone),
             pendingOAuthQuery: $.model.pendingOAuthQuery,
           }
         : {}),
@@ -242,7 +242,7 @@ export const chromeHandlers = {
       commandQuery: "",
       ...(matchedPost !== undefined
         ? {
-            composerDraft: postToDraft(matchedPost),
+            composerDraft: postToDraft(matchedPost, workspace.timezone),
             composerPreviewPlatform: matchedPost.platforms[0] ?? null,
             composerSavedNotice: null,
           }
@@ -412,7 +412,7 @@ export const chromeHandlers = {
     return $.evolve({
       authError: null,
       authStatus: "authenticated" as const,
-      composerDraft: makeDefaultComposerDraft(demoWs.connections),
+      composerDraft: makeDefaultComposerDraft(demoWs.connections, demoWs.timezone),
       isDemoMode: true,
       snapshot: demoSnapshot,
       ...syncDraftsForWorkspace(demoWs),

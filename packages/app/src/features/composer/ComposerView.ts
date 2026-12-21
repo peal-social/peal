@@ -19,7 +19,13 @@ import {
 import * as Schema from "effect/Schema";
 import type { Html } from "effect/ui/html";
 import { parseDimensionsString, parseDurationLabelMs } from "../../app/AppHelpers.ts";
-import type { SampleConnection, SampleMediaAsset, SamplePost } from "../../state/WorkspaceData.ts";
+import {
+  defaultFutureScheduleInZone,
+  formatDateTimeInZone,
+  utcToLocalDateTimeInput,
+  validateScheduleForPublish,
+} from "../../app/ScheduleTime.ts";
+import type { SampleConnection, SampleMediaAsset } from "../../state/WorkspaceData.ts";
 
 export const ComposerDraft = Schema.Struct({
   dayOfWeek: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
@@ -39,7 +45,9 @@ export const ComposerDraft = Schema.Struct({
       "bluesky",
     ]),
   ),
+  scheduledAt: Schema.optional(Schema.NullOr(Schema.String)),
   scheduledAtLabel: Schema.String,
+  scheduledAtLocal: Schema.optional(Schema.String),
   text: Schema.String,
   threadFollowUp: Schema.String,
   tiktokMode: Schema.Literals(["directPost", "draftInbox"]),
@@ -54,6 +62,8 @@ const DEFAULT_PREFERRED_PLATFORMS: readonly SocialPlatform[] = ["linkedin", "x",
 
 export const makeDefaultComposerDraft = (
   connections?: readonly SampleConnection[],
+  timeZone = "UTC",
+  nowMs?: number,
 ): ComposerDraft => {
   let platforms: SocialPlatform[];
   if (connections === undefined) {
@@ -72,14 +82,18 @@ export const makeDefaultComposerDraft = (
     }
   }
 
+  const defaultSchedule = defaultFutureScheduleInZone(timeZone, nowMs);
+
   return {
-    dayOfWeek: "Thu",
+    dayOfWeek: defaultSchedule.dayOfWeek,
     editingPostId: null,
     firstComment: "",
     instagramFormat: "feed",
     mediaIds: [],
     platforms,
-    scheduledAtLabel: "Thu · 10:00 AM UTC",
+    scheduledAt: defaultSchedule.scheduledAt,
+    scheduledAtLabel: defaultSchedule.scheduledAtLabel,
+    scheduledAtLocal: defaultSchedule.scheduledAtLocal,
     text: "",
     threadFollowUp: "",
     tiktokMode: "directPost",
@@ -94,7 +108,6 @@ export interface ComposerViewOptions<M> {
   readonly connections: readonly SampleConnection[];
   readonly draft: ComposerDraft;
   readonly mediaAssets: readonly SampleMediaAsset[];
-  readonly onChangeDay: (day: SamplePost["dayOfWeek"]) => M;
   readonly onChangeFirstComment: (value: string) => M;
   readonly onChangeInstagramFormat: (format: "feed" | "reel" | "story") => M;
   readonly onChangeScheduledAt: (value: string) => M;
@@ -114,6 +127,7 @@ export interface ComposerViewOptions<M> {
   readonly onToggleXLinkCapConfirmed: (confirmed: boolean) => M;
   readonly previewPlatform: SocialPlatform | null;
   readonly savedNotice: string | null;
+  readonly timeZone: string;
   /** True on Peal Cloud unless the workspace uses BYO X App (`byoApp`) or self-hosted mode. */
   readonly xLinkPostsBlockedOnCloud: boolean;
 }
@@ -299,7 +313,15 @@ export const ComposerStickyFooter = <M>(
       options.xLinkPostsBlockedOnCloud,
       options.connections,
     );
-  const checkCount = Math.max(1, issueCount + (xLinkBlocked ? 1 : 0));
+  const scheduleInputValue =
+    draft.scheduledAtLocal ?? utcToLocalDateTimeInput(draft.scheduledAt, options.timeZone);
+  const scheduleValidation = validateScheduleForPublish({
+    scheduledAt: draft.scheduledAt,
+    scheduledAtLocal: scheduleInputValue,
+    timeZone: options.timeZone,
+  });
+  const scheduleBlocked = !scheduleValidation.ok;
+  const totalChecks = Math.max(1, issueCount + (xLinkBlocked ? 1 : 0) + (scheduleBlocked ? 1 : 0));
 
   return h.footer
     .class(
@@ -307,52 +329,28 @@ export const ComposerStickyFooter = <M>(
     )
     .children(
       h.div.class("flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between").children(
-        h.div.class("flex flex-wrap items-center gap-2").children(
-          h.div
-            .attrs({ "aria-label": "Schedule day of week", role: "group" })
-            .class(
-              "inline-flex max-w-full overflow-x-auto rounded-full border border-gray-200 bg-white p-0.5 dark:border-obsidian-700 dark:bg-obsidian-800",
-            )
-            .children(
-              (["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const).map((day) => {
-                const active = draft.dayOfWeek === day;
-
-                return h.button
-                  .key(`day-${day}`)
-                  .attrs({ "aria-pressed": active ? "true" : "false", type: "button" })
-                  .class(
-                    cx(
-                      "h-6.5 rounded-full px-2.5 text-[11px] font-medium transition-colors cursor-pointer",
-                      active
-                        ? "bg-[#415eee] text-white shadow-2xs"
-                        : "text-gray-500 hover:text-gray-950 dark:text-obsidian-400 dark:hover:text-white",
-                    ),
-                  )
-                  .on("click", options.onChangeDay(day))
-                  .children(day);
-              }),
-            ),
-          h.div.class("w-full sm:w-52").children(
-            h.label
-              .attr("for", "composer-schedule-label")
-              .class("sr-only")
-              .children("Schedule time"),
-            h.input
-              .attrs({
-                id: "composer-schedule-label",
-                placeholder: "Thu · 10:00 AM UTC",
-                type: "text",
-              })
-              .class(
-                "h-8 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs tabular-nums text-foreground focus:border-[#415eee] focus:outline-none dark:border-obsidian-700 dark:bg-obsidian-800 dark:focus:border-[#415eee]",
-              )
-              .value(draft.scheduledAtLabel)
-              .on("input", ({ value }) => options.onChangeScheduledAt(value)),
-          ),
-          PealBadge(h, {
-            label: hasBlockingIssues ? formatCheckCountLabel(checkCount) : "Ready",
-            tone: hasBlockingIssues ? "yellow" : "success",
+        h.div.class("flex flex-wrap items-start gap-2").children(
+          PealInput(h, {
+            className: "w-full sm:w-56",
+            error: scheduleValidation.ok ? null : scheduleValidation.message,
+            hideLabel: true,
+            id: "composer-schedule-at",
+            label: `Schedule time (${options.timeZone})`,
+            onInput: options.onChangeScheduledAt,
+            type: "datetime-local",
+            value: scheduleInputValue,
           }),
+          h.div.class("flex h-10 items-center gap-2").children(
+            PealBadge(h, {
+              label: options.timeZone,
+              tone: "neutral",
+            }),
+            PealBadge(h, {
+              label:
+                hasBlockingIssues || scheduleBlocked ? formatCheckCountLabel(totalChecks) : "Ready",
+              tone: hasBlockingIssues || scheduleBlocked ? "yellow" : "success",
+            }),
+          ),
         ),
         h.div.class("flex flex-wrap items-center justify-end gap-2").children(
           PealButton(h, {
@@ -373,7 +371,7 @@ export const ComposerStickyFooter = <M>(
           }),
           PealButton(h, {
             children: ["Schedule"],
-            disabled: hasBlockingIssues,
+            disabled: hasBlockingIssues || scheduleBlocked,
             focusableWhenDisabled: true,
             onPress: options.onSchedulePost,
             size: "sm",
@@ -726,7 +724,7 @@ export const ComposerView = <M>(
                         h.p
                           .class("truncate text-[11px] text-gray-500 dark:text-obsidian-400")
                           .children(
-                            `${previewConnection?.handle ?? "@workspace"} · ${draft.scheduledAtLabel}`,
+                            `${previewConnection?.handle ?? "@workspace"} · ${formatDateTimeInZone(draft.scheduledAt, options.timeZone, draft.scheduledAtLabel)}`,
                           ),
                       ),
                   ),

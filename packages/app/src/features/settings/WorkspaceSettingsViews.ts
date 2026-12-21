@@ -30,6 +30,7 @@ import {
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import { isMemberRole, parseLogTimestampMs } from "../../app/AppHelpers.ts";
+import { supportedTimeZonesForSelect } from "../../app/ScheduleTime.ts";
 import type {
   ConnectionHealth,
   SampleAuditLog,
@@ -102,16 +103,6 @@ const workspaceLogoPresets: readonly { readonly color: string; readonly label: s
   { color: "bg-zinc-900", label: "Obsidian" },
   { color: "bg-emerald-600", label: "Emerald" },
   { color: "bg-amber-700", label: "Amber" },
-];
-
-const commonTimezones: readonly string[] = [
-  "America/New_York",
-  "America/Los_Angeles",
-  "America/Chicago",
-  "Europe/London",
-  "Europe/Paris",
-  "Asia/Tokyo",
-  "UTC",
 ];
 
 const healthLabel: Readonly<Record<ConnectionHealth, string>> = {
@@ -308,6 +299,10 @@ export const WorkspaceGeneralSettingsView = <M>(
   const logoDirty = options.logoColorDraft !== workspace.logoColor;
   const identityDirty = nameDirty || slugDirty || logoDirty;
   const timezoneDirty = options.timezoneDraft !== workspace.timezone;
+  const availableTimezones = supportedTimeZonesForSelect([
+    workspace.timezone,
+    options.timezoneDraft,
+  ]);
 
   return h.div.class("space-y-6").children(
     PealIdentitySettingsCard(h, {
@@ -392,7 +387,7 @@ export const WorkspaceGeneralSettingsView = <M>(
               .value(options.timezoneDraft)
               .on("change", ({ value }) => options.onChangeTimezoneDraft(value))
               .children(
-                commonTimezones.map((tz) =>
+                availableTimezones.map((tz) =>
                   h.option.key(tz).attr("value", tz).class("bg-card text-foreground").children(tz),
                 ),
               ),

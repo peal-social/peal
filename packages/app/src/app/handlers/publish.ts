@@ -1,4 +1,7 @@
 import { isXLinkPostBlocked } from "@peal/shared/Pricing";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import { Command } from "effect/ui";
 import {
   evaluateComposerDraft,
@@ -15,6 +18,7 @@ import {
   CancelPostCommand,
   ConfigureQueueSlotsCommand,
   CreateReviewBatchCommand,
+  RetryPostCommand,
   ReviewPostCommand,
   RevokeReviewBatchCommand,
   SavePostCommand,
@@ -28,13 +32,21 @@ import {
   formatTodayUtcLabel,
   postToDraft,
   reviewTokenOf,
-  scheduledLabelForDayOfWeek,
   stripXLinksForCloud,
   stripXLinksToReply,
   toggleDisplayProp,
   updateActiveWorkspace,
   updateWorkspaceById,
 } from "../AppHelpers.ts";
+import {
+  dayOfWeekInZone,
+  formatDateTimeInZone,
+  parseLocalDateTimeInput,
+  scheduledEpochMsOf,
+  scheduleForDateInZone,
+  utcToLocalDateTimeInput,
+  validateScheduleForPublish,
+} from "../ScheduleTime.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
   allocateWorkspaceHydration,
@@ -121,16 +133,6 @@ export const publishHandlers = {
     { range }: AppMsg<"ChangedCalendarRange">,
   ) => $.evolve({ calendarPeriodOffset: 0, calendarRange: range }),
 
-  ChangedComposerDay: ($: AppUpdate<"ChangedComposerDay">, { day }: AppMsg<"ChangedComposerDay">) =>
-    $.evolve({
-      composerDraft: {
-        ...$.model.composerDraft,
-        dayOfWeek: day,
-        scheduledAtLabel: scheduledLabelForDayOfWeek(day, $.model.composerDraft.scheduledAtLabel),
-      },
-      composerSavedNotice: null,
-    }),
-
   ChangedComposerFirstComment: (
     $: AppUpdate<"ChangedComposerFirstComment">,
     { value }: AppMsg<"ChangedComposerFirstComment">,
@@ -152,11 +154,27 @@ export const publishHandlers = {
   ChangedComposerScheduledAt: (
     $: AppUpdate<"ChangedComposerScheduledAt">,
     { value }: AppMsg<"ChangedComposerScheduledAt">,
-  ) =>
-    $.evolve({
-      composerDraft: { ...$.model.composerDraft, scheduledAtLabel: value },
+  ) => {
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    const parsedUtc = parseLocalDateTimeInput(value, workspace.timezone);
+
+    return $.evolve({
+      composerDraft: {
+        ...$.model.composerDraft,
+        dayOfWeek:
+          parsedUtc !== null
+            ? dayOfWeekInZone(parsedUtc, workspace.timezone)
+            : $.model.composerDraft.dayOfWeek,
+        scheduledAt: parsedUtc !== null ? DateTime.formatIso(parsedUtc) : null,
+        scheduledAtLabel:
+          parsedUtc !== null
+            ? formatDateTimeInZone(parsedUtc, workspace.timezone)
+            : "Not scheduled",
+        scheduledAtLocal: value,
+      },
       composerSavedNotice: null,
-    }),
+    });
+  },
 
   ChangedComposerText: (
     $: AppUpdate<"ChangedComposerText">,
@@ -367,6 +385,8 @@ export const publishHandlers = {
       linkedAdCampaignId: null,
       liveVerified: false,
       liveVerifiedNote: null,
+      scheduledAt: null,
+      scheduledAtLabel: "Draft",
       sortOrder: source.sortOrder + 1,
       status: "draft",
       title: `${source.title} (Copy)`,
@@ -386,13 +406,12 @@ export const publishHandlers = {
       return next.run(
         SavePostCommand.make({
           connections: [...workspace.connections],
-          dayOfWeek: copy.dayOfWeek,
           editingPostId: null,
           instagramFormat: copy.instagramFormat,
           mediaIds: [...copy.mediaIds],
           mode: "draft",
           platforms: [...copy.platforms],
-          scheduledAtLabel: copy.scheduledAtLabel,
+          scheduledAt: null,
           text: copy.text,
           threadFollowUp: copy.threadFollowUp,
           tiktokMode: copy.tiktokMode,
@@ -436,7 +455,7 @@ export const publishHandlers = {
       activeModal: "none" as const,
       commandPaletteOpen: false,
       commandQuery: "",
-      composerDraft: makeDefaultComposerDraft(workspace.connections),
+      composerDraft: makeDefaultComposerDraft(workspace.connections, workspace.timezone),
       composerPreviewPlatform: workspace.connections[0]?.platform ?? null,
       composerSavedNotice: null,
     }).run(
@@ -444,19 +463,22 @@ export const publishHandlers = {
     );
   },
 
-  OpenedNewPostForDay: (
-    $: AppUpdate<"OpenedNewPostForDay">,
-    { day }: AppMsg<"OpenedNewPostForDay">,
+  OpenedNewPostForDate: (
+    $: AppUpdate<"OpenedNewPostForDate">,
+    { date }: AppMsg<"OpenedNewPostForDate">,
   ) => {
     const workspace = activeWorkspaceOf($.model.snapshot);
-    const base = makeDefaultComposerDraft(workspace.connections);
+    const base = makeDefaultComposerDraft(workspace.connections, workspace.timezone);
+    const schedule = scheduleForDateInZone(date, workspace.timezone);
 
     return $.evolve({
       commandPaletteOpen: false,
       composerDraft: {
         ...base,
-        dayOfWeek: day,
-        scheduledAtLabel: scheduledLabelForDayOfWeek(day, base.scheduledAtLabel),
+        dayOfWeek: schedule.dayOfWeek,
+        scheduledAt: schedule.scheduledAt,
+        scheduledAtLabel: schedule.scheduledAtLabel,
+        scheduledAtLocal: schedule.scheduledAtLocal,
       },
       composerPreviewPlatform: base.platforms[0] ?? null,
       composerSavedNotice: null,
@@ -479,7 +501,7 @@ export const publishHandlers = {
     return $.evolve({
       commandPaletteOpen: false,
       commandQuery: "",
-      composerDraft: postToDraft(found),
+      composerDraft: postToDraft(found, workspace.timezone),
       composerPreviewPlatform: found.platforms[0] ?? null,
       composerSavedNotice: null,
       openRowMenuId: null,
@@ -581,9 +603,16 @@ export const publishHandlers = {
     }
 
     const targetWorkspace = $.model.snapshot.workspaces.find((ws) => ws.id === workspaceId);
+    const targetTimeZone = targetWorkspace?.timezone ?? "UTC";
     const existingPost = targetWorkspace?.posts.find((item) => item.id === postId);
+    const nextScheduledAt =
+      status === "scheduled" ? (draft.scheduledAt ?? null) : (existingPost?.scheduledAt ?? null);
+    const nextScheduledMs = scheduledEpochMsOf(nextScheduledAt);
     const nextPost: SamplePost = {
-      dayOfWeek: draft.dayOfWeek,
+      dayOfWeek:
+        nextScheduledAt !== null
+          ? dayOfWeekInZone(nextScheduledAt, targetTimeZone, draft.dayOfWeek)
+          : (existingPost?.dayOfWeek ?? draft.dayOfWeek),
       draftPreservedOnFailure: false,
       failureReason: null,
       firstComment: draft.firstComment,
@@ -594,8 +623,10 @@ export const publishHandlers = {
       liveVerifiedNote: existingPost?.liveVerifiedNote ?? null,
       mediaIds: [...draft.mediaIds],
       platforms: [...draft.platforms],
-      scheduledAtLabel: draft.scheduledAtLabel,
-      sortOrder: existingPost?.sortOrder ?? 202612181000 + seq,
+      scheduledAt: nextScheduledAt,
+      scheduledAtLabel:
+        nextScheduledAt !== null ? formatDateTimeInZone(nextScheduledAt, targetTimeZone) : "Draft",
+      sortOrder: nextScheduledMs ?? existingPost?.sortOrder ?? 202612181000 + seq,
       status,
       text: draft.text,
       threadFollowUp: draft.threadFollowUp,
@@ -735,7 +766,14 @@ export const publishHandlers = {
             decision === "approved"
               ? workspace.posts.map((post) =>
                   post.id === postId && post.status === "inReview"
-                    ? { ...post, status: "scheduled" as const }
+                    ? {
+                        ...post,
+                        scheduledAtLabel:
+                          post.scheduledAt !== undefined && post.scheduledAt !== null
+                            ? post.scheduledAtLabel
+                            : "Not scheduled",
+                        status: "approved" as const,
+                      }
                     : post,
                 )
               : workspace.posts,
@@ -827,6 +865,9 @@ export const publishHandlers = {
     const seq = $.model.nextSeq;
     const workspace = activeWorkspaceOf($.model.snapshot);
     const target = workspace.posts.find((item) => item.id === postId);
+    const nowMs = Effect.runSync(Clock.currentTimeMillis);
+    const nowUtc = DateTime.makeUnsafe(nowMs);
+    const nowIso = DateTime.formatIso(nowUtc);
 
     const next = $.evolve({
       nextSeq: seq + 1,
@@ -836,8 +877,12 @@ export const publishHandlers = {
           post.id === postId
             ? {
                 ...post,
+                dayOfWeek: dayOfWeekInZone(nowUtc, ws.timezone),
                 draftPreservedOnFailure: false,
                 failureReason: null,
+                scheduledAt: nowIso,
+                scheduledAtLabel: formatDateTimeInZone(nowUtc, ws.timezone),
+                sortOrder: nowMs,
                 status: "scheduled" as const,
               }
             : post,
@@ -848,22 +893,10 @@ export const publishHandlers = {
 
     if (isLiveMutating($.model) && target !== undefined) {
       return next.run(
-        SavePostCommand.make({
-          connections: [...workspace.connections],
-          dayOfWeek: target.dayOfWeek,
-          editingPostId: target.id,
-          instagramFormat: target.instagramFormat,
-          mediaIds: [...target.mediaIds],
-          mode: "schedule",
-          platforms: [...target.platforms],
-          scheduledAtLabel: target.scheduledAtLabel,
-          text: target.text,
-          threadFollowUp: target.threadFollowUp,
-          tiktokMode: target.tiktokMode,
+        RetryPostCommand.make({
+          postId: target.id,
           timeZone: workspace.timezone,
           workspaceId: workspace.id,
-          xOverrideText: target.xOverrideText,
-          xThreadFollowUpOverride: null,
         }).pipe(
           Command.map((res) =>
             AppMessage.RemoteActionCompleted({
@@ -970,6 +1003,36 @@ export const publishHandlers = {
       }
     }
 
+    let validatedScheduleIso: string | null = null;
+    let normalizedDraft = draft;
+    if (status === "scheduled") {
+      const scheduleValidation = validateScheduleForPublish({
+        scheduledAt: draft.scheduledAt,
+        ...(draft.scheduledAtLocal !== undefined
+          ? { scheduledAtLocal: draft.scheduledAtLocal }
+          : {}),
+        timeZone: workspace.timezone,
+      });
+
+      if (!scheduleValidation.ok) {
+        const seq = $.model.nextSeq;
+
+        return $.evolve({
+          nextSeq: seq + 1,
+          toasts: appendToast($.model.toasts, seq, scheduleValidation.message, "danger"),
+        });
+      }
+
+      validatedScheduleIso = scheduleValidation.isoUtc;
+      normalizedDraft = {
+        ...draft,
+        dayOfWeek: dayOfWeekInZone(scheduleValidation.utc, workspace.timezone),
+        scheduledAt: validatedScheduleIso,
+        scheduledAtLabel: formatDateTimeInZone(scheduleValidation.utc, workspace.timezone),
+        scheduledAtLocal: utcToLocalDateTimeInput(scheduleValidation.utc, workspace.timezone),
+      };
+    }
+
     if (isLiveMutating($.model)) {
       if ($.model.savingComposerWorkspaceId === workspace.id) {
         return $.model;
@@ -988,24 +1051,23 @@ export const publishHandlers = {
       }).run(
         SavePostCommand.make({
           connections: [...workspace.connections],
-          dayOfWeek: draft.dayOfWeek,
-          editingPostId: draft.editingPostId,
-          instagramFormat: draft.instagramFormat,
-          mediaIds: [...draft.mediaIds],
+          editingPostId: normalizedDraft.editingPostId,
+          instagramFormat: normalizedDraft.instagramFormat,
+          mediaIds: [...normalizedDraft.mediaIds],
           mode: rpcMode,
-          platforms: [...draft.platforms],
-          scheduledAtLabel: draft.scheduledAtLabel,
-          text: draft.text,
-          threadFollowUp: draft.threadFollowUp,
-          tiktokMode: draft.tiktokMode,
+          platforms: [...normalizedDraft.platforms],
+          scheduledAt: status === "scheduled" ? validatedScheduleIso : null,
+          text: normalizedDraft.text,
+          threadFollowUp: normalizedDraft.threadFollowUp,
+          tiktokMode: normalizedDraft.tiktokMode,
           timeZone: workspace.timezone,
           workspaceId: workspace.id,
-          xOverrideText: draft.xOverrideText,
-          xThreadFollowUpOverride: draft.xThreadFollowUpOverride ?? null,
+          xOverrideText: normalizedDraft.xOverrideText,
+          xThreadFollowUpOverride: normalizedDraft.xThreadFollowUpOverride ?? null,
         }).pipe(
           Command.map((res) =>
             AppMessage.PostSavedRemote({
-              draft,
+              draft: normalizedDraft,
               error: res.ok ? null : res.error,
               ok: res.ok,
               postId: res.ok ? res.data.postId : "",
@@ -1018,38 +1080,50 @@ export const publishHandlers = {
     }
 
     const seq = $.model.nextSeq;
-    const postId = draft.editingPostId ?? `post_custom_${String(seq)}`;
+    const postId = normalizedDraft.editingPostId ?? `post_custom_${String(seq)}`;
     const existingPost = workspace.posts.find((item) => item.id === postId);
+    const nextScheduledAt =
+      status === "scheduled" ? validatedScheduleIso : (existingPost?.scheduledAt ?? null);
+    const nextScheduledMs = scheduledEpochMsOf(nextScheduledAt);
 
-    // Preserve existing metadata (`linkedAdCampaignId`, `liveVerified`, `liveVerifiedNote`, `sortOrder`) on edit!
+    // Preserve existing metadata (`linkedAdCampaignId`, `liveVerified`, `liveVerifiedNote`) on edit!
     const nextPost: SamplePost = {
-      dayOfWeek: draft.dayOfWeek,
+      dayOfWeek:
+        nextScheduledAt !== null
+          ? dayOfWeekInZone(nextScheduledAt, workspace.timezone, normalizedDraft.dayOfWeek)
+          : (existingPost?.dayOfWeek ?? normalizedDraft.dayOfWeek),
       draftPreservedOnFailure: false,
       failureReason: null,
-      firstComment: draft.firstComment,
+      firstComment: normalizedDraft.firstComment,
       id: postId,
-      instagramFormat: draft.instagramFormat,
+      instagramFormat: normalizedDraft.instagramFormat,
       linkedAdCampaignId: existingPost?.linkedAdCampaignId ?? null,
       liveVerified: existingPost?.liveVerified ?? false,
       liveVerifiedNote: existingPost?.liveVerifiedNote ?? null,
-      mediaIds: [...draft.mediaIds],
-      platforms: [...draft.platforms],
-      scheduledAtLabel: draft.scheduledAtLabel,
-      sortOrder: existingPost?.sortOrder ?? 202612181000 + seq,
+      mediaIds: [...normalizedDraft.mediaIds],
+      platforms: [...normalizedDraft.platforms],
+      scheduledAt: nextScheduledAt,
+      scheduledAtLabel:
+        nextScheduledAt !== null
+          ? formatDateTimeInZone(nextScheduledAt, workspace.timezone)
+          : "Draft",
+      sortOrder: nextScheduledMs ?? existingPost?.sortOrder ?? 202612181000 + seq,
       status,
-      text: draft.text,
-      threadFollowUp: draft.threadFollowUp,
-      tiktokMode: draft.tiktokMode,
-      title: draft.title.trim().length > 0 ? draft.title.trim() : "Untitled post",
-      xOverrideText: draft.xOverrideText,
-      ...(draft.xThreadFollowUpOverride !== undefined && draft.xThreadFollowUpOverride !== null
-        ? { xThreadFollowUpOverride: draft.xThreadFollowUpOverride }
+      text: normalizedDraft.text,
+      threadFollowUp: normalizedDraft.threadFollowUp,
+      tiktokMode: normalizedDraft.tiktokMode,
+      title:
+        normalizedDraft.title.trim().length > 0 ? normalizedDraft.title.trim() : "Untitled post",
+      xOverrideText: normalizedDraft.xOverrideText,
+      ...(normalizedDraft.xThreadFollowUpOverride !== undefined &&
+      normalizedDraft.xThreadFollowUpOverride !== null
+        ? { xThreadFollowUpOverride: normalizedDraft.xThreadFollowUpOverride }
         : {}),
     };
 
     if (status === "scheduled") {
       captureAppEvent("post_scheduled", {
-        platformCount: draft.platforms.length,
+        platformCount: normalizedDraft.platforms.length,
         status,
       });
     }
@@ -1071,7 +1145,7 @@ export const publishHandlers = {
     const statusPhrase = savedStatusLabel[status];
 
     const nextState = $.evolve({
-      composerDraft: { ...draft, editingPostId: postId },
+      composerDraft: { ...normalizedDraft, editingPostId: postId },
       composerSavedNotice: `${statusPhrase}: "${nextPost.title}".`,
       nextSeq: seq + 1,
       snapshot: nextSnapshot,
@@ -1176,7 +1250,8 @@ export const publishHandlers = {
     const workspace = activeWorkspaceOf($.model.snapshot);
     const reviewerName = $.model.snapshot.account.name || "Workspace Reviewer";
     const seq = $.model.nextSeq;
-    const nextStatus = decision === "approved" ? ("scheduled" as const) : ("draft" as const);
+    const nextStatus = decision === "approved" ? ("approved" as const) : ("draft" as const);
+    const fallbackLabel = nextStatus === "approved" ? "Not scheduled" : "Draft";
     const toastTitle =
       decision === "approved" ? "Post approved for scheduling" : "Returned post to draft";
 
@@ -1186,7 +1261,16 @@ export const publishHandlers = {
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
         ...ws,
         posts: ws.posts.map((post) =>
-          post.id === postId ? { ...post, status: nextStatus } : post,
+          post.id === postId
+            ? {
+                ...post,
+                scheduledAtLabel:
+                  post.scheduledAt !== undefined && post.scheduledAt !== null
+                    ? post.scheduledAtLabel
+                    : fallbackLabel,
+                status: nextStatus,
+              }
+            : post,
         ),
       })),
       toasts: appendToast($.model.toasts, seq, toastTitle, "success"),

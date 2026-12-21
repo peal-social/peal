@@ -16,6 +16,7 @@ import {
   socialPlatformMeta,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
+import { formatDateTimeInZone } from "../../app/ScheduleTime.ts";
 import type { PostStatus, SampleWorkspace } from "../../state/WorkspaceData.ts";
 
 interface OverviewViewOptions<M> {
@@ -35,6 +36,7 @@ interface OverviewViewOptions<M> {
 }
 
 const postStatusTone: Readonly<Record<PostStatus, PealBadgeTone>> = {
+  approved: "success",
   draft: "neutral",
   failed: "danger",
   inReview: "lavender",
@@ -43,6 +45,7 @@ const postStatusTone: Readonly<Record<PostStatus, PealBadgeTone>> = {
 };
 
 const postStatusLabel: Readonly<Record<PostStatus, string>> = {
+  approved: "Approved",
   draft: "Draft",
   failed: "Failed",
   inReview: "In review",
@@ -303,7 +306,13 @@ export const OverviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =
                           .children(post.title),
                         h.span
                           .class("truncate text-xs text-gray-400 dark:text-obsidian-500")
-                          .children(post.scheduledAtLabel),
+                          .children(
+                            formatDateTimeInZone(
+                              post.scheduledAt,
+                              workspace.timezone,
+                              post.scheduledAtLabel,
+                            ),
+                          ),
                       ],
                       key: `ov-post-${post.id}`,
                       onPress: options.onOpenPost(post.id),

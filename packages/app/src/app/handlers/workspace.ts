@@ -34,6 +34,12 @@ import {
   toggleDisplayProp,
   updateActiveWorkspace,
 } from "../AppHelpers.ts";
+import {
+  dayOfWeekInZone,
+  formatDateTimeInZone,
+  parseUtcDateTime,
+  utcToLocalDateTimeInput,
+} from "../ScheduleTime.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
   activateWorkspaceSideEffects,
@@ -479,7 +485,7 @@ export const workspaceHandlers = {
     return $.evolve({
       acctDefaultWorkspaceDraft: workspace.slug,
       activeModal: "none" as const,
-      composerDraft: makeDefaultComposerDraft(workspace.connections),
+      composerDraft: makeDefaultComposerDraft(workspace.connections, workspace.timezone),
       modalSubmitting: false,
       newWorkspaceName: "",
       newWorkspaceSlug: "",
@@ -693,19 +699,38 @@ export const workspaceHandlers = {
   SavedWorkspaceTimezone: ($: AppUpdate<"SavedWorkspaceTimezone">) => {
     const seq = $.model.nextSeq;
     const workspace = activeWorkspaceOf($.model.snapshot);
+    const nextTz = $.model.wsTimezoneDraft;
+    const draftUtc = parseUtcDateTime($.model.composerDraft.scheduledAt);
+    const nextComposerDraft =
+      draftUtc !== null
+        ? {
+            ...$.model.composerDraft,
+            dayOfWeek: dayOfWeekInZone(draftUtc, nextTz),
+            scheduledAtLabel: formatDateTimeInZone(draftUtc, nextTz),
+            scheduledAtLocal: utcToLocalDateTimeInput(draftUtc, nextTz),
+          }
+        : $.model.composerDraft;
 
     const next = $.evolve({
+      composerDraft: nextComposerDraft,
       nextSeq: seq + 1,
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
         ...ws,
-        timezone: $.model.wsTimezoneDraft,
+        posts: ws.posts.map((post) => {
+          const postUtc = parseUtcDateTime(post.scheduledAt);
+          if (postUtc === null) {
+            return post;
+          }
+
+          return {
+            ...post,
+            dayOfWeek: dayOfWeekInZone(postUtc, nextTz),
+            scheduledAtLabel: formatDateTimeInZone(postUtc, nextTz),
+          };
+        }),
+        timezone: nextTz,
       })),
-      toasts: appendToast(
-        $.model.toasts,
-        seq,
-        `Timezone updated to ${$.model.wsTimezoneDraft}`,
-        "success",
-      ),
+      toasts: appendToast($.model.toasts, seq, `Timezone updated to ${nextTz}`, "success"),
     });
 
     if (isLiveMutating($.model)) {
@@ -966,7 +991,7 @@ export const workspaceHandlers = {
     const nextDrafts =
       nextWs !== undefined
         ? {
-            composerDraft: makeDefaultComposerDraft(nextWs.connections),
+            composerDraft: makeDefaultComposerDraft(nextWs.connections, nextWs.timezone),
             ...syncDraftsForWorkspace(nextWs),
           }
         : {
