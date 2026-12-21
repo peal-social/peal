@@ -287,7 +287,7 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
 }).pipe(
   Config.map((cfg) => ({
     ...cfg,
-    strictDomainSync: cfg.nodeEnv.trim().toLowerCase() === "test",
+    strictDomainSync: true,
   })),
 );
 

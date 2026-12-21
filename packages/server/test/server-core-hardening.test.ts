@@ -33,6 +33,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Reactivity from "effect/reactivity/Reactivity";
 import * as Redacted from "effect/Redacted";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type { Connection } from "effect/sql/SqlConnection";
@@ -656,6 +657,19 @@ describe("PostgresClusterRuntime GDPR invalidation and inFlight hydration race h
             const created = yield* Fiber.join(createFiber);
             expect(created.reply.workspaceId).toBe(wsId);
             expect(workspaceSelectCount).toBeGreaterThanOrEqual(2);
+
+            // Wait for CreateWorkspace + DomainSync InitializeBilling async view projections
+            // to finish writing before asserting that cache invalidation triggers zero writes.
+            const sysHeaders = yield* auth.internalSystemHeaders("race-test-settle");
+            yield* Effect.gen(function* () {
+              const members = yield* peal.WorkspaceMembers.get(wsId, { headers: sysHeaders });
+              const entitlements = yield* peal.WorkspaceEntitlements.get(wsId, {
+                headers: sysHeaders,
+              });
+              if (members === null || entitlements === null) {
+                return yield* Effect.fail("views_pending" as const);
+              }
+            }).pipe(Effect.retry(Schedule.spaced("5 millis").pipe(Schedule.upTo({ times: 40 }))));
 
             // Invalidating cached objects does not trigger stale writebacks.
             const writesBefore = fakeSql.writeLog.length;
@@ -1606,10 +1620,11 @@ describe("StripeWebhook hardening (payment_method.detached, upsert propagation, 
             }),
             { headers: personHeaders },
           );
-          yield* peal.InitializeBilling(
-            new InitializeBilling({ billingEnabled: true, workspaceId: wsId }),
-            { headers: systemHeaders },
-          );
+          yield* peal
+            .InitializeBilling(new InitializeBilling({ billingEnabled: true, workspaceId: wsId }), {
+              headers: systemHeaders,
+            })
+            .pipe(Effect.catchTag("BillingAlreadyInitialized", () => Effect.void));
           yield* peal.ChangePlanTier(
             new ChangePlanTier({
               hasPaymentMethod: true,
@@ -2265,10 +2280,11 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
             { headers: personHeaders },
           );
           const systemHeaders = yield* auth.internalSystemHeaders("stripe-race-test");
-          yield* peal.InitializeBilling(
-            new InitializeBilling({ billingEnabled: true, workspaceId: wsId }),
-            { headers: systemHeaders },
-          );
+          yield* peal
+            .InitializeBilling(new InitializeBilling({ billingEnabled: true, workspaceId: wsId }), {
+              headers: systemHeaders,
+            })
+            .pipe(Effect.catchTag("BillingAlreadyInitialized", () => Effect.void));
 
           interface StripeWebhookTestEvent {
             readonly created: number;

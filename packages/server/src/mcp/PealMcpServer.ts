@@ -2,7 +2,12 @@ import * as Domain from "@alchemy.run/domain";
 import * as DomainAi from "@alchemy.run/domain/Ai";
 import { PealApi, pealMcpExpose } from "@peal/domain";
 import { McpProtocol, McpServer } from "effect/ai";
+import * as Effect from "effect/Effect";
+import * as Headers from "effect/http/Headers";
+import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import { INTERNAL_DOMAIN_SYNC_HEADER, RequestDomainSyncId } from "../http/DomainSync.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 
 /** Path of the Remote MCP protected resource. */
@@ -52,12 +57,22 @@ export const buildOAuthProtectedResourceMetadata = (
   };
 };
 
+const mcpRequestHeaders = Effect.gen(function* () {
+  const maybeReq = yield* Effect.serviceOption(HttpServerRequest);
+  const baseHeaders = Option.isSome(maybeReq) ? maybeReq.value.headers : Headers.empty;
+  const cleaned = Headers.remove(baseHeaders, INTERNAL_DOMAIN_SYNC_HEADER);
+  const syncId = yield* RequestDomainSyncId;
+
+  return syncId !== undefined ? Headers.set(cleaned, INTERNAL_DOMAIN_SYNC_HEADER, syncId) : cleaned;
+});
+
 /**
  * Domain-derived MCP tools layer with strong consistency so an agent's read tool
  * immediately observes writes it just committed.
  */
 export const PealMcpToolsLayer = DomainAi.toMcp(PealApi, {
   expose: pealMcpExpose,
+  headers: mcpRequestHeaders,
 }).pipe(Layer.provide(Layer.succeed(Domain.DefaultConsistency, "strong")));
 
 /**

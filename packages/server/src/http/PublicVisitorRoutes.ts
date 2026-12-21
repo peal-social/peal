@@ -25,6 +25,7 @@ import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { ConnectVisitorMetadataSchema, ReviewVisitorMetadataSchema } from "./DomainSync.ts";
 import {
   randomTokenHex,
   readBoundedJsonBody,
@@ -39,22 +40,6 @@ import {
   startAdOAuthFlow,
   startSocialOAuthFlow,
 } from "./OAuthConnectRoutes.ts";
-
-const ReviewMetadataSchema = Schema.fromJsonString(
-  Schema.Struct({
-    postIds: Schema.Array(Schema.String),
-    title: Schema.String,
-  }),
-);
-
-const ConnectMetadataSchema = Schema.fromJsonString(
-  Schema.Struct({
-    allowedAdNetworks: Schema.Array(AdNetwork),
-    allowedPlatforms: Schema.Array(SocialPlatform),
-    label: Schema.String,
-    maxUses: Schema.Int,
-  }),
-);
 
 const CreateReviewBatchBodySchema = Schema.Struct({
   expiresInDays: Schema.optional(Schema.Int),
@@ -157,7 +142,9 @@ export const PublicVisitorRoutes = HttpRouter.use(
         const existingMemberships = yield* store
           .listMembershipsForUser(human.userId)
           .pipe(Effect.orElseSucceed(() => []));
-        const existingName = existingMemberships[0]?.name;
+        const existingName = existingMemberships.find(
+          (membership) => membership.workspaceId !== workspaceId,
+        )?.name;
         const resolvedEmail = human.email ?? `${human.userId}@peal.local`;
         const resolvedUserName =
           existingName !== undefined && existingName.length > 0
@@ -258,27 +245,6 @@ export const PublicVisitorRoutes = HttpRouter.use(
             ),
           );
 
-        const metadataJson = yield* Schema.encodeEffect(ReviewMetadataSchema)({
-          postIds: [...body.postIds],
-          title: body.title,
-        }).pipe(Effect.orElseSucceed(() => "{}"));
-
-        yield* store
-          .saveVisitorToken({
-            expiresAtMs,
-            kind: "review",
-            metadataJson,
-            resourceId: reviewBatchId,
-            revoked: false,
-            tokenHash,
-            workspaceId,
-          })
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
-
         const appBase = config.appUrl.replace(/\/+$/u, "");
         const reviewUrl = `${appBase}/review/${rawToken}`;
 
@@ -364,29 +330,6 @@ export const PublicVisitorRoutes = HttpRouter.use(
             }),
           );
 
-        const metadataJson = yield* Schema.encodeEffect(ConnectMetadataSchema)({
-          allowedAdNetworks: [...body.allowedAdNetworks],
-          allowedPlatforms: [...body.allowedPlatforms],
-          label: body.label,
-          maxUses,
-        }).pipe(Effect.orElseSucceed(() => "{}"));
-
-        yield* store
-          .saveVisitorToken({
-            expiresAtMs,
-            kind: "connect",
-            metadataJson,
-            resourceId: connectLinkId,
-            revoked: false,
-            tokenHash,
-            workspaceId,
-          })
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
-
         const appBase = config.appUrl.replace(/\/+$/u, "");
         const connectUrl = `${appBase}/connect/${rawToken}`;
 
@@ -445,7 +388,9 @@ export const PublicVisitorRoutes = HttpRouter.use(
             );
           }
 
-          const meta = yield* Schema.decodeEffect(ReviewMetadataSchema)(record.metadataJson).pipe(
+          const meta = yield* Schema.decodeEffect(ReviewVisitorMetadataSchema)(
+            record.metadataJson,
+          ).pipe(
             Effect.orElseSucceed(() => ({
               postIds: [] as readonly string[],
               title: "Post Review",
@@ -578,7 +523,9 @@ export const PublicVisitorRoutes = HttpRouter.use(
             );
           }
 
-          const meta = yield* Schema.decodeEffect(ConnectMetadataSchema)(record.metadataJson).pipe(
+          const meta = yield* Schema.decodeEffect(ConnectVisitorMetadataSchema)(
+            record.metadataJson,
+          ).pipe(
             Effect.orElseSucceed(() => ({
               allowedAdNetworks: [] as readonly AdNetwork[],
               allowedPlatforms: [] as readonly SocialPlatform[],
@@ -635,9 +582,9 @@ export const PublicVisitorRoutes = HttpRouter.use(
             );
           }
 
-          const meta = yield* Schema.decodeEffect(ConnectMetadataSchema)(record.metadataJson).pipe(
-            Effect.orElseSucceed(() => null),
-          );
+          const meta = yield* Schema.decodeEffect(ConnectVisitorMetadataSchema)(
+            record.metadataJson,
+          ).pipe(Effect.orElseSucceed(() => null));
           if (meta === null || !meta.allowedPlatforms.includes(platformOpt.value)) {
             return HttpServerResponse.jsonUnsafe(
               { error: `Platform "${platformOpt.value}" is not enabled on this connect link` },
@@ -733,9 +680,9 @@ export const PublicVisitorRoutes = HttpRouter.use(
             );
           }
 
-          const meta = yield* Schema.decodeEffect(ConnectMetadataSchema)(record.metadataJson).pipe(
-            Effect.orElseSucceed(() => null),
-          );
+          const meta = yield* Schema.decodeEffect(ConnectVisitorMetadataSchema)(
+            record.metadataJson,
+          ).pipe(Effect.orElseSucceed(() => null));
           if (meta === null || !meta.allowedAdNetworks.includes(networkOpt.value)) {
             return HttpServerResponse.jsonUnsafe(
               { error: `Ad network "${networkOpt.value}" is not enabled on this connect link` },
