@@ -50,6 +50,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         copiedFieldId: model.copiedFieldId,
         defaultWorkspaceDraft: model.acctDefaultWorkspaceDraft,
         emailDraft: model.acctEmailDraft,
+        isDemoMode: model.isDemoMode || workspace.sampleDataActive,
         isLiveMode: isLiveMutating(model),
         nameDraft: model.acctNameDraft,
         onChangeAvatarDraft: (initials) => AppMessage.ChangedAccountAvatarDraft({ initials }),

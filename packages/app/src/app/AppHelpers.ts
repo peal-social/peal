@@ -1,4 +1,3 @@
-import type { MediaType } from "@peal/shared/Platforms";
 import { xLinksIn } from "@peal/shared/PostText";
 import type { PlanTier } from "@peal/shared/Pricing";
 import { planRateCard } from "@peal/shared/Pricing";
@@ -271,22 +270,6 @@ export const generateRecoveryCodes = (seq: number): readonly string[] =>
 
     return `PEAL-${String(a)}-${String(b)}`;
   });
-
-export const dimensionsForMediaType = (contentType: MediaType): string => {
-  if (contentType === "video/mp4" || contentType === "video/quicktime") {
-    return "1080×1920 (9:16)";
-  }
-
-  if (contentType === "application/pdf") {
-    return "1920×1080 · 6 pages";
-  }
-
-  if (contentType === "image/png") {
-    return "1920×1080 (16:9)";
-  }
-
-  return "1080×1350 (4:5)";
-};
 
 interface ParsedMediaDimensions {
   readonly height?: number;

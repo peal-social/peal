@@ -9,6 +9,10 @@ import {
 } from "../../features/auth/AuthViews.ts";
 import { OnboardingWelcomeView } from "../../features/onboarding/OnboardingWelcomeView.ts";
 import { ClientConnectView } from "../../features/review/ClientConnectView.ts";
+import type {
+  ExternalReviewMediaItem,
+  ExternalReviewPart,
+} from "../../features/review/ExternalReviewView.ts";
 import { ExternalReviewView } from "../../features/review/ExternalReviewView.ts";
 import { readLastLoginMethod } from "../../persistence/AppPersistence.ts";
 import type { SamplePost, SampleWorkspace } from "../../state/WorkspaceData.ts";
@@ -112,17 +116,33 @@ const mapPublicReviewPost = (
   linkedAdCampaignId: null,
   liveVerified: false,
   liveVerifiedNote: null,
-  mediaIds: [],
+  mediaIds: [...(post.parts?.[0]?.mediaIds ?? [])],
   platforms: [...post.platforms],
   scheduledAtLabel: post.scheduledAtLabel,
   sortOrder: idx + 1,
   status: "inReview",
   text: post.text,
-  threadFollowUp: "",
+  threadFollowUp: post.parts?.[1]?.text ?? "",
   tiktokMode: "directPost",
   title: post.title,
   xOverrideText: "",
 });
+
+const buildPublicReviewLookups = (publicRev: NonNullable<AppModel["publicReview"]>) => {
+  const postPartsById: Record<string, readonly ExternalReviewPart[]> = {};
+  const postMediaById: Record<string, readonly ExternalReviewMediaItem[]> = {};
+
+  for (const post of publicRev.posts) {
+    if (post.parts !== undefined && post.parts.length > 0) {
+      postPartsById[post.id] = post.parts;
+    }
+    if (post.media !== undefined && post.media.length > 0) {
+      postMediaById[post.id] = post.media;
+    }
+  }
+
+  return { postMediaById, postPartsById };
+};
 
 const renderReviewView = (
   h: Html.H<AppMessage>,
@@ -133,14 +153,23 @@ const renderReviewView = (
   const publicRev = model.publicReview;
   const reviewPosts: readonly SamplePost[] =
     publicRev !== null ? publicRev.posts.map(mapPublicReviewPost) : workspace.posts;
+  const publicReviewExtras =
+    publicRev !== null
+      ? {
+          ...buildPublicReviewLookups(publicRev),
+          error: publicRev.error,
+          loading: publicRev.loading,
+        }
+      : {};
 
   return ExternalReviewView(h, {
     commentDrafts: model.reviewCommentDrafts,
     decisions: publicRev !== null ? publicRev.decisions : workspace.reviewDecisions,
-    ...(publicRev !== null ? { error: publicRev.error, loading: publicRev.loading } : {}),
+    mediaAssets: workspace.mediaAssets,
     onChangeComment: (postId, comment) => AppMessage.ChangedReviewComment({ comment, postId }),
     onChangeReviewerName: (name) => AppMessage.ChangedReviewerName({ name }),
     onRecordDecision: (postId, decision) => AppMessage.RecordedReviewDecision({ decision, postId }),
+    ...publicReviewExtras,
     posts: reviewPosts,
     reviewerName: model.reviewerName,
     token,

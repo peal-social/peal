@@ -1,5 +1,5 @@
-import { exceedsSpendCeiling } from "@peal/shared/Ads";
-import { formatUsdCents } from "@peal/ui/app";
+import { exceedsSpendCeiling, majorDecimalToMinorUnits } from "@peal/shared/Ads";
+import { formatMinorCurrency, formatUsdCents } from "@peal/ui/app";
 import { Command } from "effect/ui";
 import { buildOrganicCsv } from "../../features/analytics/AnalyticsView.ts";
 import type { SampleChangeProposal } from "../../state/WorkspaceData.ts";
@@ -71,7 +71,7 @@ export const adsHandlers = {
       !isNonSpending &&
       exceedsSpendCeiling(
         {
-          currency: "USD",
+          currency: account.currency,
           dailyBudgetCapCents: account.dailyBudgetCapCents,
           monthlySpendCeilingCents: account.monthlySpendCeilingCents,
         },
@@ -87,7 +87,7 @@ export const adsHandlers = {
           seq,
           "Blocked by hard spend ceiling",
           "warning",
-          `${formatUsdCents(target.proposedDailyBudgetCents)}/day exceeds ${account.name} limits.`,
+          `${formatMinorCurrency(target.proposedDailyBudgetCents, account.currency)}/day exceeds ${account.name} limits.`,
         ),
       });
     }
@@ -522,18 +522,29 @@ export const adsHandlers = {
       return $.model;
     }
 
+    const resolveCapMinorUnits = (
+      draft: string | undefined,
+      existingMinorUnits: number,
+    ): number => {
+      if (draft === undefined) {
+        return existingMinorUnits;
+      }
+      const parsed = Number(draft.trim());
+
+      return Number.isFinite(parsed) && parsed >= 0
+        ? majorDecimalToMinorUnits(parsed, account.currency)
+        : 0;
+    };
+
     const seq = $.model.nextSeq;
-    const dailyRaw = Number(
-      $.model.adDailyCapDrafts[accountId] ?? String(Math.round(account.dailyBudgetCapCents / 100)),
+    const dailyBudgetCapCents = resolveCapMinorUnits(
+      $.model.adDailyCapDrafts[accountId],
+      account.dailyBudgetCapCents,
     );
-    const monthlyRaw = Number(
-      $.model.adMonthlyCeilingDrafts[accountId] ??
-        String(Math.round(account.monthlySpendCeilingCents / 100)),
+    const monthlySpendCeilingCents = resolveCapMinorUnits(
+      $.model.adMonthlyCeilingDrafts[accountId],
+      account.monthlySpendCeilingCents,
     );
-    const dailyBudgetCapCents =
-      Number.isFinite(dailyRaw) && dailyRaw >= 0 ? Math.round(dailyRaw * 100) : 0;
-    const monthlySpendCeilingCents =
-      Number.isFinite(monthlyRaw) && monthlyRaw >= 0 ? Math.round(monthlyRaw * 100) : 0;
 
     if (dailyBudgetCapCents > monthlySpendCeilingCents) {
       return $.evolve({

@@ -109,6 +109,7 @@ import type {
 } from "../state/WorkspaceData.ts";
 import { makeEmptyWorkspaceRecord, SampleConnection } from "../state/WorkspaceData.ts";
 import { isSafeBrowserRedirect } from "./AppHelpers.ts";
+import { probeMediaFileMetadata } from "./MediaProbe.ts";
 
 /**
  * Pure Effect UI `Command.make` bindings connecting frontend interactions to
@@ -601,6 +602,39 @@ export const RevokeApiKeyCommand = Command.make(
     }),
 );
 
+const resolveUploadMetadata = async (
+  file: File,
+  resolvedMimeType: string,
+  width: number | null | undefined,
+  height: number | null | undefined,
+  durationMs: number | null | undefined,
+) => {
+  const hasExplicitDimensions =
+    width !== undefined && width !== null && height !== undefined && height !== null;
+  const probed = hasExplicitDimensions
+    ? { durationMs: durationMs ?? null, height, width }
+    : await probeMediaFileMetadata(file, resolvedMimeType);
+
+  return {
+    durationMs: durationMs ?? probed.durationMs,
+    height: height ?? probed.height,
+    width: width ?? probed.width,
+  };
+};
+
+const getSelectedUploadFile = (): File | null => {
+  if (typeof globalThis.document === "undefined") {
+    return null;
+  }
+
+  const input = globalThis.document.getElementById("modal-upload-file");
+  if (!(input instanceof HTMLInputElement)) {
+    return null;
+  }
+
+  return input.files?.[0] ?? null;
+};
+
 export const PickAndUploadMediaFileCommand = Command.make(
   "PickAndUploadMediaFile",
   {
@@ -614,67 +648,71 @@ export const PickAndUploadMediaFileCommand = Command.make(
   },
   ({ altText, durationMs, height, width, workspaceId }) =>
     Effect.promise(async () => {
-      if (typeof globalThis.document === "undefined") {
+      const file = getSelectedUploadFile();
+      if (file === null) {
         return null;
       }
 
-      const input = globalThis.document.getElementById("modal-upload-file");
-      if (!(input instanceof HTMLInputElement)) {
-        return null;
-      }
-
-      const file = input.files?.[0];
-      if (file === undefined) {
-        return null;
-      }
+      const resolvedMimeType = file.type || "application/octet-stream";
+      const meta = await resolveUploadMetadata(file, resolvedMimeType, width, height, durationMs);
+      const safeAlt = altText ?? "";
 
       if (!isLiveBrowserSession()) {
         const nowMs = Effect.runSync(Clock.currentTimeMillis);
 
         return {
-          altText: altText ?? "",
+          altText: safeAlt,
           byteSize: file.size,
+          durationMs: meta.durationMs,
           error: null as string | null,
           filename: file.name,
+          height: meta.height,
           mediaAssetId: `med_local_${String(nowMs)}`,
           mimeType: file.type || "image/png",
           publicUrl: "",
+          width: meta.width,
         };
       }
 
       const uploaded = await presignAndUploadMediaFile(workspaceId, file);
       if (!uploaded.ok) {
         return {
-          altText: altText ?? "",
+          altText: safeAlt,
           byteSize: file.size,
+          durationMs: meta.durationMs,
           error: uploaded.error,
           filename: file.name,
+          height: meta.height,
           mediaAssetId: "",
-          mimeType: file.type || "application/octet-stream",
+          mimeType: resolvedMimeType,
           publicUrl: "",
+          width: meta.width,
         };
       }
 
       await recordUploadedMediaRpc({
         byteSize: uploaded.data.byteSize,
         contentType: uploaded.data.mimeType,
-        durationMs: durationMs ?? null,
+        durationMs: meta.durationMs,
         fileName: uploaded.data.filename,
-        height: height ?? null,
+        height: meta.height,
         mediaId: uploaded.data.mediaAssetId,
         storageKey: uploaded.data.objectKey,
-        width: width ?? null,
+        width: meta.width,
         workspaceId,
       });
 
       return {
-        altText: altText ?? "",
+        altText: safeAlt,
         byteSize: uploaded.data.byteSize,
+        durationMs: meta.durationMs,
         error: null as string | null,
         filename: uploaded.data.filename,
+        height: meta.height,
         mediaAssetId: uploaded.data.mediaAssetId,
         mimeType: uploaded.data.mimeType,
         publicUrl: uploaded.data.publicUrl,
+        width: meta.width,
       };
     }),
 );

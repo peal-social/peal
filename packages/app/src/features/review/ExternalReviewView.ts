@@ -9,16 +9,37 @@ import {
   socialPlatformMeta,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
-import type { SamplePost, SampleReviewDecision } from "../../state/WorkspaceData.ts";
+import type {
+  SampleMediaAsset,
+  SamplePost,
+  SampleReviewDecision,
+} from "../../state/WorkspaceData.ts";
+
+export interface ExternalReviewPart {
+  readonly mediaIds: readonly string[];
+  readonly text: string;
+}
+
+export interface ExternalReviewMediaItem {
+  readonly altText?: string | undefined;
+  readonly contentType?: string | undefined;
+  readonly dimensions?: string | undefined;
+  readonly fileName?: string | undefined;
+  readonly id: string;
+  readonly publicUrl?: string | undefined;
+}
 
 interface ExternalReviewViewOptions<M> {
   readonly commentDrafts: Readonly<Record<string, string>>;
   readonly decisions: readonly SampleReviewDecision[];
   readonly error?: string | null;
   readonly loading?: boolean;
+  readonly mediaAssets?: readonly SampleMediaAsset[];
   readonly onChangeComment: (postId: string, comment: string) => M;
   readonly onChangeReviewerName: (name: string) => M;
   readonly onRecordDecision: (postId: string, decision: "approved" | "changesRequested") => M;
+  readonly postMediaById?: Readonly<Record<string, readonly ExternalReviewMediaItem[]>>;
+  readonly postPartsById?: Readonly<Record<string, readonly ExternalReviewPart[]>>;
   readonly posts: readonly SamplePost[];
   readonly reviewerName: string;
   readonly submittingPostId?: string | null;
@@ -40,9 +61,137 @@ const decisionTone: Readonly<
   pending: "neutral",
 };
 
+const resolveReviewParts = (
+  post: SamplePost,
+  explicitParts: readonly ExternalReviewPart[] | undefined,
+): readonly ExternalReviewPart[] => {
+  if (explicitParts !== undefined && explicitParts.length > 0) {
+    return explicitParts;
+  }
+
+  const parts: ExternalReviewPart[] = [{ mediaIds: [...post.mediaIds], text: post.text }];
+  if (post.threadFollowUp.trim().length > 0) {
+    parts.push({ mediaIds: [], text: post.threadFollowUp });
+  }
+
+  return parts;
+};
+
+const mediaKindLabel = (contentType: string | undefined): "image" | "video" | "other" => {
+  const normalized = contentType?.toLowerCase() ?? "";
+  if (normalized.startsWith("image/")) {
+    return "image";
+  }
+
+  if (normalized.startsWith("video/")) {
+    return "video";
+  }
+
+  return "other";
+};
+
+const formatAttachmentMeta = (resolved: ExternalReviewMediaItem | undefined): string | null => {
+  if (resolved === undefined) {
+    return null;
+  }
+
+  const parts: string[] = [];
+  if (resolved.contentType !== undefined && resolved.contentType.length > 0) {
+    parts.push(resolved.contentType);
+  }
+  if (
+    resolved.dimensions !== undefined &&
+    resolved.dimensions.length > 0 &&
+    resolved.dimensions !== "Original"
+  ) {
+    parts.push(resolved.dimensions);
+  }
+
+  return parts.length > 0 ? parts.join(" · ") : null;
+};
+
+const renderAttachmentVisual = <M>(
+  h: Html.H<M>,
+  resolved: ExternalReviewMediaItem | undefined,
+  alt: string,
+) => {
+  const publicUrl = resolved?.publicUrl;
+  if (publicUrl === undefined || publicUrl.length === 0) {
+    return false;
+  }
+
+  const kind = mediaKindLabel(resolved?.contentType);
+  if (kind === "image") {
+    return h.img
+      .attrs({
+        alt,
+        loading: "lazy",
+        src: publicUrl,
+      })
+      .class("max-h-64 w-full object-cover");
+  }
+
+  if (kind === "video") {
+    return h.video
+      .attrs({
+        controls: "",
+        playsinline: "",
+        preload: "metadata",
+        src: publicUrl,
+      })
+      .class("max-h-64 w-full bg-black object-contain");
+  }
+
+  return false;
+};
+
+const renderMediaAttachment = <M>(
+  h: Html.H<M>,
+  mediaId: string,
+  resolved: ExternalReviewMediaItem | undefined,
+  key: string,
+) => {
+  const title = resolved?.fileName ?? mediaId;
+  const alt = resolved?.altText ?? title;
+  const metaText = formatAttachmentMeta(resolved);
+  const showAltSubtitle =
+    resolved?.altText !== undefined && resolved.altText.length > 0 && resolved.altText !== title;
+
+  return h.div
+    .key(key)
+    .class(
+      "overflow-hidden rounded-xl border border-gray-200 bg-gray-50/80 dark:border-obsidian-700 dark:bg-obsidian-950/60",
+    )
+    .children(
+      renderAttachmentVisual(h, resolved, alt),
+      h.div
+        .class("flex items-center justify-between gap-2 px-3 py-2 text-xs")
+        .children(
+          h.div
+            .class("min-w-0")
+            .children(
+              h.p
+                .class("truncate font-medium text-gray-800 dark:text-obsidian-100")
+                .children(title),
+              showAltSubtitle &&
+                h.p
+                  .class("truncate text-[11px] text-gray-500 dark:text-obsidian-400")
+                  .children(alt),
+            ),
+          metaText !== null &&
+            h.span
+              .class(
+                "shrink-0 font-mono text-[11px] tabular-nums text-gray-500 dark:text-obsidian-400",
+              )
+              .children(metaText),
+        ),
+    );
+};
+
 /**
  * Zero-login mobile-first `/review/:token` weekly batch approval view.
- * Agency clients can approve or request changes from any phone with zero Peal signup.
+ * Agency clients can inspect every thread part and attached media item,
+ * then approve or request changes from any phone with zero Peal signup.
  */
 export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewOptions<M>) => {
   const reviewPosts = options.posts.filter(
@@ -57,6 +206,19 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
   const nameValid = options.reviewerName.trim().length > 0;
   const isLoading = options.loading === true;
   const hasError = options.error !== undefined && options.error !== null;
+  const workspaceMediaById = new Map<string, ExternalReviewMediaItem>(
+    (options.mediaAssets ?? []).map((asset) => [
+      asset.id,
+      {
+        altText: asset.altText,
+        contentType: asset.contentType,
+        dimensions: asset.dimensions,
+        fileName: asset.filename,
+        id: asset.id,
+        publicUrl: asset.publicUrl,
+      },
+    ]),
+  );
 
   return h.main
     .class("min-h-screen bg-gray-100 px-4 py-8 dark:bg-obsidian-950 dark:text-white")
@@ -135,6 +297,10 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                   const currentStatus = decision?.decision ?? "pending";
                   const commentDraft = options.commentDrafts[post.id] ?? decision?.comment ?? "";
                   const isBusy = options.submittingPostId === post.id;
+                  const parts = resolveReviewParts(post, options.postPartsById?.[post.id]);
+                  const postMediaLookup = new Map<string, ExternalReviewMediaItem>(
+                    (options.postMediaById?.[post.id] ?? []).map((item) => [item.id, item]),
+                  );
 
                   return PealCard(h, {
                     action: [
@@ -160,9 +326,46 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                               ),
                           ),
                         ),
-                        h.p
-                          .class("text-[13px] leading-relaxed text-gray-800 dark:text-obsidian-200")
-                          .children(post.text),
+                        ...parts.map((part, partIdx) => {
+                          const isReplyPart = partIdx > 0;
+
+                          return h.div
+                            .key(`rev-${post.id}-part-${String(partIdx)}`)
+                            .class(
+                              isReplyPart
+                                ? "space-y-2 border-l-2 border-[#415eee]/40 pl-3 dark:border-[#415eee]/50"
+                                : "space-y-2",
+                            )
+                            .children(
+                              isReplyPart &&
+                                h.p
+                                  .class(
+                                    "text-[11px] font-medium text-gray-500 dark:text-obsidian-400",
+                                  )
+                                  .children(
+                                    `Self-reply · ${String(partIdx + 1)}/${String(parts.length)}`,
+                                  ),
+                              h.p
+                                .class(
+                                  "whitespace-pre-wrap text-[13px] leading-relaxed text-gray-800 dark:text-obsidian-200",
+                                )
+                                .children(part.text),
+                              part.mediaIds.length > 0 &&
+                                h.div
+                                  .class("space-y-2")
+                                  .children(
+                                    part.mediaIds.map((mediaId, mediaIdx) =>
+                                      renderMediaAttachment(
+                                        h,
+                                        mediaId,
+                                        postMediaLookup.get(mediaId) ??
+                                          workspaceMediaById.get(mediaId),
+                                        `rev-${post.id}-part-${String(partIdx)}-media-${String(mediaIdx)}-${mediaId}`,
+                                      ),
+                                    ),
+                                  ),
+                            );
+                        }),
                         post.firstComment.length > 0 &&
                           h.p
                             .class(

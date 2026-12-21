@@ -325,7 +325,7 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         analyticsScene
           .expect(
             Locator.text(
-              "post_id,title,platform,origin,published_date,impressions,likes,comments,shares,clicks",
+              "post_id,title,platform,origin,published_date,impressions,likes,comments,shares,views",
             ),
           )
           .toExist();

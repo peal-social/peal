@@ -1,9 +1,11 @@
+import type { AdNetwork } from "@peal/shared/Ads";
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import type { PealBadgeTone, PealMonthlyBarItem } from "@peal/ui/app";
 import {
   cx,
   formatCompactCount,
-  formatUsdCents,
+  formatCurrencyMinorTotals,
+  formatMinorCurrency,
   PealBadge,
   PealButton,
   PealIcon,
@@ -121,6 +123,20 @@ const formatAuditActor = (actor: string, members: SampleWorkspace["members"]): s
   return trimmed;
 };
 
+const overviewAdNetworkLabel: Readonly<Record<AdNetwork, string>> = {
+  google: "Google",
+  meta: "Meta",
+  tiktok: "TikTok",
+  x: "X",
+};
+
+const overviewAdNetworkTone: Readonly<Record<AdNetwork, "brand" | "lavender" | "neutral">> = {
+  google: "lavender",
+  meta: "brand",
+  tiktok: "neutral",
+  x: "neutral",
+};
+
 const formatChannelsSublabel = (total: number, expiringCount: number): string => {
   if (total === 0) {
     return "connect a channel";
@@ -169,21 +185,23 @@ export const OverviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =
       };
     });
 
-  // Paid ads spend bars by ad account
-  const totalAdSpendCents = workspace.adAccounts.reduce(
-    (sum, acct) => sum + acct.currentMonthSpendCents,
-    0,
+  // Paid ads spend bars by ad account (grouped strictly by native ISO-4217 currency)
+  const formattedTotalAdSpend = formatCurrencyMinorTotals(
+    workspace.adAccounts.map((acct) => ({
+      amount: acct.currentMonthSpendCents,
+      currency: acct.currency,
+    })),
   );
   const pendingProposals = workspace.changeProposals.filter(
     (prop) => prop.status === "pendingApproval",
   );
   const adBars: readonly PealMonthlyBarItem<M>[] = workspace.adAccounts.map((acct, idx) => ({
-    formatted: formatUsdCents(acct.currentMonthSpendCents),
+    formatted: formatMinorCurrency(acct.currentMonthSpendCents, acct.currency),
     highlighted: idx === 0,
     key: `ov-ad-${acct.id}`,
-    label: acct.network === "meta" ? "Meta" : "Google",
+    label: overviewAdNetworkLabel[acct.network],
     onPress: options.onOpenAds,
-    tone: acct.network === "meta" ? "brand" : "lavender",
+    tone: overviewAdNetworkTone[acct.network],
     value: acct.currentMonthSpendCents,
   }));
 
@@ -404,7 +422,7 @@ export const OverviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =
                   .class(
                     "text-3xl font-normal tracking-[-0.02em] tabular-nums text-gray-950 dark:text-white",
                   )
-                  .children(`${String(workspace.connections.length)}/8`),
+                  .children(String(workspace.connections.length)),
                 h.span
                   .class(
                     cx(
@@ -450,7 +468,7 @@ export const OverviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =
                       .children("No ad accounts linked"),
                     h.p
                       .class("text-xs text-gray-500 dark:text-obsidian-400")
-                      .children("Connect Meta or Google Ads in read-only mode first."),
+                      .children("Connect an ad account in read-only mode first."),
                   ),
           ],
           headline: [
@@ -461,7 +479,7 @@ export const OverviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =
                   .class(
                     "text-3xl font-normal tracking-[-0.02em] tabular-nums text-gray-950 dark:text-white",
                   )
-                  .children(formatUsdCents(totalAdSpendCents)),
+                  .children(formattedTotalAdSpend),
                 h.span
                   .class("text-sm text-gray-500 dark:text-obsidian-400")
                   .children(

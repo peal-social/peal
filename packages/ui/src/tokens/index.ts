@@ -2,10 +2,13 @@ export { cn, cx, twMerge, type ClassValue } from "./cx.ts";
 export {
   adNetworkMeta,
   formatCompactCount,
+  formatCurrencyMinorTotals,
   formatInteger,
+  formatMinorCurrency,
   formatUsdCents,
   formatViewingCount,
   initialsOf,
+  minorUnitsToInputString,
   socialPlatformMeta,
   type PlatformMeta,
 } from "./format.ts";

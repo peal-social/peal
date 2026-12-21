@@ -21,6 +21,7 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type { Html } from "effect/ui/html";
+import { Dialog } from "effect/ui/kit";
 import {
   addCalendarDays,
   daysInCalendarMonth,
@@ -1438,77 +1439,104 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
         );
       })(),
 
-    // Slide-over Composer drawer (nested-shell panel)
-    options.composerOpen &&
-      (() => {
+    // Slide-over Composer drawer built on effect/ui/kit Dialog (focus move, focus trap, inert background, focus return)
+    Dialog(h, {
+      key: "publish-composer-drawer",
+      onEmit: {
+        RequestedClose: ({ reason }) =>
+          reason === "close-press" ? undefined : options.onCloseComposer,
+        RequestedOpen: () => undefined,
+        Settled: () => undefined,
+      },
+      props: {
+        modal: true,
+        open: options.composerOpen,
+      },
+      view: (dialog) => {
+        const portal = dialog.portal(h.div);
+        if (portal === undefined) {
+          return h.text("");
+        }
+
         const composerEvaluation = evaluateComposerDraft(
           options.composer.draft,
           options.composer.mediaAssets,
           options.composer.xLinkPostsBlockedOnCloud,
           options.composer.connections,
         );
+        const drawerLabel =
+          options.composer.draft.editingPostId === null
+            ? "New post composer"
+            : "Edit post composer";
 
-        return h.div
-          .attrs({
-            "aria-label":
-              options.composer.draft.editingPostId === null
-                ? "New post composer"
-                : "Edit post composer",
-            "aria-modal": "true",
-            role: "dialog",
-          })
-          .class("fixed inset-0 z-40 flex justify-end p-0 sm:p-2")
-          .children(
-            h.button
-              .attrs({ "aria-label": "Close composer", type: "button" })
-              .class("fixed inset-0 bg-black/50 backdrop-blur-[2px] dark:bg-black/70")
-              .on("click", options.onCloseComposer),
-            h.div
-              .class(
-                "relative z-50 flex h-full w-full max-w-5xl flex-col overflow-hidden bg-white shadow-2xl sm:rounded-2xl sm:border sm:border-gray-200 dark:bg-obsidian-900 dark:sm:border-obsidian-800",
-              )
-              .children(
-                h.header
-                  .class(
-                    "flex h-14 shrink-0 items-center justify-between gap-3 border-b border-gray-200 bg-white px-6 dark:border-obsidian-800 dark:bg-obsidian-900",
-                  )
-                  .children(
-                    h.div
-                      .class("flex items-center gap-2.5 text-sm")
-                      .children(
-                        h.button
-                          .attrs({ type: "button" })
-                          .class(
-                            "font-medium text-gray-500 transition-colors hover:text-gray-950 dark:text-obsidian-400 dark:hover:text-white cursor-pointer",
-                          )
-                          .on("click", options.onCloseComposer)
-                          .children("Publish"),
-                        h.span
-                          .attr("aria-hidden", "true")
-                          .class("text-gray-300 dark:text-obsidian-600")
-                          .children("›"),
-                        h.span
-                          .class("font-medium text-gray-950 dark:text-white")
-                          .children(
-                            options.composer.draft.editingPostId === null
-                              ? "New post"
-                              : "Edit post",
-                          ),
-                      ),
-                    h.button
-                      .attrs({ "aria-label": "Close composer drawer", type: "button" })
-                      .class(
-                        "inline-flex h-8 w-8 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-obsidian-400 dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
-                      )
-                      .on("click", options.onCloseComposer)
-                      .children(PealIcon(h, pealIcons.x, "h-4 w-4")),
-                  ),
-                h.div
-                  .class("flex-1 overflow-y-auto px-5 py-6 md:px-8")
-                  .children(ComposerView(h, options.composer, composerEvaluation)),
-                ComposerStickyFooter(h, options.composer, composerEvaluation),
-              ),
-          );
-      })(),
+        return portal.children(
+          dialog.backdrop(
+            h.div.class("fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px] dark:bg-black/70"),
+          ),
+          dialog
+            .viewport(
+              h.div.class("pointer-events-none fixed inset-0 z-40 flex justify-end p-0 sm:p-2"),
+            )
+            .children(
+              dialog
+                .popup(
+                  h.div
+                    .attrs({ "aria-label": drawerLabel })
+                    .class(
+                      "pointer-events-auto relative z-50 flex h-full w-full max-w-5xl flex-col overflow-hidden bg-white shadow-2xl focus:outline-none sm:rounded-2xl sm:border sm:border-gray-200 dark:bg-obsidian-900 dark:sm:border-obsidian-800",
+                    ),
+                )
+                .children(
+                  h.header
+                    .class(
+                      "flex h-14 shrink-0 items-center justify-between gap-3 border-b border-gray-200 bg-white px-6 dark:border-obsidian-800 dark:bg-obsidian-900",
+                    )
+                    .children(
+                      h.div
+                        .class("flex items-center gap-2.5 text-sm")
+                        .children(
+                          h.button
+                            .attrs({ type: "button" })
+                            .class(
+                              "font-medium text-gray-500 transition-colors hover:text-gray-950 dark:text-obsidian-400 dark:hover:text-white cursor-pointer",
+                            )
+                            .on("click", options.onCloseComposer)
+                            .children("Publish"),
+                          h.span
+                            .attr("aria-hidden", "true")
+                            .class("text-gray-300 dark:text-obsidian-600")
+                            .children("›"),
+                          dialog
+                            .title(h.h2.class("font-medium text-gray-950 dark:text-white"))
+                            .children(
+                              options.composer.draft.editingPostId === null
+                                ? "New post"
+                                : "Edit post",
+                            ),
+                        ),
+                      dialog
+                        .close(
+                          h.button
+                            .attrs({
+                              "aria-label": "Close composer drawer",
+                              "data-slot": "dialog-close",
+                              type: "button",
+                            })
+                            .class(
+                              "inline-flex h-8 w-8 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/25 dark:text-obsidian-400 dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
+                            )
+                            .on("click", options.onCloseComposer),
+                        )
+                        .children(PealIcon(h, pealIcons.x, "h-4 w-4")),
+                    ),
+                  h.div
+                    .class("flex-1 overflow-y-auto px-5 py-6 md:px-8")
+                    .children(ComposerView(h, options.composer, composerEvaluation)),
+                  ComposerStickyFooter(h, options.composer, composerEvaluation),
+                ),
+            ),
+        );
+      },
+    }),
   );
 };
