@@ -6,6 +6,8 @@ import {
   listPlaylistItems,
   listVideos,
 } from "@distilled.cloud/gcp/youtube_v3";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
 import { fetchMediaBytes } from "./MediaFetch.ts";
@@ -73,6 +75,8 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     );
 
     const items = response.items ?? [];
+    const nowMs = yield* Clock.currentTimeMillis;
+    const fallbackPublishedAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
 
     return items.flatMap((video) => {
       const id = video.id;
@@ -99,7 +103,7 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
           likes: parseStat(video.statistics?.likeCount),
           permalink: `https://www.youtube.com/watch?v=${id}`,
           platform: "youtube" as const,
-          publishedAtIso: video.snippet?.publishedAt ?? "2026-12-15T00:00:00.000Z",
+          publishedAtIso: video.snippet?.publishedAt ?? fallbackPublishedAtIso,
           reach: null,
           saves: null,
           shares: null,
@@ -201,7 +205,7 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     };
   }),
 
-  verifyLive: Effect.fn(function* (credentials, externalPostId) {
+  verifyLive: Effect.fn(function* (credentials, externalPostId, options) {
     const creds = GcpCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });
@@ -217,18 +221,27 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     );
 
     const video = listed.items?.[0];
+    const verified = video?.id === externalPostId;
     const privacy = video?.status?.privacyStatus;
-    const publiclyVisible = privacy === "public";
+    const expectedPrivacy =
+      options?.targetOptions?.platform === "youtube"
+        ? (options.targetOptions.privacy ?? "public")
+        : "public";
+    const publiclyVisible = verified && privacy === "public";
+    const matchesExpectedVisibility = verified && privacy === expectedPrivacy;
 
     return {
       externalPostId,
+      matchesExpectedVisibility,
       permalink: `https://www.youtube.com/watch?v=${externalPostId}`,
       platform: "youtube" as const,
       publiclyVisible,
-      ...(publiclyVisible
+      ...(matchesExpectedVisibility
         ? {}
-        : { reason: `YouTube video privacyStatus=${String(privacy ?? "missing")}` }),
-      verified: video?.id === externalPostId,
+        : {
+            reason: `YouTube video privacyStatus=${String(privacy ?? "missing")} (expected ${expectedPrivacy})`,
+          }),
+      verified,
     };
   }),
 });

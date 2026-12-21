@@ -78,8 +78,16 @@ export interface PublishPostResult {
   readonly warnings: readonly string[];
 }
 
+export interface VerifyLiveOptions {
+  readonly targetOptions?: TargetOptions;
+}
+
 export interface LiveVerificationResult {
   readonly externalPostId: string;
+  /** True when the live platform state matches the user's requested visibility/delivery mode. */
+  readonly matchesExpectedVisibility?: boolean;
+  /** True when the platform is still processing the upload and verification should retry later. */
+  readonly pendingProcessing?: boolean;
   readonly permalink?: string;
   readonly platform: SocialPlatform;
   readonly publiclyVisible: boolean;
@@ -123,6 +131,7 @@ export interface SocialPlatformAdapter {
   readonly verifyLive: (
     credentials: SocialCredentials,
     externalPostId: string,
+    options?: VerifyLiveOptions,
   ) => Effect.Effect<LiveVerificationResult, SocialAdapterError>;
 }
 

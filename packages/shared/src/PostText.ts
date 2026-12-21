@@ -370,11 +370,23 @@ const mebibyte = 1024 * 1024;
 const second = 1000;
 const minute = 60 * second;
 
+/**
+ * Maximum binary video payload buffered by server-side social adapters (X, LinkedIn, YouTube,
+ * Bluesky, and TikTok FILE_UPLOAD). Kept aligned with `MAX_SOCIAL_MEDIA_BYTES` in `@peal/server`
+ * so oversized videos are rejected pre-flight before scheduling.
+ */
+export const MAX_BINARY_UPLOAD_VIDEO_BYTES = 100 * mebibyte;
+
+/**
+ * Maximum video payload accepted by Peal media storage and URL-pull adapters (Threads, Facebook).
+ */
+export const MAX_URL_PULL_VIDEO_BYTES = 1024 * mebibyte;
+
 const blueskyImage: FormatLimits = { maxByteSize: 2_000_000 };
 const linkedinImage: FormatLimits = { maxPixels: 36_152_320 };
 const xImage: FormatLimits = { maxByteSize: 5 * mebibyte };
 const xVideo: FormatLimits = {
-  maxByteSize: 512 * mebibyte,
+  maxByteSize: MAX_BINARY_UPLOAD_VIDEO_BYTES,
   maxDurationMs: 140 * second,
   minDurationMs: 500,
 };
@@ -384,12 +396,13 @@ const threadsImage: FormatLimits = {
 };
 const threadsVideo: FormatLimits = {
   aspectRatio: { maximum: 10, minimum: 0.01 },
-  maxByteSize: 1024 * mebibyte,
+  maxByteSize: MAX_URL_PULL_VIDEO_BYTES,
   maxDurationMs: 5 * minute,
 };
 const facebookImage: FormatLimits = { maxByteSize: 10 * mebibyte };
+const facebookVideo: FormatLimits = { maxByteSize: MAX_URL_PULL_VIDEO_BYTES };
 const youtubeVideo: FormatLimits = {
-  maxByteSize: 256 * 1024 * mebibyte,
+  maxByteSize: MAX_BINARY_UPLOAD_VIDEO_BYTES,
   maxDurationMs: 12 * 60 * minute,
 };
 const instagramVideo: FormatLimits = {
@@ -403,13 +416,14 @@ const tiktokImage: FormatLimits = {
   maxPixels: 1920 * 1080,
 };
 const tiktokVideo: FormatLimits = {
-  maxByteSize: 4096 * mebibyte,
+  maxByteSize: MAX_BINARY_UPLOAD_VIDEO_BYTES,
   maxDurationMs: 10 * minute,
   sideRange: { maximum: 4096, minimum: 360 },
 };
 
 const verticalVideo: FormatLimits = {
   aspectRatio: { maximum: 0.6, minimum: 0.5 },
+  maxByteSize: MAX_URL_PULL_VIDEO_BYTES,
   minDurationMs: 3 * second,
   sideRange: { maximum: 8192, minimum: 540 },
 };
@@ -492,7 +506,7 @@ export const platformRules: Readonly<Record<SocialPlatform, PlatformRules>> = {
         "image/jpeg": blueskyImage,
         "image/png": blueskyImage,
         "image/webp": blueskyImage,
-        "video/mp4": { maxByteSize: 300_000_000, maxDurationMs: 3 * minute },
+        "video/mp4": { maxByteSize: MAX_BINARY_UPLOAD_VIDEO_BYTES, maxDurationMs: 3 * minute },
       },
       maxVideos: 1,
       mixesKinds: false,
@@ -511,8 +525,8 @@ export const platformRules: Readonly<Record<SocialPlatform, PlatformRules>> = {
         "image/gif": facebookImage,
         "image/jpeg": facebookImage,
         "image/png": facebookImage,
-        "video/mp4": {},
-        "video/quicktime": {},
+        "video/mp4": facebookVideo,
+        "video/quicktime": facebookVideo,
       },
       maxVideos: 1,
       mixesKinds: false,
@@ -554,7 +568,7 @@ export const platformRules: Readonly<Record<SocialPlatform, PlatformRules>> = {
         "image/jpeg": linkedinImage,
         "image/png": linkedinImage,
         "video/mp4": {
-          maxByteSize: 500 * mebibyte,
+          maxByteSize: MAX_BINARY_UPLOAD_VIDEO_BYTES,
           maxDurationMs: 30 * minute,
           minByteSize: 75_000,
           minDurationMs: 3 * second,

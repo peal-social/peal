@@ -12,6 +12,7 @@ import {
   initializeUploadVideo,
 } from "@distilled.cloud/linkedin/linkedin";
 import * as LinkedInRetry from "@distilled.cloud/linkedin/Retry";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -19,6 +20,15 @@ import * as Redacted from "effect/Redacted";
 import { fetchMediaBytes, uploadBinaryPut } from "./MediaFetch.ts";
 import type { SocialMediaAttachment, SocialPlatformAdapter } from "./SocialAdapter.ts";
 import { SocialAdapterError, runDistilled, runPrePublishDistilled } from "./SocialAdapter.ts";
+
+const LINKEDIN_LITTLE_TEXT_RESERVED_RE = /[|{}@[\]()<>\\*_~]/gu;
+
+/**
+ * Escapes LinkedIn Posts API "little text" reserved characters (`| { } @ [ ] ( ) < > \ * _ ~`)
+ * so commentary is not truncated or mangled by LinkedIn's parser while preserving `#hashtags`.
+ */
+export const escapeLinkedInCommentary = (text: string): string =>
+  text.replace(LINKEDIN_LITTLE_TEXT_RESERVED_RE, "\\$&");
 
 interface LinkedInShareStats {
   readonly clicks: number | null;
@@ -69,6 +79,7 @@ const fetchOrgShareStatsByUrn = (
 const toLinkedInNativePost = (
   post: { readonly id?: string | undefined; readonly publishedAt?: number | undefined },
   statsByUrn: ReadonlyMap<string, LinkedInShareStats>,
+  fallbackPublishedAtIso: string,
 ) => {
   const id = post.id;
   if (id === undefined || id.length === 0) {
@@ -89,7 +100,7 @@ const toLinkedInNativePost = (
       publishedAtIso:
         post.publishedAt !== undefined
           ? DateTime.formatIso(DateTime.makeUnsafe(post.publishedAt))
-          : "2026-12-15T00:00:00.000Z",
+          : fallbackPublishedAtIso,
       reach: stats?.reach ?? null,
       saves: null,
       shares: stats?.shares ?? null,
@@ -135,8 +146,12 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
       httpClient,
       credentials.externalAccountId,
     );
+    const nowMs = yield* Clock.currentTimeMillis;
+    const fallbackPublishedAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
 
-    return (response.elements ?? []).flatMap((post) => toLinkedInNativePost(post, statsByUrn));
+    return (response.elements ?? []).flatMap((post) =>
+      toLinkedInNativePost(post, statsByUrn, fallbackPublishedAtIso),
+    );
   }),
 
   platform: "linkedin",
@@ -372,7 +387,7 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
       httpClient,
       createPost({
         author: ownerUrn,
-        commentary: input.text,
+        commentary: escapeLinkedInCommentary(input.text),
         ...(content !== undefined ? { content } : {}),
         distribution: {
           feedDistribution: "MAIN_FEED",
@@ -431,7 +446,7 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
     };
   }),
 
-  verifyLive: Effect.fn(function* (credentials, externalPostId) {
+  verifyLive: Effect.fn(function* (credentials, externalPostId, options) {
     const creds = LinkedInCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });
@@ -443,19 +458,38 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
       getPost({ postId: externalPostId }),
     );
 
-    const publiclyVisible = post.lifecycleState === "PUBLISHED" && post.visibility === "PUBLIC";
+    const verified = post.id !== undefined;
+    const requestedVisibility =
+      options?.targetOptions?.platform === "linkedin"
+        ? options.targetOptions.visibility
+        : undefined;
+    let expectedVisibility: "CONNECTIONS" | "LOGGED_IN" | "PUBLIC" = "PUBLIC";
+    if (requestedVisibility === "loggedIn") {
+      expectedVisibility = "LOGGED_IN";
+    } else if (
+      requestedVisibility === "connections" &&
+      !credentials.externalAccountId.startsWith("urn:li:organization:")
+    ) {
+      expectedVisibility = "CONNECTIONS";
+    }
+
+    const publiclyVisible =
+      verified && post.lifecycleState === "PUBLISHED" && post.visibility === "PUBLIC";
+    const matchesExpectedVisibility =
+      verified && post.lifecycleState === "PUBLISHED" && post.visibility === expectedVisibility;
 
     return {
       externalPostId,
+      matchesExpectedVisibility,
       permalink: `https://www.linkedin.com/feed/update/${externalPostId}`,
       platform: "linkedin" as const,
       publiclyVisible,
-      ...(publiclyVisible
+      ...(matchesExpectedVisibility
         ? {}
         : {
-            reason: `LinkedIn lifecycleState=${String(post.lifecycleState)} visibility=${String(post.visibility)}`,
+            reason: `LinkedIn lifecycleState=${String(post.lifecycleState)} visibility=${String(post.visibility)} (expected ${expectedVisibility})`,
           }),
-      verified: post.id !== undefined,
+      verified,
     };
   }),
 });

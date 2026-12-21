@@ -8,6 +8,8 @@ import {
   listIGUserMedia,
 } from "@distilled.cloud/meta-business/meta-business";
 import * as MetaRetry from "@distilled.cloud/meta-business/Retry";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
@@ -19,6 +21,20 @@ import {
   runDistilled,
   runPrePublishDistilled,
 } from "./SocialAdapter.ts";
+
+const resolveInstagramPermalink = (
+  mediaId: string,
+  meta?: { readonly permalink?: string | undefined; readonly shortcode?: string | undefined },
+): string => {
+  if (meta?.permalink !== undefined && meta.permalink.length > 0) {
+    return meta.permalink;
+  }
+  if (meta?.shortcode !== undefined && meta.shortcode.length > 0) {
+    return `https://www.instagram.com/p/${meta.shortcode}/`;
+  }
+
+  return `https://www.instagram.com/p/${mediaId}/`;
+};
 
 const readInsightNumber = (
   metrics: ReadonlyArray<{
@@ -49,7 +65,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
     });
 
     const mediaList = yield* listIGUserMedia({
-      fields: ["id", "permalink", "timestamp", "like_count", "comments_count"],
+      fields: ["id", "permalink", "shortcode", "timestamp", "like_count", "comments_count"],
       ig_user_id: credentials.externalAccountId,
       limit,
     }).pipe(
@@ -59,6 +75,8 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
     );
 
     const items = mediaList.data ?? [];
+    const nowMs = yield* Clock.currentTimeMillis;
+    const fallbackPublishedAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
 
     return yield* Effect.forEach(
       items,
@@ -86,9 +104,9 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
             externalPostId: mediaId,
             impressions: null,
             likes: item.like_count !== undefined ? Math.trunc(item.like_count) : null,
-            permalink: item.permalink ?? `https://www.instagram.com/p/${mediaId}/`,
+            permalink: resolveInstagramPermalink(mediaId, item),
             platform: "instagram" as const,
-            publishedAtIso: item.timestamp ?? "2026-12-15T00:00:00.000Z",
+            publishedAtIso: item.timestamp ?? fallbackPublishedAtIso,
             reach: readInsightNumber(metricRows, "reach"),
             saves: readInsightNumber(metricRows, "saved"),
             shares: readInsightNumber(metricRows, "shares"),
@@ -330,12 +348,23 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
       }
     }
 
+    const mediaDetails = yield* getIGMedia({
+      fields: ["id", "permalink", "shortcode"],
+      ig_media_id: mediaId,
+    }).pipe(
+      MetaRetry.none,
+      Effect.provide(creds),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.option,
+    );
+    const permalink = resolveInstagramPermalink(mediaId, Option.getOrUndefined(mediaDetails));
+
     return {
       externalPostId: mediaId,
       ...(firstCommentId !== undefined ? { firstCommentId } : {}),
       liveVerified: true,
       mode: "direct" as const,
-      permalink: `https://www.instagram.com/p/${mediaId}/`,
+      permalink,
       platform: "instagram" as const,
       threadIds: [mediaId],
       warnings,
@@ -352,7 +381,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
       creds,
       httpClient,
       getIGMedia({
-        fields: ["id", "permalink", "media_type"],
+        fields: ["id", "permalink", "shortcode", "media_type"],
         ig_media_id: externalPostId,
       }),
     );
@@ -361,7 +390,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
 
     return {
       externalPostId,
-      permalink: media.permalink ?? `https://www.instagram.com/p/${externalPostId}/`,
+      permalink: resolveInstagramPermalink(externalPostId, media),
       platform: "instagram" as const,
       publiclyVisible: ok,
       verified: ok,

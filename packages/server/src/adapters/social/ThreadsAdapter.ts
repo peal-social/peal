@@ -7,6 +7,8 @@ import {
   listProfilePosts,
 } from "@distilled.cloud/meta-threads/meta-threads";
 import * as ThreadsRetry from "@distilled.cloud/meta-threads/Retry";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
@@ -18,6 +20,21 @@ import {
   runDistilled,
   runPrePublishDistilled,
 } from "./SocialAdapter.ts";
+
+const resolveThreadsPermalink = (
+  handleSlug: string,
+  mediaId: string,
+  meta?: { readonly permalink?: string | undefined; readonly shortcode?: string | undefined },
+): string => {
+  if (meta?.permalink !== undefined && meta.permalink.length > 0) {
+    return meta.permalink;
+  }
+  if (meta?.shortcode !== undefined && meta.shortcode.length > 0) {
+    return `https://www.threads.net/@${handleSlug}/post/${meta.shortcode}`;
+  }
+
+  return `https://www.threads.net/@${handleSlug}/post/${mediaId}`;
+};
 
 /**
  * Threads adapter powered by `@distilled.cloud/meta-threads`:
@@ -36,7 +53,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       creds,
       httpClient,
       listProfilePosts({
-        fields: ["id", "permalink", "timestamp"],
+        fields: ["id", "permalink", "shortcode", "timestamp"],
         limit,
         username: credentials.handle.replace(/^@/, ""),
       }),
@@ -44,6 +61,9 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
 
     const posts = response.data ?? [];
     const validPosts = posts.filter((post) => post.id !== undefined && post.id.length > 0);
+    const handleSlug = credentials.handle.replace(/^@/, "");
+    const nowMs = yield* Clock.currentTimeMillis;
+    const fallbackPublishedAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
 
     return yield* Effect.forEach(
       validPosts,
@@ -79,11 +99,9 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
             externalPostId: id,
             impressions: null,
             likes: pick("likes"),
-            permalink:
-              post.permalink ??
-              `https://www.threads.net/@${credentials.handle.replace(/^@/, "")}/post/${id}`,
+            permalink: resolveThreadsPermalink(handleSlug, id, post),
             platform: "threads" as const,
-            publishedAtIso: post.timestamp ?? "2026-12-15T00:00:00.000Z",
+            publishedAtIso: post.timestamp ?? fallbackPublishedAtIso,
             reach: null,
             saves: null,
             shares: totalShares,
@@ -318,13 +336,27 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     }
 
     const handleSlug = input.credentials.handle.replace(/^@/, "");
+    const mediaDetails = yield* getMedia({
+      fields: ["id", "permalink", "shortcode"],
+      threads_media_id: rootId,
+    }).pipe(
+      ThreadsRetry.none,
+      Effect.provide(creds),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.option,
+    );
+    const permalink = resolveThreadsPermalink(
+      handleSlug,
+      rootId,
+      Option.getOrUndefined(mediaDetails),
+    );
 
     return {
       externalPostId: rootId,
       ...(firstCommentId !== undefined ? { firstCommentId } : {}),
       liveVerified: true,
       mode: "direct" as const,
-      permalink: `https://www.threads.net/@${handleSlug}/post/${rootId}`,
+      permalink,
       platform: "threads" as const,
       threadIds,
       warnings,
@@ -341,18 +373,17 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       creds,
       httpClient,
       getMedia({
-        fields: ["id", "permalink"],
+        fields: ["id", "permalink", "shortcode"],
         threads_media_id: externalPostId,
       }),
     );
 
     const ok = media.id === externalPostId;
+    const handleSlug = credentials.handle.replace(/^@/, "");
 
     return {
       externalPostId,
-      permalink:
-        media.permalink ??
-        `https://www.threads.net/@${credentials.handle.replace(/^@/, "")}/post/${externalPostId}`,
+      permalink: resolveThreadsPermalink(handleSlug, externalPostId, media),
       platform: "threads" as const,
       publiclyVisible: ok,
       verified: ok,

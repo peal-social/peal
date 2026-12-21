@@ -12,6 +12,7 @@ import {
 } from "@distilled.cloud/tiktok/tiktok";
 import * as TikTokUpload from "@distilled.cloud/tiktok/Upload";
 import { validateTikTokDisclosures } from "@peal/shared/PostText";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -20,7 +21,11 @@ import * as Schema from "effect/Schema";
 import type { PublicHttpShape } from "../../outbound/PublicHttp.ts";
 import { stripTrailingSlashes } from "../../shared/ServerHelpers.ts";
 import { fetchMediaBytes } from "./MediaFetch.ts";
-import type { SocialPlatformAdapter } from "./SocialAdapter.ts";
+import type {
+  LiveVerificationResult,
+  SocialPlatformAdapter,
+  VerifyLiveOptions,
+} from "./SocialAdapter.ts";
 import { SocialAdapterError, asPrePublishError, classifyDistilledError } from "./SocialAdapter.ts";
 
 export const TIKTOK_MIN_CHUNK_BYTES = 5 * 1024 * 1024;
@@ -375,6 +380,63 @@ const mapTikTokSdkError = (
   return classifyDistilledError("tiktok", formatTikTokErrorDetail(err));
 };
 
+const evaluateTikTokLiveVerification = (input: {
+  readonly externalPostId: string;
+  readonly failReason: string | undefined;
+  readonly handleSlug: string;
+  readonly options: VerifyLiveOptions | undefined;
+  readonly publicIds: readonly (number | string)[];
+  readonly status: string;
+}): LiveVerificationResult => {
+  if (input.status === "PROCESSING_UPLOAD" || input.status === "PROCESSING_DOWNLOAD") {
+    return {
+      externalPostId: input.externalPostId,
+      matchesExpectedVisibility: false,
+      pendingProcessing: true,
+      platform: "tiktok",
+      publiclyVisible: false,
+      reason: `TikTok publish is still processing (status=${input.status})`,
+      verified: false,
+    };
+  }
+
+  const firstPublicId = input.publicIds[0];
+  const hasPublicId =
+    firstPublicId !== undefined &&
+    (Predicate.isNumber(firstPublicId) ||
+      (Predicate.isString(firstPublicId) && String(firstPublicId).length > 0));
+  const publiclyVisible = input.status === "PUBLISH_COMPLETE" && hasPublicId;
+  const tiktokOptions =
+    input.options?.targetOptions?.platform === "tiktok" ? input.options.targetOptions : undefined;
+  const expectedDraftInbox = tiktokOptions?.deliveryMode === "draftInbox";
+  const expectedPrivacy = tiktokOptions?.privacyLevel ?? "PUBLIC_TO_EVERYONE";
+
+  let matchesExpectedVisibility = publiclyVisible;
+  if (expectedDraftInbox) {
+    matchesExpectedVisibility = input.status === "SEND_TO_USER_INBOX";
+  } else if (expectedPrivacy !== "PUBLIC_TO_EVERYONE") {
+    matchesExpectedVisibility = input.status === "PUBLISH_COMPLETE";
+  }
+
+  return {
+    externalPostId: input.externalPostId,
+    matchesExpectedVisibility,
+    ...(hasPublicId
+      ? { permalink: `https://www.tiktok.com/@${input.handleSlug}/video/${String(firstPublicId)}` }
+      : {}),
+    platform: "tiktok",
+    publiclyVisible,
+    ...(matchesExpectedVisibility
+      ? {}
+      : {
+          reason:
+            input.failReason ??
+            `TikTok publish status=${input.status} with ${String(input.publicIds.length)} publicly visible post id(s) (private/quarantined or unexpected visibility)`,
+        }),
+    verified: input.status === "PUBLISH_COMPLETE" || input.status === "SEND_TO_USER_INBOX",
+  };
+};
+
 /**
  * TikTok adapter powered by Effect-native `@distilled.cloud/tiktok` (Open API v2) and
  * `@distilled.cloud/tiktok-business`:
@@ -407,6 +469,8 @@ export const makeTikTokAdapter = (
     );
 
     const handle = credentials.handle.replace(/^@/, "");
+    const nowMs = yield* Clock.currentTimeMillis;
+    const fallbackPublishedAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
 
     return (parsed.data?.videos ?? []).flatMap((video) => {
       const id = video.id;
@@ -426,7 +490,7 @@ export const makeTikTokAdapter = (
           publishedAtIso:
             video.create_time !== undefined
               ? DateTime.formatIso(DateTime.makeUnsafe(video.create_time * 1000))
-              : "2026-12-15T00:00:00.000Z",
+              : fallbackPublishedAtIso,
           reach: null,
           saves: null,
           shares: video.share_count !== undefined ? Math.trunc(video.share_count) : null,
@@ -742,7 +806,7 @@ export const makeTikTokAdapter = (
     };
   }),
 
-  verifyLive: Effect.fn(function* (credentials, externalPostId) {
+  verifyLive: Effect.fn(function* (credentials, externalPostId, options) {
     const ttCreds = TikTokCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });
@@ -756,31 +820,13 @@ export const makeTikTokAdapter = (
       Effect.mapError((err) => mapTikTokSdkError(err, "status fetch")),
     );
 
-    const status = decoded.data?.status ?? "UNKNOWN";
-    const publicIds = decoded.data?.publicaly_available_post_id ?? [];
-    const firstPublicId = publicIds[0];
-    const hasPublicId =
-      firstPublicId !== undefined &&
-      (Predicate.isNumber(firstPublicId) ||
-        (Predicate.isString(firstPublicId) && String(firstPublicId).length > 0));
-    const publiclyVisible = status === "PUBLISH_COMPLETE" && hasPublicId;
-    const handleSlug = credentials.handle.replace(/^@/, "");
-
-    return {
+    return evaluateTikTokLiveVerification({
       externalPostId,
-      ...(hasPublicId
-        ? { permalink: `https://www.tiktok.com/@${handleSlug}/video/${String(firstPublicId)}` }
-        : {}),
-      platform: "tiktok" as const,
-      publiclyVisible,
-      ...(publiclyVisible
-        ? {}
-        : {
-            reason:
-              decoded.data?.fail_reason ??
-              `TikTok publish status=${status} with ${String(publicIds.length)} publicly visible post id(s) (private/quarantined or still processing)`,
-          }),
-      verified: status === "PUBLISH_COMPLETE" || status === "SEND_TO_USER_INBOX",
-    };
+      failReason: decoded.data?.fail_reason,
+      handleSlug: credentials.handle.replace(/^@/, ""),
+      options,
+      publicIds: decoded.data?.publicaly_available_post_id ?? [],
+      status: decoded.data?.status ?? "UNKNOWN",
+    });
   }),
 });

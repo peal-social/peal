@@ -8,6 +8,8 @@ import {
   listPagePublishedPosts,
 } from "@distilled.cloud/meta-business/meta-business";
 import * as MetaRetry from "@distilled.cloud/meta-business/Retry";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
@@ -38,6 +40,8 @@ export const makeFacebookAdapter = (httpClient: HttpClient.HttpClient): SocialPl
     );
 
     const items = list.data ?? [];
+    const nowMs = yield* Clock.currentTimeMillis;
+    const fallbackPublishedAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
 
     return yield* Effect.forEach(
       items,
@@ -78,7 +82,7 @@ export const makeFacebookAdapter = (httpClient: HttpClient.HttpClient): SocialPl
             likes: null,
             permalink: post.permalink_url ?? `https://www.facebook.com/${postId}`,
             platform: "facebook" as const,
-            publishedAtIso: post.created_time ?? "2026-12-15T00:00:00.000Z",
+            publishedAtIso: post.created_time ?? fallbackPublishedAtIso,
             reach: pick("post_total_media_view_unique"),
             saves: null,
             shares: shareCount,

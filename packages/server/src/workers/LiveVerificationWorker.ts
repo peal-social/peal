@@ -2,6 +2,7 @@ import { PealApi, RecordTargetLiveVerification } from "@peal/domain";
 import { PostId, PostTargetId, WorkspaceId } from "@peal/shared/Ids";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import type * as Headers from "effect/http/Headers";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
@@ -84,6 +85,154 @@ const withLiveVerificationTargetLock = <A, E, R>(
       }),
   );
 };
+
+const handlePendingLiveVerification = (input: {
+  readonly headers: Headers.Headers;
+  readonly job: { readonly attempts: number; readonly id: string; readonly maxAttempts: number };
+  readonly peal: (typeof PealApi.Client)["Service"];
+  readonly platform: string;
+  readonly postId: PostId;
+  readonly reason: string | undefined;
+  readonly store: OperationalStore["Service"];
+  readonly targetId: PostTargetId;
+  readonly targetIdRaw: string;
+  readonly workspaceId: WorkspaceId;
+  readonly workspaceIdRaw: string;
+}): Effect.Effect<null> =>
+  Effect.gen(function* () {
+    if (input.job.attempts < input.job.maxAttempts) {
+      const nowMs = yield* Clock.currentTimeMillis;
+      const backoffMs = Math.min(
+        60_000 * 2 ** Math.max(0, input.job.attempts - 1),
+        MAX_LIVE_VERIFICATION_BACKOFF_MS,
+      );
+      yield* input.store
+        .failJob(
+          input.job.id,
+          input.reason ?? `${input.platform} post is still processing`,
+          nowMs + backoffMs,
+          input.job.attempts,
+        )
+        .pipe(
+          catchAndWarnWorkerFailure({
+            entityId: input.job.id,
+            message: "Failed to reschedule liveVerification job while platform is still processing",
+            operation: "fail_job",
+            worker: "live-verification",
+            workspaceId: input.workspaceIdRaw,
+          }),
+        );
+      return null;
+    }
+
+    yield* input.peal
+      .RecordTargetLiveVerification(
+        new RecordTargetLiveVerification({
+          liveVerification: "unknown",
+          postId: input.postId,
+          targetId: input.targetId,
+          workspaceId: input.workspaceId,
+        }),
+        { headers: input.headers },
+      )
+      .pipe(
+        catchAndWarnWorkerFailure({
+          entityId: input.targetIdRaw,
+          message:
+            "Failed to record unknown live verification status after processing retries exhausted",
+          operation: "record_live_verification",
+          worker: "live-verification",
+          workspaceId: input.workspaceIdRaw,
+        }),
+      );
+    yield* input.store.completeJob(input.job.id, input.job.attempts).pipe(
+      catchAndWarnWorkerFailure({
+        entityId: input.job.id,
+        message: "Failed to complete liveVerification job after processing retries",
+        operation: "complete_job",
+        worker: "live-verification",
+        workspaceId: input.workspaceIdRaw,
+      }),
+    );
+
+    return null;
+  });
+
+const handleFailedLiveVerification = (input: {
+  readonly failure: { readonly kind: string; readonly reason: string };
+  readonly headers: Headers.Headers;
+  readonly job: { readonly attempts: number; readonly id: string; readonly maxAttempts: number };
+  readonly peal: (typeof PealApi.Client)["Service"];
+  readonly platform: string;
+  readonly postId: PostId;
+  readonly store: OperationalStore["Service"];
+  readonly targetId: PostTargetId;
+  readonly targetIdRaw: string;
+  readonly workspaceId: WorkspaceId;
+  readonly workspaceIdRaw: string;
+}): Effect.Effect<null> =>
+  Effect.gen(function* () {
+    const isTransient =
+      input.failure.kind === "rate_limited" ||
+      input.failure.kind === "pre_publish_error" ||
+      input.failure.kind === "network_error";
+    yield* warnWorkerFailure({
+      entityId: input.job.id,
+      errorTag: input.failure.kind,
+      message: `Live verification failed for ${input.platform} post`,
+      operation: "verify_live",
+      reason: input.failure.reason,
+      worker: "live-verification",
+      workspaceId: input.workspaceIdRaw,
+    });
+    if (isTransient && input.job.attempts < input.job.maxAttempts) {
+      const nowMs = yield* Clock.currentTimeMillis;
+      const backoffMs = Math.min(60_000 * input.job.attempts, MAX_LIVE_VERIFICATION_BACKOFF_MS);
+      yield* input.store
+        .failJob(input.job.id, input.failure.reason, nowMs + backoffMs, input.job.attempts)
+        .pipe(
+          catchAndWarnWorkerFailure({
+            entityId: input.job.id,
+            message: "Failed to reschedule liveVerification job after transient error",
+            operation: "fail_job",
+            worker: "live-verification",
+            workspaceId: input.workspaceIdRaw,
+          }),
+        );
+      return null;
+    }
+
+    yield* input.peal
+      .RecordTargetLiveVerification(
+        new RecordTargetLiveVerification({
+          liveVerification: "unknown",
+          postId: input.postId,
+          targetId: input.targetId,
+          workspaceId: input.workspaceId,
+        }),
+        { headers: input.headers },
+      )
+      .pipe(
+        catchAndWarnWorkerFailure({
+          entityId: input.targetIdRaw,
+          message: "Failed to record unknown live verification status",
+          operation: "record_live_verification",
+          worker: "live-verification",
+          workspaceId: input.workspaceIdRaw,
+        }),
+      );
+    yield* input.store.completeJob(input.job.id, input.job.attempts).pipe(
+      catchAndWarnWorkerFailure({
+        entityId: input.job.id,
+        message: "Failed to complete liveVerification job",
+        operation: "complete_job",
+        worker: "live-verification",
+        workspaceId: input.workspaceIdRaw,
+      }),
+    );
+
+    return null;
+  });
 
 const isCancelledOrTargetDropped = (
   postsView: {
@@ -298,9 +447,18 @@ export const runLiveVerificationOnce = (
             return;
           }
 
+          const viewTargetOptions = initialPostsView?.posts[payload.postId]?.targets?.find(
+            (target) => target.targetId === payload.targetId,
+          )?.options;
+          const targetOptions = viewTargetOptions ?? payload.targetOptions;
+
           const adapter = registry.get(platform);
           const outcome = yield* adapter
-            .verifyLive(stored.credentials, externalPostId)
+            .verifyLive(
+              stored.credentials,
+              externalPostId,
+              targetOptions !== undefined ? { targetOptions } : undefined,
+            )
             .pipe(Effect.result);
 
           const targetKey = `${payload.workspaceId}:${payload.postId}:${payload.targetId}`;
@@ -357,71 +515,39 @@ export const runLiveVerificationOnce = (
               }
 
               if (Result.isFailure(outcome)) {
-                const isTransient =
-                  outcome.failure.kind === "rate_limited" ||
-                  outcome.failure.kind === "pre_publish_error" ||
-                  outcome.failure.kind === "network_error";
-                yield* warnWorkerFailure({
-                  entityId: job.id,
-                  errorTag: outcome.failure.kind,
-                  message: `Live verification failed for ${platform} post`,
-                  operation: "verify_live",
-                  reason: outcome.failure.reason,
-                  worker: "live-verification",
-                  workspaceId: payload.workspaceId,
+                return yield* handleFailedLiveVerification({
+                  failure: outcome.failure,
+                  headers,
+                  job,
+                  peal,
+                  platform,
+                  postId,
+                  store,
+                  targetId,
+                  targetIdRaw: payload.targetId,
+                  workspaceId,
+                  workspaceIdRaw: payload.workspaceId,
                 });
-                if (isTransient && job.attempts < job.maxAttempts) {
-                  const nowMs = yield* Clock.currentTimeMillis;
-                  const backoffMs = Math.min(
-                    60_000 * job.attempts,
-                    MAX_LIVE_VERIFICATION_BACKOFF_MS,
-                  );
-                  yield* store
-                    .failJob(job.id, outcome.failure.reason, nowMs + backoffMs, job.attempts)
-                    .pipe(
-                      catchAndWarnWorkerFailure({
-                        entityId: job.id,
-                        message: "Failed to reschedule liveVerification job after transient error",
-                        operation: "fail_job",
-                        worker: "live-verification",
-                        workspaceId: payload.workspaceId,
-                      }),
-                    );
-                  return null;
-                }
+              }
 
-                yield* peal
-                  .RecordTargetLiveVerification(
-                    new RecordTargetLiveVerification({
-                      liveVerification: "unknown",
-                      postId,
-                      targetId,
-                      workspaceId,
-                    }),
-                    { headers },
-                  )
-                  .pipe(
-                    catchAndWarnWorkerFailure({
-                      entityId: payload.targetId,
-                      message: "Failed to record unknown live verification status",
-                      operation: "record_live_verification",
-                      worker: "live-verification",
-                      workspaceId: payload.workspaceId,
-                    }),
-                  );
-                yield* store.completeJob(job.id, job.attempts).pipe(
-                  catchAndWarnWorkerFailure({
-                    entityId: job.id,
-                    message: "Failed to complete liveVerification job",
-                    operation: "complete_job",
-                    worker: "live-verification",
-                    workspaceId: payload.workspaceId,
-                  }),
-                );
-                return null;
+              if (outcome.success.pendingProcessing === true) {
+                return yield* handlePendingLiveVerification({
+                  headers,
+                  job,
+                  peal,
+                  platform,
+                  postId,
+                  reason: outcome.success.reason,
+                  store,
+                  targetId,
+                  targetIdRaw: payload.targetId,
+                  workspaceId,
+                  workspaceIdRaw: payload.workspaceId,
+                });
               }
 
               const isPublic = outcome.success.verified && outcome.success.publiclyVisible;
+              const matchesExpected = outcome.success.matchesExpectedVisibility ?? isPublic;
               const liveVerification = isPublic ? "verifiedPublic" : "restrictedOrPrivate";
 
               const recorded = yield* peal
@@ -478,6 +604,10 @@ export const runLiveVerificationOnce = (
 
               if (isPublic) {
                 verifiedPublicCount += 1;
+                return null;
+              }
+
+              if (matchesExpected) {
                 return null;
               }
 

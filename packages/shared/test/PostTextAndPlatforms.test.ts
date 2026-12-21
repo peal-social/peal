@@ -3,6 +3,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { allSocialPlatforms } from "../src/Platforms.ts";
 import {
+  MAX_BINARY_UPLOAD_VIDEO_BYTES,
+  MAX_URL_PULL_VIDEO_BYTES,
   countHashtags,
   countLinks,
   countMentions,
@@ -103,5 +105,57 @@ describe("8 social platforms", () => {
     const noMediaIssues = validatePostPart("tiktok", "No video attached", []);
 
     expect(noMediaIssues.map((issue) => issue.code)).toContain("media_required");
+  });
+
+  it("caps binary-upload platform videos at 100 MiB pre-flight while allowing URL-pull platforms up to their limits", () => {
+    const twoHundredMiB = 200 * 1024 * 1024;
+    const fiftyMiB = 50 * 1024 * 1024;
+    const binaryUploadPlatforms = ["x", "linkedin", "youtube", "bluesky", "tiktok"] as const;
+
+    for (const platform of binaryUploadPlatforms) {
+      const oversized = validatePostPart(platform, "Launch video", [
+        { byteSize: twoHundredMiB, contentType: "video/mp4" },
+      ]);
+      expect(oversized.map((issue) => issue.code)).toContain("media_byte_size_out_of_range");
+
+      const atLimit = validatePostPart(platform, "Launch video", [
+        { byteSize: MAX_BINARY_UPLOAD_VIDEO_BYTES, contentType: "video/mp4" },
+      ]);
+      expect(atLimit.map((issue) => issue.code)).not.toContain("media_byte_size_out_of_range");
+
+      const small = validatePostPart(platform, "Launch video", [
+        { byteSize: fiftyMiB, contentType: "video/mp4" },
+      ]);
+      expect(small.map((issue) => issue.code)).not.toContain("media_byte_size_out_of_range");
+    }
+
+    // URL-pull networks (Instagram feed/Reels 300 MiB, Threads/Facebook 1 GiB) allow 200 MiB videos
+    expect(
+      validatePostPart("instagram", "Reel", [
+        { byteSize: twoHundredMiB, contentType: "video/mp4" },
+      ]).map((issue) => issue.code),
+    ).not.toContain("media_byte_size_out_of_range");
+    expect(
+      validatePostPart("threads", "Clip", [
+        { byteSize: twoHundredMiB, contentType: "video/mp4" },
+      ]).map((issue) => issue.code),
+    ).not.toContain("media_byte_size_out_of_range");
+    expect(
+      validatePostPart("facebook", "Clip", [
+        { byteSize: twoHundredMiB, contentType: "video/mp4" },
+      ]).map((issue) => issue.code),
+    ).not.toContain("media_byte_size_out_of_range");
+
+    // Facebook and Threads still reject > 1 GiB videos matching MediaStorage MAX_VIDEO_BYTES
+    expect(
+      validatePostPart("facebook", "Huge", [
+        { byteSize: MAX_URL_PULL_VIDEO_BYTES + 1, contentType: "video/mp4" },
+      ]).map((issue) => issue.code),
+    ).toContain("media_byte_size_out_of_range");
+    expect(
+      validatePostPart("threads", "Huge", [
+        { byteSize: MAX_URL_PULL_VIDEO_BYTES + 1, contentType: "video/mp4" },
+      ]).map((issue) => issue.code),
+    ).toContain("media_byte_size_out_of_range");
   });
 });

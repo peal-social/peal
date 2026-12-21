@@ -61,6 +61,7 @@ import {
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
 import { buildCapabilitiesFromConfig, PostHogService } from "../telemetry/PostHogService.ts";
+import { WEBHOOK_MAX_ATTEMPTS } from "../workers/WebhookDeliveryWorker.ts";
 import { ConnectVisitorMetadataSchema } from "./DomainSync.ts";
 import { randomTokenHex } from "./HttpHelpers.ts";
 import type { BlueskyConnectFlowError } from "./OAuthConnectRoutes.ts";
@@ -2248,7 +2249,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 fingerprint: null,
                 id: `replay_${params.deliveryId}_${randomTokenHex(4)}`,
                 kind: "webhookDelivery",
-                maxAttempts: 8,
+                maxAttempts: WEBHOOK_MAX_ATTEMPTS,
                 payloadJson: replayPayload,
                 runAtMs: nowMs,
                 targetRef: claim.entry.endpointId,

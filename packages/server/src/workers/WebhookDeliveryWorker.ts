@@ -12,7 +12,6 @@ import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
-import { WebhookDeliveryPayloadSchema } from "./PostDispatchWorker.ts";
 import {
   catchAndWarnWorkerFailure,
   isolateWorkerItemDefect,
@@ -20,10 +19,16 @@ import {
   warnWorkerFailure,
 } from "./WorkerMetrics.ts";
 
-const MAX_WEBHOOK_BACKOFF_MS = 15 * 60 * 1000;
-
-const computeWebhookBackoffMs = (attempts: number): number =>
-  Math.min(5_000 * 6 ** Math.max(0, attempts - 1), MAX_WEBHOOK_BACKOFF_MS);
+export const WebhookDeliveryPayloadSchema = Schema.fromJsonString(
+  Schema.Struct({
+    endpointId: Schema.optionalKey(Schema.String),
+    endpointUrl: Schema.String,
+    eventType: Schema.String,
+    payloadJson: Schema.String,
+    secret: Schema.String,
+    workspaceId: Schema.String,
+  }),
+);
 
 /**
  * 8-step exponential backoff schedule (10s -> 15h) for transient webhook delivery errors.
@@ -31,6 +36,9 @@ const computeWebhookBackoffMs = (attempts: number): number =>
 export const WEBHOOK_RETRY_BACKOFF_SECONDS = [
   10, 30, 120, 600, 1800, 3600, 14_400, 54_000,
 ] as const;
+
+/** Initial delivery attempt plus all 8 documented backoff retries (10s -> 15h) before DLQ. */
+export const WEBHOOK_MAX_ATTEMPTS = WEBHOOK_RETRY_BACKOFF_SECONDS.length + 1;
 
 const NON_RETRYABLE_WEBHOOK_STATUSES = new Set([400, 401, 403, 404, 410, 422]);
 
@@ -61,6 +69,65 @@ export const classifyWebhookDeliveryFailure = (
   const seconds = WEBHOOK_RETRY_BACKOFF_SECONDS[index] ?? 54_000;
 
   return { backoffMs: seconds * 1000, quarantineToDlq: false, retryable: true };
+};
+
+interface WebhookAttemptOutcome {
+  readonly backoffMs: number | null;
+  readonly canRetry: boolean;
+  readonly deliveredAtIso: string | null;
+  readonly lastError: string | null;
+  readonly ok: boolean;
+  readonly quarantineToDlq: boolean;
+  readonly responseSummary: string;
+  readonly statusCode: number;
+}
+
+const buildWebhookAttemptOutcome = (
+  responseExit: Result.Result<{ readonly status: number }, Error & { readonly _tag: string }>,
+  job: { readonly attempts: number; readonly maxAttempts: number },
+  createdAtIso: string,
+): WebhookAttemptOutcome => {
+  if (Result.isSuccess(responseExit)) {
+    const status = responseExit.success.status;
+    const ok = status >= 200 && status < 300;
+    const decision = ok
+      ? { backoffMs: null, quarantineToDlq: false, retryable: false }
+      : classifyWebhookDeliveryFailure(status, job.attempts, job.maxAttempts);
+
+    return {
+      backoffMs: decision.backoffMs,
+      canRetry: decision.retryable,
+      deliveredAtIso: ok ? createdAtIso : null,
+      lastError: ok ? null : `Webhook returned HTTP ${String(status)}`,
+      ok,
+      quarantineToDlq: decision.quarantineToDlq,
+      responseSummary: ok
+        ? `${String(status)} OK — delivered`
+        : `${String(status)} non-2xx response`,
+      statusCode: status,
+    };
+  }
+
+  const reason = String(responseExit.failure);
+  const isSsrfBlocked = responseExit.failure._tag === "SsrfBlockedError";
+  const decision = classifyWebhookDeliveryFailure(
+    isSsrfBlocked ? 403 : null,
+    job.attempts,
+    job.maxAttempts,
+  );
+
+  return {
+    backoffMs: decision.backoffMs,
+    canRetry: decision.retryable,
+    deliveredAtIso: null,
+    lastError: reason,
+    ok: false,
+    quarantineToDlq: decision.quarantineToDlq,
+    responseSummary: isSsrfBlocked
+      ? `Blocked by SSRF policy: ${reason}`
+      : `Network error: ${reason}`,
+    statusCode: isSsrfBlocked ? 403 : 502,
+  };
 };
 
 export interface WebhookDeliveryRunSummary {
@@ -354,56 +421,14 @@ export const runWebhookDeliveryOnce = (
           const finishedAt = yield* Clock.currentTimeMillis;
           const latencyMs = Math.max(1, finishedAt - startedAt);
           const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(finishedAt));
-          const backoffMs = computeWebhookBackoffMs(job.attempts);
 
           const deliveryId = `whd_${job.id}_${String(job.attempts)}`;
           const endpointId = payload.endpointId ?? job.targetRef;
-
-          const attemptResult = Result.isSuccess(responseExit)
-            ? (() => {
-                const status = responseExit.success.status;
-                const ok = status >= 200 && status < 300;
-                const decision = ok
-                  ? { backoffMs: null, quarantineToDlq: false, retryable: false }
-                  : classifyWebhookDeliveryFailure(status, job.attempts, job.maxAttempts);
-                const errorText = ok ? null : `Webhook returned HTTP ${String(status)}`;
-
-                return {
-                  backoffMs,
-                  canRetry: decision.retryable,
-                  deliveredAtIso: ok ? createdAtIso : null,
-                  lastError: errorText,
-                  ok,
-                  quarantineToDlq: decision.quarantineToDlq,
-                  responseSummary: ok
-                    ? `${String(status)} OK — delivered`
-                    : `${String(status)} non-2xx response`,
-                  statusCode: status,
-                };
-              })()
-            : (() => {
-                const reason = String(responseExit.failure);
-                const isSsrfBlocked = responseExit.failure._tag === "SsrfBlockedError";
-                const failureStatus = isSsrfBlocked ? 403 : 502;
-                const decision = classifyWebhookDeliveryFailure(
-                  isSsrfBlocked ? 403 : null,
-                  job.attempts,
-                  job.maxAttempts,
-                );
-
-                return {
-                  backoffMs,
-                  canRetry: decision.retryable,
-                  deliveredAtIso: null,
-                  lastError: reason,
-                  ok: false,
-                  quarantineToDlq: decision.quarantineToDlq,
-                  responseSummary: isSsrfBlocked
-                    ? `Blocked by SSRF policy: ${reason}`
-                    : `Network error: ${reason}`,
-                  statusCode: failureStatus,
-                };
-              })();
+          const attemptResult = buildWebhookAttemptOutcome(responseExit, job, createdAtIso);
+          const nextRetryAtMs =
+            attemptResult.canRetry && attemptResult.backoffMs !== null
+              ? finishedAt + attemptResult.backoffMs
+              : null;
 
           yield* Effect.all(
             [
@@ -436,7 +461,7 @@ export const runWebhookDeliveryOnce = (
                     .failJob(
                       job.id,
                       attemptResult.lastError ?? "Webhook delivery failed",
-                      attemptResult.canRetry ? finishedAt + attemptResult.backoffMs : null,
+                      nextRetryAtMs,
                       job.attempts,
                     )
                     .pipe(
