@@ -388,6 +388,7 @@ export const ensureOperationalTables = (
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_api_keys_user ON peal_api_keys (user_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_audit_events_ws_created ON peal_audit_events (workspace_id, created_at DESC)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_dev_logs_ws_created ON peal_developer_logs (workspace_id, created_at DESC)`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_dev_logs_created ON peal_developer_logs (created_at)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_memberships_user ON peal_workspace_memberships (user_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_oauth_apps_ws ON peal_oauth_apps (workspace_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_webhook_endpoints_ws ON peal_webhook_endpoints (workspace_id, revoked)`;
@@ -396,8 +397,10 @@ export const ensureOperationalTables = (
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_enterprise_scim_token ON peal_enterprise_scim (token_hash) WHERE enabled = true`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_scheduled_jobs_ws ON peal_scheduled_jobs (workspace_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_publish_fingerprints_ws ON peal_publish_fingerprints (workspace_id)`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_publish_fingerprints_expires ON peal_publish_fingerprints (expires_at)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_webhook_deliveries_ws ON peal_webhook_deliveries (workspace_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_oauth_states_ws ON peal_oauth_states (workspace_id)`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_oauth_states_expires ON peal_oauth_states (expires_at)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_token_health_alerts_ws ON peal_token_health_alerts (workspace_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_scheduled_jobs_pending ON peal_scheduled_jobs (kind, run_at) WHERE status = 'pending'`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_scheduled_jobs_running_lease ON peal_scheduled_jobs (kind, lease_expires_at) WHERE status = 'running'`;

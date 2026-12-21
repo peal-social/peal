@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { SqlClient } from "effect/sql/SqlClient";
+import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
 
 export class AdvisoryLockError extends Schema.TaggedError<
   AdvisoryLockError,
@@ -62,24 +63,21 @@ export const withAdvisoryLock = <A, E, R>(
                 }),
             ),
           );
+          const onConn = <B, E2>(query: Effect.Effect<B, E2>) =>
+            query.pipe(Effect.provideService(sql.transactionService, [conn, 0]));
 
           return yield* Effect.acquireUseRelease(
-            conn
-              .execute("SELECT pg_advisory_lock(hashtextextended($1, 0))", [lockKey], undefined)
-              .pipe(
-                Effect.mapError(
-                  (err) =>
-                    new AdvisoryLockError({
-                      lockKey,
-                      reason: `Failed to acquire PostgreSQL advisory lock: ${String(err)}`,
-                    }),
-                ),
+            onConn(sql`SELECT pg_advisory_lock(hashtextextended(${lockKey}, 0))`).pipe(
+              Effect.mapError(
+                (err) =>
+                  new AdvisoryLockError({
+                    lockKey,
+                    reason: `Failed to acquire PostgreSQL advisory lock: ${String(err)}`,
+                  }),
               ),
+            ),
             () => effect,
-            () =>
-              conn
-                .execute("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [lockKey], undefined)
-                .pipe(Effect.ignore),
+            () => releasePostgresAdvisoryLock(sql, onConn, lockKey),
           );
         }),
       ),

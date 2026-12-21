@@ -31,12 +31,35 @@ import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { SqlClient } from "effect/sql/SqlClient";
+import type * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { WorkflowEngine } from "effect/workflow";
 
 const MAX_CACHED_INSTANCES = 4096;
 const SQL_BATCH_CHUNK_SIZE = 1000;
 const ALARMS_INDEX_NAME = "alchemy_domain_objects_alarms";
+const CALLBACKS_INDEX_NAME = "alchemy_domain_objects_callbacks";
+const DOMAIN_RETENTION_BATCH_SIZE = 1000;
+const DOMAIN_RETENTION_MAX_BATCHES_PER_KIND = 50;
+const CANCELLED_SCHEDULED_VALUE = JSON.stringify("cancelled");
+
+/** Default retention windows for `alchemy_domain_objects` dedupe rows (matching upstream EffectCluster defaults). */
+export const DOMAIN_RECEIPT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+export const DOMAIN_DELIVERY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+export const DOMAIN_CANCELLED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface DomainRetentionOptions {
+  readonly cancelledMs?: number;
+  readonly deliveriesMs?: number;
+  readonly receiptsMs?: number;
+}
+
+export interface DomainRetentionSummary {
+  readonly cancelledPruned: number;
+  readonly deliveriesPruned: number;
+  readonly receiptsPruned: number;
+  readonly totalPruned: number;
+}
 
 /**
  * Domain durable-object and Effect Cluster mailbox relations required in PostgreSQL
@@ -50,11 +73,13 @@ export const REQUIRED_DOMAIN_RELATIONS: readonly string[] = [
 ];
 
 const AlarmRowSchema = Schema.Struct({ object: Schema.String });
+const DeletedDomainRowSchema = Schema.Struct({ key: Schema.String, object: Schema.String });
 const StorageRowSchema = Schema.Struct({ key: Schema.String, value: Schema.String });
 const IndexReadyRowSchema = Schema.Struct({ ready: Schema.Boolean });
 const JsonUnknownSchema = Schema.fromJsonString(Schema.Unknown);
 const encodeJsonUnknown = Schema.encodeEffect(JsonUnknownSchema);
 const decodeJsonUnknown = Schema.decodeEffect(JsonUnknownSchema);
+const isFiniteNumber = Schema.is(Schema.Finite);
 
 const compareKeysAsc = (left: string, right: string): number => {
   if (left < right) return -1;
@@ -101,6 +126,7 @@ interface RunningObjectInstance {
   readonly markDisposed: () => void;
   readonly markInvalidated: () => void;
   readonly matchesWorkspace: (workspaceId: string) => boolean;
+  readonly pruneCachedKey: (key: string) => void;
   readonly release: () => void;
   readonly retain: () => void;
 }
@@ -115,7 +141,13 @@ interface CachedStorageHandle {
   readonly markDisposed: () => void;
   readonly markInvalidated: () => void;
   readonly matchesWorkspace: (workspaceId: string) => boolean;
+  readonly pruneCachedKey: (key: string) => void;
   readonly storage: ObjectStorage;
+}
+
+interface DeletedDomainRow {
+  readonly key: string;
+  readonly object: string;
 }
 
 const isCallableMethod = (
@@ -125,6 +157,7 @@ const isCallableMethod = (
 const isPropertyKeyString = Schema.is(Schema.String);
 
 const workspaceCacheInvalidators = new Set<(workspaceId: string) => Effect.Effect<void>>();
+const domainKeyPruners = new Set<(rows: readonly DeletedDomainRow[]) => void>();
 
 /**
  * Evicts any cached single-node Postgres domain object instances belonging to `workspaceId`
@@ -139,6 +172,143 @@ export const invalidatePostgresObjectCacheForWorkspace = (
     (invalidate) => invalidate(workspaceId).pipe(Effect.ignore),
     { concurrency: "unbounded", discard: true },
   );
+
+interface DomainRetentionKind {
+  readonly bucket: "receipts" | "deliveries" | "cancelled";
+  readonly cancelledOnly: boolean;
+  readonly prefix: string;
+  readonly windowMs: number;
+}
+
+const backfillMissingDomainTimestamps = (sql: SqlClient, now: number, kind: DomainRetentionKind) =>
+  kind.cancelledOnly
+    ? sql`
+        UPDATE alchemy_domain_objects
+        SET at = ${now}
+        WHERE at IS NULL
+          AND starts_with(key, ${kind.prefix})
+          AND value = ${CANCELLED_SCHEDULED_VALUE}
+      `
+    : sql`
+        UPDATE alchemy_domain_objects
+        SET at = ${now}
+        WHERE at IS NULL
+          AND starts_with(key, ${kind.prefix})
+      `;
+
+const notifyPrunedDomainRows = (rows: readonly DeletedDomainRow[]): void => {
+  if (rows.length === 0) {
+    return;
+  }
+  for (const prune of domainKeyPruners) {
+    prune(rows);
+  }
+};
+
+const sweepDomainRetentionKind = (
+  sql: SqlClient,
+  deleteBatchQuery: (req: {
+    readonly cancelledOnly: boolean;
+    readonly cutoff: number;
+    readonly prefix: string;
+  }) => Effect.Effect<readonly DeletedDomainRow[], SqlError.SqlError | Schema.SchemaError>,
+  now: number,
+  kind: DomainRetentionKind,
+) =>
+  Effect.gen(function* () {
+    yield* backfillMissingDomainTimestamps(sql, now, kind);
+    const cutoff = now - kind.windowMs;
+    let deletedCount = 0;
+
+    for (let batch = 0; batch < DOMAIN_RETENTION_MAX_BATCHES_PER_KIND; batch += 1) {
+      const deleted = yield* deleteBatchQuery({
+        cancelledOnly: kind.cancelledOnly,
+        cutoff,
+        prefix: kind.prefix,
+      });
+      notifyPrunedDomainRows(deleted);
+      deletedCount += deleted.length;
+
+      if (deleted.length < DOMAIN_RETENTION_BATCH_SIZE) {
+        break;
+      }
+    }
+
+    return deletedCount;
+  });
+
+/**
+ * Periodically sweeps expired domain dedupe rows (`receipt:`, `decided:`, `seen:`, and
+ * cancelled `scheduled:` markers) from `alchemy_domain_objects` by `at` timestamp.
+ *
+ * Replaces per-write KV `aged:*` scans disabled via `{ retention: false }` while keeping
+ * retention windows at or above upstream `@alchemy.run/domain/EffectCluster` defaults
+ * (30 days for receipts/decisions, 7 days for policy deliveries and cancelled schedules).
+ */
+export const prunePostgresDomainRetentionOnce = (
+  sql: SqlClient,
+  options: DomainRetentionOptions = {},
+): Effect.Effect<DomainRetentionSummary, SqlError.SqlError | Schema.SchemaError> =>
+  Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    const receiptsMs = Math.max(0, options.receiptsMs ?? DOMAIN_RECEIPT_RETENTION_MS);
+    const deliveriesMs = Math.max(0, options.deliveriesMs ?? DOMAIN_DELIVERY_RETENTION_MS);
+    const cancelledMs = Math.max(0, options.cancelledMs ?? DOMAIN_CANCELLED_RETENTION_MS);
+
+    const deleteBatchQuery = SqlSchema.findAll({
+      Request: Schema.Struct({
+        cancelledOnly: Schema.Boolean,
+        cutoff: Schema.Finite,
+        prefix: Schema.String,
+      }),
+      Result: DeletedDomainRowSchema,
+      execute: (req) =>
+        req.cancelledOnly
+          ? sql`
+              DELETE FROM alchemy_domain_objects
+              WHERE (object, key) IN (
+                SELECT object, key FROM alchemy_domain_objects
+                WHERE at < ${req.cutoff}
+                  AND starts_with(key, ${req.prefix})
+                  AND value = ${CANCELLED_SCHEDULED_VALUE}
+                LIMIT ${DOMAIN_RETENTION_BATCH_SIZE}
+              )
+                AND at < ${req.cutoff}
+                AND value = ${CANCELLED_SCHEDULED_VALUE}
+              RETURNING object, key
+            `
+          : sql`
+              DELETE FROM alchemy_domain_objects
+              WHERE (object, key) IN (
+                SELECT object, key FROM alchemy_domain_objects
+                WHERE at < ${req.cutoff}
+                  AND starts_with(key, ${req.prefix})
+                LIMIT ${DOMAIN_RETENTION_BATCH_SIZE}
+              )
+                AND at < ${req.cutoff}
+              RETURNING object, key
+            `,
+    });
+
+    const kinds: readonly DomainRetentionKind[] = [
+      { bucket: "receipts", cancelledOnly: false, prefix: "receipt:", windowMs: receiptsMs },
+      { bucket: "receipts", cancelledOnly: false, prefix: "decided:", windowMs: receiptsMs },
+      { bucket: "deliveries", cancelledOnly: false, prefix: "seen:", windowMs: deliveriesMs },
+      { bucket: "cancelled", cancelledOnly: true, prefix: "scheduled:", windowMs: cancelledMs },
+    ];
+
+    const counts = { cancelled: 0, deliveries: 0, receipts: 0 };
+    for (const kind of kinds) {
+      counts[kind.bucket] += yield* sweepDomainRetentionKind(sql, deleteBatchQuery, now, kind);
+    }
+
+    return {
+      cancelledPruned: counts.cancelled,
+      deliveriesPruned: counts.deliveries,
+      receiptsPruned: counts.receipts,
+      totalPruned: counts.receipts + counts.deliveries + counts.cancelled,
+    };
+  });
 
 /**
  * Single-node PostgreSQL 18 Effect Cluster platform for `@alchemy.run/domain`:
@@ -161,16 +331,16 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
       const runtimeScope = yield* Scope.Scope;
       yield* ObjectHost.migrate(sql);
 
-      const checkAlarmsIndexQuery = SqlSchema.findOneOption({
-        Request: Schema.Void,
+      const checkIndexQuery = SqlSchema.findOneOption({
+        Request: Schema.String,
         Result: IndexReadyRowSchema,
-        execute: () => sql`SELECT (to_regclass(${ALARMS_INDEX_NAME}) IS NOT NULL) AS ready`,
+        execute: (indexName) => sql`SELECT (to_regclass(${indexName}) IS NOT NULL) AS ready`,
       });
 
-      const indexCheck = yield* checkAlarmsIndexQuery(undefined).pipe(
+      const alarmsIndexCheck = yield* checkIndexQuery(ALARMS_INDEX_NAME).pipe(
         Effect.orElseSucceed(() => ({ _tag: "None" as const })),
       );
-      if (indexCheck._tag === "None" || !indexCheck.value.ready) {
+      if (alarmsIndexCheck._tag === "None" || !alarmsIndexCheck.value.ready) {
         yield* sql`
           CREATE INDEX IF NOT EXISTS alchemy_domain_objects_alarms
           ON alchemy_domain_objects (object)
@@ -178,10 +348,25 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         `.pipe(Effect.ignore);
       }
 
+      const callbacksIndexCheck = yield* checkIndexQuery(CALLBACKS_INDEX_NAME).pipe(
+        Effect.orElseSucceed(() => ({ _tag: "None" as const })),
+      );
+      if (callbacksIndexCheck._tag === "None" || !callbacksIndexCheck.value.ready) {
+        yield* sql`
+          CREATE INDEX IF NOT EXISTS alchemy_domain_objects_callbacks
+          ON alchemy_domain_objects (object)
+          WHERE key >= 'cb:' AND key < 'cb;'
+        `.pipe(Effect.ignore);
+      }
+
       const loadAllPendingAlarmsQuery = SqlSchema.findAll({
         Request: Schema.Void,
         Result: AlarmRowSchema,
-        execute: () => sql`SELECT DISTINCT object FROM alchemy_domain_objects WHERE key = '~alarm'`,
+        execute: () => sql`
+          SELECT DISTINCT object FROM alchemy_domain_objects WHERE key = '~alarm'
+          UNION
+          SELECT DISTINCT object FROM alchemy_domain_objects WHERE key >= 'cb:' AND key < 'cb;'
+        `,
       });
 
       const loadObjectRowsQuery = SqlSchema.findAll({
@@ -316,8 +501,47 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           cache.clear();
         };
 
+        const pruneCachedKey = (key: string): void => {
+          if (disposed || activeTx?.staged.has(key) === true) {
+            return;
+          }
+          if (key.startsWith("scheduled:") && cache.get(key) !== CANCELLED_SCHEDULED_VALUE) {
+            return;
+          }
+          cache.delete(key);
+        };
+
         const run = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A> =>
           gate.storage(Effect.orDie(effect));
+
+        const commitOverlay = (overlay: ReadonlyMap<string, string | null>): Effect.Effect<void> =>
+          Effect.uninterruptible(
+            flushStorageOverlay(fullId, overlay, cache, isInvalidated).pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  if (isInvalidated()) {
+                    return;
+                  }
+                  for (const [key, val] of overlay) {
+                    if (val === null) {
+                      cache.delete(key);
+                    } else {
+                      cache.set(key, val);
+                    }
+                  }
+                }),
+              ),
+              Effect.onError(() =>
+                Effect.sync(() => {
+                  // Commit outcome in PostgreSQL is unknown when a flush fails: drop the
+                  // in-memory cache so the next operation reloads authoritative rows from Postgres.
+                  loaded = false;
+                  cache.clear();
+                }),
+              ),
+              Effect.orDie,
+            ),
+          );
 
         const ensureLoaded: Effect.Effect<void> = Effect.suspend(() => {
           if (loaded || disposed) {
@@ -330,6 +554,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               if (disposed) {
                 return;
               }
+              cache.clear();
               for (const row of rows) {
                 cache.set(row.key, row.value);
               }
@@ -393,13 +618,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               }
 
               const batch = new Map<string, string | null>(encodedEntries);
-              yield* flushStorageOverlay(fullId, batch, cache, isInvalidated);
-              if (isInvalidated()) {
-                return;
-              }
-              for (const [entryKey, encoded] of encodedEntries) {
-                cache.set(entryKey, encoded);
-              }
+              yield* commitOverlay(batch);
             }),
           );
         }
@@ -445,12 +664,9 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               for (const key of existingKeys) {
                 batch.set(key, null);
               }
-              yield* flushStorageOverlay(fullId, batch, cache, isInvalidated);
+              yield* commitOverlay(batch);
               if (isInvalidated()) {
                 return isSingle ? false : 0;
-              }
-              for (const key of existingKeys) {
-                cache.delete(key);
               }
 
               return isSingle ? existingKeys.length > 0 : existingKeys.length;
@@ -546,18 +762,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                 }
 
                 if (!isInvalidated() && overlay.size > 0) {
-                  yield* flushStorageOverlay(fullId, overlay, cache, isInvalidated).pipe(
-                    Effect.orDie,
-                  );
-                  if (!isInvalidated()) {
-                    for (const [key, val] of overlay) {
-                      if (val === null) {
-                        cache.delete(key);
-                      } else {
-                        cache.set(key, val);
-                      }
-                    }
-                  }
+                  yield* commitOverlay(overlay);
                 }
 
                 return result;
@@ -590,6 +795,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           markDisposed,
           markInvalidated,
           matchesWorkspace,
+          pruneCachedKey,
           storage: {
             delete: del,
             get,
@@ -682,11 +888,19 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           }
         });
 
+      const pruneCachedDomainKeys = (rows: readonly DeletedDomainRow[]): void => {
+        for (const row of rows) {
+          instances.get(row.object)?.pruneCachedKey(row.key);
+        }
+      };
+
       workspaceCacheInvalidators.add(invalidateWorkspace);
+      domainKeyPruners.add(pruneCachedDomainKeys);
       yield* Scope.addFinalizer(
         runtimeScope,
         Effect.sync(() => {
           workspaceCacheInvalidators.delete(invalidateWorkspace);
+          domainKeyPruners.delete(pruneCachedDomainKeys);
         }),
       );
 
@@ -780,6 +994,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               }
 
               pendingAlarmOffers += 1;
+              let alarmFiring = false;
               let alarmFinished = false;
               yield* Queue.offer(backgroundQueue, {
                 effect: Effect.gen(function* () {
@@ -803,6 +1018,12 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                         Effect.gen(function* () {
                           if (currentSeq !== alarmSeq || cachedStorage.isInvalidated()) {
                             return;
+                          }
+                          // Once firing starts, detach from activeAlarmFiber so scheduling a new
+                          // alarm only replaces a pending sleep and never interrupts in-flight work.
+                          alarmFiring = true;
+                          if (currentSeq === alarmSeq) {
+                            activeAlarmFiber = undefined;
                           }
                           const storedAt = yield* storage.get<number>("~alarm");
 
@@ -834,13 +1055,12 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                 onForked: (fiber) =>
                   Effect.gen(function* () {
                     pendingAlarmOffers = Math.max(0, pendingAlarmOffers - 1);
-                    if (
-                      currentSeq === alarmSeq &&
-                      !cachedStorage.isInvalidated() &&
-                      !alarmFinished
-                    ) {
+                    if (alarmFiring || alarmFinished) {
+                      return;
+                    }
+                    if (currentSeq === alarmSeq && !cachedStorage.isInvalidated()) {
                       activeAlarmFiber = fiber;
-                    } else if (!alarmFinished) {
+                    } else {
                       yield* Effect.forkIn(Fiber.interrupt(fiber), runtimeScope);
                     }
                   }),
@@ -893,8 +1113,17 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           );
 
           const pendingAlarm = yield* storage.get<number>("~alarm");
-          if (pendingAlarm !== undefined && !cachedStorage.isInvalidated()) {
-            yield* scheduleAlarm(pendingAlarm, callbacks.fire, false);
+          const pendingCallbacks = yield* storage.list<{ readonly due?: number } | null>({
+            prefix: "cb:",
+          });
+          let nextWakeAt: number | undefined = pendingAlarm;
+          for (const job of pendingCallbacks.values()) {
+            const jobDue = job !== null && isFiniteNumber(job.due) ? job.due : 0;
+            nextWakeAt = nextWakeAt === undefined ? jobDue : Math.min(nextWakeAt, jobDue);
+          }
+          if (nextWakeAt !== undefined && !cachedStorage.isInvalidated()) {
+            const shouldPersistAlarm = pendingAlarm === undefined || nextWakeAt < pendingAlarm;
+            yield* scheduleAlarm(nextWakeAt, callbacks.fire, shouldPersistAlarm);
           }
 
           const running: RunningObjectInstance = {
@@ -942,6 +1171,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             markDisposed: cachedStorage.markDisposed,
             markInvalidated: cachedStorage.markInvalidated,
             matchesWorkspace: cachedStorage.matchesWorkspace,
+            pruneCachedKey: cachedStorage.pruneCachedKey,
             release: () => {
               activeCalls = Math.max(0, activeCalls - 1);
             },

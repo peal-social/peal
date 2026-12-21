@@ -7,16 +7,20 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
+import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
+import { SqlClient } from "effect/sql/SqlClient";
 import type { AdAdapterRegistry } from "../adapters/ads/AdAdapter.ts";
 import type { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import type { AuthService } from "../auth/AuthService.ts";
 import type { TokenVault } from "../auth/TokenVault.ts";
 import type { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+import { PlatformStore } from "../db/PlatformStore.ts";
 import type { Mailer } from "../mail/Mailer.ts";
 import type { MediaStorage } from "../media/MediaStorage.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
+import { prunePostgresDomainRetentionOnce } from "../runtime/PostgresClusterRuntime.ts";
 import type { PostHogService } from "../telemetry/PostHogService.ts";
 import { runErasureOnce, runUserCleanupOnce } from "./ErasureWorker.ts";
 import { runLiveVerificationOnce } from "./LiveVerificationWorker.ts";
@@ -56,8 +60,17 @@ export {
 /** 30-day retention window for terminal (`completed`, `failed`, `cancelled`) scheduled job rows. */
 export const SCHEDULED_JOB_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** 30-day retention window for `peal_developer_logs` entries. */
+export const DEVELOPER_LOG_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
 export interface ScheduledJobRetentionSummary {
+  readonly connectSessionsPruned: number;
+  readonly developerLogsPruned: number;
+  readonly domainDedupeRowsPruned: number;
+  readonly idempotencyKeysPruned: number;
+  readonly oauthStatesPruned: number;
   readonly prunedCount: number;
+  readonly publishFingerprintsPruned: number;
 }
 
 export interface WorkerCycleMetrics {
@@ -79,16 +92,23 @@ export interface WorkerIntervals {
 }
 
 /**
- * Deletes terminal scheduled-job rows older than `retentionMs` (default 30 days) so
- * `peal_scheduled_jobs` does not grow unbounded in PostgreSQL.
+ * Deletes expired operational/platform rows and domain dedupe markers so PostgreSQL
+ * tables (`peal_scheduled_jobs`, `peal_developer_logs`, `peal_oauth_states`,
+ * `peal_publish_fingerprints`, `peal_idempotency_keys`, `peal_connect_sessions`,
+ * and `alchemy_domain_objects` dedupe prefixes) do not grow unbounded.
  */
 export const runScheduledJobRetentionOnce = (
   retentionMs = SCHEDULED_JOB_RETENTION_MS,
+  developerLogRetentionMs = DEVELOPER_LOG_RETENTION_MS,
 ): Effect.Effect<ScheduledJobRetentionSummary, never, OperationalStore> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
+    const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
+    const maybeSql = yield* Effect.serviceOption(SqlClient);
     const nowMs = yield* Clock.currentTimeMillis;
     const cutoffMs = nowMs - retentionMs;
+    const developerLogCutoffMs = nowMs - developerLogRetentionMs;
+
     const prunedCount = yield* store.pruneOldScheduledJobs(cutoffMs).pipe(
       orElseWarnWorkerFailure({
         fallback: () => 0,
@@ -98,11 +118,90 @@ export const runScheduledJobRetentionOnce = (
       }),
     );
 
+    const developerLogsPruned = yield* store.pruneOldDeveloperLogs(developerLogCutoffMs).pipe(
+      orElseWarnWorkerFailure({
+        fallback: () => 0,
+        message: "Failed to prune expired developer log rows",
+        operation: "prune_old_developer_logs",
+        worker: "scheduled-job-prune",
+      }),
+    );
+
+    const oauthStatesPruned = yield* store.pruneExpiredOAuthStates(nowMs).pipe(
+      orElseWarnWorkerFailure({
+        fallback: () => 0,
+        message: "Failed to prune expired OAuth state rows",
+        operation: "prune_expired_oauth_states",
+        worker: "scheduled-job-prune",
+      }),
+    );
+
+    const publishFingerprintsPruned = yield* store.pruneExpiredPublishFingerprints(nowMs).pipe(
+      orElseWarnWorkerFailure({
+        fallback: () => 0,
+        message: "Failed to prune expired publish fingerprint rows",
+        operation: "prune_expired_publish_fingerprints",
+        worker: "scheduled-job-prune",
+      }),
+    );
+
+    let idempotencyKeysPruned = 0;
+    let connectSessionsPruned = 0;
+    if (Option.isSome(maybePlatformStore)) {
+      idempotencyKeysPruned = yield* maybePlatformStore.value
+        .pruneExpiredIdempotencyKeys(nowMs)
+        .pipe(
+          orElseWarnWorkerFailure({
+            fallback: () => 0,
+            message: "Failed to prune expired idempotency key rows",
+            operation: "prune_expired_idempotency_keys",
+            worker: "scheduled-job-prune",
+          }),
+        );
+
+      connectSessionsPruned = yield* maybePlatformStore.value
+        .pruneExpiredConnectSessions(nowMs)
+        .pipe(
+          orElseWarnWorkerFailure({
+            fallback: () => 0,
+            message: "Failed to prune expired connect session rows",
+            operation: "prune_expired_connect_sessions",
+            worker: "scheduled-job-prune",
+          }),
+        );
+    }
+
+    let domainDedupeRowsPruned = 0;
+    if (Option.isSome(maybeSql)) {
+      const domainSummary = yield* prunePostgresDomainRetentionOnce(maybeSql.value).pipe(
+        orElseWarnWorkerFailure({
+          fallback: () => ({
+            cancelledPruned: 0,
+            deliveriesPruned: 0,
+            receiptsPruned: 0,
+            totalPruned: 0,
+          }),
+          message: "Failed to prune expired Postgres domain dedupe rows",
+          operation: "prune_postgres_domain_retention",
+          worker: "scheduled-job-prune",
+        }),
+      );
+      domainDedupeRowsPruned = domainSummary.totalPruned;
+    }
+
     if (prunedCount > 0) {
       yield* Metric.update(scheduledJobsPrunedTotal, prunedCount);
     }
 
-    return { prunedCount };
+    return {
+      connectSessionsPruned,
+      developerLogsPruned,
+      domainDedupeRowsPruned,
+      idempotencyKeysPruned,
+      oauthStatesPruned,
+      prunedCount,
+      publishFingerprintsPruned,
+    };
   });
 
 const recordPositiveCounter = (
@@ -366,11 +465,24 @@ export const makePealWorkersLive = (
           runScheduledJobRetentionOnce(),
           (summary) => ({
             annotations: {
+              connectSessionsPruned: summary.connectSessionsPruned,
+              developerLogsPruned: summary.developerLogsPruned,
+              domainDedupeRowsPruned: summary.domainDedupeRowsPruned,
+              idempotencyKeysPruned: summary.idempotencyKeysPruned,
+              oauthStatesPruned: summary.oauthStatesPruned,
               prunedCount: summary.prunedCount,
+              publishFingerprintsPruned: summary.publishFingerprintsPruned,
             },
             expired: 0,
             failed: 0,
-            processed: summary.prunedCount,
+            processed:
+              summary.prunedCount +
+              summary.developerLogsPruned +
+              summary.oauthStatesPruned +
+              summary.publishFingerprintsPruned +
+              summary.idempotencyKeysPruned +
+              summary.connectSessionsPruned +
+              summary.domainDedupeRowsPruned,
             retried: 0,
           }),
         );

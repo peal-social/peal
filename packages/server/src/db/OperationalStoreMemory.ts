@@ -954,6 +954,48 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           });
         }),
 
+      pruneExpiredOAuthStates: (nowMs) =>
+        Ref.modify(stateRef, (state) => {
+          let deleted = 0;
+          const next = new Map(state.oauthStates);
+
+          for (const [stateKey, record] of state.oauthStates) {
+            if (record.expiresAtMs <= nowMs) {
+              next.delete(stateKey);
+              deleted += 1;
+            }
+          }
+
+          return [deleted, deleted > 0 ? { ...state, oauthStates: next } : state] as const;
+        }),
+
+      pruneExpiredPublishFingerprints: (nowMs) =>
+        Ref.modify(stateRef, (state) => {
+          let deleted = 0;
+          const next = new Map(state.fingerprints);
+
+          for (const [fp, entry] of state.fingerprints) {
+            if (entry.expiresAtMs <= nowMs) {
+              next.delete(fp);
+              deleted += 1;
+            }
+          }
+
+          return [deleted, deleted > 0 ? { ...state, fingerprints: next } : state] as const;
+        }),
+
+      pruneOldDeveloperLogs: (olderThanMs) =>
+        Ref.modify(stateRef, (state) => {
+          const kept = state.developerLogs.filter((entry) => {
+            const parsed = Date.parse(entry.createdAtIso);
+
+            return Number.isNaN(parsed) || parsed >= olderThanMs;
+          });
+          const deleted = state.developerLogs.length - kept.length;
+
+          return [deleted, deleted > 0 ? { ...state, developerLogs: kept } : state] as const;
+        }),
+
       pruneOldScheduledJobs: (olderThanMs) =>
         Ref.modify(stateRef, (state) => {
           let deleted = 0;
