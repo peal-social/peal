@@ -53,6 +53,7 @@ import { syncWorkspaceMetricsOnce } from "../src/workers/MetricsSyncWorker.ts";
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 import { runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
 import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts";
+import { matchesRoute, matchesRoutePrefix } from "./mock-url.ts";
 
 describe("AES-256-GCM TokenVault", () => {
   it.effect("encrypts with random IVs, decrypts cleanly, and fails closed on tampering", () =>
@@ -96,14 +97,12 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
         const fakeHttp = PublicHttpFake((req) => {
           const parsedUrl = new URL(req.url);
           if (
-            parsedUrl.hostname === "open.tiktokapis.com" &&
-            parsedUrl.pathname.startsWith("/v2/post/publish/video/init/")
+            matchesRoutePrefix(parsedUrl, "open.tiktokapis.com", "/v2/post/publish/video/init/")
           ) {
             return { body: JSON.stringify({ data: { publish_id: "tt_live_1" } }), status: 200 };
           }
           if (
-            parsedUrl.hostname === "open.tiktokapis.com" &&
-            parsedUrl.pathname.startsWith("/v2/post/publish/status/fetch/")
+            matchesRoutePrefix(parsedUrl, "open.tiktokapis.com", "/v2/post/publish/status/fetch/")
           ) {
             return {
               body: JSON.stringify({
@@ -113,8 +112,7 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
             };
           }
           if (
-            parsedUrl.hostname === "api.linkedin.com" &&
-            parsedUrl.pathname.startsWith("/rest/posts") &&
+            matchesRoutePrefix(parsedUrl, "api.linkedin.com", "/rest/posts") &&
             req.method === "GET"
           ) {
             return {
@@ -124,10 +122,7 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
               status: 200,
             };
           }
-          if (
-            parsedUrl.hostname === "graph.facebook.com" &&
-            parsedUrl.pathname.includes("/insights")
-          ) {
+          if (matchesRoute(parsedUrl, "graph.facebook.com", "/insights")) {
             if (metaInsightsShouldFail.current) {
               return { body: JSON.stringify({ error: { message: "Meta API 503" } }), status: 503 };
             }

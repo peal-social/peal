@@ -260,19 +260,22 @@ describe("check-site-links", () => {
     }
   });
 
-  it("decodes HTML entities in a single pass without double-unescaping", () => {
+  it("decodes HTML and XML entities in a single pass without double-unescaping", () => {
     expect(decodeEntities("&amp;lt;script&amp;gt;")).toBe("&lt;script&gt;");
-    expect(decodeEntities("&amp;quot;&amp;#39;&amp;amp;")).toBe(
-      "&quot;&#39;&amp;"
+    expect(decodeEntities("&amp;quot;&amp;#39;&amp;apos;&amp;amp;")).toBe(
+      "&quot;&#39;&apos;&amp;"
     );
-    expect(decodeEntities("&lt;a href=&quot;/docs&quot;&gt;")).toBe(
-      '<a href="/docs">'
+    expect(decodeEntities("&lt;a href=&quot;/docs&quot;&gt;&apos;")).toBe(
+      `<a href="/docs">'`
     );
   });
 
-  it("strips script/style blocks with whitespace in closing tags and HTML5 comments", () => {
+  it("strips script/style blocks with whitespace in closing tags, HTML5 comments, and Unicode prefix characters", () => {
     const html = [
+      "<p>İstanbul</p>",
       '<a href="/ok">OK</a>',
+      "<!-->",
+      "<!--->",
       '<script type="module">const a = "<a href=/bad1>x</a>";</script >',
       "<STYLE>.x::after { content: '<a href=/bad2>y</a>'; }</STYLE\t>",
       '<!-- <a href="/bad3">comment</a> --!>',
@@ -282,6 +285,7 @@ describe("check-site-links", () => {
 
     const cleaned = stripNonMarkup(html);
 
+    expect(cleaned).toContain("İstanbul");
     expect(cleaned).toContain("/ok");
     expect(cleaned).toContain("/after");
     expect(cleaned).not.toContain("/bad1");

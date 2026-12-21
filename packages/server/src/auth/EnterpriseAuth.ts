@@ -343,8 +343,8 @@ const buildBetterAuthInstance = (input: {
 }) => {
   const { config, database, mailer, store } = input;
   const authSecret = Redacted.value(config.authSecret);
-  const apiBase = config.apiUrl.replace(/\/+$/u, "");
-  const appBase = config.appUrl.replace(/\/+$/u, "");
+  const apiBase = stripTrailingSlashes(config.apiUrl);
+  const appBase = stripTrailingSlashes(config.appUrl);
   const mcpResourceUrl = `${apiBase}/api/mcp`;
   const requireEmailVerification =
     config.nodeEnv.toLowerCase() === "production" || Option.isSome(config.resendApiKey);
@@ -910,7 +910,7 @@ export const PealBetterAuthLive: Layer.Layer<
       });
     }
 
-    const apiBase = config.apiUrl.replace(/\/+$/u, "");
+    const apiBase = stripTrailingSlashes(config.apiUrl);
     const mcpResourceUrl = `${apiBase}/api/mcp`;
     const authServerMetadata = oauthProviderAuthServerMetadata(auth);
     const openIdConfigMetadata = oauthProviderOpenIdConfigMetadata(auth);
@@ -1017,7 +1017,7 @@ export const PealBetterAuthLive: Layer.Layer<
           });
         }
 
-        const appBase = config.appUrl.replace(/\/+$/u, "");
+        const appBase = stripTrailingSlashes(config.appUrl);
         const samlConfigJson = yield* Schema.encodeEffect(SamlProviderConfigJsonSchema)({
           callbackUrl: `${appBase}/`,
           cert: input.certificate,
@@ -1372,11 +1372,11 @@ export const PealBetterAuthLive: Layer.Layer<
         if (Schema.is(Schema.String)(row.resources)) {
           tokenResources = row.resources
             .split(/[\s,]+/u)
-            .map((entry) => entry.replace(/\/+$/u, ""))
+            .map((entry) => stripTrailingSlashes(entry))
             .filter((entry) => entry.length > 0);
         } else if (row.resources !== undefined && row.resources !== null) {
           tokenResources = row.resources
-            .map((entry) => entry.replace(/\/+$/u, ""))
+            .map((entry) => stripTrailingSlashes(entry))
             .filter((entry) => entry.length > 0);
         }
 

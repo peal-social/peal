@@ -254,6 +254,18 @@ describe("smoke-test-site", () => {
         "sitemapindex"
       ).map((item) => item.check)
     ).toStrictEqual(["xml-root"]);
+
+    for (const malformed of [
+      "<rss></rss><!-- unclosed",
+      "<rss></rss><![CDATA[unclosed",
+      "<rss></rss><?unclosed",
+    ]) {
+      expect(
+        validateXmlDocument("/rss.xml", malformed, "rss").map(
+          (item) => item.check
+        )
+      ).toStrictEqual(["xml-wellformed"]);
+    }
   });
 
   it("serves dist on an ephemeral port, replicates _headers and 404.html, and supports both local and --base-url modes", async () => {

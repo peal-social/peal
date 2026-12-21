@@ -429,7 +429,7 @@ export const startSocialOAuthFlow = (input: {
         ),
       );
 
-    const apiBase = config.apiUrl.replace(/\/+$/u, "");
+    const apiBase = stripTrailingSlashes(config.apiUrl);
     const callbackUrl = `${apiBase}/api/oauth/social/${input.platform}/callback`;
     const desc = SOCIAL_OAUTH_DESCRIPTORS[input.platform];
     const scopes = resolveSocialOAuthScopes(input.platform, effectiveLoginKind);
@@ -520,7 +520,7 @@ export const startAdOAuthFlow = (input: {
         ),
       );
 
-    const apiBase = config.apiUrl.replace(/\/+$/u, "");
+    const apiBase = stripTrailingSlashes(config.apiUrl);
     const callbackUrl = `${apiBase}/api/oauth/ads/${input.network}/callback`;
     const desc = AD_OAUTH_DESCRIPTORS[input.network];
     const url = new URL(desc.authUrl);
@@ -809,7 +809,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           );
         }
 
-        const apiBase = config.apiUrl.replace(/\/+$/u, "");
+        const apiBase = stripTrailingSlashes(config.apiUrl);
         const callbackUrl = `${apiBase}/api/oauth/social/${platform}/callback`;
         const desc = SOCIAL_OAUTH_DESCRIPTORS[platform];
 
@@ -1576,7 +1576,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           );
         }
 
-        const apiBase = config.apiUrl.replace(/\/+$/u, "");
+        const apiBase = stripTrailingSlashes(config.apiUrl);
         const callbackUrl = `${apiBase}/api/oauth/ads/${network}/callback`;
         const desc = AD_OAUTH_DESCRIPTORS[network];
         const form = new URLSearchParams();

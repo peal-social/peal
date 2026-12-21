@@ -78,6 +78,7 @@ import { runMetricsSyncAllWorkspacesOnce } from "../src/workers/MetricsSyncWorke
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 import { runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
 import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts";
+import { isHostOrSubdomain, matchesRoute, matchesRoutePrefix } from "./mock-url.ts";
 
 describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () => {
   it.effect(
@@ -1507,10 +1508,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
       Effect.gen(function* () {
         const fakeHttp = PublicHttpFake((request) => {
           const parsedUrl = new URL(request.url);
-          if (
-            parsedUrl.hostname === "googleads.googleapis.com" &&
-            parsedUrl.pathname.includes("search")
-          ) {
+          if (matchesRoute(parsedUrl, "googleads.googleapis.com", "search")) {
             const bodyStr =
               request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
             // Filtered conversion_action query returns 0 matching rows
@@ -1538,8 +1536,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           }
           if (
             parsedUrl.hostname === "api.linkedin.com" ||
-            ((parsedUrl.hostname === "linkedin.com" ||
-              parsedUrl.hostname.endsWith(".linkedin.com")) &&
+            (isHostOrSubdomain(parsedUrl, "linkedin.com") &&
               parsedUrl.pathname.startsWith("/oauth"))
           ) {
             if (parsedUrl.pathname.includes("accessToken")) {
@@ -1578,12 +1575,12 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               status: 200,
             };
           }
-          if (parsedUrl.hostname === "api.x.com" && parsedUrl.pathname.startsWith("/2/tweets")) {
+          if (matchesRoutePrefix(parsedUrl, "api.x.com", "/2/tweets")) {
             return { body: JSON.stringify({ data: { id: "x_tw_1" } }), status: 201 };
           }
           if (
             parsedUrl.hostname === "upload.twitter.com" ||
-            (parsedUrl.hostname === "api.x.com" && parsedUrl.pathname.startsWith("/2/media"))
+            matchesRoutePrefix(parsedUrl, "api.x.com", "/2/media")
           ) {
             return {
               body: JSON.stringify({ data: { id: "x_media_1" }, media_id_string: "x_media_1" }),
@@ -3194,20 +3191,15 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
 
                 // Instagram pull-based media container + publish
                 const parsedUrl = new URL(request.url);
-                if (
-                  parsedUrl.hostname === "graph.facebook.com" &&
-                  parsedUrl.pathname.includes("/media_publish")
-                ) {
+                if (matchesRoute(parsedUrl, "graph.facebook.com", "/media_publish")) {
                   return { body: JSON.stringify({ id: "ig_pub_priv_1" }), status: 200 };
                 }
 
                 if (
-                  parsedUrl.hostname === "graph.facebook.com" &&
-                  parsedUrl.pathname.includes("/media") &&
+                  matchesRoute(parsedUrl, "graph.facebook.com", "/media") &&
                   request.method === "POST"
                 ) {
-                  const urlObj = parsedUrl;
-                  let imageUrl = urlObj.searchParams.get("image_url");
+                  let imageUrl = parsedUrl.searchParams.get("image_url");
                   if (imageUrl === null && body.length > 0) {
                     if (body.trim().startsWith("{")) {
                       const decoded = Schema.decodeOption(

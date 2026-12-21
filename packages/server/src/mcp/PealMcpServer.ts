@@ -3,6 +3,7 @@ import * as DomainAi from "@alchemy.run/domain/Ai";
 import { PealApi, pealMcpExpose } from "@peal/domain";
 import { McpProtocol, McpServer } from "effect/ai";
 import * as Layer from "effect/Layer";
+import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 
 /** Path of the Remote MCP protected resource. */
 export const MCP_RESOURCE_PATH = "/api/mcp";
@@ -15,14 +16,6 @@ export const OAUTH_PROTECTED_RESOURCE_ROOT_PATH = "/.well-known/oauth-protected-
  * inserted between the host and the resource path.
  */
 export const OAUTH_PROTECTED_RESOURCE_MCP_PATH = `${OAUTH_PROTECTED_RESOURCE_ROOT_PATH}${MCP_RESOURCE_PATH}`;
-
-const stripTrailingSlashes = (value: string): string => {
-  let end = value.length;
-  while (end > 0 && value.endsWith("/", end)) {
-    end -= 1;
-  }
-  return end === value.length ? value : value.slice(0, end);
-};
 
 /** Absolute metadata URL advertised in the `/api/mcp` 401 `WWW-Authenticate` challenge. */
 export const buildOAuthProtectedResourceMetadataUrl = (apiBaseUrl: string): string =>

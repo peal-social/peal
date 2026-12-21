@@ -84,11 +84,12 @@ const XML_URL_TAG_RE =
 
 const MARKDOWN_LINK_RE = /\]\((?<url>\/[^)\s]+)\)/gu;
 const TRAILING_PUNCT_RE = /[.,;)>`'"\]]+$/u;
-const HTML_ENTITY_RE = /&(?:amp|quot|#39|lt|gt);/gu;
+const HTML_ENTITY_RE = /&(?:amp|apos|quot|#39|lt|gt);/gu;
 
 const HTML_ENTITY_MAP: ReadonlyMap<string, string> = new Map([
   ["&#39;", "'"],
   ["&amp;", "&"],
+  ["&apos;", "'"],
   ["&gt;", ">"],
   ["&lt;", "<"],
   ["&quot;", '"'],
@@ -148,6 +149,14 @@ const findRawTextEnd = (
 };
 
 const findHtmlCommentEnd = (html: string, from: number): number => {
+  if (html.startsWith(">", from)) {
+    return from + 1;
+  }
+
+  if (html.startsWith("->", from)) {
+    return from + 2;
+  }
+
   const stdEnd = html.indexOf("-->", from);
   const bangEnd = html.indexOf("--!>", from);
 
@@ -200,22 +209,24 @@ const matchNonMarkupEnd = (
   );
 };
 
-export const stripNonMarkup = (html: string): string => {
-  const lower = html.toLowerCase();
+export const stripSkippedRanges = (
+  input: string,
+  matchEnd: (ltIdx: number) => number | null
+): string => {
   const chunks: string[] = [];
   let cursor = 0;
 
-  while (cursor < html.length) {
-    const ltIdx = html.indexOf("<", cursor);
+  while (cursor < input.length) {
+    const ltIdx = input.indexOf("<", cursor);
 
     if (ltIdx === -1) {
-      chunks.push(html.slice(cursor));
+      chunks.push(input.slice(cursor));
       break;
     }
 
-    chunks.push(html.slice(cursor, ltIdx));
+    chunks.push(input.slice(cursor, ltIdx));
 
-    const skipTo = matchNonMarkupEnd(html, lower, ltIdx);
+    const skipTo = matchEnd(ltIdx);
 
     if (skipTo !== null) {
       cursor = skipTo;
@@ -227,6 +238,14 @@ export const stripNonMarkup = (html: string): string => {
   }
 
   return chunks.join("");
+};
+
+export const stripNonMarkup = (html: string): string => {
+  const asciiLower = html.replaceAll(/[A-Z]/gu, (ch) => ch.toLowerCase());
+
+  return stripSkippedRanges(html, (ltIdx) =>
+    matchNonMarkupEnd(html, asciiLower, ltIdx)
+  );
 };
 
 export const extractHtmlIds = (html: string): ReadonlySet<string> => {
