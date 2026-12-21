@@ -21,6 +21,7 @@ import {
   PlatformStoreMemory,
   makePostgresPlatformStore,
 } from "../src/db/PlatformStore.ts";
+import { PgSafeInt } from "../src/db/PlatformStoreDdl.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { eraseWorkspaceCascade, runErasureOnce } from "../src/workers/ErasureWorker.ts";
 
@@ -88,12 +89,12 @@ const decodeParams = (params: readonly unknown[]): readonly (SqlScalar | undefin
 interface FakeSafetyRow {
   readonly ad_account_id: string;
   readonly currency: string;
-  readonly daily_budget_cap_minor_units: string;
+  readonly daily_budget_cap_minor_units: bigint | string;
   readonly enable_writes: boolean;
   readonly learning_phase_warn_delta_pct: number;
   readonly max_24h_budget_delta_pct: number;
   readonly max_campaigns_created_per_24h: number;
-  readonly monthly_spend_ceiling_minor_units: string;
+  readonly monthly_spend_ceiling_minor_units: bigint | string;
   readonly status: string;
   readonly workspace_id: string;
 }
@@ -112,7 +113,7 @@ interface FakeSheetRow {
   readonly network: string;
   readonly proposed_by: string;
   readonly proposed_by_kind: string;
-  readonly proposed_daily_budget_minor_units: string | null;
+  readonly proposed_daily_budget_minor_units: bigint | string | null;
   readonly proposed_value: string;
   readonly rationale: string;
   readonly status: string;
@@ -642,6 +643,74 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
         }
         const unsafeExit = yield* Effect.exit(store.getAdAccountSafety("ws_idr", "ad_idr_1"));
         expect(Exit.isFailure(unsafeExit)).toBe(true);
+
+        // Simulate @effect/sql-pg returning JS bigint values for BIGINT (int8) columns
+        if (fakeDb.safetyRow !== null && fakeDb.sheetRow !== null) {
+          fakeDb.safetyRow = {
+            ...fakeDb.safetyRow,
+            daily_budget_cap_minor_units: 5_000_000_000n,
+            monthly_spend_ceiling_minor_units: 150_000_000_000n,
+          };
+          fakeDb.sheetRow = {
+            ...fakeDb.sheetRow,
+            approved_by: null,
+            proposed_daily_budget_minor_units: 4_500_000_000n,
+            status: "pendingApproval",
+          };
+        }
+
+        const bigintSafety = yield* store.getAdAccountSafety("ws_idr", "ad_idr_1");
+        expect(Option.isSome(bigintSafety)).toBe(true);
+        if (Option.isSome(bigintSafety)) {
+          expect(bigintSafety.value.dailyBudgetCapMinorUnits).toBe(5_000_000_000);
+          expect(bigintSafety.value.monthlySpendCeilingMinorUnits).toBe(150_000_000_000);
+        }
+
+        const bigintApproved = yield* store.approveAdChangeSheet({
+          approvedBy: "usr_owner",
+          changeSheetId: "acs_idr_1",
+          currentMonthSpendMinorUnits: 0,
+          workspaceId: "ws_idr",
+        });
+        expect(bigintApproved.kind).toBe("approved");
+
+        // Unsafe JS bigint (> Number.MAX_SAFE_INTEGER or < Number.MIN_SAFE_INTEGER) fails decoding cleanly
+        if (fakeDb.safetyRow !== null) {
+          fakeDb.safetyRow = {
+            ...fakeDb.safetyRow,
+            monthly_spend_ceiling_minor_units: BigInt(Number.MAX_SAFE_INTEGER) + 1n,
+          };
+        }
+        const unsafeBigIntExit = yield* Effect.exit(store.getAdAccountSafety("ws_idr", "ad_idr_1"));
+        expect(Exit.isFailure(unsafeBigIntExit)).toBe(true);
+      }),
+  );
+
+  it.effect(
+    "PgSafeInt decodes JS bigint safe integers and rejects values outside JS safe integer bounds",
+    () =>
+      Effect.gen(function* () {
+        const decode = Schema.decodeUnknownEffect(PgSafeInt);
+
+        const decodedPositive = yield* decode(5_000_000_000n);
+        const decodedNegative = yield* decode(-5_000_000_000n);
+        const decodedMax = yield* decode(BigInt(Number.MAX_SAFE_INTEGER));
+        const decodedMin = yield* decode(BigInt(Number.MIN_SAFE_INTEGER));
+        const decodedString = yield* decode("5000000000");
+        const decodedNumber = yield* decode(10_000);
+
+        expect(decodedPositive).toBe(5_000_000_000);
+        expect(decodedNegative).toBe(-5_000_000_000);
+        expect(decodedMax).toBe(Number.MAX_SAFE_INTEGER);
+        expect(decodedMin).toBe(Number.MIN_SAFE_INTEGER);
+        expect(decodedString).toBe(5_000_000_000);
+        expect(decodedNumber).toBe(10_000);
+
+        const aboveMax = yield* Effect.exit(decode(BigInt(Number.MAX_SAFE_INTEGER) + 1n));
+        const belowMin = yield* Effect.exit(decode(BigInt(Number.MIN_SAFE_INTEGER) - 1n));
+
+        expect(Exit.isFailure(aboveMax)).toBe(true);
+        expect(Exit.isFailure(belowMin)).toBe(true);
       }),
   );
 
