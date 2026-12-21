@@ -319,13 +319,19 @@ const StaticAppSpaRoutes = HttpRouter.use(
     yield* router.add("GET", "/signup", () => serveAsset("/index.html"));
     yield* router.add("GET", "/demo", () => serveAsset("/index.html"));
     yield* router.add("GET", "/demo/*", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/invite/:slug", () => serveAsset("/index.html"));
+    yield* router.add("GET", "/invite/:slug", () => serveAsset("/index.html"), {
+      redactedParams: ["slug"],
+    });
     yield* router.add("GET", "/oauth/consent", () => serveAsset("/index.html"));
     yield* router.add("GET", "/onboarding/welcome", () => serveAsset("/index.html"));
     yield* router.add("GET", "/account/settings", () => serveAsset("/index.html"));
     yield* router.add("GET", "/account/settings/*", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/review/:token", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/connect/:token", () => serveAsset("/index.html"));
+    yield* router.add("GET", "/review/:token", () => serveAsset("/index.html"), {
+      redactedParams: ["token"],
+    });
+    yield* router.add("GET", "/connect/:token", () => serveAsset("/index.html"), {
+      redactedParams: ["token"],
+    });
     yield* router.add("GET", "/:workspace/publish", () => serveAsset("/index.html"));
     yield* router.add("GET", "/:workspace/publish/*", () => serveAsset("/index.html"));
     yield* router.add("GET", "/:workspace/media", () => serveAsset("/index.html"));

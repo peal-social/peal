@@ -6,6 +6,7 @@ import {
   clearPersistedSessionScope,
   clearUserPersistence,
   readDefaultWorkspaceSlug,
+  readPersistedSessionScope,
   saveDefaultWorkspaceSlug,
   saveLastLoginMethod,
   saveOnboardingRole,
@@ -57,6 +58,22 @@ import {
   resetSessionStatePatch,
   syncDraftsForWorkspace,
 } from "./shared.ts";
+
+const clearSessionPersistenceForAccount = (accountId: string | undefined): void => {
+  const seen = new Set<string>();
+  const modelUserId = accountId?.trim() ?? "";
+  if (modelUserId.length > 0) {
+    seen.add(modelUserId);
+    clearUserPersistence(modelUserId);
+  }
+
+  const scopedUserId = readPersistedSessionScope().userId;
+  if (scopedUserId.length > 0 && scopedUserId !== "anonymous" && !seen.has(scopedUserId)) {
+    clearUserPersistence(scopedUserId);
+  }
+
+  clearPersistedSessionScope();
+};
 
 export const authHandlers = {
   AcceptedInvitation: ($: AppUpdate<"AcceptedInvitation">) => {
@@ -115,11 +132,7 @@ export const authHandlers = {
       });
     }
 
-    const userId = $.model.snapshot.account.id ?? "";
-    if (userId.length > 0) {
-      clearUserPersistence(userId);
-    }
-    clearPersistedSessionScope();
+    clearSessionPersistenceForAccount($.model.snapshot.account.id);
     setActiveBackendWorkspaceId("");
     saveOnboardingRole(null);
     captureAppEvent("account_deleted");
@@ -513,11 +526,7 @@ export const authHandlers = {
       );
     }
 
-    const userId = $.model.snapshot.account.id ?? "";
-    if (userId.length > 0) {
-      clearUserPersistence(userId);
-    }
-    clearPersistedSessionScope();
+    clearSessionPersistenceForAccount($.model.snapshot.account.id);
     captureAppEvent("account_deleted");
     resetPostHogOnSignOut();
 
@@ -1192,11 +1201,7 @@ export const authHandlers = {
   },
 
   SignedOut: ($: AppUpdate<"SignedOut">) => {
-    const userId = $.model.snapshot.account.id ?? "";
-    if (userId.length > 0) {
-      clearUserPersistence(userId);
-    }
-    clearPersistedSessionScope();
+    clearSessionPersistenceForAccount($.model.snapshot.account.id);
     setActiveBackendWorkspaceId("");
     saveOnboardingRole(null);
     resetPostHogOnSignOut();
@@ -1340,11 +1345,12 @@ export const authHandlers = {
   },
 
   SwitchedWelcomeAccount: ($: AppUpdate<"SwitchedWelcomeAccount">) => {
-    if (isLiveMutating($.model)) {
-      clearPersistedSessionScope();
-      setActiveBackendWorkspaceId("");
-      resetPostHogOnSignOut();
+    clearSessionPersistenceForAccount($.model.snapshot.account.id);
+    setActiveBackendWorkspaceId("");
+    saveOnboardingRole(null);
+    resetPostHogOnSignOut();
 
+    if (isLiveMutating($.model)) {
       return $.evolve({
         ...resetSessionStatePatch($.model),
         authStatus: "unauthenticated" as const,
@@ -1359,7 +1365,8 @@ export const authHandlers = {
     }
 
     return $.evolve({
-      sessionEpoch: $.model.sessionEpoch + 1,
+      ...resetSessionStatePatch($.model),
+      onboardingRole: null,
       welcomeSwitchNotice: true,
     });
   },

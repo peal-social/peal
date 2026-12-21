@@ -20,7 +20,13 @@ import {
   isSafeBrowserRedirect,
   isSafeRelativeRedirect,
 } from "../src/app/AppHelpers.ts";
-import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
+import {
+  makeAppPersistenceLayer,
+  readPersistedSessionScope,
+  readWorkspaceLocalMeta,
+  savePersistedSessionScope,
+  saveWorkspaceLocalMeta,
+} from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import {
   makeEmptyWorkspaceRecord,
@@ -407,6 +413,104 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
         assert.isTrue(s.model.accountDeleted);
         assert.equal(s.model.toasts.length, 1);
         assert.equal(s.model.toasts[0]?.title, "Account deleted");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "clears persisted user localStorage metadata, session scope, and in-memory secrets on SwitchedWelcomeAccount",
+    () =>
+      Effect.gen(function* () {
+        const localMap = new Map<string, string>();
+        const sessionMap = new Map<string, string>();
+        const makeMemoryStorage = (backing: Map<string, string>): Storage => ({
+          clear: () => backing.clear(),
+          getItem: (key) => backing.get(key) ?? null,
+          key: (index) => [...backing.keys()][index] ?? null,
+          get length() {
+            return backing.size;
+          },
+          removeItem: (key) => {
+            backing.delete(key);
+          },
+          setItem: (key, value) => {
+            backing.set(key, value);
+          },
+        });
+
+        const memoryLocal = makeMemoryStorage(localMap);
+        const memorySession = makeMemoryStorage(sessionMap);
+        const origLocalStorage = globalThis.localStorage;
+        const origSessionStorage = globalThis.sessionStorage;
+
+        Object.defineProperty(globalThis, "localStorage", {
+          configurable: true,
+          value: memoryLocal,
+          writable: true,
+        });
+        Object.defineProperty(globalThis, "sessionStorage", {
+          configurable: true,
+          value: memorySession,
+          writable: true,
+        });
+
+        try {
+          const snapshot = makeInitialWorkspaceSnapshot();
+          const wsA = snapshot.workspaces[0];
+          assert.isDefined(wsA);
+          const userId = snapshot.account.id ?? "usr_welcome_switch";
+
+          savePersistedSessionScope(userId, wsA.id);
+          saveWorkspaceLocalMeta(userId, wsA.id, {
+            clientConnectLink: "https://app.peal.example/connect/con_synthetic_switch_1",
+            webhooks: [
+              {
+                active: true,
+                events: ["post.published"],
+                id: "wh_switch_1",
+                lastDeliveryStatus: "200 OK",
+                url: "https://hooks.acme.example/switch",
+              },
+            ],
+          });
+          assert.isNotNull(readWorkspaceLocalMeta(userId, wsA.id));
+
+          const s = yield* Story.make(App, {
+            route: AppRoute.OnboardingWelcome({ search: {} }),
+          }).pipe(Effect.provide(makeTestAppLayer("/onboarding/welcome")));
+          s.loaded("persistedWorkspace", snapshot);
+
+          s.send(AppMessage.ChangedAuthPassword({ value: "switch-account-secret-pass" }));
+          s.send(AppMessage.ChangedByoXClientSecret({ value: "switch-x-secret" }));
+          s.send(AppMessage.ChangedSamlCertificateDraft({ value: "-----BEGIN CERT-----" }));
+          s.send(AppMessage.RegeneratedRecoveryCodes());
+          assert.isAbove(s.model.recoveryCodes.length, 0);
+
+          s.send(AppMessage.SwitchedWelcomeAccount());
+
+          assert.isTrue(s.model.welcomeSwitchNotice);
+          assert.equal(s.model.authPassword, "");
+          assert.equal(s.model.byoXClientSecretDraft, "");
+          assert.equal(s.model.samlCertificateDraft, "");
+          assert.equal(s.model.revealTokenValue, "");
+          assert.deepStrictEqual(s.model.recoveryCodes, []);
+          assert.deepStrictEqual(s.model.toasts, []);
+          assert.isNull(readWorkspaceLocalMeta(userId, wsA.id));
+          assert.deepStrictEqual(readPersistedSessionScope(), {
+            userId: "anonymous",
+            workspaceId: "pending",
+          });
+        } finally {
+          Object.defineProperty(globalThis, "localStorage", {
+            configurable: true,
+            value: origLocalStorage,
+            writable: true,
+          });
+          Object.defineProperty(globalThis, "sessionStorage", {
+            configurable: true,
+            value: origSessionStorage,
+            writable: true,
+          });
+        }
       }).pipe(Effect.scoped),
   );
 

@@ -4,20 +4,34 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as HttpBody from "effect/http/HttpBody";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as OtlpExporter from "effect/observability/OtlpExporter";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
+import * as References from "effect/References";
 import * as Schema from "effect/Schema";
+import * as Tracer from "effect/Tracer";
+import { AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
+import { TokenVaultLive } from "../src/auth/TokenVault.ts";
+import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import {
   ServerConfigSchema,
+  ServerConfigTest,
   makeTestServerConfig,
   resolveAxiomOtlpConfig,
 } from "../src/config/ServerConfig.ts";
-import { ServerConfigTest } from "../src/config/ServerConfig.ts";
+import { OperationalStoreMemory } from "../src/db/OperationalStore.ts";
+import { PublicVisitorRoutes } from "../src/http/PublicVisitorRoutes.ts";
+import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { PublicHttp, PublicHttpFake } from "../src/outbound/PublicHttp.ts";
+import {
+  makeAdExecutorMemory,
+  makePealRuntimeInMemory,
+  makePublishDispatcherMemory,
+} from "../src/runtime/PealRuntime.ts";
 import {
   ObservabilityLive,
   makeObservabilityLayer,
@@ -28,6 +42,7 @@ import {
   redactTelemetryValue,
   resolveServiceVersion,
 } from "../src/telemetry/Observability.ts";
+import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 
 const SYNTHETIC_PEAL_KEY = "peal_sk_synthetic_0123456789abcdef";
 const SYNTHETIC_STRIPE_SECRET = "sk_live_synthetic_0123456789abcdef";
@@ -118,6 +133,188 @@ describe("Observability telemetry redaction", () => {
     expect(scrubbed).not.toContain("synthetic-webhook-token");
     expect(scrubbed).not.toContain("other-synthetic-token");
   });
+
+  it("scrubs review (rev_), connect (con_), and SCIM (peal_scim_) tokens from text and OTLP payloads", () => {
+    const syntheticReviewToken = "rev_synthetic_0123456789abcdef01234567";
+    const syntheticConnectToken = "con_synthetic_0123456789abcdef01234567";
+    const syntheticScimToken = "peal_scim_synthetic_0123456789abcdef01234567";
+
+    expect(
+      redactTelemetryText(`https://api.peal.example/api/public/review/${syntheticReviewToken}`),
+    ).toBe("https://api.peal.example/api/public/review/[REDACTED]");
+    expect(redactTelemetryText(`/api/public/connect/${syntheticConnectToken}/social/x/start`)).toBe(
+      "/api/public/connect/[REDACTED]/social/x/start",
+    );
+    expect(redactTelemetryText(`token ${syntheticScimToken} x`)).toBe("token [REDACTED] x");
+
+    const otlpPayload = JSON.stringify({
+      resourceSpans: [
+        {
+          scopeSpans: [
+            {
+              spans: [
+                {
+                  name: "GET",
+                  attributes: [
+                    {
+                      key: "url.path",
+                      value: { stringValue: `/api/public/review/${syntheticReviewToken}` },
+                    },
+                    {
+                      key: "url.full",
+                      value: {
+                        stringValue: `https://api.peal.example/api/public/connect/${syntheticConnectToken}/ads/meta/start`,
+                      },
+                    },
+                    { key: "http.response.status_code", value: { intValue: 200 } },
+                  ],
+                  events: [
+                    {
+                      name: "exception",
+                      attributes: [
+                        {
+                          key: "exception.message",
+                          value: { stringValue: `SCIM rejected ${syntheticScimToken}` },
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    const redacted = Option.getOrThrow(redactOtlpPayloadJson(otlpPayload));
+    expect(redacted).not.toContain(syntheticReviewToken);
+    expect(redacted).not.toContain(syntheticConnectToken);
+    expect(redacted).not.toContain(syntheticScimToken);
+    expect(redacted).toContain("/api/public/review/[REDACTED]");
+    expect(redacted).toContain("/api/public/connect/[REDACTED]/ads/meta/start");
+    expect(redacted).toContain('"intValue":200');
+  });
+
+  it.effect(
+    "redacts :token path params in Effect HTTP spans and logs across all five PublicVisitorRoutes",
+    () =>
+      Effect.gen(function* () {
+        const capturedSpans: Tracer.NativeSpan[] = [];
+        const capturedLogAnnotations: Record<string, string>[] = [];
+
+        const capturingTracer = Tracer.make({
+          span: (options) => {
+            const span = new Tracer.NativeSpan(options);
+            capturedSpans.push(span);
+
+            return span;
+          },
+        });
+
+        const capturingLogger = Logger.make<unknown, void>(({ fiber }) => {
+          const rawAnnotations = fiber.getRef(References.CurrentLogAnnotations);
+          const annotations: Record<string, string> = {};
+          for (const [key, value] of Object.entries(rawAnnotations)) {
+            annotations[key] = String(value);
+          }
+          capturedLogAnnotations.push(annotations);
+        });
+
+        const cfg = ServerConfigTest({
+          apiUrl: "https://api.peal.example",
+          appUrl: "https://app.peal.example",
+        });
+        const core = Layer.mergeAll(
+          cfg,
+          AuthServiceMemory,
+          OperationalStoreMemory,
+          MailerMemory,
+          PostHogServiceMemory,
+          PublicHttpFake(() => Effect.die("unexpected outbound HTTP")),
+        );
+        const vault = TokenVaultLive.pipe(Layer.provide(core));
+        const payments = makePaymentProviderMemory();
+        const dispatcher = makePublishDispatcherMemory();
+        const executor = makeAdExecutorMemory();
+        const externals = Layer.mergeAll(
+          SessionLive,
+          ErasureNotifierLive,
+          ReconnectAlertsLive,
+          payments.layer,
+          dispatcher.layer,
+          executor.layer,
+        ).pipe(Layer.provide(core));
+        const runtime = makePealRuntimeInMemory();
+        const deps = Layer.mergeAll(
+          core,
+          vault,
+          externals,
+          runtime.layer.pipe(Layer.provide(externals)),
+        );
+
+        const appLayer = PublicVisitorRoutes.pipe(
+          Layer.provide(deps),
+          Layer.provideMerge(Layer.succeed(Tracer.Tracer, capturingTracer)),
+          Layer.provideMerge(Logger.layer([capturingLogger], { mergeWithExisting: false })),
+        );
+
+        const { dispose, handler } = HttpRouter.toWebHandler(appLayer);
+
+        // Deliberately use opaque non-prefixed tokens to prove router-level redactedParams works
+        // independently of prefix regexes in Observability.ts.
+        const opaqueReviewToken = "opaque_review_secret_987654321";
+        const opaqueConnectToken = "opaque_connect_secret_987654321";
+
+        try {
+          const requests = [
+            new Request(`https://api.peal.example/api/public/review/${opaqueReviewToken}`),
+            new Request(
+              `https://api.peal.example/api/public/review/${opaqueReviewToken}/decisions`,
+              { body: "{}", headers: { "content-type": "application/json" }, method: "POST" },
+            ),
+            new Request(`https://api.peal.example/api/public/connect/${opaqueConnectToken}`),
+            new Request(
+              `https://api.peal.example/api/public/connect/${opaqueConnectToken}/social/x/start`,
+              { method: "POST" },
+            ),
+            new Request(
+              `https://api.peal.example/api/public/connect/${opaqueConnectToken}/ads/meta/start`,
+              { method: "POST" },
+            ),
+          ];
+
+          for (const req of requests) {
+            const res = yield* Effect.promise(() => handler(req));
+            expect(res.status).toBe(404);
+          }
+        } finally {
+          yield* Effect.promise(dispose);
+        }
+
+        const serializedSpans = JSON.stringify(
+          capturedSpans.map((span) => ({
+            attributes: Object.fromEntries(span.attributes),
+            name: span.name,
+          })),
+        );
+        const serializedLogs = JSON.stringify(capturedLogAnnotations);
+
+        expect(capturedSpans.length).toBeGreaterThanOrEqual(5);
+        expect(capturedLogAnnotations.length).toBeGreaterThanOrEqual(5);
+        expect(serializedSpans).not.toContain(opaqueReviewToken);
+        expect(serializedSpans).not.toContain(opaqueConnectToken);
+        expect(serializedLogs).not.toContain(opaqueReviewToken);
+        expect(serializedLogs).not.toContain(opaqueConnectToken);
+        expect(serializedSpans).toContain("/api/public/review/REDACTED");
+        expect(serializedSpans).toContain("/api/public/review/REDACTED/decisions");
+        expect(serializedSpans).toContain("/api/public/connect/REDACTED");
+        expect(serializedSpans).toContain("/api/public/connect/REDACTED/social/x/start");
+        expect(serializedSpans).toContain("/api/public/connect/REDACTED/ads/meta/start");
+        expect(serializedLogs).toContain("/api/public/review/REDACTED");
+        expect(serializedLogs).toContain("/api/public/connect/REDACTED");
+      }),
+  );
 
   it("redacts sensitive attribute keys recursively while preserving non-sensitive metadata", () => {
     const scrubbed = redactTelemetryAttributes({

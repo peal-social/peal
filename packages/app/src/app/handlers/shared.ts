@@ -26,6 +26,7 @@ import {
 import { AppRoute } from "../../routes.ts";
 import type {
   SampleMediaAsset,
+  SampleWebhookEndpoint,
   SampleWorkspace,
   WorkspaceSnapshotQuery,
 } from "../../state/WorkspaceData.ts";
@@ -1041,7 +1042,13 @@ export const persistWorkspaceLocalMeta = (userId: string, workspace: SampleWorks
     postMetaById,
     queueSlots: [...(workspace.queueSlots ?? [])],
     reviewShareLink: workspace.reviewShareLink,
-    webhooks: [...workspace.webhooks],
+    webhooks: workspace.webhooks.map((hook) => ({
+      active: hook.active,
+      events: [...hook.events],
+      id: hook.id,
+      lastDeliveryStatus: hook.lastDeliveryStatus,
+      url: hook.url,
+    })),
   });
 };
 
@@ -1159,7 +1166,16 @@ export const mergeHydratedWorkspace = (
 
   const mergedMedia = mergeHydratedMediaAssets(existing, persisted, incoming);
 
-  let mergedWebhooks = persisted?.webhooks ?? [];
+  let mergedWebhooks: readonly SampleWebhookEndpoint[] = (persisted?.webhooks ?? []).map(
+    (hook) => ({
+      active: hook.active,
+      events: [...hook.events],
+      id: hook.id,
+      lastDeliveryStatus: hook.lastDeliveryStatus,
+      signingSecret: "",
+      url: hook.url,
+    }),
+  );
   if (incoming.webhooks.length > 0) {
     mergedWebhooks = incoming.webhooks;
   } else if (existing !== undefined && existing.webhooks.length > 0) {

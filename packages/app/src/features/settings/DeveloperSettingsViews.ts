@@ -594,11 +594,12 @@ export const DeveloperWebhooksSettingsView = <M>(
                   }),
               ),
               h.div.class("flex items-center justify-end gap-1.5 md:col-span-2").children(
-                PealCopyButton(h, {
-                  ariaLabel: `Copy signing secret for ${hook.url}`,
-                  copied: options.copiedFieldId === `wh-${hook.id}`,
-                  onCopy: options.onCopySigningSecret(hook.id),
-                }),
+                hook.signingSecret.length > 0 &&
+                  PealCopyButton(h, {
+                    ariaLabel: `Copy signing secret for ${hook.url}`,
+                    copied: options.copiedFieldId === `wh-${hook.id}`,
+                    onCopy: options.onCopySigningSecret(hook.id),
+                  }),
                 PealActionMenu(h, {
                   ariaLabel: `Actions for ${hook.url}`,
                   items: [

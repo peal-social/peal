@@ -416,326 +416,352 @@ export const PublicVisitorRoutes = HttpRouter.use(
     );
 
     // 4. Public read endpoint for external reviewers (`/api/public/review/:token`)
-    yield* router.add("GET", "/api/public/review/:token", () =>
-      Effect.gen(function* () {
-        const params = yield* HttpRouter.params;
-        const rawToken = params["token"] ?? "";
-        if (rawToken.length < 8) {
-          return HttpServerResponse.jsonUnsafe({ error: "Invalid review link" }, { status: 404 });
-        }
+    yield* router.add(
+      "GET",
+      "/api/public/review/:token",
+      () =>
+        Effect.gen(function* () {
+          const params = yield* HttpRouter.params;
+          const rawToken = params["token"] ?? "";
+          if (rawToken.length < 8) {
+            return HttpServerResponse.jsonUnsafe({ error: "Invalid review link" }, { status: 404 });
+          }
 
-        const tokenHash = yield* sha256Hex(rawToken);
-        const record = yield* store
-          .findVisitorTokenByHash(tokenHash)
-          .pipe(Effect.orElseSucceed(() => null));
-        const nowMs = yield* Clock.currentTimeMillis;
+          const tokenHash = yield* sha256Hex(rawToken);
+          const record = yield* store
+            .findVisitorTokenByHash(tokenHash)
+            .pipe(Effect.orElseSucceed(() => null));
+          const nowMs = yield* Clock.currentTimeMillis;
 
-        if (
-          record === null ||
-          record.kind !== "review" ||
-          record.revoked ||
-          record.expiresAtMs <= nowMs
-        ) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Review link is invalid, revoked, or expired" },
-            { status: 404 },
+          if (
+            record === null ||
+            record.kind !== "review" ||
+            record.revoked ||
+            record.expiresAtMs <= nowMs
+          ) {
+            return HttpServerResponse.jsonUnsafe(
+              { error: "Review link is invalid, revoked, or expired" },
+              { status: 404 },
+            );
+          }
+
+          const meta = yield* Schema.decodeEffect(ReviewMetadataSchema)(record.metadataJson).pipe(
+            Effect.orElseSucceed(() => ({
+              postIds: [] as readonly string[],
+              title: "Post Review",
+            })),
           );
-        }
 
-        const meta = yield* Schema.decodeEffect(ReviewMetadataSchema)(record.metadataJson).pipe(
-          Effect.orElseSucceed(() => ({ postIds: [] as readonly string[], title: "Post Review" })),
-        );
+          const sysHeaders = yield* auth.internalSystemHeaders("public-review-read");
+          const postsView = yield* peal.WorkspacePosts.get(WorkspaceId.make(record.workspaceId), {
+            headers: sysHeaders,
+          }).pipe(Effect.orElseSucceed(() => null));
 
-        const sysHeaders = yield* auth.internalSystemHeaders("public-review-read");
-        const postsView = yield* peal.WorkspacePosts.get(WorkspaceId.make(record.workspaceId), {
-          headers: sysHeaders,
-        }).pipe(Effect.orElseSucceed(() => null));
+          const posts = meta.postIds.map((postId) => {
+            const summary = postsView?.posts[postId];
+            return {
+              partCount: summary?.partCount ?? 0,
+              parts: summary?.parts ?? [],
+              postId,
+              previewText: summary?.previewText ?? "",
+              scheduledAt: summary?.scheduledAt ?? null,
+              status: summary?.status ?? "draft",
+              targetCount: summary?.targetCount ?? 0,
+              targets: summary?.targets ?? [],
+            };
+          });
 
-        const posts = meta.postIds.map((postId) => {
-          const summary = postsView?.posts[postId];
-          return {
-            partCount: summary?.partCount ?? 0,
-            parts: summary?.parts ?? [],
-            postId,
-            previewText: summary?.previewText ?? "",
-            scheduledAt: summary?.scheduledAt ?? null,
-            status: summary?.status ?? "draft",
-            targetCount: summary?.targetCount ?? 0,
-            targets: summary?.targets ?? [],
-          };
-        });
-
-        return HttpServerResponse.jsonUnsafe({
-          expiresAtIso: DateTime.formatIso(DateTime.makeUnsafe(record.expiresAtMs)),
-          posts,
-          reviewBatchId: record.resourceId,
-          title: meta.title,
-          workspaceId: record.workspaceId,
-        });
-      }).pipe(withServices),
+          return HttpServerResponse.jsonUnsafe({
+            expiresAtIso: DateTime.formatIso(DateTime.makeUnsafe(record.expiresAtMs)),
+            posts,
+            reviewBatchId: record.resourceId,
+            title: meta.title,
+            workspaceId: record.workspaceId,
+          });
+        }).pipe(withServices),
+      { redactedParams: ["token"] },
     );
 
     // 5. Public visitor review decision submission (`POST /api/public/review/:token/decisions`)
-    yield* router.add("POST", "/api/public/review/:token/decisions", (request) =>
-      Effect.gen(function* () {
-        const params = yield* HttpRouter.params;
-        const rawToken = params["token"] ?? "";
-        const tokenHash = yield* sha256Hex(rawToken);
-        const record = yield* store
-          .findVisitorTokenByHash(tokenHash)
-          .pipe(Effect.orElseSucceed(() => null));
-        const nowMs = yield* Clock.currentTimeMillis;
+    yield* router.add(
+      "POST",
+      "/api/public/review/:token/decisions",
+      (request) =>
+        Effect.gen(function* () {
+          const params = yield* HttpRouter.params;
+          const rawToken = params["token"] ?? "";
+          const tokenHash = yield* sha256Hex(rawToken);
+          const record = yield* store
+            .findVisitorTokenByHash(tokenHash)
+            .pipe(Effect.orElseSucceed(() => null));
+          const nowMs = yield* Clock.currentTimeMillis;
 
-        if (
-          record === null ||
-          record.kind !== "review" ||
-          record.revoked ||
-          record.expiresAtMs <= nowMs
-        ) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Review link is invalid, revoked, or expired" },
-            { status: 404 },
-          );
-        }
+          if (
+            record === null ||
+            record.kind !== "review" ||
+            record.revoked ||
+            record.expiresAtMs <= nowMs
+          ) {
+            return HttpServerResponse.jsonUnsafe(
+              { error: "Review link is invalid, revoked, or expired" },
+              { status: 404 },
+            );
+          }
 
-        const body = yield* readBoundedJsonBody(request, RecordVisitorReviewDecisionBodySchema);
-        const visitorHeaders = Headers.fromInput({ "x-peal-review-token": rawToken });
+          const body = yield* readBoundedJsonBody(request, RecordVisitorReviewDecisionBodySchema);
+          const visitorHeaders = Headers.fromInput({ "x-peal-review-token": rawToken });
 
-        yield* peal
-          .RecordReviewDecision(
-            new RecordReviewDecision({
-              comment: body.comment ?? null,
-              decision: body.decision,
-              postId: body.postId,
-              reviewBatchId: ReviewBatchId.make(record.resourceId),
-              reviewerName: body.reviewerName,
-              tokenDigest: tokenHash,
-            }),
-            { headers: visitorHeaders },
-          )
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe(
-                { error: `Could not record review decision: ${String(err)}` },
-                { status: 400 },
+          yield* peal
+            .RecordReviewDecision(
+              new RecordReviewDecision({
+                comment: body.comment ?? null,
+                decision: body.decision,
+                postId: body.postId,
+                reviewBatchId: ReviewBatchId.make(record.resourceId),
+                reviewerName: body.reviewerName,
+                tokenDigest: tokenHash,
+              }),
+              { headers: visitorHeaders },
+            )
+            .pipe(
+              Effect.mapError((err) =>
+                HttpServerResponse.jsonUnsafe(
+                  { error: `Could not record review decision: ${String(err)}` },
+                  { status: 400 },
+                ),
               ),
-            ),
-          );
+            );
 
-        return HttpServerResponse.jsonUnsafe({
-          decision: body.decision,
-          postId: body.postId,
-          recorded: true,
-          reviewBatchId: record.resourceId,
-        });
-      }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
-        withServices,
-      ),
+          return HttpServerResponse.jsonUnsafe({
+            decision: body.decision,
+            postId: body.postId,
+            recorded: true,
+            reviewBatchId: record.resourceId,
+          });
+        }).pipe(
+          Effect.catch((res) => Effect.succeed(res)),
+          withServices,
+        ),
+      { redactedParams: ["token"] },
     );
 
     // 6. Public read endpoint for client connect links (`GET /api/public/connect/:token`)
-    yield* router.add("GET", "/api/public/connect/:token", () =>
-      Effect.gen(function* () {
-        const params = yield* HttpRouter.params;
-        const rawToken = params["token"] ?? "";
-        if (rawToken.length < 8) {
-          return HttpServerResponse.jsonUnsafe({ error: "Invalid connect link" }, { status: 404 });
-        }
+    yield* router.add(
+      "GET",
+      "/api/public/connect/:token",
+      () =>
+        Effect.gen(function* () {
+          const params = yield* HttpRouter.params;
+          const rawToken = params["token"] ?? "";
+          if (rawToken.length < 8) {
+            return HttpServerResponse.jsonUnsafe(
+              { error: "Invalid connect link" },
+              { status: 404 },
+            );
+          }
 
-        const tokenHash = yield* sha256Hex(rawToken);
-        const record = yield* store
-          .findVisitorTokenByHash(tokenHash)
-          .pipe(Effect.orElseSucceed(() => null));
-        const nowMs = yield* Clock.currentTimeMillis;
+          const tokenHash = yield* sha256Hex(rawToken);
+          const record = yield* store
+            .findVisitorTokenByHash(tokenHash)
+            .pipe(Effect.orElseSucceed(() => null));
+          const nowMs = yield* Clock.currentTimeMillis;
 
-        if (
-          record === null ||
-          record.kind !== "connect" ||
-          record.revoked ||
-          record.expiresAtMs <= nowMs
-        ) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Connect link is invalid, revoked, or expired" },
-            { status: 404 },
+          if (
+            record === null ||
+            record.kind !== "connect" ||
+            record.revoked ||
+            record.expiresAtMs <= nowMs
+          ) {
+            return HttpServerResponse.jsonUnsafe(
+              { error: "Connect link is invalid, revoked, or expired" },
+              { status: 404 },
+            );
+          }
+
+          const meta = yield* Schema.decodeEffect(ConnectMetadataSchema)(record.metadataJson).pipe(
+            Effect.orElseSucceed(() => ({
+              allowedAdNetworks: [] as readonly AdNetwork[],
+              allowedPlatforms: [] as readonly SocialPlatform[],
+              label: "Client Connection",
+              maxUses: 1,
+            })),
           );
-        }
 
-        const meta = yield* Schema.decodeEffect(ConnectMetadataSchema)(record.metadataJson).pipe(
-          Effect.orElseSucceed(() => ({
-            allowedAdNetworks: [] as readonly AdNetwork[],
-            allowedPlatforms: [] as readonly SocialPlatform[],
-            label: "Client Connection",
-            maxUses: 1,
-          })),
-        );
-
-        return HttpServerResponse.jsonUnsafe({
-          allowedAdNetworks: meta.allowedAdNetworks,
-          allowedPlatforms: meta.allowedPlatforms,
-          connectLinkId: record.resourceId,
-          expiresAtIso: DateTime.formatIso(DateTime.makeUnsafe(record.expiresAtMs)),
-          label: meta.label,
-          maxUses: meta.maxUses,
-          workspaceId: record.workspaceId,
-        });
-      }).pipe(withServices),
+          return HttpServerResponse.jsonUnsafe({
+            allowedAdNetworks: meta.allowedAdNetworks,
+            allowedPlatforms: meta.allowedPlatforms,
+            connectLinkId: record.resourceId,
+            expiresAtIso: DateTime.formatIso(DateTime.makeUnsafe(record.expiresAtMs)),
+            label: meta.label,
+            maxUses: meta.maxUses,
+            workspaceId: record.workspaceId,
+          });
+        }).pipe(withServices),
+      { redactedParams: ["token"] },
     );
 
     // 7. Public visitor social OAuth start through a valid Connect Link
-    yield* router.add("POST", "/api/public/connect/:token/social/:platform/start", (request) =>
-      Effect.gen(function* () {
-        const params = yield* HttpRouter.params;
-        const rawToken = params["token"] ?? "";
-        const rawPlatform = params["platform"] ?? "";
-        const platformOpt = Schema.decodeUnknownOption(SocialPlatform)(rawPlatform);
-        if (Option.isNone(platformOpt)) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Invalid social platform" },
-            { status: 400 },
-          );
-        }
-
-        const tokenHash = yield* sha256Hex(rawToken);
-        const record = yield* store
-          .findVisitorTokenByHash(tokenHash)
-          .pipe(Effect.orElseSucceed(() => null));
-        const nowMs = yield* Clock.currentTimeMillis;
-
-        if (
-          record === null ||
-          record.kind !== "connect" ||
-          record.revoked ||
-          record.expiresAtMs <= nowMs
-        ) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Connect link is invalid, revoked, or expired" },
-            { status: 404 },
-          );
-        }
-
-        const meta = yield* Schema.decodeEffect(ConnectMetadataSchema)(record.metadataJson).pipe(
-          Effect.orElseSucceed(() => null),
-        );
-        if (meta === null || !meta.allowedPlatforms.includes(platformOpt.value)) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: `Platform "${platformOpt.value}" is not enabled on this connect link` },
-            { status: 403 },
-          );
-        }
-
-        const billing = yield* store
-          .getWorkspaceBilling(record.workspaceId)
-          .pipe(Effect.orElseSucceed(() => null));
-        const billingEnabled = billing?.billingEnabled ?? config.billingEnabled;
-        const planEntitlement = entitlementsFor(billing?.tier ?? "free", billingEnabled);
-        if (planEntitlement.maxSocialAccounts !== null) {
-          const activeCount = yield* store
-            .countWorkspaceTokens(record.workspaceId, "social")
-            .pipe(Effect.orElseSucceed(() => 0));
-          if (activeCount >= planEntitlement.maxSocialAccounts) {
+    yield* router.add(
+      "POST",
+      "/api/public/connect/:token/social/:platform/start",
+      (request) =>
+        Effect.gen(function* () {
+          const params = yield* HttpRouter.params;
+          const rawToken = params["token"] ?? "";
+          const rawPlatform = params["platform"] ?? "";
+          const platformOpt = Schema.decodeUnknownOption(SocialPlatform)(rawPlatform);
+          if (Option.isNone(platformOpt)) {
             return HttpServerResponse.jsonUnsafe(
-              {
-                error: `Workspace plan limit reached (${String(planEntitlement.maxSocialAccounts)} connected social accounts).`,
-              },
+              { error: "Invalid social platform" },
+              { status: 400 },
+            );
+          }
+
+          const tokenHash = yield* sha256Hex(rawToken);
+          const record = yield* store
+            .findVisitorTokenByHash(tokenHash)
+            .pipe(Effect.orElseSucceed(() => null));
+          const nowMs = yield* Clock.currentTimeMillis;
+
+          if (
+            record === null ||
+            record.kind !== "connect" ||
+            record.revoked ||
+            record.expiresAtMs <= nowMs
+          ) {
+            return HttpServerResponse.jsonUnsafe(
+              { error: "Connect link is invalid, revoked, or expired" },
+              { status: 404 },
+            );
+          }
+
+          const meta = yield* Schema.decodeEffect(ConnectMetadataSchema)(record.metadataJson).pipe(
+            Effect.orElseSucceed(() => null),
+          );
+          if (meta === null || !meta.allowedPlatforms.includes(platformOpt.value)) {
+            return HttpServerResponse.jsonUnsafe(
+              { error: `Platform "${platformOpt.value}" is not enabled on this connect link` },
               { status: 403 },
             );
           }
-        }
 
-        const rawStartBody = yield* readBoundedRequestText(request, 64 * 1024);
-        const body: typeof StartPublicConnectSocialBodySchema.Type =
-          rawStartBody.trim().length === 0
-            ? {}
-            : yield* Schema.decodeEffect(Schema.fromJsonString(StartPublicConnectSocialBodySchema))(
-                rawStartBody,
-              ).pipe(
-                Effect.mapError((err) =>
-                  HttpServerResponse.jsonUnsafe(
-                    { error: `Invalid OAuth start payload: ${String(err)}` },
-                    { status: 400 },
-                  ),
-                ),
+          const billing = yield* store
+            .getWorkspaceBilling(record.workspaceId)
+            .pipe(Effect.orElseSucceed(() => null));
+          const billingEnabled = billing?.billingEnabled ?? config.billingEnabled;
+          const planEntitlement = entitlementsFor(billing?.tier ?? "free", billingEnabled);
+          if (planEntitlement.maxSocialAccounts !== null) {
+            const activeCount = yield* store
+              .countWorkspaceTokens(record.workspaceId, "social")
+              .pipe(Effect.orElseSucceed(() => 0));
+            if (activeCount >= planEntitlement.maxSocialAccounts) {
+              return HttpServerResponse.jsonUnsafe(
+                {
+                  error: `Workspace plan limit reached (${String(planEntitlement.maxSocialAccounts)} connected social accounts).`,
+                },
+                { status: 403 },
               );
+            }
+          }
 
-        const started = yield* startSocialOAuthFlow({
-          connectTokenHash: tokenHash,
-          ...(body.loginKind !== undefined ? { loginKind: body.loginKind } : {}),
-          platform: platformOpt.value,
-          returnTo: `${config.appUrl.replace(/\/+$/u, "")}/connect/${encodeURIComponent(rawToken)}?connected=${encodeURIComponent(platformOpt.value)}`,
-          userId: `visitor:${record.resourceId}`,
-          workspaceId: record.workspaceId,
-        });
+          const rawStartBody = yield* readBoundedRequestText(request, 64 * 1024);
+          const body: typeof StartPublicConnectSocialBodySchema.Type =
+            rawStartBody.trim().length === 0
+              ? {}
+              : yield* Schema.decodeEffect(
+                  Schema.fromJsonString(StartPublicConnectSocialBodySchema),
+                )(rawStartBody).pipe(
+                  Effect.mapError((err) =>
+                    HttpServerResponse.jsonUnsafe(
+                      { error: `Invalid OAuth start payload: ${String(err)}` },
+                      { status: 400 },
+                    ),
+                  ),
+                );
 
-        return setOAuthStateCookie(
-          HttpServerResponse.jsonUnsafe(started),
-          started.state,
-          config.appUrl,
-          config.apiUrl,
-        );
-      }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
-        withServices,
-      ),
+          const started = yield* startSocialOAuthFlow({
+            connectTokenHash: tokenHash,
+            ...(body.loginKind !== undefined ? { loginKind: body.loginKind } : {}),
+            platform: platformOpt.value,
+            returnTo: `${config.appUrl.replace(/\/+$/u, "")}/connect/${encodeURIComponent(rawToken)}?connected=${encodeURIComponent(platformOpt.value)}`,
+            userId: `visitor:${record.resourceId}`,
+            workspaceId: record.workspaceId,
+          });
+
+          return setOAuthStateCookie(
+            HttpServerResponse.jsonUnsafe(started),
+            started.state,
+            config.appUrl,
+            config.apiUrl,
+          );
+        }).pipe(
+          Effect.catch((res) => Effect.succeed(res)),
+          withServices,
+        ),
+      { redactedParams: ["token"] },
     );
 
     // 8. Public visitor ads OAuth start through a valid Connect Link
-    yield* router.add("POST", "/api/public/connect/:token/ads/:network/start", () =>
-      Effect.gen(function* () {
-        const params = yield* HttpRouter.params;
-        const rawToken = params["token"] ?? "";
-        const rawNetwork = params["network"] ?? "";
-        const networkOpt = Schema.decodeUnknownOption(AdNetwork)(rawNetwork);
-        if (Option.isNone(networkOpt)) {
-          return HttpServerResponse.jsonUnsafe({ error: "Invalid ad network" }, { status: 400 });
-        }
+    yield* router.add(
+      "POST",
+      "/api/public/connect/:token/ads/:network/start",
+      () =>
+        Effect.gen(function* () {
+          const params = yield* HttpRouter.params;
+          const rawToken = params["token"] ?? "";
+          const rawNetwork = params["network"] ?? "";
+          const networkOpt = Schema.decodeUnknownOption(AdNetwork)(rawNetwork);
+          if (Option.isNone(networkOpt)) {
+            return HttpServerResponse.jsonUnsafe({ error: "Invalid ad network" }, { status: 400 });
+          }
 
-        const tokenHash = yield* sha256Hex(rawToken);
-        const record = yield* store
-          .findVisitorTokenByHash(tokenHash)
-          .pipe(Effect.orElseSucceed(() => null));
-        const nowMs = yield* Clock.currentTimeMillis;
+          const tokenHash = yield* sha256Hex(rawToken);
+          const record = yield* store
+            .findVisitorTokenByHash(tokenHash)
+            .pipe(Effect.orElseSucceed(() => null));
+          const nowMs = yield* Clock.currentTimeMillis;
 
-        if (
-          record === null ||
-          record.kind !== "connect" ||
-          record.revoked ||
-          record.expiresAtMs <= nowMs
-        ) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Connect link is invalid, revoked, or expired" },
-            { status: 404 },
+          if (
+            record === null ||
+            record.kind !== "connect" ||
+            record.revoked ||
+            record.expiresAtMs <= nowMs
+          ) {
+            return HttpServerResponse.jsonUnsafe(
+              { error: "Connect link is invalid, revoked, or expired" },
+              { status: 404 },
+            );
+          }
+
+          const meta = yield* Schema.decodeEffect(ConnectMetadataSchema)(record.metadataJson).pipe(
+            Effect.orElseSucceed(() => null),
           );
-        }
+          if (meta === null || !meta.allowedAdNetworks.includes(networkOpt.value)) {
+            return HttpServerResponse.jsonUnsafe(
+              { error: `Ad network "${networkOpt.value}" is not enabled on this connect link` },
+              { status: 403 },
+            );
+          }
 
-        const meta = yield* Schema.decodeEffect(ConnectMetadataSchema)(record.metadataJson).pipe(
-          Effect.orElseSucceed(() => null),
-        );
-        if (meta === null || !meta.allowedAdNetworks.includes(networkOpt.value)) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: `Ad network "${networkOpt.value}" is not enabled on this connect link` },
-            { status: 403 },
+          const started = yield* startAdOAuthFlow({
+            connectTokenHash: tokenHash,
+            network: networkOpt.value,
+            returnTo: `${config.appUrl.replace(/\/+$/u, "")}/connect/${encodeURIComponent(rawToken)}?connected=${encodeURIComponent(networkOpt.value)}`,
+            userId: `visitor:${record.resourceId}`,
+            workspaceId: record.workspaceId,
+          });
+
+          return setOAuthStateCookie(
+            HttpServerResponse.jsonUnsafe(started),
+            started.state,
+            config.appUrl,
+            config.apiUrl,
           );
-        }
-
-        const started = yield* startAdOAuthFlow({
-          connectTokenHash: tokenHash,
-          network: networkOpt.value,
-          returnTo: `${config.appUrl.replace(/\/+$/u, "")}/connect/${encodeURIComponent(rawToken)}?connected=${encodeURIComponent(networkOpt.value)}`,
-          userId: `visitor:${record.resourceId}`,
-          workspaceId: record.workspaceId,
-        });
-
-        return setOAuthStateCookie(
-          HttpServerResponse.jsonUnsafe(started),
-          started.state,
-          config.appUrl,
-          config.apiUrl,
-        );
-      }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
-        withServices,
-      ),
+        }).pipe(
+          Effect.catch((res) => Effect.succeed(res)),
+          withServices,
+        ),
+      { redactedParams: ["token"] },
     );
   }),
 );
