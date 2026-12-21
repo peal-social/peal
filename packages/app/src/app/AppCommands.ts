@@ -30,6 +30,7 @@ import {
   removeMemberRpc,
   removePaymentMethodRpc,
   renameWorkspaceRpc,
+  retryPostRpc,
   reviewPostRpc,
   revokeConnectLinkRpc,
   revokeInvitationRpc,
@@ -1309,13 +1310,12 @@ export const SavePostCommand = Command.make(
   {
     args: Schema.Struct({
       connections: Schema.Array(SampleConnection),
-      dayOfWeek: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
       editingPostId: Schema.NullOr(Schema.String),
       instagramFormat: Schema.Literals(["feed", "reel", "story"]),
       mediaIds: Schema.Array(Schema.String),
       mode: Schema.Literals(["draft", "review", "schedule"]),
       platforms: Schema.Array(SocialPlatform),
-      scheduledAtLabel: Schema.String,
+      scheduledAt: Schema.NullOr(Schema.String),
       text: Schema.String,
       threadFollowUp: Schema.String,
       tiktokMode: Schema.Literals(["directPost", "draftInbox"]),
@@ -1326,6 +1326,18 @@ export const SavePostCommand = Command.make(
     }),
   },
   (args) => Effect.promise(() => savePostRpc(args)),
+);
+
+export const RetryPostCommand = Command.make(
+  "RetryPost",
+  {
+    args: Schema.Struct({
+      postId: Schema.String,
+      timeZone: Schema.String,
+      workspaceId: Schema.String,
+    }),
+  },
+  (args) => Effect.promise(() => retryPostRpc(args)),
 );
 
 export const CancelPostCommand = Command.make(

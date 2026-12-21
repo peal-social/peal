@@ -373,10 +373,10 @@ export const authHandlers = {
             );
 
             return foundPost !== undefined
-              ? postToDraft(foundPost)
-              : makeDefaultComposerDraft(matchedWorkspace.connections);
+              ? postToDraft(foundPost, matchedWorkspace.timezone)
+              : makeDefaultComposerDraft(matchedWorkspace.connections, matchedWorkspace.timezone);
           })()
-        : makeDefaultComposerDraft(matchedWorkspace.connections);
+        : makeDefaultComposerDraft(matchedWorkspace.connections, matchedWorkspace.timezone);
 
     const nextState = $.evolve({
       acctAvatarDraft: nextAvatar,
@@ -725,7 +725,7 @@ export const authHandlers = {
       authSubmitting: false,
       authTwoFactorCode: "",
       authTwoFactorRequired: false,
-      composerDraft: makeDefaultComposerDraft(firstWs.connections),
+      composerDraft: makeDefaultComposerDraft(firstWs.connections, firstWs.timezone),
       githubAuthEnabled: githubEnabled,
       googleAuthEnabled: googleEnabled,
       isDemoMode: false,

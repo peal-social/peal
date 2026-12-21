@@ -143,7 +143,7 @@ describe("Peal V2 Core Shell, Publish & Onboarding", () => {
           }),
           "navigated",
         );
-        publishScene.expect(Locator.text("Week of Dec 15–21, 2026")).toExist();
+        publishScene.expect(Locator.text("Week of Dec 14–20, 2026")).toExist();
       }),
   );
 

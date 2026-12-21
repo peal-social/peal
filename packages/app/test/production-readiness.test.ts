@@ -18,9 +18,9 @@ import {
   parseLogTimestampMs,
   remainingDaysInCurrentUtcMonth,
   reviewTokenOf,
-  scheduledLabelForDayOfWeek,
 } from "../src/app/AppHelpers.ts";
 import { mergeHydratedWorkspace, persistWorkspaceLocalMeta } from "../src/app/handlers/shared.ts";
+import { localDateTimeInputToIsoUtc, utcToLocalDateTimeInput } from "../src/app/ScheduleTime.ts";
 import { AdsView } from "../src/features/ads/AdsView.ts";
 import { buildOrganicCsv } from "../src/features/analytics/AnalyticsView.ts";
 import { AuthScreenView } from "../src/features/auth/AuthViews.ts";
@@ -284,7 +284,7 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
   });
 
   it.effect(
-    "does not close Composer on Escape while typing, and keeps scheduled label synced with day of week",
+    "does not close Composer on Escape while typing, and round-trips wall-clock schedule times cleanly",
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
@@ -303,8 +303,10 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
         scene.fireDocument("keydown", { editable: true, key: "Escape" }).expectIgnored();
         scene.expect(HtmlLocator.role("textbox", { name: "Post copy" })).toExist();
 
-        // Scheduled label updates cleanly when switching day of week
-        assert.equal(scheduledLabelForDayOfWeek("Fri", "Thu · 14:30 UTC"), "Fri · 14:30 UTC");
+        // Wall-clock datetime-local <-> ISO UTC conversion preserves timezone offset
+        const isoUtc = localDateTimeInputToIsoUtc("2026-12-18T14:30", "America/New_York");
+        assert.equal(isoUtc, "2026-12-18T19:30:00.000Z");
+        assert.equal(utcToLocalDateTimeInput(isoUtc, "America/New_York"), "2026-12-18T14:30");
       }),
   );
 
@@ -810,13 +812,13 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
       }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish?view=calendar")));
 
       scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-      scene.expect(Locator.text("Week of Dec 15–21, 2026")).toExist();
+      scene.expect(Locator.text("Week of Dec 14–20, 2026")).toExist();
 
       scene.click(HtmlLocator.role("button", { name: "Next week" }));
-      scene.expect(Locator.text("Week of Dec 22–28, 2026")).toExist();
+      scene.expect(Locator.text("Week of Dec 21–27, 2026")).toExist();
 
       scene.click(HtmlLocator.role("button", { name: "Today" }));
-      scene.expect(Locator.text("Week of Dec 15–21, 2026")).toExist();
+      scene.expect(Locator.text("Week of Dec 14–20, 2026")).toExist();
 
       scene.click(HtmlLocator.role("tab", { name: "Month" }));
       scene.expect(Locator.text("December 2026")).toExist();

@@ -3,6 +3,7 @@ import type { SampleWorkspace } from "../../state/WorkspaceData.ts";
 import { planBadgeLabel } from "../AppHelpers.ts";
 import type { AppModel } from "../handlers/shared.ts";
 import { AppMessage } from "../handlers/shared.ts";
+import { formatDateTimeInZone } from "../ScheduleTime.ts";
 
 /** Builds OmniSearch (`⌘K`) grouped items for navigation, settings, quick actions, workspaces, and posts. */
 export const buildAppCommandItems = (
@@ -189,7 +190,7 @@ export const buildAppCommandItems = (
       id: `post-${post.id}`,
       keywords: `${post.status} ${post.platforms.join(" ")}`,
       label: post.title,
-      meta: post.scheduledAtLabel,
+      meta: formatDateTimeInZone(post.scheduledAt, workspace.timezone, post.scheduledAtLabel),
       onSelect: AppMessage.OpenedPostInComposer({ postId: post.id }),
     })),
   ];

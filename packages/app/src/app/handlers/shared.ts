@@ -230,7 +230,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedCalendarRange: { range: Schema.Literals(["week", "month"]) },
   ChangedChartRange: { range: Schema.Literals(["7d", "14d", "30d"]) },
   ChangedCommandQuery: { query: Schema.String },
-  ChangedComposerDay: { day: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) },
   ChangedComposerFirstComment: { value: Schema.String },
   ChangedComposerInstagramFormat: { format: Schema.Literals(["feed", "reel", "story"]) },
   ChangedComposerScheduledAt: { value: Schema.String },
@@ -283,7 +282,15 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedPublishSearchQuery: { query: Schema.String },
   ChangedPublishSort: { sort: Schema.Literals(["soonest", "latest", "status", "title"]) },
   ChangedPublishStatusFilter: {
-    filter: Schema.Literals(["all", "draft", "inReview", "scheduled", "published", "failed"]),
+    filter: Schema.Literals([
+      "all",
+      "draft",
+      "inReview",
+      "approved",
+      "scheduled",
+      "published",
+      "failed",
+    ]),
   },
   ChangedPublishViewMode: { view: Schema.Literals(["list", "calendar", "queue"]) },
   ChangedQueueSlotDay: { dayOfWeek: Schema.Int },
@@ -428,7 +435,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   OpenedFilterShortcut: {},
   OpenedModal: { modal: ActiveModalLiteral },
   OpenedNewPost: {},
-  OpenedNewPostForDay: { day: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) },
+  OpenedNewPostForDate: { date: Schema.String },
   OpenedPostInComposer: { postId: Schema.String },
   OpenedReviewBatchPreview: {},
   PickedUploadFile: {},
@@ -773,6 +780,7 @@ export const AppModel = Schema.Struct({
     "all",
     "draft",
     "inReview",
+    "approved",
     "scheduled",
     "published",
     "failed",
@@ -1155,7 +1163,10 @@ export const mergeHydratedWorkspace = (
       liveVerified: localPost?.liveVerified ?? savedMeta?.liveVerified ?? post.liveVerified,
       liveVerifiedNote:
         localPost?.liveVerifiedNote ?? savedMeta?.liveVerifiedNote ?? post.liveVerifiedNote,
-      sortOrder: localPost?.sortOrder ?? savedMeta?.sortOrder ?? post.sortOrder,
+      sortOrder:
+        post.scheduledAt !== undefined && post.scheduledAt !== null
+          ? post.sortOrder
+          : (localPost?.sortOrder ?? savedMeta?.sortOrder ?? post.sortOrder),
       title:
         (localPost?.title && localPost.title !== "Untitled post" ? localPost.title : undefined) ??
         (savedMeta?.title && savedMeta.title !== "Untitled post" ? savedMeta.title : undefined) ??

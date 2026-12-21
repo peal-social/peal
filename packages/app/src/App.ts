@@ -237,8 +237,8 @@ export const App = Html.component({
       commandQuery: "",
       composerDraft:
         initialPost !== undefined
-          ? postToDraft(initialPost)
-          : makeDefaultComposerDraft(activeWorkspace.connections),
+          ? postToDraft(initialPost, activeWorkspace.timezone)
+          : makeDefaultComposerDraft(activeWorkspace.connections, activeWorkspace.timezone),
       composerPreviewPlatform: initialPost?.platforms[0] ?? null,
       composerSavedNotice: null,
       connectionsDisplayProps: [...defaultConnectionsDisplayProps],

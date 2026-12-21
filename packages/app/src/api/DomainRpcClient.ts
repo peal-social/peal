@@ -68,7 +68,14 @@ import * as Redacted from "effect/Redacted";
 import * as RpcClient from "effect/rpc/RpcClient";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Schema from "effect/Schema";
-import { dimensionsForMediaType, MONTH_ABBRS } from "../app/AppHelpers.ts";
+import { dimensionsForMediaType } from "../app/AppHelpers.ts";
+import {
+  dayOfWeekInZone,
+  formatDateTimeInZone,
+  parseClockHourMinute,
+  resolveTimeZoneName,
+  validateScheduleForPublish,
+} from "../app/ScheduleTime.ts";
 import type {
   ConnectionHealth,
   PostStatus,
@@ -246,46 +253,11 @@ const runWorkspaceRpc = <A, E>(
   );
 };
 
-const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-
-const DAY_TO_MON_ZERO: Readonly<Record<SamplePost["dayOfWeek"], number>> = {
-  Fri: 4,
-  Mon: 0,
-  Sat: 5,
-  Sun: 6,
-  Thu: 3,
-  Tue: 1,
-  Wed: 2,
-};
-
-const formatDateTimeShort = (dt: DateTime.Utc | null): string => {
-  if (dt === null) {
-    return "Draft";
-  }
-
-  const parts = DateTime.toPartsUtc(dt);
-  const weekday = WEEKDAY_NAMES[parts.weekDay] ?? "Mon";
-  const month = MONTH_ABBRS[parts.month - 1] ?? "Jan";
-  const hh = String(parts.hour).padStart(2, "0");
-  const mm = String(parts.minute).padStart(2, "0");
-
-  return `${weekday}, ${month} ${String(parts.day)} · ${hh}:${mm}`;
-};
-
-const dayOfWeekFromDateTime = (dt: DateTime.Utc | null): SamplePost["dayOfWeek"] => {
-  if (dt === null) {
-    return "Mon";
-  }
-
-  const parts = DateTime.toPartsUtc(dt);
-
-  return WEEKDAY_NAMES[parts.weekDay] ?? "Mon";
-};
-
 const normalizePostStatus = (raw: string): PostStatus => {
   if (
     raw === "draft" ||
     raw === "inReview" ||
+    raw === "approved" ||
     raw === "scheduled" ||
     raw === "published" ||
     raw === "failed"
@@ -293,7 +265,7 @@ const normalizePostStatus = (raw: string): PostStatus => {
     return raw;
   }
 
-  if (raw === "approved" || raw === "publishing") {
+  if (raw === "publishing") {
     return "scheduled";
   }
 
@@ -314,53 +286,6 @@ const mapConnectionHealth = (status: string): ConnectionHealth => {
   }
 
   return "connected";
-};
-
-interface ParsedHourMinute {
-  readonly hour: number;
-  readonly minute: number;
-}
-
-const parseHourMinuteFromLabel = (label: string): ParsedHourMinute => {
-  const match = /(\d{1,2}):(\d{2})/u.exec(label);
-  if (match === null) {
-    return { hour: 10, minute: 0 };
-  }
-
-  const hour = Math.min(23, Math.max(0, Number(match[1])));
-  const minute = Math.min(59, Math.max(0, Number(match[2])));
-
-  return { hour, minute };
-};
-
-const computeFutureUtcForDayOfWeek = (
-  dayOfWeek: SamplePost["dayOfWeek"],
-  scheduledAtLabel: string,
-): DateTime.Utc => {
-  const nowMs = Effect.runSync(Clock.currentTimeMillis);
-  const nowParts = DateTime.toPartsUtc(DateTime.makeUnsafe(nowMs));
-  const currentMonZero = (nowParts.weekDay + 6) % 7;
-  const targetMonZero = DAY_TO_MON_ZERO[dayOfWeek];
-  let dayDelta = (targetMonZero - currentMonZero + 7) % 7;
-  const { hour, minute } = parseHourMinuteFromLabel(scheduledAtLabel);
-  if (
-    dayDelta === 0 &&
-    (hour < nowParts.hour || (hour === nowParts.hour && minute <= nowParts.minute))
-  ) {
-    dayDelta = 7;
-  }
-
-  const targetDayMs = nowMs + dayDelta * 24 * 60 * 60 * 1000;
-  const targetParts = DateTime.toPartsUtc(DateTime.makeUnsafe(targetDayMs));
-
-  return DateTime.makeUnsafe({
-    day: targetParts.day,
-    hours: hour,
-    minutes: minute,
-    month: targetParts.month,
-    seconds: 0,
-    year: targetParts.year,
-  });
 };
 
 type DomainPostSummaryEntry = {
@@ -441,28 +366,38 @@ const resolvePostSchedule = (
   summary: DomainPostSummaryEntry,
   existing: SamplePost | undefined,
   idx: number,
-) => ({
-  dayOfWeek:
-    summary.scheduledAt !== null
-      ? dayOfWeekFromDateTime(summary.scheduledAt)
-      : (existing?.dayOfWeek ?? "Mon"),
-  scheduledAtLabel:
-    summary.scheduledAt !== null
-      ? formatDateTimeShort(summary.scheduledAt)
-      : (existing?.scheduledAtLabel ?? "Draft"),
-  sortOrder: existing?.sortOrder ?? idx + 1,
-});
+  status: PostStatus,
+  timeZone: string,
+) => {
+  if (summary.scheduledAt !== null) {
+    return {
+      dayOfWeek: dayOfWeekInZone(summary.scheduledAt, timeZone),
+      scheduledAt: DateTime.formatIso(summary.scheduledAt),
+      scheduledAtLabel: formatDateTimeInZone(summary.scheduledAt, timeZone),
+      sortOrder: DateTime.toEpochMillis(summary.scheduledAt),
+    };
+  }
+
+  return {
+    dayOfWeek: existing?.dayOfWeek ?? "Mon",
+    scheduledAt: null,
+    scheduledAtLabel: status === "approved" ? "Not scheduled" : "Draft",
+    sortOrder: existing?.sortOrder ?? idx + 1,
+  };
+};
 
 const mapDomainPostEntry = (
   id: string,
   summary: DomainPostSummaryEntry,
   idx: number,
   existing: SamplePost | undefined,
+  timeZone: string,
 ): SamplePost => {
   const targets = summary.targets ?? [];
   const platforms = Array.from(new Set(targets.map((target) => target.platform)));
+  const status = normalizePostStatus(summary.status);
   const copy = resolvePostCopy(summary, existing);
-  const schedule = resolvePostSchedule(summary, existing, idx);
+  const schedule = resolvePostSchedule(summary, existing, idx, status, timeZone);
   const xOverrides = resolveXOverrides(targets, existing);
 
   return {
@@ -477,9 +412,10 @@ const mapDomainPostEntry = (
     liveVerifiedNote: existing?.liveVerifiedNote ?? null,
     mediaIds: copy.mediaIds,
     platforms: platforms.length > 0 ? platforms : (existing?.platforms ?? []),
+    scheduledAt: schedule.scheduledAt,
     scheduledAtLabel: schedule.scheduledAtLabel,
     sortOrder: schedule.sortOrder,
-    status: normalizePostStatus(summary.status),
+    status,
     text: copy.text,
     threadFollowUp: copy.threadFollowUp,
     tiktokMode: resolveTiktokDeliveryMode(targets, existing),
@@ -494,12 +430,15 @@ const mapDomainPostEntry = (
 export const mapDomainPostsViewToSamplePosts = (
   postsById: DomainPostsViewRecord,
   existingPosts: readonly SamplePost[] = [],
+  timeZone = "UTC",
 ): SamplePost[] => {
   const existingPostsById = new Map(existingPosts.map((post) => [post.id, post]));
 
   return Object.entries(postsById)
     .filter(([, summary]) => summary.status !== "cancelled")
-    .map(([id, summary], idx) => mapDomainPostEntry(id, summary, idx, existingPostsById.get(id)));
+    .map(([id, summary], idx) =>
+      mapDomainPostEntry(id, summary, idx, existingPostsById.get(id), timeZone),
+    );
 };
 
 export const hydrateLiveWorkspace = async (
@@ -639,7 +578,7 @@ export const hydrateLiveWorkspace = async (
     );
 
     const connectLinks = Object.entries(views.connectionsView.connectLinks).map(([id, link]) => ({
-      expiresAtLabel: formatDateTimeShort(link.expiresAt),
+      expiresAtLabel: formatDateTimeInZone(link.expiresAt, next.timezone),
       id,
       label: link.label,
       maxUses: link.maxUses,
@@ -656,7 +595,7 @@ export const hydrateLiveWorkspace = async (
   if (views.reviewsView !== null) {
     const reviewBatches = Object.entries(views.reviewsView.batches).map(([id, batch]) => ({
       decidedCount: batch.decidedCount,
-      expiresAtLabel: formatDateTimeShort(batch.expiresAt),
+      expiresAtLabel: formatDateTimeInZone(batch.expiresAt, next.timezone),
       id,
       postCount: batch.postCount,
       status: batch.status,
@@ -690,7 +629,11 @@ export const hydrateLiveWorkspace = async (
   if (views.postsView !== null) {
     next = {
       ...next,
-      posts: mapDomainPostsViewToSamplePosts(views.postsView.posts, baseWorkspace.posts),
+      posts: mapDomainPostsViewToSamplePosts(
+        views.postsView.posts,
+        baseWorkspace.posts,
+        next.timezone,
+      ),
     };
   }
 
@@ -1040,13 +983,13 @@ const buildPostPartsAndTargets = (input: {
 
 export const savePostRpc = (input: {
   readonly connections: readonly SampleConnection[];
-  readonly dayOfWeek: SamplePost["dayOfWeek"];
   readonly editingPostId: string | null;
   readonly instagramFormat: "feed" | "reel" | "story";
   readonly mediaIds: readonly string[];
   readonly mode: "draft" | "review" | "schedule";
+  readonly nowMs?: number;
   readonly platforms: readonly SocialPlatform[];
-  readonly scheduledAtLabel: string;
+  readonly scheduledAt: string | null;
   readonly text: string;
   readonly threadFollowUp: string;
   readonly tiktokMode: "directPost" | "draftInbox";
@@ -1064,8 +1007,26 @@ export const savePostRpc = (input: {
     });
   }
 
+  const resolvedTzName = resolveTimeZoneName(input.timeZone);
+  let validatedScheduleUtc: DateTime.Utc | null = null;
+  if (input.mode === "schedule") {
+    const validation = validateScheduleForPublish({
+      ...(input.nowMs !== undefined ? { nowMs: input.nowMs } : {}),
+      scheduledAt: input.scheduledAt,
+      timeZone: resolvedTzName,
+    });
+    if (!validation.ok) {
+      return Promise.resolve({
+        error: validation.message,
+        ok: false,
+        status: 400,
+      });
+    }
+    validatedScheduleUtc = validation.utc;
+  }
+
   const postId = PostId.make(input.editingPostId ?? nextOpaqueId("post"));
-  const resolvedTz = TimeZone.make(input.timeZone || "UTC");
+  const resolvedTz = TimeZone.make(resolvedTzName);
 
   return runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
     Effect.gen(function* () {
@@ -1100,11 +1061,11 @@ export const savePostRpc = (input: {
           }),
           { headers },
         );
-      } else if (input.mode === "schedule") {
+      } else if (input.mode === "schedule" && validatedScheduleUtc !== null) {
         yield* client.SchedulePost(
           new SchedulePost({
             postId,
-            scheduledAt: computeFutureUtcForDayOfWeek(input.dayOfWeek, input.scheduledAtLabel),
+            scheduledAt: validatedScheduleUtc,
             timeZone: resolvedTz,
             workspaceId: wsId,
           }),
@@ -1114,6 +1075,32 @@ export const savePostRpc = (input: {
 
       return { postId: String(postId) };
     }),
+  );
+};
+
+export const retryPostRpc = (input: {
+  readonly nowMs?: number;
+  readonly postId: string;
+  readonly timeZone: string;
+  readonly workspaceId: string;
+}): Promise<RemoteResult<{ readonly scheduledAt: string }>> => {
+  const resolvedTz = TimeZone.make(resolveTimeZoneName(input.timeZone));
+  const nowUtc = DateTime.makeUnsafe(input.nowMs ?? Effect.runSync(Clock.currentTimeMillis));
+  const scheduledAt = DateTime.formatIso(nowUtc);
+
+  return runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
+    Effect.as(
+      client.SchedulePost(
+        new SchedulePost({
+          postId: PostId.make(input.postId),
+          scheduledAt: nowUtc,
+          timeZone: resolvedTz,
+          workspaceId: wsId,
+        }),
+        { headers },
+      ),
+      { scheduledAt },
+    ),
   );
 };
 
@@ -1640,7 +1627,7 @@ export const configureQueueSlotsRpc = (input: {
         new ConfigureQueueSlots({
           slots: input.slots.map((slot) => ({
             dayOfWeek: Math.min(6, Math.max(0, Math.trunc(slot.dayOfWeek))),
-            time: LocalTime.make(parseHourMinuteFromLabel(slot.time)),
+            time: LocalTime.make(parseClockHourMinute(slot.time)),
           })),
           timeZone: TimeZone.make(input.timeZone || "UTC"),
           workspaceId: wsId,

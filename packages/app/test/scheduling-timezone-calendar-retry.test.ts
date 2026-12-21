@@ -1,0 +1,889 @@
+import { assert, describe, expect, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+import { Router, UiSchema } from "effect/ui";
+import { Html, HtmlServer } from "effect/ui/html";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator, Story } from "effect/ui/testing";
+import {
+  mapDomainPostsViewToSamplePosts,
+  retryPostRpc,
+  savePostRpc,
+} from "../src/api/DomainRpcClient.ts";
+import { resetRuntimeConfig } from "../src/api/PealBackendClient.ts";
+import { App, AppMessage } from "../src/App.ts";
+import { parseLogTimestampMs, postToDraft } from "../src/app/AppHelpers.ts";
+import {
+  formatDateTimeInZone,
+  localDateTimeInputToIsoUtc,
+  supportedTimeZonesForSelect,
+  utcToLocalDateTimeInput,
+} from "../src/app/ScheduleTime.ts";
+import { ComposerDraft } from "../src/features/composer/ComposerView.ts";
+import { PublishView } from "../src/features/publish/PublishView.ts";
+import { WorkspaceGeneralSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
+import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
+import { AppRoute } from "../src/routes.ts";
+import type { SampleConnection, SamplePost } from "../src/state/WorkspaceData.ts";
+import {
+  makeEmptyWorkspaceRecord,
+  makeInitialWorkspaceSnapshot,
+  SamplePost as SamplePostSchema,
+  WorkspaceSnapshotQuery,
+} from "../src/state/WorkspaceData.ts";
+
+const ProbeMessage = UiSchema.TaggedEnum({ Noop: {} });
+
+const makeTestAppLayer = (initialPath: string) =>
+  Layer.mergeAll(
+    Router.memory({ routes: AppRoute, url: initialPath }),
+    WorkspaceSnapshotQuery.layerSample,
+    makeAppPersistenceLayer("user_sched_test", "ws_northstar"),
+  );
+
+const RpcWireRequestSchema = Schema.Struct({
+  _tag: Schema.String,
+  id: Schema.optional(Schema.Union([Schema.String, Schema.Finite])),
+  payload: Schema.optional(Schema.Unknown),
+  tag: Schema.optional(Schema.String),
+});
+
+interface CapturedRpcCall {
+  readonly payloadJson: string;
+  readonly tag: string;
+}
+
+let activeMockFetch: typeof fetch | null = null;
+let rpcFetchInstalled = false;
+
+const withMockLiveRpc = async <A>(fn: (calls: CapturedRpcCall[]) => Promise<A>): Promise<A> => {
+  const calls: CapturedRpcCall[] = [];
+  const originalFetch = globalThis.fetch;
+  const originalWindowDescriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const originalLocationDescriptor = Object.getOwnPropertyDescriptor(globalThis, "location");
+
+  const mockLocation = {
+    assign: () => undefined,
+    href: "https://app.peal.example/northstar/publish",
+    origin: "https://app.peal.example",
+    pathname: "/northstar/publish",
+    protocol: "https:",
+    search: "",
+  };
+
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      location: mockLocation,
+      sessionStorage: {
+        getItem: () => null,
+        removeItem: () => undefined,
+        setItem: () => undefined,
+      },
+    },
+    writable: true,
+  });
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: mockLocation,
+    writable: true,
+  });
+
+  const mockFetch: typeof fetch = async (_input, init) => {
+    let rawBody = "";
+    const body = init?.body;
+    if (Predicate.isString(body)) {
+      rawBody = body;
+    } else if (body instanceof Uint8Array) {
+      rawBody = new TextDecoder().decode(body);
+    } else if (body !== null && body !== undefined) {
+      rawBody = await new Response(body).text();
+    }
+
+    const responses: string[] = [];
+    for (const line of rawBody.split("\n")) {
+      const trimmed = line.trim();
+      if (trimmed.length === 0) {
+        continue;
+      }
+
+      const parsed: unknown = JSON.parse(trimmed);
+      const items = Array.isArray(parsed) ? parsed : [parsed];
+      for (const item of items) {
+        const decoded = Schema.decodeUnknownOption(RpcWireRequestSchema)(item);
+        if (decoded._tag !== "Some" || decoded.value._tag !== "Request") {
+          continue;
+        }
+
+        const tag = decoded.value.tag ?? "";
+        calls.push({ payloadJson: JSON.stringify(decoded.value.payload ?? {}), tag });
+        responses.push(
+          JSON.stringify({
+            _tag: "Exit",
+            exit: {
+              _tag: "Success",
+              value: {
+                commandId: "cmd_test",
+                commits: [{ stream: "post", version: 1 }],
+                reply: tag.includes("CreatePost") ? { postId: "post_wire_1" } : null,
+                stream: "post",
+                version: 1,
+              },
+            },
+            requestId: decoded.value.id ?? 0,
+          }),
+        );
+      }
+    }
+
+    return new Response(`${responses.join("\n")}\n`, {
+      headers: { "content-type": "application/ndjson" },
+      status: 200,
+    });
+  };
+
+  resetRuntimeConfig();
+  activeMockFetch = mockFetch;
+  if (!rpcFetchInstalled) {
+    const delegatingFetch: typeof fetch = (input, init) =>
+      activeMockFetch !== null ? activeMockFetch(input, init) : originalFetch(input, init);
+    globalThis.fetch = delegatingFetch;
+    rpcFetchInstalled = true;
+  }
+
+  try {
+    return await fn(calls);
+  } finally {
+    resetRuntimeConfig();
+    activeMockFetch = null;
+    if (originalWindowDescriptor !== undefined) {
+      Object.defineProperty(globalThis, "window", originalWindowDescriptor);
+    } else {
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: undefined,
+        writable: true,
+      });
+    }
+    if (originalLocationDescriptor !== undefined) {
+      Object.defineProperty(globalThis, "location", originalLocationDescriptor);
+    } else {
+      Object.defineProperty(globalThis, "location", {
+        configurable: true,
+        value: undefined,
+        writable: true,
+      });
+    }
+  }
+};
+
+const SchedulePayloadSchema = Schema.Struct({
+  input: Schema.optional(
+    Schema.Struct({
+      postId: Schema.optional(Schema.String),
+      scheduledAt: Schema.String,
+      timeZone: Schema.String,
+    }),
+  ),
+  postId: Schema.optional(Schema.String),
+  scheduledAt: Schema.optional(Schema.String),
+  timeZone: Schema.optional(Schema.String),
+});
+
+const SchedulePayloadJsonSchema = Schema.fromJsonString(SchedulePayloadSchema);
+
+const extractScheduleFields = (call: CapturedRpcCall) => {
+  const decoded = Schema.decodeSync(SchedulePayloadJsonSchema)(call.payloadJson);
+
+  return {
+    postId: decoded.input?.postId ?? decoded.postId ?? "",
+    scheduledAt: decoded.input?.scheduledAt ?? decoded.scheduledAt ?? "",
+    timeZone: decoded.input?.timeZone ?? decoded.timeZone ?? "",
+  };
+};
+
+const sampleLinkedInConnection: SampleConnection = {
+  expiresInDays: null,
+  handle: "@northstar",
+  health: "connected",
+  id: "acc_li_1",
+  name: "Northstar LinkedIn",
+  platform: "linkedin",
+  xAnalyticsOptIn: false,
+};
+
+describe("Scheduling timestamps, timezone conversion, calendar grouping, retry & approved status", () => {
+  it("preserves exact hour/minute/second in parseLogTimestampMs instead of collapsing to 00:00 UTC", () => {
+    const tMorning = parseLogTimestampMs("Dec 15, 2026 · 08:30:15");
+    const tAfternoonPm = parseLogTimestampMs("Dec 15, 2026 · 04:41 PM");
+    const tLate = parseLogTimestampMs("Dec 15, 2026 · 19:05:42");
+
+    assert.equal(tMorning, Date.UTC(2026, 11, 15, 8, 30, 15));
+    assert.equal(tAfternoonPm, Date.UTC(2026, 11, 15, 16, 41, 0));
+    assert.equal(tLate, Date.UTC(2026, 11, 15, 19, 5, 42));
+    assert.isBelow(tMorning, tAfternoonPm);
+    assert.isBelow(tAfternoonPm, tLate);
+  });
+
+  it("converts wall-clock datetime-local to exact ISO UTC for America/New_York, DST transitions, PM times, later today, and 3-week-out edits on the RPC wire", async () => {
+    // 1. New York afternoon PM time (EST, UTC-5)
+    const nyAfternoonIso = localDateTimeInputToIsoUtc("2027-01-15T15:30", "America/New_York");
+    assert.equal(nyAfternoonIso, "2027-01-15T20:30:00.000Z");
+
+    await withMockLiveRpc(async (calls) => {
+      const res = await savePostRpc({
+        connections: [sampleLinkedInConnection],
+        editingPostId: null,
+        instagramFormat: "feed",
+        mediaIds: [],
+        mode: "schedule",
+        nowMs: Date.UTC(2027, 0, 10, 12, 0, 0),
+        platforms: ["linkedin"],
+        scheduledAt: nyAfternoonIso,
+        text: "Afternoon launch in NY",
+        threadFollowUp: "",
+        tiktokMode: "directPost",
+        timeZone: "America/New_York",
+        workspaceId: "ws_ny",
+        xOverrideText: "",
+        xThreadFollowUpOverride: null,
+      });
+
+      assert.isTrue(res.ok);
+      const scheduleCall = calls.find((call) => call.tag.includes("SchedulePost"));
+      assert.isDefined(scheduleCall);
+      const fields = extractScheduleFields(scheduleCall);
+      assert.equal(fields.scheduledAt, "2027-01-15T20:30:00.000Z");
+      assert.equal(fields.timeZone, "America/New_York");
+    });
+
+    // 2. DST spring-forward gap & fall-back overlap in America/New_York
+    const dstSpringIso = localDateTimeInputToIsoUtc("2027-03-14T02:30", "America/New_York");
+    // 02:30 does not exist on Mar 14 2027 in NY -> compatible disambiguation picks 03:30 EDT = 07:30Z
+    assert.equal(dstSpringIso, "2027-03-14T07:30:00.000Z");
+
+    const dstSummerIso = localDateTimeInputToIsoUtc("2027-07-15T15:30", "America/New_York");
+    // EDT is UTC-4 -> 15:30 EDT = 19:30Z
+    assert.equal(dstSummerIso, "2027-07-15T19:30:00.000Z");
+
+    const dstFallIso = localDateTimeInputToIsoUtc("2027-11-07T01:30", "America/New_York");
+    // 01:30 occurs twice on Nov 7 2027 in NY -> compatible picks earlier EDT = 05:30Z
+    assert.equal(dstFallIso, "2027-11-07T05:30:00.000Z");
+
+    await withMockLiveRpc(async (calls) => {
+      const res = await savePostRpc({
+        connections: [sampleLinkedInConnection],
+        editingPostId: null,
+        instagramFormat: "feed",
+        mediaIds: [],
+        mode: "schedule",
+        nowMs: Date.UTC(2027, 2, 1, 12, 0, 0),
+        platforms: ["linkedin"],
+        scheduledAt: dstSpringIso,
+        text: "DST spring-forward post",
+        threadFollowUp: "",
+        tiktokMode: "directPost",
+        timeZone: "America/New_York",
+        workspaceId: "ws_ny",
+        xOverrideText: "",
+        xThreadFollowUpOverride: null,
+      });
+
+      assert.isTrue(res.ok);
+      const scheduleCall = calls.find((call) => call.tag.includes("SchedulePost"));
+      assert.isDefined(scheduleCall);
+      assert.equal(extractScheduleFields(scheduleCall).scheduledAt, "2027-03-14T07:30:00.000Z");
+    });
+
+    // 3. "Later today": must NOT collapse to 00:00 UTC in the past or shift 7 days
+    const nowSameDayMs = Date.UTC(2027, 0, 15, 14, 0, 0); // 09:00 EST
+    const laterTodayIso = localDateTimeInputToIsoUtc("2027-01-15T16:45", "America/New_York");
+    assert.equal(laterTodayIso, "2027-01-15T21:45:00.000Z");
+
+    await withMockLiveRpc(async (calls) => {
+      const res = await savePostRpc({
+        connections: [sampleLinkedInConnection],
+        editingPostId: null,
+        instagramFormat: "feed",
+        mediaIds: [],
+        mode: "schedule",
+        nowMs: nowSameDayMs,
+        platforms: ["linkedin"],
+        scheduledAt: laterTodayIso,
+        text: "Later today post",
+        threadFollowUp: "",
+        tiktokMode: "directPost",
+        timeZone: "America/New_York",
+        workspaceId: "ws_ny",
+        xOverrideText: "",
+        xThreadFollowUpOverride: null,
+      });
+
+      assert.isTrue(res.ok);
+      const scheduleCall = calls.find((call) => call.tag.includes("SchedulePost"));
+      assert.isDefined(scheduleCall);
+      const fields = extractScheduleFields(scheduleCall);
+      assert.equal(fields.scheduledAt, "2027-01-15T21:45:00.000Z");
+      assert.isAbove(Date.parse(fields.scheduledAt), nowSameDayMs);
+    });
+
+    // 4. Editing a post scheduled 3 weeks out preserves its exact date on re-save
+    const threeWeeksOutUtc = DateTime.makeUnsafe("2027-02-05T20:15:00.000Z"); // Feb 5, 15:15 EST
+    const hydratedPosts = mapDomainPostsViewToSamplePosts(
+      {
+        post_three_weeks: {
+          parts: [{ mediaIds: [], text: "Original copy" }],
+          previewText: "Original copy",
+          scheduledAt: threeWeeksOutUtc,
+          status: "scheduled",
+          targets: [{ platform: "linkedin" }],
+        },
+      },
+      [],
+      "America/New_York",
+    );
+    const hydrated = hydratedPosts[0];
+    assert.isDefined(hydrated);
+    assert.equal(hydrated.scheduledAt, "2027-02-05T20:15:00.000Z");
+    assert.equal(hydrated.scheduledAtLabel, "Fri, Feb 5 · 15:15");
+
+    const editDraft = postToDraft(hydrated, "America/New_York");
+    assert.equal(editDraft.scheduledAt, "2027-02-05T20:15:00.000Z");
+    assert.equal(editDraft.scheduledAtLocal, "2027-02-05T15:15");
+
+    await withMockLiveRpc(async (calls) => {
+      const res = await savePostRpc({
+        connections: [sampleLinkedInConnection],
+        editingPostId: editDraft.editingPostId,
+        instagramFormat: editDraft.instagramFormat,
+        mediaIds: editDraft.mediaIds,
+        mode: "schedule",
+        nowMs: nowSameDayMs,
+        platforms: editDraft.platforms,
+        scheduledAt: editDraft.scheduledAt ?? null,
+        text: "Updated copy without changing schedule",
+        threadFollowUp: "",
+        tiktokMode: editDraft.tiktokMode,
+        timeZone: "America/New_York",
+        workspaceId: "ws_ny",
+        xOverrideText: "",
+        xThreadFollowUpOverride: null,
+      });
+
+      assert.isTrue(res.ok);
+      const scheduleCall = calls.find((call) => call.tag.includes("SchedulePost"));
+      assert.isDefined(scheduleCall);
+      assert.equal(extractScheduleFields(scheduleCall).scheduledAt, "2027-02-05T20:15:00.000Z");
+    });
+
+    // 5. Refusing past schedule times sends zero RPC requests
+    await withMockLiveRpc(async (calls) => {
+      const pastIso = localDateTimeInputToIsoUtc("2027-01-15T08:00", "America/New_York");
+      const res = await savePostRpc({
+        connections: [sampleLinkedInConnection],
+        editingPostId: null,
+        instagramFormat: "feed",
+        mediaIds: [],
+        mode: "schedule",
+        nowMs: nowSameDayMs,
+        platforms: ["linkedin"],
+        scheduledAt: pastIso,
+        text: "Should be rejected",
+        threadFollowUp: "",
+        tiktokMode: "directPost",
+        timeZone: "America/New_York",
+        workspaceId: "ws_ny",
+        xOverrideText: "",
+        xThreadFollowUpOverride: null,
+      });
+
+      assert.isFalse(res.ok);
+      assert.include(res.error, "future");
+      assert.equal(calls.length, 0);
+    });
+  });
+
+  it("decodes legacy persisted SamplePost and ComposerDraft records without scheduledAt cleanly", () => {
+    const legacyPost = Schema.decodeSync(SamplePostSchema)({
+      dayOfWeek: "Mon",
+      draftPreservedOnFailure: false,
+      failureReason: null,
+      firstComment: "",
+      id: "post_legacy",
+      instagramFormat: "feed",
+      linkedAdCampaignId: null,
+      liveVerified: false,
+      liveVerifiedNote: null,
+      mediaIds: [],
+      platforms: ["linkedin"],
+      scheduledAtLabel: "Mon · 10:00",
+      sortOrder: 1,
+      status: "draft",
+      text: "Legacy persisted post",
+      threadFollowUp: "",
+      tiktokMode: "directPost",
+      title: "Legacy",
+      xOverrideText: "",
+    });
+    assert.isUndefined(legacyPost.scheduledAt);
+
+    const legacyDraft = Schema.decodeSync(ComposerDraft)({
+      dayOfWeek: "Tue",
+      editingPostId: null,
+      firstComment: "",
+      instagramFormat: "feed",
+      mediaIds: [],
+      platforms: ["linkedin"],
+      scheduledAtLabel: "Tue · 10:00",
+      text: "Legacy draft",
+      threadFollowUp: "",
+      tiktokMode: "directPost",
+      title: "Legacy Draft",
+      xLinkCapConfirmed: false,
+      xOverrideText: "",
+    });
+    assert.isUndefined(legacyDraft.scheduledAt);
+    assert.isUndefined(legacyDraft.scheduledAtLocal);
+  });
+
+  it("retryPostRpc sends ONLY SchedulePost at now and NEVER UpdatePost", async () => {
+    const retryNowMs = Date.UTC(2027, 0, 15, 18, 22, 30);
+
+    await withMockLiveRpc(async (calls) => {
+      const res = await retryPostRpc({
+        nowMs: retryNowMs,
+        postId: "post_partial_fail_1",
+        timeZone: "America/New_York",
+        workspaceId: "ws_ny",
+      });
+
+      assert.isTrue(res.ok);
+      assert.equal(calls.length, 1);
+      const firstCall = calls[0];
+      assert.isDefined(firstCall);
+      assert.isTrue(firstCall.tag.includes("SchedulePost"));
+      assert.isFalse(calls.some((call) => call.tag.includes("UpdatePost")));
+      const fields = extractScheduleFields(firstCall);
+      assert.equal(fields.postId, "post_partial_fail_1");
+      assert.equal(fields.scheduledAt, "2027-01-15T18:22:30.000Z");
+      assert.equal(fields.timeZone, "America/New_York");
+    });
+  });
+
+  it("formats domain posts in workspace timezone, sorts by real scheduledAt, and preserves approved status separately from scheduled", () => {
+    const posts = mapDomainPostsViewToSamplePosts(
+      {
+        post_approved: {
+          parts: [{ mediaIds: [], text: "Approved waiting for slot" }],
+          previewText: "Approved waiting for slot",
+          scheduledAt: null,
+          status: "approved",
+          targets: [{ platform: "linkedin" }],
+        },
+        post_later: {
+          parts: [{ mediaIds: [], text: "Scheduled later" }],
+          previewText: "Scheduled later",
+          scheduledAt: DateTime.makeUnsafe("2027-02-20T18:00:00.000Z"),
+          status: "scheduled",
+          targets: [{ platform: "linkedin" }],
+        },
+        post_sooner: {
+          parts: [{ mediaIds: [], text: "Scheduled sooner" }],
+          previewText: "Scheduled sooner",
+          scheduledAt: DateTime.makeUnsafe("2027-01-10T01:30:00.000Z"), // Jan 9 20:30 in America/New_York!
+          status: "scheduled",
+          targets: [{ platform: "linkedin" }],
+        },
+      },
+      [],
+      "America/New_York",
+    );
+
+    const approved = posts.find((post) => post.id === "post_approved");
+    const later = posts.find((post) => post.id === "post_later");
+    const sooner = posts.find((post) => post.id === "post_sooner");
+
+    assert.isDefined(approved);
+    assert.isDefined(later);
+    assert.isDefined(sooner);
+
+    // Approved must NOT become scheduled
+    assert.equal(approved.status, "approved");
+    assert.isNull(approved.scheduledAt);
+    assert.equal(approved.scheduledAtLabel, "Not scheduled");
+
+    // 2027-01-10T01:30:00.000Z in America/New_York is Sat, Jan 9 · 20:30 (crosses UTC midnight!)
+    assert.equal(sooner.scheduledAtLabel, "Sat, Jan 9 · 20:30");
+    assert.equal(sooner.dayOfWeek, "Sat");
+    assert.equal(formatDateTimeInZone(sooner.scheduledAt, "Asia/Tokyo"), "Sun, Jan 10 · 10:30");
+
+    // Soonest sortOrder must reflect real scheduledAt epoch ms, not object key order
+    assert.isBelow(sooner.sortOrder, later.sortOrder);
+  });
+
+  it.effect(
+    "renders all IANA timezones plus stored custom timezone in WorkspaceGeneralSettingsView",
+    () =>
+      Effect.gen(function* () {
+        const ws = makeEmptyWorkspaceRecord({
+          id: "ws_tz",
+          name: "Berlin Team",
+          slug: "berlin-team",
+          timezone: "Europe/Berlin",
+        });
+
+        const list = supportedTimeZonesForSelect([ws.timezone, "Pacific/Auckland"]);
+        assert.isAbove(list.length, 50);
+        assert.include(list, "Europe/Berlin");
+        assert.include(list, "Pacific/Auckland");
+        assert.include(list, "UTC");
+
+        const TzProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "TzProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            WorkspaceGeneralSettingsView(h, {
+              copiedFieldId: null,
+              erasureCompleted: false,
+              logoColorDraft: ws.logoColor,
+              logoMenuOpen: false,
+              nameDraft: ws.name,
+              onChangeLogoColorDraft: () => ProbeMessage.Noop(),
+              onChangeNameDraft: () => ProbeMessage.Noop(),
+              onChangeSlugDraft: () => ProbeMessage.Noop(),
+              onChangeTimezoneDraft: () => ProbeMessage.Noop(),
+              onCloseLogoMenu: ProbeMessage.Noop(),
+              onCopyWorkspaceId: ProbeMessage.Noop(),
+              onOpenDeleteWorkspaceModal: ProbeMessage.Noop(),
+              onSaveWorkspaceIdentity: ProbeMessage.Noop(),
+              onSaveWorkspaceTimezone: ProbeMessage.Noop(),
+              onSelectLogoFile: () => ProbeMessage.Noop(),
+              onToggleLogoMenu: ProbeMessage.Noop(),
+              slugDraft: ws.slug,
+              timezoneDraft: "Europe/Berlin",
+              workspace: ws,
+            }),
+        });
+
+        const rendered = yield* HtmlServer.renderToHtml(TzProbe, {});
+        assert.include(rendered.html, 'value="Europe/Berlin"');
+        assert.include(rendered.html, 'value="Australia/Sydney"');
+      }),
+  );
+
+  it.effect(
+    "groups Week and Month calendar cells by exact local date in workspace timezone, prefills exact clicked date on +, sorts Soonest first by scheduledAt, and renders Approved distinctly with Schedule action",
+    () =>
+      Effect.gen(function* () {
+        const calendarScene = yield* HtmlScene.make(App, {
+          route: AppRoute.Publish({
+            params: { workspace: "northstar" },
+            search: { view: "calendar" },
+          }),
+        }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish?view=calendar")));
+
+        calendarScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+
+        // Week of Dec 14-20, 2026 shows Q4 Vision Latency Benchmarks (scheduled Dec 16)
+        calendarScene.expect(Locator.text("Week of Dec 14–20, 2026")).toExist();
+        calendarScene.expect(Locator.text("Q4 Vision Latency Benchmarks")).toExist();
+
+        // Advancing to Next week (Dec 21-27, 2026) must NOT repeat Dec 14-20 posts!
+        calendarScene.click(HtmlLocator.role("button", { name: "Next week" }));
+        calendarScene.expect(Locator.text("Week of Dec 21–27, 2026")).toExist();
+        calendarScene.expect(Locator.text("Q4 Vision Latency Benchmarks")).toBeAbsent();
+
+        // Switch to Month view -> December 2026 shows Dec 16 post, January 2027 does NOT
+        calendarScene.click(HtmlLocator.role("tab", { name: "Month" }));
+        calendarScene.expect(Locator.text("December 2026")).toExist();
+        calendarScene.expect(Locator.text("Q4 Vision Latency Benchmarks")).toExist();
+
+        calendarScene.click(HtmlLocator.role("button", { name: "Next month" }));
+        calendarScene.expect(Locator.text("January 2027")).toExist();
+        calendarScene.expect(Locator.text("Q4 Vision Latency Benchmarks")).toBeAbsent();
+
+        // Clicking "+" on January 2027 25 prefills the Composer draft with 2027-01-25T10:00 in America/New_York
+        const calendarStory = yield* Story.make(App, {
+          route: AppRoute.Publish({
+            params: { workspace: "northstar" },
+            search: { view: "calendar" },
+          }),
+        }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish?view=calendar")));
+        const appNav = Router.navigable(AppRoute);
+        calendarStory.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        calendarStory.send(AppMessage.OpenedNewPostForDate({ date: "2027-01-25" }));
+        calendarStory.resolve(
+          appNav.PublishNew.push({ params: { workspace: "northstar" } }),
+          "navigated",
+        );
+        calendarStory.send(
+          AppMessage.ChangedRoute({
+            route: AppRoute.PublishNew({ params: { workspace: "northstar" } }),
+          }),
+        );
+        assert.equal(calendarStory.model.composerDraft.scheduledAtLocal, "2027-01-25T10:00");
+        assert.equal(calendarStory.model.composerDraft.scheduledAt, "2027-01-25T15:00:00.000Z");
+
+        // Composer UI renders datetime-local input, refuses past schedule times, and disables Schedule
+        const composerScene = yield* HtmlScene.make(App, {
+          route: AppRoute.PublishNew({ params: { workspace: "northstar" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish/new")));
+        composerScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        composerScene
+          .expect(Locator.attr("id", "composer-schedule-at"))
+          .toHaveAttribute("type", "datetime-local");
+        composerScene.type(Locator.attr("id", "composer-schedule-at"), "2020-01-01T09:00");
+        composerScene.expect(Locator.text("Scheduled time must be in the future.")).toExist();
+        composerScene
+          .expect(HtmlLocator.role("button", { name: "Schedule" }))
+          .toHaveAttribute("aria-disabled", "true");
+
+        // Verify Soonest first sorting ignores array insertion order and sorts by scheduledAt
+        const unsortedPosts: readonly SamplePost[] = [
+          {
+            dayOfWeek: "Wed",
+            draftPreservedOnFailure: false,
+            failureReason: null,
+            firstComment: "",
+            id: "p_late",
+            instagramFormat: "feed",
+            linkedAdCampaignId: null,
+            liveVerified: false,
+            liveVerifiedNote: null,
+            mediaIds: [],
+            platforms: ["linkedin"],
+            scheduledAt: "2027-03-10T15:00:00.000Z",
+            scheduledAtLabel: "Wed, Mar 10 · 10:00",
+            sortOrder: 1,
+            status: "scheduled",
+            text: "Later post",
+            threadFollowUp: "",
+            tiktokMode: "directPost",
+            title: "March Post",
+            xOverrideText: "",
+          },
+          {
+            dayOfWeek: "Mon",
+            draftPreservedOnFailure: false,
+            failureReason: null,
+            firstComment: "",
+            id: "p_approved",
+            instagramFormat: "feed",
+            linkedAdCampaignId: null,
+            liveVerified: false,
+            liveVerifiedNote: null,
+            mediaIds: [],
+            platforms: ["linkedin"],
+            scheduledAt: null,
+            scheduledAtLabel: "Not scheduled",
+            sortOrder: 2,
+            status: "approved",
+            text: "Ready for booking",
+            threadFollowUp: "",
+            tiktokMode: "directPost",
+            title: "Approved Post",
+            xOverrideText: "",
+          },
+          {
+            dayOfWeek: "Mon",
+            draftPreservedOnFailure: false,
+            failureReason: null,
+            firstComment: "",
+            id: "p_early",
+            instagramFormat: "feed",
+            linkedAdCampaignId: null,
+            liveVerified: false,
+            liveVerifiedNote: null,
+            mediaIds: [],
+            platforms: ["linkedin"],
+            scheduledAt: "2027-01-05T15:00:00.000Z",
+            scheduledAtLabel: "Tue, Jan 5 · 10:00",
+            sortOrder: 99,
+            status: "scheduled",
+            text: "Earlier post",
+            threadFollowUp: "",
+            tiktokMode: "directPost",
+            title: "January Post",
+            xOverrideText: "",
+          },
+        ];
+
+        const PublishProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "PublishProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            PublishView(h, {
+              activeFilterCategory: null,
+              calendarRange: "week",
+              composer: {
+                connections: [sampleLinkedInConnection],
+                draft: {
+                  dayOfWeek: "Mon",
+                  editingPostId: null,
+                  firstComment: "",
+                  instagramFormat: "feed",
+                  mediaIds: [],
+                  platforms: ["linkedin"],
+                  scheduledAt: "2027-01-05T15:00:00.000Z",
+                  scheduledAtLabel: "Tue, Jan 5 · 10:00",
+                  scheduledAtLocal: "2027-01-05T10:00",
+                  text: "",
+                  threadFollowUp: "",
+                  tiktokMode: "directPost",
+                  title: "",
+                  xLinkCapConfirmed: false,
+                  xOverrideText: "",
+                },
+                mediaAssets: [],
+                onChangeFirstComment: () => ProbeMessage.Noop(),
+                onChangeInstagramFormat: () => ProbeMessage.Noop(),
+                onChangeScheduledAt: () => ProbeMessage.Noop(),
+                onChangeText: () => ProbeMessage.Noop(),
+                onChangeThreadFollowUp: () => ProbeMessage.Noop(),
+                onChangeTiktokMode: () => ProbeMessage.Noop(),
+                onChangeTitle: () => ProbeMessage.Noop(),
+                onChangeXOverride: () => ProbeMessage.Noop(),
+                onMoveXLinkToReply: ProbeMessage.Noop(),
+                onRemoveXLinksForCloud: ProbeMessage.Noop(),
+                onSaveDraft: ProbeMessage.Noop(),
+                onSchedulePost: ProbeMessage.Noop(),
+                onSelectPreviewPlatform: () => ProbeMessage.Noop(),
+                onSubmitForReview: ProbeMessage.Noop(),
+                onToggleMedia: () => ProbeMessage.Noop(),
+                onTogglePlatform: () => ProbeMessage.Noop(),
+                onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
+                previewPlatform: null,
+                savedNotice: null,
+                timeZone: "America/New_York",
+                xLinkPostsBlockedOnCloud: true,
+              },
+              composerOpen: false,
+              density: "cards",
+              displayProps: ["preview", "platforms", "schedule"],
+              filterQuery: "",
+              onBackFilterCategory: ProbeMessage.Noop(),
+              onBoostPost: () => ProbeMessage.Noop(),
+              onChangeDensity: () => ProbeMessage.Noop(),
+              onChangeFilterQuery: () => ProbeMessage.Noop(),
+              onChangePlatformFilter: () => ProbeMessage.Noop(),
+              onChangeSearchQuery: () => ProbeMessage.Noop(),
+              onChangeSort: () => ProbeMessage.Noop(),
+              onChangeStatusFilter: () => ProbeMessage.Noop(),
+              onClearFilters: ProbeMessage.Noop(),
+              onCloseComposer: ProbeMessage.Noop(),
+              onCloseMenus: ProbeMessage.Noop(),
+              onCreateForDate: () => ProbeMessage.Noop(),
+              onCreatePost: ProbeMessage.Noop(),
+              onDeletePost: () => ProbeMessage.Noop(),
+              onDuplicatePost: () => ProbeMessage.Noop(),
+              onOpenFilterCategory: () => ProbeMessage.Noop(),
+              onOpenPost: () => ProbeMessage.Noop(),
+              onResetDisplay: ProbeMessage.Noop(),
+              onRetryFailedPost: () => ProbeMessage.Noop(),
+              onSelectCalendarRange: () => ProbeMessage.Noop(),
+              onSelectViewMode: () => ProbeMessage.Noop(),
+              onToggleDisplayProp: () => ProbeMessage.Noop(),
+              onToggleFilterBarMenu: () => ProbeMessage.Noop(),
+              onToggleRowMenu: () => ProbeMessage.Noop(),
+              onToggleShowPublished: () => ProbeMessage.Noop(),
+              openFilterBarMenu: null,
+              openRowMenuId: null,
+              platformFilter: "all",
+              posts: unsortedPosts,
+              searchQuery: "",
+              showPublished: true,
+              sort: "soonest",
+              statusFilter: "all",
+              timezone: "America/New_York",
+              viewMode: "list",
+            }),
+        });
+
+        const rendered = yield* HtmlServer.renderToHtml(PublishProbe, {});
+        const janIndex = rendered.html.indexOf("January Post");
+        const marIndex = rendered.html.indexOf("March Post");
+        const approvedIndex = rendered.html.indexOf("Approved Post");
+        assert.isAbove(janIndex, -1);
+        assert.isBelow(janIndex, marIndex);
+        assert.isBelow(marIndex, approvedIndex);
+        assert.include(rendered.html, ">Approved<");
+        assert.include(rendered.html, ">Schedule<");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "transitions reviewed posts to approved (not scheduled) and keeps scheduled count honest",
+    () =>
+      Effect.gen(function* () {
+        const story = yield* Story.make(App, {
+          route: AppRoute.Publish({ params: { workspace: "northstar" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish")));
+
+        story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        const beforeScheduledCount =
+          story.model.snapshot.workspaces[0]?.posts.filter((p) => p.status === "scheduled")
+            .length ?? 0;
+
+        story.send(
+          AppMessage.ReviewedPost({
+            decision: "approved",
+            postId: "post_story_reel",
+          }),
+        );
+
+        const reviewedPost = story.model.snapshot.workspaces[0]?.posts.find(
+          (p) => p.id === "post_story_reel",
+        );
+        assert.isDefined(reviewedPost);
+        assert.equal(reviewedPost.status, "approved");
+
+        const afterScheduledCount =
+          story.model.snapshot.workspaces[0]?.posts.filter((p) => p.status === "scheduled")
+            .length ?? 0;
+        assert.equal(afterScheduledCount, beforeScheduledCount);
+
+        // External review decision also transitions inReview -> approved (not scheduled)
+        const snap2 = makeInitialWorkspaceSnapshot();
+        const reviewStory = yield* Story.make(App, {
+          route: AppRoute.Review({ params: { token: "wk_dec15_northstar" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/review/wk_dec15_northstar")));
+        reviewStory.loaded("persistedWorkspace", snap2);
+        reviewStory.send(AppMessage.ChangedReviewerName({ name: "Dana Sterling" }));
+        reviewStory.send(
+          AppMessage.RecordedReviewDecision({
+            decision: "approved",
+            postId: "post_story_reel",
+          }),
+        );
+
+        const extReviewed = reviewStory.model.snapshot.workspaces[0]?.posts.find(
+          (p) => p.id === "post_story_reel",
+        );
+        assert.equal(extReviewed?.status, "approved");
+
+        // Changing workspace timezone immediately updates displayed post labels and composer input
+        story.send(AppMessage.ChangedWorkspaceTimezoneDraft({ timezone: "Asia/Tokyo" }));
+        story.send(AppMessage.SavedWorkspaceTimezone());
+        const carousel = story.model.snapshot.workspaces[0]?.posts.find(
+          (p) => p.id === "post_launch_carousel",
+        );
+        assert.isDefined(carousel);
+        // 2026-12-16T14:30:00.000Z in Asia/Tokyo (+09:00) is Wed, Dec 16 · 23:30
+        expect(carousel.scheduledAtLabel).toBe("Wed, Dec 16 · 23:30");
+        expect(utcToLocalDateTimeInput(carousel.scheduledAt, "Asia/Tokyo")).toBe(
+          "2026-12-16T23:30",
+        );
+      }).pipe(Effect.scoped),
+  );
+});

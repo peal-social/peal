@@ -388,9 +388,8 @@ describe("Production dogfooding UI & session regressions", () => {
           view: (h) =>
             ComposerStickyFooter(h, {
               connections: [],
-              draft: makeDefaultComposerDraft([]),
+              draft: makeDefaultComposerDraft([], "UTC"),
               mediaAssets: [],
-              onChangeDay: () => ProbeMessage.Noop(),
               onChangeFirstComment: () => ProbeMessage.Noop(),
               onChangeInstagramFormat: () => ProbeMessage.Noop(),
               onChangeScheduledAt: () => ProbeMessage.Noop(),
@@ -410,6 +409,7 @@ describe("Production dogfooding UI & session regressions", () => {
               onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
               previewPlatform: null,
               savedNotice: null,
+              timeZone: "UTC",
               xLinkPostsBlockedOnCloud: true,
             }),
         });
