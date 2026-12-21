@@ -1668,6 +1668,24 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
                 parsed.hostname === "googleads.googleapis.com" &&
                 parsed.pathname === "/v26/customers/4171460697/googleAds:search"
               ) {
+                const bodyText =
+                  req.body._tag === "Uint8Array" ? new TextDecoder().decode(req.body.body) : "";
+                if (bodyText.includes("customer.currency_code")) {
+                  return {
+                    body: JSON.stringify({
+                      results: [
+                        {
+                          customer: {
+                            currencyCode: "USD",
+                            descriptiveName: "Google Ads 4171460697",
+                          },
+                        },
+                      ],
+                    }),
+                    status: 200,
+                  };
+                }
+
                 return {
                   body: JSON.stringify({
                     results: [
@@ -1735,19 +1753,25 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
               (a) => a.network === "google",
             );
             expect(connected?.displayName).toContain("4171460697");
+            expect(connected?.currency).toBe("USD");
             expect(connected?.status).toBe("connectedReadOnly");
 
             const vault = yield* TokenVault;
             const adCreds = yield* vault.listWorkspaceAdCredentials(wsId);
-            expect(adCreds.some((c) => c.credentials.externalAccountId === "4171460697")).toBe(
-              true,
-            );
+            expect(
+              adCreds.some(
+                (c) =>
+                  c.credentials.externalAccountId === "4171460697" &&
+                  c.credentials.currency === "USD",
+              ),
+            ).toBe(true);
 
             const snapshots = yield* adAdapters.get("google").fetchCampaignSnapshots({
               attributionWindow: "30d_click",
               conversionAction: "purchase",
               credentials: {
                 accessToken: Redacted.make("gads_access_no_devtok"),
+                currency: "USD",
                 externalAccountId: "4171460697",
               },
             });

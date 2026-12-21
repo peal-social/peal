@@ -1,5 +1,11 @@
 import * as Domain from "@alchemy.run/domain";
-import { AdAccountStatus, AdNetwork, AdSpendCeiling, AttributionWindow } from "@peal/shared/Ads";
+import {
+  AdAccountStatus,
+  AdNetwork,
+  AdSpendCeiling,
+  AttributionWindow,
+  Iso4217Currency,
+} from "@peal/shared/Ads";
 import { AdAccountId, WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -15,10 +21,12 @@ export const AdCents = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 export class AdAccountNotFound extends Domain.Rejection("AdAccountNotFound") {}
 export class AdAccountDisconnectedError extends Domain.Rejection("AdAccountDisconnectedError") {}
+export class AdAccountCurrencyUnknown extends Domain.Rejection("AdAccountCurrencyUnknown") {}
 export class InvalidSpendCeiling extends Domain.Rejection("InvalidSpendCeiling") {}
 
 export class AdAccountConnected extends Domain.Event("AdAccountConnected", {
   adAccountId: AdAccountId,
+  currency: Schema.optionalKey(Iso4217Currency),
   defaultAttributionWindow: AttributionWindow,
   displayName: Schema.NonEmptyString,
   externalAccountId: Schema.NonEmptyString,
@@ -37,6 +45,7 @@ export class AdAccountWritesConfigured extends Domain.Event("AdAccountWritesConf
 export class AdAccountMonthSpendSynced extends Domain.Event("AdAccountMonthSpendSynced", {
   activeDailyBudgetCents: Schema.optionalKey(AdCents),
   adAccountId: AdAccountId,
+  currency: Schema.optionalKey(Iso4217Currency),
   currentMonthSpendCents: AdCents,
   workspaceId: WorkspaceId,
 }) {}
@@ -58,6 +67,7 @@ export class ConnectAdAccount extends Domain.Command("ConnectAdAccount", {
   events: [AdAccountConnected],
   input: {
     adAccountId: AdAccountId,
+    currency: Schema.optionalKey(Iso4217Currency),
     defaultAttributionWindow: AttributionWindow,
     displayName: Schema.NonEmptyString,
     externalAccountId: Schema.NonEmptyString,
@@ -74,6 +84,7 @@ export class ConfigureAdAccountWrites extends Domain.Command("ConfigureAdAccount
   events: [AdAccountWritesConfigured],
   input: {
     adAccountId: AdAccountId,
+    currency: Schema.optionalKey(Iso4217Currency),
     dailyBudgetCapCents: AdCents,
     enableWrites: Schema.Boolean,
     monthlySpendCeilingCents: AdCents,
@@ -85,6 +96,7 @@ export class ConfigureAdAccountWrites extends Domain.Command("ConfigureAdAccount
     HumanSessionRequired,
     AdAccountNotFound,
     AdAccountDisconnectedError,
+    AdAccountCurrencyUnknown,
     InvalidSpendCeiling,
   ],
 }) {}
@@ -94,6 +106,7 @@ export class SyncAdAccountMonthSpend extends Domain.Command("SyncAdAccountMonthS
   input: {
     activeDailyBudgetCents: Schema.optionalKey(AdCents),
     adAccountId: AdAccountId,
+    currency: Schema.optionalKey(Iso4217Currency),
     currentMonthSpendCents: AdCents,
     workspaceId: WorkspaceId,
   },
@@ -186,6 +199,7 @@ export const AdAccountState = Schema.Union([
     ceiling: AdSpendCeiling,
     committedDailyBudgetCents: AdCents,
     committedTargetBudgets: Schema.Array(CommittedTargetBudget),
+    currency: Schema.optionalKey(Iso4217Currency),
     currentMonthSpendCents: AdCents,
     defaultAttributionWindow: AttributionWindow,
     displayName: Schema.NonEmptyString,
@@ -236,13 +250,25 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         return yield* new InvalidSpendCeiling();
       }
 
+      if (cmd.enableWrites && state.currency === undefined) {
+        return yield* new AdAccountCurrencyUnknown();
+      }
+
+      if (
+        cmd.currency !== undefined &&
+        state.currency !== undefined &&
+        cmd.currency !== state.currency
+      ) {
+        return yield* new InvalidSpendCeiling();
+      }
+
       const nextStatus: AdAccountStatus = cmd.enableWrites ? "writesApproved" : "connectedReadOnly";
 
       return [
         new AdAccountWritesConfigured({
           adAccountId: cmd.adAccountId,
           ceiling: {
-            currency: "USD",
+            currency: state.currency ?? ("USD" as const),
             dailyBudgetCapCents: cmd.dailyBudgetCapCents,
             monthlySpendCeilingCents: cmd.monthlySpendCeilingCents,
           },
@@ -263,6 +289,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
       return [
         new AdAccountConnected({
           adAccountId: cmd.adAccountId,
+          ...(cmd.currency !== undefined ? { currency: cmd.currency } : {}),
           defaultAttributionWindow: cmd.defaultAttributionWindow,
           displayName: cmd.displayName,
           externalAccountId: cmd.externalAccountId,
@@ -344,9 +371,12 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
             )
           : state.committedDailyBudgetCents;
 
+      const currencyChanged = cmd.currency !== undefined && state.currency !== cmd.currency;
+
       if (
         state.currentMonthSpendCents === cmd.currentMonthSpendCents &&
-        state.committedDailyBudgetCents === nextCommittedDailyBudgetCents
+        state.committedDailyBudgetCents === nextCommittedDailyBudgetCents &&
+        !currencyChanged
       ) {
         return [];
       }
@@ -357,6 +387,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
             ? { activeDailyBudgetCents: nextCommittedDailyBudgetCents }
             : {}),
           adAccountId: cmd.adAccountId,
+          ...(cmd.currency !== undefined ? { currency: cmd.currency } : {}),
           currentMonthSpendCents: cmd.currentMonthSpendCents,
           workspaceId: cmd.workspaceId,
         }),
@@ -393,43 +424,52 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         committedTargetBudgets: nextTargets,
       };
     },
-    AdAccountConnected: (state, event) => ({
-      _tag: "Connected" as const,
-      adAccountId: event.adAccountId,
-      // Safety-first default: every newly connected ad account starts read-only with $0 spend cap!
-      // Preserve accumulated month-to-date spend & committed daily budgets across reconnects
-      // so disconnecting and reconnecting cannot reset monthly spend ceiling enforcement.
-      ceiling: {
-        currency: "USD" as const,
-        dailyBudgetCapCents: 0,
-        monthlySpendCeilingCents: 0,
-      },
-      committedDailyBudgetCents:
+    AdAccountConnected: (state, event) => {
+      const preservedCurrency =
         state._tag === "Connected" && state.workspaceId === event.workspaceId
-          ? state.committedDailyBudgetCents
-          : 0,
-      committedTargetBudgets:
-        state._tag === "Connected" && state.workspaceId === event.workspaceId
-          ? state.committedTargetBudgets
-          : [],
-      currentMonthSpendCents:
-        state._tag === "Connected" && state.workspaceId === event.workspaceId
-          ? state.currentMonthSpendCents
-          : 0,
-      defaultAttributionWindow: event.defaultAttributionWindow,
-      displayName: event.displayName,
-      externalAccountId: event.externalAccountId,
-      network: event.network,
-      status: "connectedReadOnly" as const,
-      vaultRef: event.vaultRef,
-      workspaceId: event.workspaceId,
-    }),
+          ? state.currency
+          : undefined;
+      const resolvedCurrency = event.currency ?? preservedCurrency;
+
+      return {
+        _tag: "Connected" as const,
+        adAccountId: event.adAccountId,
+        // Safety-first default: every newly connected ad account starts read-only with 0 spend cap!
+        // Preserve accumulated month-to-date spend & committed daily budgets across reconnects
+        // so disconnecting and reconnecting cannot reset monthly spend ceiling enforcement.
+        ceiling: {
+          currency: resolvedCurrency ?? ("USD" as const),
+          dailyBudgetCapCents: 0,
+          monthlySpendCeilingCents: 0,
+        },
+        committedDailyBudgetCents:
+          state._tag === "Connected" && state.workspaceId === event.workspaceId
+            ? state.committedDailyBudgetCents
+            : 0,
+        committedTargetBudgets:
+          state._tag === "Connected" && state.workspaceId === event.workspaceId
+            ? state.committedTargetBudgets
+            : [],
+        ...(resolvedCurrency !== undefined ? { currency: resolvedCurrency } : {}),
+        currentMonthSpendCents:
+          state._tag === "Connected" && state.workspaceId === event.workspaceId
+            ? state.currentMonthSpendCents
+            : 0,
+        defaultAttributionWindow: event.defaultAttributionWindow,
+        displayName: event.displayName,
+        externalAccountId: event.externalAccountId,
+        network: event.network,
+        status: "connectedReadOnly" as const,
+        vaultRef: event.vaultRef,
+        workspaceId: event.workspaceId,
+      };
+    },
     AdAccountDisconnected: (state) =>
       state._tag === "Connected"
         ? {
             ...state,
             ceiling: {
-              currency: "USD" as const,
+              currency: state.currency ?? ("USD" as const),
               dailyBudgetCapCents: 0,
               monthlySpendCeilingCents: 0,
             },
@@ -441,6 +481,15 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
       state._tag === "Connected"
         ? {
             ...state,
+            ...(event.currency !== undefined
+              ? {
+                  ceiling: {
+                    ...state.ceiling,
+                    currency: event.currency,
+                  },
+                  currency: event.currency,
+                }
+              : {}),
             ...(event.activeDailyBudgetCents !== undefined
               ? {
                   committedDailyBudgetCents: Math.max(

@@ -247,6 +247,8 @@ const wrapLocalIoVault = (
         storeAdCredential: (input) => runVault(inner.storeAdCredential(input)),
         storeByoXAppCredentials: (input) => runVault(inner.storeByoXAppCredentials(input)),
         storeSocialCredential: (input) => runVault(inner.storeSocialCredential(input)),
+        updateAdAccountCurrency: (ws, id, currency) =>
+          runVault(inner.updateAdAccountCurrency(ws, id, currency)),
         updateXAnalyticsOptIn: (ws, id, enabled) =>
           runVault(inner.updateXAnalyticsOptIn(ws, id, enabled)),
       };

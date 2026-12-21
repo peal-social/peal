@@ -21,6 +21,7 @@ import { Session } from "../shared/Session.middleware.ts";
 import {
   AdAccount,
   AdAccountCommittedSpendUpdated,
+  AdAccountCurrencyUnknown,
   AdAccountNotFound,
   AdCents,
   computeOtherTargetsCommittedDailyBudget,
@@ -117,6 +118,17 @@ export class AdChangeRollbackRequested extends Domain.Event("AdChangeRollbackReq
   workspaceId: WorkspaceId,
 }) {}
 
+export class AdChangeRolledBack extends Domain.Event("AdChangeRolledBack", {
+  proposalId: AdChangeProposalId,
+  workspaceId: WorkspaceId,
+}) {}
+
+export class AdChangeRollbackFailed extends Domain.Event("AdChangeRollbackFailed", {
+  errorMessage: Schema.NonEmptyString,
+  proposalId: AdChangeProposalId,
+  workspaceId: WorkspaceId,
+}) {}
+
 export class ProposeAdChange extends Domain.Command("ProposeAdChange", {
   events: [AdChangeProposed],
   input: {
@@ -158,6 +170,7 @@ export class ApproveAdChange extends Domain.Command("ApproveAdChange", {
     ProposalNotFound,
     ProposalNotPending,
     AdAccountNotApprovedForWrites,
+    AdAccountCurrencyUnknown,
     AdSpendCeilingExceeded,
   ],
 }) {}
@@ -206,6 +219,27 @@ export class RollbackAdChange extends Domain.Command("RollbackAdChange", {
   rejects: [Forbidden, HumanSessionRequired, ProposalNotFound, ProposalNotVerified],
 }) {}
 
+export class MarkAdChangeRolledBack extends Domain.Command("MarkAdChangeRolledBack", {
+  events: [AdChangeRolledBack],
+  input: {
+    proposalId: AdChangeProposalId,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden, ProposalNotFound],
+}) {}
+
+export class MarkAdChangeRollbackFailed extends Domain.Command("MarkAdChangeRollbackFailed", {
+  events: [AdChangeRollbackFailed],
+  input: {
+    errorMessage: Schema.NonEmptyString,
+    proposalId: AdChangeProposalId,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden, ProposalNotFound],
+}) {}
+
 export const AdChangeProposalState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Existing", {
@@ -228,6 +262,7 @@ export const AdChangeProposalState = Schema.Union([
     proposedDailyBudgetCents: AdCents,
     proposedValue: Schema.String,
     rationale: Schema.NonEmptyString,
+    rollbackInFlight: Schema.optionalKey(Schema.Boolean),
     status: AdChangeStatus,
     targetRef: Schema.NonEmptyString,
     workspaceId: WorkspaceId,
@@ -242,6 +277,8 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
     MarkAdChangeVerified,
     MarkAdChangeFailed,
     RollbackAdChange,
+    MarkAdChangeRolledBack,
+    MarkAdChangeRollbackFailed,
   ],
   decide: {
     MarkAdChangeFailed: Effect.fn(function* (state, cmd) {
@@ -251,7 +288,7 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
         return yield* new ProposalNotFound();
       }
 
-      if (state.status !== "approved" && state.status !== "executing") {
+      if (state.status !== "approved") {
         return [];
       }
 
@@ -271,6 +308,43 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
         }),
       ];
     }),
+    MarkAdChangeRollbackFailed: Effect.fn(function* (state, cmd) {
+      yield* requireSystem("mark an ad change rollback failed");
+
+      if (state._tag !== "Existing" || state.workspaceId !== cmd.workspaceId) {
+        return yield* new ProposalNotFound();
+      }
+
+      if (state.status !== "executing" || state.rollbackInFlight !== true) {
+        return [];
+      }
+
+      return [
+        new AdChangeRollbackFailed({
+          errorMessage: cmd.errorMessage,
+          proposalId: cmd.proposalId,
+          workspaceId: cmd.workspaceId,
+        }),
+      ];
+    }),
+    MarkAdChangeRolledBack: Effect.fn(function* (state, cmd) {
+      yield* requireSystem("mark an ad change rolled back");
+
+      if (state._tag !== "Existing" || state.workspaceId !== cmd.workspaceId) {
+        return yield* new ProposalNotFound();
+      }
+
+      if (state.status !== "executing" || state.rollbackInFlight !== true) {
+        return [];
+      }
+
+      return [
+        new AdChangeRolledBack({
+          proposalId: cmd.proposalId,
+          workspaceId: cmd.workspaceId,
+        }),
+      ];
+    }),
     MarkAdChangeVerified: Effect.fn(function* (state, cmd) {
       yield* requireSystem("mark an ad change verified");
 
@@ -278,7 +352,7 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
         return yield* new ProposalNotFound();
       }
 
-      if (state.status !== "approved" && state.status !== "executing") {
+      if (state.status !== "approved") {
         return [];
       }
 
@@ -399,8 +473,18 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
     },
     AdChangeRejected: (state) =>
       state._tag === "Existing" ? { ...state, status: "rejected" as const } : state,
+    AdChangeRollbackFailed: (state) =>
+      state._tag === "Existing"
+        ? { ...state, rollbackInFlight: false, status: "verified" as const }
+        : state,
     AdChangeRollbackRequested: (state) =>
-      state._tag === "Existing" ? { ...state, status: "rolledBack" as const } : state,
+      state._tag === "Existing"
+        ? { ...state, rollbackInFlight: true, status: "executing" as const }
+        : state,
+    AdChangeRolledBack: (state) =>
+      state._tag === "Existing"
+        ? { ...state, rollbackInFlight: false, status: "rolledBack" as const }
+        : state,
     AdChangeVerified: (state, event) =>
       state._tag === "Existing"
         ? {
@@ -533,6 +617,12 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
             }),
           ),
         ];
+      }
+
+      // Fail closed on spend-bearing writes while account currency is unknown (legacy accounts
+      // must have their native ISO-4217 currency backfilled or reconnected before approving spend).
+      if (connectedAccount.currency === undefined) {
+        return yield* new AdAccountCurrencyUnknown();
       }
 
       if (

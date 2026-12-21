@@ -4,22 +4,31 @@ import {
   createAdAccountAds,
   createAdAccountAdsets,
   createAdAccountCampaigns,
+  getAdAccount,
   getCampaign,
   listAdAccountInsights,
   updateCampaign,
 } from "@distilled.cloud/meta-business/meta-business";
 import * as MetaRetry from "@distilled.cloud/meta-business/Retry";
-import { majorDecimalToMinorUnits, minorUnitsToMetaAmount } from "@peal/shared/Ads";
+import {
+  majorDecimalToMinorUnits,
+  metaAmountToMinorUnits,
+  minorUnitsToMetaAmount,
+} from "@peal/shared/Ads";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { withAdvisoryLock } from "../../auth/AdvisoryLock.ts";
 import type { AdNetworkAdapter } from "./AdAdapter.ts";
 import {
   AdAdapterError,
   classifyAdAdapterError,
+  formatAdMinorUnits,
+  normalizeAdCurrency,
   parseProposedDailyBudgetCents,
   recordAdAdapterErrorMetric,
+  requireAdCurrency,
   runAdDistilled,
 } from "./AdAdapter.ts";
 
@@ -106,9 +115,9 @@ const toMetaMinorUnits = (raw: string | number | undefined, currency: string): n
 
   const parsed = Number(raw);
 
-  return Number.isFinite(parsed)
-    ? Math.max(0, majorDecimalToMinorUnits(parsed, currency, "meta"))
-    : 0;
+  // Meta Insights returns `spend` and `action_values` in MAJOR currency units (e.g. "50000" HUF),
+  // so convert using canonical ISO-4217 minor units (never Meta's integer budget offset).
+  return Number.isFinite(parsed) ? Math.max(0, majorDecimalToMinorUnits(parsed, currency)) : 0;
 };
 
 const normalizeMetaAccountId = (raw: string): string => raw.trim().replace(/^act_/u, "");
@@ -150,6 +159,7 @@ const attachMetaBoostEntities = (
   input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0],
   campaignId: string,
   boostDailyBudgetCents: number,
+  currency: string,
   cleanupCampaign: () => Effect.Effect<void>,
 ) =>
   Effect.gen(function* () {
@@ -161,10 +171,7 @@ const attachMetaBoostEntities = (
         ad_account_id: input.credentials.externalAccountId,
         billing_event: "IMPRESSIONS",
         campaign_id: campaignId,
-        daily_budget: minorUnitsToMetaAmount(
-          boostDailyBudgetCents,
-          input.credentials.currency ?? "USD",
-        ),
+        daily_budget: minorUnitsToMetaAmount(boostDailyBudgetCents, currency),
         name: `${input.proposedValue} — Ad Set`,
         optimization_goal: "POST_ENGAGEMENT",
         status: "PAUSED",
@@ -228,7 +235,11 @@ const createPausedMetaCampaign = (
   input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0],
 ) =>
   Effect.gen(function* () {
-    // Parse and validate daily budget BEFORE creating any Meta campaign/adset/creative/ad.
+    // Require native currency and validate daily budget BEFORE creating any Meta entities.
+    const currency =
+      input.kind === "boostOrganicPost"
+        ? yield* requireAdCurrency("meta", input.credentials.currency)
+        : undefined;
     const boostDailyBudgetCents =
       input.kind === "boostOrganicPost"
         ? yield* parseProposedDailyBudgetCents(
@@ -268,13 +279,18 @@ const createPausedMetaCampaign = (
         Effect.ignore,
       );
 
-    if (input.kind === "boostOrganicPost" && boostDailyBudgetCents !== undefined) {
+    if (
+      input.kind === "boostOrganicPost" &&
+      boostDailyBudgetCents !== undefined &&
+      currency !== undefined
+    ) {
       yield* attachMetaBoostEntities(
         httpClient,
         creds,
         input,
         newId,
         boostDailyBudgetCents,
+        currency,
         cleanupCampaign,
       );
     }
@@ -303,6 +319,7 @@ const applyExistingMetaCampaignUpdate = (
 ) =>
   Effect.gen(function* () {
     if (input.kind === "updateBudget") {
+      const currency = yield* requireAdCurrency("meta", input.credentials.currency);
       if (before.daily_budget === undefined || !/^\d+$/u.test(before.daily_budget)) {
         return yield* new AdAdapterError({
           kind: "invalid_request",
@@ -315,7 +332,7 @@ const applyExistingMetaCampaignUpdate = (
         input.proposedDailyBudgetCents,
         input.proposedValue,
       );
-      const metaAmount = minorUnitsToMetaAmount(safeCents, input.credentials.currency ?? "USD");
+      const metaAmount = minorUnitsToMetaAmount(safeCents, currency);
 
       yield* runAdDistilled(
         "meta",
@@ -339,16 +356,17 @@ const applyExistingMetaCampaignUpdate = (
       input.proposedDailyBudgetCents !== undefined &&
       before.daily_budget !== undefined
     ) {
-      const liveDailyBudgetCents = Number.parseInt(before.daily_budget, 10);
-      if (
-        Number.isFinite(liveDailyBudgetCents) &&
-        liveDailyBudgetCents > input.proposedDailyBudgetCents
-      ) {
-        return yield* new AdAdapterError({
-          kind: "invalid_request",
-          network: "meta",
-          reason: `Refusing to resume Meta campaign: live daily budget ($${(liveDailyBudgetCents / 100).toFixed(2)}) exceeds approved budget ($${(input.proposedDailyBudgetCents / 100).toFixed(2)})`,
-        });
+      const currency = yield* requireAdCurrency("meta", input.credentials.currency);
+      const liveMetaAmount = Number.parseInt(before.daily_budget, 10);
+      if (Number.isFinite(liveMetaAmount)) {
+        const liveDailyBudgetMinor = metaAmountToMinorUnits(liveMetaAmount, currency);
+        if (liveDailyBudgetMinor > input.proposedDailyBudgetCents) {
+          return yield* new AdAdapterError({
+            kind: "invalid_request",
+            network: "meta",
+            reason: `Refusing to resume Meta campaign: live daily budget (${formatAdMinorUnits(liveDailyBudgetMinor, currency)}) exceeds approved budget (${formatAdMinorUnits(input.proposedDailyBudgetCents, currency)})`,
+          });
+        }
       }
     }
 
@@ -444,28 +462,50 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
       Effect.tapError(recordAdAdapterErrorMetric),
     ),
 
-  fetchCampaignSnapshots: Effect.fn(function* ({
-    attributionWindow,
-    conversionAction,
-    credentials,
-  }) {
+  fetchAccountCurrency: Effect.fn(function* (credentials) {
     const creds = MetaCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });
-
-    // Use `this_month` so `currentMonthSpendCents` reflects true month-to-date spend.
-    const insights = yield* listAdAccountInsights({
-      action_attribution_windows: toMetaAttributionWindows(attributionWindow),
+    const account = yield* getAdAccount({
       ad_account_id: credentials.externalAccountId,
-      date_preset: "this_month",
-      level: "campaign",
+      fields: ["currency"],
     }).pipe(
       Effect.provide(creds),
       Effect.provideService(HttpClient.HttpClient, httpClient),
       Effect.mapError((err) => classifyAdAdapterError("meta", err)),
     );
 
-    const rows = insights.data ?? [];
+    return normalizeAdCurrency(account.currency) ?? null;
+  }, Effect.tapError(recordAdAdapterErrorMetric)),
+
+  fetchCampaignSnapshots: Effect.fn(function* ({
+    attributionWindow,
+    conversionAction,
+    credentials,
+  }) {
+    const currency = yield* requireAdCurrency("meta", credentials.currency);
+    const creds = MetaCredentials.fromAccessToken({
+      accessToken: credentials.accessToken,
+    });
+
+    // Use `this_month` and paginate through all Graph pages so `currentMonthSpendCents`
+    // reflects complete month-to-date spend across every campaign.
+    const pages = yield* listAdAccountInsights
+      .pages({
+        action_attribution_windows: toMetaAttributionWindows(attributionWindow),
+        ad_account_id: credentials.externalAccountId,
+        date_preset: "this_month",
+        level: "campaign",
+        limit: 200,
+      })
+      .pipe(
+        Stream.runCollect,
+        Effect.provide(creds),
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.mapError((err) => classifyAdAdapterError("meta", err)),
+      );
+
+    const rows = pages.flatMap((page) => page.data ?? []);
 
     return rows.flatMap((row) => {
       const campaignId = row.campaign_id;
@@ -477,8 +517,6 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
       const matchingValue = (row.action_values ?? []).find(
         (a) => a.action_type === conversionAction,
       );
-
-      const currency = credentials.currency ?? "USD";
 
       return [
         {

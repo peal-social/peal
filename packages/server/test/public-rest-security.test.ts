@@ -744,8 +744,8 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
   });
 
   test("a1 seen-outside: approveAdChangeSheet refuses approval with 503 when WorkspaceAds spend view cannot be read", async () => {
-    let failAdsView = true;
-    const { dispose, handler, platformStore, wsA } = await Effect.runPromise(
+    let failAdsView = false;
+    const { dispose, handler, platformStore, runtimeWithAuth, wsA } = await Effect.runPromise(
       makeHarness({
         wrapPealClient: (inner) => ({
           ...inner,
@@ -761,6 +761,25 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
     );
 
     try {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const peal = yield* PealApi.Client;
+          yield* peal.ConnectAdAccount(
+            new ConnectAdAccount({
+              adAccountId: AdAccountId.make("ad_spend_1"),
+              currency: "USD",
+              defaultAttributionWindow: "1d_view_7d_click",
+              displayName: "Spend Guard Ads",
+              externalAccountId: "act_spend_1",
+              network: "meta",
+              vaultRef: `vault:${wsA}:ad_spend_1`,
+              workspaceId: wsA,
+            }),
+            { headers: { authorization: "Bearer sess_owner_a" } },
+          );
+        }).pipe(Effect.provide(runtimeWithAuth)),
+      );
+
       // Owner configures safety ceiling on ad_spend_1
       const safetyRes = await handler(
         new Request("https://api.peal.example/v1/ads/accounts/ad_spend_1", {
@@ -768,7 +787,7 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
             currency: "USD",
             dailyBudgetCapMinorUnits: 5_000,
             enableWrites: true,
-            monthlySpendCeilingMinorUnits: 100_000,
+            monthlySpendCeilingMinorUnits: 200_000,
           }),
           headers: {
             authorization: "Bearer sess_owner_a",
@@ -806,6 +825,7 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
       const sheetId = Schema.decodeUnknownSync(IdEnvelopeSchema)(await propRes.json()).data.id;
 
       // While WorkspaceAds.get fails, approval MUST be refused with 503 UPSTREAM_UNAVAILABLE
+      failAdsView = true;
       const blockedApprove = await handler(
         new Request(`https://api.peal.example/v1/ads/change-sheets/${sheetId}/approve`, {
           headers: { authorization: "Bearer sess_owner_a" },

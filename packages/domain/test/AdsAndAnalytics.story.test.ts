@@ -10,14 +10,18 @@ import {
   WorkspaceId,
 } from "@peal/shared/Ids";
 import * as DateTime from "effect/DateTime";
+import * as Schema from "effect/Schema";
 import {
   AdAccount,
   AdAccountCommittedSpendUpdated,
   AdAccountConnected,
+  AdAccountCurrencyUnknown,
   AdAccountMonthSpendSynced,
+  AdAccountState,
   AdAccountWritesConfigured,
   ConfigureAdAccountWrites,
   ConnectAdAccount,
+  InvalidSpendCeiling,
   SyncAdAccountMonthSpend,
 } from "../src/ads/AdAccount.aggregate.ts";
 import {
@@ -26,10 +30,15 @@ import {
   AdChangeExecutionFailed,
   AdChangeProposal,
   AdChangeProposed,
+  AdChangeRollbackFailed,
   AdChangeRollbackRequested,
+  AdChangeRolledBack,
   AdChangeVerified,
   AdSpendCeilingExceeded,
   ApproveAdChange,
+  MarkAdChangeFailed,
+  MarkAdChangeRollbackFailed,
+  ProposalNotFound,
   ProposeAdChange,
   RollbackAdChange,
 } from "../src/ads/AdChangeProposal.aggregate.ts";
@@ -97,6 +106,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.when(
           new ConnectAdAccount({
             adAccountId,
+            currency: "USD",
             defaultAttributionWindow: "1d_view_7d_click",
             displayName: "Peal Meta Ads",
             externalAccountId: "act_123456",
@@ -109,6 +119,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           adAccountRef,
           new AdAccountConnected({
             adAccountId,
+            currency: "USD",
             defaultAttributionWindow: "1d_view_7d_click",
             displayName: "Peal Meta Ads",
             externalAccountId: "act_123456",
@@ -353,6 +364,13 @@ describe("Ads Change Sheet & Analytics separation", () => {
         }),
         Story.succeed(AdExecutor.rollbackChange, { reverted: true }),
         Story.then(
+          proposalRef,
+          new AdChangeRolledBack({
+            proposalId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
           adAccountRef,
           new AdAccountCommittedSpendUpdated({
             adAccountId,
@@ -538,6 +556,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.when(
           new ConnectAdAccount({
             adAccountId,
+            currency: "USD",
             defaultAttributionWindow: "1d_view_7d_click",
             displayName: "Cap Guard Meta",
             externalAccountId: "act_999",
@@ -550,6 +569,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           adAccountRef,
           new AdAccountConnected({
             adAccountId,
+            currency: "USD",
             defaultAttributionWindow: "1d_view_7d_click",
             displayName: "Cap Guard Meta",
             externalAccountId: "act_999",
@@ -905,6 +925,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
       Story.when(
         new ConnectAdAccount({
           adAccountId,
+          currency: "USD",
           defaultAttributionWindow: "1d_view_7d_click",
           displayName: "Same Target Ads",
           externalAccountId: "act_same_1",
@@ -917,6 +938,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
         accountRef,
         new AdAccountConnected({
           adAccountId,
+          currency: "USD",
           defaultAttributionWindow: "1d_view_7d_click",
           displayName: "Same Target Ads",
           externalAccountId: "act_same_1",
@@ -1169,6 +1191,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
       Story.when(
         new ConnectAdAccount({
           adAccountId,
+          currency: "USD",
           defaultAttributionWindow: "1d_view_7d_click",
           displayName: "Overcap Ads",
           externalAccountId: "act_pause_1",
@@ -1181,6 +1204,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
         accountRef,
         new AdAccountConnected({
           adAccountId,
+          currency: "USD",
           defaultAttributionWindow: "1d_view_7d_click",
           displayName: "Overcap Ads",
           externalAccountId: "act_pause_1",
@@ -1358,6 +1382,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.when(
           new ConnectAdAccount({
             adAccountId,
+            currency: "USD",
             defaultAttributionWindow: "1d_view_7d_click",
             displayName: "TLA Guard Ads",
             externalAccountId: "act_tla_1",
@@ -1370,6 +1395,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           accountRef,
           new AdAccountConnected({
             adAccountId,
+            currency: "USD",
             defaultAttributionWindow: "1d_view_7d_click",
             displayName: "TLA Guard Ads",
             externalAccountId: "act_tla_1",
@@ -1982,6 +2008,682 @@ describe("Ads Change Sheet & Analytics separation", () => {
           expect(view.proposals[propFail]?.status).toBe("failed");
           expect(view.proposals[propPauseZeroCap]?.status).toBe("verified");
           expect(view.proposals[propNegZeroCap]?.status).toBe("verified");
+        }),
+      );
+    },
+  );
+
+  it.effect(
+    "refuses writes for legacy unknown-currency AdAccount until backfilled with JPY, and decodes pre-upgrade state without currency",
+    () => {
+      const ws = WorkspaceId.make("ws_ads_currency_guard");
+      const owner = UserId.make("usr_owner_curr");
+      const adAccountId = AdAccountId.make("ad_jpy_legacy");
+      const accountRef = AdAccount.ref(adAccountId);
+      const proposalId = AdChangeProposalId.make("prop_jpy_1");
+      const proposalRef = AdChangeProposal.ref(proposalId);
+
+      // Verify pre-upgrade persisted AdAccountState without `currency` still decodes cleanly!
+      const legacyStateDecoded = Schema.decodeSync(Schema.fromJsonString(AdAccountState))(
+        JSON.stringify({
+          _tag: "Connected",
+          adAccountId: "ad_jpy_legacy",
+          ceiling: {
+            currency: "USD",
+            dailyBudgetCapCents: 0,
+            monthlySpendCeilingCents: 0,
+          },
+          committedDailyBudgetCents: 0,
+          committedTargetBudgets: [],
+          currentMonthSpendCents: 0,
+          defaultAttributionWindow: "1d_view_7d_click",
+          displayName: "Legacy Tokyo Ads",
+          externalAccountId: "act_jpy_99",
+          network: "meta",
+          status: "connectedReadOnly",
+          vaultRef: "vault:legacy",
+          workspaceId: "ws_ads_currency_guard",
+        }),
+      );
+      expect(legacyStateDecoded._tag).toBe("Connected");
+      if (legacyStateDecoded._tag === "Connected") {
+        expect(legacyStateDecoded.currency).toBeUndefined();
+      }
+
+      return adsStory(
+        Story.provide(CurrentActor, system("oauth")),
+        // Connect without currency (legacy/unknown)
+        Story.when(
+          new ConnectAdAccount({
+            adAccountId,
+            defaultAttributionWindow: "1d_view_7d_click",
+            displayName: "Legacy Tokyo Ads",
+            externalAccountId: "act_jpy_99",
+            network: "meta",
+            vaultRef: "vault:legacy",
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          accountRef,
+          new AdAccountConnected({
+            adAccountId,
+            defaultAttributionWindow: "1d_view_7d_click",
+            displayName: "Legacy Tokyo Ads",
+            externalAccountId: "act_jpy_99",
+            network: "meta",
+            vaultRef: "vault:legacy",
+            workspaceId: ws,
+          }),
+        ),
+        Story.replied({ adAccountId }),
+        // Owner cannot enable writes while currency is unknown
+        Story.provide(
+          CurrentActor,
+          humanMember(ws, owner, "owner", false, { remainingDaysInMonth: 10 }),
+        ),
+        Story.when(
+          new ConfigureAdAccountWrites({
+            adAccountId,
+            dailyBudgetCapCents: 5000,
+            enableWrites: true,
+            monthlySpendCeilingCents: 100_000,
+            workspaceId: ws,
+          }),
+        ),
+        Story.rejected(new AdAccountCurrencyUnknown()),
+        // Backfill native JPY currency via MetricsSyncWorker
+        Story.provide(CurrentActor, system("metrics-sync")),
+        Story.when(
+          new SyncAdAccountMonthSpend({
+            adAccountId,
+            currency: "JPY",
+            currentMonthSpendCents: 12_000,
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          accountRef,
+          new AdAccountMonthSpendSynced({
+            adAccountId,
+            currency: "JPY",
+            currentMonthSpendCents: 12_000,
+            workspaceId: ws,
+          }),
+        ),
+        // Now owner can enable writes and ceiling carries JPY!
+        Story.provide(
+          CurrentActor,
+          humanMember(ws, owner, "owner", false, { remainingDaysInMonth: 10 }),
+        ),
+        Story.when(
+          new ConfigureAdAccountWrites({
+            adAccountId,
+            dailyBudgetCapCents: 5000,
+            enableWrites: true,
+            monthlySpendCeilingCents: 100_000,
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          accountRef,
+          new AdAccountWritesConfigured({
+            adAccountId,
+            ceiling: {
+              currency: "JPY",
+              dailyBudgetCapCents: 5000,
+              monthlySpendCeilingCents: 100_000,
+            },
+            status: "writesApproved",
+            workspaceId: ws,
+          }),
+        ),
+        Story.when(
+          new ProposeAdChange({
+            adAccountId,
+            campaignId: null,
+            currentValue: "3000",
+            estimatedDailySpendDeltaCents: 2000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            linkedPostId: null,
+            network: "meta",
+            proposalId,
+            proposedDailyBudgetCents: 5000,
+            proposedValue: "5000",
+            rationale: "Raise Tokyo budget to 5000 JPY",
+            targetRef: "camp_tokyo_1",
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          proposalRef,
+          new AdChangeProposed({
+            adAccountId,
+            campaignId: null,
+            currentValue: "3000",
+            estimatedDailySpendDeltaCents: 2000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            linkedPostId: null,
+            network: "meta",
+            proposalId,
+            proposedByKind: "member",
+            proposedDailyBudgetCents: 5000,
+            proposedValue: "5000",
+            rationale: "Raise Tokyo budget to 5000 JPY",
+            targetRef: "camp_tokyo_1",
+            workspaceId: ws,
+          }),
+        ),
+        Story.replied({ proposalId }),
+        Story.when(new ApproveAdChange({ adAccountId, proposalId, workspaceId: ws })),
+        Story.then(
+          proposalRef,
+          new AdChangeApproved({
+            adAccountId,
+            approvedBy: owner,
+            approvedWithinCeiling: true,
+            ceilingDailyBudgetCapCents: 5000,
+            ceilingMonthlySpendCents: 100_000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            network: "meta",
+            previousTargetDailyBudgetCents: 0,
+            proposalId,
+            proposedDailyBudgetCents: 5000,
+            proposedValue: "5000",
+            targetRef: "camp_tokyo_1",
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          accountRef,
+          new AdAccountCommittedSpendUpdated({
+            adAccountId,
+            committedDailyBudgetCents: 5000,
+            targetDailyBudgetCents: 5000,
+            targetRef: "camp_tokyo_1",
+            workspaceId: ws,
+          }),
+        ),
+        Story.call(AdExecutor.applyAndVerify, {
+          adAccountId,
+          field: "dailyBudgetCents",
+          kind: "updateBudget",
+          network: "meta",
+          proposalId,
+          proposedDailyBudgetCents: 5000,
+          proposedValue: "5000",
+          targetRef: "camp_tokyo_1",
+          workspaceId: ws,
+        }),
+        Story.succeed(AdExecutor.applyAndVerify, {
+          liveVerifiedValue: "5000",
+          previousValueSnapshot: "3000",
+        }),
+        Story.then(
+          proposalRef,
+          new AdChangeVerified({
+            liveVerifiedValue: "5000",
+            previousValueSnapshot: "3000",
+            proposalId,
+            workspaceId: ws,
+          }),
+        ),
+        Story.view(WorkspaceAds, ws, (view) => {
+          expect(view.accounts[adAccountId]?.currency).toBe("JPY");
+          expect(view.accounts[adAccountId]?.ceiling.currency).toBe("JPY");
+          expect(view.proposals[proposalId]?.status).toBe("verified");
+          expect(view.proposals[proposalId]?.approvedBy).toBe(owner);
+        }),
+      );
+    },
+  );
+
+  it.live(
+    "returns a proposal to verified via AdChangeRollbackFailed when rollback exhausts retries so owner can retry rollback cleanly",
+    () => {
+      const ws = WorkspaceId.make("ws_ads_rollback_retry");
+      const owner = UserId.make("usr_owner_rb");
+      const adAccountId = AdAccountId.make("ad_rb_1");
+      const proposalId = AdChangeProposalId.make("prop_rb_1");
+      const accountRef = AdAccount.ref(adAccountId);
+      const proposalRef = AdChangeProposal.ref(proposalId);
+
+      return adsStory(
+        Story.given(
+          accountRef,
+          new AdAccountConnected({
+            adAccountId,
+            currency: "EUR",
+            defaultAttributionWindow: "1d_view_7d_click",
+            displayName: "EU Meta Ads",
+            externalAccountId: "act_eu_rb",
+            network: "meta",
+            vaultRef: "vault:eu_rb",
+            workspaceId: ws,
+          }),
+          new AdAccountWritesConfigured({
+            adAccountId,
+            ceiling: {
+              currency: "EUR",
+              dailyBudgetCapCents: 10_000,
+              monthlySpendCeilingCents: 200_000,
+            },
+            status: "writesApproved",
+            workspaceId: ws,
+          }),
+          new AdAccountCommittedSpendUpdated({
+            adAccountId,
+            committedDailyBudgetCents: 7500,
+            targetDailyBudgetCents: 7500,
+            targetRef: "campaign:camp_eu_1",
+            workspaceId: ws,
+          }),
+        ),
+        Story.given(
+          proposalRef,
+          new AdChangeProposed({
+            adAccountId,
+            campaignId: null,
+            currentValue: "5000",
+            estimatedDailySpendDeltaCents: 2500,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            linkedPostId: null,
+            network: "meta",
+            proposalId,
+            proposedByKind: "member",
+            proposedDailyBudgetCents: 7500,
+            proposedValue: "7500",
+            rationale: "Scale EU campaign",
+            targetRef: "campaign:camp_eu_1",
+            workspaceId: ws,
+          }),
+          new AdChangeApproved({
+            adAccountId,
+            approvedBy: owner,
+            approvedWithinCeiling: true,
+            ceilingDailyBudgetCapCents: 10_000,
+            ceilingMonthlySpendCents: 200_000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            network: "meta",
+            previousTargetDailyBudgetCents: 5000,
+            proposalId,
+            proposedDailyBudgetCents: 7500,
+            proposedValue: "7500",
+            targetRef: "campaign:camp_eu_1",
+            workspaceId: ws,
+          }),
+          new AdChangeVerified({
+            liveVerifiedValue: "7500",
+            previousValueSnapshot: "5000",
+            proposalId,
+            workspaceId: ws,
+          }),
+        ),
+        Story.provide(CurrentActor, humanMember(ws, owner, "owner")),
+        // First rollback attempt fails all 3 retries (1 initial + 2 retries from policyRetrySchedule)
+        Story.when(new RollbackAdChange({ proposalId, workspaceId: ws })),
+        Story.then(
+          proposalRef,
+          new AdChangeRollbackRequested({
+            adAccountId,
+            expectedTargetDailyBudgetCents: 7500,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            network: "meta",
+            previousTargetDailyBudgetCents: 5000,
+            previousValueSnapshot: "5000",
+            proposalId,
+            requestedBy: owner,
+            targetRef: "campaign:camp_eu_1",
+            workspaceId: ws,
+          }),
+        ),
+        Story.call(AdExecutor.rollbackChange, {
+          adAccountId,
+          field: "dailyBudgetCents",
+          network: "meta",
+          previousValueSnapshot: "5000",
+          proposalId,
+          targetRef: "campaign:camp_eu_1",
+          workspaceId: ws,
+        }),
+        Story.fail(
+          AdExecutor.rollbackChange,
+          new AdExecutionError({ reason: "Meta API 503 outage" }),
+        ),
+        Story.call(AdExecutor.rollbackChange, {
+          adAccountId,
+          field: "dailyBudgetCents",
+          network: "meta",
+          previousValueSnapshot: "5000",
+          proposalId,
+          targetRef: "campaign:camp_eu_1",
+          workspaceId: ws,
+        }),
+        Story.fail(
+          AdExecutor.rollbackChange,
+          new AdExecutionError({ reason: "Meta API 503 outage" }),
+        ),
+        Story.call(AdExecutor.rollbackChange, {
+          adAccountId,
+          field: "dailyBudgetCents",
+          network: "meta",
+          previousValueSnapshot: "5000",
+          proposalId,
+          targetRef: "campaign:camp_eu_1",
+          workspaceId: ws,
+        }),
+        Story.fail(
+          AdExecutor.rollbackChange,
+          new AdExecutionError({ reason: "Meta API 503 outage" }),
+        ),
+        Story.then(
+          proposalRef,
+          new AdChangeRollbackFailed({
+            errorMessage: "Meta API 503 outage",
+            proposalId,
+            workspaceId: ws,
+          }),
+        ),
+        // Proposal returned to verified (NOT stuck in rolledBack!), committed spend stays 7500
+        Story.view(WorkspaceAds, ws, (view) => {
+          expect(view.proposals[proposalId]?.status).toBe("verified");
+          expect(view.accounts[adAccountId]?.committedDailyBudgetCents).toBe(7500);
+        }),
+        // Owner retries rollback cleanly and now Meta succeeds -> rolledBack + spend restored to 5000
+        Story.when(new RollbackAdChange({ proposalId, workspaceId: ws })),
+        Story.then(
+          proposalRef,
+          new AdChangeRollbackRequested({
+            adAccountId,
+            expectedTargetDailyBudgetCents: 7500,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            network: "meta",
+            previousTargetDailyBudgetCents: 5000,
+            previousValueSnapshot: "5000",
+            proposalId,
+            requestedBy: owner,
+            targetRef: "campaign:camp_eu_1",
+            workspaceId: ws,
+          }),
+        ),
+        Story.call(AdExecutor.rollbackChange, {
+          adAccountId,
+          field: "dailyBudgetCents",
+          network: "meta",
+          previousValueSnapshot: "5000",
+          proposalId,
+          targetRef: "campaign:camp_eu_1",
+          workspaceId: ws,
+        }),
+        Story.succeed(AdExecutor.rollbackChange, { reverted: true }),
+        Story.then(
+          proposalRef,
+          new AdChangeRolledBack({
+            proposalId,
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          accountRef,
+          new AdAccountCommittedSpendUpdated({
+            adAccountId,
+            committedDailyBudgetCents: 5000,
+            targetDailyBudgetCents: 5000,
+            targetRef: "campaign:camp_eu_1",
+            workspaceId: ws,
+          }),
+        ),
+        Story.view(WorkspaceAds, ws, (view) => {
+          expect(view.proposals[proposalId]?.status).toBe("rolledBack");
+          expect(view.accounts[adAccountId]?.committedDailyBudgetCents).toBe(5000);
+        }),
+      );
+    },
+  );
+
+  it.live(
+    "ConfigureAdAccountWrites validates currency match and preserves read-only ceiling currency for unknown-currency accounts",
+    () => {
+      const ws = WorkspaceId.make("ws_ads_ccy_cfg");
+      const owner = UserId.make("usr_ads_ccy_cfg");
+      const jpyAccountId = AdAccountId.make("ad_cfg_jpy");
+      const unknownAccountId = AdAccountId.make("ad_cfg_unknown");
+      const jpyAccountRef = AdAccount.ref(jpyAccountId);
+      const unknownAccountRef = AdAccount.ref(unknownAccountId);
+
+      return adsStory(
+        Story.provide(CurrentActor, humanMember(ws, owner, "owner")),
+        Story.when(
+          new ConnectAdAccount({
+            adAccountId: jpyAccountId,
+            currency: "JPY",
+            defaultAttributionWindow: "1d_view_7d_click",
+            displayName: "Tokyo Ads",
+            externalAccountId: "act_cfg_jpy",
+            network: "meta",
+            vaultRef: "vault:cfg:jpy",
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          jpyAccountRef,
+          new AdAccountConnected({
+            adAccountId: jpyAccountId,
+            currency: "JPY",
+            defaultAttributionWindow: "1d_view_7d_click",
+            displayName: "Tokyo Ads",
+            externalAccountId: "act_cfg_jpy",
+            network: "meta",
+            vaultRef: "vault:cfg:jpy",
+            workspaceId: ws,
+          }),
+        ),
+        // Mismatched currency fails with InvalidSpendCeiling
+        Story.when(
+          new ConfigureAdAccountWrites({
+            adAccountId: jpyAccountId,
+            currency: "EUR",
+            dailyBudgetCapCents: 10_000,
+            enableWrites: true,
+            monthlySpendCeilingCents: 100_000,
+            workspaceId: ws,
+          }),
+        ),
+        Story.rejected(new InvalidSpendCeiling()),
+        // Matching currency succeeds and stores JPY ceiling
+        Story.when(
+          new ConfigureAdAccountWrites({
+            adAccountId: jpyAccountId,
+            currency: "JPY",
+            dailyBudgetCapCents: 10_000,
+            enableWrites: true,
+            monthlySpendCeilingCents: 100_000,
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          jpyAccountRef,
+          new AdAccountWritesConfigured({
+            adAccountId: jpyAccountId,
+            ceiling: {
+              currency: "JPY",
+              dailyBudgetCapCents: 10_000,
+              monthlySpendCeilingCents: 100_000,
+            },
+            status: "writesApproved",
+            workspaceId: ws,
+          }),
+        ),
+        // Unknown-currency account allows read-only configuration with USD fallback ceiling
+        Story.when(
+          new ConnectAdAccount({
+            adAccountId: unknownAccountId,
+            defaultAttributionWindow: "1d_view_7d_click",
+            displayName: "Legacy Unknown",
+            externalAccountId: "act_cfg_unknown",
+            network: "meta",
+            vaultRef: "vault:cfg:unknown",
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          unknownAccountRef,
+          new AdAccountConnected({
+            adAccountId: unknownAccountId,
+            defaultAttributionWindow: "1d_view_7d_click",
+            displayName: "Legacy Unknown",
+            externalAccountId: "act_cfg_unknown",
+            network: "meta",
+            vaultRef: "vault:cfg:unknown",
+            workspaceId: ws,
+          }),
+        ),
+        Story.when(
+          new ConfigureAdAccountWrites({
+            adAccountId: unknownAccountId,
+            currency: "USD",
+            dailyBudgetCapCents: 0,
+            enableWrites: false,
+            monthlySpendCeilingCents: 0,
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          unknownAccountRef,
+          new AdAccountWritesConfigured({
+            adAccountId: unknownAccountId,
+            ceiling: {
+              currency: "USD",
+              dailyBudgetCapCents: 0,
+              monthlySpendCeilingCents: 0,
+            },
+            status: "connectedReadOnly",
+            workspaceId: ws,
+          }),
+        ),
+        Story.view(WorkspaceAds, ws, (view) => {
+          expect(view.accounts[jpyAccountId]?.ceiling.currency).toBe("JPY");
+          expect(view.accounts[unknownAccountId]?.ceiling.currency).toBe("USD");
+          expect(view.accounts[unknownAccountId]?.currency).toBeUndefined();
+        }),
+      );
+    },
+  );
+
+  it.live(
+    "MarkAdChangeFailed ignores non-approved proposals and MarkAdChangeRollbackFailed enforces existence and workspace ownership",
+    () => {
+      const ws = WorkspaceId.make("ws_ads_rb_guards");
+      const otherWs = WorkspaceId.make("ws_ads_rb_other");
+      const owner = UserId.make("usr_ads_rb_guards");
+      const adAccountId = AdAccountId.make("ad_rb_guards");
+      const proposalId = AdChangeProposalId.make("acp_rb_guards");
+      const missingProposalId = AdChangeProposalId.make("acp_rb_missing");
+      const accountRef = AdAccount.ref(adAccountId);
+      const proposalRef = AdChangeProposal.ref(proposalId);
+
+      return adsStory(
+        Story.given(
+          accountRef,
+          new AdAccountConnected({
+            adAccountId,
+            currency: "USD",
+            defaultAttributionWindow: "1d_view_7d_click",
+            displayName: "Guard Ads",
+            externalAccountId: "act_rb_guards",
+            network: "meta",
+            vaultRef: "vault:rb:guards",
+            workspaceId: ws,
+          }),
+          new AdAccountWritesConfigured({
+            adAccountId,
+            ceiling: {
+              currency: "USD",
+              dailyBudgetCapCents: 20_000,
+              monthlySpendCeilingCents: 200_000,
+            },
+            status: "writesApproved",
+            workspaceId: ws,
+          }),
+        ),
+        Story.given(
+          proposalRef,
+          new AdChangeProposed({
+            adAccountId,
+            campaignId: null,
+            currentValue: "5000",
+            estimatedDailySpendDeltaCents: 1000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            linkedPostId: null,
+            network: "meta",
+            proposalId,
+            proposedByKind: "member",
+            proposedDailyBudgetCents: 6000,
+            proposedValue: "6000",
+            rationale: "Guard test",
+            targetRef: "campaign:cmp_guard",
+            workspaceId: ws,
+          }),
+          new AdChangeApproved({
+            adAccountId,
+            approvedBy: owner,
+            approvedWithinCeiling: true,
+            ceilingDailyBudgetCapCents: 20_000,
+            ceilingMonthlySpendCents: 200_000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            network: "meta",
+            previousTargetDailyBudgetCents: 0,
+            proposalId,
+            proposedDailyBudgetCents: 6000,
+            proposedValue: "6000",
+            targetRef: "campaign:cmp_guard",
+            workspaceId: ws,
+          }),
+          new AdChangeVerified({
+            liveVerifiedValue: "6000",
+            previousValueSnapshot: "5000",
+            proposalId,
+            workspaceId: ws,
+          }),
+        ),
+        Story.provide(CurrentActor, system("ads-worker")),
+        // Missing proposal -> ProposalNotFound
+        Story.when(
+          new MarkAdChangeRollbackFailed({
+            errorMessage: "upstream 503",
+            proposalId: missingProposalId,
+            workspaceId: ws,
+          }),
+        ),
+        Story.rejected(new ProposalNotFound()),
+        // Wrong workspace -> ProposalNotFound
+        Story.when(
+          new MarkAdChangeRollbackFailed({
+            errorMessage: "wrong workspace",
+            proposalId,
+            workspaceId: otherWs,
+          }),
+        ),
+        Story.rejected(new ProposalNotFound()),
+        // MarkAdChangeFailed on already-verified proposal is a no-op
+        Story.when(
+          new MarkAdChangeFailed({
+            errorMessage: "late failure",
+            proposalId,
+            workspaceId: ws,
+          }),
+        ),
+        Story.view(WorkspaceAds, ws, (view) => {
+          expect(view.proposals[proposalId]?.status).toBe("verified");
         }),
       );
     },

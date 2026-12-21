@@ -8,6 +8,7 @@ import {
   evaluateBudgetDeltaPct,
   Iso4217Currency,
   majorDecimalToMinorUnits,
+  metaAmountToMinorUnits,
   microsToMinorUnits,
   minorUnitsToMajorDecimal,
   minorUnitsToMetaAmount,
@@ -58,11 +59,22 @@ describe("PR #1 canonical shared contracts", () => {
 
     // JPY (¥5,000 = 5000 minor units, offset=1)
     expect(minorUnitsToMetaAmount(5000, "JPY")).toBe(5000);
+    expect(metaAmountToMinorUnits(5000, "JPY")).toBe(5000);
     expect(minorUnitsToMicros(5000, "JPY")).toBe(5_000_000_000);
     expect(microsToMinorUnits(5_000_000_000, "JPY")).toBe(5000);
     expect(minorUnitsToMajorDecimal(5000, "JPY")).toBe(5000);
+    expect(majorDecimalToMinorUnits(5000, "JPY")).toBe(5000);
+
+    // Meta offset-1 overrides (HUF, COP, IDR): canonical ISO offset is 100, Meta budget integer offset is 1
+    for (const code of ["HUF", "COP", "IDR"] as const) {
+      expect(majorDecimalToMinorUnits(50_000, code)).toBe(5_000_000);
+      expect(minorUnitsToMetaAmount(5_000_000, code)).toBe(50_000);
+      expect(metaAmountToMinorUnits(50_000, code)).toBe(5_000_000);
+    }
 
     // KWD (12.345 KWD = 12345 minor units, offset=1000)
+    expect(minorUnitsToMetaAmount(12_345, "KWD")).toBe(12_345);
+    expect(metaAmountToMinorUnits(12_345, "KWD")).toBe(12_345);
     expect(minorUnitsToMicros(12_345, "KWD")).toBe(12_345_000);
     expect(microsToMinorUnits(12_345_000, "KWD")).toBe(12_345);
     expect(minorUnitsToMajorDecimal(12_345, "KWD")).toBe(12.345);

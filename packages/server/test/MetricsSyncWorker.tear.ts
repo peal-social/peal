@@ -248,6 +248,8 @@ const wrapLocalIoVault = (
         storeAdCredential: (input) => runVault(inner.storeAdCredential(input)),
         storeByoXAppCredentials: (input) => runVault(inner.storeByoXAppCredentials(input)),
         storeSocialCredential: (input) => runVault(inner.storeSocialCredential(input)),
+        updateAdAccountCurrency: (ws, id, currency) =>
+          runVault(inner.updateAdAccountCurrency(ws, id, currency)),
         updateXAnalyticsOptIn: (ws, id, enabled) =>
           runVault(inner.updateXAnalyticsOptIn(ws, id, enabled)),
       };
@@ -862,6 +864,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
               .ConnectAdAccount(
                 new ConnectAdAccount({
                   adAccountId: AD_META_ID,
+                  currency: "USD",
                   defaultAttributionWindow: "1d_view_7d_click",
                   displayName: "Tear Meta Ads",
                   externalAccountId: "act_tear_1",
@@ -890,6 +893,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
                 accountRefId: AD_META_ID,
                 credentials: {
                   accessToken: Redacted.make("meta_ads_token"),
+                  currency: "USD",
                   externalAccountId: "act_tear_1",
                 },
                 expiresAtMs: null,
@@ -1066,6 +1070,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
         yield* peal.ConnectAdAccount(
           new ConnectAdAccount({
             adAccountId: AD_META_ID,
+            currency: "USD",
             defaultAttributionWindow: "1d_view_7d_click",
             displayName: "Tear Meta Ads",
             externalAccountId: "act_tear_1",
@@ -1118,6 +1123,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
           accountRefId: AD_META_ID,
           credentials: {
             accessToken: Redacted.make("meta_ads_token"),
+            currency: "USD",
             externalAccountId: "act_tear_1",
           },
           expiresAtMs: null,

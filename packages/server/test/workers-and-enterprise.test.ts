@@ -536,6 +536,7 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
           yield* peal.ConnectAdAccount(
             new ConnectAdAccount({
               adAccountId,
+              currency: "USD",
               defaultAttributionWindow: "1d_view_7d_click",
               displayName: "Enterprise Meta Ads",
               externalAccountId: "act_ent_1",
@@ -588,6 +589,7 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
             accountRefId: adAccountId,
             credentials: {
               accessToken: Redacted.make("meta_ads_secret"),
+              currency: "USD",
               externalAccountId: "act_ent_1",
             },
             expiresAtMs: null,

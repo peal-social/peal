@@ -5,8 +5,9 @@ import {
   AdChangeStatus,
   AdNetwork,
   AdSpendCeiling,
+  Iso4217Currency,
 } from "@peal/shared/Ads";
-import { AdAccountId, WorkspaceId } from "@peal/shared/Ids";
+import { AdAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
@@ -25,6 +26,8 @@ import {
   AdChangeRollbackRequested,
   ApproveAdChangeDecision,
   MarkAdChangeFailed,
+  MarkAdChangeRollbackFailed,
+  MarkAdChangeRolledBack,
   MarkAdChangeVerified,
 } from "./AdChangeProposal.aggregate.ts";
 import { AdExecutor } from "./AdExecutor.external.ts";
@@ -188,7 +191,7 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
 
             if (outcome._tag === "Failure") {
               yield* Effect.logWarning(
-                "AdChangeExecution.rollbackChange failed after bounded retries",
+                "AdChangeExecution.rollbackChange failed after bounded retries; returning proposal to verified for retry",
               ).pipe(
                 Effect.annotateLogs({
                   adAccountId: rollback.adAccountId,
@@ -198,8 +201,52 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                   workspaceId: rollback.workspaceId,
                 }),
               );
+              yield* proposals
+                .send(
+                  new MarkAdChangeRollbackFailed({
+                    errorMessage: outcome.failure.reason,
+                    proposalId: rollback.proposalId,
+                    workspaceId: rollback.workspaceId,
+                  }),
+                )
+                .pipe(
+                  Effect.provideService(CurrentActor, system("ads-executor")),
+                  Effect.catchTags({
+                    Forbidden: (error) =>
+                      Effect.logWarning("AdChangeExecution.markRollbackFailed rejected").pipe(
+                        Effect.annotateLogs({
+                          proposalId: rollback.proposalId,
+                          reason: error.reason,
+                          workspaceId: rollback.workspaceId,
+                        }),
+                      ),
+                    ProposalNotFound: () => Effect.void,
+                  }),
+                );
               return;
             }
+
+            yield* proposals
+              .send(
+                new MarkAdChangeRolledBack({
+                  proposalId: rollback.proposalId,
+                  workspaceId: rollback.workspaceId,
+                }),
+              )
+              .pipe(
+                Effect.provideService(CurrentActor, system("ads-executor")),
+                Effect.catchTags({
+                  Forbidden: (error) =>
+                    Effect.logWarning("AdChangeExecution.markRolledBack rejected").pipe(
+                      Effect.annotateLogs({
+                        proposalId: rollback.proposalId,
+                        reason: error.reason,
+                        workspaceId: rollback.workspaceId,
+                      }),
+                    ),
+                  ProposalNotFound: () => Effect.void,
+                }),
+              );
 
             if (
               rollback.kind !== "addNegativeKeyword" &&
@@ -236,6 +283,7 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
 const AdAccountSummary = Schema.Struct({
   ceiling: AdSpendCeiling,
   committedDailyBudgetCents: Schema.optionalKey(AdCents),
+  currency: Schema.optionalKey(Iso4217Currency),
   currentMonthSpendCents: AdCents,
   displayName: Schema.String,
   network: AdNetwork,
@@ -244,6 +292,7 @@ const AdAccountSummary = Schema.Struct({
 
 const ChangeSheetRow = Schema.Struct({
   adAccountId: AdAccountId,
+  approvedBy: Schema.optionalKey(Schema.NullOr(UserId)),
   currentValue: Schema.String,
   estimatedDailySpendDeltaCents: Schema.optionalKey(Schema.Int),
   field: Schema.String,
@@ -278,6 +327,7 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
     },
     AdAccountConnected: (view, event) => {
       const existing = view.accounts[event.adAccountId];
+      const resolvedCurrency = event.currency ?? existing?.currency;
 
       return {
         ...view,
@@ -285,13 +335,14 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
           ...view.accounts,
           [event.adAccountId]: {
             ceiling: {
-              currency: "USD" as const,
+              currency: resolvedCurrency ?? ("USD" as const),
               dailyBudgetCapCents: 0,
               monthlySpendCeilingCents: 0,
             },
             ...(existing?.committedDailyBudgetCents !== undefined
               ? { committedDailyBudgetCents: existing.committedDailyBudgetCents }
               : {}),
+            ...(resolvedCurrency !== undefined ? { currency: resolvedCurrency } : {}),
             currentMonthSpendCents: existing?.currentMonthSpendCents ?? 0,
             displayName: event.displayName,
             network: event.network,
@@ -312,7 +363,7 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
               [event.adAccountId]: {
                 ...existing,
                 ceiling: {
-                  currency: "USD" as const,
+                  currency: existing.currency ?? ("USD" as const),
                   dailyBudgetCapCents: 0,
                   monthlySpendCeilingCents: 0,
                 },
@@ -332,6 +383,15 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
               ...view.accounts,
               [event.adAccountId]: {
                 ...existing,
+                ...(event.currency !== undefined
+                  ? {
+                      ceiling: {
+                        ...existing.ceiling,
+                        currency: event.currency,
+                      },
+                      currency: event.currency,
+                    }
+                  : {}),
                 ...(event.activeDailyBudgetCents !== undefined
                   ? { committedDailyBudgetCents: event.activeDailyBudgetCents }
                   : {}),
@@ -366,7 +426,11 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
             ...view,
             proposals: {
               ...view.proposals,
-              [event.proposalId]: { ...existing, status: "approved" as const },
+              [event.proposalId]: {
+                ...existing,
+                approvedBy: event.approvedBy,
+                status: "approved" as const,
+              },
             },
           };
     },
@@ -417,7 +481,33 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
             },
           };
     },
+    AdChangeRollbackFailed: (view, event) => {
+      const existing = view.proposals[event.proposalId];
+
+      return existing === undefined
+        ? view
+        : {
+            ...view,
+            proposals: {
+              ...view.proposals,
+              [event.proposalId]: { ...existing, status: "verified" as const },
+            },
+          };
+    },
     AdChangeRollbackRequested: (view, event) => {
+      const existing = view.proposals[event.proposalId];
+
+      return existing === undefined
+        ? view
+        : {
+            ...view,
+            proposals: {
+              ...view.proposals,
+              [event.proposalId]: { ...existing, status: "executing" as const },
+            },
+          };
+    },
+    AdChangeRolledBack: (view, event) => {
       const existing = view.proposals[event.proposalId];
 
       return existing === undefined
@@ -462,7 +552,9 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
     AdChangeExecutionFailed: ({ event }) => event.workspaceId,
     AdChangeProposed: ({ event }) => event.workspaceId,
     AdChangeRejected: ({ event }) => event.workspaceId,
+    AdChangeRollbackFailed: ({ event }) => event.workspaceId,
     AdChangeRollbackRequested: ({ event }) => event.workspaceId,
+    AdChangeRolledBack: ({ event }) => event.workspaceId,
     AdChangeVerified: ({ event }) => event.workspaceId,
   },
   middleware: [Session],

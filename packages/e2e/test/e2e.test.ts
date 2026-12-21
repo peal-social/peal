@@ -274,6 +274,7 @@ describe("Peal V2 End-to-End Journeys", () => {
                 body: JSON.stringify({
                   input: {
                     adAccountId: "ad_meta_1",
+                    currency: "USD",
                     defaultAttributionWindow: "1d_view_7d_click",
                     displayName: "Northstar Meta Ads",
                     externalAccountId: "act_e2e_1",

@@ -54,12 +54,14 @@ import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import type { ConnectSessionRecord, ProfileRecord } from "../db/PlatformStore.ts";
 import { makeMemoryPlatformStore, PlatformStore } from "../db/PlatformStore.ts";
+import { Mailer } from "../mail/Mailer.ts";
 import {
   MediaStorage,
   MediaStorageMemory,
   MULTIPART_THRESHOLD_BYTES,
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
+import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 import { buildCapabilitiesFromConfig, PostHogService } from "../telemetry/PostHogService.ts";
 import { WEBHOOK_MAX_ATTEMPTS } from "../workers/WebhookDeliveryWorker.ts";
 import { ConnectVisitorMetadataSchema } from "./DomainSync.ts";
@@ -485,6 +487,158 @@ const mapDisconnectAdAccountError = (
   });
 };
 
+const mapDomainAdError = (
+  context: {
+    readonly adAccountId?: string;
+    readonly changeSheetId?: string;
+    readonly humanAction: string;
+  },
+  err: { readonly _tag: string; readonly reason?: unknown },
+):
+  | ApiBadRequestError
+  | ApiConflictError
+  | ApiForbiddenError
+  | ApiNotFoundError
+  | ApiServiceUnavailableError =>
+  Match.value(err._tag).pipe(
+    Match.when(
+      "AdAccountNotFound",
+      () =>
+        new ApiNotFoundError({
+          error: {
+            code: "NOT_FOUND",
+            message: `Ad account "${context.adAccountId ?? "unknown"}" was not found in this workspace.`,
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      "AdAccountDisconnectedError",
+      () =>
+        new ApiConflictError({
+          error: {
+            code: "CONFLICT",
+            message: `Ad account "${context.adAccountId ?? "unknown"}" is disconnected.`,
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      "AdAccountCurrencyUnknown",
+      () =>
+        new ApiConflictError({
+          error: {
+            code: "CONFLICT",
+            hint: "Sync metrics or reconnect this ad account so its native ISO-4217 currency is verified before enabling or approving ad writes.",
+            message: `Ad account "${context.adAccountId ?? "unknown"}" currency is unknown; ad writes are blocked until currency is resolved.`,
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      "AdAccountNotApprovedForWrites",
+      () =>
+        new ApiForbiddenError({
+          error: {
+            code: "FORBIDDEN_SCOPE",
+            hint: "Enable writes and configure spend ceilings via PATCH /v1/ads/accounts/{adAccountId} before approving changes.",
+            message: "Ad account is read-only; human-approved writes must be enabled first.",
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      "InvalidSpendCeiling",
+      () =>
+        new ApiBadRequestError({
+          error: {
+            code: "INVALID_REQUEST",
+            hint: "Set monthlySpendCeilingMinorUnits >= dailyBudgetCapMinorUnits.",
+            message: "dailyBudgetCapMinorUnits cannot exceed monthlySpendCeilingMinorUnits.",
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      "AdSpendCeilingExceeded",
+      () =>
+        new ApiBadRequestError({
+          error: {
+            code: "SPEND_CEILING_EXCEEDED",
+            hint: "Raise the account daily or monthly spend ceiling or lower the proposed budget.",
+            message: "Proposed daily budget exceeds the ad account daily or monthly spend ceiling.",
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      "ProposalAlreadyExists",
+      () =>
+        new ApiConflictError({
+          error: {
+            code: "CONFLICT",
+            message: `Change Sheet "${context.changeSheetId ?? "unknown"}" already exists.`,
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      "ProposalNotFound",
+      () =>
+        new ApiNotFoundError({
+          error: {
+            code: "NOT_FOUND",
+            message: `Change Sheet "${context.changeSheetId ?? "unknown"}" was not found.`,
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      "ProposalNotPending",
+      () =>
+        new ApiConflictError({
+          error: {
+            code: "CONFLICT",
+            message: `Change Sheet "${context.changeSheetId ?? "unknown"}" is no longer pending approval.`,
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      "ProposalNotVerified",
+      () =>
+        new ApiConflictError({
+          error: {
+            code: "CONFLICT",
+            message: `Change Sheet "${context.changeSheetId ?? "unknown"}" must be verified on the ad network before it can be rolled back.`,
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when("HumanSessionRequired", () => humanSessionRequiredError(context.humanAction)),
+    Match.when(
+      "Forbidden",
+      () =>
+        new ApiForbiddenError({
+          error: {
+            code: "FORBIDDEN_SCOPE",
+            message: Schema.is(Schema.String)(err.reason) ? err.reason : "Forbidden.",
+            retryable: false,
+          },
+        }),
+    ),
+    Match.orElse(
+      () =>
+        new ApiServiceUnavailableError({
+          error: {
+            code: "UPSTREAM_UNAVAILABLE",
+            message: "Unable to complete paid ad domain operation right now; please retry.",
+            retryable: true,
+          },
+        }),
+    ),
+  );
+
 const parseCursorSeq = (raw: string | undefined): number => {
   if (raw === undefined || raw.trim().length === 0) {
     return 0;
@@ -672,6 +826,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
     const maybePosthog = yield* Effect.serviceOption(PostHogService);
     const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
     const maybeOpStore = yield* Effect.serviceOption(OperationalStore);
+    const maybeMailer = yield* Effect.serviceOption(Mailer);
     const maybeVault = yield* Effect.serviceOption(TokenVault);
     const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
     const maybeHttpClient = yield* Effect.serviceOption(HttpClient.HttpClient);
@@ -849,60 +1004,155 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
         }),
       );
 
-    const loadApprovalSpendContext = (
+    const readWorkspaceAdsOr503 = (
       workspaceId: string,
-      changeSheetId: string,
       headers: Headers.Headers,
+      message: string,
     ) =>
-      Effect.gen(function* () {
-        const existingSheetOpt = yield* store.getAdChangeSheet(workspaceId, changeSheetId).pipe(
-          Effect.mapError(
-            () =>
-              new ApiServiceUnavailableError({
-                error: {
-                  code: "UPSTREAM_UNAVAILABLE",
-                  message: "Unable to read ad Change Sheet to verify spend ceiling; please retry.",
-                  retryable: true,
-                },
-              }),
-          ),
-        );
+      Option.isSome(maybePealClient)
+        ? maybePealClient.value.WorkspaceAds.get(WorkspaceId.make(workspaceId), { headers }).pipe(
+            Effect.mapError(
+              () =>
+                new ApiServiceUnavailableError({
+                  error: {
+                    code: "UPSTREAM_UNAVAILABLE",
+                    message,
+                    retryable: true,
+                  },
+                }),
+            ),
+          )
+        : Effect.succeed(null);
 
-        if (Option.isNone(existingSheetOpt)) {
-          return yield* new ApiNotFoundError({
-            error: {
-              code: "NOT_FOUND",
-              message: `Change Sheet "${changeSheetId}" was not found.`,
-              retryable: false,
-            },
-          });
+    const mergeDomainChangeSheet = (input: {
+      readonly fallbackCreatedAt: string;
+      readonly fallbackProposedBy: string;
+      readonly id: string;
+      readonly storedSheet: Option.Option<AdChangeSheetDto>;
+      readonly view: {
+        readonly accounts: Readonly<
+          Record<
+            string,
+            {
+              readonly ceiling: { readonly currency: string };
+              readonly currency?: string;
+            }
+          >
+        >;
+        readonly proposals: Readonly<
+          Record<
+            string,
+            {
+              readonly adAccountId: string;
+              readonly approvedBy?: string | null;
+              readonly currentValue: string;
+              readonly field: string;
+              readonly kind: AdChangeSheetDto["kind"];
+              readonly network: AdChangeSheetDto["network"];
+              readonly proposedValue: string;
+              readonly rationale: string;
+              readonly status: AdChangeSheetDto["status"];
+              readonly targetRef?: string;
+            }
+          >
+        >;
+      } | null;
+    }): AdChangeSheetDto | null => {
+      const domainProposal = input.view?.proposals[input.id];
+      if (Option.isSome(input.storedSheet)) {
+        if (domainProposal === undefined) {
+          return input.storedSheet.value;
         }
 
-        const adsView = Option.isSome(maybePealClient)
-          ? yield* maybePealClient.value.WorkspaceAds.get(WorkspaceId.make(workspaceId), {
-              headers,
-            }).pipe(
-              Effect.mapError(
-                () =>
-                  new ApiServiceUnavailableError({
-                    error: {
-                      code: "UPSTREAM_UNAVAILABLE",
-                      message:
-                        "Unable to read live ad account month-to-date spend; refusing approval against spend ceiling.",
-                      retryable: true,
-                    },
-                  }),
-              ),
-            )
-          : null;
-
-        const domainAccount = adsView?.accounts[existingSheetOpt.value.adAccountId];
-
         return {
-          adsView,
-          currentMonthSpendMinorUnits: domainAccount?.currentMonthSpendCents ?? 0,
+          ...input.storedSheet.value,
+          approvedBy:
+            domainProposal.approvedBy !== undefined
+              ? domainProposal.approvedBy
+              : input.storedSheet.value.approvedBy,
+          status: domainProposal.status,
         };
-      });
+      }
+
+      if (domainProposal === undefined) {
+        return null;
+      }
+
+      const domainAccount = input.view?.accounts[domainProposal.adAccountId];
+
+      return {
+        adAccountId: domainProposal.adAccountId,
+        approvedBy: domainProposal.approvedBy ?? null,
+        budgetDeltaPct: null,
+        createdAt: input.fallbackCreatedAt,
+        currency: domainAccount?.currency ?? domainAccount?.ceiling.currency ?? "USD",
+        currentValue: domainProposal.currentValue,
+        field: domainProposal.field,
+        id: input.id,
+        kind: domainProposal.kind,
+        learningPhaseWarning: false,
+        network: domainProposal.network,
+        proposedBy: input.fallbackProposedBy,
+        proposedByKind: "agent",
+        proposedValue: domainProposal.proposedValue,
+        rationale: domainProposal.rationale,
+        status: domainProposal.status,
+        targetRef: domainProposal.targetRef ?? domainProposal.adAccountId,
+      };
+    };
+
+    const notifyOwnersOfAdChangeProposal = (input: {
+      readonly currentValue: string;
+      readonly field: string;
+      readonly network: AdChangeSheetDto["network"];
+      readonly proposalId: string;
+      readonly proposedValue: string;
+      readonly rationale: string;
+      readonly workspaceId: string;
+    }) =>
+      Option.isSome(maybeOpStore) && Option.isSome(maybeMailer)
+        ? Effect.gen(function* () {
+            const owners = yield* maybeOpStore.value
+              .listOwnerEmails(input.workspaceId)
+              .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
+            const appBase = stripTrailingSlashes(config.appUrl);
+            const reviewUrl = `${appBase}/${encodeURIComponent(input.workspaceId)}/ads?proposal=${encodeURIComponent(input.proposalId)}`;
+
+            yield* Effect.forEach(
+              owners,
+              (to) =>
+                maybeMailer.value
+                  .send({
+                    email: {
+                      currentValue: input.currentValue,
+                      field: input.field,
+                      kind: "adChangePendingApproval",
+                      network: input.network,
+                      proposedValue: input.proposedValue,
+                      rationale: input.rationale,
+                      reviewUrl,
+                      workspaceName: input.workspaceId,
+                    },
+                    idempotencyKey: `ad-proposal-${input.proposalId}-${to}`,
+                    to,
+                  })
+                  .pipe(
+                    Effect.catch((err) =>
+                      Effect.logWarning(
+                        "PublicRestHandlers.proposeAdChangeSheet owner email failed",
+                      ).pipe(
+                        Effect.annotateLogs({
+                          proposalId: input.proposalId,
+                          reason: String(err),
+                          workspaceId: input.workspaceId,
+                        }),
+                      ),
+                    ),
+                  ),
+              { concurrency: 4, discard: true },
+            );
+          })
+        : Effect.void;
 
     return handlers
       .handle("getCapabilities", () =>
@@ -2391,10 +2641,20 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("updateAdAccountSafety", ({ params, payload, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers, {
+          const { actor, workspaceId } = yield* requireWorkspace(request.headers, {
             humanSessionAction: "Configuring paid ad spend ceilings",
             requiredCapability: "ads:configureCaps",
           });
+
+          if (actor.role !== "owner") {
+            return yield* new ApiForbiddenError({
+              error: {
+                code: "FORBIDDEN_SCOPE",
+                message: "Only a workspace owner may configure ad write approvals and spend caps.",
+                retryable: false,
+              },
+            });
+          }
 
           if (payload.dailyBudgetCapMinorUnits > payload.monthlySpendCeilingMinorUnits) {
             return yield* new ApiBadRequestError({
@@ -2407,9 +2667,61 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             });
           }
 
+          let effectiveCurrency = payload.currency;
+          // Execute domain ConfigureAdAccountWrites FIRST so domain is the single authority
+          // for account existence, native currency, ownership, and write ceilings.
+          if (Option.isSome(maybePealClient)) {
+            const adsView = yield* readWorkspaceAdsOr503(
+              workspaceId,
+              request.headers,
+              "Unable to verify ad account currency and state; please retry.",
+            );
+            const domainAccount = adsView?.accounts[params.adAccountId];
+            if (
+              domainAccount?.currency !== undefined &&
+              domainAccount.currency !== payload.currency
+            ) {
+              return yield* new ApiBadRequestError({
+                error: {
+                  code: "INVALID_REQUEST",
+                  hint: `Use the ad account's native ISO-4217 currency (${domainAccount.currency}).`,
+                  message: `Currency "${payload.currency}" does not match ad account "${params.adAccountId}" native currency "${domainAccount.currency}".`,
+                  retryable: false,
+                },
+              });
+            }
+            if (domainAccount?.currency !== undefined) {
+              effectiveCurrency = domainAccount.currency;
+            }
+
+            yield* maybePealClient.value
+              .ConfigureAdAccountWrites(
+                new ConfigureAdAccountWrites({
+                  adAccountId: AdAccountId.make(params.adAccountId),
+                  currency: payload.currency,
+                  dailyBudgetCapCents: payload.dailyBudgetCapMinorUnits,
+                  enableWrites: payload.enableWrites,
+                  monthlySpendCeilingCents: payload.monthlySpendCeilingMinorUnits,
+                  workspaceId: WorkspaceId.make(workspaceId),
+                }),
+                { headers: request.headers },
+              )
+              .pipe(
+                Effect.mapError((err) =>
+                  mapDomainAdError(
+                    {
+                      adAccountId: params.adAccountId,
+                      humanAction: "Configuring paid ad spend ceilings",
+                    },
+                    err,
+                  ),
+                ),
+              );
+          }
+
           const safety: AdAccountSafetyDto = {
             adAccountId: params.adAccountId,
-            currency: payload.currency,
+            currency: effectiveCurrency,
             dailyBudgetCapMinorUnits: payload.dailyBudgetCapMinorUnits,
             enableWrites: payload.enableWrites,
             learningPhaseWarnDeltaPct:
@@ -2429,22 +2741,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 }),
             ),
           );
-
-          // Mirror safety ceiling into the domain AdAccount aggregate if connected there.
-          if (Option.isSome(maybePealClient)) {
-            yield* maybePealClient.value
-              .ConfigureAdAccountWrites(
-                new ConfigureAdAccountWrites({
-                  adAccountId: AdAccountId.make(params.adAccountId),
-                  dailyBudgetCapCents: payload.dailyBudgetCapMinorUnits,
-                  enableWrites: payload.enableWrites,
-                  monthlySpendCeilingCents: payload.monthlySpendCeilingMinorUnits,
-                  workspaceId: WorkspaceId.make(workspaceId),
-                }),
-                { headers: request.headers },
-              )
-              .pipe(Effect.ignore);
-          }
 
           return { data: saved };
         }),
@@ -2505,6 +2801,58 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
 
               const nowMs = yield* Clock.currentTimeMillis;
               const id = `acs_prop_${randomTokenHex(8)}`;
+
+              // Execute domain ProposeAdChange FIRST so REST and web app share a single proposal state.
+              if (Option.isSome(maybePealClient)) {
+                const deltaCents =
+                  payload.proposedDailyBudgetMinorUnits !== undefined &&
+                  payload.currentDailyBudgetMinorUnits !== undefined
+                    ? payload.proposedDailyBudgetMinorUnits - payload.currentDailyBudgetMinorUnits
+                    : (payload.proposedDailyBudgetMinorUnits ?? 0);
+                yield* maybePealClient.value
+                  .ProposeAdChange(
+                    new ProposeAdChange({
+                      adAccountId: AdAccountId.make(payload.adAccountId),
+                      campaignId: null,
+                      currentValue: payload.currentValue,
+                      estimatedDailySpendDeltaCents: deltaCents,
+                      field: payload.field,
+                      kind: payload.kind,
+                      linkedPostId: null,
+                      network: payload.network,
+                      proposalId: AdChangeProposalId.make(id),
+                      proposedDailyBudgetCents: payload.proposedDailyBudgetMinorUnits ?? 0,
+                      proposedValue: payload.proposedValue,
+                      rationale: payload.rationale,
+                      targetRef: payload.targetRef,
+                      workspaceId: WorkspaceId.make(workspaceId),
+                    }),
+                    { headers: request.headers },
+                  )
+                  .pipe(
+                    Effect.mapError((err) =>
+                      mapDomainAdError(
+                        {
+                          adAccountId: payload.adAccountId,
+                          changeSheetId: id,
+                          humanAction: "Proposing paid ad Change Sheets",
+                        },
+                        err,
+                      ),
+                    ),
+                  );
+
+                yield* notifyOwnersOfAdChangeProposal({
+                  currentValue: payload.currentValue,
+                  field: payload.field,
+                  network: payload.network,
+                  proposalId: id,
+                  proposedValue: payload.proposedValue,
+                  rationale: payload.rationale,
+                  workspaceId,
+                });
+              }
+
               const sheet: AdChangeSheetDto = {
                 adAccountId: payload.adAccountId,
                 approvedBy: null,
@@ -2540,36 +2888,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   ),
                 );
 
-              // Mirror Change Sheet into domain AdChangeProposal aggregate when connected.
-              if (Option.isSome(maybePealClient)) {
-                const deltaCents =
-                  payload.proposedDailyBudgetMinorUnits !== undefined &&
-                  payload.currentDailyBudgetMinorUnits !== undefined
-                    ? payload.proposedDailyBudgetMinorUnits - payload.currentDailyBudgetMinorUnits
-                    : (payload.proposedDailyBudgetMinorUnits ?? 0);
-                yield* maybePealClient.value
-                  .ProposeAdChange(
-                    new ProposeAdChange({
-                      adAccountId: AdAccountId.make(payload.adAccountId),
-                      campaignId: null,
-                      currentValue: payload.currentValue,
-                      estimatedDailySpendDeltaCents: deltaCents,
-                      field: payload.field,
-                      kind: payload.kind,
-                      linkedPostId: null,
-                      network: payload.network,
-                      proposalId: AdChangeProposalId.make(created.id),
-                      proposedDailyBudgetCents: payload.proposedDailyBudgetMinorUnits ?? 0,
-                      proposedValue: payload.proposedValue,
-                      rationale: payload.rationale,
-                      targetRef: payload.targetRef,
-                      workspaceId: WorkspaceId.make(workspaceId),
-                    }),
-                    { headers: request.headers },
-                  )
-                  .pipe(Effect.ignore);
-              }
-
               return { data: created };
             }),
           );
@@ -2582,15 +2900,34 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredCapability: "ads:read",
           });
 
-          const found = yield* store.getAdChangeSheet(workspaceId, params.changeSheetId).pipe(
-            Effect.mapError(
-              (err) =>
-                new ApiBadRequestError({
-                  error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                }),
-            ),
+          const [found, adsView] = yield* Effect.all(
+            [
+              store.getAdChangeSheet(workspaceId, params.changeSheetId).pipe(
+                Effect.mapError(
+                  (err) =>
+                    new ApiBadRequestError({
+                      error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
+                    }),
+                ),
+              ),
+              readWorkspaceAdsOr503(
+                workspaceId,
+                request.headers,
+                "Unable to read authoritative ad Change Sheet status; please retry.",
+              ),
+            ],
+            { concurrency: 2 },
           );
-          if (Option.isNone(found)) {
+
+          const nowMs = yield* Clock.currentTimeMillis;
+          const merged = mergeDomainChangeSheet({
+            fallbackCreatedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+            fallbackProposedBy: "domain",
+            id: params.changeSheetId,
+            storedSheet: found,
+            view: adsView,
+          });
+          if (merged === null) {
             return yield* new ApiNotFoundError({
               error: {
                 code: "NOT_FOUND",
@@ -2600,7 +2937,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             });
           }
 
-          return { data: found.value };
+          return { data: merged };
         }),
       )
       .handle("approveAdChangeSheet", ({ params, request }) =>
@@ -2609,6 +2946,16 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             humanSessionAction: "Approving paid ad Change Sheets",
             requiredCapability: "ads:approve",
           });
+
+          if (actor.role !== "owner") {
+            return yield* new ApiForbiddenError({
+              error: {
+                code: "FORBIDDEN_SCOPE",
+                message: "Only a workspace owner may approve an ad change proposal.",
+                retryable: false,
+              },
+            });
+          }
 
           return yield* withIdempotency(
             {
@@ -2620,18 +2967,123 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               workspaceId,
             },
             Effect.gen(function* () {
-              // Fetch live month-to-date spend from domain WorkspaceAds if this account is connected.
-              const { adsView, currentMonthSpendMinorUnits } = yield* loadApprovalSpendContext(
-                workspaceId,
-                params.changeSheetId,
-                request.headers,
-              );
+              if (Option.isSome(maybePealClient)) {
+                const [existingSheetOpt, adsView] = yield* Effect.all(
+                  [
+                    store.getAdChangeSheet(workspaceId, params.changeSheetId).pipe(
+                      Effect.mapError(
+                        () =>
+                          new ApiServiceUnavailableError({
+                            error: {
+                              code: "UPSTREAM_UNAVAILABLE",
+                              message:
+                                "Unable to read ad Change Sheet to verify spend ceiling; please retry.",
+                              retryable: true,
+                            },
+                          }),
+                      ),
+                    ),
+                    readWorkspaceAdsOr503(
+                      workspaceId,
+                      request.headers,
+                      "Unable to read live ad account month-to-date spend; refusing approval against spend ceiling.",
+                    ),
+                  ],
+                  { concurrency: 2 },
+                );
+
+                const domainProposal = adsView?.proposals[params.changeSheetId];
+                const adAccountId = Option.isSome(existingSheetOpt)
+                  ? existingSheetOpt.value.adAccountId
+                  : domainProposal?.adAccountId;
+
+                if (adAccountId === undefined) {
+                  return yield* new ApiNotFoundError({
+                    error: {
+                      code: "NOT_FOUND",
+                      message: `Change Sheet "${params.changeSheetId}" was not found.`,
+                      retryable: false,
+                    },
+                  });
+                }
+
+                // Execute domain ApproveAdChange FIRST; propagate every rejection to HTTP!
+                const approvedCommit = yield* maybePealClient.value
+                  .ApproveAdChange(
+                    new ApproveAdChange({
+                      adAccountId: AdAccountId.make(adAccountId),
+                      proposalId: AdChangeProposalId.make(params.changeSheetId),
+                      workspaceId: WorkspaceId.make(workspaceId),
+                    }),
+                    { headers: request.headers },
+                  )
+                  .pipe(
+                    Effect.mapError((err) =>
+                      mapDomainAdError(
+                        {
+                          adAccountId,
+                          changeSheetId: params.changeSheetId,
+                          humanAction: "Approving paid ad Change Sheets",
+                        },
+                        err,
+                      ),
+                    ),
+                  );
+
+                const updatedView = yield* maybePealClient.value.WorkspaceAds.get(
+                  WorkspaceId.make(workspaceId),
+                  {
+                    atLeast: {
+                      stream: approvedCommit.stream,
+                      version: approvedCommit.version,
+                    },
+                    headers: request.headers,
+                  },
+                ).pipe(Effect.orElseSucceed(() => null));
+                const nextStatus =
+                  updatedView?.proposals[params.changeSheetId]?.status ?? ("approved" as const);
+                const syncedOpt = yield* store
+                  .syncAdChangeSheetStatus({
+                    approvedBy: actor.userId,
+                    changeSheetId: params.changeSheetId,
+                    status: nextStatus,
+                    workspaceId,
+                  })
+                  .pipe(Effect.orElseSucceed(() => existingSheetOpt));
+
+                const nowMs = yield* Clock.currentTimeMillis;
+                const merged = mergeDomainChangeSheet({
+                  fallbackCreatedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+                  fallbackProposedBy: actor.userId,
+                  id: params.changeSheetId,
+                  storedSheet: syncedOpt,
+                  view: updatedView ?? adsView,
+                });
+
+                if (merged === null) {
+                  return yield* new ApiNotFoundError({
+                    error: {
+                      code: "NOT_FOUND",
+                      message: `Change Sheet "${params.changeSheetId}" was not found.`,
+                      retryable: false,
+                    },
+                  });
+                }
+
+                return {
+                  data: {
+                    ...merged,
+                    approvedBy: merged.approvedBy ?? actor.userId,
+                    status: nextStatus,
+                  },
+                };
+              }
 
               const result = yield* store
                 .approveAdChangeSheet({
                   approvedBy: actor.userId,
                   changeSheetId: params.changeSheetId,
-                  currentMonthSpendMinorUnits,
+                  currentMonthSpendMinorUnits: 0,
                   workspaceId,
                 })
                 .pipe(
@@ -2687,24 +3139,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 });
               }
 
-              // Execute live upstream ad mutation via domain ApproveAdChange when connected.
-              if (
-                Option.isSome(maybePealClient) &&
-                adsView !== null &&
-                adsView.accounts[result.sheet.adAccountId] !== undefined
-              ) {
-                yield* maybePealClient.value
-                  .ApproveAdChange(
-                    new ApproveAdChange({
-                      adAccountId: AdAccountId.make(result.sheet.adAccountId),
-                      proposalId: AdChangeProposalId.make(result.sheet.id),
-                      workspaceId: WorkspaceId.make(workspaceId),
-                    }),
-                    { headers: request.headers },
-                  )
-                  .pipe(Effect.ignore);
-              }
-
               return { data: result.sheet };
             }),
           );
@@ -2712,10 +3146,83 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("rejectAdChangeSheet", ({ params, payload, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers, {
+          const { actor, workspaceId } = yield* requireWorkspace(request.headers, {
             humanSessionAction: "Rejecting paid ad Change Sheets",
             requiredCapability: "ads:approve",
           });
+
+          if (actor.role !== "owner") {
+            return yield* new ApiForbiddenError({
+              error: {
+                code: "FORBIDDEN_SCOPE",
+                message: "Only a workspace owner may reject an ad change proposal.",
+                retryable: false,
+              },
+            });
+          }
+
+          if (Option.isSome(maybePealClient)) {
+            const rejectedCommit = yield* maybePealClient.value
+              .RejectAdChange(
+                new RejectAdChange({
+                  proposalId: AdChangeProposalId.make(params.changeSheetId),
+                  reason: payload.reason ?? "Rejected via Change Sheet API",
+                  workspaceId: WorkspaceId.make(workspaceId),
+                }),
+                { headers: request.headers },
+              )
+              .pipe(
+                Effect.mapError((err) =>
+                  mapDomainAdError(
+                    {
+                      changeSheetId: params.changeSheetId,
+                      humanAction: "Rejecting paid ad Change Sheets",
+                    },
+                    err,
+                  ),
+                ),
+              );
+
+            const [syncedOpt, updatedView] = yield* Effect.all(
+              [
+                store
+                  .syncAdChangeSheetStatus({
+                    changeSheetId: params.changeSheetId,
+                    status: "rejected",
+                    workspaceId,
+                  })
+                  .pipe(Effect.orElseSucceed(() => Option.none<AdChangeSheetDto>())),
+                maybePealClient.value.WorkspaceAds.get(WorkspaceId.make(workspaceId), {
+                  atLeast: {
+                    stream: rejectedCommit.stream,
+                    version: rejectedCommit.version,
+                  },
+                  headers: request.headers,
+                }).pipe(Effect.orElseSucceed(() => null)),
+              ],
+              { concurrency: 2 },
+            );
+
+            const nowMs = yield* Clock.currentTimeMillis;
+            const merged = mergeDomainChangeSheet({
+              fallbackCreatedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+              fallbackProposedBy: actor.userId,
+              id: params.changeSheetId,
+              storedSheet: syncedOpt,
+              view: updatedView,
+            });
+            if (merged === null) {
+              return yield* new ApiNotFoundError({
+                error: {
+                  code: "NOT_FOUND",
+                  message: `Change Sheet "${params.changeSheetId}" was not found.`,
+                  retryable: false,
+                },
+              });
+            }
+
+            return { data: { ...merged, status: "rejected" as const } };
+          }
 
           const result = yield* store
             .rejectAdChangeSheet({
@@ -2751,28 +3258,87 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             });
           }
 
-          if (Option.isSome(maybePealClient)) {
-            yield* maybePealClient.value
-              .RejectAdChange(
-                new RejectAdChange({
-                  proposalId: AdChangeProposalId.make(params.changeSheetId),
-                  reason: payload.reason ?? "Rejected via Change Sheet API",
-                  workspaceId: WorkspaceId.make(workspaceId),
-                }),
-                { headers: request.headers },
-              )
-              .pipe(Effect.ignore);
-          }
-
           return { data: result.sheet };
         }),
       )
       .handle("rollbackAdChangeSheet", ({ params, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers, {
+          const { actor, workspaceId } = yield* requireWorkspace(request.headers, {
             humanSessionAction: "Rolling back paid ad Change Sheets",
             requiredCapability: "ads:approve",
           });
+
+          if (actor.role !== "owner") {
+            return yield* new ApiForbiddenError({
+              error: {
+                code: "FORBIDDEN_SCOPE",
+                message: "Only a workspace owner may roll back an ad change.",
+                retryable: false,
+              },
+            });
+          }
+
+          if (Option.isSome(maybePealClient)) {
+            const rollbackCommit = yield* maybePealClient.value
+              .RollbackAdChange(
+                new RollbackAdChange({
+                  proposalId: AdChangeProposalId.make(params.changeSheetId),
+                  workspaceId: WorkspaceId.make(workspaceId),
+                }),
+                { headers: request.headers },
+              )
+              .pipe(
+                Effect.mapError((err) =>
+                  mapDomainAdError(
+                    {
+                      changeSheetId: params.changeSheetId,
+                      humanAction: "Rolling back paid ad Change Sheets",
+                    },
+                    err,
+                  ),
+                ),
+              );
+
+            const updatedView = yield* maybePealClient.value.WorkspaceAds.get(
+              WorkspaceId.make(workspaceId),
+              {
+                atLeast: {
+                  stream: rollbackCommit.stream,
+                  version: rollbackCommit.version,
+                },
+                headers: request.headers,
+              },
+            ).pipe(Effect.orElseSucceed(() => null));
+            const nextStatus =
+              updatedView?.proposals[params.changeSheetId]?.status ?? ("executing" as const);
+            const syncedOpt = yield* store
+              .syncAdChangeSheetStatus({
+                changeSheetId: params.changeSheetId,
+                status: nextStatus,
+                workspaceId,
+              })
+              .pipe(Effect.orElseSucceed(() => Option.none<AdChangeSheetDto>()));
+
+            const nowMs = yield* Clock.currentTimeMillis;
+            const merged = mergeDomainChangeSheet({
+              fallbackCreatedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+              fallbackProposedBy: actor.userId,
+              id: params.changeSheetId,
+              storedSheet: syncedOpt,
+              view: updatedView,
+            });
+            if (merged === null) {
+              return yield* new ApiNotFoundError({
+                error: {
+                  code: "NOT_FOUND",
+                  message: `Change Sheet "${params.changeSheetId}" was not found.`,
+                  retryable: false,
+                },
+              });
+            }
+
+            return { data: { ...merged, status: nextStatus } };
+          }
 
           const result = yield* store
             .rollbackAdChangeSheet({
@@ -2806,18 +3372,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 retryable: false,
               },
             });
-          }
-
-          if (Option.isSome(maybePealClient)) {
-            yield* maybePealClient.value
-              .RollbackAdChange(
-                new RollbackAdChange({
-                  proposalId: AdChangeProposalId.make(params.changeSheetId),
-                  workspaceId: WorkspaceId.make(workspaceId),
-                }),
-                { headers: request.headers },
-              )
-              .pipe(Effect.ignore);
           }
 
           return { data: result.sheet };

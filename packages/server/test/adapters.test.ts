@@ -848,6 +848,7 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
           const meta = adsRegistry.get("meta");
           const metaCreds = {
             accessToken: Redacted.make("tok_meta_ads"),
+            currency: "USD",
             externalAccountId: "act_555001",
           };
           const metaRows = yield* meta.fetchCampaignSnapshots({
@@ -924,6 +925,7 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
           const google = adsRegistry.get("google");
           const googleCreds = {
             accessToken: Redacted.make("tok_google_ads"),
+            currency: "USD",
             externalAccountId: "123-456-7890",
             loginCustomerId: "999-888-7777",
           };

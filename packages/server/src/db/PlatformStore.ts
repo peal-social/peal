@@ -355,6 +355,12 @@ export interface PlatformStoreShape {
     readonly changeSheetId: string;
     readonly workspaceId: string;
   }) => Effect.Effect<TransitionAdChangeSheetResult, PlatformStoreError>;
+  readonly syncAdChangeSheetStatus: (input: {
+    readonly approvedBy?: string | null;
+    readonly changeSheetId: string;
+    readonly status: AdChangeStatus;
+    readonly workspaceId: string;
+  }) => Effect.Effect<Option.Option<AdChangeSheetDto>, PlatformStoreError>;
   readonly storeIdempotencyResponse: (input: {
     readonly key: string;
     readonly method: string;
@@ -576,7 +582,15 @@ const AdChangeSheetRowSchema = Schema.Struct({
   proposed_daily_budget_minor_units: Schema.NullOr(PgSafeInt),
   proposed_value: Schema.String,
   rationale: Schema.String,
-  status: Schema.Literals(["pendingApproval", "approved", "verified", "rejected", "rolledBack"]),
+  status: Schema.Literals([
+    "pendingApproval",
+    "approved",
+    "executing",
+    "verified",
+    "failed",
+    "rejected",
+    "rolledBack",
+  ]),
   target_ref: Schema.String,
   workspace_id: Schema.String,
 });
@@ -1534,6 +1548,30 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     },
   );
 
+  const syncAdChangeSheetStatus: PlatformStoreShape["syncAdChangeSheetStatus"] = Effect.fn(
+    function* (input) {
+      return yield* Ref.modify<
+        ReadonlyMap<string, StoredAdChangeSheetRecord>,
+        Option.Option<AdChangeSheetDto>
+      >(adChangeSheetsRef, (current) => {
+        const found = current.get(input.changeSheetId);
+        if (found === undefined || found.workspaceId !== input.workspaceId) {
+          return [Option.none(), current];
+        }
+
+        const updatedSheet: AdChangeSheetDto = {
+          ...found.sheet,
+          ...(input.approvedBy !== undefined ? { approvedBy: input.approvedBy } : {}),
+          status: input.status,
+        };
+        const next = new Map(current);
+        next.set(input.changeSheetId, { ...found, sheet: updatedSheet });
+
+        return [Option.some(updatedSheet), next];
+      });
+    },
+  );
+
   const pruneExpiredConnectSessions: PlatformStoreShape["pruneExpiredConnectSessions"] = Effect.fn(
     function* (nowMs) {
       return yield* Ref.modify<ReadonlyMap<string, ConnectSessionRecord>, number>(
@@ -1677,6 +1715,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     reserveIdempotencyKey,
     rollbackAdChangeSheet,
     storeIdempotencyResponse,
+    syncAdChangeSheetStatus,
     upsertAdAccountSafety,
     upsertBackfillJob,
     upsertProfile,
@@ -2737,6 +2776,32 @@ export const makePostgresPlatformStore = (
               response_json = EXCLUDED.response_json,
               expires_at = EXCLUDED.expires_at
         `.pipe(Effect.mapError(mapError));
+      }),
+      syncAdChangeSheetStatus: Effect.fn(function* (input) {
+        const now = yield* isoNow;
+        if (input.approvedBy !== undefined) {
+          yield* sql`
+            UPDATE peal_ad_change_sheets
+            SET status = ${input.status},
+                approved_by = ${input.approvedBy},
+                updated_at = ${now}::timestamptz
+            WHERE workspace_id = ${input.workspaceId} AND id = ${input.changeSheetId}
+          `.pipe(Effect.mapError(mapError));
+        } else {
+          yield* sql`
+            UPDATE peal_ad_change_sheets
+            SET status = ${input.status},
+                updated_at = ${now}::timestamptz
+            WHERE workspace_id = ${input.workspaceId} AND id = ${input.changeSheetId}
+          `.pipe(Effect.mapError(mapError));
+        }
+
+        const fetched = yield* findAdChangeSheetRow({
+          id: input.changeSheetId,
+          workspaceId: input.workspaceId,
+        }).pipe(Effect.mapError(mapError));
+
+        return Option.map(fetched, (row) => mapAdChangeSheetRow(row).sheet);
       }),
       upsertAdAccountSafety: Effect.fn(function* (workspaceId, safety) {
         const now = yield* isoNow;

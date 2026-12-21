@@ -2163,6 +2163,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
             accountRefId: adAccountId,
             credentials: {
               accessToken: Redacted.make(accessToken),
+              ...(profile.currency !== undefined ? { currency: profile.currency } : {}),
               externalAccountId: profile.externalAccountId,
             },
             expiresAtMs,
@@ -2181,6 +2182,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           .ConnectAdAccount(
             new ConnectAdAccount({
               adAccountId,
+              ...(profile.currency !== undefined ? { currency: profile.currency } : {}),
               defaultAttributionWindow: "1d_view_7d_click",
               displayName: profile.displayName,
               externalAccountId: profile.externalAccountId,

@@ -450,6 +450,7 @@ describe("Worker observability, retention pruning, and fail-closed Mailer", () =
               accountRefId: "ad_meta_1",
               credentials: {
                 accessToken: Redacted.make("synthetic_meta_tok"),
+                currency: "USD",
                 externalAccountId: "act_1",
               },
               expiresAtMs: null,

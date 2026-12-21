@@ -787,6 +787,8 @@ const wrapTokenVaultWithTrackedIo = (
         storeAdCredential: (input) => track(vault.storeAdCredential(input)),
         storeByoXAppCredentials: (input) => track(vault.storeByoXAppCredentials(input)),
         storeSocialCredential: (input) => track(vault.storeSocialCredential(input)),
+        updateAdAccountCurrency: (workspaceId, adAccountId, currency) =>
+          vault.updateAdAccountCurrency(workspaceId, adAccountId, currency),
         updateXAnalyticsOptIn: (workspaceId, socialAccountId, enabled) =>
           vault.updateXAnalyticsOptIn(workspaceId, socialAccountId, enabled),
       };

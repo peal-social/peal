@@ -341,6 +341,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const google = adReg.get("google");
           const creds = {
             accessToken: Redacted.make("g_tok"),
+            currency: "USD",
             externalAccountId: "123-456-7890",
           };
 
@@ -1709,6 +1710,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             conversionAction: "Purchase_Exact",
             credentials: {
               accessToken: Redacted.make("gads_tok"),
+              currency: "USD",
               externalAccountId: "1234567890",
             },
           });

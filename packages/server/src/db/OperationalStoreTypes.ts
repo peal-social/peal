@@ -43,6 +43,7 @@ export interface EncryptedOAuthTokenRecord {
   readonly accessTokenCiphertext: string;
   readonly accountKind: "social" | "ad";
   readonly accountRefId: string;
+  readonly currency?: string | null;
   readonly expiresAtMs: number | null;
   readonly externalAccountId: string;
   readonly handle: string;
@@ -413,6 +414,11 @@ export interface OperationalStoreShape {
   ) => Effect.Effect<readonly EncryptedOAuthTokenRecord[], OperationalStoreError>;
   readonly saveEncryptedToken: (
     record: EncryptedOAuthTokenRecord,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly updateTokenCurrency: (
+    workspaceId: string,
+    accountRefId: string,
+    currency: string,
   ) => Effect.Effect<void, OperationalStoreError>;
   readonly updateTokenXAnalyticsOptIn: (
     workspaceId: string,
