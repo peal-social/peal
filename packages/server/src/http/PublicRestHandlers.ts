@@ -29,7 +29,13 @@ import {
   OrganicPostMetricSnapshot,
   PaidAdDailyMetric,
 } from "@peal/shared/Analytics";
-import { AdAccountId, AdChangeProposalId, MediaAssetId, WorkspaceId } from "@peal/shared/Ids";
+import {
+  AdAccountId,
+  AdChangeProposalId,
+  MediaAssetId,
+  ProfileId,
+  WorkspaceId,
+} from "@peal/shared/Ids";
 import { hasXLink, validatePostPart, validateTikTokDisclosures } from "@peal/shared/PostText";
 import type { ApiScope } from "@peal/shared/Roles";
 import { roleHasCapability } from "@peal/shared/Roles";
@@ -39,23 +45,26 @@ import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import type * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
-import type { ProfileRecord } from "../db/PlatformStore.ts";
+import type { ConnectSessionRecord, ProfileRecord } from "../db/PlatformStore.ts";
 import { makeMemoryPlatformStore, PlatformStore } from "../db/PlatformStore.ts";
 import {
   MediaStorage,
   MediaStorageMemory,
   MULTIPART_THRESHOLD_BYTES,
 } from "../media/MediaStorage.ts";
-import { validateOutboundUrl } from "../outbound/PublicHttp.ts";
+import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
 import { buildCapabilitiesFromConfig, PostHogService } from "../telemetry/PostHogService.ts";
+import { ConnectVisitorMetadataSchema } from "./DomainSync.ts";
 import { randomTokenHex } from "./HttpHelpers.ts";
+import type { BlueskyConnectFlowError } from "./OAuthConnectRoutes.ts";
+import { connectBlueskyAppPasswordAccount } from "./OAuthConnectRoutes.ts";
 
 const toProfileDto = (record: ProfileRecord): ProfileDto => ({
   createdAt: record.createdAt,
@@ -67,6 +76,293 @@ const toProfileDto = (record: ProfileRecord): ProfileDto => ({
   timeZone: record.timeZone,
   updatedAt: record.updatedAt,
 });
+
+const toConnectSessionDto = (session: ConnectSessionRecord): typeof ConnectSessionDto.Type => ({
+  candidates: [...session.candidates],
+  connectUrl: session.connectUrl,
+  createdAt: session.createdAt,
+  credentialsMode: session.credentialsMode,
+  expiresAt: session.expiresAt,
+  headless: session.headless,
+  id: session.id,
+  platform: session.platform,
+  profileId: session.profileId,
+  redirectUrl: session.redirectUrl,
+  scopes: [...session.scopes],
+  selectedAccountIds: [...session.selectedAccountIds],
+  status: session.status,
+  updatedAt: session.updatedAt,
+});
+
+const mapBlueskyConnectError = (err: BlueskyConnectFlowError) =>
+  Match.value(err).pipe(
+    Match.when(
+      { kind: "invalid_service_url" },
+      ({ reason }) =>
+        new ApiBadRequestError({
+          error: {
+            code: "INVALID_REQUEST",
+            message: `serviceUrl must be a valid public HTTPS PDS endpoint: ${reason}`,
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      { kind: "invalid_payload" },
+      ({ reason }) =>
+        new ApiBadRequestError({
+          error: { code: "INVALID_REQUEST", message: reason, retryable: false },
+        }),
+    ),
+    Match.when(
+      { kind: "invalid_credentials" },
+      () =>
+        new ApiUnauthorizedError({
+          error: {
+            code: "UNAUTHORIZED",
+            message: "Bluesky rejected the identifier or App Password.",
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      { kind: "plan_limit_reached" },
+      ({ maxSocialAccounts }) =>
+        new ApiForbiddenError({
+          error: {
+            code: "FORBIDDEN_SCOPE",
+            message: `Plan limit reached (${String(maxSocialAccounts)} connected social accounts). Upgrade plan to connect more accounts.`,
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      { kind: "upstream_error" },
+      () =>
+        new ApiServiceUnavailableError({
+          error: {
+            code: "UPSTREAM_ERROR",
+            message: "Unexpected response from Bluesky PDS.",
+            retryable: true,
+          },
+        }),
+    ),
+    Match.when(
+      { kind: "vault_error" },
+      ({ reason }) =>
+        new ApiServiceUnavailableError({
+          error: { code: "UPSTREAM_UNAVAILABLE", message: reason, retryable: true },
+        }),
+    ),
+    Match.when(
+      { kind: "connect_failed" },
+      () =>
+        new ApiServiceUnavailableError({
+          error: {
+            code: "UPSTREAM_UNAVAILABLE",
+            message: "Failed to register Bluesky account in workspace.",
+            retryable: true,
+          },
+        }),
+    ),
+    Match.exhaustive,
+  );
+
+const persistConnectVisitorToken = (
+  maybeOpStore: Option.Option<OperationalStore["Service"]>,
+  input: {
+    readonly expiresAtMs: number;
+    readonly metadata: typeof ConnectVisitorMetadataSchema.Type;
+    readonly resourceId: string;
+    readonly workspaceId: string;
+  },
+): Effect.Effect<void, ApiBadRequestError | ApiServiceUnavailableError> =>
+  Option.match(maybeOpStore, {
+    onNone: () => Effect.void,
+    onSome: (opStore) =>
+      Effect.gen(function* () {
+        const tokenHash = yield* sha256Hex(input.resourceId);
+        const metadataJson = yield* Schema.encodeEffect(ConnectVisitorMetadataSchema)(
+          input.metadata,
+        ).pipe(
+          Effect.mapError(
+            (err) =>
+              new ApiBadRequestError({
+                error: { code: "INVALID_REQUEST", message: String(err), retryable: false },
+              }),
+          ),
+        );
+        yield* opStore
+          .saveVisitorToken({
+            expiresAtMs: input.expiresAtMs,
+            kind: "connect",
+            metadataJson,
+            resourceId: input.resourceId,
+            revoked: false,
+            tokenHash,
+            workspaceId: input.workspaceId,
+          })
+          .pipe(
+            Effect.mapError(
+              (err) =>
+                new ApiServiceUnavailableError({
+                  error: {
+                    code: "UPSTREAM_UNAVAILABLE",
+                    message: `Could not persist connect session visitor token: ${err.reason}`,
+                    retryable: true,
+                  },
+                }),
+            ),
+          );
+      }),
+  });
+
+const addDomainConnectedAccountIds = (
+  ids: Set<string>,
+  auth: AuthService["Service"],
+  peal: (typeof PealApi.Client)["Service"],
+  workspaceId: string,
+  platform: string,
+): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const sysHeaders = yield* auth.internalSystemHeaders("finalize-connect-session");
+    const connectionsView = yield* peal.WorkspaceConnections.get(WorkspaceId.make(workspaceId), {
+      headers: sysHeaders,
+    }).pipe(Effect.orElseSucceed(() => null));
+    if (connectionsView === null) {
+      return;
+    }
+    for (const [accountId, summary] of Object.entries(connectionsView.connections)) {
+      if (summary.platform === platform && summary.status !== "disconnected") {
+        ids.add(accountId);
+      }
+    }
+  });
+
+const addTokenConnectedAccountIds = (
+  ids: Set<string>,
+  opStore: OperationalStore["Service"],
+  workspaceId: string,
+  platform: string,
+): Effect.Effect<void> =>
+  opStore.listWorkspaceTokens(workspaceId, "social").pipe(
+    Effect.tap((tokens) =>
+      Effect.sync(() => {
+        for (const token of tokens) {
+          if (token.platform === platform) {
+            ids.add(token.accountRefId);
+            ids.add(token.externalAccountId);
+          }
+        }
+      }),
+    ),
+    Effect.asVoid,
+    Effect.orElseSucceed(() => undefined),
+  );
+
+const collectConnectedSocialAccountIds = (input: {
+  readonly auth: AuthService["Service"];
+  readonly maybeOpStore: Option.Option<OperationalStore["Service"]>;
+  readonly maybePealClient: Option.Option<(typeof PealApi.Client)["Service"]>;
+  readonly platform: string;
+  readonly workspaceId: string;
+}): Effect.Effect<ReadonlySet<string>> =>
+  Effect.gen(function* () {
+    const ids = new Set<string>();
+    if (Option.isSome(input.maybePealClient)) {
+      yield* addDomainConnectedAccountIds(
+        ids,
+        input.auth,
+        input.maybePealClient.value,
+        input.workspaceId,
+        input.platform,
+      );
+    }
+    if (Option.isSome(input.maybeOpStore)) {
+      yield* addTokenConnectedAccountIds(
+        ids,
+        input.maybeOpStore.value,
+        input.workspaceId,
+        input.platform,
+      );
+    }
+
+    return ids;
+  });
+
+const loadConnectSessionOrNotFound = (
+  store: PlatformStore["Service"],
+  workspaceId: string,
+  sessionId: string,
+): Effect.Effect<ConnectSessionRecord, ApiBadRequestError | ApiNotFoundError> =>
+  store.getConnectSession(workspaceId, sessionId).pipe(
+    Effect.mapError(
+      (err) =>
+        new ApiBadRequestError({
+          error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
+        }),
+    ),
+    Effect.flatMap(
+      Option.match({
+        onNone: () =>
+          Effect.fail(
+            new ApiNotFoundError({
+              error: {
+                code: "NOT_FOUND",
+                message: `Connect session "${sessionId}" was not found.`,
+                retryable: false,
+              },
+            }),
+          ),
+        onSome: Effect.succeed,
+      }),
+    ),
+  );
+
+const mapFinalizeSessionError = (
+  sessionId: string,
+  outcome:
+    | { readonly kind: "not_found" }
+    | { readonly kind: "expired" }
+    | { readonly kind: "already_finalized"; readonly status: string },
+) =>
+  Match.value(outcome).pipe(
+    Match.when(
+      { kind: "not_found" },
+      () =>
+        new ApiNotFoundError({
+          error: {
+            code: "NOT_FOUND",
+            message: `Connect session "${sessionId}" was not found.`,
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      { kind: "expired" },
+      () =>
+        new ApiBadRequestError({
+          error: {
+            code: "INVALID_REQUEST",
+            hint: "Create a new connect session via POST /v1/connect-sessions.",
+            message: `Connect session "${sessionId}" has expired and cannot be finalized.`,
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      { kind: "already_finalized" },
+      ({ status }) =>
+        new ApiConflictError({
+          error: {
+            code: "CONFLICT",
+            message: `Connect session "${sessionId}" is already in terminal state "${status}".`,
+            retryable: false,
+          },
+        }),
+    ),
+    Match.exhaustive,
+  );
 
 const validateRedirectUrl = (rawUrl: string): boolean => {
   try {
@@ -378,6 +674,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
     const maybeVault = yield* Effect.serviceOption(TokenVault);
     const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
     const maybeHttpClient = yield* Effect.serviceOption(HttpClient.HttpClient);
+    const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
     const fallbackStore = yield* makeMemoryPlatformStore;
     const fallbackMedia = yield* Effect.provide(MediaStorage, MediaStorageMemory);
     const store = Option.isSome(maybePlatformStore) ? maybePlatformStore.value : fallbackStore;
@@ -853,24 +1150,22 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   ),
                 );
 
-              return {
-                data: {
-                  candidates: [...session.candidates],
-                  connectUrl: session.connectUrl,
-                  createdAt: session.createdAt,
-                  credentialsMode: session.credentialsMode,
-                  expiresAt: session.expiresAt,
-                  headless: session.headless,
-                  id: session.id,
-                  platform: session.platform,
-                  profileId: session.profileId,
-                  redirectUrl: session.redirectUrl,
-                  scopes: [...session.scopes],
-                  selectedAccountIds: [...session.selectedAccountIds],
-                  status: session.status,
-                  updatedAt: session.updatedAt,
+              yield* persistConnectVisitorToken(maybeOpStore, {
+                expiresAtMs: DateTime.toEpochMillis(DateTime.makeUnsafe(session.expiresAt)),
+                metadata: {
+                  allowedAdNetworks: [],
+                  allowedPlatforms: [payload.platform],
+                  label: profile.value.displayName,
+                  maxUses: 1,
+                  profileId: payload.profileId,
+                  redirectUrl: payload.redirectUrl,
+                  sessionKind: "social_connect_session",
                 },
-              };
+                resourceId: sessionId,
+                workspaceId,
+              });
+
+              return { data: toConnectSessionDto(session) };
             }),
           );
         }),
@@ -881,45 +1176,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:read",
             requiredCapability: "workspace:read",
           });
-          const found = yield* store.getConnectSession(workspaceId, params.sessionId).pipe(
-            Effect.mapError(
-              (err) =>
-                new ApiBadRequestError({
-                  error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                }),
-            ),
-          );
+          const found = yield* loadConnectSessionOrNotFound(store, workspaceId, params.sessionId);
 
-          if (Option.isNone(found)) {
-            return yield* new ApiNotFoundError({
-              error: {
-                code: "NOT_FOUND",
-                message: `Connect session "${params.sessionId}" was not found.`,
-                retryable: false,
-              },
-            });
-          }
-
-          const session = found.value;
-
-          return {
-            data: {
-              candidates: [...session.candidates],
-              connectUrl: session.connectUrl,
-              createdAt: session.createdAt,
-              credentialsMode: session.credentialsMode,
-              expiresAt: session.expiresAt,
-              headless: session.headless,
-              id: session.id,
-              platform: session.platform,
-              profileId: session.profileId,
-              redirectUrl: session.redirectUrl,
-              scopes: [...session.scopes],
-              selectedAccountIds: [...session.selectedAccountIds],
-              status: session.status,
-              updatedAt: session.updatedAt,
-            },
-          };
+          return { data: toConnectSessionDto(found) };
         }),
       )
       .handle("finalizeConnectSession", ({ params, payload, request }) =>
@@ -928,6 +1187,43 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:write",
             requiredCapability: "connections:manage",
           });
+
+          const existing = yield* loadConnectSessionOrNotFound(
+            store,
+            workspaceId,
+            params.sessionId,
+          );
+          if (existing.status === "expired") {
+            return yield* mapFinalizeSessionError(params.sessionId, { kind: "expired" });
+          }
+          if (existing.status !== "pending" && existing.status !== "awaiting_selection") {
+            return yield* mapFinalizeSessionError(params.sessionId, {
+              kind: "already_finalized",
+              status: existing.status,
+            });
+          }
+
+          const connectedAccountIds = yield* collectConnectedSocialAccountIds({
+            auth,
+            maybeOpStore,
+            maybePealClient,
+            platform: existing.platform,
+            workspaceId,
+          });
+          const missingAccountIds = payload.selectedAccountIds.filter(
+            (accountId) => !connectedAccountIds.has(accountId),
+          );
+          if (missingAccountIds.length > 0) {
+            return yield* new ApiConflictError({
+              error: {
+                code: "CONFLICT",
+                hint: `Complete OAuth via "${existing.connectUrl}" before finalizing this connect session.`,
+                message: `Cannot finalize connect session "${params.sessionId}": selected account(s) [${missingAccountIds.join(", ")}] are not connected for platform "${existing.platform}" in this workspace.`,
+                retryable: false,
+              },
+            });
+          }
+
           const result = yield* store
             .finalizeConnectSession({
               selectedAccountIds: payload.selectedAccountIds,
@@ -942,63 +1238,22 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   }),
               ),
             );
-
-          if (result.kind === "not_found") {
-            return yield* new ApiNotFoundError({
-              error: {
-                code: "NOT_FOUND",
-                message: `Connect session "${params.sessionId}" was not found.`,
-                retryable: false,
-              },
-            });
+          if (result.kind !== "completed") {
+            return yield* mapFinalizeSessionError(params.sessionId, result);
           }
 
-          if (result.kind === "expired") {
-            return yield* new ApiBadRequestError({
-              error: {
-                code: "INVALID_REQUEST",
-                hint: "Create a new connect session via POST /v1/connect-sessions.",
-                message: `Connect session "${params.sessionId}" has expired and cannot be finalized.`,
-                retryable: false,
-              },
-            });
+          if (Option.isSome(maybeOpStore)) {
+            yield* maybeOpStore.value
+              .revokeVisitorTokenByResource(workspaceId, "connect", params.sessionId)
+              .pipe(Effect.ignore);
           }
 
-          if (result.kind === "already_finalized") {
-            return yield* new ApiConflictError({
-              error: {
-                code: "CONFLICT",
-                message: `Connect session "${params.sessionId}" is already in terminal state "${result.status}".`,
-                retryable: false,
-              },
-            });
-          }
-
-          const session = result.session;
-
-          return {
-            data: {
-              candidates: [...session.candidates],
-              connectUrl: session.connectUrl,
-              createdAt: session.createdAt,
-              credentialsMode: session.credentialsMode,
-              expiresAt: session.expiresAt,
-              headless: session.headless,
-              id: session.id,
-              platform: session.platform,
-              profileId: session.profileId,
-              redirectUrl: session.redirectUrl,
-              scopes: [...session.scopes],
-              selectedAccountIds: [...session.selectedAccountIds],
-              status: session.status,
-              updatedAt: session.updatedAt,
-            },
-          };
+          return { data: toConnectSessionDto(result.session) };
         }),
       )
       .handle("connectBlueskyAppPassword", ({ payload, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers, {
+          const { actor, workspaceId } = yield* requireWorkspace(request.headers, {
             requiredApiScope: "workspace:write",
             requiredCapability: "connections:manage",
           });
@@ -1034,44 +1289,53 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             }
           }
 
-          const connectionId = `conn_bsky_${randomTokenHex(10)}`;
-          const handle = payload.identifier.replace(/^@/u, "");
-          if (Option.isSome(maybeVault)) {
-            yield* maybeVault.value
-              .storeSocialCredential({
-                accountRefId: connectionId,
-                credentials: {
-                  accessToken: Redacted.make(payload.appPassword),
-                  externalAccountId: handle,
-                  handle,
-                  serviceUrl,
-                },
-                expiresAtMs: null,
-                platform: "bluesky",
-                refreshToken: null,
-                scopes: "atproto",
-                workspaceId,
-                xAnalyticsOptIn: false,
-              })
-              .pipe(
-                Effect.mapError(
-                  (err) =>
-                    new ApiBadRequestError({
-                      error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                    }),
-                ),
-              );
+          if (
+            Option.isNone(maybePublicHttp) ||
+            Option.isNone(maybeOpStore) ||
+            Option.isNone(maybeVault) ||
+            Option.isNone(maybePealClient)
+          ) {
+            return yield* new ApiServiceUnavailableError({
+              error: {
+                code: "UPSTREAM_UNAVAILABLE",
+                message:
+                  "Bluesky verification and connection services are not configured on this server.",
+                retryable: true,
+              },
+            });
           }
+
+          const connected = yield* connectBlueskyAppPasswordAccount({
+            appPassword: payload.appPassword,
+            identifier: payload.identifier,
+            ...(payload.profileId !== undefined
+              ? { profileId: ProfileId.make(payload.profileId) }
+              : {}),
+            serviceUrl,
+            userId: actor.userId,
+            workspaceId,
+          }).pipe(
+            Effect.provideService(ServerConfig, config),
+            Effect.provideService(OperationalStore, maybeOpStore.value),
+            Effect.provideService(TokenVault, maybeVault.value),
+            Effect.provideService(AuthService, auth),
+            Effect.provideService(PealApi.Client, maybePealClient.value),
+            Effect.provideService(PublicHttp, maybePublicHttp.value),
+            Option.isSome(maybePosthog)
+              ? Effect.provideService(PostHogService, maybePosthog.value)
+              : (eff) => eff,
+            Effect.mapError(mapBlueskyConnectError),
+          );
 
           return {
             data: {
               credentialsMode: "app_password" as const,
-              externalAccountId: handle,
-              handle,
-              id: connectionId,
+              externalAccountId: connected.did,
+              handle: connected.displayName,
+              id: connected.socialAccountId,
               platform: "bluesky" as const,
-              profileId: payload.profileId ?? null,
-              serviceUrl,
+              profileId: connected.profileId,
+              serviceUrl: connected.serviceUrl,
               status: "active" as const,
             },
           };
@@ -2057,25 +2321,20 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           const id = `acs_${randomTokenHex(10)}`;
           const expiresAt = DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs));
 
-          if (Option.isSome(maybeOpStore)) {
-            const tokenHash = yield* sha256Hex(id);
-            const metadataJson = yield* encodeJson({
-              kind: "ad_connect_session",
-              network: payload.network,
+          yield* persistConnectVisitorToken(maybeOpStore, {
+            expiresAtMs,
+            metadata: {
+              allowedAdNetworks: [payload.network],
+              allowedPlatforms: [],
+              label: `${payload.network.toUpperCase()} Ads Connect Session`,
+              maxUses: 1,
+              ...(payload.profileId !== undefined ? { profileId: payload.profileId } : {}),
               redirectUrl: payload.redirectUrl,
-            });
-            yield* maybeOpStore.value
-              .saveVisitorToken({
-                expiresAtMs,
-                kind: "connect",
-                metadataJson,
-                resourceId: id,
-                revoked: false,
-                tokenHash,
-                workspaceId,
-              })
-              .pipe(Effect.ignore);
-          }
+              sessionKind: "ad_connect_session",
+            },
+            resourceId: id,
+            workspaceId,
+          });
 
           return {
             data: {

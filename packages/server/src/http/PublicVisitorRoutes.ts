@@ -36,6 +36,7 @@ import {
   requireWorkspaceMemberActor,
 } from "./HttpHelpers.ts";
 import {
+  enforceSocialStartPlanLimit,
   setOAuthStateCookie,
   startAdOAuthFlow,
   startSocialOAuthFlow,
@@ -74,6 +75,7 @@ const BootstrapWorkspaceBodySchema = Schema.Struct({
 
 const StartPublicConnectSocialBodySchema = Schema.Struct({
   loginKind: Schema.optional(SocialLoginKind),
+  reconnectAccountId: Schema.optional(Schema.NonEmptyString),
 });
 
 /**
@@ -592,25 +594,6 @@ export const PublicVisitorRoutes = HttpRouter.use(
             );
           }
 
-          const billing = yield* store
-            .getWorkspaceBilling(record.workspaceId)
-            .pipe(Effect.orElseSucceed(() => null));
-          const billingEnabled = billing?.billingEnabled ?? config.billingEnabled;
-          const planEntitlement = entitlementsFor(billing?.tier ?? "free", billingEnabled);
-          if (planEntitlement.maxSocialAccounts !== null) {
-            const activeCount = yield* store
-              .countWorkspaceTokens(record.workspaceId, "social")
-              .pipe(Effect.orElseSucceed(() => 0));
-            if (activeCount >= planEntitlement.maxSocialAccounts) {
-              return HttpServerResponse.jsonUnsafe(
-                {
-                  error: `Workspace plan limit reached (${String(planEntitlement.maxSocialAccounts)} connected social accounts).`,
-                },
-                { status: 403 },
-              );
-            }
-          }
-
           const rawStartBody = yield* readBoundedRequestText(request, 64 * 1024);
           const body: typeof StartPublicConnectSocialBodySchema.Type =
             rawStartBody.trim().length === 0
@@ -625,6 +608,40 @@ export const PublicVisitorRoutes = HttpRouter.use(
                     ),
                   ),
                 );
+
+          const billing = yield* store
+            .getWorkspaceBilling(record.workspaceId)
+            .pipe(Effect.orElseSucceed(() => null));
+          const planEntitlement = entitlementsFor(
+            billing?.tier ?? "free",
+            billing?.billingEnabled ?? config.billingEnabled,
+          );
+          const activeCount =
+            planEntitlement.maxSocialAccounts !== null
+              ? yield* store
+                  .countWorkspaceTokens(record.workspaceId, "social")
+                  .pipe(Effect.orElseSucceed(() => 0))
+              : 0;
+          const atPlanLimit =
+            planEntitlement.maxSocialAccounts !== null &&
+            activeCount >= planEntitlement.maxSocialAccounts;
+
+          const limitRejection = yield* enforceSocialStartPlanLimit({
+            atPlanLimit,
+            auth,
+            maxSocialAccounts: planEntitlement.maxSocialAccounts,
+            peal,
+            platform: platformOpt.value,
+            planLimitErrorMessage: `Workspace plan limit reached (${String(planEntitlement.maxSocialAccounts)} connected social accounts).`,
+            ...(body.reconnectAccountId !== undefined
+              ? { reconnectAccountId: body.reconnectAccountId }
+              : {}),
+            store,
+            workspaceId: record.workspaceId,
+          });
+          if (limitRejection !== null) {
+            return limitRejection;
+          }
 
           const started = yield* startSocialOAuthFlow({
             connectTokenHash: tokenHash,

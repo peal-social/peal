@@ -94,6 +94,11 @@ export const ConnectVisitorMetadataSchema = Schema.fromJsonString(
     allowedPlatforms: Schema.Array(SocialPlatform),
     label: Schema.String,
     maxUses: Schema.Int,
+    profileId: Schema.optionalKey(Schema.String),
+    redirectUrl: Schema.optionalKey(Schema.String),
+    sessionKind: Schema.optionalKey(
+      Schema.Literals(["connect_link", "social_connect_session", "ad_connect_session"]),
+    ),
   }),
 );
 
