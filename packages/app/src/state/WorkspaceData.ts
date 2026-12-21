@@ -39,6 +39,7 @@ export const PostStatus = Schema.Literals([
 export type PostStatus = typeof PostStatus.Type;
 
 export const SamplePost = Schema.Struct({
+  altTextByMediaId: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   dayOfWeek: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
   draftPreservedOnFailure: Schema.Boolean,
   failureReason: Schema.NullOr(Schema.String),

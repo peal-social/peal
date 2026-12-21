@@ -13,6 +13,7 @@ import {
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as DateTime from "effect/DateTime";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import { MediaAsset } from "../src/publishing/MediaAsset.aggregate.ts";
 import {
   MarkMediaFailed,
@@ -21,17 +22,19 @@ import {
   MediaUploadReserved,
   ReserveMediaUpload,
 } from "../src/publishing/MediaAsset.command.ts";
-import { mergeTargetsOnPostUpdate, Post } from "../src/publishing/Post.aggregate.ts";
+import { mergeTargetsOnPostUpdate, Post, PostState } from "../src/publishing/Post.aggregate.ts";
 import {
   CancelPost,
   CreatePost,
   PostCancelled,
   PostCannotSchedule,
   PostCreated,
+  PostPart,
   PostPublishingStarted,
   PostReviewed,
   PostScheduled,
   PostSubmittedForReview,
+  PostTargetSpec,
   PostUpdated,
   RecordTargetLiveVerification,
   RecordTargetOutcome,
@@ -44,6 +47,7 @@ import {
   UpdatePost,
 } from "../src/publishing/Post.command.ts";
 import {
+  PostSummaryTarget,
   PublishDispatcher,
   Publishing,
   PublishingHandlers,
@@ -1744,5 +1748,194 @@ describe("Publishing & Reviews models", () => {
     expect(merged[tgtFailed]?.failureReason).toBeNull();
     expect(merged[tgtNew]?.status).toBe("pending");
     expect(merged[tgtNew]?.spec.platform).toBe("bluesky");
+  });
+
+  it.effect(
+    "preserves target firstComment and part altTextByMediaId through CreatePost, UpdatePost, and WorkspacePosts",
+    () => {
+      const postId = PostId.make("post_fc_alt_1");
+      const mediaA = MediaAssetId.make("med_fc_a");
+      const mediaB = MediaAssetId.make("med_fc_b");
+      const tgtLi = PostTargetId.make("tgt_fc_li");
+      const tgtX = PostTargetId.make("tgt_fc_x");
+      const saLi = SocialAccountId.make("sa_fc_li");
+      const saX = SocialAccountId.make("sa_fc_x");
+      const postRef = Post.ref(postId);
+
+      const initialParts = [
+        {
+          altTextByMediaId: { [mediaA]: "Architecture diagram with latency numbers" },
+          mediaIds: [mediaA],
+          text: "Initial launch copy",
+        },
+        {
+          mediaIds: [],
+          text: "Thread reply 2/2",
+        },
+      ];
+      const initialTargets = [
+        {
+          firstComment: "Full benchmark report: https://peal.example/q4",
+          platform: "linkedin" as const,
+          socialAccountId: saLi,
+          targetId: tgtLi,
+        },
+        {
+          overrideParts: [
+            {
+              altTextByMediaId: { [mediaA]: "Short X alt text" },
+              mediaIds: [mediaA],
+              text: "Short X hook",
+            },
+          ],
+          platform: "x" as const,
+          socialAccountId: saX,
+          targetId: tgtX,
+        },
+      ];
+
+      const updatedParts = [
+        {
+          altTextByMediaId: {
+            [mediaA]: "Updated architecture diagram",
+            [mediaB]: "Close-up of sensor enclosure",
+          },
+          mediaIds: [mediaA, mediaB],
+          text: "Updated launch copy",
+        },
+      ];
+      const updatedTargets = [
+        {
+          firstComment: "Updated first comment link: https://peal.example/q4-v2",
+          platform: "linkedin" as const,
+          socialAccountId: saLi,
+          targetId: tgtLi,
+        },
+      ];
+
+      return publishingStory(
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new CreatePost({
+            idempotencyKey: "idem_fc_alt_1",
+            parts: initialParts,
+            postId,
+            targets: initialTargets,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          postRef,
+          new PostCreated({
+            idempotencyKey: "idem_fc_alt_1",
+            parts: initialParts,
+            postId,
+            targets: initialTargets,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ postId }),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          const summary = view.posts[postId];
+          expect(summary?.parts?.[0]?.altTextByMediaId).toEqual({
+            [mediaA]: "Architecture diagram with latency numbers",
+          });
+          expect(summary?.targets?.find((t) => t.targetId === tgtLi)?.firstComment).toBe(
+            "Full benchmark report: https://peal.example/q4",
+          );
+          expect(
+            summary?.targets?.find((t) => t.targetId === tgtX)?.overrideParts?.[0]
+              ?.altTextByMediaId,
+          ).toEqual({ [mediaA]: "Short X alt text" });
+        }),
+        Story.when(
+          new UpdatePost({
+            parts: updatedParts,
+            postId,
+            targets: updatedTargets,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          postRef,
+          new PostUpdated({
+            parts: updatedParts,
+            postId,
+            targets: updatedTargets,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.cancelScheduledPublish, {
+          postId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.cancelScheduledPublish, { cancelled: true }),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          const summary = view.posts[postId];
+          expect(summary?.parts?.[0]?.altTextByMediaId).toEqual({
+            [mediaA]: "Updated architecture diagram",
+            [mediaB]: "Close-up of sensor enclosure",
+          });
+          expect(summary?.targets?.find((t) => t.targetId === tgtLi)?.firstComment).toBe(
+            "Updated first comment link: https://peal.example/q4-v2",
+          );
+        }),
+      );
+    },
+  );
+
+  it("decodes legacy PostPart, PostTargetSpec, PostSummaryTarget, and PostState payloads omitting firstComment and altTextByMediaId", () => {
+    const legacyPart = Schema.decodeSync(PostPart)({
+      mediaIds: ["med_legacy_1"],
+      text: "Legacy post body",
+    });
+    expect(legacyPart.altTextByMediaId).toBeUndefined();
+
+    const legacyTarget = Schema.decodeSync(PostTargetSpec)({
+      platform: "linkedin",
+      socialAccountId: "sa_legacy_1",
+      targetId: "tgt_legacy_1",
+    });
+    expect(legacyTarget.firstComment).toBeUndefined();
+
+    const legacySummaryTarget = Schema.decodeSync(PostSummaryTarget)({
+      platform: "instagram",
+      socialAccountId: "sa_legacy_2",
+      status: "published",
+      targetId: "tgt_legacy_2",
+    });
+    expect(legacySummaryTarget.firstComment).toBeUndefined();
+
+    const legacyState = Schema.decodeSync(PostState)({
+      _tag: "Existing",
+      approvedByHuman: false,
+      idempotencyKey: "idem_legacy_1",
+      parts: [{ mediaIds: ["med_legacy_1"], text: "Legacy post body" }],
+      postId: "post_legacy_1",
+      round: 0,
+      scheduledAt: null,
+      status: "draft",
+      targets: {
+        tgt_legacy_1: {
+          failureReason: null,
+          liveVerification: "pending",
+          permalink: null,
+          platformPostId: null,
+          spec: {
+            platform: "linkedin",
+            socialAccountId: "sa_legacy_1",
+            targetId: "tgt_legacy_1",
+          },
+          status: "pending",
+        },
+      },
+      timeZone: null,
+      workspaceId: "ws_pub",
+    });
+    expect(legacyState._tag).toBe("Existing");
+    if (legacyState._tag === "Existing") {
+      expect(legacyState.parts[0]?.altTextByMediaId).toBeUndefined();
+      expect(legacyState.targets["tgt_legacy_1"]?.spec.firstComment).toBeUndefined();
+    }
   });
 });

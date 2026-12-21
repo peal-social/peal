@@ -52,6 +52,7 @@ import {
 } from "@peal/shared/Ids";
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import { MediaType } from "@peal/shared/Platforms";
+import { platformRules } from "@peal/shared/PostText";
 import type { XBillingMode } from "@peal/shared/Pricing";
 import type { WorkspaceRole } from "@peal/shared/Roles";
 import { TimeZone } from "@peal/shared/TimeZone";
@@ -351,6 +352,7 @@ const mapConnectionHealth = (status: string): ConnectionHealth => {
 
 type DomainPostSummaryEntry = {
   readonly parts?: ReadonlyArray<{
+    readonly altTextByMediaId?: Readonly<Record<string, string>>;
     readonly mediaIds: readonly string[];
     readonly text: string;
   }>;
@@ -358,12 +360,16 @@ type DomainPostSummaryEntry = {
   readonly scheduledAt: DateTime.Utc | null;
   readonly status: string;
   readonly targets?: ReadonlyArray<{
+    readonly firstComment?: string;
     readonly options?: {
       readonly deliveryMode?: string;
       readonly format?: string;
       readonly platform: string;
     };
-    readonly overrideParts?: ReadonlyArray<{ readonly text: string }>;
+    readonly overrideParts?: ReadonlyArray<{
+      readonly altTextByMediaId?: Readonly<Record<string, string>>;
+      readonly text: string;
+    }>;
     readonly platform: SamplePost["platforms"][number];
   }>;
 };
@@ -447,6 +453,54 @@ const resolvePostSchedule = (
   };
 };
 
+const resolveFirstComment = (
+  targets: NonNullable<DomainPostSummaryEntry["targets"]>,
+  existing: SamplePost | undefined,
+): string => {
+  const fromTarget = targets.find(
+    (target) => target.firstComment !== undefined && target.firstComment.trim().length > 0,
+  )?.firstComment;
+
+  return fromTarget ?? existing?.firstComment ?? "";
+};
+
+const collectAltTextMapFromParts = (
+  parts:
+    | ReadonlyArray<{ readonly altTextByMediaId?: Readonly<Record<string, string>> }>
+    | undefined,
+  into: Record<string, string>,
+): void => {
+  if (parts === undefined) {
+    return;
+  }
+
+  for (const part of parts) {
+    if (part.altTextByMediaId === undefined) {
+      continue;
+    }
+
+    for (const [mediaId, altText] of Object.entries(part.altTextByMediaId)) {
+      const trimmed = altText.trim();
+      if (trimmed.length > 0 && into[mediaId] === undefined) {
+        into[mediaId] = trimmed;
+      }
+    }
+  }
+};
+
+const resolvePostAltTextByMediaId = (
+  summary: DomainPostSummaryEntry,
+  existing: SamplePost | undefined,
+): Readonly<Record<string, string>> | undefined => {
+  const merged: Record<string, string> = {};
+  collectAltTextMapFromParts(summary.parts, merged);
+  for (const target of summary.targets ?? []) {
+    collectAltTextMapFromParts(target.overrideParts, merged);
+  }
+
+  return Object.keys(merged).length > 0 ? merged : existing?.altTextByMediaId;
+};
+
 const mapDomainPostEntry = (
   id: string,
   summary: DomainPostSummaryEntry,
@@ -460,6 +514,7 @@ const mapDomainPostEntry = (
   const copy = resolvePostCopy(summary, existing);
   const schedule = resolvePostSchedule(summary, existing, idx, status, timeZone);
   const xOverrides = resolveXOverrides(targets, existing);
+  const altTextByMediaId = resolvePostAltTextByMediaId(summary, existing);
 
   let fallbackFailureReason: string | null = null;
   if (summary.status === "partialFailure") {
@@ -469,10 +524,11 @@ const mapDomainPostEntry = (
   }
 
   return {
+    ...(altTextByMediaId !== undefined ? { altTextByMediaId } : {}),
     dayOfWeek: schedule.dayOfWeek,
     draftPreservedOnFailure: existing?.draftPreservedOnFailure ?? true,
     failureReason: existing?.failureReason ?? fallbackFailureReason,
-    firstComment: existing?.firstComment ?? "",
+    firstComment: resolveFirstComment(targets, existing),
     id,
     instagramFormat: resolveInstagramFormat(targets, existing),
     linkedAdCampaignId: existing?.linkedAdCampaignId ?? null,
@@ -776,17 +832,38 @@ const applyEnterpriseData = (
 ): SampleWorkspace =>
   mergeEnterpriseStateIntoWorkspace(workspace, enterpriseState, { authoritative: true });
 
+const collectHydratedAltTextByMediaId = (
+  posts: readonly SamplePost[],
+): ReadonlyMap<string, string> => {
+  const altTextById = new Map<string, string>();
+  for (const post of posts) {
+    if (post.altTextByMediaId === undefined) {
+      continue;
+    }
+
+    for (const [mediaId, altText] of Object.entries(post.altTextByMediaId)) {
+      const trimmed = altText.trim();
+      if (trimmed.length > 0 && !altTextById.has(mediaId)) {
+        altTextById.set(mediaId, trimmed);
+      }
+    }
+  }
+
+  return altTextById;
+};
+
 const applyRemoteMediaData = (
   workspace: SampleWorkspace,
   remoteMedia: NonNullable<Awaited<ReturnType<typeof fetchWorkspaceMediaRemote>>>,
 ): SampleWorkspace => {
+  const altTextByMediaId = collectHydratedAltTextByMediaId(workspace.posts);
   const mediaAssets: SampleMediaAsset[] = remoteMedia.map((item) => {
     const parsedType = Schema.decodeUnknownOption(MediaType)(item.contentType);
     const contentType: MediaType = Option.isSome(parsedType) ? parsedType.value : "image/jpeg";
     const resolvedUrl = item.publicUrl.startsWith("/") ? apiUrl(item.publicUrl) : item.publicUrl;
 
     return {
-      altText: item.fileName,
+      altText: altTextByMediaId.get(item.id) ?? item.fileName,
       byteSize: item.byteSize,
       contentType,
       dimensions: formatMediaDimensions(null, null),
@@ -1054,8 +1131,91 @@ export const hydrateLiveWorkspaceSummary = async (
   };
 };
 
+const buildAttachedAltTextField = (
+  mediaIds: readonly MediaAssetId[],
+  altTextByMediaId: Readonly<Record<string, string>> | undefined,
+) => {
+  if (altTextByMediaId === undefined) {
+    return {};
+  }
+
+  const normalized: Record<string, string> = {};
+  for (const mediaId of mediaIds) {
+    const trimmedAlt = altTextByMediaId[mediaId]?.trim() ?? "";
+    if (trimmedAlt.length > 0) {
+      normalized[mediaId] = trimmedAlt;
+    }
+  }
+
+  return Object.keys(normalized).length > 0 ? { altTextByMediaId: normalized } : {};
+};
+
+const buildTargetPlatformOptions = (
+  platform: SocialPlatform,
+  instagramFormat: "feed" | "reel" | "story",
+  tiktokMode: "directPost" | "draftInbox",
+):
+  | { readonly format?: "feed" | "story"; readonly platform: "instagram" }
+  | { readonly deliveryMode?: "directPost" | "draftInbox"; readonly platform: "tiktok" }
+  | undefined => {
+  if (platform === "instagram") {
+    return {
+      format: instagramFormat === "story" ? "story" : "feed",
+      platform: "instagram",
+    };
+  }
+
+  if (platform === "tiktok") {
+    return {
+      deliveryMode: tiktokMode,
+      platform: "tiktok",
+    };
+  }
+
+  return undefined;
+};
+
+const buildXOverrideParts = (input: {
+  readonly altTextField: { readonly altTextByMediaId?: Readonly<Record<string, string>> };
+  readonly safeMediaIds: readonly MediaAssetId[];
+  readonly text: string;
+  readonly threadFollowUp: string;
+  readonly xOverrideText: string;
+  readonly xThreadFollowUpOverride: string | null;
+}) => {
+  const hasXOverride =
+    input.xOverrideText.trim().length > 0 || input.xThreadFollowUpOverride !== null;
+  if (!hasXOverride) {
+    return undefined;
+  }
+
+  const xMainText = input.xOverrideText.trim().length > 0 ? input.xOverrideText : input.text;
+  const xFollowUp = input.xThreadFollowUpOverride ?? input.threadFollowUp;
+
+  return [
+    {
+      ...input.altTextField,
+      mediaIds: [...input.safeMediaIds],
+      text: xMainText,
+    },
+    ...(xFollowUp.trim().length > 0
+      ? [{ mediaIds: [] as MediaAssetId[], text: xFollowUp.trim() }]
+      : []),
+  ];
+};
+
+const resolveTargetFirstComment = (
+  platform: SocialPlatform,
+  trimmedFirstComment: string,
+): string | undefined =>
+  trimmedFirstComment.length > 0 && platformRules[platform].followUps?.kind === "comment"
+    ? trimmedFirstComment
+    : undefined;
+
 const buildPostPartsAndTargets = (input: {
+  readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
   readonly connections: readonly SampleConnection[];
+  readonly firstComment?: string | undefined;
   readonly instagramFormat: "feed" | "reel" | "story";
   readonly mediaIds: readonly string[];
   readonly platforms: readonly SocialPlatform[];
@@ -1066,8 +1226,12 @@ const buildPostPartsAndTargets = (input: {
   readonly xThreadFollowUpOverride: string | null;
 }) => {
   const safeMediaIds = input.mediaIds.map((id) => MediaAssetId.make(id));
+  const altTextField = buildAttachedAltTextField(safeMediaIds, input.altTextByMediaId);
+  const trimmedFirstComment = input.firstComment?.trim() ?? "";
+
   const parts = [
     {
+      ...altTextField,
       mediaIds: safeMediaIds,
       text: input.text,
     },
@@ -1087,49 +1251,14 @@ const buildPostPartsAndTargets = (input: {
       return [];
     }
 
-    const xMainText = input.xOverrideText.trim().length > 0 ? input.xOverrideText : input.text;
-    const xFollowUp =
-      input.xThreadFollowUpOverride !== null ? input.xThreadFollowUpOverride : input.threadFollowUp;
-    const hasXOverride =
-      platform === "x" &&
-      (input.xOverrideText.trim().length > 0 || input.xThreadFollowUpOverride !== null);
-
-    const overrideParts = hasXOverride
-      ? [
-          {
-            mediaIds: safeMediaIds,
-            text: xMainText,
-          },
-          ...(xFollowUp.trim().length > 0
-            ? [
-                {
-                  mediaIds: [] as MediaAssetId[],
-                  text: xFollowUp.trim(),
-                },
-              ]
-            : []),
-        ]
-      : undefined;
-
-    let options:
-      | { readonly format?: "feed" | "story"; readonly platform: "instagram" }
-      | { readonly deliveryMode?: "directPost" | "draftInbox"; readonly platform: "tiktok" }
-      | undefined;
-
-    if (platform === "instagram") {
-      options = {
-        format: input.instagramFormat === "story" ? "story" : "feed",
-        platform: "instagram",
-      };
-    } else if (platform === "tiktok") {
-      options = {
-        deliveryMode: input.tiktokMode,
-        platform: "tiktok",
-      };
-    }
+    const overrideParts =
+      platform === "x" ? buildXOverrideParts({ ...input, altTextField, safeMediaIds }) : undefined;
+    const options = buildTargetPlatformOptions(platform, input.instagramFormat, input.tiktokMode);
+    const targetFirstComment = resolveTargetFirstComment(platform, trimmedFirstComment);
 
     return [
       {
+        ...(targetFirstComment !== undefined ? { firstComment: targetFirstComment } : {}),
         ...(options !== undefined ? { options } : {}),
         ...(overrideParts !== undefined ? { overrideParts } : {}),
         platform,
@@ -1143,8 +1272,10 @@ const buildPostPartsAndTargets = (input: {
 };
 
 export const savePostRpc = (input: {
+  readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
   readonly connections: readonly SampleConnection[];
   readonly editingPostId: string | null;
+  readonly firstComment?: string | undefined;
   readonly instagramFormat: "feed" | "reel" | "story";
   readonly mediaIds: readonly string[];
   readonly mode: "draft" | "review" | "schedule";

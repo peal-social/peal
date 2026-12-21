@@ -1,0 +1,778 @@
+import { describe, expect, it } from "@effect/vitest";
+import {
+  ConnectSocialAccount,
+  CreatePost,
+  CreateWorkspace,
+  PealApi,
+  SchedulePost,
+  StartPostPublishing,
+} from "@peal/domain";
+import {
+  MediaAssetId,
+  PostId,
+  PostTargetId,
+  SocialAccountId,
+  UserId,
+  WorkspaceId,
+} from "@peal/shared/Ids";
+import type { SocialPlatform } from "@peal/shared/Platforms";
+import { TimeZone } from "@peal/shared/TimeZone";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Headers from "effect/http/Headers";
+import * as Layer from "effect/Layer";
+import * as Metric from "effect/Metric";
+import * as Redacted from "effect/Redacted";
+import * as TestClock from "effect/testing/TestClock";
+import type {
+  PublishPostInput,
+  SocialMediaAttachment,
+  SocialPlatformAdapter,
+} from "../src/adapters/social/SocialAdapter.ts";
+import { SocialAdapterRegistry } from "../src/adapters/social/SocialAdapter.ts";
+import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
+import { TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
+import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
+import { ServerConfigTest } from "../src/config/ServerConfig.ts";
+import { OperationalStore, OperationalStoreMemory, sha256Hex } from "../src/db/OperationalStore.ts";
+import { makeMemoryPlatformStore, PlatformStore } from "../src/db/PlatformStore.ts";
+import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
+import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
+import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
+import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import {
+  computePublishFingerprint,
+  PublishDispatcherLive,
+  runPostDispatchOnce,
+} from "../src/workers/PostDispatchWorker.ts";
+import { workerOpFailuresTotal } from "../src/workers/WorkerMetrics.ts";
+
+interface CapturedPublishCall {
+  readonly firstComment?: string;
+  readonly media: readonly SocialMediaAttachment[];
+  readonly platform: SocialPlatform;
+  readonly text: string;
+  readonly threadParts?: readonly string[];
+}
+
+const makeHarness = (options?: {
+  readonly warningsByPlatform?: Readonly<Partial<Record<SocialPlatform, readonly string[]>>>;
+}) => {
+  const calls: CapturedPublishCall[] = [];
+  const runtime = makePealRuntimeInMemory();
+
+  const adapterFor = (platform: SocialPlatform): SocialPlatformAdapter => ({
+    fetchNativePosts: () => Effect.succeed([]),
+    platform,
+    publish: (input: PublishPostInput) => {
+      calls.push({
+        ...(input.firstComment !== undefined ? { firstComment: input.firstComment } : {}),
+        media: [...input.media],
+        platform,
+        text: input.text,
+        ...(input.threadParts !== undefined ? { threadParts: [...input.threadParts] } : {}),
+      });
+
+      return Effect.succeed({
+        externalPostId: `ext_${platform}_${String(calls.length)}`,
+        liveVerified: true,
+        mode: "direct" as const,
+        permalink: `https://${platform}.example/post/${String(calls.length)}`,
+        platform,
+        threadIds: [`ext_${platform}_${String(calls.length)}`],
+        warnings: [...(options?.warningsByPlatform?.[platform] ?? [])],
+      });
+    },
+    verifyLive: (_credentials, externalPostId) =>
+      Effect.succeed({
+        externalPostId,
+        platform,
+        publiclyVisible: true,
+        verified: true,
+      }),
+  });
+
+  const registryLayer = Layer.succeed(SocialAdapterRegistry, {
+    all: [],
+    get: adapterFor,
+  });
+
+  const core = Layer.mergeAll(
+    AuthServiceMemory,
+    OperationalStoreMemory,
+    Layer.effect(PlatformStore, makeMemoryPlatformStore),
+    MediaStorageMemory,
+    MailerMemory,
+    PostHogServiceMemory,
+    registryLayer,
+    ServerConfigTest({
+      apiUrl: "https://api.peal.example",
+      appUrl: "https://app.peal.example",
+    }),
+  );
+
+  const infra = Layer.mergeAll(core, TokenVaultLive.pipe(Layer.provide(core)));
+  const externals = Layer.mergeAll(
+    SessionLive,
+    ErasureNotifierLive,
+    ReconnectAlertsLive,
+    makePaymentProviderMemory().layer,
+    PublishDispatcherLive,
+    makeAdExecutorMemory().layer,
+  ).pipe(Layer.provide(infra));
+
+  const fullLayer = Layer.mergeAll(infra, externals, runtime.layer.pipe(Layer.provide(externals)));
+
+  return { calls, fullLayer, runtime };
+};
+
+const seedWorkspaceAccounts = (input: {
+  readonly platforms: readonly SocialPlatform[];
+  readonly workspaceId: string;
+}) =>
+  Effect.gen(function* () {
+    const auth = yield* AuthService;
+    const peal = yield* PealApi.Client;
+    const vault = yield* TokenVault;
+
+    const wsId = WorkspaceId.make(input.workspaceId);
+    const ownerId = UserId.make(`usr_${input.workspaceId}`);
+    const personToken = `tok_person_${input.workspaceId}`;
+    const ownerToken = `tok_owner_${input.workspaceId}`;
+
+    yield* auth.registerSession({
+      email: "owner@peal.example",
+      secondFactor: true,
+      token: personToken,
+      userId: ownerId,
+    });
+    yield* auth.registerSession({
+      email: "owner@peal.example",
+      role: "owner",
+      secondFactor: true,
+      token: ownerToken,
+      userId: ownerId,
+      workspaceId: wsId,
+    });
+
+    const personHeaders = Headers.fromInput({ authorization: `Bearer ${personToken}` });
+    const ownerHeaders = Headers.fromInput({ authorization: `Bearer ${ownerToken}` });
+
+    yield* peal.CreateWorkspace(
+      new CreateWorkspace({
+        name: `Workspace ${input.workspaceId}`,
+        ownerId,
+        slug: input.workspaceId.replaceAll("_", "-"),
+        timeZone: TimeZone.make("UTC"),
+        workspaceId: wsId,
+      }),
+      { headers: personHeaders },
+    );
+
+    const accountByPlatform = new Map<SocialPlatform, SocialAccountId>();
+    for (const platform of input.platforms) {
+      const socialAccountId = SocialAccountId.make(`sa_${platform}_${input.workspaceId}`);
+      accountByPlatform.set(platform, socialAccountId);
+      yield* peal.ConnectSocialAccount(
+        new ConnectSocialAccount({
+          displayName: `${platform} account`,
+          externalAccountId: `ext_${platform}`,
+          handle: `@${platform}_acct`,
+          loginKind: null,
+          platform,
+          socialAccountId,
+          tokenExpiresAt: null,
+          vaultRef: `vault:${input.workspaceId}:${socialAccountId}`,
+          workspaceId: wsId,
+        }),
+        { headers: ownerHeaders },
+      );
+      yield* vault.storeSocialCredential({
+        accountRefId: socialAccountId,
+        credentials: {
+          accessToken: Redacted.make(`tok_${platform}_synthetic`),
+          externalAccountId: `ext_${platform}`,
+          handle: `@${platform}_acct`,
+        },
+        expiresAtMs: null,
+        platform,
+        refreshToken: null,
+        scopes: "publish",
+        workspaceId: wsId,
+        xAnalyticsOptIn: false,
+      });
+    }
+
+    const accountOf = (platform: SocialPlatform): SocialAccountId =>
+      accountByPlatform.get(platform) ??
+      SocialAccountId.make(`sa_${platform}_${input.workspaceId}`);
+
+    return { accountOf, ownerHeaders, wsId };
+  });
+
+const waitForPendingJob = (runtime: ReturnType<typeof makePealRuntimeInMemory>, jobId: string) =>
+  Effect.gen(function* () {
+    const store = yield* OperationalStore;
+    yield* runtime.control.drain;
+    let job = yield* store.getJob(jobId);
+    for (
+      let attempt = 0;
+      attempt < 50 && (job === null || job.status !== "pending");
+      attempt += 1
+    ) {
+      yield* TestClock.adjust("5 millis");
+      yield* runtime.control.drain;
+      job = yield* store.getJob(jobId);
+    }
+
+    return job;
+  });
+
+describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up fallback, and adapter warnings", () => {
+  it.effect(
+    "delivers explicit target.firstComment and per-media altTextByMediaId to adapters, including X overrideParts, without flattening part-2 media",
+    () => {
+      const harness = makeHarness();
+
+      return Effect.gen(function* () {
+        yield* TestClock.adjust(Duration.hours(24));
+        const peal = yield* PealApi.Client;
+        const store = yield* OperationalStore;
+        const { accountOf, ownerHeaders, wsId } = yield* seedWorkspaceAccounts({
+          platforms: ["linkedin", "x", "instagram"],
+          workspaceId: "ws_fc_explicit",
+        });
+
+        const mediaRoot = MediaAssetId.make("med_root_1");
+        const mediaSecond = MediaAssetId.make("med_root_2");
+        const mediaReplyIgnored = MediaAssetId.make("med_reply_ignored");
+
+        yield* store.saveMediaAsset({
+          byteSize: 120_000,
+          contentType: "image/jpeg",
+          createdAtIso: "2026-12-20T00:00:00Z",
+          fileName: "hero.jpg",
+          mediaAssetId: mediaRoot,
+          objectKey: `${wsId}/${mediaRoot}.jpg`,
+          publicUrl: "https://cdn.peal.example/hero.jpg",
+          workspaceId: wsId,
+        });
+        yield* store.saveMediaAsset({
+          byteSize: 95_000,
+          contentType: "image/png",
+          createdAtIso: "2026-12-20T00:00:00Z",
+          fileName: "chart.png",
+          mediaAssetId: mediaSecond,
+          objectKey: `${wsId}/${mediaSecond}.png`,
+          publicUrl: "https://cdn.peal.example/chart.png",
+          workspaceId: wsId,
+        });
+        yield* store.saveMediaAsset({
+          byteSize: 40_000,
+          contentType: "image/png",
+          createdAtIso: "2026-12-20T00:00:00Z",
+          fileName: "reply-only.png",
+          mediaAssetId: mediaReplyIgnored,
+          objectKey: `${wsId}/${mediaReplyIgnored}.png`,
+          publicUrl: "https://cdn.peal.example/reply-only.png",
+          workspaceId: wsId,
+        });
+
+        const postId = PostId.make("post_fc_explicit_1");
+        yield* peal.CreatePost(
+          new CreatePost({
+            idempotencyKey: "idem_fc_explicit_1",
+            parts: [
+              {
+                altTextByMediaId: {
+                  [mediaRoot]: "  Hero lidar enclosure in daylight  ",
+                  [mediaSecond]: "   ",
+                },
+                mediaIds: [mediaRoot, mediaSecond],
+                text: "Main cross-platform launch post",
+              },
+              {
+                mediaIds: [mediaReplyIgnored],
+                text: "Self-reply 2/2 for thread networks",
+              },
+            ],
+            postId,
+            targets: [
+              {
+                firstComment: "  Read the full Q4 benchmark: https://peal.example/q4  ",
+                platform: "linkedin",
+                socialAccountId: accountOf("linkedin"),
+                targetId: PostTargetId.make("tgt_li_1"),
+              },
+              {
+                firstComment: "Instagram first comment",
+                options: { format: "feed", platform: "instagram" },
+                platform: "instagram",
+                socialAccountId: accountOf("instagram"),
+                targetId: PostTargetId.make("tgt_ig_1"),
+              },
+              {
+                overrideParts: [
+                  {
+                    altTextByMediaId: {
+                      [mediaRoot]: "Concise X alt text",
+                    },
+                    mediaIds: [mediaRoot],
+                    text: "Short X hook",
+                  },
+                  {
+                    mediaIds: [],
+                    text: "X thread reply 2/2",
+                  },
+                ],
+                platform: "x",
+                socialAccountId: accountOf("x"),
+                targetId: PostTargetId.make("tgt_x_1"),
+              },
+            ],
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+
+        const now = yield* DateTime.now;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId,
+            scheduledAt: now,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${postId}`);
+        yield* TestClock.adjust("1 minute");
+
+        const warningMetric = Metric.withAttributes(workerOpFailuresTotal, {
+          operation: "adapter_publish_warning",
+          worker: "post-dispatch",
+        });
+        const beforeCleanWarnings = (yield* Metric.value(warningMetric)).count;
+
+        const summary = yield* runPostDispatchOnce(10);
+        expect(summary.publishedTargets).toBe(3);
+        expect((yield* Metric.value(warningMetric)).count).toBe(beforeCleanWarnings);
+
+        const liCall = harness.calls.find((c) => c.platform === "linkedin");
+        expect(liCall?.text).toBe("Main cross-platform launch post");
+        expect(liCall?.firstComment).toBe("Read the full Q4 benchmark: https://peal.example/q4");
+        expect(liCall?.threadParts).toBeUndefined();
+        // Part-2 media must NOT be flattened onto part 0; blank altText must be omitted.
+        expect(liCall?.media.map((m) => ({ altText: m.altText, url: m.url }))).toEqual([
+          { altText: "Hero lidar enclosure in daylight", url: "https://cdn.peal.example/hero.jpg" },
+          { altText: undefined, url: "https://cdn.peal.example/chart.png" },
+        ]);
+
+        const igCall = harness.calls.find((c) => c.platform === "instagram");
+        expect(igCall?.firstComment).toBe("Instagram first comment");
+        expect(igCall?.threadParts).toBeUndefined();
+
+        const xCall = harness.calls.find((c) => c.platform === "x");
+        expect(xCall?.text).toBe("Short X hook");
+        expect(xCall?.firstComment).toBeUndefined();
+        expect(xCall?.threadParts).toEqual(["X thread reply 2/2"]);
+        expect(xCall?.media.map((m) => ({ altText: m.altText, url: m.url }))).toEqual([
+          { altText: "Concise X alt text", url: "https://cdn.peal.example/hero.jpg" },
+        ]);
+      }).pipe(Effect.provide(harness.fullLayer));
+    },
+  );
+
+  it.effect(
+    "maps part 2 to firstComment for comment-based platforms (a5 D8) while keeping threadParts for thread-based networks",
+    () => {
+      const harness = makeHarness();
+
+      return Effect.gen(function* () {
+        yield* TestClock.adjust(Duration.hours(24));
+        const peal = yield* PealApi.Client;
+        const { accountOf, ownerHeaders, wsId } = yield* seedWorkspaceAccounts({
+          platforms: ["linkedin", "instagram", "facebook", "youtube", "x", "bluesky", "threads"],
+          workspaceId: "ws_comment_fallback",
+        });
+
+        const postId = PostId.make("post_comment_fallback_1");
+        yield* peal.CreatePost(
+          new CreatePost({
+            idempotencyKey: "idem_comment_fallback_1",
+            parts: [
+              { mediaIds: [], text: "Main announcement" },
+              { mediaIds: [], text: "Link in first comment / follow-up" },
+            ],
+            postId,
+            targets: [
+              {
+                platform: "linkedin",
+                socialAccountId: accountOf("linkedin"),
+                targetId: PostTargetId.make("tgt_cf_li"),
+              },
+              {
+                options: { format: "feed", platform: "instagram" },
+                platform: "instagram",
+                socialAccountId: accountOf("instagram"),
+                targetId: PostTargetId.make("tgt_cf_ig"),
+              },
+              {
+                platform: "facebook",
+                socialAccountId: accountOf("facebook"),
+                targetId: PostTargetId.make("tgt_cf_fb"),
+              },
+              {
+                platform: "youtube",
+                socialAccountId: accountOf("youtube"),
+                targetId: PostTargetId.make("tgt_cf_yt"),
+              },
+              {
+                platform: "x",
+                socialAccountId: accountOf("x"),
+                targetId: PostTargetId.make("tgt_cf_x"),
+              },
+              {
+                platform: "bluesky",
+                socialAccountId: accountOf("bluesky"),
+                targetId: PostTargetId.make("tgt_cf_bsky"),
+              },
+              {
+                platform: "threads",
+                socialAccountId: accountOf("threads"),
+                targetId: PostTargetId.make("tgt_cf_threads"),
+              },
+            ],
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+
+        const now = yield* DateTime.now;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId,
+            scheduledAt: now,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${postId}`);
+        yield* TestClock.adjust("1 minute");
+
+        const summary = yield* runPostDispatchOnce(10);
+        expect(summary.publishedTargets).toBe(7);
+
+        for (const commentPlatform of ["linkedin", "instagram", "facebook", "youtube"] as const) {
+          const call = harness.calls.find((c) => c.platform === commentPlatform);
+          expect(call?.firstComment).toBe("Link in first comment / follow-up");
+          expect(call?.threadParts).toBeUndefined();
+        }
+
+        for (const threadPlatform of ["x", "bluesky", "threads"] as const) {
+          const call = harness.calls.find((c) => c.platform === threadPlatform);
+          expect(call?.firstComment).toBeUndefined();
+          expect(call?.threadParts).toEqual(["Link in first comment / follow-up"]);
+        }
+
+        // Blank explicit firstComment falls back to part 2; blank part 2 omits firstComment.
+        const blankExplicitPostId = PostId.make("post_blank_explicit_fc");
+        yield* peal.CreatePost(
+          new CreatePost({
+            idempotencyKey: "idem_blank_explicit_fc",
+            parts: [
+              { mediaIds: [], text: "Blank explicit firstComment body" },
+              { mediaIds: [], text: "Fallback from part 2" },
+            ],
+            postId: blankExplicitPostId,
+            targets: [
+              {
+                firstComment: "   ",
+                platform: "linkedin",
+                socialAccountId: accountOf("linkedin"),
+                targetId: PostTargetId.make("tgt_blank_exp_li"),
+              },
+            ],
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+        const blankPart2PostId = PostId.make("post_blank_part2_fc");
+        yield* peal.CreatePost(
+          new CreatePost({
+            idempotencyKey: "idem_blank_part2_fc",
+            parts: [
+              { mediaIds: [], text: "Blank part 2 body" },
+              { mediaIds: [], text: "   " },
+            ],
+            postId: blankPart2PostId,
+            targets: [
+              {
+                platform: "linkedin",
+                socialAccountId: accountOf("linkedin"),
+                targetId: PostTargetId.make("tgt_blank_p2_li"),
+              },
+            ],
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+
+        const later = yield* DateTime.now;
+        for (const id of [blankExplicitPostId, blankPart2PostId]) {
+          yield* peal.SchedulePost(
+            new SchedulePost({
+              postId: id,
+              scheduledAt: later,
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${id}`);
+        }
+        yield* TestClock.adjust("1 minute");
+
+        const secondSummary = yield* runPostDispatchOnce(10);
+        expect(secondSummary.publishedTargets).toBe(2);
+        expect(
+          harness.calls.find((c) => c.text === "Blank explicit firstComment body")?.firstComment,
+        ).toBe("Fallback from part 2");
+        expect(
+          harness.calls.find((c) => c.text === "Blank part 2 body")?.firstComment,
+        ).toBeUndefined();
+      }).pipe(Effect.provide(harness.fullLayer));
+    },
+  );
+
+  it.effect(
+    "records structured warning telemetry when an adapter succeeds with warnings and differentiates firstComment in publish fingerprints",
+    () => {
+      const harness = makeHarness({
+        warningsByPlatform: {
+          linkedin: ["Post published to LinkedIn, but optional first comment failed: 403"],
+        },
+      });
+
+      return Effect.gen(function* () {
+        yield* TestClock.adjust(Duration.hours(24));
+        const peal = yield* PealApi.Client;
+        const { accountOf, ownerHeaders, wsId } = yield* seedWorkspaceAccounts({
+          platforms: ["linkedin"],
+          workspaceId: "ws_adapter_warnings",
+        });
+
+        const baseFp = yield* computePublishFingerprint({
+          mediaUrls: [],
+          platform: "linkedin",
+          socialAccountId: "sa_1",
+          text: "Same body",
+          workspaceId: wsId,
+        });
+        const blankCommentFp = yield* computePublishFingerprint({
+          firstComment: "   ",
+          mediaUrls: [],
+          platform: "linkedin",
+          socialAccountId: "sa_1",
+          text: "Same body",
+          workspaceId: wsId,
+        });
+        const commentAFp = yield* computePublishFingerprint({
+          firstComment: "First comment A",
+          mediaUrls: [],
+          platform: "linkedin",
+          socialAccountId: "sa_1",
+          text: "Same body",
+          workspaceId: wsId,
+        });
+        const commentBFp = yield* computePublishFingerprint({
+          firstComment: "First comment B",
+          mediaUrls: [],
+          platform: "linkedin",
+          socialAccountId: "sa_1",
+          text: "Same body",
+          workspaceId: wsId,
+        });
+        const expectedLegacyFp = yield* sha256Hex(
+          JSON.stringify({
+            m: [],
+            p: "linkedin",
+            s: "sa_1",
+            t: "Same body",
+            w: wsId,
+          }),
+        );
+        expect(baseFp).toBe(expectedLegacyFp);
+        expect(blankCommentFp).toBe(baseFp);
+        expect(commentAFp).not.toBe(baseFp);
+        expect(commentAFp).not.toBe(commentBFp);
+
+        const warningMetric = Metric.withAttributes(workerOpFailuresTotal, {
+          operation: "adapter_publish_warning",
+          worker: "post-dispatch",
+        });
+        const beforeCount = (yield* Metric.value(warningMetric)).count;
+
+        const postId = PostId.make("post_warn_1");
+        yield* peal.CreatePost(
+          new CreatePost({
+            idempotencyKey: "idem_warn_1",
+            parts: [{ mediaIds: [], text: "Warning test post" }],
+            postId,
+            targets: [
+              {
+                firstComment: "Optional comment that warns",
+                platform: "linkedin",
+                socialAccountId: accountOf("linkedin"),
+                targetId: PostTargetId.make("tgt_warn_1"),
+              },
+            ],
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+
+        const nowMs = yield* Clock.currentTimeMillis;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId,
+            scheduledAt: DateTime.makeUnsafe(nowMs),
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${postId}`);
+        yield* TestClock.adjust("1 minute");
+
+        const summary = yield* runPostDispatchOnce(10);
+        expect(summary.publishedTargets).toBe(1);
+        const afterCount = (yield* Metric.value(warningMetric)).count;
+        expect(afterCount).toBe(beforeCount + 1);
+
+        // Two posts with identical body but different firstComment must NOT collide in 23h dedupe.
+        const secondPostId = PostId.make("post_warn_2");
+        yield* peal.CreatePost(
+          new CreatePost({
+            idempotencyKey: "idem_warn_2",
+            parts: [{ mediaIds: [], text: "Warning test post" }],
+            postId: secondPostId,
+            targets: [
+              {
+                firstComment: "Different second first comment",
+                platform: "linkedin",
+                socialAccountId: accountOf("linkedin"),
+                targetId: PostTargetId.make("tgt_warn_2"),
+              },
+            ],
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+        const t2 = yield* Clock.currentTimeMillis;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId: secondPostId,
+            scheduledAt: DateTime.makeUnsafe(t2),
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${secondPostId}`);
+        yield* TestClock.adjust("1 minute");
+
+        const dedupeCheckSummary = yield* runPostDispatchOnce(10);
+        expect(dedupeCheckSummary.publishedTargets).toBe(1);
+        expect(dedupeCheckSummary.deduplicatedTargets).toBe(0);
+
+        // Expired final-attempt settlement must match the fingerprint including firstComment and primary media.
+        const store = yield* OperationalStore;
+        const expMediaId = MediaAssetId.make("med_exp_1");
+        yield* store.saveMediaAsset({
+          byteSize: 10_000,
+          contentType: "image/jpeg",
+          createdAtIso: "2026-12-20T00:00:00Z",
+          fileName: "exp.jpg",
+          mediaAssetId: expMediaId,
+          objectKey: `${wsId}/${expMediaId}.jpg`,
+          publicUrl: "https://cdn.peal.example/exp.jpg",
+          workspaceId: wsId,
+        });
+        const expPostId = PostId.make("post_exp_fc_1");
+        const expTargetId = PostTargetId.make("tgt_exp_fc_1");
+        const liAcc = accountOf("linkedin");
+        yield* peal.CreatePost(
+          new CreatePost({
+            idempotencyKey: "idem_exp_fc_1",
+            parts: [{ mediaIds: [expMediaId], text: "Expired lease post" }],
+            postId: expPostId,
+            targets: [
+              {
+                firstComment: "Expired lease first comment",
+                platform: "linkedin",
+                socialAccountId: liAcc,
+                targetId: expTargetId,
+              },
+            ],
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+        const t3 = yield* Clock.currentTimeMillis;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId: expPostId,
+            scheduledAt: DateTime.makeUnsafe(t3),
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${expPostId}`);
+        yield* peal.StartPostPublishing(
+          new StartPostPublishing({ postId: expPostId, workspaceId: wsId }),
+          { headers: ownerHeaders },
+        );
+        yield* harness.runtime.control.drain;
+
+        const expFp = yield* computePublishFingerprint({
+          firstComment: "Expired lease first comment",
+          mediaUrls: ["https://cdn.peal.example/exp.jpg"],
+          platform: "linkedin",
+          socialAccountId: liAcc,
+          text: "Expired lease post",
+          workspaceId: wsId,
+        });
+        yield* store.checkAndRecordFingerprint({
+          fingerprint: expFp,
+          postId: expPostId,
+          targetId: expTargetId,
+          ttlMs: 86_400_000,
+          workspaceId: wsId,
+        });
+        yield* store.confirmPublishFingerprint(wsId, liAcc, expFp);
+
+        // Drive the job to its final attempt and expire its lease so settleExpiredFinalAttemptJobs runs.
+        const jobId = `pub_${wsId}_${expPostId}`;
+        for (let attempt = 1; attempt <= 3; attempt += 1) {
+          yield* TestClock.adjust("1 minute");
+          yield* store.claimDueJobs("publishPost", 10);
+          if (attempt < 3) {
+            const nowAfterClaim = yield* Clock.currentTimeMillis;
+            yield* store.failJob(jobId, "transient", nowAfterClaim, attempt);
+          }
+        }
+        yield* TestClock.adjust(Duration.minutes(10));
+
+        yield* runPostDispatchOnce(10);
+        yield* harness.runtime.control.drain;
+        const settledView = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
+        expect(settledView?.posts[expPostId]?.status).toBe("published");
+      }).pipe(Effect.provide(harness.fullLayer));
+    },
+  );
+});

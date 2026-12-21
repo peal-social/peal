@@ -9,12 +9,14 @@ import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 
 export const PostPart = Schema.Struct({
+  altTextByMediaId: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   mediaIds: Schema.Array(MediaAssetId),
   text: Schema.String,
 });
 export type PostPart = typeof PostPart.Type;
 
 export const PostTargetSpec = Schema.Struct({
+  firstComment: Schema.optionalKey(Schema.String),
   options: Schema.optionalKey(TargetOptionsSchema),
   overrideParts: Schema.optionalKey(Schema.Array(PostPart)),
   platform: SocialPlatform,
