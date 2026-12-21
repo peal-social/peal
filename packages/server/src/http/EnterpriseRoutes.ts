@@ -30,7 +30,6 @@ import {
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
 import { stripTrailingSlashes, timingSafeEqualHex } from "../shared/ServerHelpers.ts";
-import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogService.ts";
 import {
   isSafeIdentifier,
   randomTokenHex,
@@ -46,14 +45,6 @@ interface LocalMediaObject {
   readonly bytes: Uint8Array;
   readonly contentType: string;
 }
-
-const SignUpUserIdSchema = Schema.fromJsonString(
-  Schema.Struct({
-    user: Schema.Struct({
-      id: Schema.NonEmptyString,
-    }),
-  }),
-);
 
 const MAX_AUTH_BODY_BYTES = 512 * 1024;
 const MAX_STRIPE_WEBHOOK_BYTES = 256 * 1024;
@@ -390,7 +381,6 @@ export const EnterpriseRoutes = HttpRouter.use(
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
-    const maybePostHog = yield* Effect.serviceOption(PostHogService);
 
     const withRouteServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       effect.pipe(
@@ -458,30 +448,8 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         const webReq = yield* toWebRequest(request, config.apiUrl, MAX_AUTH_BODY_BYTES);
         const webRes = yield* Effect.promise(() => betterAuth.handler(webReq));
-        const response = yield* fromWebResponse(webRes);
 
-        if (
-          Option.isSome(maybePostHog) &&
-          request.method === "POST" &&
-          normalizedPath.startsWith("/api/auth/sign-up/") &&
-          response.status >= 200 &&
-          response.status < 300 &&
-          response.body._tag === "Uint8Array"
-        ) {
-          const decoded = yield* Schema.decodeEffect(SignUpUserIdSchema)(
-            new TextDecoder().decode(response.body.body),
-          ).pipe(Effect.option);
-          if (Option.isSome(decoded)) {
-            const posthogSessionId = extractPostHogSessionId(request.headers);
-            yield* maybePostHog.value.capture({
-              distinctId: decoded.value.user.id,
-              event: "user_signed_up",
-              ...(posthogSessionId !== undefined ? { posthogSessionId } : {}),
-            });
-          }
-        }
-
-        return response;
+        return yield* fromWebResponse(webRes);
       }).pipe(Effect.catch((res) => Effect.succeed(res))),
     );
 
@@ -1078,7 +1046,11 @@ export const EnterpriseRoutes = HttpRouter.use(
         const base = defaultSamlConfig(workspaceId, config.apiUrl);
         const existing = yield* store
           .getSamlConfig(workspaceId)
-          .pipe(Effect.orElseSucceed(() => null));
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+            ),
+          );
 
         const normalizedDomain = (body.domain ?? existing?.domain ?? "").trim().toLowerCase();
         const normalizedMetadataUrl = (body.metadataUrl ?? existing?.metadataUrl ?? "").trim();
@@ -1159,18 +1131,16 @@ export const EnterpriseRoutes = HttpRouter.use(
           workspaceId,
         };
 
-        yield* store
-          .upsertSamlConfig(updated)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
-
         let registrationError: string | null = null;
-        if (!updated.enabled) {
-          yield* betterAuth.disableSamlProvider(updated.providerId).pipe(Effect.ignore);
-        } else if (updated.domain.length > 0) {
+        if (!updated.enabled || updated.domain.length === 0) {
+          yield* betterAuth
+            .disableSamlProvider(updated.providerId)
+            .pipe(
+              Effect.mapError((err) =>
+                HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+              ),
+            );
+        } else {
           const regOutcome = yield* betterAuth
             .registerSamlProvider({
               acsUrl: updated.acsUrl,
@@ -1188,8 +1158,25 @@ export const EnterpriseRoutes = HttpRouter.use(
               Effect.as(null as string | null),
               Effect.catch((err) => Effect.succeed(err.reason)),
             );
-          registrationError = regOutcome;
+          if (regOutcome !== null) {
+            registrationError = regOutcome;
+            yield* betterAuth
+              .disableSamlProvider(updated.providerId)
+              .pipe(
+                Effect.mapError((err) =>
+                  HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+                ),
+              );
+          }
         }
+
+        yield* store
+          .upsertSamlConfig(updated)
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+            ),
+          );
 
         yield* recordOwnerAudit({
           action: updated.enabled ? "security.saml.enabled" : "security.saml.updated",
@@ -1223,7 +1210,11 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         const existing = yield* store
           .getSamlConfig(workspaceId)
-          .pipe(Effect.orElseSucceed(() => null));
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+            ),
+          );
 
         if (existing === null || existing.domain.length === 0 || !existing.verificationToken) {
           return HttpServerResponse.jsonUnsafe(
@@ -1235,7 +1226,6 @@ export const EnterpriseRoutes = HttpRouter.use(
         const dnsResult = yield* betterAuth.verifySamlDomainDns({
           domain: existing.domain,
           expectedToken: existing.verificationToken,
-          providerId: existing.providerId,
         });
 
         if (!dnsResult.verified) {
@@ -1255,20 +1245,13 @@ export const EnterpriseRoutes = HttpRouter.use(
           domainVerified: true,
         };
 
-        yield* store
-          .upsertSamlConfig(updated)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
-
+        let registrationError: string | null = null;
         if (
           updated.enabled &&
           updated.certificate.length > 0 &&
           (updated.entryPoint ?? "").length > 0
         ) {
-          yield* betterAuth
+          const regOutcome = yield* betterAuth
             .registerSamlProvider({
               acsUrl: updated.acsUrl,
               certificate: updated.certificate,
@@ -1281,8 +1264,37 @@ export const EnterpriseRoutes = HttpRouter.use(
               providerId: updated.providerId,
               workspaceId,
             })
-            .pipe(Effect.ignore);
+            .pipe(
+              Effect.as(null as string | null),
+              Effect.catch((err) => Effect.succeed(err.reason)),
+            );
+          if (regOutcome !== null) {
+            registrationError = regOutcome;
+            yield* betterAuth
+              .disableSamlProvider(updated.providerId)
+              .pipe(
+                Effect.mapError((err) =>
+                  HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+                ),
+              );
+          }
+        } else {
+          yield* betterAuth
+            .disableSamlProvider(updated.providerId)
+            .pipe(
+              Effect.mapError((err) =>
+                HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+              ),
+            );
         }
+
+        yield* store
+          .upsertSamlConfig(updated)
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+            ),
+          );
 
         yield* recordOwnerAudit({
           action: "security.saml.domain_verified",
@@ -1295,6 +1307,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         });
 
         return HttpServerResponse.jsonUnsafe({
+          ...(registrationError !== null ? { registrationWarning: registrationError } : {}),
           domain: updated.domain,
           saml: updated,
           verified: true,
@@ -1311,9 +1324,14 @@ export const EnterpriseRoutes = HttpRouter.use(
         const workspaceId = params["workspaceId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
         const body = yield* readBoundedJsonBody(request, ScimToggleBodySchema);
-        const existing =
-          (yield* store.getScimConfig(workspaceId).pipe(Effect.orElseSucceed(() => null))) ??
-          defaultScimConfig(workspaceId, config.apiUrl);
+        const existingRow = yield* store
+          .getScimConfig(workspaceId)
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+            ),
+          );
+        const existing = existingRow ?? defaultScimConfig(workspaceId, config.apiUrl);
 
         const updated: EnterpriseScimRecord = {
           ...existing,
@@ -1359,9 +1377,14 @@ export const EnterpriseRoutes = HttpRouter.use(
         const params = yield* HttpRouter.params;
         const workspaceId = params["workspaceId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
-        const existing =
-          (yield* store.getScimConfig(workspaceId).pipe(Effect.orElseSucceed(() => null))) ??
-          defaultScimConfig(workspaceId, config.apiUrl);
+        const existingRow = yield* store
+          .getScimConfig(workspaceId)
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+            ),
+          );
+        const existing = existingRow ?? defaultScimConfig(workspaceId, config.apiUrl);
 
         const rawToken = `peal_scim_${randomTokenHex(24)}`;
         const tokenHash = yield* sha256Hex(rawToken);
@@ -1510,7 +1533,13 @@ export const EnterpriseRoutes = HttpRouter.use(
         const appId = params["appId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
 
-        const apps = yield* store.listOAuthApps(workspaceId).pipe(Effect.orElseSucceed(() => []));
+        const apps = yield* store
+          .listOAuthApps(workspaceId)
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+            ),
+          );
         const existingApp = apps.find((entry) => entry.id === appId);
         if (existingApp === undefined) {
           return HttpServerResponse.jsonUnsafe(
@@ -1558,7 +1587,13 @@ export const EnterpriseRoutes = HttpRouter.use(
         const appId = params["appId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
 
-        const apps = yield* store.listOAuthApps(workspaceId).pipe(Effect.orElseSucceed(() => []));
+        const apps = yield* store
+          .listOAuthApps(workspaceId)
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+            ),
+          );
         const existingApp = apps.find((entry) => entry.id === appId);
         if (existingApp === undefined) {
           return HttpServerResponse.jsonUnsafe(
@@ -1680,7 +1715,11 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         const existingKeys = yield* store
           .listApiKeys(workspaceId)
-          .pipe(Effect.orElseSucceed(() => []));
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+            ),
+          );
 
         if (!existingKeys.some((item) => item.id === keyId)) {
           return HttpServerResponse.jsonUnsafe(
@@ -1689,7 +1728,13 @@ export const EnterpriseRoutes = HttpRouter.use(
           );
         }
 
-        yield* auth.revokeApiKey(ApiKeyId.make(keyId));
+        yield* auth
+          .revokeApiKey(ApiKeyId.make(keyId))
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+            ),
+          );
 
         yield* recordOwnerAudit({
           action: "api_key.revoked",

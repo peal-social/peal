@@ -18,6 +18,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -38,6 +39,8 @@ import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
 import { stripTrailingSlashes, toMs } from "../shared/ServerHelpers.ts";
+import type { PostHogServiceShape } from "../telemetry/PostHogService.ts";
+import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogService.ts";
 
 const USER_CLEANUP_RETRY_SCHEDULE = Schedule.exponential("100 millis").pipe(
   Schedule.upTo({ times: 3 }),
@@ -348,9 +351,10 @@ const buildBetterAuthInstance = (input: {
     | { readonly dialect: Dialect; readonly transaction: boolean; readonly type: "postgres" }
     | ReturnType<typeof memoryAdapter>;
   readonly mailer: MailerShape | null;
+  readonly posthog: PostHogServiceShape | null;
   readonly store: OperationalStoreShape;
 }) => {
-  const { config, database, mailer, store } = input;
+  const { config, database, mailer, posthog, store } = input;
   const authSecret = Redacted.value(config.authSecret);
   const apiBase = stripTrailingSlashes(config.apiUrl);
   const appBase = stripTrailingSlashes(config.appUrl);
@@ -410,7 +414,7 @@ const buildBetterAuthInstance = (input: {
         const userId = projected.userId;
 
         if (!projected.active) {
-          await Effect.runPromise(store.deleteMembership(workspaceId, userId).pipe(Effect.ignore));
+          await Effect.runPromise(store.deleteMembership(workspaceId, userId));
           await context.database.deleteMany({
             model: "session",
             where: [{ field: "userId", value: userId }],
@@ -426,21 +430,19 @@ const buildBetterAuthInstance = (input: {
           const name = Option.isSome(decodedUser) ? (decodedUser.value.name ?? email) : userId;
 
           const existingMembership = await Effect.runPromise(
-            store.getMembership(workspaceId, userId).pipe(Effect.orElseSucceed(() => null)),
+            store.getMembership(workspaceId, userId),
           );
           const role = existingMembership?.role ?? "editor";
 
           await Effect.runPromise(
-            store
-              .upsertMembership({
-                email: email.length > 0 ? email : `${userId}@scim.local`,
-                mfaEnabled: existingMembership?.mfaEnabled ?? false,
-                name: name.length > 0 ? name : userId,
-                role,
-                userId,
-                workspaceId,
-              })
-              .pipe(Effect.ignore),
+            store.upsertMembership({
+              email: email.length > 0 ? email : `${userId}@scim.local`,
+              mfaEnabled: existingMembership?.mfaEnabled ?? false,
+              name: name.length > 0 ? name : userId,
+              role,
+              userId,
+              workspaceId,
+            }),
           );
         }
 
@@ -487,6 +489,35 @@ const buildBetterAuthInstance = (input: {
     },
     baseURL: config.apiUrl,
     database,
+    databaseHooks: {
+      user: {
+        create: {
+          after: async (createdUser, context) => {
+            if (posthog === null) {
+              return;
+            }
+
+            const rawSessionId = context?.headers?.get("x-posthog-session-id");
+            const posthogSessionId =
+              rawSessionId !== null && rawSessionId !== undefined
+                ? extractPostHogSessionId(
+                    Headers.fromInput({ "x-posthog-session-id": rawSessionId }),
+                  )
+                : undefined;
+
+            await Effect.runPromise(
+              posthog
+                .capture({
+                  distinctId: createdUser.id,
+                  event: "user_signed_up",
+                  ...(posthogSessionId !== undefined ? { posthogSessionId } : {}),
+                })
+                .pipe(Effect.ignoreCause),
+            );
+          },
+        },
+      },
+    },
     emailAndPassword: {
       enabled: true,
       requireEmailVerification,
@@ -764,7 +795,7 @@ export interface PealBetterAuthShape {
   readonly deleteWorkspaceAuthDataStrict: (
     workspaceId: string,
   ) => Effect.Effect<void, EnterpriseAuthError>;
-  readonly disableSamlProvider: (providerId: string) => Effect.Effect<void>;
+  readonly disableSamlProvider: (providerId: string) => Effect.Effect<void, EnterpriseAuthError>;
   readonly getSession: (headers: globalThis.Headers) => Effect.Effect<{
     readonly email: string;
     readonly emailVerified: boolean;
@@ -803,7 +834,6 @@ export interface PealBetterAuthShape {
   readonly verifySamlDomainDns: (input: {
     readonly domain: string;
     readonly expectedToken: string;
-    readonly providerId: string;
   }) => Effect.Effect<{ readonly verified: boolean; readonly reason?: string }>;
 }
 
@@ -818,6 +848,16 @@ export interface PealBetterAuthShape {
 export class PealBetterAuth extends Context.Service<PealBetterAuth, PealBetterAuthShape>()(
   "Peal/BetterAuth",
 ) {}
+
+/**
+ * Overridable DNS TXT lookup resolver for SAML domain verification.
+ * Defaults to Node's `dns/promises` `resolveTxt`; tests may override via `Layer.succeed`.
+ */
+export const SamlDnsTxtResolver = Context.Reference<
+  (host: string) => Promise<readonly (readonly string[])[]>
+>("Peal/SamlDnsTxtResolver", {
+  defaultValue: () => resolveTxt,
+});
 
 const isLoopbackHttpRedirect = (uri: string): boolean => {
   try {
@@ -864,6 +904,8 @@ export const PealBetterAuthLive: Layer.Layer<
     const store = yield* OperationalStore;
     const maybeSql = yield* Effect.serviceOption(SqlClient);
     const maybeMailer = yield* Effect.serviceOption(Mailer);
+    const maybePostHog = yield* Effect.serviceOption(PostHogService);
+    const resolveTxtFn = yield* SamlDnsTxtResolver;
 
     let database:
       | { readonly dialect: Dialect; readonly transaction: boolean; readonly type: "postgres" }
@@ -899,6 +941,7 @@ export const PealBetterAuthLive: Layer.Layer<
       config,
       database,
       mailer: Option.isSome(maybeMailer) ? maybeMailer.value : null,
+      posthog: Option.isSome(maybePostHog) ? maybePostHog.value : null,
       store,
     });
 
@@ -1147,7 +1190,10 @@ export const PealBetterAuthLive: Layer.Layer<
 
     const disableSamlProvider: PealBetterAuthShape["disableSamlProvider"] = (providerId) =>
       Effect.tryPromise({
-        catch: () => undefined,
+        catch: (err) =>
+          new EnterpriseAuthError({
+            reason: `Failed to disable SAML provider "${providerId}": ${String(err)}`,
+          }),
         try: async () => {
           const ctx = await auth.$context;
           await ctx.adapter.deleteMany({
@@ -1155,15 +1201,11 @@ export const PealBetterAuthLive: Layer.Layer<
             where: [{ field: "providerId", value: providerId }],
           });
         },
-      }).pipe(
-        Effect.asVoid,
-        Effect.orElseSucceed(() => undefined),
-      );
+      });
 
     const verifySamlDomainDns: PealBetterAuthShape["verifySamlDomainDns"] = ({
       domain,
       expectedToken,
-      providerId,
     }) =>
       Effect.gen(function* () {
         const cleanDomain = domain.trim().toLowerCase().replace(/\.+$/u, "");
@@ -1177,7 +1219,7 @@ export const PealBetterAuthLive: Layer.Layer<
         for (const host of lookups) {
           const records = yield* Effect.tryPromise({
             catch: () => new EnterpriseAuthError({ reason: `DNS TXT lookup failed for ${host}` }),
-            try: () => resolveTxt(host),
+            try: () => resolveTxtFn(host),
           }).pipe(Effect.orElseSucceed(() => [] as readonly (readonly string[])[]));
           if (records.some((chunks) => chunks.join("").includes(expectedToken))) {
             matched = true;
@@ -1191,18 +1233,6 @@ export const PealBetterAuthLive: Layer.Layer<
             verified: false,
           };
         }
-
-        yield* Effect.tryPromise({
-          catch: () => undefined,
-          try: async () => {
-            const ctx = await auth.$context;
-            await ctx.adapter.updateMany({
-              model: "ssoProvider",
-              update: { domainVerified: true },
-              where: [{ field: "providerId", value: providerId }],
-            });
-          },
-        }).pipe(Effect.ignore);
 
         return { verified: true };
       });
