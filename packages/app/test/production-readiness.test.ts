@@ -20,6 +20,7 @@ import {
   reviewTokenOf,
   scheduledLabelForDayOfWeek,
 } from "../src/app/AppHelpers.ts";
+import { mergeHydratedWorkspace, persistWorkspaceLocalMeta } from "../src/app/handlers/shared.ts";
 import { AdsView } from "../src/features/ads/AdsView.ts";
 import { buildOrganicCsv } from "../src/features/analytics/AnalyticsView.ts";
 import { AuthScreenView } from "../src/features/auth/AuthViews.ts";
@@ -66,8 +67,12 @@ import {
   captureAppPageview,
   groupAppWorkspace,
   identifyAppUser,
+  pendingPostHogActionsSnapshot,
   pendingPostHogQueueLength,
   resetPostHogOnSignOut,
+  scrubClientRoute,
+  scrubClientUrl,
+  scrubPostHogEvent,
 } from "../src/telemetry/PostHogClient.ts";
 
 const makeTestAppLayer = (initialPath: string) =>
@@ -691,6 +696,110 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
     assert.equal(pendingPostHogQueueLength(), 0);
   });
 
+  it("scrubs review, connect, and invite tokens and query params in captureAppPageview and PostHog before_send", () => {
+    const reviewToken = "rev_synthetic_0123456789abcdef01234567";
+    const connectToken = "con_synthetic_0123456789abcdef01234567";
+    const inviteToken = "inv_synthetic_0123456789abcdef01234567";
+    const inviteEmail = "guest@northwind.example";
+
+    assert.equal(scrubClientRoute(`/review/${reviewToken}`), "/review/:token");
+    assert.equal(scrubClientRoute(`/connect/${connectToken}?connected=x`), "/connect/:token");
+    assert.equal(
+      scrubClientRoute(
+        `/invite/${inviteToken}?email=${encodeURIComponent(inviteEmail)}&workspace=acme`,
+      ),
+      "/invite/:token",
+    );
+    assert.equal(
+      scrubClientRoute("/oauth/consent?client_id=cli_1&consent_code=synthetic_consent_code"),
+      "/oauth/consent",
+    );
+    assert.equal(
+      scrubClientUrl(`https://app.peal.example/review/${reviewToken}?tab=comments#top`),
+      "https://app.peal.example/review/:token",
+    );
+    assert.equal(
+      scrubClientUrl(`https://app.peal.example/invite/${inviteToken}?email=${inviteEmail}`),
+      "https://app.peal.example/invite/:token",
+    );
+    assert.equal(scrubClientUrl("$direct"), "$direct");
+
+    resetPostHogOnSignOut();
+    captureAppPageview(AppRoute.printPath(AppRoute.Review({ params: { token: reviewToken } })));
+    captureAppPageview(AppRoute.printPath(AppRoute.Connect({ params: { token: connectToken } })));
+    captureAppPageview(
+      AppRoute.printPath(
+        AppRoute.Invite({
+          params: { slug: inviteToken },
+          search: { email: inviteEmail, workspace: "acme" },
+        }),
+      ),
+    );
+
+    const queued = pendingPostHogActionsSnapshot();
+    assert.equal(queued.length, 3);
+    const queuedJson = JSON.stringify(queued);
+    assert.notInclude(queuedJson, reviewToken);
+    assert.notInclude(queuedJson, connectToken);
+    assert.notInclude(queuedJson, inviteToken);
+    assert.notInclude(queuedJson, inviteEmail);
+    assert.deepStrictEqual(
+      queued.map((action) => (action._tag === "capture" ? action.properties?.["path"] : null)),
+      ["/review/:token", "/connect/:token", "/invite/:token"],
+    );
+    resetPostHogOnSignOut();
+
+    const scrubbedAutocapture = scrubPostHogEvent({
+      $set_once: {
+        $initial_current_url: `https://app.peal.example/invite/${inviteToken}?email=${inviteEmail}`,
+        $initial_pathname: `/invite/${inviteToken}`,
+        $initial_referrer: `https://mail.example/open?token=${reviewToken}`,
+      },
+      event: "$autocapture",
+      properties: {
+        $current_url: `https://app.peal.example/review/${reviewToken}?source=email`,
+        $elements: [
+          {
+            attr__href: `https://app.peal.example/connect/${connectToken}?connected=x`,
+            tag_name: "a",
+          },
+        ],
+        $groups: { workspace: "ws_123" },
+        $pathname: `/review/${reviewToken}`,
+        $prev_pageview_pathname: `/connect/${connectToken}`,
+        $referrer: `https://app.peal.example/invite/${inviteToken}?email=${inviteEmail}`,
+        $set_once: {
+          $initial_current_url: `https://app.peal.example/connect/${connectToken}?foo=bar`,
+        },
+        path: `/review/${reviewToken}`,
+      },
+      uuid: "evt_synthetic_1",
+    });
+
+    const eventJson = JSON.stringify(scrubbedAutocapture);
+    assert.notInclude(eventJson, reviewToken);
+    assert.notInclude(eventJson, connectToken);
+    assert.notInclude(eventJson, inviteToken);
+    assert.notInclude(eventJson, inviteEmail);
+    assert.equal(
+      scrubbedAutocapture.properties["$current_url"],
+      "https://app.peal.example/review/:token",
+    );
+    assert.equal(scrubbedAutocapture.properties["$pathname"], "/review/:token");
+    assert.equal(scrubbedAutocapture.properties["$prev_pageview_pathname"], "/connect/:token");
+    assert.equal(
+      scrubbedAutocapture.properties["$referrer"],
+      "https://app.peal.example/invite/:token",
+    );
+    assert.deepStrictEqual(scrubbedAutocapture.properties["$groups"], { workspace: "ws_123" });
+    assert.equal(
+      scrubbedAutocapture.$set_once?.["$initial_current_url"],
+      "https://app.peal.example/invite/:token",
+    );
+    assert.equal(scrubbedAutocapture.$set_once?.["$initial_pathname"], "/invite/:token");
+    assert.equal(scrubbedAutocapture.$set_once?.["$initial_referrer"], "https://mail.example/open");
+  });
+
   it.effect("navigates Calendar Week Prev/Next/Today and switches to a 7-column Month grid", () =>
     Effect.gen(function* () {
       const scene = yield* HtmlScene.make(App, {
@@ -765,7 +874,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
             events: ["post.published", "ad_change.proposed"],
             id: "wh_1",
             lastDeliveryStatus: "Pending first event",
-            signingSecret: "whsec_test_1",
             url: "https://hooks.acme.example/peal",
           },
         ],
@@ -773,10 +881,82 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
       memoryStorage,
     );
 
+    const rawSavedMeta = memoryStorage.getItem("peal:user_1:ws_1:meta") ?? "";
+    assert.notInclude(rawSavedMeta, "signingSecret");
+
     const loaded = readWorkspaceLocalMeta("user_1", "ws_1", memoryStorage);
     assert.equal(loaded?.clientConnectLink, "https://app.peal.social/connect/con_real");
     assert.equal(loaded?.webhooks?.length, 1);
+    assert.isFalse("signingSecret" in (loaded?.webhooks?.[0] ?? {}));
     assert.isNull(readWorkspaceLocalMeta("user_2", "ws_1", memoryStorage));
+
+    // Legacy localStorage payloads containing plaintext signingSecret must decode cleanly,
+    // strip signingSecret from the hydrated metadata, and rewrite storage without it.
+    const legacySecret = "whsec_synthetic_legacy_0123456789abcdef";
+    memoryStorage.setItem(
+      "peal:user_1:ws_legacy:meta",
+      JSON.stringify({
+        webhooks: [
+          {
+            active: true,
+            events: ["post.published"],
+            id: "wh_legacy_1",
+            lastDeliveryStatus: "200 OK",
+            signingSecret: legacySecret,
+            url: "https://hooks.acme.example/legacy",
+          },
+        ],
+      }),
+    );
+    const loadedLegacy = readWorkspaceLocalMeta("user_1", "ws_legacy", memoryStorage);
+    assert.equal(loadedLegacy?.webhooks?.length, 1);
+    assert.equal(loadedLegacy?.webhooks?.[0]?.id, "wh_legacy_1");
+    assert.isFalse("signingSecret" in (loadedLegacy?.webhooks?.[0] ?? {}));
+    assert.notInclude(memoryStorage.getItem("peal:user_1:ws_legacy:meta") ?? "", legacySecret);
+    assert.notInclude(memoryStorage.getItem("peal:user_1:ws_legacy:meta") ?? "", "signingSecret");
+
+    // persistWorkspaceLocalMeta + mergeHydratedWorkspace must never persist or rehydrate webhook signingSecret.
+    const origLocalStorage = globalThis.localStorage;
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: memoryStorage,
+      writable: true,
+    });
+    try {
+      const wsWithSecret = {
+        ...emptyWs,
+        id: "ws_no_secret_persist",
+        webhooks: [
+          {
+            active: true,
+            events: ["post.published"],
+            id: "wh_ephemeral_1",
+            lastDeliveryStatus: "Pending first event",
+            signingSecret: "whsec_synthetic_ephemeral_0123456789",
+            url: "https://hooks.acme.example/ephemeral",
+          },
+        ],
+      };
+      persistWorkspaceLocalMeta("user_1", wsWithSecret);
+      const persistedRaw = memoryStorage.getItem("peal:user_1:ws_no_secret_persist:meta") ?? "";
+      assert.notInclude(persistedRaw, "whsec_synthetic_ephemeral_0123456789");
+      assert.notInclude(persistedRaw, "signingSecret");
+
+      const rehydrated = mergeHydratedWorkspace("user_1", undefined, {
+        ...emptyWs,
+        id: "ws_no_secret_persist",
+        webhooks: [],
+      });
+      assert.equal(rehydrated.webhooks.length, 1);
+      assert.equal(rehydrated.webhooks[0]?.id, "wh_ephemeral_1");
+      assert.equal(rehydrated.webhooks[0]?.signingSecret, "");
+    } finally {
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        value: origLocalStorage,
+        writable: true,
+      });
+    }
 
     clearWorkspacePersistence("user_1", "ws_1", memoryStorage);
     assert.isNull(readWorkspaceLocalMeta("user_1", "ws_1", memoryStorage));

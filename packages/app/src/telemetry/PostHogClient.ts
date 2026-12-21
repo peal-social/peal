@@ -1,4 +1,5 @@
-import type { PostHog } from "posthog-js";
+import * as Predicate from "effect/Predicate";
+import type { CaptureResult, JsonRecord, JsonType, PostHog, Properties } from "posthog-js";
 
 type PostHogClientEvent =
   | "account_deleted"
@@ -45,10 +46,26 @@ const JWT_RE = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g
 const DISCORD_WEBHOOK_URL_RE =
   /https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/[^\s"'<>)]+/giu;
 const SECRET_PREFIX_RE =
-  /\b(?:(?:peal_sk|peal_mcp|peal_dev|sk_live|sk_test|rk_live|rk_test|whsec|re|phx|phc|github_pat|AKIA|ASIA)[A-Za-z0-9_-]{6,}|(?:sk-ant-|sk-proj-|xaat-|xapt-|xox[baprs]-)[A-Za-z0-9_-]{6,}|gh[pousr]_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|EAA[A-Za-z0-9]{20,})\b/gu;
+  /\b(?:(?:peal_sk|peal_mcp|peal_dev|peal_scim|sk_live|sk_test|rk_live|rk_test|whsec|re|phx|phc|github_pat|AKIA|ASIA)[A-Za-z0-9_-]{6,}|(?:rev_|con_)[A-Za-z0-9._-]{8,}|(?:sk-ant-|sk-proj-|xaat-|xapt-|xox[baprs]-)[A-Za-z0-9_-]{6,}|gh[pousr]_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|EAA[A-Za-z0-9]{20,})\b/gu;
 const URL_WITH_QUERY_OR_HASH_RE = /(https?:\/\/[^\s?#]+)[?#][^\s]*/giu;
 const LONG_TOKEN_BLOB_RE = /\b[A-Za-z0-9_-]{32,}\b/gu;
-const SENSITIVE_ROUTE_RE = /^\/(review|connect|invite)\/[^/]+/u;
+const SENSITIVE_ROUTE_RE = /^\/(api\/public\/)?(review|connect|invite)\/[^/]+/u;
+const POSTHOG_URL_PROPERTY_KEYS = new Set([
+  "$current_url",
+  "$el_attr__href",
+  "$initial_current_url",
+  "$initial_pathname",
+  "$initial_referrer",
+  "$pathname",
+  "$prev_pageview_last_url",
+  "$prev_pageview_pathname",
+  "$raw_referrer",
+  "$referrer",
+  "attr__href",
+  "href",
+  "path",
+  "route",
+]);
 
 interface ScrubbedClientError {
   readonly colno?: number;
@@ -119,15 +136,87 @@ const scrubClientFilename = (raw: string | undefined): string | undefined => {
     : withoutQuery;
 };
 
-/** Normalizes browser pathname for error telemetry (no query string, no capability tokens). */
-const scrubClientRoute = (rawPathname: string | undefined): string => {
+/** Normalizes browser pathname for telemetry (no query string, no hash, no capability tokens). */
+export const scrubClientRoute = (rawPathname: string | undefined): string => {
   const clean = (rawPathname ?? "/").split("?")[0]?.split("#")[0]?.trim() ?? "/";
   if (clean.length === 0) {
     return "/";
   }
 
-  return clean.replace(SENSITIVE_ROUTE_RE, "/$1/:token");
+  return clean.replace(
+    SENSITIVE_ROUTE_RE,
+    (_match, apiPrefix: string | undefined, kind: string) => `/${apiPrefix ?? ""}${kind}/:token`,
+  );
 };
+
+/** Scrubs full HTTP(S) URLs and relative paths to strip query strings, hashes, and capability tokens. */
+export const scrubClientUrl = (rawUrl: string): string => {
+  const trimmed = rawUrl.trim();
+  if (trimmed.length === 0) {
+    return trimmed;
+  }
+
+  if (/^https?:\/\//iu.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+
+      return `${parsed.origin}${scrubClientRoute(parsed.pathname)}`;
+    } catch {
+      const withoutQuery = trimmed.split("?")[0]?.split("#")[0] ?? "";
+
+      return withoutQuery.replace(
+        /\/(api\/public\/)?(review|connect|invite)\/[^/]+/u,
+        (_match, apiPrefix: string | undefined, kind: string) =>
+          `/${apiPrefix ?? ""}${kind}/:token`,
+      );
+    }
+  }
+
+  if (trimmed.startsWith("/")) {
+    return scrubClientRoute(trimmed);
+  }
+
+  return trimmed;
+};
+
+const isJsonRecord = (value: JsonType): value is JsonRecord =>
+  Predicate.isObject(value) && !Array.isArray(value);
+
+const scrubPostHogRecord = (record: JsonRecord): JsonRecord => {
+  const next = new Map<string, JsonType>();
+
+  for (const [key, value] of Object.entries(record)) {
+    if (POSTHOG_URL_PROPERTY_KEYS.has(key) && Predicate.isString(value)) {
+      next.set(key, scrubClientUrl(value));
+    } else if ((key === "$set" || key === "$set_once") && isJsonRecord(value)) {
+      next.set(key, scrubPostHogRecord(value));
+    } else if (key === "$elements" && Array.isArray(value)) {
+      next.set(
+        key,
+        value.map((element) => (isJsonRecord(element) ? scrubPostHogRecord(element) : element)),
+      );
+    } else {
+      next.set(key, value);
+    }
+  }
+
+  return Object.fromEntries(next);
+};
+
+const scrubPostHogProperties = (properties: Properties): Properties =>
+  isJsonRecord(properties) ? scrubPostHogRecord(properties) : properties;
+
+/**
+ * PostHog `before_send` hook that scrubs review/connect/invite tokens and query strings from
+ * URL and path properties on every captured event (including autocapture, `$pageview`, `$pageleave`,
+ * `$set`, and `$set_once`) without touching person/group linkage flags.
+ */
+export const scrubPostHogEvent = (event: CaptureResult): CaptureResult => ({
+  ...event,
+  ...(event.$set !== undefined ? { $set: scrubPostHogProperties(event.$set) } : {}),
+  ...(event.$set_once !== undefined ? { $set_once: scrubPostHogProperties(event.$set_once) } : {}),
+  properties: scrubPostHogProperties(event.properties),
+});
 
 const isStringRejectionReason = (value: PromiseRejectionEvent["reason"]): value is string =>
   typeof value === "string";
@@ -290,6 +379,7 @@ export const initPostHog = (config: PostHogClientConfig): Promise<boolean> => {
     .then(({ default: posthog }) => {
       posthog.init(apiKey, {
         api_host: config.relayHost ?? "/pulse/site/e/",
+        before_send: scrubPostHogEvent,
         capture_pageleave: true,
         capture_pageview: false,
         person_profiles: "identified_only",
@@ -373,13 +463,15 @@ export const captureAppEvent = (event: PostHogClientEvent, properties?: PostHogP
 
 /** Records an explicit virtual pageview on Effect UI route navigation (queued until PostHog finishes loading). */
 export const captureAppPageview = (path: string): void => {
+  const scrubbedPath = scrubClientRoute(path);
+
   if (posthogClient === null) {
-    enqueueAction({ _tag: "capture", event: "$pageview", properties: { path } });
+    enqueueAction({ _tag: "capture", event: "$pageview", properties: { path: scrubbedPath } });
 
     return;
   }
 
-  posthogClient.capture("$pageview", { path });
+  posthogClient.capture("$pageview", { path: scrubbedPath });
 };
 
 /** Returns the active `x-posthog-session-id` header for backend Effect tracing correlation. */
@@ -406,3 +498,8 @@ export const resetPostHogOnSignOut = (): void => {
 
 /** Test-only snapshot of queued pre-init actions (for unit verification of lazy-load replay). */
 export const pendingPostHogQueueLength = (): number => pendingActions.length;
+
+/** Test-only read-only copy of queued pre-init actions (for unit verification of scrubbing). */
+export const pendingPostHogActionsSnapshot = (): readonly PendingPostHogAction[] => [
+  ...pendingActions,
+];

@@ -3,11 +3,7 @@ import * as Option from "effect/Option";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
 import { QueryPersistence } from "effect/ui";
-import {
-  SampleMediaAsset,
-  SampleQueueSlot,
-  SampleWebhookEndpoint,
-} from "../state/WorkspaceData.ts";
+import { SampleMediaAsset, SampleQueueSlot } from "../state/WorkspaceData.ts";
 
 export const APP_CACHE_VERSION = "2.2.0";
 export const THEME_STORAGE_KEY = "peal:theme";
@@ -255,6 +251,16 @@ const PostLocalMetaSchema = Schema.Struct({
   xThreadFollowUpOverride: Schema.optional(Schema.String),
 });
 
+const PersistedWebhookEndpointSchema = Schema.Struct({
+  active: Schema.Boolean,
+  events: Schema.Array(Schema.String),
+  id: Schema.String,
+  lastDeliveryStatus: Schema.String,
+  url: Schema.String,
+});
+
+type PersistedWebhookEndpoint = typeof PersistedWebhookEndpointSchema.Type;
+
 const WorkspaceLocalMetaSchema = Schema.Struct({
   clientConnectLink: Schema.optional(Schema.String),
   logoColor: Schema.optional(Schema.String),
@@ -262,19 +268,31 @@ const WorkspaceLocalMetaSchema = Schema.Struct({
   postMetaById: Schema.optional(Schema.Record(Schema.String, PostLocalMetaSchema)),
   queueSlots: Schema.optional(Schema.Array(SampleQueueSlot)),
   reviewShareLink: Schema.optional(Schema.String),
-  webhooks: Schema.optional(Schema.Array(SampleWebhookEndpoint)),
+  webhooks: Schema.optional(Schema.Array(PersistedWebhookEndpointSchema)),
 });
 
 export type WorkspaceLocalMeta = typeof WorkspaceLocalMetaSchema.Type;
 const WorkspaceLocalMetaJson = Schema.fromJsonString(WorkspaceLocalMetaSchema);
+
+const sanitizePersistedWebhooks = (
+  webhooks: readonly PersistedWebhookEndpoint[],
+): readonly PersistedWebhookEndpoint[] =>
+  webhooks.map((hook) => ({
+    active: hook.active,
+    events: [...hook.events],
+    id: hook.id,
+    lastDeliveryStatus: hook.lastDeliveryStatus,
+    url: hook.url,
+  }));
 
 const workspaceMetaKey = (userId: string, workspaceId: string): string =>
   `${persistencePrefixFor(userId, workspaceId)}meta`;
 
 /**
  * Reads user+workspace-scoped client-retained metadata (uploaded media references,
- * registered webhooks, client connect/review URLs, and post display metadata) so reloads
- * preserve items without a backend list endpoint, while strictly isolated per user+workspace.
+ * non-secret webhook display metadata, client connect/review URLs, and post display metadata)
+ * so reloads preserve items without a backend list endpoint, while strictly isolated per
+ * user+workspace and stripping any legacy webhook `signingSecret` field cleanly.
  */
 export const readWorkspaceLocalMeta = (
   userId: string,
@@ -285,17 +303,29 @@ export const readWorkspaceLocalMeta = (
     return null;
   }
 
-  const raw = safeGetItem(resolveLocalStorage(storage), workspaceMetaKey(userId, workspaceId));
+  const target = resolveLocalStorage(storage);
+  const key = workspaceMetaKey(userId, workspaceId);
+  const raw = safeGetItem(target, key);
   if (raw === null || raw.trim().length === 0) {
     return null;
   }
 
   const decoded = Schema.decodeOption(WorkspaceLocalMetaJson)(raw);
+  if (Option.isNone(decoded)) {
+    return null;
+  }
 
-  return Option.isSome(decoded) ? decoded.value : null;
+  if (raw.includes('"signingSecret"')) {
+    const resaved = Schema.encodeOption(WorkspaceLocalMetaJson)(decoded.value);
+    if (Option.isSome(resaved)) {
+      safeSetItem(target, key, resaved.value);
+    }
+  }
+
+  return decoded.value;
 };
 
-/** Persists user+workspace-scoped client-retained metadata (evicted on sign-out/erasure). */
+/** Persists user+workspace-scoped client-retained metadata (never storing webhook signing secrets; evicted on sign-out/erasure). */
 export const saveWorkspaceLocalMeta = (
   userId: string,
   workspaceId: string,
@@ -306,7 +336,12 @@ export const saveWorkspaceLocalMeta = (
     return;
   }
 
-  const encoded = Schema.encodeOption(WorkspaceLocalMetaJson)(meta);
+  const sanitized: WorkspaceLocalMeta =
+    meta.webhooks !== undefined
+      ? { ...meta, webhooks: sanitizePersistedWebhooks(meta.webhooks) }
+      : meta;
+
+  const encoded = Schema.encodeOption(WorkspaceLocalMetaJson)(sanitized);
   if (Option.isSome(encoded)) {
     safeSetItem(resolveLocalStorage(storage), workspaceMetaKey(userId, workspaceId), encoded.value);
   }
