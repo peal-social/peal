@@ -97,12 +97,12 @@ const mcpScopes: readonly {
   },
   {
     access: "Read",
-    description: "Inspect Meta and Google Ads accounts, campaigns, and Change Sheets.",
+    description: "Inspect Meta and Google Ads accounts, campaigns, and ad proposals.",
     scope: "ads:read",
   },
   {
     access: "Propose-only",
-    description: "Create Meta/Google Ads Change Sheet proposals (never approves).",
+    description: "Create Meta and Google Ads proposals (never approves).",
     scope: "ads:propose",
   },
 ];
@@ -201,6 +201,7 @@ export const DeveloperApiKeysSettingsView = <M>(
         description: "No API keys have been created for this workspace yet.",
         icon: pealIcons.keyRound,
         title: "No tokens found",
+        variant: "tokens",
       }),
     options.workspace.apiKeys.length > 0 &&
       PealSettingsListCard(h, {
@@ -314,6 +315,7 @@ export const DeveloperOAuthAppsSettingsView = <M>(
         description: "Register an OAuth 2.1 app or connect an MCP client to see it listed here.",
         icon: pealIcons.appWindow,
         title: "No OAuth applications found",
+        variant: "oauth",
       }),
     options.workspace.oauthApps.length > 0 &&
       PealSettingsListCard(h, {
@@ -534,6 +536,7 @@ export const DeveloperWebhooksSettingsView = <M>(
           "Webhooks deliver HMAC-SHA256 signed HTTP events whenever posts publish, fail, or require reconnection.",
         icon: pealIcons.webhook,
         title: "Webhooks",
+        variant: "webhooks",
       }),
     options.workspace.webhooks.length > 0 &&
       PealSettingsListCard(h, {

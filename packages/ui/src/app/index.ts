@@ -41,7 +41,12 @@ export {
   type PealCommandPaletteOptions,
 } from "./PealCommandPalette.ts";
 export { PealCopyButton, type PealCopyButtonOptions } from "./PealCopyButton.ts";
-export { PealEmptyState, type PealEmptyStateOptions } from "./PealEmptyState.ts";
+export {
+  PealEmptyState,
+  type PealEmptyStateAccent,
+  type PealEmptyStateOptions,
+  type PealEmptyStateVariant,
+} from "./PealEmptyState.ts";
 export {
   PealInput,
   PealTextarea,

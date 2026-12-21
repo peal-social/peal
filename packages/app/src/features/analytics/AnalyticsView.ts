@@ -263,6 +263,7 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
       PealEmptyState(h, {
         description: "Add a connection to sync organic metrics.",
         title: "No analytics yet",
+        variant: "analytics",
       }),
     filtered.length > 0 &&
       PealSettingsListCard(h, {

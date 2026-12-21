@@ -178,7 +178,7 @@ export const AccountGeneralSettingsView = <M>(
           .on("click", options.onChangeAvatarDraft(preset))
           .children(preset);
       }),
-      mediaDescription: "Shown in the sidebar footer and Change Sheet approvals.",
+      mediaDescription: "Shown in the sidebar footer and ad proposal approvals.",
       mediaEditAriaLabel: `${options.avatarDraft} — Change account avatar`,
       mediaLabel: "Avatar",
       mediaMenuOpen: options.avatarMenuOpen,
@@ -416,7 +416,7 @@ export const AccountSecuritySettingsView = <M>(
             align: "right",
             checked: account.mfaEnabled,
             description:
-              "Require a TOTP authenticator code before approving high-spend ad Change Sheets or rotating keys.",
+              "Require a TOTP authenticator code before approving high-spend ad proposals or rotating keys.",
             label: "Authenticator app (TOTP)",
             name: "account-mfa-totp",
             onToggle: options.onToggleMfa,
@@ -709,7 +709,7 @@ const notificationRows: readonly {
   },
   {
     description:
-      "Notify workspace owners when a teammate or MCP agent proposes a Meta/Google Ads Change Sheet.",
+      "Notify workspace owners when a teammate or MCP agent creates a Meta or Google Ads proposal.",
     key: "adProposals",
     label: "Ad change proposals requiring sign-off",
   },

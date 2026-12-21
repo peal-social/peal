@@ -787,6 +787,7 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
             ? "No posts match the current search or filters."
             : "Schedule your first post across all 8 social platforms.",
         title: "No posts found",
+        variant: "posts",
       }),
 
     // List view: Compact Rows density

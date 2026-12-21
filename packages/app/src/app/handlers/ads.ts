@@ -46,7 +46,7 @@ export const adsHandlers = {
           seq,
           "Ad account not connected",
           "warning",
-          "Connect the target ad account under Accounts before approving Change Sheets.",
+          "Connect the target ad account under Accounts before approving ad proposals.",
         ),
       });
     }
@@ -59,7 +59,7 @@ export const adsHandlers = {
           seq,
           "Account is read-only",
           "warning",
-          "Enable writes under Accounts before approving Change Sheets.",
+          "Enable writes under Accounts before approving ad proposals.",
         ),
       });
     }
@@ -105,7 +105,7 @@ export const adsHandlers = {
             AppMessage.RemoteActionCompleted({
               error: res.ok ? null : res.error,
               ok: res.ok,
-              successMessage: res.ok ? "Change Sheet approved" : null,
+              successMessage: res.ok ? "Ad proposal approved" : null,
             }),
           ),
         ),
@@ -127,7 +127,7 @@ export const adsHandlers = {
             : proposal,
         ),
       })),
-      toasts: appendToast($.model.toasts, seq, "Change Sheet approved & verified live", "success"),
+      toasts: appendToast($.model.toasts, seq, "Ad proposal approved & verified live", "success"),
     });
   },
 
@@ -318,7 +318,7 @@ export const adsHandlers = {
             AppMessage.RemoteActionCompleted({
               error: res.ok ? null : res.error,
               ok: res.ok,
-              successMessage: res.ok ? "Boost Change Sheet proposed" : null,
+              successMessage: res.ok ? "Boost proposal created" : null,
             }),
           ),
         ),
@@ -353,7 +353,7 @@ export const adsHandlers = {
         ...ws,
         changeProposals: [proposal, ...ws.changeProposals],
       })),
-      toasts: appendToast($.model.toasts, seq, "Boost Change Sheet proposed", "info"),
+      toasts: appendToast($.model.toasts, seq, "Boost proposal created", "info"),
     });
   },
 
@@ -445,7 +445,7 @@ export const adsHandlers = {
           proposal.id === proposalId ? { ...proposal, status: "rejected" as const } : proposal,
         ),
       })),
-      toasts: appendToast($.model.toasts, seq, "Change Sheet rejected", "info"),
+      toasts: appendToast($.model.toasts, seq, "Ad proposal rejected", "info"),
     });
 
     if (isLiveMutating($.model)) {

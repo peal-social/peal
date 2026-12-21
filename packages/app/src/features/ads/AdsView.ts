@@ -129,8 +129,8 @@ const buildAdsSeries = (
 };
 
 /**
- * Calm 3-tab Ads Control Plane (`Overview`, `Change Sheets`, `Accounts`) with an integrated
- * metric-tabbed chart card, explicit attribution windows, owner-approved Change Sheets,
+ * Calm 3-tab Ads Control Plane (`Overview`, `Approvals`, `Accounts`) with an integrated
+ * metric-tabbed chart card, explicit attribution windows, owner-approved ad proposals,
  * hard USD spend caps, live post-write verification, and 1-click rollback.
  */
 export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
@@ -176,7 +176,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
       color: "#e3a800",
       detail: "Owner approval",
       id: "queue",
-      label: "Change Sheets",
+      label: "Approvals",
       value: String(options.proposals.length),
     },
   ];
@@ -232,7 +232,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
           {
             ...(pendingCount > 0 ? { badge: String(pendingCount) } : {}),
             id: "queue",
-            label: "Change Sheets",
+            label: "Approvals",
           },
           { badge: String(options.accounts.length), id: "accounts", label: "Accounts" },
         ],
@@ -293,6 +293,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
               : {}),
             description: "Connect Meta Ads or Google Ads to view campaigns.",
             title: "No campaigns yet",
+            variant: "campaigns",
           }),
         options.campaigns.length > 0 &&
           h.div.class("grid grid-cols-1 gap-4 lg:grid-cols-2").children(
@@ -387,12 +388,13 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
           ),
       ),
 
-    // Tab 2: Change Sheet Queue
+    // Tab 2: Approvals Queue
     options.activeTab === "queue" &&
       options.proposals.length === 0 &&
       PealEmptyState(h, {
-        description: "Proposed ad changes appear here for approval.",
-        title: "No pending changes",
+        description: "Ad proposals from teammates and AI agents appear here for owner sign-off.",
+        title: "No pending approvals",
+        variant: "approvals",
       }),
     options.activeTab === "queue" &&
       options.proposals.length > 0 &&
@@ -571,6 +573,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
             description:
               "Ad accounts always connect in read-only mode with $0 spend caps until an owner enables writes.",
             title: "No ad accounts connected",
+            variant: "adAccounts",
           }),
         options.accounts.length > 0 &&
           h.div.class("grid grid-cols-1 gap-4 md:grid-cols-2").children(
@@ -635,7 +638,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                       align: "right",
                       checked: writesEnabled,
                       description:
-                        "Owners can approve Change Sheets within caps. Agents stay propose-only.",
+                        "Owners can approve ad proposals within caps. Agents stay propose-only.",
                       label: "Allow approved writes",
                       name: `writes-${account.id}`,
                       onToggle: (checked) => options.onToggleAccountWrites(account.id, checked),
