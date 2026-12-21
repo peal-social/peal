@@ -74,6 +74,62 @@ const actorKindTone: Readonly<
   system: "blue",
 };
 
+const AUDIT_ACTION_LABELS = new Map<string, string>([
+  ["api_key.created", "API key created"],
+  ["api_key.revoked", "API key revoked"],
+  ["member.invited", "Member invited"],
+  ["post.published", "Post published"],
+  ["post.scheduled", "Post scheduled"],
+  ["social_account.connected", "Channel connected"],
+  ["social_account.disconnected", "Channel disconnected"],
+  ["workspace.bootstrapped", "Workspace created"],
+  ["workspace.updated", "Workspace updated"],
+]);
+
+const formatAuditAction = (action: string): string => {
+  const mapped = AUDIT_ACTION_LABELS.get(action);
+  if (mapped !== undefined) {
+    return mapped;
+  }
+
+  const normalized = action.replaceAll(".", " ").replaceAll("_", " ").trim();
+
+  return normalized.length > 0
+    ? `${normalized.charAt(0).toUpperCase()}${normalized.slice(1)}`
+    : action;
+};
+
+const formatAuditActor = (actor: string, members: SampleWorkspace["members"]): string => {
+  const trimmed = actor.trim();
+  const matched = members.find(
+    (member) =>
+      member.id === trimmed ||
+      member.email.toLowerCase() === trimmed.toLowerCase() ||
+      member.name.toLowerCase() === trimmed.toLowerCase(),
+  );
+  if (matched !== undefined) {
+    return matched.name;
+  }
+
+  if (trimmed.length > 18 && !trimmed.includes(" ") && !trimmed.includes("@")) {
+    return `${trimmed.slice(0, 6)}…${trimmed.slice(-4)}`;
+  }
+
+  return trimmed;
+};
+
+const formatChannelsSublabel = (total: number, expiringCount: number): string => {
+  if (total === 0) {
+    return "connect a channel";
+  }
+
+  if (expiringCount > 0) {
+    return `${String(expiringCount)} need attention`;
+  }
+
+  return "all tokens healthy";
+};
+
 /**
  * Overview home dashboard (`/:workspace` & `/demo`):
  * two hairline-divided 3-column `PealWidgetRow` strips covering Organic Reach,
@@ -350,9 +406,10 @@ export const OverviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =
                     ),
                   )
                   .children(
-                    expiringConnections.length > 0
-                      ? `${String(expiringConnections.length)} need attention`
-                      : "all tokens healthy",
+                    formatChannelsSublabel(
+                      workspace.connections.length,
+                      expiringConnections.length,
+                    ),
                   ),
               ),
           ],
@@ -511,10 +568,10 @@ export const OverviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =
                       children: [
                         h.span
                           .class("truncate text-sm text-gray-900 dark:text-white")
-                          .children(entry.action),
+                          .children(formatAuditAction(entry.action)),
                         h.span
                           .class("truncate text-xs text-gray-400 dark:text-obsidian-500")
-                          .children(entry.actor),
+                          .children(formatAuditActor(entry.actor, workspace.members)),
                       ],
                       key: `ov-audit-${entry.id}`,
                       onPress: options.onOpenSecurity,

@@ -611,38 +611,34 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         // Usage footer is removed from the sidebar
         scene.expect(Locator.text("Usage")).toBeAbsent();
 
-        // Top Workspace Switcher popover: member summary, Settings, Invite members, Workspaces list, Create workspace
+        // Unified sidebar footer popover: Workspace account first, then User account, Theme, Log out
         scene.click(HtmlLocator.role("button", { name: /Northstar Robotics/u }));
-        scene.expect(HtmlLocator.role("menu", { name: "Workspaces" })).toExist();
-        scene.expect(Locator.text("Agency · 3 Members")).toExist();
-        scene.expect(HtmlLocator.role("menuitem", { name: "Settings" })).toExist();
-        scene.expect(HtmlLocator.role("menuitem", { name: "Invite members" })).toExist();
+        scene.expect(HtmlLocator.role("menu", { name: "Workspaces and account" })).toExist();
+        scene.expect(Locator.text("Workspace account")).toExist();
+        scene.expect(HtmlLocator.role("menuitem", { name: "Workspace settings" })).toExist();
+        scene.expect(HtmlLocator.role("menuitem", { name: "Billing" })).toExist();
+        scene.expect(HtmlLocator.role("menuitem", { name: "Members" })).toExist();
+        scene.expect(HtmlLocator.role("menuitem", { name: "API keys" })).toExist();
         scene.expect(HtmlLocator.role("menuitem", { name: /Create workspace/u })).toExist();
 
-        // Invite members opens modal directly from top switcher
-        scene.click(HtmlLocator.role("menuitem", { name: "Invite members" }));
-        scene.expect(HtmlLocator.role("dialog", { name: "Invite member" })).toExist();
-        scene.fireDocument("keydown", { key: "Escape" });
-
-        // Bottom User Account popover contains User account only (no Workspace account, no inline Theme switch)
-        scene.click(HtmlLocator.role("button", { name: /Maya Chen/u }));
-        scene.expect(HtmlLocator.role("menu", { name: "Account menu" })).toExist();
-        scene.expect(Locator.text("Workspace account")).toBeAbsent();
         scene.expect(Locator.text("User account")).toExist();
         scene.expect(HtmlLocator.role("menuitem", { name: "Account settings" })).toExist();
         scene.expect(HtmlLocator.role("menuitem", { name: /Security/u })).toExist();
         scene.expect(Locator.text("MFA on")).toExist();
-        scene.expect(HtmlLocator.role("menuitem", { name: "Appearance" })).toExist();
-        scene.expect(HtmlLocator.role("menuitem", { name: "Notifications" })).toExist();
+        scene.expect(HtmlLocator.role("group", { name: "Theme" })).toExist();
         scene.expect(HtmlLocator.role("menuitem", { name: "Log out" })).toExist();
-        scene.expect(HtmlLocator.role("group", { name: "Quick theme switch" })).toBeAbsent();
 
-        // Settings sidebar omits the bottom user account footer and header omits breadcrumb prefixes
+        // Switching theme directly from the unified popover updates theme state
+        scene.click(HtmlLocator.role("button", { name: "Dark theme" }));
+        scene
+          .expect(HtmlLocator.role("button", { name: "Dark theme" }))
+          .toHaveAttribute("aria-pressed", "true");
+
+        // Settings header omits breadcrumb prefixes
         const settingsRendered = yield* HtmlServer.renderToHtml(App, {
           route: AppRoute.SettingsGeneral({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/settings")));
 
-        assert.notInclude(settingsRendered.html, "maya@northstar.example");
         assert.notInclude(settingsRendered.html, 'aria-label="Breadcrumb"');
       }),
   );
