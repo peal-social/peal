@@ -9,43 +9,55 @@ There is **no Redis**, **no Temporal**, **no Elasticsearch**, and **no `.env.exa
 
 ## 60-Second Quickstart
 
+Persist generated secrets in a local `.env` file (`chmod 600 .env`, never committed to Git) so restarts and upgrades preserve `PEAL_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`, and `POSTGRES_PASSWORD`. Regenerating `PEAL_ENCRYPTION_KEY` makes previously encrypted OAuth tokens unreadable.
+
 ```bash
 git clone https://github.com/peal-social/peal.git
 cd peal
 
-# Generate unique 32-byte secrets for production
-export BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
-export PEAL_ENCRYPTION_KEY="$(openssl rand -hex 32)"
-export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-export PEAL_APP_URL="https://peal.yourdomain.com"
-export PEAL_API_URL="https://peal.yourdomain.com"
+# Generate and persist unique secrets in .env (automatically loaded by docker compose)
+umask 077
+cat <<EOF > .env
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+BETTER_AUTH_SECRET=$(openssl rand -hex 32)
+PEAL_ENCRYPTION_KEY=$(openssl rand -hex 32)
+PEAL_APP_URL=https://peal.yourdomain.com
+PEAL_API_URL=https://peal.yourdomain.com
+# Required for email/password sign-in in production (NODE_ENV=production requires email verification).
+# Omit only if you configure GitHub or Google OAuth sign-in below instead.
+RESEND_API_KEY=<your-resend-api-key>
+PEAL_EMAIL_FROM="Peal <no-reply@yourdomain.com>"
+EOF
+chmod 600 .env
 
 docker compose up -d
 ```
 
-Open `http://localhost:3001` (or your HTTPS reverse proxy such as Caddy or Cloudflare Tunnel). The `peal` container probes `GET /readyz` (PostgreSQL connectivity + schema readiness; returns `503` until ready) while `GET /healthz` provides lightweight liveness. Override `PEAL_PORT` to bind a different host port, `PEAL_IMAGE` to pin a specific release tag or `@sha256:` digest, or `DATABASE_URL` to point at an external PostgreSQL 18 database.
+Open `http://localhost:3001` (or your HTTPS reverse proxy such as Caddy or Cloudflare Tunnel). The Docker image runs with `NODE_ENV=production`, which requires email verification for email/password sign-in: set `RESEND_API_KEY` (and `PEAL_EMAIL_FROM`) so verification emails can send, or configure an OAuth/OIDC sign-in provider (`GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` or `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`) in `.env`. The `peal` container probes `GET /readyz` (PostgreSQL connectivity + schema readiness; returns `503` until ready) while `GET /healthz` provides lightweight liveness. Override `PEAL_PORT` to bind a different host port, `PEAL_IMAGE` to pin a specific release tag or `@sha256:` digest, or `DATABASE_URL` to point at an external PostgreSQL 18 database.
 
 ## Baseline vs. Production Checklist
 
-All optional integration variables are forwarded automatically by `docker-compose.yaml` (`${VAR:-}`): export them in your shell or pass `--env-file` without editing the Compose file.
+All optional integration variables are forwarded automatically by `docker-compose.yaml` (`${VAR:-}`): add them to your `.env` file or pass `--env-file` without editing the Compose file.
 
-| Concern             | Baseline Self-Host (`$0`)                                                                                                                                                              | Production Self-Host                                                                                                                                                                                                                                                     |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Billing & limits    | `PEAL_BILLING_ENABLED=false` (default — unlimited connections, unlimited seats, Remote MCP & client review links unlocked)                                                             | Keep `PEAL_BILLING_ENABLED=false` unless operating a multi-tenant commercial deployment                                                                                                                                                                                  |
-| Secrets             | Replace `BETTER_AUTH_SECRET`, `PEAL_ENCRYPTION_KEY`, and `POSTGRES_PASSWORD`                                                                                                           | Rotate via your VPS secret manager; never commit secrets                                                                                                                                                                                                                 |
-| Media uploads       | Text-only scheduling works immediately                                                                                                                                                 | Configure `S3_BUCKET`, `S3_ENDPOINT`, `S3_PUBLIC_BASE_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (Cloudflare R2, AWS S3, or MinIO) for original-byte SigV4 uploads                                                                                                 |
-| Transactional email | Optional — omitting `RESEND_API_KEY` when `NODE_ENV=production` fails closed with `MailDeliveryError` instead of silently capturing emails into RAM (development/test capture locally) | Set `RESEND_API_KEY` + `PEAL_EMAIL_FROM` for team invites and proactive 7-day / 3-day OAuth expiry alerts; optionally set `RESEND_WEBHOOK_SECRET` (`whsec_...`) to verify `POST /api/webhooks/resend` bounce/complaint/delay/failure webhooks (returns `503` when unset) |
-| Sign-in providers   | Email/session auth enabled                                                                                                                                                             | Optionally add `GITHUB_CLIENT_ID`/`SECRET` or `GOOGLE_CLIENT_ID`/`SECRET`                                                                                                                                                                                                |
-| Social & Ads OAuth  | Connect platforms incrementally                                                                                                                                                        | Set per-platform OAuth credentials (`LINKEDIN_*`, `X_*`, `META_*`, `THREADS_*`, `TIKTOK_*`, `YOUTUBE_*`, `BLUESKY_OAUTH_CLIENT_ID`, `GOOGLE_ADS_*` including `GOOGLE_ADS_DEVELOPER_TOKEN`) as needed                                                                     |
+| Concern             | Baseline Self-Host (`$0`)                                                                                                                                                                                                                                   | Production Self-Host                                                                                                                                                                                                                                                                          |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Billing & limits    | `PEAL_BILLING_ENABLED=false` (default — unlimited connections, unlimited seats, Remote MCP & client review links unlocked)                                                                                                                                  | Keep `PEAL_BILLING_ENABLED=false` unless operating a multi-tenant commercial deployment                                                                                                                                                                                                       |
+| Secrets             | Persist `BETTER_AUTH_SECRET`, `PEAL_ENCRYPTION_KEY`, and `POSTGRES_PASSWORD` in `.env` (`chmod 600 .env`); never regenerate `PEAL_ENCRYPTION_KEY` across upgrades                                                                                           | Store in `.env` (`chmod 600`) or your VPS secret manager; never commit secrets                                                                                                                                                                                                                |
+| Media uploads       | Text-only scheduling works immediately                                                                                                                                                                                                                      | Configure `S3_BUCKET`, `S3_ENDPOINT`, `S3_PUBLIC_BASE_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (Cloudflare R2, AWS S3, or MinIO) for original-byte SigV4 uploads                                                                                                                      |
+| Transactional email | Required for email/password sign-in in Docker (`NODE_ENV=production` requires email verification and fails closed with `MailDeliveryError` when `RESEND_API_KEY` is unset). Omit only when signing in exclusively via GitHub/Google OAuth or enterprise SSO | Set `RESEND_API_KEY` + `PEAL_EMAIL_FROM` for email verification, team invites, and proactive 7-day / 3-day OAuth expiry alerts; optionally set `RESEND_WEBHOOK_SECRET` (`whsec_...`) to verify `POST /api/webhooks/resend` bounce/complaint/delay/failure webhooks (returns `503` when unset) |
+| Sign-in providers   | Email/password sign-in (with `RESEND_API_KEY`) or GitHub/Google OAuth (`GITHUB_CLIENT_ID`/`SECRET` or `GOOGLE_CLIENT_ID`/`SECRET`)                                                                                                                          | Add `GITHUB_CLIENT_ID`/`SECRET` or `GOOGLE_CLIENT_ID`/`SECRET` (and optionally enterprise SAML/OIDC)                                                                                                                                                                                          |
+| Social & Ads OAuth  | Connect platforms incrementally                                                                                                                                                                                                                             | Set per-platform OAuth credentials (`LINKEDIN_*`, `X_*`, `META_*`, `THREADS_*`, `TIKTOK_*`, `YOUTUBE_*`, `BLUESKY_OAUTH_CLIENT_ID`, `GOOGLE_ADS_*` including `GOOGLE_ADS_DEVELOPER_TOKEN`) as needed                                                                                          |
 
 Every environment variable accepted by Peal is documented in [environment-variables.mdx](./packages/site/src/content/docs/environment-variables.mdx).
 
 ## Backups & Upgrades
 
+Run backup and upgrade commands from the directory containing your `.env` file (or pass `--env-file /path/to/.env`) so `PEAL_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`, and `POSTGRES_PASSWORD` stay intact:
+
 ```bash
-# Back up PostgreSQL 18
+# Back up PostgreSQL 18 (keep a separate encrypted backup of .env as well)
 docker compose exec -T postgres pg_dump -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" > "peal-backup-$(date +%F).sql"
 
-# Upgrade containers
+# Upgrade containers while preserving persisted .env secrets
 docker compose pull && docker compose up -d
 ```

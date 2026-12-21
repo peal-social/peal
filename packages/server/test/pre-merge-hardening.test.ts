@@ -50,6 +50,7 @@ import { processStripeWebhook, signStripeWebhookPayload } from "../src/billing/S
 import {
   DEV_AUTH_SECRET_PLACEHOLDER,
   DEV_ENCRYPTION_KEY_PLACEHOLDER,
+  productionEmailConfigWarning,
   ServerConfig,
   ServerConfigTest,
   resolvePostHogApiHost,
@@ -157,6 +158,32 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           ),
         );
         expect(strongProdOk.nodeEnv).toBe("production");
+
+        // 4b. Production startup warns clearly when RESEND_API_KEY is unset
+        expect(
+          Option.isSome(
+            productionEmailConfigWarning({
+              nodeEnv: "production",
+              resendApiKey: Option.none(),
+            }),
+          ),
+        ).toBe(true);
+        expect(
+          Option.isNone(
+            productionEmailConfigWarning({
+              nodeEnv: "production",
+              resendApiKey: Option.some(Redacted.make("re_test_synthetic_warn_01")),
+            }),
+          ),
+        ).toBe(true);
+        expect(
+          Option.isNone(
+            productionEmailConfigWarning({
+              nodeEnv: "development",
+              resendApiKey: Option.none(),
+            }),
+          ),
+        ).toBe(true);
 
         // 5. PostHog EU REST API host resolves eu.i.posthog.com -> eu.posthog.com for GDPR persons deletion
         expect(

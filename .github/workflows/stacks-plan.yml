@@ -76,8 +76,13 @@ jobs:
 
       - name: Run read-only Alchemy plans
         id: plan
+        shell: bash
         env:
+          AXIOM_ALERT_WEBHOOK_SECRET: ${{ secrets.AXIOM_ALERT_WEBHOOK_SECRET }}
+          AXIOM_ALERT_WEBHOOK_URL: ${{ secrets.AXIOM_ALERT_WEBHOOK_URL }}
           AXIOM_API_TOKEN: ${{ secrets.AXIOM_API_TOKEN }}
+          AXIOM_LOGS_DATASET: ${{ vars.AXIOM_LOGS_DATASET }}
+          AXIOM_METRICS_DATASET: ${{ vars.AXIOM_METRICS_DATASET }}
           AXIOM_ORG_ID: ${{ vars.AXIOM_ORG_ID }}
           AXIOM_OTLP_ENDPOINT: ${{ vars.AXIOM_OTLP_ENDPOINT }}
           AXIOM_TELEGRAM_BOT_TOKEN: ${{ secrets.AXIOM_TELEGRAM_BOT_TOKEN }}
@@ -91,17 +96,20 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
           EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
           GITHUB_ACCESS_TOKEN: ${{ secrets.PEAL_GITHUB_TOKEN }}
           GITHUB_CLIENT_ID: ${{ vars.PEAL_GITHUB_OAUTH_CLIENT_ID }}
           GITHUB_CLIENT_SECRET: ${{ secrets.PEAL_GITHUB_OAUTH_CLIENT_SECRET }}
           GOOGLE_ADS_CLIENT_ID: ${{ vars.GOOGLE_ADS_CLIENT_ID }}
           GOOGLE_ADS_CLIENT_SECRET: ${{ secrets.GOOGLE_ADS_CLIENT_SECRET }}
           GOOGLE_ADS_DEVELOPER_TOKEN: ${{ secrets.GOOGLE_ADS_DEVELOPER_TOKEN }}
+          GOOGLE_ADS_GCP_TIER: ${{ vars.GOOGLE_ADS_GCP_TIER }}
           GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           INPUT_STACK: ${{ inputs.stack }}
           INPUT_STAGE: ${{ inputs.stage }}
+          LINKEDIN_API_VERSION: ${{ vars.LINKEDIN_API_VERSION }}
           LINKEDIN_CLIENT_ID: ${{ vars.LINKEDIN_CLIENT_ID }}
           LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
           LINKEDIN_PAGES_CLIENT_ID: ${{ vars.LINKEDIN_PAGES_CLIENT_ID }}
@@ -117,8 +125,10 @@ jobs:
           POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
           POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
           POSTHOG_PUBLIC_KEY: ${{ vars.POSTHOG_PUBLIC_KEY }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_WEBHOOK_SECRET: ${{ secrets.RESEND_WEBHOOK_SECRET }}
           RUN_ID: ${{ github.run_id }}
           S3_PUBLIC_BASE_URL: ${{ vars.S3_PUBLIC_BASE_URL }}
           SSH_CONFIGURED: ${{ steps.ssh.outputs.configured }}
@@ -126,13 +136,19 @@ jobs:
           STRIPE_API_KEY: ${{ secrets.STRIPE_API_KEY }}
           THREADS_APP_ID: ${{ vars.THREADS_APP_ID }}
           THREADS_APP_SECRET: ${{ secrets.THREADS_APP_SECRET }}
+          TIKTOK_ADS_APP_ID: ${{ vars.TIKTOK_ADS_APP_ID }}
+          TIKTOK_ADS_APP_SECRET: ${{ secrets.TIKTOK_ADS_APP_SECRET }}
           TIKTOK_CLIENT_KEY: ${{ vars.TIKTOK_CLIENT_KEY }}
           TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          X_ADS_CONSUMER_KEY: ${{ vars.X_ADS_CONSUMER_KEY }}
+          X_ADS_CONSUMER_SECRET: ${{ secrets.X_ADS_CONSUMER_SECRET }}
+          X_ADS_ENABLED: ${{ vars.X_ADS_ENABLED }}
           X_CLIENT_ID: ${{ vars.X_CLIENT_ID }}
           X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
           YOUTUBE_CLIENT_ID: ${{ vars.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
         run: |
+          set -o pipefail
           if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "${INPUT_STAGE:-}" ]; then
             stage="$INPUT_STAGE"
           elif [ -n "${PEAL_PLAN_STAGE:-}" ]; then
@@ -147,15 +163,77 @@ jobs:
           fi
 
           stacks=(site app telemetry global)
+          changed_stacks=()
           if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "${INPUT_STACK:-}" ] && [ "$INPUT_STACK" != "all" ]; then
             case "$INPUT_STACK" in
-              site|app|telemetry|global|uptime) stacks=("$INPUT_STACK") ;;
+              site|app|telemetry|global|uptime)
+                stacks=("$INPUT_STACK")
+                changed_stacks=("$INPUT_STACK")
+                ;;
               *)
                 echo "Invalid stack selection: $INPUT_STACK" >&2
                 exit 1
                 ;;
             esac
+          elif [ "$EVENT_NAME" = "pull_request" ] && [ -n "${PR_NUMBER:-}" ]; then
+            add_changed_stack() {
+              local candidate="$1"
+              local existing
+              for existing in "${changed_stacks[@]}"; do
+                if [ "$existing" = "$candidate" ]; then
+                  return 0
+                fi
+              done
+              changed_stacks+=("$candidate")
+            }
+
+            changed_files="$(
+              gh api --paginate --slurp "repos/${REPO}/pulls/${PR_NUMBER}/files?per_page=100" \
+                | jq -r '.[][].filename' 2>/dev/null || true
+            )"
+            while IFS= read -r changed_file; do
+              case "$changed_file" in
+                packages/stacks/src/site.stack.ts)
+                  add_changed_stack "site"
+                  ;;
+                packages/stacks/src/app.stack.ts|Dockerfile|docker-compose.yaml)
+                  add_changed_stack "app"
+                  ;;
+                packages/stacks/src/telemetry.stack.ts)
+                  add_changed_stack "telemetry"
+                  ;;
+                packages/stacks/src/global.stack.ts)
+                  add_changed_stack "global"
+                  ;;
+                packages/stacks/src/uptime.stack.ts)
+                  add_changed_stack "uptime"
+                  ;;
+                packages/stacks/src/eu-config.ts|packages/stacks/src/index.ts|packages/stacks/package.json|.github/workflows/stacks-plan.yml)
+                  for s in site app telemetry global uptime; do
+                    add_changed_stack "$s"
+                  done
+                  ;;
+              esac
+            done <<< "$changed_files"
+
+            for changed in "${changed_stacks[@]}"; do
+              if [ "$changed" = "uptime" ]; then
+                stacks+=(uptime)
+                break
+              fi
+            done
           fi
+
+          is_changed_stack() {
+            local target="$1"
+            local item
+            for item in "${changed_stacks[@]}"; do
+              if [ "$item" = "$target" ]; then
+                return 0
+              fi
+            done
+            return 1
+          }
 
           # For read-only `prod` app plans, resolve a real immutable GHCR digest if
           # `vars.PEAL_SERVER_IMAGE` was not explicitly pinned in `stacks-plan`.
@@ -189,6 +267,7 @@ jobs:
           skipped_count=0
           failed_count=0
           destructive_stacks=()
+          skipped_changed_stacks=()
 
           for stack in "${stacks[@]}"; do
             missing=()
@@ -239,12 +318,21 @@ jobs:
             if [ "${#missing[@]}" -gt 0 ]; then
               missing_list="$(IFS=', '; printf '%s' "${missing[*]}")"
               skipped_count=$((skipped_count + 1))
-              printf "| \`%s\` | \`%s\` | Skipped | Missing \`stacks-plan\` config: \`%s\` |\n" \
-                "$stack" "$stage" "$missing_list" >> "$table_file"
+              skip_status="Skipped"
+              if is_changed_stack "$stack"; then
+                skipped_changed_stacks+=("$stack")
+                if [ "$EVENT_NAME" = "pull_request" ]; then
+                  skip_status="Skipped (changed in PR)"
+                else
+                  skip_status="Skipped (requested)"
+                fi
+              fi
+              printf "| \`%s\` | \`%s\` | %s | Missing \`stacks-plan\` config: \`%s\` |\n" \
+                "$stack" "$stage" "$skip_status" "$missing_list" >> "$table_file"
               {
                 echo ""
                 echo "<details>"
-                echo "<summary><code>${stack}</code> (${stage}) — skipped (credentials not configured)</summary>"
+                echo "<summary><code>${stack}</code> (${stage}) — ${skip_status} (credentials not configured)</summary>"
                 echo ""
                 echo "Configure the following secrets/variables in the \`stacks-plan\` GitHub Environment to enable automated planning for \`${stack}\`:"
                 echo ""
@@ -323,6 +411,13 @@ jobs:
             echo "<!-- peal-stacks-plan -->"
             echo "### Alchemy Stacks Plan Preview"
             echo ""
+            if [ "${#skipped_changed_stacks[@]}" -gt 0 ]; then
+              skipped_changed_list="$(IFS=', '; printf '%s' "${skipped_changed_stacks[*]}")"
+              echo "> [!WARNING]"
+              echo "> **Changed stack(s) were NOT planned (skipped):** \`${skipped_changed_list}\`."
+              echo "> Required credentials are not configured in the \`stacks-plan\` environment; run \`alchemy plan --detailed\` manually before merging."
+              echo ""
+            fi
             if [ "${#destructive_stacks[@]}" -gt 0 ]; then
               destructive_list="$(IFS=', '; printf '%s' "${destructive_stacks[*]}")"
               echo "> [!WARNING]"
@@ -340,9 +435,14 @@ jobs:
 
           cat "$comment_file" >> "$GITHUB_STEP_SUMMARY"
 
+          changed_stacks_csv="$(IFS=','; printf '%s' "${changed_stacks[*]}")"
+          skipped_changed_csv="$(IFS=','; printf '%s' "${skipped_changed_stacks[*]}")"
+
           {
             echo "planned_count=${planned_count}"
             echo "skipped_count=${skipped_count}"
+            echo "changed_stacks=${changed_stacks_csv}"
+            echo "skipped_changed_stacks=${skipped_changed_csv}"
             echo "has_failures=$([ "$failed_count" -gt 0 ] && echo true || echo false)"
             echo "has_destructive=$([ "${#destructive_stacks[@]}" -gt 0 ] && echo true || echo false)"
           } >> "$GITHUB_OUTPUT"
@@ -375,14 +475,18 @@ jobs:
           HAS_DESTRUCTIVE: ${{ steps.plan.outputs.has_destructive }}
           HAS_FAILURES: ${{ steps.plan.outputs.has_failures }}
           PLANNED_COUNT: ${{ steps.plan.outputs.planned_count }}
+          SKIPPED_CHANGED_STACKS: ${{ steps.plan.outputs.skipped_changed_stacks }}
           SKIPPED_COUNT: ${{ steps.plan.outputs.skipped_count }}
         run: |
           if [ "$HAS_FAILURES" = "true" ]; then
             echo "::error title=Alchemy plan failed::One or more Alchemy stacks failed to plan. Inspect the PR comment and job summary for details."
             exit 1
           fi
-          if [ "$PLANNED_COUNT" -eq 0 ] && [ "$SKIPPED_COUNT" -gt 0 ]; then
+          if [ -n "${SKIPPED_CHANGED_STACKS:-}" ]; then
+            echo "::warning title=Changed Alchemy stack(s) not planned::Changed stack(s) (${SKIPPED_CHANGED_STACKS}) were skipped because required credentials are not configured in the stacks-plan environment. Review the PR plan comment and run alchemy plan --detailed manually before merging."
+          elif [ "$PLANNED_COUNT" -eq 0 ] && [ "$SKIPPED_COUNT" -gt 0 ]; then
             echo "::notice title=Stacks plan skipped::No stacks had required credentials configured in the stacks-plan environment."
-          elif [ "$HAS_DESTRUCTIVE" = "true" ]; then
+          fi
+          if [ "$HAS_DESTRUCTIVE" = "true" ]; then
             echo "::warning title=Destructive Alchemy changes planned::One or more stacks include delete or replace actions. Review the PR plan comment carefully."
           fi

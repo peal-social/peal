@@ -7,6 +7,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
     paths:
+      - "packages/shared/**"
       - "packages/site/**"
       - "packages/ui/**"
       - "packages/stacks/src/site.stack.ts"

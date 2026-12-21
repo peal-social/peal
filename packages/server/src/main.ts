@@ -29,6 +29,7 @@ import { PealBetterAuthLive } from "./auth/EnterpriseAuth.ts";
 import { AdCredentialStoreVaultLive, TokenVaultLive } from "./auth/TokenVault.ts";
 import { StripePaymentProviderLive } from "./billing/StripePaymentProvider.ts";
 import {
+  productionEmailConfigWarning,
   ServerConfig,
   ServerConfigLive,
   validateServerConfigSecrets,
@@ -55,6 +56,11 @@ const seedLocalDemo = Layer.effectDiscard(
   Effect.gen(function* () {
     const config = yield* ServerConfig;
     const isProduction = config.nodeEnv.toLowerCase() === "production";
+    const emailWarning = productionEmailConfigWarning(config);
+
+    if (Option.isSome(emailWarning)) {
+      yield* Effect.logWarning(emailWarning.value);
+    }
 
     if (Option.isSome(config.databaseUrl) || isProduction || !config.enableLocalDevSeed) {
       yield* Effect.logInfo(
