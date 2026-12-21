@@ -703,7 +703,11 @@ export const WorkspaceConnectionsSettingsView = <M>(
                   connection.health === "connected" &&
                   h.span
                     .class("text-xs tabular-nums text-muted-foreground")
-                    .children(`Renews in ${String(connection.expiresInDays)}d`),
+                    .children(
+                      connection.expiresInDays <= 0
+                        ? "Auto-renews"
+                        : `Renews in ${String(connection.expiresInDays)}d`,
+                    ),
               ),
               h.div.class("flex flex-wrap items-center justify-end gap-2 md:col-span-3").children(
                 connection.platform === "x" &&

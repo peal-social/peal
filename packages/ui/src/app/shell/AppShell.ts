@@ -78,6 +78,7 @@ export interface AppShellOptions<
   readonly mobileMenuOpen: boolean;
   readonly navItems: readonly PealNavItem[];
   readonly onBackToWorkspace: M;
+  readonly onChangeTheme?: ((theme: PealThemeMode) => M) | undefined;
   readonly onClosePopovers: M;
   readonly onCreateWorkspace: M;
   readonly onInviteMembers?: M | undefined;
@@ -93,6 +94,7 @@ export interface AppShellOptions<
   readonly pageTitle: string;
   readonly settingsNavItems: readonly PealSettingsNavItem[];
   readonly sidebarMode: "workspace" | "settings";
+  readonly theme?: PealThemeMode | undefined;
   readonly user: ShellUserProfile;
   readonly userMenuOpen: boolean;
   readonly wide?: boolean | undefined;
@@ -283,180 +285,281 @@ const renderMenuLogoutFooter = <M>(h: Html.H<M>, onSignOut: M) =>
       .children(PealIcon(h, pealIcons.logOut, "h-4 w-4 shrink-0 text-gray-400"), "Log out"),
   );
 
-/** Sidebar bottom Organization / Workspace switcher dropdown. */
-const renderWorkspaceSwitcher = <M>(
+const renderMenuItemButton = <M>(
+  h: Html.H<M>,
+  options: {
+    readonly icon: PealIconNode;
+    readonly key: string;
+    readonly label: string;
+    readonly onPress: M;
+    readonly trailing?: View.Children<M, never> | undefined;
+  },
+) =>
+  h.button
+    .key(options.key)
+    .attrs({ role: "menuitem", type: "button" })
+    .class(
+      "flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100/80 hover:text-black dark:text-obsidian-200 dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
+    )
+    .on("click", options.onPress)
+    .children(
+      h.span
+        .class("inline-flex min-w-0 items-center gap-2.5")
+        .children(
+          PealIcon(h, options.icon, "h-4 w-4 shrink-0 text-gray-400 dark:text-obsidian-400"),
+          h.span.class("truncate").children(options.label),
+        ),
+      options.trailing !== undefined && options.trailing,
+    );
+
+const renderThemeRow = <M>(
+  h: Html.H<M>,
+  theme: PealThemeMode,
+  onChangeTheme: (theme: PealThemeMode) => M,
+) => {
+  const choices: readonly {
+    readonly icon: PealIconNode;
+    readonly id: PealThemeMode;
+    readonly label: string;
+  }[] = [
+    { icon: pealIcons.monitor, id: "system", label: "System theme" },
+    { icon: pealIcons.sun, id: "light", label: "Light theme" },
+    { icon: pealIcons.moon, id: "dark", label: "Dark theme" },
+  ];
+
+  return h.div
+    .class(
+      "flex items-center justify-between gap-2 border-t border-gray-200 px-3 py-2 dark:border-obsidian-800",
+    )
+    .children(
+      h.span
+        .class("inline-flex items-center gap-2.5 text-sm text-gray-700 dark:text-obsidian-200")
+        .children(
+          PealIcon(h, pealIcons.sunMoon, "h-4 w-4 shrink-0 text-gray-400 dark:text-obsidian-400"),
+          "Theme",
+        ),
+      h.div
+        .attrs({ "aria-label": "Theme", role: "group" })
+        .class(
+          "inline-flex items-center rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-obsidian-700 dark:bg-obsidian-950",
+        )
+        .children(
+          choices.map((choice) => {
+            const active = theme === choice.id;
+
+            return h.button
+              .key(`theme-pill-${choice.id}`)
+              .attrs({
+                "aria-label": choice.label,
+                "aria-pressed": active ? "true" : "false",
+                title: choice.label,
+                type: "button",
+              })
+              .class(
+                cx(
+                  "inline-flex h-6 w-7 items-center justify-center rounded-md transition-colors cursor-pointer",
+                  active
+                    ? "bg-white text-gray-950 shadow-2xs dark:bg-obsidian-800 dark:text-white"
+                    : "text-gray-500 hover:text-gray-900 dark:text-obsidian-400 dark:hover:text-white",
+                ),
+              )
+              .on("click", onChangeTheme(choice.id))
+              .children(PealIcon(h, choice.icon, "h-3.5 w-3.5"));
+          }),
+        ),
+    );
+};
+
+const renderWorkspaceSection = <M>(
   h: Html.H<M>,
   options: {
     readonly activeWorkspace: WorkspaceOption;
-    readonly onClosePopovers: M;
     readonly onCreateWorkspace: M;
-    readonly onInviteMembers?: M | undefined;
     readonly onNavigateSettings: (id: PealSettingsNavId) => M;
     readonly onSelectWorkspace: (workspaceId: string) => M;
-    readonly onSignOut: M;
-    readonly onToggleWorkspaceMenu: M;
-    readonly open: boolean;
     readonly workspaces: readonly WorkspaceOption[];
   },
 ) => {
   const planSummary = options.activeWorkspace.planName ?? options.activeWorkspace.planLabel;
-  const memberCount = options.activeWorkspace.memberCount;
-  const memberSubtitle =
-    memberCount !== undefined
-      ? `${planSummary} · ${String(memberCount)} ${memberCount === 1 ? "Member" : "Members"}`
-      : planSummary;
+  const otherWorkspaces = options.workspaces.filter((ws) => ws.id !== options.activeWorkspace.id);
 
-  const root = makeSidebarMenuContainer(h, options.open, options.onClosePopovers);
-
-  return root.children(
-    h.button
-      .attrs({
-        "aria-expanded": options.open ? "true" : "false",
-        "aria-haspopup": "menu",
-        type: "button",
-      })
-      .class(
-        cx(
-          "group flex h-10 w-full items-center gap-2.5 rounded-xl px-2 text-left transition-colors hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/25 dark:hover:bg-obsidian-900 cursor-pointer",
-          options.open && "bg-white shadow-xs dark:bg-obsidian-900",
-        ),
-      )
-      .on("click", options.onToggleWorkspaceMenu)
-      .children(
-        h.span
-          .class(
-            cx(
-              "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-white ring-1 ring-black/10 dark:ring-white/15",
-              options.activeWorkspace.logoColor,
-            ),
-          )
-          .children(options.activeWorkspace.logoInitials),
-        h.div
-          .class("min-w-0 flex-1 leading-tight")
-          .children(
-            h.p
-              .class("truncate text-sm font-medium text-gray-900 dark:text-white")
-              .children(options.activeWorkspace.name),
-          ),
-        PealIcon(
-          h,
-          pealIcons.chevronsUpDown,
-          "h-3.5 w-3.5 shrink-0 text-gray-400 dark:text-obsidian-400",
-        ),
-      ),
-    options.open &&
+  return h.div.class("p-2").children(
+    h.p
+      .class("px-2 pt-1 pb-1.5 text-xs font-medium text-gray-500 dark:text-obsidian-400")
+      .children("Workspace account"),
+    h.div.class("flex items-center justify-between gap-2 px-2 py-1.5").children(
       h.div
-        .attrs({ "aria-label": "Workspaces", role: "menu" })
-        .class(
-          "absolute bottom-full left-0 z-50 mb-2 w-[264px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/70",
-        )
+        .class("flex min-w-0 items-center gap-2.5")
         .children(
-          h.div.class("p-3.5").children(
-            h.div
-              .class("flex items-center gap-3")
-              .children(
-                h.span
-                  .class(
-                    cx(
-                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ring-1 ring-black/10 dark:ring-white/15",
-                      options.activeWorkspace.logoColor,
-                    ),
-                  )
-                  .children(options.activeWorkspace.logoInitials),
-                h.div
-                  .class("min-w-0 flex-1 leading-tight")
-                  .children(
-                    h.p
-                      .class("truncate text-sm font-medium text-gray-950 dark:text-white")
-                      .children(options.activeWorkspace.name),
-                    h.p
-                      .class("mt-0.5 truncate text-xs text-gray-500 dark:text-obsidian-400")
-                      .children(memberSubtitle),
-                  ),
+          h.span
+            .class(
+              cx(
+                "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-semibold text-white ring-1 ring-black/10 dark:ring-white/15",
+                options.activeWorkspace.logoColor,
               ),
-            h.div.class("mt-3 flex items-center gap-2").children(
-              h.button
-                .attrs({ role: "menuitem", type: "button" })
-                .class(
-                  "inline-flex h-8 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-800 transition-colors hover:bg-gray-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-white dark:hover:bg-obsidian-700 cursor-pointer",
-                )
-                .on("click", options.onNavigateSettings("general"))
-                .children(PealIcon(h, pealIcons.settings, "h-3.5 w-3.5 shrink-0"), "Settings"),
-              h.button
-                .attrs({ role: "menuitem", type: "button" })
-                .class(
-                  "inline-flex h-8 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-800 transition-colors hover:bg-gray-50 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-white dark:hover:bg-obsidian-700 cursor-pointer",
-                )
-                .on("click", options.onInviteMembers ?? options.onNavigateSettings("members"))
-                .children(
-                  PealIcon(h, pealIcons.userPlus, "h-3.5 w-3.5 shrink-0"),
-                  "Invite members",
-                ),
+            )
+            .children(options.activeWorkspace.logoInitials),
+          h.div
+            .class("min-w-0 leading-tight")
+            .children(
+              h.p
+                .class("truncate text-sm font-medium text-gray-950 dark:text-white")
+                .children(options.activeWorkspace.name),
+              h.p
+                .class("truncate text-xs text-gray-500 dark:text-obsidian-400")
+                .children(planSummary),
             ),
-          ),
-          h.div.class("border-t border-gray-200 p-2 dark:border-obsidian-800").children(
-            h.p
-              .class("px-2 pt-1 pb-1.5 text-xs font-medium text-gray-400 dark:text-obsidian-500")
-              .children("Workspaces"),
-            h.div.class("space-y-0.5").children(
-              options.workspaces.map((ws) => {
-                const isCurrent = ws.id === options.activeWorkspace.id;
-
-                return h.button
-                  .key(`switcher-${ws.id}`)
-                  .attrs({ role: "menuitem", type: "button" })
-                  .class(
-                    cx(
-                      "flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left text-sm transition-colors cursor-pointer",
-                      isCurrent
-                        ? "bg-gray-100 font-medium text-black dark:bg-obsidian-800 dark:text-white"
-                        : "text-gray-700 hover:bg-gray-50 hover:text-black dark:text-obsidian-200 dark:hover:bg-obsidian-800",
-                    ),
-                  )
-                  .on("click", options.onSelectWorkspace(ws.id))
-                  .children(
-                    h.span
-                      .class(
-                        cx(
-                          "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-white",
-                          ws.logoColor,
-                        ),
-                      )
-                      .children(ws.logoInitials),
-                    h.span.class("min-w-0 flex-1 truncate").children(ws.name),
-                    isCurrent && PealIcon(h, pealIcons.check, "h-4 w-4 shrink-0 text-blue-500"),
-                  );
-              }),
-            ),
-            h.button
-              .attrs({ role: "menuitem", type: "button" })
-              .class(
-                "mt-1 flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 hover:text-black dark:text-obsidian-200 dark:hover:bg-obsidian-800 cursor-pointer",
-              )
-              .on("click", options.onCreateWorkspace)
-              .children(
-                h.span
-                  .attr("aria-hidden", "true")
-                  .class("inline-flex h-6 w-6 shrink-0 items-center justify-center text-gray-400")
-                  .children(PealIcon(h, pealIcons.plus, "h-4 w-4 shrink-0")),
-                "Create workspace",
-              ),
-          ),
-          renderMenuLogoutFooter(h, options.onSignOut),
         ),
+      h.button
+        .attrs({
+          "aria-label": "Workspace settings",
+          "data-slot": "icon-button",
+          role: "menuitem",
+          title: "Workspace settings",
+          type: "button",
+        })
+        .class(
+          "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-black dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
+        )
+        .on("click", options.onNavigateSettings("general"))
+        .children(PealIcon(h, pealIcons.settings, "h-4 w-4 shrink-0")),
+    ),
+    h.div.class("mt-1 space-y-0.5").children(
+      renderMenuItemButton(h, {
+        icon: pealIcons.creditCard,
+        key: "unified-ws-billing",
+        label: "Billing",
+        onPress: options.onNavigateSettings("billing"),
+      }),
+      renderMenuItemButton(h, {
+        icon: pealIcons.users,
+        key: "unified-ws-members",
+        label: "Members",
+        onPress: options.onNavigateSettings("members"),
+      }),
+      renderMenuItemButton(h, {
+        icon: pealIcons.keyRound,
+        key: "unified-ws-apikeys",
+        label: "API keys",
+        onPress: options.onNavigateSettings("apiKeys"),
+      }),
+      otherWorkspaces.map((ws) =>
+        h.button
+          .key(`switcher-${ws.id}`)
+          .attrs({ role: "menuitem", type: "button" })
+          .class(
+            "flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100/80 hover:text-black dark:text-obsidian-200 dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
+          )
+          .on("click", options.onSelectWorkspace(ws.id))
+          .children(
+            h.span
+              .class(
+                cx(
+                  "flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[9px] font-semibold text-white",
+                  ws.logoColor,
+                ),
+              )
+              .children(ws.logoInitials),
+            h.span.class("min-w-0 flex-1 truncate").children(ws.name),
+          ),
+      ),
+      renderMenuItemButton(h, {
+        icon: pealIcons.plus,
+        key: "unified-ws-create",
+        label: "Create workspace",
+        onPress: options.onCreateWorkspace,
+      }),
+    ),
   );
 };
 
-/** Compact Account trigger & popover in sidebar footer. */
-const renderNavUser = <M>(
+const renderUserSection = <M>(
   h: Html.H<M>,
   options: {
-    readonly onClosePopovers: M;
     readonly onNavigateSettings: (id: PealSettingsNavId) => M;
-    readonly onSignOut: M;
-    readonly onToggleUserMenu: M;
-    readonly open: boolean;
     readonly user: ShellUserProfile;
+  },
+) => {
+  const mfaOn = options.user.mfaEnabled === true;
+
+  return h.div.class("border-t border-gray-200 p-2 dark:border-obsidian-800").children(
+    h.p
+      .class("px-2 pt-1 pb-1.5 text-xs font-medium text-gray-500 dark:text-obsidian-400")
+      .children("User account"),
+    h.div.class("flex items-center justify-between gap-2 px-2 py-1.5").children(
+      h.div
+        .class("flex min-w-0 items-center gap-2.5")
+        .children(
+          h.span
+            .attr("aria-hidden", "true")
+            .class(
+              "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-900 text-xs font-semibold text-white dark:bg-white dark:text-black",
+            )
+            .children(options.user.avatarInitials),
+          h.div
+            .class("min-w-0 leading-tight")
+            .children(
+              h.p
+                .class("truncate text-sm font-medium text-gray-950 dark:text-white")
+                .children(options.user.name),
+              h.p
+                .class("truncate text-xs text-gray-500 dark:text-obsidian-400")
+                .children(options.user.email),
+            ),
+        ),
+      h.button
+        .attrs({
+          "aria-label": "Account settings",
+          "data-slot": "icon-button",
+          role: "menuitem",
+          title: "Account settings",
+          type: "button",
+        })
+        .class(
+          "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-black dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
+        )
+        .on("click", options.onNavigateSettings("accountGeneral"))
+        .children(PealIcon(h, pealIcons.settings, "h-4 w-4 shrink-0")),
+    ),
+    h.div.class("mt-1 space-y-0.5").children(
+      renderMenuItemButton(h, {
+        icon: pealIcons.shield,
+        key: "unified-user-security",
+        label: "Security",
+        onPress: options.onNavigateSettings("accountSecurity"),
+        trailing: [
+          h.span
+            .class(
+              "inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-[11px] font-medium text-gray-700 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-200",
+            )
+            .children(
+              h.span
+                .attr("aria-hidden", "true")
+                .class(cx("h-1.5 w-1.5 rounded-full", mfaOn ? "bg-emerald-500" : "bg-blue-500")),
+              mfaOn ? "MFA on" : "MFA off",
+            ),
+        ],
+      }),
+    ),
+  );
+};
+
+/** Unified sidebar footer trigger & popover combining Workspace account first, then User account. */
+const renderUnifiedAccountMenu = <M>(
+  h: Html.H<M>,
+  options: {
+    readonly activeWorkspace: WorkspaceOption;
+    readonly onChangeTheme?: ((theme: PealThemeMode) => M) | undefined;
+    readonly onClosePopovers: M;
+    readonly onCreateWorkspace: M;
+    readonly onNavigateSettings: (id: PealSettingsNavId) => M;
+    readonly onSelectWorkspace: (workspaceId: string) => M;
+    readonly onSignOut: M;
+    readonly onToggleMenu: M;
+    readonly open: boolean;
+    readonly theme?: PealThemeMode | undefined;
+    readonly user: ShellUserProfile;
+    readonly workspaces: readonly WorkspaceOption[];
   },
 ) => {
   const mfaOn = options.user.mfaEnabled === true;
@@ -475,17 +578,19 @@ const renderNavUser = <M>(
           options.open && "bg-white shadow-xs dark:bg-obsidian-900",
         ),
       )
-      .on("click", options.onToggleUserMenu)
+      .on("click", options.onToggleMenu)
       .children(
         h.span
           .class("relative inline-flex shrink-0")
           .children(
             h.span
-              .attr("aria-hidden", "true")
               .class(
-                "flex h-6 w-6 items-center justify-center rounded-full bg-gray-900 text-[10px] font-semibold text-white dark:bg-white dark:text-black",
+                cx(
+                  "flex h-7 w-7 items-center justify-center rounded-lg text-[10px] font-semibold text-white ring-1 ring-black/10 dark:ring-white/15",
+                  options.activeWorkspace.logoColor,
+                ),
               )
-              .children(options.user.avatarInitials),
+              .children(options.activeWorkspace.logoInitials),
             !mfaOn &&
               h.span
                 .attr("aria-hidden", "true")
@@ -497,8 +602,8 @@ const renderNavUser = <M>(
           .class("min-w-0 flex-1 leading-tight")
           .children(
             h.p
-              .class("truncate text-xs font-medium text-gray-800 dark:text-obsidian-100")
-              .children(options.user.name),
+              .class("truncate text-[13px] font-medium text-gray-950 dark:text-white")
+              .children(options.activeWorkspace.name),
             h.p
               .class("truncate text-[11px] text-gray-500 dark:text-obsidian-400")
               .children(options.user.email),
@@ -511,99 +616,24 @@ const renderNavUser = <M>(
       ),
     options.open &&
       h.div
-        .attrs({ "aria-label": "Account menu", role: "menu" })
+        .attrs({ "aria-label": "Workspaces and account", role: "menu" })
         .class(
-          "absolute bottom-full left-0 z-50 mb-2 w-[262px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/70",
+          "absolute bottom-full left-0 z-50 mb-2 w-[264px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/70",
         )
         .children(
-          h.div.class("p-2").children(
-            h.p
-              .class("px-2 pt-1 pb-1.5 text-xs font-medium text-gray-400 dark:text-obsidian-500")
-              .children("User account"),
-            h.div.class("flex items-center justify-between gap-2 px-2 py-1.5").children(
-              h.div
-                .class("flex min-w-0 items-center gap-2.5")
-                .children(
-                  h.span
-                    .attr("aria-hidden", "true")
-                    .class(
-                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-900 text-xs font-semibold text-white dark:bg-white dark:text-black",
-                    )
-                    .children(options.user.avatarInitials),
-                  h.div
-                    .class("min-w-0 leading-tight")
-                    .children(
-                      h.p
-                        .class("truncate text-sm font-medium text-gray-950 dark:text-white")
-                        .children(options.user.name),
-                      h.p
-                        .class("truncate text-xs text-gray-500 dark:text-obsidian-400")
-                        .children(options.user.email),
-                    ),
-                ),
-              h.button
-                .attrs({
-                  "aria-label": "Account settings",
-                  "data-slot": "icon-button",
-                  role: "menuitem",
-                  title: "Account settings",
-                  type: "button",
-                })
-                .class(
-                  "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-black dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
-                )
-                .on("click", options.onNavigateSettings("accountGeneral"))
-                .children(PealIcon(h, pealIcons.settings, "h-4 w-4 shrink-0")),
-            ),
-            h.div.class("mt-1 space-y-0.5").children(
-              h.button
-                .attrs({ role: "menuitem", type: "button" })
-                .class(
-                  "flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50 hover:text-black dark:text-obsidian-200 dark:hover:bg-obsidian-800 cursor-pointer",
-                )
-                .on("click", options.onNavigateSettings("accountSecurity"))
-                .children(
-                  h.span
-                    .class("inline-flex items-center gap-2.5")
-                    .children(
-                      PealIcon(h, pealIcons.shield, "h-4 w-4 shrink-0 text-gray-400"),
-                      "Security",
-                    ),
-                  h.span
-                    .class(
-                      "inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700 dark:bg-obsidian-800 dark:text-obsidian-200",
-                    )
-                    .children(
-                      h.span
-                        .attr("aria-hidden", "true")
-                        .class(
-                          cx("h-1.5 w-1.5 rounded-full", mfaOn ? "bg-emerald-500" : "bg-blue-500"),
-                        ),
-                      mfaOn ? "MFA on" : "MFA off",
-                    ),
-                ),
-              h.button
-                .attrs({ role: "menuitem", type: "button" })
-                .class(
-                  "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50 hover:text-black dark:text-obsidian-200 dark:hover:bg-obsidian-800 cursor-pointer",
-                )
-                .on("click", options.onNavigateSettings("accountAppearance"))
-                .children(
-                  PealIcon(h, pealIcons.sunMoon, "h-4 w-4 shrink-0 text-gray-400"),
-                  "Appearance",
-                ),
-              h.button
-                .attrs({ role: "menuitem", type: "button" })
-                .class(
-                  "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50 hover:text-black dark:text-obsidian-200 dark:hover:bg-obsidian-800 cursor-pointer",
-                )
-                .on("click", options.onNavigateSettings("accountNotifications"))
-                .children(
-                  PealIcon(h, pealIcons.bell, "h-4 w-4 shrink-0 text-gray-400"),
-                  "Notifications",
-                ),
-            ),
-          ),
+          renderWorkspaceSection(h, {
+            activeWorkspace: options.activeWorkspace,
+            onCreateWorkspace: options.onCreateWorkspace,
+            onNavigateSettings: options.onNavigateSettings,
+            onSelectWorkspace: options.onSelectWorkspace,
+            workspaces: options.workspaces,
+          }),
+          renderUserSection(h, {
+            onNavigateSettings: options.onNavigateSettings,
+            user: options.user,
+          }),
+          options.onChangeTheme !== undefined &&
+            renderThemeRow(h, options.theme ?? "system", options.onChangeTheme),
           renderMenuLogoutFooter(h, options.onSignOut),
         ),
   );
@@ -722,17 +752,17 @@ const renderSettingsSidebarContent = <M>(
 ) =>
   h.nav
     .attr("aria-label", "Settings navigation")
-    .class("flex-1 space-y-6 overflow-y-auto px-2 py-2")
+    .class("flex-1 space-y-4 overflow-y-auto px-2 py-1.5")
     .children(
       settingsGroups.map((group) => {
         const groupItems = options.items.filter((item) => item.group === group);
 
         return h.div
           .key(`settings-group-${group}`)
-          .class("space-y-1")
+          .class("space-y-0.5")
           .children(
             h.p
-              .class("px-2.5 pb-1 text-xs font-medium text-gray-400 dark:text-obsidian-500")
+              .class("px-2.5 pb-0.5 text-xs font-medium text-gray-400 dark:text-obsidian-500")
               .children(group),
             groupItems.map((item) =>
               renderSidebarLink(h, {
@@ -809,31 +839,22 @@ export const AppShell = <
         items: options.settingsNavItems,
         onNavigateSettings: options.onNavigateSettings,
       }),
-    h.div
-      .class("shrink-0 space-y-1 border-t border-gray-200/80 px-2 py-2.5 dark:border-obsidian-800")
-      .children(
-        renderWorkspaceSwitcher(h, {
-          activeWorkspace: options.activeWorkspace,
-          onClosePopovers: options.onClosePopovers,
-          onCreateWorkspace: options.onCreateWorkspace,
-          onInviteMembers: options.onInviteMembers,
-          onNavigateSettings: options.onNavigateSettings,
-          onSelectWorkspace: options.onSelectWorkspace,
-          onSignOut: options.onSignOut,
-          onToggleWorkspaceMenu: options.onToggleWorkspaceMenu,
-          open: options.workspaceMenuOpen,
-          workspaces: options.workspaces,
-        }),
-        options.sidebarMode === "workspace" &&
-          renderNavUser(h, {
-            onClosePopovers: options.onClosePopovers,
-            onNavigateSettings: options.onNavigateSettings,
-            onSignOut: options.onSignOut,
-            onToggleUserMenu: options.onToggleUserMenu,
-            open: options.userMenuOpen,
-            user: options.user,
-          }),
-      ),
+    h.div.class("shrink-0 border-t border-gray-200/80 px-2 py-2 dark:border-obsidian-800").children(
+      renderUnifiedAccountMenu(h, {
+        activeWorkspace: options.activeWorkspace,
+        onChangeTheme: options.onChangeTheme,
+        onClosePopovers: options.onClosePopovers,
+        onCreateWorkspace: options.onCreateWorkspace,
+        onNavigateSettings: options.onNavigateSettings,
+        onSelectWorkspace: options.onSelectWorkspace,
+        onSignOut: options.onSignOut,
+        onToggleMenu: options.onToggleWorkspaceMenu,
+        open: anyPopoverOpen,
+        theme: options.theme,
+        user: options.user,
+        workspaces: options.workspaces,
+      }),
+    ),
   ];
 
   return h.div

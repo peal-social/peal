@@ -205,7 +205,7 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
     Effect.gen(function* () {
       const scene = yield* HtmlScene.make(ShellHarness, { sidebarMode: "workspace" });
       scene.click(HtmlLocator.role("button", { name: /Northstar/u }));
-      scene.expect(HtmlLocator.role("menu", { name: "Workspaces" })).toExist();
+      scene.expect(HtmlLocator.role("menu", { name: "Workspaces and account" })).toExist();
       scene.expect(HtmlLocator.role("button", { name: "Close menu" })).toBeAbsent();
 
       scene.click(HtmlLocator.role("button", { name: "Open navigation menu" }));

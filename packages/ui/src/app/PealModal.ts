@@ -102,7 +102,7 @@ export const PealModal = <
                   ),
                 h.div
                   .class(
-                    "flex flex-1 flex-col overflow-hidden rounded-[20px] bg-white dark:bg-obsidian-900",
+                    "flex min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] bg-white dark:bg-obsidian-900",
                   )
                   .children(
                     options.description !== undefined &&

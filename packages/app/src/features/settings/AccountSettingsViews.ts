@@ -20,6 +20,95 @@ import type {
 
 const avatarPresets: readonly string[] = ["AR", "PL", "MC", "NR"];
 
+const detectBrowserName = (ua: string): string => {
+  if (ua.includes("Edg/")) {
+    return "Edge";
+  }
+
+  if (ua.includes("Chrome/") && !ua.includes("Chromium/")) {
+    return "Chrome";
+  }
+
+  if (ua.includes("Firefox/")) {
+    return "Firefox";
+  }
+
+  if (ua.includes("Safari/")) {
+    return "Safari";
+  }
+
+  return "Browser";
+};
+
+const detectOsName = (ua: string): string => {
+  if (ua.includes("Macintosh") || ua.includes("Mac OS X")) {
+    return "macOS";
+  }
+
+  if (ua.includes("Windows")) {
+    return "Windows";
+  }
+
+  if (ua.includes("iPhone") || ua.includes("iPad")) {
+    return "iOS";
+  }
+
+  if (ua.includes("Android")) {
+    return "Android";
+  }
+
+  if (ua.includes("Linux")) {
+    return "Linux";
+  }
+
+  return "";
+};
+
+const formatSessionDeviceLabel = (rawDevice: string): string => {
+  const trimmed = rawDevice.trim();
+  if (!trimmed.startsWith("Mozilla/")) {
+    return trimmed;
+  }
+
+  const browser = detectBrowserName(trimmed);
+  const os = detectOsName(trimmed);
+
+  return os.length > 0 ? `${browser} on ${os}` : browser;
+};
+
+const SHORT_MONTHS: readonly string[] = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+const formatSessionTimestamp = (rawValue: string): string => {
+  const trimmed = rawValue.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})T/u.exec(trimmed);
+  if (match === null) {
+    return trimmed;
+  }
+
+  const year = match[1] ?? "";
+  const monthIdx = Number.parseInt(match[2] ?? "1", 10) - 1;
+  const day = Number.parseInt(match[3] ?? "1", 10);
+  const month = SHORT_MONTHS[monthIdx];
+  if (month === undefined || !Number.isFinite(day)) {
+    return trimmed;
+  }
+
+  return `${month} ${String(day)}, ${year}`;
+};
+
 interface AccountGeneralViewOptions<M> {
   readonly account: SampleAccountProfile;
   readonly accountDeleted: boolean;
@@ -387,14 +476,18 @@ export const AccountSecuritySettingsView = <M>(
                         .children(
                           h.p
                             .class("text-[13px] font-medium text-foreground")
-                            .children(session.device),
+                            .children(formatSessionDeviceLabel(session.device)),
                           session.current &&
                             PealBadge(h, { label: "This device", tone: "success" }),
                         ),
                       h.p.class("text-muted-foreground").children(
                         Array.from(
                           new Set(
-                            [session.location, session.ip, session.lastActive].flatMap((part) => {
+                            [
+                              session.location,
+                              session.ip,
+                              formatSessionTimestamp(session.lastActive),
+                            ].flatMap((part) => {
                               const trimmed = part.trim();
                               return trimmed.length > 0 ? [trimmed] : [];
                             }),

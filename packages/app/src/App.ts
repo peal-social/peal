@@ -159,18 +159,23 @@ export const App = Html.component({
       const connected = params.get("connected");
       const oauthError = params.get("oauth_error");
       const checkout = params.get("checkout");
-      if (connected !== null && connected.length > 0) {
+      if (oauthError !== null && oauthError.length > 0) {
+        const providerHint = connected !== null && connected.length > 0 ? ` (${connected})` : "";
+        const errorDetail =
+          oauthError === "invalid_scope_error"
+            ? "The provider rejected the requested OAuth scopes (invalid_scope_error). Verify the app's approved scopes or use the personal profile option."
+            : oauthError;
+        initialToasts.push({
+          description: errorDetail,
+          id: "toast_oauth_error",
+          title: `OAuth connection did not complete${providerHint}`,
+          tone: "danger",
+        });
+      } else if (connected !== null && connected.length > 0) {
         initialToasts.push({
           id: "toast_oauth_connected",
           title: `Connected ${connected} account`,
           tone: "success",
-        });
-      } else if (oauthError !== null && oauthError.length > 0) {
-        initialToasts.push({
-          description: oauthError,
-          id: "toast_oauth_error",
-          title: "OAuth connection did not complete",
-          tone: "danger",
         });
       } else if (checkout === "success") {
         initialToasts.push({
@@ -667,6 +672,7 @@ export const App = Html.component({
         mobileMenuOpen: model.mobileMenuOpen,
         navItems,
         onBackToWorkspace: AppMessage.NavigatedBackToWorkspace(),
+        onChangeTheme: (theme) => AppMessage.ChangedTheme({ theme }),
         onClosePopovers: AppMessage.ClosedOverlays(),
         onCreateWorkspace: AppMessage.OpenedModal({ modal: "createWorkspace" }),
         onInviteMembers: AppMessage.OpenedModal({ modal: "inviteMember" }),
@@ -682,6 +688,7 @@ export const App = Html.component({
         pageTitle,
         settingsNavItems,
         sidebarMode,
+        theme: model.theme,
         user: {
           avatarInitials: account.avatarInitials,
           email: account.email,

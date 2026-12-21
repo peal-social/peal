@@ -259,7 +259,8 @@ describe("Production dogfooding UI & session regressions", () => {
                 sessions: [
                   {
                     current: true,
-                    device: "Safari/27.2",
+                    device:
+                      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
                     id: "tok_1",
                     ip: "2a01:cb05::1",
                     lastActive: "2026-12-21T09:07:08.423Z",
@@ -280,7 +281,8 @@ describe("Production dogfooding UI & session regressions", () => {
 
         const secRendered = yield* HtmlServer.renderToHtml(SecurityProbe, {});
         expect(secRendered.html).toContain("Connected · owner@peal.social");
-        expect(secRendered.html).toContain("2a01:cb05::1 · 2026-12-21T09:07:08.423Z");
+        expect(secRendered.html).toContain("Safari on macOS");
+        expect(secRendered.html).toContain("2a01:cb05::1 · Dec 21, 2026");
         expect(secRendered.html).not.toContain("2a01:cb05::1 · 2a01:cb05::1");
 
         // 2. ComposerStickyFooter: Save draft is disabled when 0 platforms are selected
