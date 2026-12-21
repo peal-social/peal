@@ -130,7 +130,7 @@ export const socialPlatformMeta: Readonly<Record<SocialPlatform, PlatformMeta>> 
   },
 };
 
-/** Display metadata for the 2 supported paid ad networks. */
+/** Display metadata for the 4 supported paid ad networks. */
 export const adNetworkMeta: Readonly<Record<AdNetwork, PlatformMeta>> = {
   google: {
     badgeClass: calmPlatformChip,
@@ -143,5 +143,17 @@ export const adNetworkMeta: Readonly<Record<AdNetwork, PlatformMeta>> = {
     dotClass: "bg-[#9278f5]",
     label: "Meta Ads",
     shortLabel: "META",
+  },
+  tiktok: {
+    badgeClass: calmPlatformChip,
+    dotClass: "bg-zinc-900 dark:bg-zinc-100",
+    label: "TikTok Ads",
+    shortLabel: "TTADS",
+  },
+  x: {
+    badgeClass: calmPlatformChip,
+    dotClass: "bg-zinc-900 dark:bg-zinc-100",
+    label: "X Ads",
+    shortLabel: "XADS",
   },
 };

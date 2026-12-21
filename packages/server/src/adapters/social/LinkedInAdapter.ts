@@ -4,6 +4,7 @@ import {
   createPost,
   createSocialActionComment,
   finalizeUploadVideo,
+  findOrganizationalEntityShareStatisticsByOrganizationalEntity,
   findPostsByAuthor,
   getPost,
   initializeUploadDocument,
@@ -12,18 +13,97 @@ import {
 } from "@distilled.cloud/linkedin/linkedin";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import type * as HttpClient from "effect/http/HttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 import * as Redacted from "effect/Redacted";
 import { fetchMediaBytes, uploadBinaryPut } from "./MediaFetch.ts";
 import type { SocialMediaAttachment, SocialPlatformAdapter } from "./SocialAdapter.ts";
 import { SocialAdapterError, runDistilled } from "./SocialAdapter.ts";
+
+interface LinkedInShareStats {
+  readonly clicks: number | null;
+  readonly comments: number | null;
+  readonly impressions: number | null;
+  readonly likes: number | null;
+  readonly reach: number | null;
+  readonly shares: number | null;
+}
+
+const fetchOrgShareStatsByUrn = (
+  creds: ReturnType<typeof LinkedInCredentials.fromAccessToken>,
+  httpClient: HttpClient.HttpClient,
+  externalAccountId: string,
+): Effect.Effect<ReadonlyMap<string, LinkedInShareStats>> =>
+  Effect.gen(function* () {
+    const statsByUrn = new Map<string, LinkedInShareStats>();
+    if (!externalAccountId.startsWith("urn:li:organization:")) {
+      return statsByUrn;
+    }
+
+    const statsRes = yield* findOrganizationalEntityShareStatisticsByOrganizationalEntity({
+      organizationalEntity: externalAccountId,
+    }).pipe(
+      Effect.provide(creds),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.orElseSucceed(() => ({ elements: [] })),
+    );
+
+    for (const el of statsRes.elements ?? []) {
+      const key = el.ugcPost ?? el.share;
+      const stats = el.totalShareStatistics;
+      if (key !== undefined && stats !== undefined) {
+        statsByUrn.set(key, {
+          clicks: stats.clickCount ?? null,
+          comments: stats.commentCount ?? null,
+          impressions: stats.impressionCount ?? null,
+          likes: stats.likeCount ?? null,
+          reach: stats.uniqueImpressionsCount ?? null,
+          shares: stats.shareCount ?? null,
+        });
+      }
+    }
+
+    return statsByUrn;
+  });
+
+const toLinkedInNativePost = (
+  post: { readonly id?: string | undefined; readonly publishedAt?: number | undefined },
+  statsByUrn: ReadonlyMap<string, LinkedInShareStats>,
+) => {
+  const id = post.id;
+  if (id === undefined || id.length === 0) {
+    return [];
+  }
+
+  const stats = statsByUrn.get(id);
+
+  return [
+    {
+      clicks: stats?.clicks ?? null,
+      comments: stats?.comments ?? null,
+      externalPostId: id,
+      impressions: stats?.impressions ?? null,
+      likes: stats?.likes ?? null,
+      permalink: `https://www.linkedin.com/feed/update/${id}`,
+      platform: "linkedin" as const,
+      publishedAtIso:
+        post.publishedAt !== undefined
+          ? DateTime.formatIso(DateTime.makeUnsafe(post.publishedAt))
+          : "2026-12-15T00:00:00.000Z",
+      reach: stats?.reach ?? null,
+      saves: null,
+      shares: stats?.shares ?? null,
+      source: "native" as const,
+      views: null,
+    },
+  ];
+};
 
 /**
  * LinkedIn adapter powered by `@distilled.cloud/linkedin`:
  * - Personal profiles (`urn:li:person:...`) & Company Pages (`urn:li:organization:...`)
  * - Full binary uploads: single/multi-image (`initializeUploadImage`), PDF document carousels (`initializeUploadDocument`), and chunked video (`initializeUploadVideo` -> PUT -> `finalizeUploadVideo`)
  * - Native first comment (`createSocialActionComment`)
- * - Live post verification (`getPost`) & Day-1 native post analytics (`findPostsByAuthor`)
+ * - Live post verification (`getPost`) & Day-1 native post analytics (`findPostsByAuthor` + `findOrganizationalEntityShareStatisticsByOrganizationalEntity`)
  */
 export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
   fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
@@ -41,32 +121,13 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
       }),
     );
 
-    const elements = response.elements ?? [];
+    const statsByUrn = yield* fetchOrgShareStatsByUrn(
+      creds,
+      httpClient,
+      credentials.externalAccountId,
+    );
 
-    return elements.flatMap((post) => {
-      const id = post.id;
-      if (id === undefined || id.length === 0) {
-        return [];
-      }
-
-      return [
-        {
-          clicks: 0,
-          comments: 0,
-          externalPostId: id,
-          impressions: 0,
-          likes: 0,
-          permalink: `https://www.linkedin.com/feed/update/${id}`,
-          platform: "linkedin" as const,
-          publishedAtIso:
-            post.publishedAt !== undefined
-              ? DateTime.formatIso(DateTime.makeUnsafe(post.publishedAt))
-              : "2026-12-15T00:00:00.000Z",
-          shares: 0,
-          source: "native" as const,
-        },
-      ];
-    });
+    return (response.elements ?? []).flatMap((post) => toLinkedInNativePost(post, statsByUrn));
   }),
 
   platform: "linkedin",

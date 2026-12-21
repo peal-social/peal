@@ -4,9 +4,11 @@ import {
   createPagePhotos,
   createPageVideos,
   getPagePost,
+  listPagePostInsights,
+  listPagePublishedPosts,
 } from "@distilled.cloud/meta-business/meta-business";
 import * as Effect from "effect/Effect";
-import type * as HttpClient from "effect/http/HttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { SocialPlatformAdapter } from "./SocialAdapter.ts";
@@ -16,10 +18,75 @@ import { SocialAdapterError, runDistilled } from "./SocialAdapter.ts";
  * Facebook Pages adapter powered by `@distilled.cloud/meta-business` (Graph API v27.0):
  * - Publishes native photos (`createPagePhotos`), multi-photo posts (`createPagePhotos` with `published: false` -> `createPageFeed` with `attached_media`), native videos (`createPageVideos`), and feed/link posts (`createPageFeed`)
  * - Verifies live post availability (`getPagePost`)
+ * - Syncs Day-1 organic insights (`listPagePublishedPosts` + `listPagePostInsights`) using `post_media_view`
  */
 export const makeFacebookAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
-  fetchNativePosts: Effect.fn(function* () {
-    return [];
+  fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
+    const creds = MetaCredentials.fromAccessToken({
+      accessToken: credentials.accessToken,
+    });
+
+    const list = yield* listPagePublishedPosts({
+      fields: ["id", "permalink_url", "created_time", "shares"],
+      limit,
+      page_id: credentials.externalAccountId,
+    }).pipe(
+      Effect.provide(creds),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.orElseSucceed(() => ({ data: [] })),
+    );
+
+    const items = list.data ?? [];
+
+    return yield* Effect.forEach(
+      items,
+      (post) =>
+        Effect.gen(function* () {
+          const postId = post.id ?? "";
+          if (postId.length === 0) {
+            return null;
+          }
+
+          // Graph API v27.0: `post_media_view` & `post_total_media_view_unique` replaced purged `post_impressions`.
+          const insights = yield* listPagePostInsights({
+            metric: ["post_media_view", "post_total_media_view_unique"],
+            page_post_id: postId,
+          }).pipe(
+            Effect.provide(creds),
+            Effect.provideService(HttpClient.HttpClient, httpClient),
+            Effect.orElseSucceed(() => ({ data: [] })),
+          );
+          const metricRows = insights.data ?? [];
+          const pick = (name: string): number | null => {
+            const v = metricRows.find((m) => m.name === name)?.values?.[0]?.value;
+
+            return Schema.is(Schema.Finite)(v) ? Math.max(0, Math.trunc(v)) : null;
+          };
+
+          const rawShares = post.shares;
+          const shareCount =
+            rawShares !== undefined && Schema.is(Schema.Finite)(rawShares["count"])
+              ? Math.trunc(rawShares["count"])
+              : null;
+
+          return {
+            clicks: null,
+            comments: null,
+            externalPostId: postId,
+            impressions: null,
+            likes: null,
+            permalink: post.permalink_url ?? `https://www.facebook.com/${postId}`,
+            platform: "facebook" as const,
+            publishedAtIso: post.created_time ?? "2026-12-15T00:00:00.000Z",
+            reach: pick("post_total_media_view_unique"),
+            saves: null,
+            shares: shareCount,
+            source: "native" as const,
+            views: pick("post_media_view"),
+          };
+        }),
+      { concurrency: 4 },
+    ).pipe(Effect.map((rows) => rows.filter((row) => row !== null)));
   }),
 
   platform: "facebook",

@@ -18,7 +18,7 @@ describe("Post formal SMT proofs (Prove)", () => {
           source: at("src/publishing/Post.aggregate.ts"),
         });
 
-        // Honest Prove gaps (covered in `PublishingAndReviews.story.test.ts`):
+        // Honest Prove gaps (covered in `PublishingAndReviews.story.test.ts` and TLA-ts):
         // - `UpdatePost` -> `Unknown` ("UpdatePost has more than 4096 paths").
         // - `RecordTargetOutcome` -> `NotTranslated` (reads dynamic key `post.targets[cmd.targetId]`).
         expect(

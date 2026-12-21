@@ -47,6 +47,7 @@ export {
   type WorkspaceBillingSnapshot,
   type WorkspaceMembershipRecord,
 } from "./db/OperationalStore.ts";
+export * from "./db/PlatformStore.ts";
 export * from "./db/schema.ts";
 export * from "./http/BillingRoutes.ts";
 export * from "./http/DomainSync.ts";

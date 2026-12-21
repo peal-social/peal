@@ -1,5 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
-import { SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
+import { ProfileId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import * as Schema from "effect/Schema";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
@@ -27,6 +27,7 @@ export class SocialAccountConnected extends Domain.Event("SocialAccountConnected
   handle: DisplayHandle,
   loginKind: Schema.NullOr(SocialLoginKind),
   platform: SocialPlatform,
+  profileId: Schema.optionalKey(ProfileId),
   reconnected: Schema.Boolean,
   socialAccountId: SocialAccountId,
   tokenExpiresAt: Schema.NullOr(Schema.DateTimeUtc),
@@ -75,6 +76,7 @@ export class ConnectSocialAccount extends Domain.Command("ConnectSocialAccount",
     handle: DisplayHandle,
     loginKind: Schema.NullOr(SocialLoginKind),
     platform: SocialPlatform,
+    profileId: Schema.optionalKey(ProfileId),
     socialAccountId: SocialAccountId,
     tokenExpiresAt: Schema.NullOr(Schema.DateTimeUtc),
     vaultRef: VaultRef,

@@ -5,6 +5,7 @@ import {
   mutateCustomersCampaigns,
   searchCustomersGoogleAds,
 } from "@distilled.cloud/gcp/googleads_v26";
+import { microsToMinorUnits, minorUnitsToMicros } from "@peal/shared/Ads";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -16,17 +17,46 @@ import {
   recordAdAdapterErrorMetric,
 } from "./AdAdapter.ts";
 
-const microsToUsdCents = (micros: string | number | undefined): number => {
+/** Google Ads v26+ default EU political advertising declaration enum. */
+export const GOOGLE_ADS_V26_POLITICAL_ENUM = "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING" as const;
+
+export type GoogleAdsErrorKind =
+  | "gcp_tier_not_approved"
+  | "auth_expired"
+  | "rate_limited"
+  | "validation_error";
+
+/** Classifies Google Ads v26+ errors including post-Sept-2026 GCP tier production approval blocks. */
+export const classifyGoogleAdsError = (message: string): GoogleAdsErrorKind => {
+  if (message.includes("CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION")) {
+    return "gcp_tier_not_approved";
+  }
+  const lower = message.toLowerCase();
+  if (
+    lower.includes("unauthenticated") ||
+    lower.includes("invalid_grant") ||
+    lower.includes("401")
+  ) {
+    return "auth_expired";
+  }
+  if (lower.includes("resource_exhausted") || lower.includes("429") || lower.includes("quota")) {
+    return "rate_limited";
+  }
+  return "validation_error";
+};
+
+const microsToMinor = (micros: string | number | undefined, currency: string): number => {
   if (micros === undefined) {
     return 0;
   }
 
   const parsed = Number(micros);
 
-  return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed / 10_000)) : 0;
+  return Number.isFinite(parsed) ? Math.max(0, microsToMinorUnits(parsed, currency)) : 0;
 };
 
-const centsToMicrosString = (cents: number): string => String(Math.max(0, cents) * 10_000);
+const minorToMicrosString = (minorUnits: number, currency: string): string =>
+  String(minorUnitsToMicros(Math.max(0, minorUnits), currency));
 
 const GOOGLE_CAMPAIGN_RESOURCE_RE = /^customers\/(\d+)\/campaigns\/\d+$/u;
 const GOOGLE_BUDGET_RESOURCE_RE = /^customers\/(\d+)\/campaignBudgets\/\d+$/u;
@@ -204,7 +234,7 @@ export const makeGoogleAdsAdapter = (
             input.proposedDailyBudgetCents,
             input.proposedValue,
           );
-          const targetMicros = centsToMicrosString(cents);
+          const targetMicros = minorToMicrosString(cents, input.credentials.currency ?? "USD");
           expectedValue = targetMicros;
 
           yield* mutateCustomersCampaignBudgets({
@@ -228,7 +258,10 @@ export const makeGoogleAdsAdapter = (
             input.proposedDailyBudgetCents !== undefined &&
             beforeRow?.campaignBudget?.amountMicros !== undefined
           ) {
-            const liveBudgetCents = microsToUsdCents(beforeRow.campaignBudget.amountMicros);
+            const liveBudgetCents = microsToMinor(
+              beforeRow.campaignBudget.amountMicros,
+              input.credentials.currency ?? "USD",
+            );
             if (liveBudgetCents > input.proposedDailyBudgetCents) {
               return yield* new AdAdapterError({
                 kind: "invalid_request",
@@ -406,6 +439,8 @@ export const makeGoogleAdsAdapter = (
           ? (filteredConv?.conversionsValue ?? 0)
           : (row.metrics?.conversionsValue ?? 0);
 
+        const currency = credentials.currency ?? "USD";
+
         return [
           {
             attributionWindow,
@@ -414,10 +449,11 @@ export const makeGoogleAdsAdapter = (
             conversionAction,
             conversionValueUsdCents: Math.max(0, Math.round(conversionsValue * 100)),
             conversions,
+            currency,
             externalCampaignId: id,
             impressions: Number.parseInt(row.metrics?.impressions ?? "0", 10) || 0,
             network: "google" as const,
-            spendUsdCents: microsToUsdCents(row.metrics?.costMicros),
+            spendUsdCents: microsToMinor(row.metrics?.costMicros, currency),
           },
         ];
       });

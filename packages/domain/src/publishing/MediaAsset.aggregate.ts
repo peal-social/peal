@@ -28,6 +28,7 @@ export const MediaAssetState = Schema.Union([
     fileName: Schema.NonEmptyString,
     mediaId: MediaAssetId,
     storageKey: Schema.NonEmptyString,
+    uploadId: Schema.optionalKey(Schema.NonEmptyString),
     workspaceId: WorkspaceId,
   }),
   Schema.TaggedStruct("Ready", {
@@ -137,6 +138,7 @@ export class MediaAsset extends Domain.Aggregate("MediaAsset", {
           fileName: cmd.fileName,
           mediaId: cmd.mediaId,
           storageKey: cmd.storageKey,
+          ...(cmd.uploadId !== undefined ? { uploadId: cmd.uploadId } : {}),
           workspaceId: cmd.workspaceId,
         }),
       ];
@@ -176,6 +178,7 @@ export class MediaAsset extends Domain.Aggregate("MediaAsset", {
       fileName: event.fileName,
       mediaId: event.mediaId,
       storageKey: event.storageKey,
+      ...(event.uploadId !== undefined ? { uploadId: event.uploadId } : {}),
       workspaceId: event.workspaceId,
     }),
   },

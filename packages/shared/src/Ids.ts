@@ -19,6 +19,14 @@ const IdText = Schema.NonEmptyString.check(
 export const WorkspaceId = IdText.pipe(Schema.brand("WorkspaceId"));
 export type WorkspaceId = typeof WorkspaceId.Type;
 
+/** A multi-tenant customer profile's unique identifier within an organization/workspace. */
+export const ProfileId = IdText.pipe(Schema.brand("ProfileId"));
+export type ProfileId = typeof ProfileId.Type;
+
+/** An API-minted white-label `/connect/:token` OAuth session's unique identifier. */
+export const ConnectSessionId = IdText.pipe(Schema.brand("ConnectSessionId"));
+export type ConnectSessionId = typeof ConnectSessionId.Type;
+
 /** A user's unique identifier. */
 export const UserId = IdText.pipe(Schema.brand("UserId"));
 export type UserId = typeof UserId.Type;
@@ -62,6 +70,14 @@ export type AdAccountId = typeof AdAccountId.Type;
 /** A synced ad campaign's unique identifier. */
 export const AdCampaignId = IdText.pipe(Schema.brand("AdCampaignId"));
 export type AdCampaignId = typeof AdCampaignId.Type;
+
+/** A synced ad set / ad group / line item's unique identifier. */
+export const AdSetId = IdText.pipe(Schema.brand("AdSetId"));
+export type AdSetId = typeof AdSetId.Type;
+
+/** A synced individual ad / promoted creative's unique identifier. */
+export const AdId = IdText.pipe(Schema.brand("AdId"));
+export type AdId = typeof AdId.Type;
 
 /** A human-approved ad Change Sheet proposal's unique identifier. */
 export const AdChangeProposalId = IdText.pipe(Schema.brand("AdChangeProposalId"));

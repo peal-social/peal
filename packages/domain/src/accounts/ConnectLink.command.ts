@@ -10,6 +10,8 @@ export const ConnectLinkLabel = Schema.NonEmptyString.check(Schema.isMaxLength(1
 export const ConnectTokenDigest = Schema.Redacted(
   Schema.NonEmptyString.check(Schema.isMaxLength(256)),
 );
+export const AllowedAdNetworks = Schema.Array(AdNetwork);
+export const AllowedPlatforms = Schema.Array(SocialPlatform);
 
 export class ConnectLinkAlreadyExists extends Domain.Rejection("ConnectLinkAlreadyExists") {}
 export class ConnectLinkNotFound extends Domain.Rejection("ConnectLinkNotFound") {}
@@ -19,8 +21,8 @@ export class ConnectLinkRevokedError extends Domain.Rejection("ConnectLinkRevoke
 export class InvalidConnectToken extends Domain.Rejection("InvalidConnectToken") {}
 
 export class ConnectLinkCreated extends Domain.Event("ConnectLinkCreated", {
-  allowedAdNetworks: Schema.Array(AdNetwork),
-  allowedPlatforms: Schema.Array(SocialPlatform),
+  allowedAdNetworks: AllowedAdNetworks,
+  allowedPlatforms: AllowedPlatforms,
   connectLinkId: ConnectLinkId,
   expiresAt: Schema.DateTimeUtc,
   label: ConnectLinkLabel,
@@ -44,8 +46,8 @@ export class ConnectLinkRevoked extends Domain.Event("ConnectLinkRevoked", {
 export class CreateConnectLink extends Domain.Command("CreateConnectLink", {
   events: [ConnectLinkCreated],
   input: {
-    allowedAdNetworks: Schema.Array(AdNetwork),
-    allowedPlatforms: Schema.Array(SocialPlatform),
+    allowedAdNetworks: AllowedAdNetworks,
+    allowedPlatforms: AllowedPlatforms,
     connectLinkId: ConnectLinkId,
     expiresAt: Schema.DateTimeUtc,
     label: ConnectLinkLabel,

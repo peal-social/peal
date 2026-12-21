@@ -6,6 +6,7 @@ import {
   MediaAssetId,
   PostId,
   PostTargetId,
+  ProfileId,
   ReviewBatchId,
   SocialAccountId,
   WebhookEndpointId,
@@ -62,6 +63,12 @@ const event = <Type extends string, Fields extends Schema.Struct.Fields>(
   data: Fields,
 ) => Schema.Struct({ data: Schema.Struct(data), type: Schema.Literal(type) });
 
+const profileScopeFields = {
+  externalProfileId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  organizationId: Schema.optionalKey(WorkspaceId),
+  profileId: Schema.optionalKey(Schema.NullOr(ProfileId)),
+};
+
 export const Subscribable = [
   event("post.scheduled", {
     postId: PostId,
@@ -84,6 +91,15 @@ export const Subscribable = [
     ...onTarget,
     attemptedAt: instant,
     reason: Schema.String,
+  }),
+  event("post.partial", {
+    ...profileScopeFields,
+    failedCount: Schema.Int,
+    finishedAt: instant,
+    postId: PostId,
+    publishedCount: Schema.Int,
+    round: Schema.Int,
+    targets: Schema.Array(FinishedWebhookTarget),
   }),
   event("post.finished", {
     finishedAt: instant,
@@ -112,6 +128,20 @@ export const Subscribable = [
     ...socialAccountFields,
     expiresAt: Schema.NullOr(instant),
   }),
+  event("connection.connected", {
+    ...profileScopeFields,
+    ...socialAccountFields,
+    reconnected: Schema.Boolean,
+  }),
+  event("connection.revoked", {
+    ...profileScopeFields,
+    ...socialAccountFields,
+  }),
+  event("connection.reauth_required", {
+    ...profileScopeFields,
+    ...socialAccountFields,
+    expiresAt: Schema.NullOr(instant),
+  }),
   event("media.ready", {
     contentType: Schema.String,
     mediaId: MediaAssetId,
@@ -129,9 +159,50 @@ export const Subscribable = [
     status: AdChangeStatus,
     updatedAt: instant,
   }),
+  event("ad_change.approved", {
+    adAccountId: AdAccountId,
+    network: AdNetwork,
+    proposalId: AdChangeProposalId,
+    updatedAt: instant,
+  }),
+  event("ad_change.verified", {
+    adAccountId: AdAccountId,
+    network: AdNetwork,
+    proposalId: AdChangeProposalId,
+    updatedAt: instant,
+  }),
+  event("ad_change.failed", {
+    adAccountId: AdAccountId,
+    network: AdNetwork,
+    proposalId: AdChangeProposalId,
+    reason: Schema.optionalKey(Schema.String),
+    updatedAt: instant,
+  }),
+  event("ad_change.rejected", {
+    adAccountId: AdAccountId,
+    network: AdNetwork,
+    proposalId: AdChangeProposalId,
+    updatedAt: instant,
+  }),
+  event("ad_change.rolled_back", {
+    adAccountId: AdAccountId,
+    network: AdNetwork,
+    proposalId: AdChangeProposalId,
+    updatedAt: instant,
+  }),
   event("analytics.synced", {
+    ...profileScopeFields,
+    backfillJobId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    deltaCursor: Schema.optionalKey(Schema.String),
     kind: Schema.Literals(["organicPost", "adCampaign"]),
+    scope: Schema.optionalKey(Schema.Literals(["organic", "paid"])),
     syncedAt: instant,
+    window: Schema.optionalKey(
+      Schema.Struct({
+        since: Schema.NonEmptyString,
+        until: Schema.NonEmptyString,
+      }),
+    ),
   }),
 ] as const;
 
@@ -150,15 +221,24 @@ export const SubscribableEventType = Schema.Literals([
   "post.published",
   "post.failed",
   "post.unconfirmed",
+  "post.partial",
   "post.finished",
   "review.batch_created",
   "review.decision_recorded",
   "social_account.connected",
   "social_account.disconnected",
   "social_account.reconnect_required",
+  "connection.connected",
+  "connection.revoked",
+  "connection.reauth_required",
   "media.ready",
   "ad_change.proposed",
   "ad_change.updated",
+  "ad_change.approved",
+  "ad_change.verified",
+  "ad_change.failed",
+  "ad_change.rejected",
+  "ad_change.rolled_back",
   "analytics.synced",
 ]);
 export type SubscribableEventType = typeof SubscribableEventType.Type;
@@ -176,7 +256,11 @@ type AnyWebhookPayload = (typeof WebhookPayload.members)[number];
 /** Wraps a webhook event payload into its signed Standard Webhooks delivery envelope. */
 export const deliveryOf = <P extends AnyWebhookPayload>(payload: P) =>
   Schema.Struct({
-    data: Schema.Struct({ workspaceId: WorkspaceId, ...payload.fields.data.fields }),
+    data: Schema.Struct({
+      workspaceId: WorkspaceId,
+      ...payload.fields.data.fields,
+    }),
+    dataTruncated: Schema.optionalKey(Schema.Boolean),
     id: Schema.NonEmptyString,
     sample: Schema.optionalKey(Schema.Literal(true)),
     timestamp: instant,

@@ -1,0 +1,467 @@
+import { describe, expect, test } from "bun:test";
+import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import { classifyGoogleAdsError } from "../src/adapters/ads/GoogleAdsAdapter.ts";
+import {
+  META_SPECIAL_AD_CATEGORIES,
+  normalizeMetaSpecialAdCategory,
+  parseMetaAdAccountUsage,
+} from "../src/adapters/ads/MetaAdsAdapter.ts";
+import {
+  classifyTikTokAdsError,
+  makeTikTokAdsAdapter,
+} from "../src/adapters/ads/TikTokAdsAdapter.ts";
+import {
+  buildOAuth1aAuthorizationHeader,
+  makeXAdsAdapter,
+} from "../src/adapters/ads/XAdsAdapter.ts";
+import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
+import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
+import { ServerConfigTest } from "../src/config/ServerConfig.ts";
+import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
+import { PlatformStore, PlatformStoreMemory } from "../src/db/PlatformStore.ts";
+import { PealServerRoutes } from "../src/http/PealHttpServer.ts";
+import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
+import {
+  makeAdExecutorMemory,
+  makePealRuntimeInMemory,
+  makePublishDispatcherMemory,
+} from "../src/runtime/PealRuntime.ts";
+import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+
+const makeStubHttpClient = (
+  handler: (
+    url: string,
+    method: string,
+    bodyText: string,
+  ) => {
+    readonly body: unknown;
+    readonly status?: number;
+  },
+): HttpClient.HttpClient =>
+  HttpClient.make((request) =>
+    Effect.gen(function* () {
+      let bodyText = "";
+      if (request.body._tag === "Uint8Array") {
+        bodyText = new TextDecoder().decode(request.body.body);
+      }
+      const res = handler(request.url, request.method, bodyText);
+
+      return HttpClientResponse.fromWeb(
+        request,
+        new Response(JSON.stringify(res.body), {
+          headers: { "content-type": "application/json" },
+          status: res.status ?? 200,
+        }),
+      );
+    }),
+  );
+
+const ChangeSheetResponseSchema = Schema.Struct({
+  data: Schema.Struct({
+    approvedBy: Schema.NullOr(Schema.String),
+    budgetDeltaPct: Schema.NullOr(Schema.Finite),
+    currency: Schema.String,
+    id: Schema.String,
+    learningPhaseWarning: Schema.Boolean,
+    status: Schema.String,
+  }),
+});
+
+const ErrorCodeSchema = Schema.Struct({
+  error: Schema.Struct({
+    code: Schema.String,
+  }),
+});
+
+const makeAdsApiHarness = () =>
+  Effect.gen(function* () {
+    const auth = yield* AuthService;
+    const platformStore = yield* PlatformStore;
+    const opStore = yield* OperationalStore;
+    const workspaceId = WorkspaceId.make("ws_ads_safety");
+
+    yield* auth.registerApiKey({
+      apiKeyId: ApiKeyId.make("key_ads_agent"),
+      revoked: false,
+      role: "editor",
+      scopes: ["workspace:read", "ads:read", "ads:propose"],
+      secret: "peal_sk_ads_agent",
+      userId: UserId.make("usr_agent"),
+      workspaceId,
+    });
+
+    yield* auth.registerSession({
+      email: "owner@peal.example",
+      emailVerified: true,
+      role: "owner",
+      secondFactor: true,
+      token: "sess_owner_ads",
+      userId: UserId.make("usr_owner"),
+      workspaceId,
+    });
+
+    const payments = makePaymentProviderMemory();
+    const dispatcher = makePublishDispatcherMemory();
+    const executor = makeAdExecutorMemory();
+    const runtime = makePealRuntimeInMemory();
+
+    const infra = Layer.mergeAll(
+      Layer.succeed(AuthService, auth),
+      Layer.succeed(PlatformStore, platformStore),
+      Layer.succeed(OperationalStore, opStore),
+      MailerMemory,
+      PostHogServiceMemory,
+      ServerConfigTest({
+        apiUrl: "https://api.peal.example",
+        appUrl: "https://app.peal.example",
+        xAdsEnabled: false,
+      }),
+    );
+    const externals = Layer.mergeAll(
+      SessionLive,
+      ErasureNotifierLive,
+      ReconnectAlertsLive,
+      payments.layer,
+      dispatcher.layer,
+      executor.layer,
+    ).pipe(Layer.provide(infra));
+    const runtimeWithAuth = Layer.mergeAll(
+      infra,
+      externals,
+      runtime.layer.pipe(Layer.provide(externals)),
+    );
+    const routesLayer = PealServerRoutes.pipe(Layer.provide(runtimeWithAuth));
+    const { dispose, handler } = HttpRouter.toWebHandler(routesLayer);
+
+    return { dispose, handler, workspaceId };
+  }).pipe(
+    Effect.provide([
+      AuthServiceMemory,
+      PlatformStoreMemory,
+      OperationalStoreMemory,
+      ServerConfigTest({}),
+    ]),
+  );
+
+describe("PR #8 — Paid Ads safety containment, Option A native currencies, TikTok Ads v1.3, and gated X Ads v12", () => {
+  test("TikTok Ads v1.3 converts minor units to major decimals, defaults to DISABLE, and catches HTTP-200 error codes", async () => {
+    expect(classifyTikTokAdsError(0)).toBe("ok");
+    expect(classifyTikTokAdsError(40_100)).toBe("rate_limited");
+    expect(classifyTikTokAdsError(40_105)).toBe("auth_expired");
+    expect(classifyTikTokAdsError(40_110)).toBe("budget_rejected");
+
+    const seenPayloads: string[] = [];
+    let currentBudget = 50;
+    const client = makeStubHttpClient((url, _method, bodyText) => {
+      if (bodyText.length > 0) {
+        seenPayloads.push(bodyText);
+      }
+      if (url.includes("/campaign/create/")) {
+        return { body: { code: 0, data: { campaign_id: "tt_cmp_1" }, message: "OK" } };
+      }
+      if (url.includes("/campaign/update/")) {
+        currentBudget = 75;
+        return { body: { code: 0, data: {}, message: "OK" } };
+      }
+      if (url.includes("/campaign/get/")) {
+        return {
+          body: {
+            code: 0,
+            data: {
+              list: [
+                {
+                  budget: currentBudget,
+                  campaign_id: "tt_cmp_1",
+                  operation_status: "DISABLE",
+                },
+              ],
+            },
+            message: "OK",
+          },
+        };
+      }
+      return { body: { code: 40_110, message: "Budget below minimum" } };
+    });
+
+    const adapter = makeTikTokAdsAdapter(client);
+    const created = await Effect.runPromise(
+      adapter.applyAndVerify({
+        credentials: {
+          accessToken: Redacted.make("tt_tok"),
+          currency: "USD",
+          externalAccountId: "7123456789",
+        },
+        field: "campaign",
+        kind: "createPausedCampaign",
+        proposedDailyBudgetCents: 5000,
+        proposedValue: "Q4 Launch",
+        targetRef: "new",
+      }),
+    );
+
+    expect(created.liveVerifiedValue).toBe("tt_cmp_1:DISABLE");
+    expect(seenPayloads[0]).toContain('"budget":50');
+    expect(seenPayloads[0]).toContain('"operation_status":"DISABLE"');
+
+    const updated = await Effect.runPromise(
+      adapter.applyAndVerify({
+        credentials: {
+          accessToken: Redacted.make("tt_tok"),
+          currency: "USD",
+          externalAccountId: "7123456789",
+        },
+        field: "budget",
+        kind: "updateBudget",
+        proposedDailyBudgetCents: 7500,
+        proposedValue: "$75",
+        targetRef: "tt_cmp_1",
+      }),
+    );
+    expect(updated.liveVerifiedValue).toBe("7500");
+    expect(updated.previousValueSnapshot).toBe("5000");
+
+    // HTTP 200 with non-zero TikTok code must fail!
+    const failResult = await Effect.runPromise(
+      adapter
+        .fetchCampaignSnapshots({
+          attributionWindow: "7d_click",
+          conversionAction: "purchase",
+          credentials: {
+            accessToken: Redacted.make("tt_tok"),
+            currency: "USD",
+            externalAccountId: "7123456789",
+          },
+        })
+        .pipe(Effect.result),
+    );
+    expect(Result.isFailure(failResult)).toBe(true);
+  });
+
+  test("X Ads v12 fails closed when disabled and signs OAuth 1.0a HMAC-SHA1 requests when enabled", async () => {
+    const stubClient = makeStubHttpClient(() => ({
+      body: {
+        data: { daily_budget_amount_local_micro: 50_000_000, entity_status: "PAUSED", id: "xc_1" },
+      },
+    }));
+
+    const disabledAdapter = makeXAdsAdapter(stubClient, { enabled: false });
+    const blocked = await Effect.runPromise(
+      disabledAdapter
+        .fetchCampaignSnapshots({
+          attributionWindow: "7d_click",
+          conversionAction: "purchase",
+          credentials: { accessToken: Redacted.make("t:s"), externalAccountId: "18ce54d4x5t" },
+        })
+        .pipe(Effect.result),
+    );
+    expect(Result.isFailure(blocked)).toBe(true);
+    if (Result.isFailure(blocked)) {
+      expect(blocked.failure.reason).toContain("FEATURE_DISABLED");
+    }
+
+    const authHeader = await Effect.runPromise(
+      buildOAuth1aAuthorizationHeader({
+        consumerKey: "ck_1",
+        consumerSecret: "cs_1",
+        method: "GET",
+        token: "tok_1",
+        tokenSecret: "sec_1",
+        url: "https://ads-api.x.com/12/accounts/18ce54d4x5t/campaigns",
+      }),
+    );
+    expect(authHeader.startsWith("OAuth ")).toBe(true);
+    expect(authHeader).toContain('oauth_signature_method="HMAC-SHA1"');
+  });
+
+  test("Meta Special Ad Categories & BUCU parser and Google GCP tier error classifier match v26/v27 specs", () => {
+    expect(META_SPECIAL_AD_CATEGORIES).toContain("FINANCIAL_PRODUCTS_SERVICES");
+    expect(normalizeMetaSpecialAdCategory("CREDIT")).toBe("FINANCIAL_PRODUCTS_SERVICES");
+    expect(
+      parseMetaAdAccountUsage(
+        '{"12345":[{"call_count":82,"total_cputime":12,"estimated_time_to_regain_access":15}]}',
+      ),
+    ).toEqual({ maxPct: 82, regainAccessMinutes: 15, throttle: true });
+    expect(
+      classifyGoogleAdsError("CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION on tier standard"),
+    ).toBe("gcp_tier_not_approved");
+  });
+
+  test("Paid ads REST endpoints enforce HumanSession on approvals/caps, split 20%/50% budget deltas, native ISO-4217 currency, and X Ads feature gate", async () => {
+    const { dispose, handler } = await Effect.runPromise(makeAdsApiHarness());
+    try {
+      // API key cannot configure safety ceilings -> 403 HUMAN_SESSION_REQUIRED
+      const safetyBlocked = await handler(
+        new Request("http://peal.test/v1/ads/accounts/ad_eur_1", {
+          body: JSON.stringify({
+            currency: "EUR",
+            dailyBudgetCapMinorUnits: 50_000,
+            enableWrites: true,
+            monthlySpendCeilingMinorUnits: 500_000,
+          }),
+          headers: {
+            authorization: "Bearer peal_sk_ads_agent",
+            "content-type": "application/json",
+          },
+          method: "PATCH",
+        }),
+      );
+      expect(safetyBlocked.status).toBe(403);
+      expect(Schema.decodeUnknownSync(ErrorCodeSchema)(await safetyBlocked.json()).error.code).toBe(
+        "HUMAN_SESSION_REQUIRED",
+      );
+
+      // Human owner configures EUR safety ceiling
+      const safetyOk = await handler(
+        new Request("http://peal.test/v1/ads/accounts/ad_eur_1", {
+          body: JSON.stringify({
+            currency: "EUR",
+            dailyBudgetCapMinorUnits: 50_000,
+            enableWrites: true,
+            learningPhaseWarnDeltaPct: 20,
+            max24hBudgetDeltaPct: 50,
+            monthlySpendCeilingMinorUnits: 500_000,
+          }),
+          headers: {
+            authorization: "Bearer sess_owner_ads",
+            "content-type": "application/json",
+          },
+          method: "PATCH",
+        }),
+      );
+      expect(safetyOk.status).toBe(200);
+
+      // Agent proposes 60% jump -> hard blocked (> 50%)
+      const overCap = await handler(
+        new Request("http://peal.test/v1/ads/change-sheets", {
+          body: JSON.stringify({
+            adAccountId: "ad_eur_1",
+            currency: "EUR",
+            currentDailyBudgetMinorUnits: 10_000,
+            currentValue: "10000",
+            field: "daily_budget",
+            kind: "updateBudget",
+            network: "meta",
+            proposedDailyBudgetMinorUnits: 16_000,
+            proposedValue: "16000",
+            rationale: "Aggressive scale",
+            targetRef: "cmp_1",
+          }),
+          headers: {
+            authorization: "Bearer peal_sk_ads_agent",
+            "content-type": "application/json",
+          },
+          method: "POST",
+        }),
+      );
+      expect(overCap.status).toBe(400);
+      expect(Schema.decodeUnknownSync(ErrorCodeSchema)(await overCap.json()).error.code).toBe(
+        "SPEND_CEILING_EXCEEDED",
+      );
+
+      // Agent proposes 30% jump -> accepted in pendingApproval with learningPhaseWarning=true
+      const warnRes = await handler(
+        new Request("http://peal.test/v1/ads/change-sheets", {
+          body: JSON.stringify({
+            adAccountId: "ad_eur_1",
+            currency: "EUR",
+            currentDailyBudgetMinorUnits: 10_000,
+            currentValue: "10000",
+            field: "daily_budget",
+            kind: "updateBudget",
+            network: "tiktok",
+            proposedDailyBudgetMinorUnits: 13_000,
+            proposedValue: "13000",
+            rationale: "Moderate scale within 50% cap",
+            targetRef: "tt_cmp_1",
+          }),
+          headers: {
+            authorization: "Bearer peal_sk_ads_agent",
+            "content-type": "application/json",
+          },
+          method: "POST",
+        }),
+      );
+      expect(warnRes.status).toBe(200);
+      const sheet = Schema.decodeUnknownSync(ChangeSheetResponseSchema)(await warnRes.json());
+      expect(sheet.data.status).toBe("pendingApproval");
+      expect(sheet.data.learningPhaseWarning).toBe(true);
+      expect(sheet.data.currency).toBe("EUR");
+      expect(sheet.data.budgetDeltaPct).toBe(30);
+
+      // Agent cannot self-approve -> 403 HUMAN_SESSION_REQUIRED
+      const approveBlocked = await handler(
+        new Request(`http://peal.test/v1/ads/change-sheets/${sheet.data.id}/approve`, {
+          headers: { authorization: "Bearer peal_sk_ads_agent" },
+          method: "POST",
+        }),
+      );
+      expect(approveBlocked.status).toBe(403);
+      expect(
+        Schema.decodeUnknownSync(ErrorCodeSchema)(await approveBlocked.json()).error.code,
+      ).toBe("HUMAN_SESSION_REQUIRED");
+
+      // Human owner approves & rolls back
+      const approveOk = await handler(
+        new Request(`http://peal.test/v1/ads/change-sheets/${sheet.data.id}/approve`, {
+          headers: {
+            authorization: "Bearer sess_owner_ads",
+          },
+          method: "POST",
+        }),
+      );
+      expect(approveOk.status).toBe(200);
+      expect(
+        Schema.decodeUnknownSync(ChangeSheetResponseSchema)(await approveOk.json()).data.status,
+      ).toBe("approved");
+
+      const rollbackOk = await handler(
+        new Request(`http://peal.test/v1/ads/change-sheets/${sheet.data.id}/rollback`, {
+          headers: {
+            authorization: "Bearer sess_owner_ads",
+          },
+          method: "POST",
+        }),
+      );
+      expect(rollbackOk.status).toBe(200);
+      expect(
+        Schema.decodeUnknownSync(ChangeSheetResponseSchema)(await rollbackOk.json()).data.status,
+      ).toBe("rolledBack");
+
+      // Disabled X Ads proposal fails closed -> 403 FEATURE_DISABLED
+      const xBlocked = await handler(
+        new Request("http://peal.test/v1/ads/change-sheets", {
+          body: JSON.stringify({
+            adAccountId: "ad_x_1",
+            currency: "USD",
+            currentValue: "PAUSED",
+            field: "status",
+            kind: "pauseCampaign",
+            network: "x",
+            proposedValue: "PAUSED",
+            rationale: "Test disabled X Ads",
+            targetRef: "xc_1",
+          }),
+          headers: {
+            authorization: "Bearer peal_sk_ads_agent",
+            "content-type": "application/json",
+          },
+          method: "POST",
+        }),
+      );
+      expect(xBlocked.status).toBe(403);
+      expect(Schema.decodeUnknownSync(ErrorCodeSchema)(await xBlocked.json()).error.code).toBe(
+        "FEATURE_DISABLED",
+      );
+    } finally {
+      await dispose();
+    }
+  });
+});

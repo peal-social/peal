@@ -42,7 +42,7 @@ export const xApiCostCents = {
   standardPost: 1.5,
 } as const;
 
-/** Canonical V1 flat USD pricing table (`$0 / $29 / $49 / $99` + `$0` AGPL self-hosted). */
+/** Canonical flat USD pricing table (`$0 / $29 / $49 / $99` + `$0` AGPL self-hosted). */
 export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
   agency: {
     adsWriteApprovalEnabled: true,

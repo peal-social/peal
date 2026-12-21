@@ -6,19 +6,25 @@ import {
   finalizeMediaUpload,
   getMediaUploadStatus,
   getPostsById,
+  getUsersPosts,
   initializeMediaUpload,
   uploadMedia,
 } from "@distilled.cloud/x/x";
 import { xLinksIn } from "@peal/shared/XLinks";
 import * as Effect from "effect/Effect";
-import type * as HttpClient from "effect/http/HttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 import { bytesToBase64, fetchMediaBytes } from "./MediaFetch.ts";
 import type {
   PollStepResult,
   SocialMediaAttachment,
   SocialPlatformAdapter,
 } from "./SocialAdapter.ts";
-import { SocialAdapterError, pollUntilReady, runDistilled } from "./SocialAdapter.ts";
+import {
+  SocialAdapterError,
+  classifyDistilledError,
+  pollUntilReady,
+  runDistilled,
+} from "./SocialAdapter.ts";
 
 const X_CHUNK_BYTES = 2 * 1024 * 1024;
 const X_DIRECT_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
@@ -29,11 +35,54 @@ const X_DIRECT_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
  * - Binary media uploads (direct `uploadMedia` for images <= 5 MiB; chunked `initializeMediaUpload` -> `appendMediaUpload` -> `finalizeMediaUpload` for videos) + alt-text (`createMediaMetadata`)
  * - Mandatory `$0.20` link-post cost guardrail check before hitting X API
  * - Live tweet lookup verification (`getPostsById`)
+ * - Opt-in native tweet analytics via `getUsersPosts` (`xAnalyticsOptIn === true` required; 0 HTTP calls when opted out)
  */
 export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
-  fetchNativePosts: Effect.fn(function* () {
-    // X analytics reads remain opt-in to protect customers from unexpected X API read billing.
-    return [];
+  fetchNativePosts: Effect.fn(function* (credentials, limit = 20, options) {
+    // X analytics reads remain strictly opt-in to protect customers from unexpected X API read billing.
+    if (options?.xAnalyticsOptIn !== true) {
+      return [];
+    }
+
+    const creds = XCredentials.fromBearerToken({
+      bearerToken: credentials.accessToken,
+    });
+    const maxResults = Math.min(100, Math.max(5, Math.trunc(limit)));
+    const response = yield* getUsersPosts({
+      id: credentials.externalAccountId,
+      max_results: maxResults,
+      tweet_fields: ["created_at", "public_metrics"],
+    }).pipe(
+      Effect.provide(creds),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.mapError((err) => classifyDistilledError("x", String(err))),
+    );
+
+    const handleSlug = credentials.handle.replace(/^@/, "");
+
+    return (response.data ?? []).map((tweet) => {
+      const m = tweet.public_metrics;
+      const shares =
+        m !== undefined && (m.retweet_count !== undefined || m.quote_count !== undefined)
+          ? (m.retweet_count ?? 0) + (m.quote_count ?? 0)
+          : null;
+
+      return {
+        clicks: null,
+        comments: m?.reply_count ?? null,
+        externalPostId: tweet.id,
+        impressions: m?.impression_count ?? null,
+        likes: m?.like_count ?? null,
+        permalink: `https://x.com/${handleSlug}/status/${tweet.id}`,
+        platform: "x" as const,
+        publishedAtIso: tweet.created_at ?? "2026-12-15T00:00:00.000Z",
+        reach: null,
+        saves: m?.bookmark_count ?? null,
+        shares,
+        source: "native" as const,
+        views: null,
+      };
+    });
   }),
 
   platform: "x",

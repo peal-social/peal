@@ -326,6 +326,8 @@ export const recordAdAdapterErrorMetric = (error: AdAdapterError): Effect.Effect
 
 export interface AdCredentials {
   readonly accessToken: Redacted.Redacted<string>;
+  /** Native ISO-4217 currency of the connected ad account (defaults to `"USD"`). */
+  readonly currency?: string;
   readonly externalAccountId: string;
   /** Optional Google Ads manager account ID (`loginCustomerId`). */
   readonly loginCustomerId?: string;
@@ -338,6 +340,7 @@ export interface AdCampaignMetricRow {
   readonly conversionAction: string;
   readonly conversionValueUsdCents: number;
   readonly conversions: number;
+  readonly currency?: string;
   readonly externalCampaignId: string;
   readonly impressions: number;
   readonly network: AdNetwork;

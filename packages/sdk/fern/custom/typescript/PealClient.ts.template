@@ -11,7 +11,9 @@ import {
   type VerifyWebhookOptions,
 } from "./webhooks";
 
-const readOptionalEnv = (name: "PEAL_API_KEY" | "PEAL_BASE_URL"): string | undefined => {
+const readOptionalEnv = (
+  name: "PEAL_API_KEY" | "PEAL_BASE_URL" | "PEAL_API_URL"
+): string | undefined => {
   if (typeof process === "undefined") {
     return undefined;
   }
@@ -20,6 +22,112 @@ const readOptionalEnv = (name: "PEAL_API_KEY" | "PEAL_BASE_URL"): string | undef
 
   return raw && raw.length > 0 ? raw : undefined;
 };
+
+/** Typed base error returned by Peal REST API error envelopes. */
+export class PealApiError extends Error {
+  public readonly code: string;
+  public readonly statusCode: number;
+  public readonly retryable: boolean;
+  public readonly hint: string | undefined;
+
+  constructor(input: {
+    readonly code: string;
+    readonly hint?: string | undefined;
+    readonly message: string;
+    readonly retryable?: boolean;
+    readonly statusCode: number;
+  }) {
+    super(input.message);
+    this.name = "PealApiError";
+    this.code = input.code;
+    this.statusCode = input.statusCode;
+    this.retryable = input.retryable ?? false;
+    this.hint = input.hint;
+  }
+}
+
+/** Raised when a multi-target publish partially fails while keeping successful targets live. */
+export class PartialPublishError extends PealApiError {
+  public readonly failedTargetIds: readonly string[];
+
+  constructor(message: string, failedTargetIds: readonly string[]) {
+    super({
+      code: "PARTIAL_PUBLISH_FAILURE",
+      hint: "Retry only the failed target IDs via POST /v1/posts/{postId}/targets/{targetId}/retry.",
+      message,
+      retryable: true,
+      statusCode: 207,
+    });
+    this.name = "PartialPublishError";
+    this.failedTargetIds = failedTargetIds;
+  }
+}
+
+/** Raised when an API key or MCP token attempts a human-session-only approval or cap update. */
+export class HumanApprovalRequiredError extends PealApiError {
+  constructor(message: string, hint?: string) {
+    super({
+      code: "HUMAN_SESSION_REQUIRED",
+      hint:
+        hint ??
+        "Complete this approval in an interactive human browser session.",
+      message,
+      retryable: false,
+      statusCode: 403,
+    });
+    this.name = "HumanApprovalRequiredError";
+  }
+}
+
+/** Raised when an upstream platform or Peal API returns HTTP 429 Too Many Requests. */
+export class RateLimitError extends PealApiError {
+  public readonly retryAfterSeconds: number | undefined;
+
+  constructor(message: string, retryAfterSeconds?: number) {
+    super({
+      code: "RATE_LIMITED",
+      hint:
+        retryAfterSeconds !== undefined
+          ? `Wait ${String(retryAfterSeconds)}s before retrying.`
+          : "Back off exponentially before retrying.",
+      message,
+      retryable: true,
+      statusCode: 429,
+    });
+    this.name = "RateLimitError";
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+/** Generates a random UUIDv4 idempotency key for safe mutation retries. */
+export const generateIdempotencyKey = (): string => globalThis.crypto.randomUUID();
+
+/**
+ * Async cursor iterator yielding every item across paginated Peal REST list endpoints.
+ */
+export async function* iterateCursorPages<T>(
+  fetchPage: (cursor?: string) => Promise<{
+    readonly data: readonly T[];
+    readonly pagination?: { readonly nextCursor?: string | null };
+  }>
+): AsyncGenerator<T, void, unknown> {
+  let cursor: string | undefined;
+
+  while (true) {
+    const page = await fetchPage(cursor);
+
+    for (const item of page.data) {
+      yield item;
+    }
+
+    const next = page.pagination?.nextCursor;
+    if (!next) {
+      break;
+    }
+
+    cursor = next;
+  }
+}
 
 export class PealWebhooksClient extends GeneratedWebhooksClient {
   public async verifySignature(
@@ -72,7 +180,8 @@ export class PealClient extends FernPealClient {
     }
 
     const explicitToken = typeof token === "string" ? token.trim() : token;
-    const envBaseUrl = readOptionalEnv("PEAL_BASE_URL");
+    const envBaseUrl =
+      readOptionalEnv("PEAL_BASE_URL") ?? readOptionalEnv("PEAL_API_URL");
     const envToken = readOptionalEnv("PEAL_API_KEY");
     const resolvedBaseUrl =
       explicitBaseUrl !== undefined

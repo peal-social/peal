@@ -35,6 +35,7 @@ const OpenApiOperationSchema = Schema.Struct({
   parameters: Schema.optional(Schema.Array(OpenApiParameterSchema)),
   security: Schema.optional(Schema.Json),
   summary: Schema.optional(Schema.String),
+  "x-fern-ignore": Schema.optional(Schema.Boolean),
   "x-fern-sdk-group-name": Schema.optional(Schema.String),
   "x-fern-sdk-method-name": Schema.optional(Schema.String),
   "x-fern-streaming": Schema.optional(
@@ -65,8 +66,11 @@ const OpenApiContractSchema = Schema.fromJsonString(
     paths: Schema.Record(
       Schema.String,
       Schema.Struct({
+        delete: Schema.optional(OpenApiOperationSchema),
         get: Schema.optional(OpenApiOperationSchema),
+        patch: Schema.optional(OpenApiOperationSchema),
         post: Schema.optional(OpenApiOperationSchema),
+        put: Schema.optional(OpenApiOperationSchema),
       })
     ),
     security: Schema.Array(Schema.Record(Schema.String, Schema.Json)),
@@ -80,7 +84,7 @@ const OpenApiContractSchema = Schema.fromJsonString(
 );
 
 const SdkConfigEndpointRefSchema = Schema.Struct({
-  method: Schema.Literals(["GET", "POST"]),
+  method: Schema.Literals(["GET", "POST", "PUT", "PATCH", "DELETE"]),
   path: Schema.String,
   stream: Schema.optional(Schema.Boolean),
 });
@@ -204,21 +208,32 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
     }
 
     let sseCount = 0;
+    const methodKeys = ["get", "post", "put", "patch", "delete"] as const;
 
     for (const [routePath, pathItem] of Object.entries(doc.paths)) {
-      const op = pathItem.post ?? pathItem.get;
+      let pathOpCount = 0;
 
-      expect(op, `Missing operation on ${routePath}`).toBeDefined();
+      for (const methodKey of methodKeys) {
+        const op = pathItem[methodKey];
 
-      if (op !== undefined) {
-        expect(op["x-fern-sdk-group-name"], routePath).toBeTruthy();
-        expect(op["x-fern-sdk-method-name"], routePath).toBeTruthy();
-        expect(op.summary, routePath).toBeTruthy();
-        expect(op.description, routePath).toBeTruthy();
-        expect(
-          op.security,
-          `Empty security override on ${routePath}`
-        ).toBeUndefined();
+        if (op === undefined) {
+          continue;
+        }
+
+        pathOpCount += 1;
+        const label = `${methodKey.toUpperCase()} ${routePath}`;
+
+        expect(op["x-fern-sdk-group-name"], label).toBeTruthy();
+        expect(op["x-fern-sdk-method-name"], label).toBeTruthy();
+        expect(op.summary, label).toBeTruthy();
+        expect(op.description, label).toBeTruthy();
+
+        if (op["x-fern-ignore"] !== true) {
+          expect(
+            op.security,
+            `Empty security override on ${label}`
+          ).toBeUndefined();
+        }
 
         // Every `{param}` in routePath must have a declared `in: "path"` parameter
         const declaredPathParams = new Set(
@@ -232,15 +247,19 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
 
           expect(
             declaredPathParams.has(paramName),
-            `Missing path parameter "${paramName}" on ${routePath}`
+            `Missing path parameter "${paramName}" on ${label}`
           ).toBe(true);
         }
 
         if (routePath.endsWith("/watch")) {
-          expect(op["x-fern-streaming"], routePath).toEqual({ format: "sse" });
+          expect(op["x-fern-streaming"], label).toEqual({ format: "sse" });
           sseCount += 1;
         }
       }
+
+      expect(pathOpCount, `Missing operation on ${routePath}`).toBeGreaterThan(
+        0
+      );
     }
 
     expect(sseCount).toBe(3);
@@ -280,7 +299,7 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
     }
 
     const assertEndpointInSpec = (endpoint: {
-      readonly method: "GET" | "POST";
+      readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
       readonly path: string;
       readonly stream?: boolean | undefined;
     }) => {
@@ -291,7 +310,15 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
         `Missing path ${endpoint.path} in OpenAPI`
       ).toBeDefined();
 
-      const op = endpoint.method === "GET" ? pathItem?.get : pathItem?.post;
+      const methodMap = {
+        DELETE: pathItem?.delete,
+        GET: pathItem?.get,
+        PATCH: pathItem?.patch,
+        POST: pathItem?.post,
+        PUT: pathItem?.put,
+      } as const;
+
+      const op = methodMap[endpoint.method];
 
       expect(
         op,
@@ -697,6 +724,9 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
           "sys.modules['peal_social.webhooks.client'] = wh_cli",
           "from peal_social.client import Peal, AsyncPeal",
           "os.environ['PEAL_API_KEY'] = 'peal_sk_env'",
+          "os.environ.pop('PEAL_BASE_URL', None)",
+          "os.environ['PEAL_API_URL'] = 'https://api-url-fallback.example'",
+          "c_fallback = Peal()",
           "os.environ['PEAL_BASE_URL'] = 'https://selfhost.example'",
           "c1 = Peal(posthog_session_id='sess_123', custom_opt='ok')",
           "c2 = AsyncPeal(environment=PealEnvironment.LOCAL)",
@@ -710,7 +740,14 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
           "  Peal(base_url='   ')",
           "except ValueError:",
           "  empty_base_raised = True",
+          "from peal_social.client import HumanApprovalRequiredError, PartialPublishError, RateLimitError, generate_idempotency_key, iterate_cursor_pages",
+          "pages = [",
+          "  {'data': ['a', 'b'], 'pagination': {'nextCursor': 'cur_2'}},",
+          "  {'data': ['c'], 'pagination': {'nextCursor': None}},",
+          "]",
+          "iterated = list(iterate_cursor_pages(lambda c: pages[0] if c is None else pages[1]))",
           "print(json.dumps({",
+          "  'c_fallback_base_url': c_fallback.init_kw.get('base_url'),",
           "  'c1_base_url': c1.init_kw.get('base_url'),",
           "  'c1_has_env': 'environment' in c1.init_kw,",
           "  'c1_has_timeout': 'timeout' in c1.init_kw,",
@@ -721,6 +758,11 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
           "  'c2_has_base_url': 'base_url' in c2.init_kw,",
           "  'conflict_raised': conflict_raised,",
           "  'empty_base_raised': empty_base_raised,",
+          "  'iterated': iterated,",
+          "  'idem_len': len(generate_idempotency_key()),",
+          "  'human_code': HumanApprovalRequiredError('nope').code,",
+          "  'partial_targets': PartialPublishError('partial', ['t1']).failed_target_ids,",
+          "  'rate_retry': RateLimitError('slow', retry_after_seconds=30).retry_after_seconds,",
           "}))",
         ].join("\n"),
         pythonDir,
@@ -737,8 +779,14 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
       c1_token: "peal_sk_env",
       c2_env: "http://127.0.0.1:4000",
       c2_has_base_url: false,
+      c_fallback_base_url: "https://api-url-fallback.example",
       conflict_raised: true,
       empty_base_raised: true,
+      human_code: "HUMAN_SESSION_REQUIRED",
+      idem_len: 36,
+      iterated: ["a", "b", "c"],
+      partial_targets: ["t1"],
+      rate_retry: 30,
     });
   });
 });

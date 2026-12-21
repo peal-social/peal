@@ -80,18 +80,30 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         return [];
       }
 
+      const parseStat = (raw: string | undefined): number | null => {
+        if (raw === undefined) {
+          return null;
+        }
+        const parsed = Number.parseInt(raw, 10);
+
+        return Number.isNaN(parsed) ? null : parsed;
+      };
+
       return [
         {
-          clicks: 0,
-          comments: Number.parseInt(video.statistics?.commentCount ?? "0", 10) || 0,
+          clicks: null,
+          comments: parseStat(video.statistics?.commentCount),
           externalPostId: id,
-          impressions: Number.parseInt(video.statistics?.viewCount ?? "0", 10) || 0,
-          likes: Number.parseInt(video.statistics?.likeCount ?? "0", 10) || 0,
+          impressions: null,
+          likes: parseStat(video.statistics?.likeCount),
           permalink: `https://www.youtube.com/watch?v=${id}`,
           platform: "youtube" as const,
           publishedAtIso: video.snippet?.publishedAt ?? "2026-12-15T00:00:00.000Z",
-          shares: 0,
+          reach: null,
+          saves: null,
+          shares: null,
           source: "native" as const,
+          views: parseStat(video.statistics?.viewCount),
         },
       ];
     });

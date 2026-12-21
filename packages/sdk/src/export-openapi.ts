@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 
 interface FernEndpointSpec {
   readonly description: string;
+  readonly fernIgnore?: true;
   readonly group: string;
   readonly method: string;
   readonly requestExample?: Schema.Json;
@@ -41,6 +42,194 @@ const adReceiptExample: Schema.Json = {
  * `client.ads.proposeChange()`, `client.posts.watch()`, etc.).
  */
 const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
+  [
+    "GET /v1/capabilities",
+    {
+      description:
+        "Returns live per-platform rollout states (`ga_cloud | beta_testers | byo_only | disabled`), upstream API versions, and safety defaults. Cloud mode evaluates PostHog flags fail-closed; self-hosted mode fails open except `X_ADS_ENABLED=false`.",
+      group: "capabilities",
+      method: "get",
+      summary: "Get live platform capabilities",
+      tag: "Capabilities",
+    },
+  ],
+  [
+    "GET /v1/profiles",
+    {
+      description:
+        "Lists multi-tenant customer profiles within the authenticated workspace with keyset pagination and optional `externalId` filtering.",
+      group: "profiles",
+      method: "list",
+      summary: "List customer profiles",
+      tag: "Profiles",
+    },
+  ],
+  [
+    "POST /v1/profiles",
+    {
+      description:
+        "Creates a multi-tenant customer profile keyed by a caller-supplied `externalId`.",
+      group: "profiles",
+      method: "create",
+      summary: "Create customer profile",
+      tag: "Profiles",
+    },
+  ],
+  [
+    "GET /v1/profiles/{profileId}",
+    {
+      description:
+        "Fetches a single customer profile by ID within the authenticated workspace.",
+      group: "profiles",
+      method: "get",
+      summary: "Get customer profile",
+      tag: "Profiles",
+    },
+  ],
+  [
+    "PUT /v1/profiles/by-external/{externalId}",
+    {
+      description:
+        "Idempotently creates or updates a customer profile by its caller-supplied `externalId`.",
+      group: "profiles",
+      method: "upsertByExternalId",
+      summary: "Upsert customer profile by externalId",
+      tag: "Profiles",
+    },
+  ],
+  [
+    "POST /v1/connect-sessions",
+    {
+      description:
+        "Mints a short-lived white-label social `/connect/:token` OAuth session scoped to a customer profile.",
+      group: "connectSessions",
+      method: "create",
+      summary: "Create white-label connect session",
+      tag: "Connections",
+    },
+  ],
+  [
+    "GET /v1/connect-sessions/{sessionId}",
+    {
+      description:
+        "Polls a white-label connect session state and pending account/page candidates.",
+      group: "connectSessions",
+      method: "get",
+      summary: "Get connect session status",
+      tag: "Connections",
+    },
+  ],
+  [
+    "POST /v1/connect-sessions/{sessionId}/finalize",
+    {
+      description:
+        "Finalizes headless page or account selection for a connect session.",
+      group: "connectSessions",
+      method: "finalize",
+      summary: "Finalize headless connect session",
+      tag: "Connections",
+    },
+  ],
+  [
+    "POST /v1/connections/bluesky/app-password",
+    {
+      description:
+        "Connects a Bluesky account directly via an App Password encrypted at rest inside Peal TokenVault.",
+      group: "connections",
+      method: "connectBlueskyAppPassword",
+      summary: "Connect Bluesky via App Password",
+      tag: "Connections",
+    },
+  ],
+  [
+    "POST /v1/media/uploads",
+    {
+      description:
+        "Initiates a zero-buffering direct-to-S3/R2 presigned single PUT (`<= 90 MiB`) or S3 multipart upload (`> 90 MiB` or `multipart: true`).",
+      group: "media",
+      method: "initiateUpload",
+      summary: "Initiate presigned media upload",
+      tag: "Media",
+    },
+  ],
+  [
+    "POST /v1/media/uploads/{mediaId}/parts/resign",
+    {
+      description:
+        "Re-signs expired S3 multipart upload part URLs for a pending upload.",
+      group: "media",
+      method: "resignUploadParts",
+      summary: "Re-sign multipart upload part URLs",
+      tag: "Media",
+    },
+  ],
+  [
+    "POST /v1/media/uploads/{mediaId}/complete",
+    {
+      description:
+        "Completes a single PUT or S3 multipart media upload using uploaded part ETags.",
+      group: "media",
+      method: "completeUpload",
+      summary: "Complete media upload",
+      tag: "Media",
+    },
+  ],
+  [
+    "DELETE /v1/media/uploads/{mediaId}",
+    {
+      description:
+        "Aborts an in-progress S3 multipart media upload and releases temporary parts.",
+      group: "media",
+      method: "abortUpload",
+      summary: "Abort multipart media upload",
+      tag: "Media",
+    },
+  ],
+  [
+    "POST /v1/media/from-url",
+    {
+      description:
+        "Registers and validates a media asset from an SSRF-checked public HTTPS URL without lossy re-compression.",
+      group: "media",
+      method: "fromUrl",
+      summary: "Ingest media from public HTTPS URL",
+      tag: "Media",
+    },
+  ],
+  [
+    "POST /v1/posts/validate",
+    {
+      description:
+        "Runs pure pre-flight validation against platform text, media, TikTok disclosure, X link-post cost, and YouTube human-approval rules without mutating state.",
+      group: "posts",
+      method: "validate",
+      summary: "Pre-flight validate post",
+      tag: "Posts",
+    },
+  ],
+  [
+    "POST /v1/posts/{postId}/targets/{targetId}/retry",
+    {
+      description:
+        "Retries a single failed delivery target on a partially failed post while rejecting already-published targets with `409 TARGET_ALREADY_PUBLISHED`.",
+      group: "posts",
+      method: "retryTarget",
+      summary: "Retry single failed post target",
+      tag: "Posts",
+    },
+  ],
+  [
+    "POST /v1/posts/{postId}/approve",
+    {
+      description:
+        "Human-session-only approval for YouTube API/MCP posts held in `PendingApproval` (`403 HUMAN_SESSION_REQUIRED` for API keys and MCP tokens).",
+      fernIgnore: true,
+      group: "posts",
+      method: "approve",
+      summary: "Approve pending post (HumanSession only)",
+      tag: "Posts",
+    },
+  ],
   [
     "/v1/AcceptInvitation",
     {
@@ -746,11 +935,192 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
       tag: "Reviews",
     },
   ],
+  [
+    "GET /v1/analytics/posts",
+    {
+      description:
+        "Reads strictly organic post-level metric snapshots (null for unavailable platform metrics; HTTP 202 when initial backfill is pending).",
+      group: "analytics",
+      method: "listPostMetrics",
+      summary: "List organic post analytics",
+      tag: "Analytics",
+    },
+  ],
+  [
+    "GET /v1/analytics/accounts",
+    {
+      description:
+        "Reads strictly organic account-level metric snapshots (null for unavailable platform metrics).",
+      group: "analytics",
+      method: "listAccountMetrics",
+      summary: "List organic account analytics",
+      tag: "Analytics",
+    },
+  ],
+  [
+    "GET /v1/analytics/ads",
+    {
+      description:
+        "Reads strictly paid ad campaign/adset/ad daily metrics with explicit attribution windows and ISO-4217 minor units (requires `ads:read` scope).",
+      group: "analytics",
+      method: "listPaidAdMetrics",
+      summary: "List paid ad analytics",
+      tag: "Analytics",
+    },
+  ],
+  [
+    "GET /v1/analytics/delta",
+    {
+      description:
+        "Incremental monotonic-cursor analytics delta sync (`paidAdsIncluded: false` and `paidAds: []` without `ads:read`; `403 FORBIDDEN_SCOPE` if `adAccountId` is filtered without `ads:read`).",
+      group: "analytics",
+      method: "getDelta",
+      summary: "Read incremental analytics delta",
+      tag: "Analytics",
+    },
+  ],
+  [
+    "GET /v1/usage",
+    {
+      description:
+        "Returns workspace plan tier, active profiles, connected accounts, active webhook endpoints, and DLQ counts.",
+      group: "billing",
+      method: "getUsage",
+      summary: "Get workspace usage summary",
+      tag: "Billing",
+    },
+  ],
+  [
+    "POST /v1/webhooks/endpoints/{endpointId}/test",
+    {
+      description:
+        "Queues a synthetic Standard Webhooks HMAC-SHA256 test delivery to verify endpoint reachability and signature validation.",
+      group: "webhooks",
+      method: "sendTest",
+      summary: "Send a test webhook delivery",
+      tag: "Webhooks",
+    },
+  ],
+  [
+    "POST /v1/webhooks/endpoints/{endpointId}/deliveries/{deliveryId}/replay",
+    {
+      description:
+        "Replays a dead-lettered webhook delivery from `peal_webhook_dlq` back into the outbound delivery queue.",
+      group: "webhooks",
+      method: "replayDelivery",
+      summary: "Replay a dead-lettered webhook delivery",
+      tag: "Webhooks",
+    },
+  ],
+  [
+    "POST /v1/ads/connections/sessions",
+    {
+      description:
+        "Human-session-only endpoint starting an interactive paid ad account OAuth connect session.",
+      fernIgnore: true,
+      group: "ads",
+      method: "createConnectSession",
+      summary: "Start paid ads connect session (human-only)",
+      tag: "Ads",
+    },
+  ],
+  [
+    "DELETE /v1/ads/connections/{connectionId}",
+    {
+      description:
+        "Human-session-only endpoint disconnecting a paid ad account and purging credentials.",
+      fernIgnore: true,
+      group: "ads",
+      method: "disconnectConnection",
+      summary: "Disconnect paid ad account (human-only)",
+      tag: "Ads",
+    },
+  ],
+  [
+    "PATCH /v1/ads/accounts/{adAccountId}",
+    {
+      description:
+        "Human-owner-only endpoint configuring native ISO-4217 daily/monthly spend caps and learning-phase/24h budget delta ceilings.",
+      fernIgnore: true,
+      group: "ads",
+      method: "updateAccountSafety",
+      summary: "Configure ad account safety ceilings (human-only)",
+      tag: "Ads",
+    },
+  ],
+  [
+    "POST /v1/ads/change-sheets",
+    {
+      description:
+        "Proposes a paid ad Change Sheet (always enters `pendingApproval`; evaluates split 20% learning-phase warning vs. 50% hard block).",
+      group: "ads",
+      method: "proposeChangeSheet",
+      summary: "Propose a paid ad Change Sheet",
+      tag: "Ads",
+    },
+  ],
+  [
+    "GET /v1/ads/change-sheets/{changeSheetId}",
+    {
+      description:
+        "Reads a proposed, approved, rejected, or rolled-back paid ad Change Sheet.",
+      group: "ads",
+      method: "getChangeSheet",
+      summary: "Get a paid ad Change Sheet",
+      tag: "Ads",
+    },
+  ],
+  [
+    "POST /v1/ads/change-sheets/{changeSheetId}/approve",
+    {
+      description:
+        "Human-owner-only endpoint approving a pending paid ad Change Sheet (`403 HUMAN_SESSION_REQUIRED` for API/MCP tokens).",
+      fernIgnore: true,
+      group: "ads",
+      method: "approveChangeSheet",
+      summary: "Approve paid ad Change Sheet (human-only)",
+      tag: "Ads",
+    },
+  ],
+  [
+    "POST /v1/ads/change-sheets/{changeSheetId}/reject",
+    {
+      description:
+        "Human-session-only endpoint rejecting a pending paid ad Change Sheet.",
+      fernIgnore: true,
+      group: "ads",
+      method: "rejectChangeSheet",
+      summary: "Reject paid ad Change Sheet (human-only)",
+      tag: "Ads",
+    },
+  ],
+  [
+    "POST /v1/ads/change-sheets/{changeSheetId}/rollback",
+    {
+      description:
+        "Human-session-only endpoint rolling back an applied paid ad Change Sheet.",
+      fernIgnore: true,
+      group: "ads",
+      method: "rollbackChangeSheet",
+      summary: "Rollback paid ad Change Sheet (human-only)",
+      tag: "Ads",
+    },
+  ],
 ];
 
 const fernEndpointMap = new Map(fernEndpointEntries);
 
 const resourceTags = [
+  {
+    description:
+      "Live platform rollout capabilities, API versions, and self-host vs. Cloud feature flags.",
+    name: "Capabilities",
+  },
+  {
+    description:
+      "Multi-tenant customer profiles grouping connected social and ad accounts per end-customer.",
+    name: "Profiles",
+  },
   {
     description:
       "Multi-network post creation, scheduling, review workflows, and live publishing streams across 8 networks.",
@@ -904,7 +1274,12 @@ const SocialPlatformEnumSchema = Schema.Struct({
 });
 
 const AdNetworkEnumSchema = Schema.Struct({
-  enum: Schema.Tuple([Schema.Literal("meta"), Schema.Literal("google")]),
+  enum: Schema.Tuple([
+    Schema.Literal("meta"),
+    Schema.Literal("google"),
+    Schema.Literal("tiktok"),
+    Schema.Literal("x"),
+  ]),
   type: Schema.Literal("string"),
 });
 
@@ -958,14 +1333,31 @@ const sanitizeJsonNode = (node: Schema.Json): Schema.Json => {
 type OpenApiOperation = NonNullable<OpenApi.OpenAPISpecPathItem["post"]>;
 
 type EnrichedOperation = Omit<OpenApiOperation, "security"> & {
+  "x-fern-ignore"?: true;
   "x-fern-sdk-group-name"?: string;
   "x-fern-sdk-method-name"?: string;
   "x-fern-streaming"?: { readonly format: "sse" };
 };
 
-type EnrichedPathItem = Omit<OpenApi.OpenAPISpecPathItem, "get" | "post"> & {
-  readonly get?: EnrichedOperation;
-  readonly post?: EnrichedOperation;
+type HttpMethodKey = "get" | "post" | "put" | "patch" | "delete";
+
+const HTTP_METHOD_KEYS: readonly HttpMethodKey[] = [
+  "get",
+  "post",
+  "put",
+  "patch",
+  "delete",
+];
+
+type EnrichedPathItem = Omit<
+  OpenApi.OpenAPISpecPathItem,
+  "get" | "post" | "put" | "patch" | "delete"
+> & {
+  get?: EnrichedOperation;
+  post?: EnrichedOperation;
+  put?: EnrichedOperation;
+  patch?: EnrichedOperation;
+  delete?: EnrichedOperation;
 };
 
 const extractCommandName = (routePath: string): string | undefined => {
@@ -1214,6 +1606,10 @@ const enrichOperation = (
     enriched["x-fern-sdk-group-name"] = spec.group;
     enriched["x-fern-sdk-method-name"] = spec.method;
 
+    if (spec.fernIgnore === true) {
+      enriched["x-fern-ignore"] = true;
+    }
+
     if (spec.streaming === "sse") {
       enriched["x-fern-streaming"] = { format: "sse" };
     }
@@ -1235,35 +1631,36 @@ let endpointCount = 0;
 for (const [routePath, pathItem] of Object.entries(baseDoc.paths).toSorted(
   ([a], [b]) => a.localeCompare(b)
 )) {
-  const spec = fernEndpointMap.get(routePath);
+  const nextItem: EnrichedPathItem = { ...pathItem };
 
-  if (spec === undefined) {
-    throw new Error(
-      `Missing Fern endpoint metadata in packages/sdk/src/export-openapi.ts for route: ${routePath}`
+  for (const methodKey of HTTP_METHOD_KEYS) {
+    const operation = pathItem[methodKey];
+
+    if (operation === undefined) {
+      continue;
+    }
+
+    const methodRouteKey = `${methodKey.toUpperCase()} ${routePath}`;
+
+    const spec =
+      fernEndpointMap.get(methodRouteKey) ?? fernEndpointMap.get(routePath);
+
+    if (spec === undefined) {
+      throw new Error(
+        `Missing Fern endpoint metadata in packages/sdk/src/export-openapi.ts for route: ${methodRouteKey}`
+      );
+    }
+
+    endpointCount += 1;
+    nextItem[methodKey] = enrichOperation(
+      routePath,
+      operation,
+      spec,
+      extractedSchemas
     );
   }
 
-  if (pathItem.post === undefined && pathItem.get === undefined) {
-    enrichedEntries.push([routePath, pathItem]);
-  } else if (pathItem.post !== undefined) {
-    endpointCount += 1;
-    enrichedEntries.push([
-      routePath,
-      {
-        ...pathItem,
-        post: enrichOperation(routePath, pathItem.post, spec, extractedSchemas),
-      },
-    ]);
-  } else if (pathItem.get !== undefined) {
-    endpointCount += 1;
-    enrichedEntries.push([
-      routePath,
-      {
-        ...pathItem,
-        get: enrichOperation(routePath, pathItem.get, spec, extractedSchemas),
-      },
-    ]);
-  }
+  enrichedEntries.push([routePath, nextItem]);
 }
 
 const rawBaseSchemas = Schema.decodeSync(Schema.fromJsonString(Schema.Json))(
@@ -1294,7 +1691,7 @@ const cleanFernDoc = {
       ...sanitizedBaseSchemas,
       AdNetwork: {
         description: "Supported paid advertising networks in Peal V2.",
-        enum: ["meta", "google"],
+        enum: ["meta", "google", "tiktok", "x"],
         type: "string",
       },
       CommandReceipt: {

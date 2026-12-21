@@ -33,8 +33,8 @@ if (rootElement !== null) {
 
   const appLayers = Layer.mergeAll(
     BrowserRouter.layer({ routes: AppRoute }),
-    WorkspaceSnapshotQuery.layerLive,
-    makeAppPersistenceLayer(sessionScope.userId, sessionScope.workspaceId),
+    Layer.fresh(WorkspaceSnapshotQuery.layerLive),
+    Layer.fresh(makeAppPersistenceLayer(sessionScope.userId, sessionScope.workspaceId)),
     devToolsLayer,
   );
 

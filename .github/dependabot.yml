@@ -6,11 +6,23 @@
 # updates only: a security update always gets a pull request of its own.
 version: 2
 
+registries:
+  npmjs:
+    type: npm-registry
+    url: https://registry.npmjs.org
+    replaces-base: true
+  pkg-distilled-cloud:
+    type: npm-registry
+    url: https://pkg.distilled.cloud
+
 updates:
   # The Bun workspace: the root package.json and every workspace it lists,
   # with bun.lock. Exact version pins stay exact when updated.
   - package-ecosystem: bun
     directory: /
+    registries:
+      - npmjs
+      - pkg-distilled-cloud
     exclude-paths:
       - ".repos/**"
     schedule:

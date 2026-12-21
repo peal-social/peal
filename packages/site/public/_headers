@@ -10,3 +10,6 @@
 
 /llms-full.txt
   Content-Type: text/plain; charset=utf-8
+
+/.well-known/api-catalog
+  Content-Type: application/linkset+json; charset=utf-8

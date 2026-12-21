@@ -4,13 +4,28 @@ import {
   createIGUserMedia,
   createIGUserMediaPublish,
   getIGMedia,
+  listIGMediaInsights,
+  listIGUserMedia,
 } from "@distilled.cloud/meta-business/meta-business";
 import * as Effect from "effect/Effect";
-import type * as HttpClient from "effect/http/HttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { PollStepResult, SocialPlatformAdapter } from "./SocialAdapter.ts";
 import { SocialAdapterError, pollUntilReady, runDistilled } from "./SocialAdapter.ts";
+
+const readInsightNumber = (
+  metrics: ReadonlyArray<{
+    readonly name?: string | undefined;
+    readonly values?: ReadonlyArray<{ readonly value?: unknown }> | undefined;
+  }>,
+  name: string,
+): number | null => {
+  const entry = metrics.find((m) => m.name === name);
+  const val = entry?.values?.[0]?.value;
+
+  return Schema.is(Schema.Finite)(val) ? Math.max(0, Math.trunc(val)) : null;
+};
 
 /**
  * Instagram adapter powered by `@distilled.cloud/meta-business` (Graph API v27.0):
@@ -19,11 +34,64 @@ import { SocialAdapterError, pollUntilReady, runDistilled } from "./SocialAdapte
  * - Reels (`media_type: "REELS"`)
  * - Stories — BOTH photo AND video (`media_type: "STORIES"`)
  * - Optional scheduled first comment (`createIGMediaComments`, non-fatal on permission/upstream error)
- * - Live post verification (`getIGMedia`)
+ * - Live post verification (`getIGMedia`) & Day-1 insights (`listIGUserMedia` + `listIGMediaInsights`)
  */
 export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
-  fetchNativePosts: Effect.fn(function* () {
-    return [];
+  fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
+    const creds = MetaCredentials.fromAccessToken({
+      accessToken: credentials.accessToken,
+    });
+
+    const mediaList = yield* listIGUserMedia({
+      fields: ["id", "permalink", "timestamp", "like_count", "comments_count"],
+      ig_user_id: credentials.externalAccountId,
+      limit,
+    }).pipe(
+      Effect.provide(creds),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.orElseSucceed(() => ({ data: [] })),
+    );
+
+    const items = mediaList.data ?? [];
+
+    return yield* Effect.forEach(
+      items,
+      (item) =>
+        Effect.gen(function* () {
+          const mediaId = item.id ?? "";
+          if (mediaId.length === 0) {
+            return null;
+          }
+
+          // Graph API v27.0: use unified `views`, never deprecated `impressions` / `plays` / `story_views`.
+          const insights = yield* listIGMediaInsights({
+            ig_media_id: mediaId,
+            metric: ["views", "reach", "saved", "shares"],
+          }).pipe(
+            Effect.provide(creds),
+            Effect.provideService(HttpClient.HttpClient, httpClient),
+            Effect.orElseSucceed(() => ({ data: [] })),
+          );
+          const metricRows = insights.data ?? [];
+
+          return {
+            clicks: null,
+            comments: item.comments_count !== undefined ? Math.trunc(item.comments_count) : null,
+            externalPostId: mediaId,
+            impressions: null,
+            likes: item.like_count !== undefined ? Math.trunc(item.like_count) : null,
+            permalink: item.permalink ?? `https://www.instagram.com/p/${mediaId}/`,
+            platform: "instagram" as const,
+            publishedAtIso: item.timestamp ?? "2026-12-15T00:00:00.000Z",
+            reach: readInsightNumber(metricRows, "reach"),
+            saves: readInsightNumber(metricRows, "saved"),
+            shares: readInsightNumber(metricRows, "shares"),
+            source: "native" as const,
+            views: readInsightNumber(metricRows, "views"),
+          };
+        }),
+      { concurrency: 4 },
+    ).pipe(Effect.map((rows) => rows.filter((row) => row !== null)));
   }),
 
   platform: "instagram",

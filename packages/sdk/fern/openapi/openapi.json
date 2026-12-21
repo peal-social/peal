@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Peal V2 API",
+    "title": "Peal API",
     "version": "2.0.0",
     "description": "Open-source social media scheduling (8 networks) and Meta/Google Ads control plane for teams and AI agents.",
     "license": {
@@ -101,6 +101,1284 @@
         "description": "Accepts a pending workspace member invitation for the authenticated human user.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "acceptInvitation"
+      }
+    },
+    "/v1/ads/accounts/{adAccountId}": {
+      "patch": {
+        "tags": [
+          "Ads"
+        ],
+        "operationId": "rest.updateAdAccountSafety",
+        "parameters": [
+          {
+            "name": "adAccountId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdAccountSafetyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdAccountSafety"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Configure ad account safety ceilings (human-only)",
+        "description": "Human-owner-only endpoint configuring native ISO-4217 daily/monthly spend caps and learning-phase/24h budget delta ceilings.",
+        "x-fern-sdk-group-name": "ads",
+        "x-fern-sdk-method-name": "updateAccountSafety",
+        "x-fern-ignore": true
+      }
+    },
+    "/v1/ads/change-sheets": {
+      "post": {
+        "tags": [
+          "Ads"
+        ],
+        "operationId": "rest.proposeAdChangeSheet",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeChangeSheetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdChangeSheet"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Propose a paid ad Change Sheet",
+        "description": "Proposes a paid ad Change Sheet (always enters `pendingApproval`; evaluates split 20% learning-phase warning vs. 50% hard block).",
+        "x-fern-sdk-group-name": "ads",
+        "x-fern-sdk-method-name": "proposeChangeSheet"
+      }
+    },
+    "/v1/ads/change-sheets/{changeSheetId}": {
+      "get": {
+        "tags": [
+          "Ads"
+        ],
+        "operationId": "rest.getAdChangeSheet",
+        "parameters": [
+          {
+            "name": "changeSheetId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdChangeSheet"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get a paid ad Change Sheet",
+        "description": "Reads a proposed, approved, rejected, or rolled-back paid ad Change Sheet.",
+        "x-fern-sdk-group-name": "ads",
+        "x-fern-sdk-method-name": "getChangeSheet"
+      }
+    },
+    "/v1/ads/change-sheets/{changeSheetId}/approve": {
+      "post": {
+        "tags": [
+          "Ads"
+        ],
+        "operationId": "rest.approveAdChangeSheet",
+        "parameters": [
+          {
+            "name": "changeSheetId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdChangeSheet"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Approve paid ad Change Sheet (human-only)",
+        "description": "Human-owner-only endpoint approving a pending paid ad Change Sheet (`403 HUMAN_SESSION_REQUIRED` for API/MCP tokens).",
+        "x-fern-sdk-group-name": "ads",
+        "x-fern-sdk-method-name": "approveChangeSheet",
+        "x-fern-ignore": true
+      }
+    },
+    "/v1/ads/change-sheets/{changeSheetId}/reject": {
+      "post": {
+        "tags": [
+          "Ads"
+        ],
+        "operationId": "rest.rejectAdChangeSheet",
+        "parameters": [
+          {
+            "name": "changeSheetId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectChangeSheetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdChangeSheet"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Reject paid ad Change Sheet (human-only)",
+        "description": "Human-session-only endpoint rejecting a pending paid ad Change Sheet.",
+        "x-fern-sdk-group-name": "ads",
+        "x-fern-sdk-method-name": "rejectChangeSheet",
+        "x-fern-ignore": true
+      }
+    },
+    "/v1/ads/change-sheets/{changeSheetId}/rollback": {
+      "post": {
+        "tags": [
+          "Ads"
+        ],
+        "operationId": "rest.rollbackAdChangeSheet",
+        "parameters": [
+          {
+            "name": "changeSheetId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdChangeSheet"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Rollback paid ad Change Sheet (human-only)",
+        "description": "Human-session-only endpoint rolling back an applied paid ad Change Sheet.",
+        "x-fern-sdk-group-name": "ads",
+        "x-fern-sdk-method-name": "rollbackChangeSheet",
+        "x-fern-ignore": true
+      }
+    },
+    "/v1/ads/connections/{connectionId}": {
+      "delete": {
+        "tags": [
+          "Ads"
+        ],
+        "operationId": "rest.disconnectAdConnection",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "connectionId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "disconnected"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "connectionId",
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Disconnect paid ad account (human-only)",
+        "description": "Human-session-only endpoint disconnecting a paid ad account and purging credentials.",
+        "x-fern-sdk-group-name": "ads",
+        "x-fern-sdk-method-name": "disconnectConnection",
+        "x-fern-ignore": true
+      }
+    },
+    "/v1/ads/connections/sessions": {
+      "post": {
+        "tags": [
+          "Ads"
+        ],
+        "operationId": "rest.createAdConnectSession",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAdConnectSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdConnectSession"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Start paid ads connect session (human-only)",
+        "description": "Human-session-only endpoint starting an interactive paid ad account OAuth connect session.",
+        "x-fern-sdk-group-name": "ads",
+        "x-fern-sdk-method-name": "createConnectSession",
+        "x-fern-ignore": true
+      }
+    },
+    "/v1/analytics/accounts": {
+      "get": {
+        "tags": [
+          "Analytics"
+        ],
+        "operationId": "rest.getOrganicAccountAnalytics",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "profileId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Strictly organic account-level analytics snapshots.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganicAccountsAnalyticsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List organic account analytics",
+        "description": "Reads strictly organic account-level metric snapshots (null for unavailable platform metrics).",
+        "x-fern-sdk-group-name": "analytics",
+        "x-fern-sdk-method-name": "listAccountMetrics"
+      }
+    },
+    "/v1/analytics/ads": {
+      "get": {
+        "tags": [
+          "Analytics"
+        ],
+        "operationId": "rest.getPaidAdAnalytics",
+        "parameters": [
+          {
+            "name": "adAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "network",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "profileId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Strictly paid ad campaign/adset/ad daily metrics (requires `ads:read` scope).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaidAdsAnalyticsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List paid ad analytics",
+        "description": "Reads strictly paid ad campaign/adset/ad daily metrics with explicit attribution windows and ISO-4217 minor units (requires `ads:read` scope).",
+        "x-fern-sdk-group-name": "analytics",
+        "x-fern-sdk-method-name": "listPaidAdMetrics"
+      }
+    },
+    "/v1/analytics/delta": {
+      "get": {
+        "tags": [
+          "Analytics"
+        ],
+        "operationId": "rest.getAnalyticsDelta",
+        "parameters": [
+          {
+            "name": "adAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "profileId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AnalyticsDeltaPage"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Read incremental analytics delta",
+        "description": "Incremental monotonic-cursor analytics delta sync (`paidAdsIncluded: false` and `paidAds: []` without `ads:read`; `403 FORBIDDEN_SCOPE` if `adAccountId` is filtered without `ads:read`).",
+        "x-fern-sdk-group-name": "analytics",
+        "x-fern-sdk-method-name": "getDelta"
+      }
+    },
+    "/v1/analytics/posts": {
+      "get": {
+        "tags": [
+          "Analytics"
+        ],
+        "operationId": "rest.getOrganicPostAnalytics",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "profileId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Strictly organic post-level analytics snapshots (unavailable metrics are null).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganicPostsAnalyticsReadyResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "HTTP 202 response indicating initial analytics backfill is in progress.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsBackfillPendingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List organic post analytics",
+        "description": "Reads strictly organic post-level metric snapshots (null for unavailable platform metrics; HTTP 202 when initial backfill is pending).",
+        "x-fern-sdk-group-name": "analytics",
+        "x-fern-sdk-method-name": "listPostMetrics"
       }
     },
     "/v1/ApproveAdChange": {
@@ -375,6 +1653,31 @@
         "description": "Human-owner-only 1-click self-serve cancellation at the end of the current billing period.",
         "x-fern-sdk-group-name": "billing",
         "x-fern-sdk-method-name": "cancelSubscription"
+      }
+    },
+    "/v1/capabilities": {
+      "get": {
+        "tags": [
+          "Capabilities"
+        ],
+        "operationId": "rest.getCapabilities",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Envelope wrapping live platform capabilities.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilitiesEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get live platform capabilities",
+        "description": "Returns live per-platform rollout states (`ga_cloud | beta_testers | byo_only | disabled`), upstream API versions, and safety defaults. Cloud mode evaluates PostHog flags fail-closed; self-hosted mode fails open except `X_ADS_ENABLED=false`.",
+        "x-fern-sdk-group-name": "capabilities",
+        "x-fern-sdk-method-name": "get"
       }
     },
     "/v1/ChangeMemberRole": {
@@ -707,6 +2010,298 @@
         "x-fern-sdk-method-name": "configureXGuardrail"
       }
     },
+    "/v1/connect-sessions": {
+      "post": {
+        "tags": [
+          "Connections"
+        ],
+        "operationId": "rest.createConnectSession",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConnectSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ConnectSession"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Create white-label connect session",
+        "description": "Mints a short-lived white-label social `/connect/:token` OAuth session scoped to a customer profile.",
+        "x-fern-sdk-group-name": "connectSessions",
+        "x-fern-sdk-method-name": "create"
+      }
+    },
+    "/v1/connect-sessions/{sessionId}": {
+      "get": {
+        "tags": [
+          "Connections"
+        ],
+        "operationId": "rest.getConnectSession",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ConnectSession"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get connect session status",
+        "description": "Polls a white-label connect session state and pending account/page candidates.",
+        "x-fern-sdk-group-name": "connectSessions",
+        "x-fern-sdk-method-name": "get"
+      }
+    },
+    "/v1/connect-sessions/{sessionId}/finalize": {
+      "post": {
+        "tags": [
+          "Connections"
+        ],
+        "operationId": "rest.finalizeConnectSession",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinalizeConnectSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ConnectSession"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Finalize headless connect session",
+        "description": "Finalizes headless page or account selection for a connect session.",
+        "x-fern-sdk-group-name": "connectSessions",
+        "x-fern-sdk-method-name": "finalize"
+      }
+    },
     "/v1/ConnectAdAccount": {
       "post": {
         "tags": [
@@ -777,6 +2372,100 @@
         "description": "Connects a Meta Ads or Google Ads account. All ad accounts start in read-only mode by default.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "connectAccount"
+      }
+    },
+    "/v1/connections/bluesky/app-password": {
+      "post": {
+        "tags": [
+          "Connections"
+        ],
+        "operationId": "rest.connectBlueskyAppPassword",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlueskyAppPasswordConnectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BlueskyConnection"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Connect Bluesky via App Password",
+        "description": "Connects a Bluesky account directly via an App Password encrypted at rest inside Peal TokenVault.",
+        "x-fern-sdk-group-name": "connections",
+        "x-fern-sdk-method-name": "connectBlueskyAppPassword"
       }
     },
     "/v1/ConnectSocialAccount": {
@@ -1852,6 +3541,1226 @@
         "description": "Marks a direct-to-S3 presigned upload complete and records its verified dimensions and alt text without cloud re-compression.",
         "x-fern-sdk-group-name": "media",
         "x-fern-sdk-method-name": "markReady"
+      }
+    },
+    "/v1/media/from-url": {
+      "post": {
+        "tags": [
+          "Media"
+        ],
+        "operationId": "rest.ingestMediaFromUrl",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngestMediaFromUrlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MediaUploadStatus"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Ingest media from public HTTPS URL",
+        "description": "Registers and validates a media asset from an SSRF-checked public HTTPS URL without lossy re-compression.",
+        "x-fern-sdk-group-name": "media",
+        "x-fern-sdk-method-name": "fromUrl"
+      }
+    },
+    "/v1/media/uploads": {
+      "post": {
+        "tags": [
+          "Media"
+        ],
+        "operationId": "rest.initiateMediaUpload",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InitiateMediaUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/InitiateMediaUploadResponse"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Initiate presigned media upload",
+        "description": "Initiates a zero-buffering direct-to-S3/R2 presigned single PUT (`<= 90 MiB`) or S3 multipart upload (`> 90 MiB` or `multipart: true`).",
+        "x-fern-sdk-group-name": "media",
+        "x-fern-sdk-method-name": "initiateUpload"
+      }
+    },
+    "/v1/media/uploads/{mediaId}": {
+      "delete": {
+        "tags": [
+          "Media"
+        ],
+        "operationId": "rest.abortMediaUpload",
+        "parameters": [
+          {
+            "name": "mediaId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MediaUploadStatus"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Abort multipart media upload",
+        "description": "Aborts an in-progress S3 multipart media upload and releases temporary parts.",
+        "x-fern-sdk-group-name": "media",
+        "x-fern-sdk-method-name": "abortUpload"
+      }
+    },
+    "/v1/media/uploads/{mediaId}/complete": {
+      "post": {
+        "tags": [
+          "Media"
+        ],
+        "operationId": "rest.completeMediaUpload",
+        "parameters": [
+          {
+            "name": "mediaId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteMediaUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MediaUploadStatus"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Complete media upload",
+        "description": "Completes a single PUT or S3 multipart media upload using uploaded part ETags.",
+        "x-fern-sdk-group-name": "media",
+        "x-fern-sdk-method-name": "completeUpload"
+      }
+    },
+    "/v1/media/uploads/{mediaId}/parts/resign": {
+      "post": {
+        "tags": [
+          "Media"
+        ],
+        "operationId": "rest.resignMediaUploadParts",
+        "parameters": [
+          {
+            "name": "mediaId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResignMediaPartsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "parts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "partNumber": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "uploadUrl": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "partNumber",
+                              "uploadUrl"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "parts"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Re-sign multipart upload part URLs",
+        "description": "Re-signs expired S3 multipart upload part URLs for a pending upload.",
+        "x-fern-sdk-group-name": "media",
+        "x-fern-sdk-method-name": "resignUploadParts"
+      }
+    },
+    "/v1/posts/{postId}/approve": {
+      "post": {
+        "tags": [
+          "Posts"
+        ],
+        "operationId": "rest.approvePost",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ApprovePostResponse"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Approve pending post (HumanSession only)",
+        "description": "Human-session-only approval for YouTube API/MCP posts held in `PendingApproval` (`403 HUMAN_SESSION_REQUIRED` for API keys and MCP tokens).",
+        "x-fern-sdk-group-name": "posts",
+        "x-fern-sdk-method-name": "approve",
+        "x-fern-ignore": true
+      }
+    },
+    "/v1/posts/{postId}/targets/{targetId}/retry": {
+      "post": {
+        "tags": [
+          "Posts"
+        ],
+        "operationId": "rest.retryPostTarget",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          },
+          {
+            "name": "targetId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/RetryPostTargetResponse"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Retry single failed post target",
+        "description": "Retries a single failed delivery target on a partially failed post while rejecting already-published targets with `409 TARGET_ALREADY_PUBLISHED`.",
+        "x-fern-sdk-group-name": "posts",
+        "x-fern-sdk-method-name": "retryTarget"
+      }
+    },
+    "/v1/posts/validate": {
+      "post": {
+        "tags": [
+          "Posts"
+        ],
+        "operationId": "rest.validatePost",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidatePostRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ValidatePostResponse"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Pre-flight validate post",
+        "description": "Runs pure pre-flight validation against platform text, media, TikTok disclosure, X link-post cost, and YouTube human-approval rules without mutating state.",
+        "x-fern-sdk-group-name": "posts",
+        "x-fern-sdk-method-name": "validate"
+      }
+    },
+    "/v1/profiles": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "operationId": "rest.listProfiles",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "externalId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Profile"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/PaginationMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "pagination"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List customer profiles",
+        "description": "Lists multi-tenant customer profiles within the authenticated workspace with keyset pagination and optional `externalId` filtering.",
+        "x-fern-sdk-group-name": "profiles",
+        "x-fern-sdk-method-name": "list"
+      },
+      "post": {
+        "tags": [
+          "Profiles"
+        ],
+        "operationId": "rest.createProfile",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProfileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Profile"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Create customer profile",
+        "description": "Creates a multi-tenant customer profile keyed by a caller-supplied `externalId`.",
+        "x-fern-sdk-group-name": "profiles",
+        "x-fern-sdk-method-name": "create"
+      }
+    },
+    "/v1/profiles/{profileId}": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "operationId": "rest.getProfile",
+        "parameters": [
+          {
+            "name": "profileId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Profile"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get customer profile",
+        "description": "Fetches a single customer profile by ID within the authenticated workspace.",
+        "x-fern-sdk-group-name": "profiles",
+        "x-fern-sdk-method-name": "get"
+      }
+    },
+    "/v1/profiles/by-external/{externalId}": {
+      "put": {
+        "tags": [
+          "Profiles"
+        ],
+        "operationId": "rest.upsertProfileByExternalId",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertProfileBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "created": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Profile"
+                    }
+                  },
+                  "required": [
+                    "created",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Upsert customer profile by externalId",
+        "description": "Idempotently creates or updates a customer profile by its caller-supplied `externalId`.",
+        "x-fern-sdk-group-name": "profiles",
+        "x-fern-sdk-method-name": "upsertByExternalId"
       }
     },
     "/v1/ProposeAdChange": {
@@ -3547,6 +6456,297 @@
         "description": "Updates copy, media attachments, first comment, thread parts, or targets on an existing post draft.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "update"
+      }
+    },
+    "/v1/usage": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "operationId": "rest.getUsage",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/UsageSummary"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get workspace usage summary",
+        "description": "Returns workspace plan tier, active profiles, connected accounts, active webhook endpoints, and DLQ counts.",
+        "x-fern-sdk-group-name": "billing",
+        "x-fern-sdk-method-name": "getUsage"
+      }
+    },
+    "/v1/webhooks/endpoints/{endpointId}/deliveries/{deliveryId}/replay": {
+      "post": {
+        "tags": [
+          "Webhooks"
+        ],
+        "operationId": "rest.replayWebhookDelivery",
+        "parameters": [
+          {
+            "name": "deliveryId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          },
+          {
+            "name": "endpointId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ReplayWebhookDeliveryResponse"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Replay a dead-lettered webhook delivery",
+        "description": "Replays a dead-lettered webhook delivery from `peal_webhook_dlq` back into the outbound delivery queue.",
+        "x-fern-sdk-group-name": "webhooks",
+        "x-fern-sdk-method-name": "replayDelivery"
+      }
+    },
+    "/v1/webhooks/endpoints/{endpointId}/test": {
+      "post": {
+        "tags": [
+          "Webhooks"
+        ],
+        "operationId": "rest.sendTestWebhook",
+        "parameters": [
+          {
+            "name": "endpointId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendTestWebhookRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TestWebhookDeliveryResponse"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Send a test webhook delivery",
+        "description": "Queues a synthetic Standard Webhooks HMAC-SHA256 test delivery to verify endpoint reachability and signature validation.",
+        "x-fern-sdk-group-name": "webhooks",
+        "x-fern-sdk-method-name": "sendTest"
       }
     },
     "/v1/WorkspaceAds/{key}": {
@@ -6185,72 +9385,796 @@
   },
   "components": {
     "schemas": {
-      "NotSignedInEncoded": {
+      "ApiConflictErrorEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "NotSignedIn"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "ConsistencyTimeoutEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ConsistencyTimeout"
+              "ApiConflictError"
             ]
           },
-          "view": {
-            "type": "string"
-          },
-          "key": {
-            "type": "string"
-          },
-          "stream": {
-            "type": "string"
-          },
-          "version": {
-            "type": "number"
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/ApiErrorCode"
+              },
+              "hint": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              },
+              "retryable": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "retryable"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
           "_tag",
-          "view",
-          "key",
-          "stream",
-          "version"
+          "error"
         ],
         "additionalProperties": false
       },
-      "ForbiddenEncoded": {
+      "ApiErrorCode": {
+        "type": "string",
+        "enum": [
+          "INVALID_REQUEST",
+          "AMBIGUOUS_PROFILE",
+          "UNAUTHORIZED",
+          "FORBIDDEN_SCOPE",
+          "HUMAN_SESSION_REQUIRED",
+          "STEP_UP_AUTH_REQUIRED",
+          "FEATURE_DISABLED",
+          "NOT_FOUND",
+          "CONFLICT",
+          "IDEMPOTENCY_KEY_CONFLICT",
+          "IDEMPOTENCY_KEY_REQUIRED",
+          "DRIFT_DETECTED",
+          "IDOR_ACCOUNT_MISMATCH",
+          "TARGET_ALREADY_PUBLISHED",
+          "PREFLIGHT_VALIDATION_FAILED",
+          "SPEND_CEILING_EXCEEDED",
+          "BUDGET_DELTA_EXCEEDED",
+          "RATE_LIMITED",
+          "AD_ACCOUNT_WRITE_CAP",
+          "MEDIA_TRANSFER_INTERRUPTED",
+          "UPSTREAM_ERROR",
+          "UPSTREAM_UNAVAILABLE"
+        ],
+        "description": "Canonical machine-readable Peal API error code."
+      },
+      "ApiNotFoundErrorEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "Forbidden"
+              "ApiNotFoundError"
             ]
           },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/ApiErrorCode"
+              },
+              "hint": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              },
+              "retryable": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "retryable"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "_tag",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "ApiForbiddenErrorEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ApiForbiddenError"
+            ]
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/ApiErrorCode"
+              },
+              "hint": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              },
+              "retryable": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "retryable"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "_tag",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "ApiUnauthorizedErrorEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ApiUnauthorizedError"
+            ]
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/ApiErrorCode"
+              },
+              "hint": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              },
+              "retryable": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "retryable"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "_tag",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "ApiBadRequestErrorEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ApiBadRequestError"
+            ]
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/ApiErrorCode"
+              },
+              "hint": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              },
+              "retryable": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "retryable"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "_tag",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "AdChangeSheet": {
+        "type": "object",
+        "properties": {
+          "adAccountId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "approvedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "budgetDeltaPct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Iso4217Currency"
+          },
+          "currentValue": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string",
+            "minLength": 1
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AdChangeKind"
+          },
+          "learningPhaseWarning": {
+            "type": "boolean"
+          },
+          "network": {
+            "$ref": "#/components/schemas/AdNetwork"
+          },
+          "proposedBy": {
+            "type": "string",
+            "minLength": 1
+          },
+          "proposedByKind": {
+            "type": "string",
+            "enum": [
+              "member",
+              "agent"
+            ]
+          },
+          "proposedValue": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pendingApproval",
+              "approved",
+              "verified",
+              "rejected",
+              "rolledBack"
+            ]
+          },
+          "targetRef": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "adAccountId",
+          "approvedBy",
+          "budgetDeltaPct",
+          "createdAt",
+          "currency",
+          "currentValue",
+          "field",
+          "id",
+          "kind",
+          "learningPhaseWarning",
+          "network",
+          "proposedBy",
+          "proposedByKind",
+          "proposedValue",
+          "rationale",
+          "status",
+          "targetRef"
+        ],
+        "additionalProperties": false,
+        "description": "Paid ads Change Sheet with structured diff, learning-phase flag, and audit trail."
+      },
+      "AdNetwork": {
+        "description": "Supported paid advertising networks in Peal V2.",
+        "enum": [
+          "meta",
+          "google",
+          "tiktok",
+          "x"
+        ],
+        "type": "string"
+      },
+      "AdChangeKind": {
+        "type": "string",
+        "enum": [
+          "pauseCampaign",
+          "resumeCampaign",
+          "updateBudget",
+          "createPausedCampaign",
+          "boostOrganicPost",
+          "addNegativeKeyword"
+        ],
+        "description": "Type of ad change proposed in the human-approved Change Sheet."
+      },
+      "Iso4217Currency": {
+        "type": "string",
+        "description": "ISO-4217 3-letter currency code for connected external ad accounts."
+      },
+      "RejectChangeSheetRequest": {
+        "type": "object",
+        "properties": {
           "reason": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "additionalProperties": false,
+        "description": "Optional reason when rejecting a proposed Change Sheet."
+      },
+      "ProposeChangeSheetRequest": {
+        "type": "object",
+        "properties": {
+          "adAccountId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Iso4217Currency"
+          },
+          "currentDailyBudgetMinorUnits": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "currentValue": {
             "type": "string"
+          },
+          "field": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AdChangeKind"
+          },
+          "network": {
+            "$ref": "#/components/schemas/AdNetwork"
+          },
+          "proposedDailyBudgetMinorUnits": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "proposedValue": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "targetRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
           }
         },
         "required": [
-          "_tag",
-          "reason"
+          "adAccountId",
+          "currency",
+          "currentValue",
+          "field",
+          "kind",
+          "network",
+          "proposedValue",
+          "rationale",
+          "targetRef"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "Agent or team member Change Sheet proposal (always created in `pendingApproval`, never self-approved)."
       },
-      "AdPerformanceRow": {
+      "AdAccountSafety": {
+        "type": "object",
+        "properties": {
+          "adAccountId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Iso4217Currency"
+          },
+          "dailyBudgetCapMinorUnits": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "enableWrites": {
+            "type": "boolean"
+          },
+          "learningPhaseWarnDeltaPct": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "max24hBudgetDeltaPct": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "maxCampaignsCreatedPer24h": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "monthlySpendCeilingMinorUnits": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "connectedReadOnly",
+              "writesApproved"
+            ]
+          }
+        },
+        "required": [
+          "adAccountId",
+          "currency",
+          "dailyBudgetCapMinorUnits",
+          "enableWrites",
+          "learningPhaseWarnDeltaPct",
+          "max24hBudgetDeltaPct",
+          "maxCampaignsCreatedPer24h",
+          "monthlySpendCeilingMinorUnits",
+          "status"
+        ],
+        "additionalProperties": false,
+        "description": "Active spend ceilings and write-approval status for a connected ad account."
+      },
+      "UpdateAdAccountSafetyRequest": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/Iso4217Currency"
+          },
+          "dailyBudgetCapMinorUnits": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "enableWrites": {
+            "type": "boolean"
+          },
+          "learningPhaseWarnDeltaPct": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "max24hBudgetDeltaPct": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "maxCampaignsCreatedPer24h": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "monthlySpendCeilingMinorUnits": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "currency",
+          "dailyBudgetCapMinorUnits",
+          "enableWrites",
+          "monthlySpendCeilingMinorUnits"
+        ],
+        "additionalProperties": false,
+        "description": "Human-owner safety ceiling configuration for a connected ad account in its native ISO-4217 currency."
+      },
+      "AdConnectSession": {
+        "type": "object",
+        "properties": {
+          "connectUrl": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expiresAt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "network": {
+            "$ref": "#/components/schemas/AdNetwork"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending"
+            ]
+          }
+        },
+        "required": [
+          "connectUrl",
+          "expiresAt",
+          "id",
+          "network",
+          "status"
+        ],
+        "additionalProperties": false,
+        "description": "Short-lived interactive paid ad account OAuth connect session."
+      },
+      "CreateAdConnectSessionRequest": {
+        "type": "object",
+        "properties": {
+          "network": {
+            "$ref": "#/components/schemas/AdNetwork"
+          },
+          "profileId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "redirectUrl": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          }
+        },
+        "required": [
+          "network",
+          "redirectUrl"
+        ],
+        "additionalProperties": false,
+        "description": "Human-session request to start an interactive paid ad account OAuth session."
+      },
+      "ReplayWebhookDeliveryResponse": {
+        "type": "object",
+        "properties": {
+          "deliveryId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "endpointId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "replayedAt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued"
+            ]
+          }
+        },
+        "required": [
+          "deliveryId",
+          "endpointId",
+          "replayedAt",
+          "status"
+        ],
+        "additionalProperties": false,
+        "description": "Confirmation that a quarantined DLQ webhook delivery was queued for replay."
+      },
+      "TestWebhookDeliveryResponse": {
+        "type": "object",
+        "properties": {
+          "deliveryId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "endpointId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "eventType": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "delivered",
+              "failed"
+            ]
+          },
+          "statusCode": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "deliveryId",
+          "endpointId",
+          "eventType",
+          "status",
+          "statusCode"
+        ],
+        "additionalProperties": false,
+        "description": "Result of dispatching a synthetic Standard Webhooks test delivery."
+      },
+      "SendTestWebhookRequest": {
+        "type": "object",
+        "properties": {
+          "eventType": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        },
+        "additionalProperties": false,
+        "description": "Optional event type override when sending a synthetic test webhook ping."
+      },
+      "UsageSummary": {
+        "type": "object",
+        "properties": {
+          "accountsConnected": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "dlqCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "planTier": {
+            "type": "string",
+            "minLength": 1
+          },
+          "postsPublishedThisMonth": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "profilesCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "webhookEndpointsActive": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "accountsConnected",
+          "dlqCount",
+          "planTier",
+          "postsPublishedThisMonth",
+          "profilesCount",
+          "webhookEndpointsActive",
+          "workspaceId"
+        ],
+        "additionalProperties": false,
+        "description": "Workspace plan tier, connected account volume, and webhook DLQ usage summary."
+      },
+      "AnalyticsDeltaPage": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "organicAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganicAccountMetricSnapshot"
+            }
+          },
+          "organicPosts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganicPostMetricSnapshot"
+            }
+          },
+          "paidAds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaidAdDailyMetric"
+            }
+          },
+          "paidAdsIncluded": {
+            "type": "boolean"
+          },
+          "strictSeparationInvariant": {
+            "type": "string",
+            "enum": [
+              "organic_and_paid_never_blended"
+            ]
+          }
+        },
+        "required": [
+          "cursor",
+          "hasMore",
+          "nextCursor",
+          "organicAccounts",
+          "organicPosts",
+          "paidAds",
+          "paidAdsIncluded",
+          "strictSeparationInvariant"
+        ],
+        "additionalProperties": false,
+        "description": "Cursor-based incremental analytics delta page strictly separating organic snapshots and paid ad metrics."
+      },
+      "PaidAdDailyMetric": {
         "type": "object",
         "properties": {
           "adAccountId": {
@@ -6258,6 +10182,32 @@
             "minLength": 1,
             "maxLength": 128,
             "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          },
+          "adId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "adSetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "attributionWindow": {
             "$ref": "#/components/schemas/AttributionWindow"
@@ -6277,20 +10227,76 @@
             "type": "string",
             "minLength": 1
           },
+          "conversionValueMinorUnits": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "conversions": {
             "type": "number",
             "minimum": 0
           },
-          "currency": {
-            "type": "string",
-            "enum": [
-              "USD"
+          "cpcMinorUnits": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
             ]
+          },
+          "cpmMinorUnits": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ctr": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Iso4217Currency"
+          },
+          "day": {
+            "type": "string",
+            "minLength": 1
+          },
+          "deltaSeq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
           },
           "impressions": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "isFinalized": {
+            "type": "boolean"
           },
           "linkedPostId": {
             "anyOf": [
@@ -6305,49 +10311,364 @@
               }
             ]
           },
+          "nativeBoostPostRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "network": {
             "$ref": "#/components/schemas/AdNetwork"
           },
-          "spendCents": {
+          "organizationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          },
+          "profileId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reach": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "roas": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "paid"
+            ]
+          },
+          "spendMinorUnits": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "syncedAt": {
+            "type": "string"
           }
         },
         "required": [
           "adAccountId",
+          "adId",
+          "adSetId",
           "attributionWindow",
           "campaignId",
           "clicks",
           "conversionAction",
+          "conversionValueMinorUnits",
           "conversions",
+          "cpcMinorUnits",
+          "cpmMinorUnits",
+          "ctr",
           "currency",
+          "day",
           "impressions",
+          "isFinalized",
           "linkedPostId",
+          "nativeBoostPostRef",
           "network",
-          "spendCents"
+          "organizationId",
+          "profileId",
+          "reach",
+          "roas",
+          "scope",
+          "spendMinorUnits",
+          "syncedAt"
         ],
         "additionalProperties": false,
-        "description": "Synced paid ad campaign metrics with explicit attribution window and conversion action metadata."
-      },
-      "AdNetwork": {
-        "description": "Supported paid advertising networks in Peal V2.",
-        "enum": [
-          "meta",
-          "google"
-        ],
-        "type": "string"
+        "description": "Strictly paid ad daily metric row with explicit attribution window, ISO-4217 currency minor units, and optional organic post correlation."
       },
       "AttributionWindow": {
         "type": "string",
         "enum": [
           "1d_view_7d_click",
+          "1d_engaged_view_7d_click",
           "7d_click",
+          "1d_click",
           "28d_click",
           "30d_click",
+          "data_driven",
           "custom"
         ],
-        "description": "Explicit paid-ads attribution window attached to every synced performance row so paid and organic metrics are never conflated."
+        "description": "Explicit paid-ads attribution window attached to every synced performance row so paid and organic metrics are never conflated (`28d_click` retained for persisted decode compatibility)."
+      },
+      "OrganicPostMetricSnapshot": {
+        "type": "object",
+        "properties": {
+          "avgWatchTimeMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clicks": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completionRate": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "connectionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          },
+          "deltaSeq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "granularity": {
+            "$ref": "#/components/schemas/AnalyticsGranularity"
+          },
+          "impressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "isFinalized": {
+            "type": "boolean"
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "organizationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/SocialPlatform"
+          },
+          "platformPostId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "postId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profileId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quotes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reach": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "saves": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "organic"
+            ]
+          },
+          "shares": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snapshotDate": {
+            "type": "string",
+            "minLength": 1
+          },
+          "syncedAt": {
+            "type": "string"
+          },
+          "views": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "watchTimeMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "avgWatchTimeMs",
+          "clicks",
+          "comments",
+          "completionRate",
+          "connectionId",
+          "granularity",
+          "impressions",
+          "isFinalized",
+          "likes",
+          "organizationId",
+          "platform",
+          "platformPostId",
+          "postId",
+          "profileId",
+          "quotes",
+          "reach",
+          "saves",
+          "scope",
+          "shares",
+          "snapshotDate",
+          "syncedAt",
+          "views",
+          "watchTimeMs"
+        ],
+        "additionalProperties": false,
+        "description": "Strictly organic post metric snapshot; unavailable platform metrics are always `null`, never coerced to `0`."
       },
       "SocialPlatform": {
         "description": "One of the 8 social publishing networks natively supported by Peal.",
@@ -6363,68 +10684,545 @@
         ],
         "type": "string"
       },
-      "AdChangeStatus": {
+      "AnalyticsGranularity": {
         "type": "string",
         "enum": [
-          "pendingApproval",
-          "approved",
-          "executing",
-          "verified",
-          "failed",
-          "rejected",
-          "rolledBack"
+          "day",
+          "lifetime"
         ],
-        "description": "Lifecycle state of a Change Sheet proposal."
+        "description": "Time grain for a synced analytics snapshot (`day` or `lifetime`)."
       },
-      "AdChangeKind": {
-        "type": "string",
-        "enum": [
-          "pauseCampaign",
-          "resumeCampaign",
-          "updateBudget",
-          "createPausedCampaign",
-          "boostOrganicPost",
-          "addNegativeKeyword"
-        ],
-        "description": "Type of ad change proposed in the human-approved Change Sheet."
-      },
-      "AdAccountStatus": {
-        "type": "string",
-        "enum": [
-          "connectedReadOnly",
-          "writesApproved",
-          "paused",
-          "disconnected"
-        ],
-        "description": "Operational and write-approval state of a connected ad account."
-      },
-      "AdSpendCeiling": {
+      "OrganicAccountMetricSnapshot": {
         "type": "object",
         "properties": {
-          "currency": {
+          "connectionId": {
             "type": "string",
-            "enum": [
-              "USD"
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          },
+          "deltaSeq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "followersCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
             ]
           },
-          "dailyBudgetCapCents": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
+          "followersDelta": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
-          "monthlySpendCeilingCents": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
+          "impressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "isFinalized": {
+            "type": "boolean"
+          },
+          "organizationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/SocialPlatform"
+          },
+          "profileId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profileViews": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reach": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "organic"
+            ]
+          },
+          "snapshotDate": {
+            "type": "string",
+            "minLength": 1
+          },
+          "syncedAt": {
+            "type": "string"
+          },
+          "views": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "websiteClicks": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
-          "currency",
-          "dailyBudgetCapCents",
-          "monthlySpendCeilingCents"
+          "connectionId",
+          "followersCount",
+          "followersDelta",
+          "impressions",
+          "isFinalized",
+          "organizationId",
+          "platform",
+          "profileId",
+          "profileViews",
+          "reach",
+          "scope",
+          "snapshotDate",
+          "syncedAt",
+          "views",
+          "websiteClicks"
         ],
         "additionalProperties": false,
-        "description": "Owner-set hard daily and monthly USD spend caps on an ad account."
+        "description": "Strictly organic account-level metric snapshot; unavailable platform metrics are always `null`."
+      },
+      "PaidAdsAnalyticsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaidAdDailyMetric"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "strictSeparationInvariant": {
+            "type": "string",
+            "enum": [
+              "organic_and_paid_never_blended"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "pagination",
+          "strictSeparationInvariant"
+        ],
+        "additionalProperties": false,
+        "description": "Strictly paid ad campaign/adset/ad daily metrics (requires `ads:read` scope)."
+      },
+      "PaginationMeta": {
+        "type": "object",
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "hasMore",
+          "nextCursor"
+        ],
+        "additionalProperties": false,
+        "description": "Opaque keyset pagination cursor metadata."
+      },
+      "OrganicAccountsAnalyticsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganicAccountMetricSnapshot"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "strictSeparationInvariant": {
+            "type": "string",
+            "enum": [
+              "organic_and_paid_never_blended"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "pagination",
+          "strictSeparationInvariant"
+        ],
+        "additionalProperties": false,
+        "description": "Strictly organic account-level analytics snapshots."
+      },
+      "AnalyticsBackfillPendingResponse": {
+        "type": "object",
+        "properties": {
+          "backfillJobId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "backfillPending": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "estimatedReadyInSeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "strictSeparationInvariant": {
+            "type": "string",
+            "enum": [
+              "organic_and_paid_never_blended"
+            ]
+          }
+        },
+        "required": [
+          "backfillJobId",
+          "backfillPending",
+          "estimatedReadyInSeconds",
+          "strictSeparationInvariant"
+        ],
+        "additionalProperties": false,
+        "description": "HTTP 202 response indicating initial analytics backfill is in progress."
+      },
+      "OrganicPostsAnalyticsReadyResponse": {
+        "type": "object",
+        "properties": {
+          "backfillPending": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganicPostMetricSnapshot"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMeta"
+          },
+          "strictSeparationInvariant": {
+            "type": "string",
+            "enum": [
+              "organic_and_paid_never_blended"
+            ]
+          }
+        },
+        "required": [
+          "backfillPending",
+          "data",
+          "pagination",
+          "strictSeparationInvariant"
+        ],
+        "additionalProperties": false,
+        "description": "Strictly organic post-level analytics snapshots (unavailable metrics are null)."
+      },
+      "ApprovePostResponse": {
+        "type": "object",
+        "properties": {
+          "approvedBy": {
+            "type": "string",
+            "minLength": 1
+          },
+          "postId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "approved"
+            ]
+          }
+        },
+        "required": [
+          "approvedBy",
+          "postId",
+          "status"
+        ],
+        "additionalProperties": false,
+        "description": "Interactive human approval confirmation for a YouTube or review-gated post."
+      },
+      "RetryPostTargetResponse": {
+        "type": "object",
+        "properties": {
+          "postId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued"
+            ]
+          },
+          "targetId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "postId",
+          "status",
+          "targetId"
+        ],
+        "additionalProperties": false,
+        "description": "Queued retry confirmation for a single failed delivery target."
+      },
+      "ValidatePostResponse": {
+        "type": "object",
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "partIndex": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "platform": {
+                  "$ref": "#/components/schemas/SocialPlatform"
+                },
+                "targetId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "partIndex",
+                "platform",
+                "targetId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "valid": {
+            "type": "boolean"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "partIndex": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "platform": {
+                  "$ref": "#/components/schemas/SocialPlatform"
+                },
+                "targetId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "partIndex",
+                "platform",
+                "targetId"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "issues",
+          "valid",
+          "warnings"
+        ],
+        "additionalProperties": false,
+        "description": "Pre-flight validation report without mutating state or dispatching upstream calls."
+      },
+      "ValidatePostRequest": {
+        "type": "object",
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "media": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "altText": {
+                        "type": "string"
+                      },
+                      "byteSize": {
+                        "type": "integer",
+                        "maximum": 9007199254740991,
+                        "exclusiveMinimum": 0
+                      },
+                      "contentType": {
+                        "$ref": "#/components/schemas/MediaType"
+                      },
+                      "durationMs": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "height": {
+                        "type": "integer",
+                        "maximum": 9007199254740991,
+                        "exclusiveMinimum": 0
+                      },
+                      "width": {
+                        "type": "integer",
+                        "maximum": 9007199254740991,
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "byteSize",
+                      "contentType"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "options": {
+                  "$ref": "#/components/schemas/TargetOptions"
+                },
+                "platform": {
+                  "$ref": "#/components/schemas/SocialPlatform"
+                },
+                "targetId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "platform",
+                "targetId"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "parts",
+          "targets"
+        ],
+        "additionalProperties": false,
+        "description": "Pre-flight validation payload checked against platform text, media, disclosure, and billing rules."
       },
       "TargetOptions": {
         "anyOf": [
@@ -6453,7 +11251,7 @@
             "$ref": "#/components/schemas/BlueskyOptions"
           }
         ],
-        "description": "Platform-specific publishing options for any of Peal's 8 V1 social platforms."
+        "description": "Platform-specific publishing options for any of Peal's 8 social platforms."
       },
       "BlueskyOptions": {
         "type": "object",
@@ -6524,7 +11322,17 @@
       "ThreadsOptions": {
         "type": "object",
         "properties": {
+          "isGhostPost": {
+            "type": "boolean"
+          },
+          "isSpoilerMedia": {
+            "type": "boolean"
+          },
           "linkAttachment": {
+            "type": "string",
+            "maxLength": 65536
+          },
+          "locationId": {
             "type": "string",
             "maxLength": 65536
           },
@@ -6669,6 +11477,9 @@
             "type": "boolean"
           },
           "commercialContent": {
+            "type": "boolean"
+          },
+          "creatorInfoPreflightChecked": {
             "type": "boolean"
           },
           "deliveryMode": {
@@ -6966,6 +11777,1026 @@
         ],
         "additionalProperties": false,
         "description": "A LinkedIn organization page mentioned inside a post."
+      },
+      "MediaType": {
+        "type": "string",
+        "enum": [
+          "image/gif",
+          "image/jpeg",
+          "image/png",
+          "image/webp",
+          "video/mp4",
+          "video/quicktime",
+          "application/pdf"
+        ],
+        "description": "Supported media MIME types across Peal's 8 social platforms."
+      },
+      "MediaUploadStatus": {
+        "type": "object",
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "objectKey": {
+            "type": "string",
+            "minLength": 1
+          },
+          "publicUrl": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "aborted"
+            ]
+          }
+        },
+        "required": [
+          "mediaId",
+          "objectKey",
+          "publicUrl",
+          "status"
+        ],
+        "additionalProperties": false,
+        "description": "Finalized or aborted media upload state."
+      },
+      "IngestMediaFromUrlRequest": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "mimeType": {
+            "$ref": "#/components/schemas/MediaType"
+          },
+          "profileId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "sourceUrl": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          }
+        },
+        "required": [
+          "fileName",
+          "sourceUrl"
+        ],
+        "additionalProperties": false,
+        "description": "Request payload to register/ingest media from an SSRF-checked public HTTPS URL."
+      },
+      "CompleteMediaUploadRequest": {
+        "type": "object",
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "etag": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "partNumber": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "etag",
+                "partNumber"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "sha256": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "description": "Payload completing a single PUT or S3 multipart media upload."
+      },
+      "ResignMediaPartsRequest": {
+        "type": "object",
+        "properties": {
+          "partNumbers": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "partNumbers"
+        ],
+        "additionalProperties": false,
+        "description": "Part numbers requiring fresh presigned S3 upload URLs."
+      },
+      "InitiateMediaUploadResponse": {
+        "type": "object",
+        "properties": {
+          "bucket": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expiresInSeconds": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "mediaId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "objectKey": {
+            "type": "string",
+            "minLength": 1
+          },
+          "partSizeBytes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "partNumber": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "uploadUrl": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "partNumber",
+                "uploadUrl"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "publicUrl": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uploadId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uploadMode": {
+            "type": "string",
+            "enum": [
+              "single_put",
+              "s3_multipart"
+            ]
+          },
+          "uploadUrl": {
+            "type": "string",
+            "minLength": 1
+          },
+          "zeroRecompression": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "bucket",
+          "expiresInSeconds",
+          "mediaId",
+          "objectKey",
+          "publicUrl",
+          "uploadMode",
+          "zeroRecompression"
+        ],
+        "additionalProperties": false,
+        "description": "Presigned single PUT or S3 multipart upload instructions (zero API buffering)."
+      },
+      "InitiateMediaUploadRequest": {
+        "type": "object",
+        "properties": {
+          "byteSize": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "exclusiveMinimum": 0
+          },
+          "fileName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "mimeType": {
+            "$ref": "#/components/schemas/MediaType"
+          },
+          "multipart": {
+            "type": "boolean"
+          },
+          "partSizeBytes": {
+            "type": "integer",
+            "minimum": 5242880,
+            "maximum": 9007199254740991
+          },
+          "profileId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "byteSize",
+          "fileName",
+          "mimeType"
+        ],
+        "additionalProperties": false,
+        "description": "Request payload to initiate a direct presigned single PUT or S3 multipart upload."
+      },
+      "BlueskyConnection": {
+        "type": "object",
+        "properties": {
+          "credentialsMode": {
+            "type": "string",
+            "enum": [
+              "app_password"
+            ]
+          },
+          "externalAccountId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "handle": {
+            "type": "string",
+            "minLength": 1
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "bluesky"
+            ]
+          },
+          "profileId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "serviceUrl": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active"
+            ]
+          }
+        },
+        "required": [
+          "credentialsMode",
+          "externalAccountId",
+          "handle",
+          "id",
+          "platform",
+          "profileId",
+          "serviceUrl",
+          "status"
+        ],
+        "additionalProperties": false,
+        "description": "Connected Bluesky account summary backed by encrypted TokenVault credentials."
+      },
+      "BlueskyAppPasswordConnectRequest": {
+        "type": "object",
+        "properties": {
+          "appPassword": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "identifier": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "profileId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "serviceUrl": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "appPassword",
+          "identifier"
+        ],
+        "additionalProperties": false,
+        "description": "Request payload to connect a Bluesky account via an App Password."
+      },
+      "ConnectSession": {
+        "type": "object",
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "displayName": {
+                  "type": "string"
+                },
+                "externalAccountId": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "displayName",
+                "externalAccountId",
+                "handle"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "connectUrl": {
+            "type": "string",
+            "minLength": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "credentialsMode": {
+            "$ref": "#/components/schemas/CredentialsMode"
+          },
+          "expiresAt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "headless": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "platform": {
+            "$ref": "#/components/schemas/SocialPlatform"
+          },
+          "profileId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "redirectUrl": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "selectedAccountIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "awaiting_selection",
+              "completed",
+              "failed",
+              "expired"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "candidates",
+          "connectUrl",
+          "createdAt",
+          "credentialsMode",
+          "expiresAt",
+          "headless",
+          "id",
+          "platform",
+          "profileId",
+          "redirectUrl",
+          "scopes",
+          "selectedAccountIds",
+          "status",
+          "updatedAt"
+        ],
+        "additionalProperties": false,
+        "description": "Short-lived white-label `/connect/:token` social OAuth session."
+      },
+      "CredentialsMode": {
+        "type": "string",
+        "enum": [
+          "managed_oauth",
+          "byo_credentials",
+          "app_password"
+        ],
+        "description": "Credential provisioning mode: managed OAuth app, bring-your-own OAuth credentials, or Bluesky app password."
+      },
+      "FinalizeConnectSessionRequest": {
+        "type": "object",
+        "properties": {
+          "selectedAccountIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "selectedAccountIds"
+        ],
+        "additionalProperties": false,
+        "description": "Request payload to finalize headless page/account selection."
+      },
+      "CreateConnectSessionRequest": {
+        "type": "object",
+        "properties": {
+          "credentialsMode": {
+            "type": "string",
+            "enum": [
+              "managed_oauth",
+              "byo_credentials"
+            ]
+          },
+          "headless": {
+            "type": "boolean"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/SocialPlatform"
+          },
+          "profileId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "redirectUrl": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "ttlSeconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 3600
+          }
+        },
+        "required": [
+          "platform",
+          "profileId",
+          "redirectUrl"
+        ],
+        "additionalProperties": false,
+        "description": "Request payload to mint a short-lived social `/connect/:token` OAuth session."
+      },
+      "Profile": {
+        "type": "object",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "externalId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "organizationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "timeZone": {
+            "type": "string",
+            "minLength": 1
+          },
+          "updatedAt": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "createdAt",
+          "displayName",
+          "externalId",
+          "id",
+          "metadata",
+          "organizationId",
+          "timeZone",
+          "updatedAt"
+        ],
+        "additionalProperties": false,
+        "description": "Multi-tenant customer profile grouping connected social & ad accounts."
+      },
+      "UpsertProfileBody": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "timeZone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "displayName"
+        ],
+        "additionalProperties": false,
+        "description": "Payload for idempotent upsert of a customer profile by `externalId`."
+      },
+      "CreateProfileRequest": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "externalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "timeZone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "displayName",
+          "externalId"
+        ],
+        "additionalProperties": false,
+        "description": "Payload for creating a multi-tenant customer profile."
+      },
+      "CapabilitiesEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CapabilitiesResponse"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "description": "Envelope wrapping live platform capabilities."
+      },
+      "CapabilitiesResponse": {
+        "type": "object",
+        "properties": {
+          "ads": {
+            "type": "object",
+            "properties": {
+              "google": {
+                "$ref": "#/components/schemas/AdNetworkCapability"
+              },
+              "meta": {
+                "$ref": "#/components/schemas/AdNetworkCapability"
+              },
+              "tiktok": {
+                "$ref": "#/components/schemas/AdNetworkCapability"
+              },
+              "x": {
+                "$ref": "#/components/schemas/AdNetworkCapability"
+              }
+            },
+            "required": [
+              "google",
+              "meta",
+              "tiktok",
+              "x"
+            ],
+            "additionalProperties": false
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "cloud",
+              "self_hosted"
+            ]
+          },
+          "posthogConfigured": {
+            "type": "boolean"
+          },
+          "selfHostFailOpenApplied": {
+            "type": "boolean"
+          },
+          "social": {
+            "type": "object",
+            "properties": {
+              "bluesky": {
+                "$ref": "#/components/schemas/SocialPlatformCapability"
+              },
+              "facebook": {
+                "$ref": "#/components/schemas/SocialPlatformCapability"
+              },
+              "instagram": {
+                "$ref": "#/components/schemas/SocialPlatformCapability"
+              },
+              "linkedin": {
+                "$ref": "#/components/schemas/SocialPlatformCapability"
+              },
+              "threads": {
+                "$ref": "#/components/schemas/SocialPlatformCapability"
+              },
+              "tiktok": {
+                "$ref": "#/components/schemas/SocialPlatformCapability"
+              },
+              "x": {
+                "$ref": "#/components/schemas/SocialPlatformCapability"
+              },
+              "youtube": {
+                "$ref": "#/components/schemas/SocialPlatformCapability"
+              }
+            },
+            "required": [
+              "bluesky",
+              "facebook",
+              "instagram",
+              "linkedin",
+              "threads",
+              "tiktok",
+              "x",
+              "youtube"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ads",
+          "mode",
+          "posthogConfigured",
+          "selfHostFailOpenApplied",
+          "social"
+        ],
+        "additionalProperties": false,
+        "description": "Live per-platform capability flags (Cloud PostHog fail-closed; self-host fail-open except gated X Ads)."
+      },
+      "SocialPlatformCapability": {
+        "type": "object",
+        "properties": {
+          "analyticsOptInDefault": {
+            "type": "boolean"
+          },
+          "apiVersion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "credentialsModesSupported": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CredentialsMode"
+            }
+          },
+          "flagState": {
+            "$ref": "#/components/schemas/PlatformCapabilityState"
+          },
+          "requiresHumanApprovalOnApiPublish": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "apiVersion",
+          "credentialsModesSupported",
+          "flagState"
+        ],
+        "additionalProperties": false,
+        "description": "Live capability status, API version, and credential modes for a social platform."
+      },
+      "PlatformCapabilityState": {
+        "type": "string",
+        "enum": [
+          "ga_cloud",
+          "beta_testers",
+          "byo_only",
+          "disabled"
+        ],
+        "description": "Platform availability state: `ga_cloud`, `beta_testers`, `byo_only` (bring-your-own OAuth app), or `disabled`."
+      },
+      "AdNetworkCapability": {
+        "type": "object",
+        "properties": {
+          "apiVersion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "developerTokenRequired": {
+            "type": "boolean"
+          },
+          "flagState": {
+            "$ref": "#/components/schemas/PlatformCapabilityState"
+          },
+          "nativeDryRun": {
+            "type": "boolean"
+          },
+          "pausedByDefault": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "apiVersion",
+          "flagState",
+          "nativeDryRun",
+          "pausedByDefault"
+        ],
+        "additionalProperties": false,
+        "description": "Live capability status, API version, and safety defaults for a paid ad network."
+      },
+      "NotSignedInEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "NotSignedIn"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ConsistencyTimeoutEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ConsistencyTimeout"
+            ]
+          },
+          "view": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "stream": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "_tag",
+          "view",
+          "key",
+          "stream",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "ForbiddenEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "Forbidden"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "AdPerformanceRow": {
+        "type": "object",
+        "properties": {
+          "adAccountId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          },
+          "attributionWindow": {
+            "$ref": "#/components/schemas/AttributionWindow"
+          },
+          "campaignId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          },
+          "clicks": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "conversionAction": {
+            "type": "string",
+            "minLength": 1
+          },
+          "conversions": {
+            "type": "number",
+            "minimum": 0
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Iso4217Currency"
+          },
+          "impressions": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "linkedPostId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "network": {
+            "$ref": "#/components/schemas/AdNetwork"
+          },
+          "spendCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "adAccountId",
+          "attributionWindow",
+          "campaignId",
+          "clicks",
+          "conversionAction",
+          "conversions",
+          "currency",
+          "impressions",
+          "linkedPostId",
+          "network",
+          "spendCents"
+        ],
+        "additionalProperties": false,
+        "description": "Synced paid ad campaign metrics with explicit attribution window and conversion action metadata."
+      },
+      "AdChangeStatus": {
+        "type": "string",
+        "enum": [
+          "pendingApproval",
+          "approved",
+          "executing",
+          "verified",
+          "failed",
+          "rejected",
+          "rolledBack"
+        ],
+        "description": "Lifecycle state of a Change Sheet proposal."
+      },
+      "AdAccountStatus": {
+        "type": "string",
+        "enum": [
+          "connectedReadOnly",
+          "writesApproved",
+          "paused",
+          "disconnected"
+        ],
+        "description": "Operational and write-approval state of a connected ad account."
+      },
+      "AdSpendCeiling": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/Iso4217Currency"
+          },
+          "dailyBudgetCapCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "learningPhaseWarnDeltaPct": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "max24hBudgetDeltaPct": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "maxCampaignsCreatedPer24h": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "monthlySpendCeilingCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "currency",
+          "dailyBudgetCapCents",
+          "monthlySpendCeilingCents"
+        ],
+        "additionalProperties": false,
+        "description": "Owner-set hard daily and monthly spend caps and delta guardrails on an ad account."
       },
       "XBillingMode": {
         "type": "string",
@@ -7493,19 +13324,6 @@
           "_tag"
         ],
         "additionalProperties": false
-      },
-      "MediaType": {
-        "type": "string",
-        "enum": [
-          "image/gif",
-          "image/jpeg",
-          "image/png",
-          "image/webp",
-          "video/mp4",
-          "video/quicktime",
-          "application/pdf"
-        ],
-        "description": "Supported media MIME types across Peal's 8 social platforms."
       },
       "BillingNotActiveEncoded": {
         "type": "object",
@@ -8547,6 +14365,12 @@
           },
           "platform": {
             "$ref": "#/components/schemas/SocialPlatform"
+          },
+          "profileId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "socialAccountId": {
             "type": "string",
@@ -10131,15 +15955,24 @@
                 "post.published",
                 "post.failed",
                 "post.unconfirmed",
+                "post.partial",
                 "post.finished",
                 "review.batch_created",
                 "review.decision_recorded",
                 "social_account.connected",
                 "social_account.disconnected",
                 "social_account.reconnect_required",
+                "connection.connected",
+                "connection.revoked",
+                "connection.reauth_required",
                 "media.ready",
                 "ad_change.proposed",
                 "ad_change.updated",
+                "ad_change.approved",
+                "ad_change.verified",
+                "ad_change.failed",
+                "ad_change.rejected",
+                "ad_change.rolled_back",
                 "analytics.synced"
               ]
             }
@@ -10513,6 +16346,10 @@
             "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "storageKey": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uploadId": {
             "type": "string",
             "minLength": 1
           },
@@ -11396,6 +17233,14 @@
     }
   ],
   "tags": [
+    {
+      "description": "Live platform rollout capabilities, API versions, and self-host vs. Cloud feature flags.",
+      "name": "Capabilities"
+    },
+    {
+      "description": "Multi-tenant customer profiles grouping connected social and ad accounts per end-customer.",
+      "name": "Profiles"
+    },
     {
       "description": "Multi-network post creation, scheduling, review workflows, and live publishing streams across 8 networks.",
       "name": "Posts"

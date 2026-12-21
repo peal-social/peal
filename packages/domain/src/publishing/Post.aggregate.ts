@@ -402,10 +402,10 @@ export class Post extends Domain.Aggregate("Post", {
       const post = yield* existingPost(state, cmd.workspaceId);
 
       if (
+        post.status === "cancelled" ||
         post.status === "published" ||
         post.status === "publishing" ||
-        post.status === "unconfirmed" ||
-        post.status === "cancelled"
+        post.status === "unconfirmed"
       ) {
         return yield* new PostCannotSchedule();
       }

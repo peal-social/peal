@@ -45,9 +45,11 @@ export interface ServerConfigValues {
   readonly googleAdsClientId: Option.Option<string>;
   readonly googleAdsClientSecret: Option.Option<Redacted.Redacted<string>>;
   readonly googleAdsDeveloperToken: Option.Option<Redacted.Redacted<string>>;
+  readonly googleAdsGcpTier: Option.Option<string>;
   readonly googleClientId: Option.Option<string>;
   readonly googleClientSecret: Option.Option<Redacted.Redacted<string>>;
   readonly host: string;
+  readonly linkedinApiVersion: string;
   readonly linkedinClientId: Option.Option<string>;
   readonly linkedinClientSecret: Option.Option<Redacted.Redacted<string>>;
   readonly linkedinPagesClientId: Option.Option<string>;
@@ -78,8 +80,13 @@ export interface ServerConfigValues {
   readonly stripeWebhookSecret: Option.Option<Redacted.Redacted<string>>;
   readonly threadsAppId: Option.Option<string>;
   readonly threadsAppSecret: Option.Option<Redacted.Redacted<string>>;
+  readonly tiktokAdsAppId: Option.Option<string>;
+  readonly tiktokAdsAppSecret: Option.Option<Redacted.Redacted<string>>;
   readonly tiktokClientKey: Option.Option<string>;
   readonly tiktokClientSecret: Option.Option<Redacted.Redacted<string>>;
+  readonly xAdsConsumerKey: Option.Option<string>;
+  readonly xAdsConsumerSecret: Option.Option<Redacted.Redacted<string>>;
+  readonly xAdsEnabled: boolean;
   readonly xClientId: Option.Option<string>;
   readonly xClientSecret: Option.Option<Redacted.Redacted<string>>;
   readonly youtubeClientId: Option.Option<string>;
@@ -239,9 +246,11 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
   googleAdsClientId: optionalNonEmptyString("GOOGLE_ADS_CLIENT_ID"),
   googleAdsClientSecret: optionalNonEmptyRedacted("GOOGLE_ADS_CLIENT_SECRET"),
   googleAdsDeveloperToken: optionalNonEmptyRedacted("GOOGLE_ADS_DEVELOPER_TOKEN"),
+  googleAdsGcpTier: optionalNonEmptyString("GOOGLE_ADS_GCP_TIER"),
   googleClientId: optionalNonEmptyString("GOOGLE_CLIENT_ID"),
   googleClientSecret: optionalNonEmptyRedacted("GOOGLE_CLIENT_SECRET"),
   host: Config.String("HOST").pipe(Config.withDefault("127.0.0.1")),
+  linkedinApiVersion: Config.String("LINKEDIN_API_VERSION").pipe(Config.withDefault("202611")),
   linkedinClientId: optionalNonEmptyString("LINKEDIN_CLIENT_ID"),
   linkedinClientSecret: optionalNonEmptyRedacted("LINKEDIN_CLIENT_SECRET"),
   linkedinPagesClientId: optionalNonEmptyString("LINKEDIN_PAGES_CLIENT_ID"),
@@ -271,8 +280,13 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
   stripeWebhookSecret: optionalNonEmptyRedacted("STRIPE_WEBHOOK_SECRET"),
   threadsAppId: optionalNonEmptyString("THREADS_APP_ID"),
   threadsAppSecret: optionalNonEmptyRedacted("THREADS_APP_SECRET"),
+  tiktokAdsAppId: optionalNonEmptyString("TIKTOK_ADS_APP_ID"),
+  tiktokAdsAppSecret: optionalNonEmptyRedacted("TIKTOK_ADS_APP_SECRET"),
   tiktokClientKey: optionalNonEmptyString("TIKTOK_CLIENT_KEY"),
   tiktokClientSecret: optionalNonEmptyRedacted("TIKTOK_CLIENT_SECRET"),
+  xAdsConsumerKey: optionalNonEmptyString("X_ADS_CONSUMER_KEY"),
+  xAdsConsumerSecret: optionalNonEmptyRedacted("X_ADS_CONSUMER_SECRET"),
+  xAdsEnabled: Config.Boolean("X_ADS_ENABLED").pipe(Config.withDefault(false)),
   xClientId: optionalNonEmptyString("X_CLIENT_ID"),
   xClientSecret: optionalNonEmptyRedacted("X_CLIENT_SECRET"),
   youtubeClientId: optionalNonEmptyString("YOUTUBE_CLIENT_ID"),
@@ -387,9 +401,11 @@ export const makeTestServerConfig = (
   googleAdsClientId: Option.none(),
   googleAdsClientSecret: Option.none(),
   googleAdsDeveloperToken: Option.some(Redacted.make("test-google-ads-dev-token")),
+  googleAdsGcpTier: Option.none(),
   googleClientId: Option.none(),
   googleClientSecret: Option.none(),
   host: "127.0.0.1",
+  linkedinApiVersion: "202611",
   linkedinClientId: Option.none(),
   linkedinClientSecret: Option.none(),
   linkedinPagesClientId: Option.none(),
@@ -420,8 +436,13 @@ export const makeTestServerConfig = (
   stripeWebhookSecret: Option.none(),
   threadsAppId: Option.none(),
   threadsAppSecret: Option.none(),
+  tiktokAdsAppId: Option.none(),
+  tiktokAdsAppSecret: Option.none(),
   tiktokClientKey: Option.none(),
   tiktokClientSecret: Option.none(),
+  xAdsConsumerKey: Option.none(),
+  xAdsConsumerSecret: Option.none(),
+  xAdsEnabled: false,
   xClientId: Option.none(),
   xClientSecret: Option.none(),
   youtubeClientId: Option.none(),

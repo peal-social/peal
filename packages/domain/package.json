@@ -1,7 +1,7 @@
 {
   "name": "@peal/domain",
   "private": true,
-  "description": "Peal V2 domain models built on @alchemy.run/domain: access, accounts, publishing, reviews, ads, analytics, and billing.",
+  "description": "Peal domain models built on @alchemy.run/domain: access, accounts, publishing, reviews, ads, analytics, and billing.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "AGPL-3.0-only",

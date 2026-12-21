@@ -614,6 +614,10 @@ const makeBoundaryLayers = (
   ).pipe(Layer.provide(OperationalStoreMemory));
 
   const mediaStorageLayer: Layer.Layer<MediaStorage> = Layer.succeed(MediaStorage, {
+    abortMultipartUpload: () =>
+      Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
+    completeMultipartUpload: () =>
+      Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
     deleteWorkspaceMedia: (workspaceId) =>
       Effect.gen(function* () {
         yield* Effect.yieldNow;
@@ -633,6 +637,8 @@ const makeBoundaryLayers = (
 
         return count;
       }),
+    initiateMultipartUpload: () =>
+      Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
     presignDownload: (objectKey) => Effect.succeed(`https://cdn.peal.example/${objectKey}`),
     presignUpload: (input) =>
       Effect.succeed({
@@ -647,6 +653,8 @@ const makeBoundaryLayers = (
         uploadUrl: `https://s3.peal.example/workspaces/${input.workspaceId}/media/${input.mediaAssetId}/${input.filename}`,
         zeroRecompression: true as const,
       }),
+    presignUploadParts: () =>
+      Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
   });
 
   const betterAuthLayer: Layer.Layer<PealBetterAuth, never, OperationalStore> = Layer.effect(
@@ -717,6 +725,7 @@ const makeBoundaryLayers = (
 
             return yield* inner.erasePersons(distinctIds);
           }),
+        getCapabilities: inner.getCapabilities,
         getCapturedEvents: inner.getCapturedEvents,
         getErasures: inner.getErasures,
       };

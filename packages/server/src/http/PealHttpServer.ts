@@ -49,6 +49,7 @@ import { EnterpriseRoutes } from "./EnterpriseRoutes.ts";
 import { randomTokenHex, readBoundedRequestText } from "./HttpHelpers.ts";
 import { MetaDataDeletionRoutes } from "./MetaDataDeletionRoutes.ts";
 import { OAuthConnectRoutes } from "./OAuthConnectRoutes.ts";
+import { PublicRestHandlersLive } from "./PublicRestHandlers.ts";
 import { PublicVisitorRoutes } from "./PublicVisitorRoutes.ts";
 
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -483,10 +484,12 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
         "accept",
         "authorization",
         "content-type",
+        "idempotency-key",
         "last-event-id",
         "mcp-protocol-version",
         "mcp-session-id",
         "x-peal-connect-token",
+        "x-peal-profile-id",
         "x-peal-review-token",
         "x-peal-workspace-id",
         "x-posthog-session-id",
@@ -585,7 +588,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
             resolvedActor = actorOutcome.success;
           }
 
-          const isDomainV1Command = method === "POST" && pathname.startsWith("/v1/");
+          const isDomainRestCommand = method === "POST" && pathname.startsWith("/v1/");
           const isDomainRpcCall =
             method === "POST" &&
             normalizedPath === "/rpc" &&
@@ -596,7 +599,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
 
           // Enforce a 2 MiB hard body limit before buffering `/v1/*`, `/rpc`, or `/api/mcp` payloads.
           let rawBodyText = "";
-          if (isDomainV1Command || isDomainRpcCall || isDomainMcpCall) {
+          if (isDomainRestCommand || isDomainRpcCall || isDomainMcpCall) {
             const declaredLen = Number(request.headers["content-length"]);
             if (Number.isFinite(declaredLen) && declaredLen > MAX_DOMAIN_BODY_BYTES) {
               return yield* finishWithMetrics(
@@ -706,7 +709,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           });
 
           // 3a. Synchronize successful `/v1/<CommandName>` mutations with OperationalStore/TokenVault/Mailer
-          if (isDomainV1Command && response.status >= 200 && response.status < 300) {
+          if (isDomainRestCommand && response.status >= 200 && response.status < 300) {
             const commandName = pathname.slice("/v1/".length).split("/")[0] ?? "";
             if (SYNCED_DOMAIN_COMMANDS.has(commandName) && rawBodyText.length > 0) {
               const { actorEmail, actorUserId } = yield* resolveActorMeta;
@@ -920,7 +923,10 @@ export const PealServerRoutes = Layer.mergeAll(
   OAuthDiscoveryRoute,
   PealRpcRoute,
   PealMcpHttpLayer,
-  HttpApiBuilder.layer(PealPublicHttpApi).pipe(Layer.provide(PealHttp.layerFor(PealPublicHttpApi))),
+  HttpApiBuilder.layer(PealPublicHttpApi).pipe(
+    Layer.provide(PealHttp.layerFor(PealPublicHttpApi)),
+    Layer.provide(PublicRestHandlersLive),
+  ),
 ).pipe(
   Layer.provide([HttpPlatform.layer, Etag.layer]),
   Layer.provide([FileSystem.layerNoop({}), Path.layer]),

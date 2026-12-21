@@ -1,5 +1,6 @@
 export * from "./Apis.api.ts";
 export * from "./Peal.model.ts";
+export * from "./PublicRest.api.ts";
 export * from "./access/Access.model.ts";
 export * from "./access/ApiKey.aggregate.ts";
 export * from "./access/ApiKey.command.ts";

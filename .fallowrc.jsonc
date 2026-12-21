@@ -8,7 +8,9 @@
     "packages/utils/src/verify.ts",
     "packages/utils/src/mutate-diff.ts",
     "packages/utils/src/mutant-preload.ts",
+    "packages/utils/src/run-tla.ts",
     "packages/server/test/*.tear.ts",
+    "packages/server/tla/*.tla.ts",
     "packages/e2e/test/*.system.ts",
   ],
   // Silence local skipped-source-dotdir diagnostic for vendored reference repos.

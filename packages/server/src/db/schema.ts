@@ -6,10 +6,11 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 /**
- * Operational PostgreSQL 18 Drizzle schema for Peal V2.
+ * Operational PostgreSQL 18 Drizzle schema for Peal.
  *
  * - Domain aggregates, views, policies, and sagas persist in `alchemy_domain_objects`
  *   (and Effect Cluster mailbox tables) via `PostgresClusterRuntime`.
@@ -273,23 +274,195 @@ export const pealMediaAssets = pgTable(
   (table) => [primaryKey({ columns: [table.workspaceId, table.mediaAssetId] })],
 );
 
+/** Multi-tenant customer profiles keyed by caller-supplied `external_id` per workspace. */
+export const pealProfiles = pgTable(
+  "peal_profiles",
+  {
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    displayName: text("display_name").notNull(),
+    externalId: text("external_id").notNull(),
+    id: text("id").primaryKey(),
+    metadataJson: text("metadata_json").default("{}").notNull(),
+    timeZone: text("time_zone").default("UTC").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+    workspaceId: text("workspace_id").notNull(),
+  },
+  (table) => [uniqueIndex("peal_profiles_ws_ext_uidx").on(table.workspaceId, table.externalId)],
+);
+
+/** Short-lived API-minted white-label `/connect/:token` OAuth sessions. */
+export const pealConnectSessions = pgTable("peal_connect_sessions", {
+  candidatesJson: text("candidates_json").default("[]").notNull(),
+  connectUrl: text("connect_url").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  credentialsMode: text("credentials_mode").default("managed_oauth").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  headless: boolean("headless").default(false).notNull(),
+  id: text("id").primaryKey(),
+  platform: text("platform").notNull(),
+  profileId: text("profile_id").notNull(),
+  redirectUrl: text("redirect_url").notNull(),
+  scopesJson: text("scopes_json").default("[]").notNull(),
+  selectedJson: text("selected_json").default("[]").notNull(),
+  status: text("status").default("pending").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  workspaceId: text("workspace_id").notNull(),
+});
+
+/** 24-hour idempotency key store for safe mutation retries and conflict detection (`409`). */
+export const pealIdempotencyKeys = pgTable(
+  "peal_idempotency_keys",
+  {
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    method: text("method").notNull(),
+    path: text("path").notNull(),
+    requestHash: text("request_hash").notNull(),
+    responseJson: text("response_json").notNull(),
+    state: text("state").default("completed").notNull(), // "in_flight" | "completed"
+    statusCode: integer("status_code").notNull(),
+    workspaceId: text("workspace_id").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.idempotencyKey, table.method, table.path] }),
+  ],
+);
+
+/** Monotonic cursor-indexed organic & paid analytics snapshots (strictly scoped, never blended). */
+export const pealAnalyticsSnapshots = pgTable("peal_analytics_snapshots", {
+  adAccountId: text("ad_account_id"),
+  connectionId: text("connection_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  deltaSeq: integer("delta_seq").primaryKey(),
+  entityKey: text("entity_key").notNull(),
+  payloadJson: text("payload_json").notNull(),
+  platformOrNetwork: text("platform_or_network").notNull(),
+  profileId: text("profile_id"),
+  scope: text("scope").notNull(), // "organic_post" | "organic_account" | "paid_ad"
+  syncedAt: timestamp("synced_at", { withTimezone: true }).defaultNow().notNull(),
+  workspaceId: text("workspace_id").notNull(),
+});
+
+/** Backfill job state powering `202 backfillPending` cold-start analytics responses. */
+export const pealBackfillJobs = pgTable(
+  "peal_backfill_jobs",
+  {
+    accountRefId: text("account_ref_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    estimatedReadyInSeconds: integer("estimated_ready_in_seconds").default(45).notNull(),
+    id: text("id").primaryKey(),
+    scope: text("scope").notNull(), // "organic_post" | "organic_account" | "paid_ad"
+    status: text("status").default("pending").notNull(), // "pending" | "running" | "ready" | "failed"
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+    workspaceId: text("workspace_id").notNull(),
+  },
+  (table) => [
+    uniqueIndex("peal_backfill_jobs_ws_scope_acc_uidx").on(
+      table.workspaceId,
+      table.scope,
+      table.accountRefId,
+    ),
+  ],
+);
+
+/** Dead-letter queue for non-retryable or retry-exhausted Standard Webhooks deliveries. */
+export const pealWebhookDlq = pgTable("peal_webhook_dlq", {
+  attempts: integer("attempts").default(1).notNull(),
+  deliveryId: text("delivery_id").primaryKey(),
+  endpointId: text("endpoint_id").notNull(),
+  endpointUrl: text("endpoint_url").notNull(),
+  eventId: text("event_id").notNull(),
+  eventType: text("event_type").notNull(),
+  lastError: text("last_error").notNull(),
+  lastStatusCode: integer("last_status_code"),
+  payloadJson: text("payload_json").notNull(),
+  quarantinedAt: timestamp("quarantined_at", { withTimezone: true }).defaultNow().notNull(),
+  replayedAt: timestamp("replayed_at", { withTimezone: true }),
+  workspaceId: text("workspace_id").notNull(),
+});
+
+/** Durable multipart and single-PUT media upload sessions with atomic state transitions. */
+export const pealUploadSessions = pgTable("peal_upload_sessions", {
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  mediaId: text("media_id").primaryKey(),
+  objectKey: text("object_key").notNull(),
+  publicUrl: text("public_url").notNull(),
+  status: text("status").default("open").notNull(), // "open" | "completing" | "completed" | "aborting" | "aborted"
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  uploadId: text("upload_id"),
+  workspaceId: text("workspace_id").notNull(),
+});
+
+/** Durable owner-configured paid ad account spend ceilings and write-approval flags. */
+export const pealAdAccountSafety = pgTable(
+  "peal_ad_account_safety",
+  {
+    adAccountId: text("ad_account_id").notNull(),
+    currency: text("currency").notNull(),
+    dailyBudgetCapMinorUnits: integer("daily_budget_cap_minor_units").notNull(),
+    enableWrites: boolean("enable_writes").default(false).notNull(),
+    learningPhaseWarnDeltaPct: integer("learning_phase_warn_delta_pct").default(20).notNull(),
+    max24hBudgetDeltaPct: integer("max_24h_budget_delta_pct").default(50).notNull(),
+    maxCampaignsCreatedPer24h: integer("max_campaigns_created_per_24h").default(10).notNull(),
+    monthlySpendCeilingMinorUnits: integer("monthly_spend_ceiling_minor_units").notNull(),
+    status: text("status").default("connectedReadOnly").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+    workspaceId: text("workspace_id").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.adAccountId] })],
+);
+
+/** Durable human-approved paid ad Change Sheets with strict terminal state enforcement. */
+export const pealAdChangeSheets = pgTable("peal_ad_change_sheets", {
+  adAccountId: text("ad_account_id").notNull(),
+  approvedBy: text("approved_by"),
+  budgetDeltaPct: integer("budget_delta_pct"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  currency: text("currency").notNull(),
+  currentValue: text("current_value").notNull(),
+  field: text("field").notNull(),
+  id: text("id").primaryKey(),
+  kind: text("kind").notNull(),
+  learningPhaseWarning: boolean("learning_phase_warning").default(false).notNull(),
+  network: text("network").notNull(),
+  proposedBy: text("proposed_by").notNull(),
+  proposedByKind: text("proposed_by_kind").notNull(),
+  proposedDailyBudgetMinorUnits: integer("proposed_daily_budget_minor_units"),
+  proposedValue: text("proposed_value").notNull(),
+  rationale: text("rationale").notNull(),
+  status: text("status").default("pendingApproval").notNull(),
+  targetRef: text("target_ref").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  workspaceId: text("workspace_id").notNull(),
+});
+
 export const pealSchema = {
+  pealAdAccountSafety,
+  pealAdChangeSheets,
+  pealAnalyticsSnapshots,
   pealApiKeys,
   pealAuditEvents,
+  pealBackfillJobs,
   pealByoXApps,
+  pealConnectSessions,
   pealDeveloperLogs,
   pealEnterpriseSaml,
   pealEnterpriseScim,
+  pealIdempotencyKeys,
   pealMediaAssets,
   pealOAuthApps,
   pealOAuthStates,
   pealOAuthTokens,
+  pealProfiles,
   pealPublishFingerprints,
   pealScheduledJobs,
   pealStripeEvents,
   pealTokenHealthAlerts,
+  pealUploadSessions,
   pealVisitorTokens,
   pealWebhookDeliveries,
+  pealWebhookDlq,
   pealWebhookEndpoints,
   pealWorkspaceBilling,
   pealWorkspaceMemberships,

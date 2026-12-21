@@ -6,6 +6,7 @@ import * as HttpApi from "effect/http-api/HttpApi";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
 import { Peal } from "./Peal.model.ts";
+import { PublicRestGroup } from "./PublicRest.api.ts";
 
 /**
  * Unified Peal V2 Domain Api — single source of truth for:
@@ -171,7 +172,8 @@ export const PealHttp = DomainHttp.toHttpApi(PealApi, {
 /** Public HTTP API mounted under `/v1` for `/openapi.json` and `@peal-social/sdk` generation. */
 export const PealPublicHttpApi = HttpApi.make("PealApi")
   .add(PealHttp.group.prefix("/v1"))
-  .annotate(OpenApi.Title, "Peal V2 API")
+  .add(PublicRestGroup)
+  .annotate(OpenApi.Title, "Peal API")
   .annotate(OpenApi.Version, "2.0.0")
   .annotate(
     OpenApi.Description,
@@ -239,10 +241,17 @@ const sanitizeJsonNode = (value: Schema.Json): Schema.Json => {
 
 type OpenApiSchemaObject = OpenApi.OpenAPISpec["components"]["schemas"][string];
 
+const encodeUnknownJsonString = Schema.encodeOption(Schema.fromJsonString(Schema.Unknown));
+
 const sanitizeOpenApiJsonSchema = (
   schema: OpenApiSchemaObject | OpenApi.OpenAPISpecParameter["schema"],
 ): OpenApiSchemaObject => {
-  const parsed = decodeJsonString(JSON.stringify(schema));
+  const encoded = encodeUnknownJsonString(schema);
+  if (encoded._tag === "None") {
+    return {};
+  }
+
+  const parsed = decodeJsonString(encoded.value);
   if (parsed._tag === "None") {
     return {};
   }

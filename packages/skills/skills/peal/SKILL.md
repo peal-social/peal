@@ -72,3 +72,10 @@ peal create-post --json '{"workspaceId":"ws_northstar","postId":"post_1","idempo
 peal workspace-posts get --key ws_northstar
 peal workspace-ads get --key ws_northstar
 ```
+
+## Deep Reference Guides
+
+- [Multi-Tenant Profiles, Connect Sessions & Media Uploads](references/connect-and-media.md)
+- [Platform Publishing Rules & Pre-Flight Validation](references/publishing-rules.md)
+- [Paid Ads Safety Containment & Change Sheets](references/ads-safety.md)
+- [Strictly Separated Analytics, Delta Sync & Webhook DLQ](references/analytics-delta.md)

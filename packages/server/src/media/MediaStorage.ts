@@ -33,6 +33,30 @@ export const ALLOWED_MEDIA_MIME_TYPES = new Set([
 export const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
 export const MAX_PDF_BYTES = 100 * 1024 * 1024;
+export const MULTIPART_THRESHOLD_BYTES = 90 * 1024 * 1024;
+export const MIN_MULTIPART_PART_BYTES = 5 * 1024 * 1024;
+export const DEFAULT_MULTIPART_PART_BYTES = 64 * 1024 * 1024;
+
+export interface MultipartUploadPart {
+  readonly partNumber: number;
+  readonly uploadUrl: string;
+}
+
+export interface PresignedMultipartUploadResult {
+  readonly bucket: string;
+  readonly expiresInSeconds: number;
+  readonly objectKey: string;
+  readonly partSizeBytes: number;
+  readonly parts: readonly MultipartUploadPart[];
+  readonly publicUrl: string;
+  readonly uploadId: string;
+  readonly zeroRecompression: true;
+}
+
+export interface CompletedMultipartPart {
+  readonly etag: string;
+  readonly partNumber: number;
+}
 
 export interface PresignUploadInput {
   readonly byteSize: number;
@@ -55,11 +79,28 @@ export interface PresignedUploadResult {
 }
 
 export interface MediaStorageShape {
+  readonly abortMultipartUpload: (input: {
+    readonly httpClient?: HttpClient.HttpClient;
+    readonly objectKey: string;
+    readonly uploadId: string;
+  }) => Effect.Effect<void, MediaStorageError>;
+  readonly completeMultipartUpload: (input: {
+    readonly httpClient?: HttpClient.HttpClient;
+    readonly objectKey: string;
+    readonly parts: readonly CompletedMultipartPart[];
+    readonly uploadId: string;
+  }) => Effect.Effect<void, MediaStorageError>;
   /** Deletes all objects under `workspaces/<workspaceId>/` during GDPR workspace erasure. */
   readonly deleteWorkspaceMedia: (
     workspaceId: WorkspaceId,
     httpClient?: HttpClient.HttpClient,
   ) => Effect.Effect<number, MediaStorageError>;
+  readonly initiateMultipartUpload: (
+    input: PresignUploadInput & {
+      readonly httpClient?: HttpClient.HttpClient;
+      readonly partSizeBytes?: number;
+    },
+  ) => Effect.Effect<PresignedMultipartUploadResult, MediaStorageError>;
   readonly presignDownload: (
     objectKey: string,
     expiresInSeconds?: number,
@@ -67,6 +108,12 @@ export interface MediaStorageShape {
   readonly presignUpload: (
     input: PresignUploadInput,
   ) => Effect.Effect<PresignedUploadResult, MediaStorageError>;
+  readonly presignUploadParts: (input: {
+    readonly expiresInSeconds?: number;
+    readonly objectKey: string;
+    readonly partNumbers: readonly number[];
+    readonly uploadId: string;
+  }) => Effect.Effect<readonly MultipartUploadPart[], MediaStorageError>;
 }
 
 /**
@@ -82,13 +129,15 @@ const MAX_URI_DECODE_PASSES = 4;
 const MAX_DIAGNOSTIC_VALUE_LENGTH = 160;
 const utf8Encoder = new TextEncoder();
 
+const encodeDiagnosticJsonString = Schema.encodeOption(Schema.fromJsonString(Schema.String));
+
 const formatDiagnosticValue = (value: string): string => {
   const truncated =
     value.length > MAX_DIAGNOSTIC_VALUE_LENGTH
       ? `${value.slice(0, MAX_DIAGNOSTIC_VALUE_LENGTH)}...`
       : value;
 
-  return JSON.stringify(truncated).replaceAll(
+  return Option.getOrElse(encodeDiagnosticJsonString(truncated), () => '""').replaceAll(
     /[\u007f-\u009f\u2028\u2029]/gu,
     (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
@@ -461,10 +510,191 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
       return url;
     });
 
+    const presignUploadParts: MediaStorageShape["presignUploadParts"] = Effect.fn(
+      function* (input) {
+        yield* validateMediaObjectKey(input.objectKey);
+        const s3Layer = yield* buildS3Layer();
+        const expiresInSeconds = input.expiresInSeconds ?? 900;
+        const targetUrl = buildObjectUrl(encodeObjectKeyPath(input.objectKey));
+        const encodedUploadId = encodeURIComponent(input.uploadId);
+        const signed: MultipartUploadPart[] = [];
+
+        for (const partNumber of input.partNumbers) {
+          if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > 10_000) {
+            return yield* new MediaStorageError({
+              reason: `Invalid S3 multipart partNumber ${String(partNumber)} (must be 1..10000)`,
+            });
+          }
+
+          const uploadUrl = yield* S3Presign.presignUrl({
+            expiresIn: expiresInSeconds,
+            method: "PUT",
+            region: config.s3Region,
+            service: "s3",
+            url: `${targetUrl}?partNumber=${String(partNumber)}&uploadId=${encodedUploadId}`,
+          }).pipe(
+            Effect.provide(s3Layer),
+            Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
+          );
+          signed.push({ partNumber, uploadUrl });
+        }
+
+        return signed;
+      },
+    );
+
+    const initiateMultipartUpload: MediaStorageShape["initiateMultipartUpload"] = Effect.fn(
+      function* (input) {
+        yield* validateSafeStorageId("workspaceId", input.workspaceId);
+        yield* validateSafeStorageId("mediaAssetId", input.mediaAssetId);
+        yield* validateMediaUpload(input);
+        const s3Layer = yield* buildS3Layer();
+        const expiresInSeconds = input.expiresInSeconds ?? 900;
+        const partSizeBytes = Math.max(
+          MIN_MULTIPART_PART_BYTES,
+          input.partSizeBytes ?? DEFAULT_MULTIPART_PART_BYTES,
+        );
+        const objectKey = `workspaces/${input.workspaceId}/media/${input.mediaAssetId}/${sanitizeFilename(input.filename)}`;
+        const encodedObjectKey = encodeObjectKeyPath(objectKey);
+        const targetUrl = buildObjectUrl(encodedObjectKey);
+
+        let uploadId = `mpu_${input.mediaAssetId}`;
+        if (input.httpClient !== undefined) {
+          const fullS3Layer = Layer.mergeAll(
+            s3Layer,
+            Layer.succeed(HttpClient.HttpClient, input.httpClient),
+            Layer.succeed(
+              S3Endpoint.Endpoint,
+              Effect.succeed(Option.getOrUndefined(config.s3Endpoint)),
+            ),
+          );
+          const created = yield* S3.createMultipartUpload({
+            Bucket: config.s3Bucket,
+            ContentType: input.mimeType,
+            Key: objectKey,
+            region: config.s3Region,
+          }).pipe(
+            Effect.provide(fullS3Layer),
+            Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
+          );
+          if (created.UploadId === undefined || created.UploadId.length === 0) {
+            return yield* new MediaStorageError({
+              reason: "S3 createMultipartUpload returned an empty UploadId",
+            });
+          }
+
+          uploadId = created.UploadId;
+        }
+
+        const partCount = Math.max(1, Math.ceil(input.byteSize / partSizeBytes));
+        const partNumbers: number[] = [];
+        for (let i = 1; i <= partCount; i += 1) {
+          partNumbers.push(i);
+        }
+
+        const parts = yield* presignUploadParts({
+          expiresInSeconds,
+          objectKey,
+          partNumbers,
+          uploadId,
+        });
+        const publicUrl =
+          publicBasePrefix !== null ? `${publicBasePrefix}${encodedObjectKey}` : targetUrl;
+
+        return {
+          bucket: config.s3Bucket,
+          expiresInSeconds,
+          objectKey,
+          partSizeBytes,
+          parts,
+          publicUrl,
+          uploadId,
+          zeroRecompression: true,
+        };
+      },
+    );
+
+    const completeMultipartUpload: MediaStorageShape["completeMultipartUpload"] = Effect.fn(
+      function* (input) {
+        yield* validateMediaObjectKey(input.objectKey);
+        if (input.parts.length === 0) {
+          return yield* new MediaStorageError({
+            reason:
+              "At least one completed part with ETag is required to complete multipart upload",
+          });
+        }
+
+        if (input.httpClient === undefined) {
+          return;
+        }
+
+        const s3Layer = yield* buildS3Layer();
+        const fullS3Layer = Layer.mergeAll(
+          s3Layer,
+          Layer.succeed(HttpClient.HttpClient, input.httpClient),
+          Layer.succeed(
+            S3Endpoint.Endpoint,
+            Effect.succeed(Option.getOrUndefined(config.s3Endpoint)),
+          ),
+        );
+
+        yield* S3.completeMultipartUpload({
+          Bucket: config.s3Bucket,
+          Key: input.objectKey,
+          MultipartUpload: {
+            Parts: input.parts
+              .toSorted((a, b) => a.partNumber - b.partNumber)
+              .map((part) => ({
+                ETag: part.etag,
+                PartNumber: part.partNumber,
+              })),
+          },
+          UploadId: input.uploadId,
+          region: config.s3Region,
+        }).pipe(
+          Effect.provide(fullS3Layer),
+          Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
+        );
+      },
+    );
+
+    const abortMultipartUpload: MediaStorageShape["abortMultipartUpload"] = Effect.fn(
+      function* (input) {
+        yield* validateMediaObjectKey(input.objectKey);
+        if (input.httpClient === undefined) {
+          return;
+        }
+
+        const s3Layer = yield* buildS3Layer();
+        const fullS3Layer = Layer.mergeAll(
+          s3Layer,
+          Layer.succeed(HttpClient.HttpClient, input.httpClient),
+          Layer.succeed(
+            S3Endpoint.Endpoint,
+            Effect.succeed(Option.getOrUndefined(config.s3Endpoint)),
+          ),
+        );
+
+        yield* S3.abortMultipartUpload({
+          Bucket: config.s3Bucket,
+          Key: input.objectKey,
+          UploadId: input.uploadId,
+          region: config.s3Region,
+        }).pipe(
+          Effect.provide(fullS3Layer),
+          Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
+        );
+      },
+    );
+
     return {
+      abortMultipartUpload,
+      completeMultipartUpload,
       deleteWorkspaceMedia,
+      initiateMultipartUpload,
       presignDownload,
       presignUpload,
+      presignUploadParts,
     };
   }),
 );
@@ -473,10 +703,66 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
  * Deterministic in-memory `MediaStorage` for local development & tests without S3 credentials.
  */
 export const MediaStorageMemory: Layer.Layer<MediaStorage> = Layer.succeed(MediaStorage, {
+  abortMultipartUpload: Effect.fn(function* (input: {
+    readonly httpClient?: HttpClient.HttpClient;
+    readonly objectKey: string;
+    readonly uploadId: string;
+  }) {
+    yield* validateMediaObjectKey(input.objectKey);
+  }),
+  completeMultipartUpload: Effect.fn(function* (input: {
+    readonly httpClient?: HttpClient.HttpClient;
+    readonly objectKey: string;
+    readonly parts: readonly CompletedMultipartPart[];
+    readonly uploadId: string;
+  }) {
+    yield* validateMediaObjectKey(input.objectKey);
+    if (input.parts.length === 0) {
+      return yield* new MediaStorageError({
+        reason: "At least one completed part with ETag is required to complete multipart upload",
+      });
+    }
+  }),
   deleteWorkspaceMedia: Effect.fn(function* (workspaceId: WorkspaceId) {
     yield* validateSafeStorageId("workspaceId", workspaceId);
 
     return 0;
+  }),
+  initiateMultipartUpload: Effect.fn(function* (
+    input: PresignUploadInput & {
+      readonly httpClient?: HttpClient.HttpClient;
+      readonly partSizeBytes?: number;
+    },
+  ) {
+    yield* validateSafeStorageId("workspaceId", input.workspaceId);
+    yield* validateSafeStorageId("mediaAssetId", input.mediaAssetId);
+    yield* validateMediaUpload(input);
+    const expiresInSeconds = input.expiresInSeconds ?? 900;
+    const partSizeBytes = Math.max(
+      MIN_MULTIPART_PART_BYTES,
+      input.partSizeBytes ?? DEFAULT_MULTIPART_PART_BYTES,
+    );
+    const objectKey = `workspaces/${input.workspaceId}/media/${input.mediaAssetId}/${sanitizeFilename(input.filename)}`;
+    const uploadId = `mpu_${input.mediaAssetId}`;
+    const partCount = Math.max(1, Math.ceil(input.byteSize / partSizeBytes));
+    const parts: MultipartUploadPart[] = [];
+    for (let i = 1; i <= partCount; i += 1) {
+      parts.push({
+        partNumber: i,
+        uploadUrl: `https://storage.peal.local/upload/${objectKey}?partNumber=${String(i)}&uploadId=${uploadId}&expires=${String(expiresInSeconds)}`,
+      });
+    }
+
+    return {
+      bucket: "peal-local-media",
+      expiresInSeconds,
+      objectKey,
+      partSizeBytes,
+      parts,
+      publicUrl: `https://cdn.peal.local/${objectKey}`,
+      uploadId,
+      zeroRecompression: true as const,
+    };
   }),
   presignDownload: Effect.fn(function* (objectKey: string, expiresInSeconds = 900) {
     yield* validateMediaObjectKey(objectKey);
@@ -502,5 +788,32 @@ export const MediaStorageMemory: Layer.Layer<MediaStorage> = Layer.succeed(Media
       uploadUrl: `https://storage.peal.local/upload/${objectKey}?expires=${String(expiresInSeconds)}`,
       zeroRecompression: true as const,
     };
+  }),
+  presignUploadParts: Effect.fn(function* (input: {
+    readonly expiresInSeconds?: number;
+    readonly objectKey: string;
+    readonly partNumbers: readonly number[];
+    readonly uploadId: string;
+  }) {
+    yield* validateMediaObjectKey(input.objectKey);
+    const expiresInSeconds = input.expiresInSeconds ?? 900;
+    const encodedObjectKey = encodeObjectKeyPath(input.objectKey);
+    const encodedUploadId = encodeURIComponent(input.uploadId);
+    const signed: MultipartUploadPart[] = [];
+
+    for (const partNumber of input.partNumbers) {
+      if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > 10_000) {
+        return yield* new MediaStorageError({
+          reason: `Invalid S3 multipart partNumber ${String(partNumber)} (must be 1..10000)`,
+        });
+      }
+
+      signed.push({
+        partNumber,
+        uploadUrl: `https://storage.peal.local/upload/${encodedObjectKey}?partNumber=${String(partNumber)}&uploadId=${encodedUploadId}&expires=${String(expiresInSeconds)}`,
+      });
+    }
+
+    return signed;
   }),
 });
