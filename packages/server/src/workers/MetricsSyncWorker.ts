@@ -12,7 +12,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { AdAdapterRegistry } from "../adapters/ads/AdAdapter.ts";
+import { AdAdapterRegistry, normalizeAdCurrency } from "../adapters/ads/AdAdapter.ts";
 import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
@@ -416,11 +416,69 @@ export const syncWorkspaceMetricsUnserialized = (
           }
 
           const adapter = adRegistry.get(storedAd.network);
+          let resolvedCurrency =
+            normalizeAdCurrency(storedAd.credentials.currency) ??
+            normalizeAdCurrency(domainAd?.currency);
+
+          if (resolvedCurrency === undefined && adapter.fetchAccountCurrency !== undefined) {
+            const fetchedCurrency = yield* adapter
+              .fetchAccountCurrency(storedAd.credentials)
+              .pipe(Effect.result);
+            if (Result.isFailure(fetchedCurrency)) {
+              const formatted = formatTaggedError(fetchedCurrency.failure);
+              yield* warnWorkerFailure({
+                entityId: storedAd.accountRefId,
+                errorTag: formatted.errorTag,
+                message: `Failed to resolve ${storedAd.network} ad account native currency; skipping spend sync`,
+                operation: "fetch_account_currency",
+                reason: formatted.reason,
+                worker: "metrics-sync",
+                workspaceId: input.workspaceId,
+              });
+
+              return;
+            }
+            resolvedCurrency = normalizeAdCurrency(fetchedCurrency.success);
+          }
+
+          if (resolvedCurrency === undefined) {
+            yield* warnWorkerFailure({
+              entityId: storedAd.accountRefId,
+              errorTag: "AdAccountCurrencyUnknown",
+              message: `Skipping ${storedAd.network} ad spend sync because account native currency is unknown`,
+              operation: "resolve_ad_currency",
+              reason: "Account currency could not be resolved from vault, domain, or upstream API",
+              worker: "metrics-sync",
+              workspaceId: input.workspaceId,
+            });
+
+            return;
+          }
+
+          if (normalizeAdCurrency(storedAd.credentials.currency) !== resolvedCurrency) {
+            yield* vault
+              .updateAdAccountCurrency(input.workspaceId, storedAd.accountRefId, resolvedCurrency)
+              .pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: storedAd.accountRefId,
+                  message: "Failed to backfill ad account native currency to token vault",
+                  operation: "update_ad_account_currency",
+                  worker: "metrics-sync",
+                  workspaceId: input.workspaceId,
+                }),
+              );
+          }
+
+          const credentialsWithCurrency = {
+            ...storedAd.credentials,
+            currency: resolvedCurrency,
+          };
+
           const rowsResult = yield* adapter
             .fetchCampaignSnapshots({
               attributionWindow,
               conversionAction,
-              credentials: storedAd.credentials,
+              credentials: credentialsWithCurrency,
             })
             .pipe(Effect.result);
 
@@ -456,6 +514,7 @@ export const syncWorkspaceMetricsUnserialized = (
             .SyncAdAccountMonthSpend(
               new SyncAdAccountMonthSpend({
                 adAccountId,
+                currency: resolvedCurrency,
                 currentMonthSpendCents: monthSpendCents,
                 workspaceId,
               }),
@@ -495,7 +554,7 @@ export const syncWorkspaceMetricsUnserialized = (
                       clicks: Math.max(0, Math.trunc(row.clicks)),
                       conversionAction: row.conversionAction,
                       conversions: Math.max(0, row.conversions),
-                      currency: row.currency ?? "USD",
+                      currency: normalizeAdCurrency(row.currency) ?? resolvedCurrency,
                       impressions: Math.max(0, Math.trunc(row.impressions)),
                       linkedPostId: null,
                       network: row.network,

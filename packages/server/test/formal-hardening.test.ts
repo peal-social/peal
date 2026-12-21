@@ -121,8 +121,29 @@ const makeHarness = () =>
 
 describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () => {
   test("Paid Ads safety rejects dailyCap > monthlyCeiling, read-only approvals, rejected resurrection, and unapproved rollbacks", async () => {
-    const { dispose, handler } = await Effect.runPromise(makeHarness());
+    const { dispose, handler, runtimeWithAuth, workspaceId } =
+      await Effect.runPromise(makeHarness());
     try {
+      const { PealApi: PealDomainApi } = await import("@peal/domain");
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const peal = yield* PealDomainApi.Client;
+          yield* peal.ConnectAdAccount(
+            new ConnectAdAccount({
+              adAccountId: AdAccountId.make("ad_1"),
+              currency: "USD",
+              defaultAttributionWindow: "1d_view_7d_click",
+              displayName: "Formal Meta Ads",
+              externalAccountId: "act_formal_1",
+              network: "meta",
+              vaultRef: `vault:${workspaceId}:ad_1`,
+              workspaceId,
+            }),
+            { headers: { authorization: "Bearer sess_owner_formal" } },
+          );
+        }).pipe(Effect.provide(runtimeWithAuth)),
+      );
+
       // 1. dailyCap > monthlyCeiling -> 400 INVALID_REQUEST
       const badSafety = await handler(
         new Request("http://peal.test/v1/ads/accounts/ad_1", {

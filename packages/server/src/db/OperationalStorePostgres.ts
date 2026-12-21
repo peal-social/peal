@@ -122,6 +122,7 @@ const EncryptedTokenRowSchema = Schema.Struct({
   access_token_ciphertext: Schema.String,
   account_kind: Schema.String,
   account_ref_id: Schema.String,
+  currency: Schema.optionalKey(Schema.NullOr(Schema.String)),
   expires_at: Schema.NullOr(PgTimestampSchema),
   external_account_id: Schema.String,
   handle: Schema.String,
@@ -334,6 +335,7 @@ const mapTokenRow = (row: typeof EncryptedTokenRowSchema.Type): EncryptedOAuthTo
   accessTokenCiphertext: row.access_token_ciphertext,
   accountKind: row.account_kind === "ad" ? "ad" : "social",
   accountRefId: row.account_ref_id,
+  currency: row.currency ?? null,
   expiresAtMs: toMs(row.expires_at),
   externalAccountId: row.external_account_id,
   handle: row.handle,
@@ -1097,6 +1099,7 @@ export const OperationalStorePostgres: Layer.Layer<
         accessTokenCiphertext: Schema.String,
         accountKind: Schema.String,
         accountRefId: Schema.String,
+        currency: Schema.NullOr(Schema.String),
         expiresAtIso: Schema.NullOr(Schema.String),
         externalAccountId: Schema.String,
         handle: Schema.String,
@@ -1115,13 +1118,13 @@ export const OperationalStorePostgres: Layer.Layer<
           INSERT INTO peal_oauth_tokens (
             account_ref_id, workspace_id, account_kind, platform, external_account_id,
             provider_user_id, handle, access_token_ciphertext, refresh_token_ciphertext,
-            service_url, login_customer_id, scopes, x_analytics_opt_in, expires_at, updated_at
+            service_url, login_customer_id, currency, scopes, x_analytics_opt_in, expires_at, updated_at
           )
           VALUES (
             ${record.accountRefId}, ${record.workspaceId}, ${record.accountKind}, ${record.platform},
             ${record.externalAccountId}, ${record.providerUserId}, ${record.handle},
             ${record.accessTokenCiphertext}, ${record.refreshTokenCiphertext}, ${record.serviceUrl},
-            ${record.loginCustomerId}, ${record.scopes}, ${record.xAnalyticsOptIn},
+            ${record.loginCustomerId}, ${record.currency}, ${record.scopes}, ${record.xAnalyticsOptIn},
             ${record.expiresAtIso}::timestamptz, now()
           )
           ON CONFLICT (account_ref_id) DO UPDATE SET
@@ -1134,6 +1137,7 @@ export const OperationalStorePostgres: Layer.Layer<
             refresh_token_ciphertext = excluded.refresh_token_ciphertext,
             service_url = excluded.service_url,
             login_customer_id = excluded.login_customer_id,
+            currency = COALESCE(excluded.currency, peal_oauth_tokens.currency),
             scopes = excluded.scopes,
             x_analytics_opt_in = excluded.x_analytics_opt_in,
             expires_at = excluded.expires_at,
@@ -2190,6 +2194,7 @@ export const OperationalStorePostgres: Layer.Layer<
             accessTokenCiphertext: record.accessTokenCiphertext,
             accountKind: record.accountKind,
             accountRefId: record.accountRefId,
+            currency: record.currency ?? null,
             expiresAtIso: record.expiresAtMs !== null ? isoFromMs(record.expiresAtMs) : null,
             externalAccountId: record.externalAccountId,
             handle: record.handle,
@@ -2304,6 +2309,13 @@ export const OperationalStorePostgres: Layer.Layer<
             ),
             updated_at = now()
           WHERE workspace_id = ${workspaceId}
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
+      updateTokenCurrency: (workspaceId, accountRefId, currency) =>
+        sql`
+          UPDATE peal_oauth_tokens
+          SET currency = ${currency}, updated_at = now()
+          WHERE account_ref_id = ${accountRefId} AND workspace_id = ${workspaceId}
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       updateTokenXAnalyticsOptIn: (workspaceId, accountRefId, enabled) =>

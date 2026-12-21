@@ -1,4 +1,5 @@
-import type { AdNetwork } from "@peal/shared/Ads";
+import type { AdNetwork, Iso4217Currency } from "@peal/shared/Ads";
+import { Iso4217Currency as Iso4217CurrencySchema } from "@peal/shared/Ads";
 import type { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -43,10 +44,36 @@ export interface ResolvedSocialProfile {
 }
 
 export interface ResolvedAdAccountProfile {
+  readonly currency?: Iso4217Currency;
   readonly displayName: string;
   readonly externalAccountId: string;
   readonly providerUserId?: string | null;
 }
+
+const GoogleAdsCustomerSearchSchema = Schema.Struct({
+  results: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        customer: Schema.optional(
+          Schema.Struct({
+            currencyCode: Schema.optional(Schema.String),
+            descriptiveName: Schema.optional(Schema.String),
+          }),
+        ),
+      }),
+    ),
+  ),
+});
+
+const parseOptionalIso4217Currency = (raw: string | undefined): Iso4217Currency | undefined => {
+  if (raw === undefined) {
+    return undefined;
+  }
+  const normalized = raw.trim().toUpperCase();
+  const decoded = Schema.decodeOption(Iso4217CurrencySchema)(normalized);
+
+  return Option.isSome(decoded) ? decoded.value : undefined;
+};
 
 const SOCIAL_PROFILE_LOOKUP_URLS: Readonly<Record<SocialPlatform, string | null>> = {
   bluesky: null,
@@ -456,91 +483,127 @@ export const resolveSocialProfile = (
  * Resolves the connected Meta Ads or Google Ads account from the upstream provider API.
  * Fails closed with `OAuthProfileLookupError` instead of fabricating synthetic account IDs.
  */
-export const resolveAdAccountProfile = (
+const resolveMetaAdAccountProfile = (
   publicHttp: PublicHttp["Service"],
-  network: AdNetwork,
+  accessToken: string,
+): Effect.Effect<ResolvedAdAccountProfile, OAuthProfileLookupError> =>
+  Effect.gen(function* () {
+    const req = HttpClientRequest.get(
+      `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/adaccounts?fields=account_id,id,name,currency`,
+    ).pipe(HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`));
+    const res = yield* publicHttp.execute(req).pipe(Effect.orElseSucceed(() => null));
+    if (res === null || res.status < 200 || res.status >= 300) {
+      const detail = yield* describeUpstreamHttpFailure(res);
+      return yield* new OAuthProfileLookupError({
+        code: "profile_lookup_failed",
+        provider: "meta",
+        reason: `Meta ad account lookup failed (${detail})`,
+      });
+    }
+
+    const text = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
+    const parsed = yield* decodeJsonResponse(text, ProfileLookupSchema);
+    if (parsed === null) {
+      return yield* new OAuthProfileLookupError({
+        code: "invalid_profile_response",
+        provider: "meta",
+        reason: "Meta ad account lookup returned an invalid JSON payload",
+      });
+    }
+
+    const dataList = Schema.decodeUnknownOption(ProfileDataListSchema)(parsed.data);
+    const account = Option.isSome(dataList) ? dataList.value[0] : undefined;
+    const externalAccountId =
+      nonEmptyTrimmed(account?.account_id) ?? nonEmptyTrimmed(account?.id?.replace(/^act_/u, ""));
+    if (externalAccountId === null) {
+      return yield* new OAuthProfileLookupError({
+        code: "no_accessible_ad_account",
+        provider: "meta",
+        reason: "No accessible Meta Ad account was returned for this authorization",
+      });
+    }
+
+    const currency = parseOptionalIso4217Currency(account?.currency);
+    const providerUserId = yield* resolveMetaAppScopedUserId(publicHttp, accessToken);
+
+    return {
+      ...(currency !== undefined ? { currency } : {}),
+      displayName: nonEmptyTrimmed(account?.name) ?? `Meta Ad Account ${externalAccountId}`,
+      externalAccountId,
+      providerUserId,
+    };
+  });
+
+const withOptionalGoogleDeveloperToken = (
+  request: HttpClientRequest.HttpClientRequest,
+  developerToken: Option.Option<Redacted.Redacted<string>>,
+): HttpClientRequest.HttpClientRequest =>
+  Option.isSome(developerToken)
+    ? HttpClientRequest.setHeader(request, "developer-token", Redacted.value(developerToken.value))
+    : request;
+
+const lookupGoogleAdsCustomerDetails = (
+  publicHttp: PublicHttp["Service"],
+  customerId: string,
+  accessToken: string,
+  developerToken: Option.Option<Redacted.Redacted<string>>,
+): Effect.Effect<{
+  readonly currency?: Iso4217Currency;
+  readonly descriptiveName: string | null;
+}> =>
+  Effect.gen(function* () {
+    // Best-effort lookup of customer currency_code and descriptive_name via GAQL.
+    // If unavailable, currency remains unset so ad writes fail closed until MetricsSyncWorker backfills it.
+    const detailsReq = withOptionalGoogleDeveloperToken(
+      HttpClientRequest.post(
+        `https://googleads.googleapis.com/v26/customers/${encodeURIComponent(customerId)}/googleAds:search`,
+      ).pipe(
+        HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`),
+        HttpClientRequest.setHeader("accept", "application/json"),
+        HttpClientRequest.bodyText(
+          '{"query":"SELECT customer.currency_code, customer.descriptive_name FROM customer LIMIT 1"}',
+          "application/json",
+        ),
+      ),
+      developerToken,
+    );
+
+    const detailsRes = yield* publicHttp.execute(detailsReq).pipe(Effect.orElseSucceed(() => null));
+    if (detailsRes === null || detailsRes.status < 200 || detailsRes.status >= 300) {
+      return { descriptiveName: null };
+    }
+
+    const detailsText = yield* detailsRes.text.pipe(Effect.orElseSucceed(() => ""));
+    const detailsParsed = yield* decodeJsonResponse(detailsText, GoogleAdsCustomerSearchSchema);
+
+    const customer = detailsParsed?.results?.[0]?.customer;
+    const currency = parseOptionalIso4217Currency(customer?.currencyCode);
+    const descriptiveName = nonEmptyTrimmed(customer?.descriptiveName);
+    return {
+      ...(currency !== undefined ? { currency } : {}),
+      descriptiveName,
+    };
+  });
+
+const resolveGoogleAdAccountProfile = (
+  publicHttp: PublicHttp["Service"],
   accessToken: string,
   developerToken: Option.Option<Redacted.Redacted<string>>,
 ): Effect.Effect<ResolvedAdAccountProfile, OAuthProfileLookupError> =>
   Effect.gen(function* () {
-    if (network === "meta") {
-      const req = HttpClientRequest.get(
-        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/adaccounts?fields=account_id,id,name`,
-      ).pipe(HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`));
-      const res = yield* publicHttp.execute(req).pipe(Effect.orElseSucceed(() => null));
-      if (res === null || res.status < 200 || res.status >= 300) {
-        const detail = yield* describeUpstreamHttpFailure(res);
-        return yield* new OAuthProfileLookupError({
-          code: "profile_lookup_failed",
-          provider: network,
-          reason: `Meta ad account lookup failed (${detail})`,
-        });
-      }
-
-      const text = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
-      const parsed = yield* decodeJsonResponse(text, ProfileLookupSchema);
-      if (parsed === null) {
-        return yield* new OAuthProfileLookupError({
-          code: "invalid_profile_response",
-          provider: network,
-          reason: "Meta ad account lookup returned an invalid JSON payload",
-        });
-      }
-
-      const dataList = Schema.decodeUnknownOption(ProfileDataListSchema)(parsed.data);
-      const account = Option.isSome(dataList) ? dataList.value[0] : undefined;
-      const externalAccountId =
-        nonEmptyTrimmed(account?.account_id) ?? nonEmptyTrimmed(account?.id?.replace(/^act_/u, ""));
-      if (externalAccountId === null) {
-        return yield* new OAuthProfileLookupError({
-          code: "no_accessible_ad_account",
-          provider: network,
-          reason: "No accessible Meta Ad account was returned for this authorization",
-        });
-      }
-
-      const providerUserId = yield* resolveMetaAppScopedUserId(publicHttp, accessToken);
-
-      return {
-        displayName: nonEmptyTrimmed(account?.name) ?? `Meta Ad Account ${externalAccountId}`,
-        externalAccountId,
-        providerUserId,
-      };
-    }
-
-    if (network === "tiktok") {
-      return yield* new OAuthProfileLookupError({
-        code: "no_accessible_ad_account",
-        provider: network,
-        reason: "TikTok Ads advertiser discovery requires a valid TikTok Business advertiser token",
-      });
-    }
-
-    if (network === "x") {
-      return yield* new OAuthProfileLookupError({
-        code: "no_accessible_ad_account",
-        provider: network,
-        reason: "X Ads account discovery requires approved X Ads OAuth 1.0a partner credentials",
-      });
-    }
-
     // Google Ads accessible customer lookup (developer-token header is optional since Sep 2026)
-    let req = HttpClientRequest.get(
-      "https://googleads.googleapis.com/v26/customers:listAccessibleCustomers",
-    ).pipe(HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`));
-    if (Option.isSome(developerToken)) {
-      req = HttpClientRequest.setHeader(
-        req,
-        "developer-token",
-        Redacted.value(developerToken.value),
-      );
-    }
+    const req = withOptionalGoogleDeveloperToken(
+      HttpClientRequest.get(
+        "https://googleads.googleapis.com/v26/customers:listAccessibleCustomers",
+      ).pipe(HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`)),
+      developerToken,
+    );
 
     const res = yield* publicHttp.execute(req).pipe(Effect.orElseSucceed(() => null));
     if (res === null || res.status < 200 || res.status >= 300) {
       return yield* new OAuthProfileLookupError({
         code: "profile_lookup_failed",
-        provider: network,
+        provider: "google",
         reason: `Google Ads accessible customer lookup failed (${res === null ? "network_error" : `HTTP ${String(res.status)}`})`,
       });
     }
@@ -550,7 +613,7 @@ export const resolveAdAccountProfile = (
     if (parsed === null) {
       return yield* new OAuthProfileLookupError({
         code: "invalid_profile_response",
-        provider: network,
+        provider: "google",
         reason: "Google Ads accessible customer lookup returned an invalid JSON payload",
       });
     }
@@ -560,13 +623,54 @@ export const resolveAdAccountProfile = (
     if (customerId === null) {
       return yield* new OAuthProfileLookupError({
         code: "no_accessible_ad_account",
-        provider: network,
+        provider: "google",
         reason: "No accessible Google Ads customer account was returned for this authorization",
       });
     }
 
+    const details = yield* lookupGoogleAdsCustomerDetails(
+      publicHttp,
+      customerId,
+      accessToken,
+      developerToken,
+    );
+
     return {
-      displayName: `Google Ads ${customerId}`,
+      ...(details.currency !== undefined ? { currency: details.currency } : {}),
+      displayName: details.descriptiveName ?? `Google Ads ${customerId}`,
       externalAccountId: customerId,
     };
   });
+
+export const resolveAdAccountProfile = (
+  publicHttp: PublicHttp["Service"],
+  network: AdNetwork,
+  accessToken: string,
+  developerToken: Option.Option<Redacted.Redacted<string>>,
+): Effect.Effect<ResolvedAdAccountProfile, OAuthProfileLookupError> => {
+  const handlers: Record<
+    AdNetwork,
+    () => Effect.Effect<ResolvedAdAccountProfile, OAuthProfileLookupError>
+  > = {
+    google: () => resolveGoogleAdAccountProfile(publicHttp, accessToken, developerToken),
+    meta: () => resolveMetaAdAccountProfile(publicHttp, accessToken),
+    tiktok: () =>
+      Effect.fail(
+        new OAuthProfileLookupError({
+          code: "no_accessible_ad_account",
+          provider: "tiktok",
+          reason:
+            "TikTok Ads advertiser discovery requires a valid TikTok Business advertiser token",
+        }),
+      ),
+    x: () =>
+      Effect.fail(
+        new OAuthProfileLookupError({
+          code: "no_accessible_ad_account",
+          provider: "x",
+          reason: "X Ads account discovery requires approved X Ads OAuth 1.0a partner credentials",
+        }),
+      ),
+  };
+  return handlers[network]();
+};

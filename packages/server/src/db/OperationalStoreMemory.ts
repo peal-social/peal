@@ -1318,6 +1318,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               const next = new Map(state.tokens);
               next.set(record.accountRefId, {
                 ...record,
+                currency: record.currency ?? existing?.currency ?? null,
                 providerUserId: record.providerUserId ?? existing?.providerUserId ?? null,
               });
 
@@ -1454,6 +1455,19 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           });
 
           return { ...state, scimConfigs: next };
+        }),
+
+      updateTokenCurrency: (workspaceId, accountRefId, currency) =>
+        Ref.update(stateRef, (state) => {
+          const existing = state.tokens.get(accountRefId);
+          if (existing === undefined || existing.workspaceId !== workspaceId) {
+            return state;
+          }
+
+          const next = new Map(state.tokens);
+          next.set(accountRefId, { ...existing, currency });
+
+          return { ...state, tokens: next };
         }),
 
       updateTokenXAnalyticsOptIn: (workspaceId, accountRefId, enabled) =>

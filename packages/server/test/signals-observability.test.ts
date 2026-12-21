@@ -537,6 +537,7 @@ describe("Phase 0C operability signals", () => {
           metaAdapter.applyAndVerify({
             credentials: {
               accessToken: Redacted.make("tok_meta"),
+              currency: "USD",
               externalAccountId: "act_123",
             },
             field: "daily_budget",
@@ -555,6 +556,7 @@ describe("Phase 0C operability signals", () => {
               conversionAction: "purchase",
               credentials: {
                 accessToken: Redacted.make("tok_meta"),
+                currency: "USD",
                 externalAccountId: "act_123",
               },
             }),
@@ -590,6 +592,7 @@ describe("Phase 0C operability signals", () => {
             conversionAction: "all",
             credentials: {
               accessToken: Redacted.make("tok_google"),
+              currency: "USD",
               externalAccountId: "123-456-7890",
             },
           }),
@@ -606,6 +609,7 @@ describe("Phase 0C operability signals", () => {
             conversionAction: "all",
             credentials: {
               accessToken: Redacted.make("tok_google"),
+              currency: "USD",
               externalAccountId: "123-456-7890",
             },
           }),

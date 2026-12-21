@@ -6,7 +6,7 @@ import {
   searchCustomersGoogleAds,
 } from "@distilled.cloud/gcp/googleads_v26";
 import * as GcpRetry from "@distilled.cloud/gcp/Retry";
-import { microsToMinorUnits, minorUnitsToMicros } from "@peal/shared/Ads";
+import { majorDecimalToMinorUnits, microsToMinorUnits, minorUnitsToMicros } from "@peal/shared/Ads";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -14,8 +14,11 @@ import type { AdNetworkAdapter } from "./AdAdapter.ts";
 import {
   AdAdapterError,
   classifyAdAdapterError,
+  formatAdMinorUnits,
+  normalizeAdCurrency,
   parseProposedDailyBudgetCents,
   recordAdAdapterErrorMetric,
+  requireAdCurrency,
   runAdDistilled,
 } from "./AdAdapter.ts";
 
@@ -211,6 +214,7 @@ export const makeGoogleAdsAdapter = (
           createdCriterionResourceName = criterionResourceName;
           previousValueSnapshot = `removeCriterion:${criterionResourceName}`;
         } else if (input.kind === "updateBudget") {
+          const currency = yield* requireAdCurrency("google", input.credentials.currency);
           const budgetResourceName = beforeRow?.campaignBudget?.resourceName;
           if (budgetResourceName === undefined) {
             return yield* new AdAdapterError({
@@ -241,7 +245,7 @@ export const makeGoogleAdsAdapter = (
             input.proposedDailyBudgetCents,
             input.proposedValue,
           );
-          const targetMicros = minorToMicrosString(cents, input.credentials.currency ?? "USD");
+          const targetMicros = minorToMicrosString(cents, currency);
           expectedValue = targetMicros;
 
           yield* runAdDistilled(
@@ -270,15 +274,13 @@ export const makeGoogleAdsAdapter = (
             input.proposedDailyBudgetCents !== undefined &&
             beforeRow?.campaignBudget?.amountMicros !== undefined
           ) {
-            const liveBudgetCents = microsToMinor(
-              beforeRow.campaignBudget.amountMicros,
-              input.credentials.currency ?? "USD",
-            );
+            const currency = yield* requireAdCurrency("google", input.credentials.currency);
+            const liveBudgetCents = microsToMinor(beforeRow.campaignBudget.amountMicros, currency);
             if (liveBudgetCents > input.proposedDailyBudgetCents) {
               return yield* new AdAdapterError({
                 kind: "invalid_request",
                 network: "google",
-                reason: `Refusing to resume campaign: live daily budget ($${(liveBudgetCents / 100).toFixed(2)}) exceeds approved budget ($${(input.proposedDailyBudgetCents / 100).toFixed(2)})`,
+                reason: `Refusing to resume campaign: live daily budget (${formatAdMinorUnits(liveBudgetCents, currency)}) exceeds approved budget (${formatAdMinorUnits(input.proposedDailyBudgetCents, currency)})`,
               });
             }
           }
@@ -365,11 +367,33 @@ export const makeGoogleAdsAdapter = (
       Effect.tapError(recordAdAdapterErrorMetric),
     ),
 
+    fetchAccountCurrency: Effect.fn(function* (credentials) {
+      const httpClient = yield* resolveHttpClient();
+      const creds = GcpCredentials.fromAccessToken({
+        accessToken: credentials.accessToken,
+      });
+      const customerId = credentials.externalAccountId.replaceAll("-", "");
+      const loginCustomerId = credentials.loginCustomerId?.replaceAll("-", "");
+
+      const res = yield* searchCustomersGoogleAds({
+        customerId,
+        ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
+        query: "SELECT customer.currency_code FROM customer LIMIT 1",
+      }).pipe(
+        Effect.provide(creds),
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.mapError((err) => classifyAdAdapterError("google", err)),
+      );
+
+      return normalizeAdCurrency(res.results?.[0]?.customer?.currencyCode) ?? null;
+    }, Effect.tapError(recordAdAdapterErrorMetric)),
+
     fetchCampaignSnapshots: Effect.fn(function* ({
       attributionWindow,
       conversionAction,
       credentials,
     }) {
+      const currency = yield* requireAdCurrency("google", credentials.currency);
       const httpClient = yield* resolveHttpClient();
       const creds = GcpCredentials.fromAccessToken({
         accessToken: credentials.accessToken,
@@ -387,39 +411,58 @@ export const makeGoogleAdsAdapter = (
         });
       }
 
+      const searchAllPages = (query: string) =>
+        Effect.gen(function* () {
+          const allRows: NonNullable<
+            Effect.Success<ReturnType<typeof searchCustomersGoogleAds>>["results"]
+          > = [];
+          let pageToken: string | undefined;
+          for (let page = 0; page < 100; page += 1) {
+            const res = yield* searchCustomersGoogleAds({
+              customerId,
+              ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
+              ...(pageToken !== undefined ? { pageToken } : {}),
+              query,
+            }).pipe(
+              Effect.provide(creds),
+              Effect.provideService(HttpClient.HttpClient, httpClient),
+              Effect.mapError((err) => classifyAdAdapterError("google", err)),
+            );
+            for (const row of res.results ?? []) {
+              allRows.push(row);
+            }
+            const nextToken = res.nextPageToken?.trim();
+            if (nextToken === undefined || nextToken.length === 0 || nextToken === pageToken) {
+              break;
+            }
+            pageToken = nextToken;
+          }
+
+          return allRows;
+        });
+
       // Run true month-to-date (`THIS_MONTH`) traffic/cost query and optional conversion-action
       // query concurrently (GAQL prohibits combining both in one SELECT).
-      const mainQuery = searchCustomersGoogleAds({
-        customerId,
-        ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
-        query:
-          "SELECT campaign.id, campaign.name, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date DURING THIS_MONTH",
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyAdAdapterError("google", err)),
+      const mainQuery = searchAllPages(
+        "SELECT campaign.id, campaign.name, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date DURING THIS_MONTH",
       );
 
       const convQuery = shouldQueryConversionFilter
-        ? searchCustomersGoogleAds({
-            customerId,
-            ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
-            query: `SELECT campaign.id, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date DURING THIS_MONTH AND segments.conversion_action_name = '${trimmedAction}'`,
-          }).pipe(
-            Effect.provide(creds),
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.mapError((err) => {
-              const classified = classifyAdAdapterError("google", err);
-              return new AdAdapterError({
-                kind: classified.kind,
-                network: "google",
-                reason: `Google Ads conversion_action filter query failed for "${trimmedAction}": ${classified.reason}`,
-              });
-            }),
+        ? searchAllPages(
+            `SELECT campaign.id, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date DURING THIS_MONTH AND segments.conversion_action_name = '${trimmedAction}'`,
+          ).pipe(
+            Effect.mapError(
+              (classified) =>
+                new AdAdapterError({
+                  kind: classified.kind,
+                  network: "google",
+                  reason: `Google Ads conversion_action filter query failed for "${trimmedAction}": ${classified.reason}`,
+                }),
+            ),
           )
         : Effect.succeed(null);
 
-      const [response, convOutcome] = yield* Effect.all([mainQuery, convQuery], {
+      const [rows, convRows] = yield* Effect.all([mainQuery, convQuery], {
         concurrency: 2,
       });
 
@@ -428,19 +471,19 @@ export const makeGoogleAdsAdapter = (
         { readonly conversions: number; readonly conversionsValue: number }
       >();
       const appliedConversionFilter = shouldQueryConversionFilter;
-      if (convOutcome !== null) {
-        for (const row of convOutcome.results ?? []) {
+      if (convRows !== null) {
+        for (const row of convRows) {
           const cid = row.campaign?.id;
           if (cid !== undefined && cid.length > 0) {
+            const existing = conversionsByCampaign.get(cid);
             conversionsByCampaign.set(cid, {
-              conversions: row.metrics?.conversions ?? 0,
-              conversionsValue: row.metrics?.conversionsValue ?? 0,
+              conversions: (existing?.conversions ?? 0) + (row.metrics?.conversions ?? 0),
+              conversionsValue:
+                (existing?.conversionsValue ?? 0) + (row.metrics?.conversionsValue ?? 0),
             });
           }
         }
       }
-
-      const rows = response.results ?? [];
 
       return rows.flatMap((row) => {
         const id = row.campaign?.id;
@@ -456,15 +499,16 @@ export const makeGoogleAdsAdapter = (
           ? (filteredConv?.conversionsValue ?? 0)
           : (row.metrics?.conversionsValue ?? 0);
 
-        const currency = credentials.currency ?? "USD";
-
         return [
           {
             attributionWindow,
             campaignName: row.campaign?.name ?? id,
             clicks: Number.parseInt(row.metrics?.clicks ?? "0", 10) || 0,
             conversionAction,
-            conversionValueUsdCents: Math.max(0, Math.round(conversionsValue * 100)),
+            conversionValueUsdCents: Math.max(
+              0,
+              majorDecimalToMinorUnits(conversionsValue, currency),
+            ),
             conversions,
             currency,
             externalCampaignId: id,

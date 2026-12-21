@@ -1580,7 +1580,7 @@
             }
           },
           "422": {
-            "description": "AdAccountNotFound | ProposalNotFound | ProposalNotPending | AdAccountNotApprovedForWrites | AdSpendCeilingExceeded | ConsistencyTimeout | CommandIdReused",
+            "description": "AdAccountNotFound | ProposalNotFound | ProposalNotPending | AdAccountNotApprovedForWrites | AdAccountCurrencyUnknown | AdSpendCeilingExceeded | ConsistencyTimeout | CommandIdReused",
             "content": {
               "application/json": {
                 "schema": {
@@ -1596,6 +1596,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/AdAccountNotApprovedForWritesEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountCurrencyUnknownEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/AdSpendCeilingExceededEncoded"
@@ -1944,7 +1947,7 @@
             }
           },
           "422": {
-            "description": "AdAccountNotFound | AdAccountDisconnectedError | InvalidSpendCeiling | ConsistencyTimeout | CommandIdReused",
+            "description": "AdAccountNotFound | AdAccountDisconnectedError | AdAccountCurrencyUnknown | InvalidSpendCeiling | ConsistencyTimeout | CommandIdReused",
             "content": {
               "application/json": {
                 "schema": {
@@ -1954,6 +1957,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/AdAccountDisconnectedErrorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountCurrencyUnknownEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/InvalidSpendCeilingEncoded"
@@ -7130,6 +7136,9 @@
                                 "minimum": 0,
                                 "maximum": 9007199254740991
                               },
+                              "currency": {
+                                "$ref": "#/components/schemas/Iso4217Currency"
+                              },
                               "currentMonthSpendCents": {
                                 "type": "integer",
                                 "minimum": 0,
@@ -7165,6 +7174,19 @@
                                 "minLength": 1,
                                 "maxLength": 128,
                                 "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                              },
+                              "approvedBy": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 128,
+                                    "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "currentValue": {
                                 "type": "string"
@@ -7351,6 +7373,9 @@
                                           "minimum": 0,
                                           "maximum": 9007199254740991
                                         },
+                                        "currency": {
+                                          "$ref": "#/components/schemas/Iso4217Currency"
+                                        },
                                         "currentMonthSpendCents": {
                                           "type": "integer",
                                           "minimum": 0,
@@ -7386,6 +7411,19 @@
                                           "minLength": 1,
                                           "maxLength": 128,
                                           "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                        },
+                                        "approvedBy": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 128,
+                                              "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         },
                                         "currentValue": {
                                           "type": "string"
@@ -10060,14 +10098,7 @@
             "minLength": 1
           },
           "status": {
-            "type": "string",
-            "enum": [
-              "pendingApproval",
-              "approved",
-              "verified",
-              "rejected",
-              "rolledBack"
-            ]
+            "$ref": "#/components/schemas/AdChangeStatus"
           },
           "targetRef": {
             "type": "string",
@@ -10095,6 +10126,19 @@
         ],
         "additionalProperties": false,
         "description": "Paid ads Change Sheet with structured diff, learning-phase flag, and audit trail."
+      },
+      "AdChangeStatus": {
+        "type": "string",
+        "enum": [
+          "pendingApproval",
+          "approved",
+          "executing",
+          "verified",
+          "failed",
+          "rejected",
+          "rolledBack"
+        ],
+        "description": "Lifecycle state of a Change Sheet proposal."
       },
       "AdNetwork": {
         "description": "Supported paid advertising networks in Peal V2.",
@@ -13109,19 +13153,6 @@
         "additionalProperties": false,
         "description": "Synced paid ad campaign metrics with explicit attribution window and conversion action metadata."
       },
-      "AdChangeStatus": {
-        "type": "string",
-        "enum": [
-          "pendingApproval",
-          "approved",
-          "executing",
-          "verified",
-          "failed",
-          "rejected",
-          "rolledBack"
-        ],
-        "description": "Lifecycle state of a Change Sheet proposal."
-      },
       "AdAccountStatus": {
         "type": "string",
         "enum": [
@@ -13272,6 +13303,21 @@
           "dailyBudgetCapCents",
           "monthlySpendCeilingCents",
           "proposedDailyBudgetCents"
+        ],
+        "additionalProperties": false
+      },
+      "AdAccountCurrencyUnknownEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdAccountCurrencyUnknown"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
         ],
         "additionalProperties": false
       },
@@ -14354,6 +14400,9 @@
             "maxLength": 128,
             "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
+          "currency": {
+            "$ref": "#/components/schemas/Iso4217Currency"
+          },
           "dailyBudgetCapCents": {
             "type": "integer",
             "minimum": 0,
@@ -14582,6 +14631,9 @@
             "minLength": 1,
             "maxLength": 128,
             "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Iso4217Currency"
           },
           "defaultAttributionWindow": {
             "$ref": "#/components/schemas/AttributionWindow"

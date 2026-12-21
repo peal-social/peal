@@ -35,6 +35,7 @@ import {
   AdChangeProposal,
   AdChangeProposed,
   AdChangeRollbackRequested,
+  AdChangeRolledBack,
   AdChangeVerified,
   MarkAdChangeFailed,
   RollbackAdChange,
@@ -321,6 +322,13 @@ describe("Policy retry guards & pre-upgrade rollback safety", () => {
           workspaceId: wsId,
         }),
         Story.succeed(AdExecutor.rollbackChange, { reverted: true }),
+        Story.then(
+          rollbackRef,
+          new AdChangeRolledBack({
+            proposalId: rollbackPropId,
+            workspaceId: wsId,
+          }),
+        ),
         // Marking a pre-upgrade proposal failed omits previousTargetDailyBudgetCents and skips spend release.
         Story.provide(CurrentActor, system("ads-executor")),
         Story.when(

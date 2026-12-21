@@ -111,6 +111,16 @@ export const minorUnitsToMetaAmount = (minorUnits: number, currency: string): nu
     : Math.round((minorUnits * metaOffset) / isoOffset);
 };
 
+/** Converts Meta Marketing API integer budget units back to canonical ISO-4217 minor units. */
+export const metaAmountToMinorUnits = (metaAmount: number, currency: string): number => {
+  const isoOffset = currencyOffset(currency);
+  const metaOffset = currencyOffset(currency, "meta");
+
+  return metaOffset === isoOffset
+    ? Math.round(metaAmount)
+    : Math.round((metaAmount * isoOffset) / metaOffset);
+};
+
 /** Converts canonical minor units to Google Ads / X Ads micros (`1,000,000` per major unit). */
 export const minorUnitsToMicros = (minorUnits: number, currency: string): number =>
   Math.round((minorUnits * 1_000_000) / currencyOffset(currency));
@@ -123,12 +133,12 @@ export const microsToMinorUnits = (micros: number, currency: string): number =>
 export const minorUnitsToMajorDecimal = (minorUnits: number, currency: string): number =>
   minorUnits / currencyOffset(currency);
 
-/** Converts major-unit decimal amounts (Meta insights spend, TikTok spend/budget) to canonical minor units. */
-export const majorDecimalToMinorUnits = (
-  amount: number,
-  currency: string,
-  network?: "meta" | "google" | "tiktok" | "x",
-): number => Math.round(amount * currencyOffset(currency, network));
+/**
+ * Converts major-unit decimal amounts (Meta insights spend, Google conversion value, TikTok spend/budget)
+ * to canonical ISO-4217 minor units. Always uses the canonical ISO-4217 offset regardless of network.
+ */
+export const majorDecimalToMinorUnits = (amount: number, currency: string): number =>
+  Math.round(amount * currencyOffset(currency));
 
 /**
  * Computes dimensionless ROAS rounded to 4 decimal places without currency scaling.

@@ -251,6 +251,7 @@ export const BlueskySessionRequestJson = Schema.fromJsonString(
 export const ProfileDataItemSchema = Schema.Struct({
   access_token: Schema.optional(Schema.String),
   account_id: Schema.optional(Schema.String),
+  currency: Schema.optional(Schema.String),
   id: Schema.optional(Schema.String),
   instagram_business_account: Schema.optional(
     Schema.Struct({

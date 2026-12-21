@@ -913,6 +913,7 @@ describe("GoogleAdsAdapter and MetaAdsAdapter hardening", () => {
 
         const metaCreds = {
           accessToken: Redacted.make("tok_meta"),
+          currency: "USD",
           externalAccountId: "act_555001",
         };
 

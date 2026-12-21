@@ -140,6 +140,7 @@ describe("Platform adapters production readiness", () => {
             conversionAction: "purchase",
             credentials: {
               accessToken: Redacted.make("meta_ads_tok"),
+              currency: "USD",
               externalAccountId: "act_123456",
             },
           });
@@ -149,6 +150,7 @@ describe("Platform adapters production readiness", () => {
             conversionAction: "all",
             credentials: {
               accessToken: Redacted.make("gads_tok"),
+              currency: "USD",
               externalAccountId: "123-456-7890",
             },
           });

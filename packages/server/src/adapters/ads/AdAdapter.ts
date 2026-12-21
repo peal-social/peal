@@ -1,4 +1,9 @@
-import type { AdChangeKind, AdNetwork, AttributionWindow } from "@peal/shared/Ads";
+import type { AdChangeKind, AdNetwork, AttributionWindow, Iso4217Currency } from "@peal/shared/Ads";
+import {
+  currencyOffset,
+  Iso4217Currency as Iso4217CurrencySchema,
+  minorUnitsToMajorDecimal,
+} from "@peal/shared/Ads";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -351,9 +356,61 @@ export const recordAdAdapterErrorMetric = (error: AdAdapterError): Effect.Effect
     1,
   );
 
+/**
+ * Validates and normalizes an ISO-4217 currency code (uppercase 3 letters).
+ * Returns `undefined` when absent or malformed.
+ */
+export const normalizeAdCurrency = (
+  raw: string | null | undefined,
+): Iso4217Currency | undefined => {
+  if (raw === null || raw === undefined) {
+    return undefined;
+  }
+
+  const decoded = Schema.decodeOption(Iso4217CurrencySchema)(raw.trim().toUpperCase());
+
+  return Option.isSome(decoded) ? decoded.value : undefined;
+};
+
+/**
+ * Fails closed when an ad account's native ISO-4217 currency is unknown or invalid so we never
+ * silently assume `"USD"` and mis-scale non-USD (JPY, HUF, COP, IDR, KWD, EUR) budgets or spend.
+ */
+export const requireAdCurrency = (
+  network: AdNetwork,
+  rawCurrency: string | null | undefined,
+): Effect.Effect<Iso4217Currency, AdAdapterError> => {
+  const normalized = normalizeAdCurrency(rawCurrency);
+
+  return normalized !== undefined
+    ? Effect.succeed(normalized)
+    : Effect.fail(
+        new AdAdapterError({
+          kind: "invalid_request",
+          network,
+          reason:
+            "Ad account currency is unknown; sync or reconnect the ad account before executing ad operations.",
+        }),
+      );
+};
+
+/** Formats canonical minor units in the account's native currency for diagnostic error messages. */
+export const formatAdMinorUnits = (minorUnits: number, currency: string): string => {
+  const offset = currencyOffset(currency);
+  let decimals = 2;
+  if (offset === 1) {
+    decimals = 0;
+  } else if (offset === 1000) {
+    decimals = 3;
+  }
+  const major = minorUnitsToMajorDecimal(minorUnits, currency);
+
+  return `${major.toFixed(decimals)} ${currency.toUpperCase()}`;
+};
+
 export interface AdCredentials {
   readonly accessToken: Redacted.Redacted<string>;
-  /** Native ISO-4217 currency of the connected ad account (defaults to `"USD"`). */
+  /** Native ISO-4217 currency of the connected ad account (absent when unknown/legacy; writes fail closed). */
   readonly currency?: string;
   readonly externalAccountId: string;
   /** Optional Google Ads manager account ID (`loginCustomerId`). */
@@ -399,6 +456,9 @@ export interface AdNetworkAdapter {
   readonly applyAndVerify: (
     input: ApplyAdChangeInput,
   ) => Effect.Effect<ApplyAdChangeResult, AdAdapterError>;
+  readonly fetchAccountCurrency?: (
+    credentials: AdCredentials,
+  ) => Effect.Effect<Iso4217Currency | null, AdAdapterError>;
   readonly fetchCampaignSnapshots: (input: {
     readonly attributionWindow: AttributionWindow;
     readonly conversionAction: string;

@@ -797,6 +797,7 @@ describe("Full 7-model PealRuntimeMemory integration", () => {
         yield* ads.ConnectAdAccount(
           new ConnectAdAccount({
             adAccountId: adAccId,
+            currency: "USD",
             defaultAttributionWindow: "1d_view_7d_click",
             displayName: "Northwind Meta Ads",
             externalAccountId: "act_123456",

@@ -1,4 +1,4 @@
-import { AdChangeKind, AdNetwork, Iso4217Currency } from "@peal/shared/Ads";
+import { AdChangeKind, AdChangeStatus, AdNetwork, Iso4217Currency } from "@peal/shared/Ads";
 import {
   AnalyticsDeltaPage,
   OrganicAccountMetricSnapshot,
@@ -569,7 +569,7 @@ export const AdChangeSheetDto = Schema.Struct({
   proposedByKind: Schema.Literals(["member", "agent"]),
   proposedValue: Schema.String,
   rationale: Schema.NonEmptyString,
-  status: Schema.Literals(["pendingApproval", "approved", "verified", "rejected", "rolledBack"]),
+  status: AdChangeStatus,
   targetRef: Schema.NonEmptyString,
 }).annotate({
   description: "Paid ads Change Sheet with structured diff, learning-phase flag, and audit trail.",

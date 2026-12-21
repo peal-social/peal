@@ -56,6 +56,7 @@ export const pealOAuthTokens = pgTable("peal_oauth_tokens", {
   accountKind: text("account_kind").notNull(), // "social" | "ad"
   accountRefId: text("account_ref_id").primaryKey(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  currency: text("currency"),
   expiresAt: timestamp("expires_at", { withTimezone: true }),
   externalAccountId: text("external_account_id").notNull(),
   handle: text("handle").notNull(),

@@ -16,12 +16,16 @@ import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import type { AdNetworkAdapter } from "./AdAdapter.ts";
 import {
   AdAdapterError,
   classifyAdAdapterError,
+  formatAdMinorUnits,
+  normalizeAdCurrency,
   parseProposedDailyBudgetCents,
   recordAdAdapterErrorMetric,
+  requireAdCurrency,
   runAdDistilled,
 } from "./AdAdapter.ts";
 
@@ -107,10 +111,34 @@ const sumMetricSeries = (value: XAdsMetricValue | undefined): number => {
   return total;
 };
 
+const HOUR_MS = 3_600_000;
+const SEVEN_DAYS_MS = 7 * 24 * HOUR_MS;
+const X_ADS_STATS_BATCH_SIZE = 20;
+
 const formatWholeHourIso = (epochMs: number): string => {
-  const roundedMs = Math.floor(epochMs / 3_600_000) * 3_600_000;
+  const roundedMs = Math.floor(epochMs / HOUR_MS) * HOUR_MS;
 
   return DateTime.formatIso(DateTime.makeUnsafe(roundedMs)).replace(/\.\d{3}Z$/u, "Z");
+};
+
+const buildUtcMonthWindowChunks = (
+  nowMs: number,
+): readonly { readonly endTime: string; readonly startTime: string }[] => {
+  const parts = DateTime.toPartsUtc(DateTime.makeUnsafe(nowMs));
+  const monthStartMs = Date.UTC(parts.year, parts.month - 1, 1, 0, 0, 0, 0);
+  const ceilHourMs = Math.ceil(nowMs / HOUR_MS) * HOUR_MS;
+  const endMs = Math.max(monthStartMs + HOUR_MS, ceilHourMs);
+
+  const chunks: { readonly endTime: string; readonly startTime: string }[] = [];
+  for (let cursor = monthStartMs; cursor < endMs; cursor += SEVEN_DAYS_MS) {
+    const chunkEnd = Math.min(cursor + SEVEN_DAYS_MS, endMs);
+    chunks.push({
+      endTime: formatWholeHourIso(chunkEnd),
+      startTime: formatWholeHourIso(cursor),
+    });
+  }
+
+  return chunks;
 };
 
 /**
@@ -316,9 +344,30 @@ export const makeXAdsAdapter = (
     credsLayer: Effect.Success<ReturnType<typeof buildCredentialsLayer>>,
     input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0],
     accountId: string,
+    beforeMicros: number | undefined,
     prevStatus: string,
   ) =>
     Effect.gen(function* () {
+      // Verify live daily budget before resuming so a hidden high-budget campaign cannot bypass caps.
+      if (input.kind === "resumeCampaign" && input.proposedDailyBudgetCents !== undefined) {
+        const currency = yield* requireAdCurrency("x", input.credentials.currency);
+        if (beforeMicros === undefined || !Number.isFinite(beforeMicros)) {
+          return yield* new AdAdapterError({
+            kind: "invalid_request",
+            network: "x",
+            reason: `Refusing to resume X campaign "${input.targetRef}": could not verify live daily budget against approved cap`,
+          });
+        }
+        const liveBudgetMinor = microsToMinorUnits(beforeMicros, currency);
+        if (liveBudgetMinor > input.proposedDailyBudgetCents) {
+          return yield* new AdAdapterError({
+            kind: "invalid_request",
+            network: "x",
+            reason: `Refusing to resume X campaign: live daily budget (${formatAdMinorUnits(liveBudgetMinor, currency)}) exceeds approved budget (${formatAdMinorUnits(input.proposedDailyBudgetCents, currency)})`,
+          });
+        }
+      }
+
       const campId = input.targetRef;
       const nextStatus = input.kind === "pauseCampaign" ? "PAUSED" : "ACTIVE";
 
@@ -357,42 +406,32 @@ export const makeXAdsAdapter = (
       };
     });
 
-  const aggregateXCampaignMetrics = (
+  const accumulateXCampaignMetrics = (
+    target: Map<
+      string,
+      {
+        readonly billedMicros: number;
+        readonly clicks: number;
+        readonly impressions: number;
+      }
+    >,
     rows: readonly {
       readonly id?: string | undefined;
       readonly id_data?: readonly { readonly metrics?: unknown }[] | undefined;
     }[],
-    currency: string,
-  ): ReadonlyMap<
-    string,
-    {
-      readonly clicks: number;
-      readonly impressions: number;
-      readonly spendMinorUnits: number;
-    }
-  > => {
-    const metricsByCampaignId = new Map<
-      string,
-      {
-        readonly clicks: number;
-        readonly impressions: number;
-        readonly spendMinorUnits: number;
-      }
-    >();
-
+  ): void => {
     for (const row of rows) {
       if (row.id === undefined || row.id.length === 0) {
         continue;
       }
       const totals = sumXStatBuckets(row.id_data ?? []);
-      metricsByCampaignId.set(row.id, {
-        clicks: Math.trunc(totals.clicks),
-        impressions: Math.trunc(totals.impressions),
-        spendMinorUnits: microsToMinorUnits(totals.billedMicros, currency),
+      const prev = target.get(row.id);
+      target.set(row.id, {
+        billedMicros: (prev?.billedMicros ?? 0) + totals.billedMicros,
+        clicks: (prev?.clicks ?? 0) + Math.trunc(totals.clicks),
+        impressions: (prev?.impressions ?? 0) + Math.trunc(totals.impressions),
       });
     }
-
-    return metricsByCampaignId;
   };
 
   const sumXStatBuckets = (buckets: readonly { readonly metrics?: unknown }[]) => {
@@ -422,7 +461,6 @@ export const makeXAdsAdapter = (
     applyAndVerify: Effect.fn(function* (input) {
       const credsLayer = yield* buildCredentialsLayer(input.credentials.accessToken);
       const accountId = input.credentials.externalAccountId;
-      const currency = input.credentials.currency ?? "USD";
 
       if (input.kind === "addNegativeKeyword" || input.kind === "boostOrganicPost") {
         return yield* new AdAdapterError({
@@ -433,6 +471,7 @@ export const makeXAdsAdapter = (
       }
 
       if (input.kind === "createPausedCampaign") {
+        const currency = yield* requireAdCurrency("x", input.credentials.currency);
         return yield* createPausedXCampaign(credsLayer, input, accountId, currency);
       }
 
@@ -446,6 +485,7 @@ export const makeXAdsAdapter = (
       );
 
       if (input.kind === "updateBudget") {
+        const currency = yield* requireAdCurrency("x", input.credentials.currency);
         return yield* updateXCampaignBudget(
           credsLayer,
           input,
@@ -459,8 +499,36 @@ export const makeXAdsAdapter = (
         credsLayer,
         input,
         accountId,
+        before.data?.daily_budget_amount_local_micro,
         before.data?.entity_status ?? "PAUSED",
       );
+    }, Effect.tapError(recordAdAdapterErrorMetric)),
+
+    fetchAccountCurrency: Effect.fn(function* (credentials) {
+      const credsLayer = yield* buildCredentialsLayer(credentials.accessToken);
+      const accountId = credentials.externalAccountId;
+      const fundingRes = yield* runAdDistilled(
+        "x",
+        credsLayer,
+        httpClient,
+        listFundingInstruments({ account_id: accountId }).pipe(XAdsRetry.none),
+      );
+
+      for (const fi of fundingRes.data ?? []) {
+        const found = normalizeAdCurrency(fi.currency);
+        if (found !== undefined) {
+          return found;
+        }
+      }
+
+      const listRes = yield* runAdDistilled(
+        "x",
+        credsLayer,
+        httpClient,
+        listCampaigns({ account_id: accountId, count: 1 }).pipe(XAdsRetry.none),
+      );
+
+      return normalizeAdCurrency(listRes.data?.[0]?.currency) ?? null;
     }, Effect.tapError(recordAdAdapterErrorMetric)),
 
     fetchCampaignSnapshots: Effect.fn(function* ({
@@ -469,72 +537,88 @@ export const makeXAdsAdapter = (
       credentials,
     }) {
       const credsLayer = yield* buildCredentialsLayer(credentials.accessToken);
+      const currency = yield* requireAdCurrency("x", credentials.currency);
       const accountId = credentials.externalAccountId;
-      const currency = credentials.currency ?? "USD";
 
-      const list = yield* listCampaigns({
-        account_id: accountId,
-      }).pipe(
-        Effect.provide(credsLayer),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyAdAdapterError("x", err)),
-      );
+      const pages = yield* listCampaigns
+        .pages({
+          account_id: accountId,
+          count: 1000,
+        })
+        .pipe(
+          Stream.runCollect,
+          Effect.provide(credsLayer),
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+          Effect.mapError((err) => classifyAdAdapterError("x", err)),
+        );
 
-      const campaigns = (list.data ?? []).filter(
-        (camp): camp is typeof camp & { readonly id: string } =>
-          camp.id !== undefined && camp.id.length > 0,
-      );
+      const campaigns = pages
+        .flatMap((page) => page.data ?? [])
+        .filter(
+          (camp): camp is typeof camp & { readonly id: string } =>
+            camp.id !== undefined && camp.id.length > 0,
+        );
 
-      let metricsByCampaignId: ReadonlyMap<
+      const rawTotalsByCampaignId = new Map<
         string,
         {
+          readonly billedMicros: number;
           readonly clicks: number;
           readonly impressions: number;
-          readonly spendMinorUnits: number;
         }
-      > = new Map();
+      >();
 
       if (campaigns.length > 0) {
         const nowMs = yield* Clock.currentTimeMillis;
-        // X Ads sync `/stats` supports up to 7-day rolling windows expressed in whole hours.
-        const endTime = formatWholeHourIso(nowMs);
-        const startTime = formatWholeHourIso(nowMs - 7 * 24 * 60 * 60 * 1000);
-        const batchIds = campaigns.slice(0, 20).map((camp) => camp.id);
+        // X Ads sync `/stats` supports up to 7-day chunks in whole hours and 20 entity_ids per call.
+        // Partition the full UTC month-to-date range into <=7-day chunks and batch all campaigns by 20.
+        const windowChunks = buildUtcMonthWindowChunks(nowMs);
+        const campaignIdBatches: string[][] = [];
+        for (let idx = 0; idx < campaigns.length; idx += X_ADS_STATS_BATCH_SIZE) {
+          campaignIdBatches.push(
+            campaigns.slice(idx, idx + X_ADS_STATS_BATCH_SIZE).map((camp) => camp.id),
+          );
+        }
 
-        const statsRes = yield* getStats({
-          account_id: accountId,
-          end_time: endTime,
-          entity: "CAMPAIGN",
-          entity_ids: batchIds,
-          granularity: "TOTAL",
-          metric_groups: ["ENGAGEMENT", "BILLING"],
-          placement: "ALL_ON_TWITTER",
-          start_time: startTime,
-        }).pipe(
-          Effect.provide(credsLayer),
-          XAdsRetry.none,
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.orElseSucceed(() => ({ data: [] })),
-        );
+        for (const windowChunk of windowChunks) {
+          for (const batchIds of campaignIdBatches) {
+            const statsRes = yield* getStats({
+              account_id: accountId,
+              end_time: windowChunk.endTime,
+              entity: "CAMPAIGN",
+              entity_ids: batchIds,
+              granularity: "TOTAL",
+              metric_groups: ["ENGAGEMENT", "BILLING"],
+              placement: "ALL_ON_TWITTER",
+              start_time: windowChunk.startTime,
+            }).pipe(
+              Effect.provide(credsLayer),
+              XAdsRetry.none,
+              Effect.provideService(HttpClient.HttpClient, httpClient),
+              Effect.mapError((err) => classifyAdAdapterError("x", err)),
+            );
 
-        metricsByCampaignId = aggregateXCampaignMetrics(statsRes.data ?? [], currency);
+            accumulateXCampaignMetrics(rawTotalsByCampaignId, statsRes.data ?? []);
+          }
+        }
       }
 
       return campaigns.map((camp) => {
-        const stats = metricsByCampaignId.get(camp.id);
+        const totals = rawTotalsByCampaignId.get(camp.id);
 
         return {
           attributionWindow,
           campaignName: camp.name ?? camp.id,
-          clicks: stats?.clicks ?? 0,
+          clicks: totals?.clicks ?? 0,
           conversionAction,
           conversionValueUsdCents: 0,
           conversions: 0,
           currency,
           externalCampaignId: camp.id,
-          impressions: stats?.impressions ?? 0,
+          impressions: totals?.impressions ?? 0,
           network: "x" as const,
-          spendUsdCents: stats?.spendMinorUnits ?? 0,
+          spendUsdCents:
+            totals !== undefined ? microsToMinorUnits(totals.billedMicros, currency) : 0,
         };
       });
     }, Effect.tapError(recordAdAdapterErrorMetric)),
@@ -544,7 +628,6 @@ export const makeXAdsAdapter = (
     rollbackChange: Effect.fn(function* (input) {
       const credsLayer = yield* buildCredentialsLayer(input.credentials.accessToken);
       const accountId = input.credentials.externalAccountId;
-      const currency = input.credentials.currency ?? "USD";
 
       if (input.previousValueSnapshot.startsWith("delete:")) {
         const createdId = input.previousValueSnapshot.slice("delete:".length);
@@ -572,6 +655,7 @@ export const makeXAdsAdapter = (
 
       const campId = input.targetRef;
       if (/^\d+$/u.test(input.previousValueSnapshot)) {
+        const currency = yield* requireAdCurrency("x", input.credentials.currency);
         const prevMinor = Number.parseInt(input.previousValueSnapshot, 10);
         const prevMicros = minorUnitsToMicros(prevMinor, currency);
 

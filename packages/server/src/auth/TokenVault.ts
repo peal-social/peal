@@ -198,6 +198,11 @@ export interface TokenVaultShape {
   readonly storeSocialCredential: (
     input: StoredSocialCredential,
   ) => Effect.Effect<void, TokenVaultError>;
+  readonly updateAdAccountCurrency: (
+    workspaceId: string,
+    adAccountId: string,
+    currency: string,
+  ) => Effect.Effect<void, TokenVaultError>;
   readonly updateXAnalyticsOptIn: (
     workspaceId: string,
     socialAccountId: string,
@@ -267,6 +272,9 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
           accountRefId: row.accountRefId,
           credentials: {
             accessToken: Redacted.make(accessToken),
+            ...(row.currency !== null && row.currency !== undefined
+              ? { currency: row.currency }
+              : {}),
             externalAccountId: row.externalAccountId,
             ...(row.loginCustomerId !== null ? { loginCustomerId: row.loginCustomerId } : {}),
           },
@@ -391,6 +399,7 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
               accessTokenCiphertext,
               accountKind: "ad",
               accountRefId: input.accountRefId,
+              currency: input.credentials.currency ?? null,
               expiresAtMs: input.expiresAtMs,
               externalAccountId: input.credentials.externalAccountId,
               handle: input.credentials.externalAccountId,
@@ -452,6 +461,11 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
             })
             .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
         }),
+
+        updateAdAccountCurrency: (workspaceId, adAccountId, currency) =>
+          store
+            .updateTokenCurrency(workspaceId, adAccountId, currency)
+            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason }))),
 
         updateXAnalyticsOptIn: (workspaceId, socialAccountId, enabled) =>
           store

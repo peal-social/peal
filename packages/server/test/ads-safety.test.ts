@@ -141,7 +141,7 @@ const makeAdsApiHarness = () =>
     const routesLayer = PealServerRoutes.pipe(Layer.provide(runtimeWithAuth));
     const { dispose, handler } = HttpRouter.toWebHandler(routesLayer);
 
-    return { dispose, handler, workspaceId };
+    return { dispose, handler, runtime, workspaceId };
   }).pipe(
     Effect.provide([
       AuthServiceMemory,
@@ -295,8 +295,32 @@ describe("PR #8 — Paid Ads safety containment, Option A native currencies, Tik
   });
 
   test("Paid ads REST endpoints enforce HumanSession on approvals/caps, split 20%/50% budget deltas, native ISO-4217 currency, and X Ads feature gate", async () => {
-    const { dispose, handler } = await Effect.runPromise(makeAdsApiHarness());
+    const { dispose, handler, runtime, workspaceId } = await Effect.runPromise(makeAdsApiHarness());
     try {
+      // Connect ad_eur_1 via HTTP on the shared handler runtime so background policies stay attached
+      const connectRes = await handler(
+        new Request("http://peal.test/v1/ConnectAdAccount", {
+          body: JSON.stringify({
+            input: {
+              adAccountId: "ad_eur_1",
+              currency: "EUR",
+              defaultAttributionWindow: "1d_view_7d_click",
+              displayName: "EU Ads",
+              externalAccountId: "act_eur_1",
+              network: "tiktok",
+              vaultRef: `vault:${workspaceId}:ad_eur_1`,
+              workspaceId,
+            },
+          }),
+          headers: {
+            authorization: "Bearer sess_owner_ads",
+            "content-type": "application/json",
+          },
+          method: "POST",
+        }),
+      );
+      expect(connectRes.status).toBe(200);
+
       // API key cannot configure safety ceilings -> 403 HUMAN_SESSION_REQUIRED
       const safetyBlocked = await handler(
         new Request("http://peal.test/v1/ads/accounts/ad_eur_1", {
@@ -408,7 +432,7 @@ describe("PR #8 — Paid Ads safety containment, Option A native currencies, Tik
         Schema.decodeUnknownSync(ErrorCodeSchema)(await approveBlocked.json()).error.code,
       ).toBe("HUMAN_SESSION_REQUIRED");
 
-      // Human owner approves & rolls back
+      // Human owner approves (verified via in-memory AdExecutor) & rolls back
       const approveOk = await handler(
         new Request(`http://peal.test/v1/ads/change-sheets/${sheet.data.id}/approve`, {
           headers: {
@@ -418,9 +442,27 @@ describe("PR #8 — Paid Ads safety containment, Option A native currencies, Tik
         }),
       );
       expect(approveOk.status).toBe(200);
-      expect(
-        Schema.decodeUnknownSync(ChangeSheetResponseSchema)(await approveOk.json()).data.status,
-      ).toBe("approved");
+      const approvedStatus = Schema.decodeUnknownSync(ChangeSheetResponseSchema)(
+        await approveOk.json(),
+      ).data.status;
+      expect(["approved", "verified"]).toContain(approvedStatus);
+      // Wait for async AdChangeExecution policy to complete applyAndVerify -> verified
+      let verifiedStatus = approvedStatus;
+      for (let attempt = 0; attempt < 20 && verifiedStatus !== "verified"; attempt += 1) {
+        await Effect.runPromise(runtime.control.drain);
+        const pollRes = await handler(
+          new Request(`http://peal.test/v1/ads/change-sheets/${sheet.data.id}`, {
+            headers: { authorization: "Bearer sess_owner_ads" },
+            method: "GET",
+          }),
+        );
+        verifiedStatus = Schema.decodeUnknownSync(ChangeSheetResponseSchema)(await pollRes.json())
+          .data.status;
+        if (verifiedStatus !== "verified") {
+          await Bun.sleep(10);
+        }
+      }
+      expect(verifiedStatus).toBe("verified");
 
       const rollbackOk = await handler(
         new Request(`http://peal.test/v1/ads/change-sheets/${sheet.data.id}/rollback`, {
@@ -431,9 +473,30 @@ describe("PR #8 — Paid Ads safety containment, Option A native currencies, Tik
         }),
       );
       expect(rollbackOk.status).toBe(200);
-      expect(
+      expect(["executing", "rolledBack"]).toContain(
         Schema.decodeUnknownSync(ChangeSheetResponseSchema)(await rollbackOk.json()).data.status,
-      ).toBe("rolledBack");
+      );
+
+      let rolledBackStatus = "";
+      for (let attempt = 0; attempt < 20 && rolledBackStatus !== "rolledBack"; attempt += 1) {
+        await Effect.runPromise(runtime.control.drain);
+        const afterRollback = await handler(
+          new Request(`http://peal.test/v1/ads/change-sheets/${sheet.data.id}`, {
+            headers: {
+              authorization: "Bearer sess_owner_ads",
+            },
+            method: "GET",
+          }),
+        );
+        expect(afterRollback.status).toBe(200);
+        rolledBackStatus = Schema.decodeUnknownSync(ChangeSheetResponseSchema)(
+          await afterRollback.json(),
+        ).data.status;
+        if (rolledBackStatus !== "rolledBack") {
+          await Bun.sleep(10);
+        }
+      }
+      expect(rolledBackStatus).toBe("rolledBack");
 
       // Disabled X Ads proposal fails closed -> 403 FEATURE_DISABLED
       const xBlocked = await handler(
