@@ -599,7 +599,9 @@ const runTokenHealthOncePreFix = (): Effect.Effect<TokenHealthRunSummary, never,
                 Result.isFailure(domainResult) &&
                 domainResult.failure._tag === "ConnectionDisconnected"
               ) {
-                yield* vault.deleteCredential(token.accountRefId).pipe(Effect.ignore);
+                yield* vault
+                  .deleteCredential(token.workspaceId, token.accountRefId)
+                  .pipe(Effect.ignore);
 
                 return "disconnected_purged" as const;
               }
@@ -771,7 +773,8 @@ const wrapTokenVaultWithTrackedIo = (
 
       return {
         deleteByoXAppCredentials: (workspaceId) => vault.deleteByoXAppCredentials(workspaceId),
-        deleteCredential: (accountRefId) => vault.deleteCredential(accountRefId),
+        deleteCredential: (workspaceId, accountRefId) =>
+          vault.deleteCredential(workspaceId, accountRefId),
         getAdCredential: (adAccountId, expected) =>
           track(vault.getAdCredential(adAccountId, expected)),
         getByoXAppCredentials: (workspaceId) => track(vault.getByoXAppCredentials(workspaceId)),
@@ -1174,7 +1177,7 @@ const performDisconnect = (
       app.provider[account].revokedGens.add(app.provider[account].currentGen);
 
       if (account === "ad_google") {
-        yield* vault.deleteCredential(AD_GOOGLE_ID).pipe(Effect.ignore);
+        yield* vault.deleteCredential(WORKSPACE_ID, AD_GOOGLE_ID).pipe(Effect.ignore);
       } else {
         const socialId = account === "soc_x" ? SOC_X_ID : SOC_YT_ID;
         yield* peal
@@ -1187,7 +1190,7 @@ const performDisconnect = (
           )
           .pipe(Effect.ignore);
         yield* Effect.yieldNow;
-        yield* vault.deleteCredential(socialId).pipe(Effect.ignore);
+        yield* vault.deleteCredential(WORKSPACE_ID, socialId).pipe(Effect.ignore);
       }
 
       app.expectedDisconnected[account] = true;

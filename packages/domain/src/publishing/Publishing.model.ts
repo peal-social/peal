@@ -167,6 +167,7 @@ const PostSummary = Schema.Struct({
   partCount: Schema.Int,
   parts: Schema.optionalKey(Schema.Array(PostPart)),
   previewText: Schema.String,
+  publishedAt: Schema.optionalKey(Schema.NullOr(Schema.DateTimeUtc)),
   scheduledAt: Schema.NullOr(Schema.DateTimeUtc),
   status: PostStatus,
   targetCount: Schema.Int,
@@ -279,18 +280,27 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
             },
           };
     },
-    TargetOutcomeRecorded: (view, event) => {
+    TargetOutcomeRecorded: (view, event, context) => {
       const existing = view.posts[event.postId];
+      if (existing === undefined) {
+        return view;
+      }
 
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            posts: {
-              ...view.posts,
-              [event.postId]: { ...existing, status: event.nextPostStatus },
-            },
-          };
+      const isPublished =
+        event.nextPostStatus === "published" || event.nextPostStatus === "partialFailure";
+      const publishedAt = isPublished ? (existing.publishedAt ?? context.at) : existing.publishedAt;
+
+      return {
+        ...view,
+        posts: {
+          ...view.posts,
+          [event.postId]: {
+            ...existing,
+            ...(publishedAt !== undefined ? { publishedAt } : {}),
+            status: event.nextPostStatus,
+          },
+        },
+      };
     },
   },
   from: [Post],

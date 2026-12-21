@@ -107,6 +107,16 @@ const makeTestHarness = () =>
       workspaceId,
     });
 
+    yield* auth.registerApiKey({
+      apiKeyId: ApiKeyId.make("key_with_write"),
+      revoked: false,
+      role: "owner",
+      scopes: ["workspace:read", "workspace:write"],
+      secret: "peal_sk_with_write",
+      userId: UserId.make("usr_1"),
+      workspaceId,
+    });
+
     const payments = makePaymentProviderMemory();
     const dispatcher = makePublishDispatcherMemory();
     const executor = makeAdExecutorMemory();
@@ -385,12 +395,27 @@ describe("PR #7 — Strictly separated analytics, 202 backfillPending, /delta sc
         Schema.decodeUnknownSync(UsageBodySchema)(await usageBefore.json()).data.dlqCount,
       ).toBe(1);
 
-      // Replay quarantined delivery -> queued and dlqCount drops to 0
-      const replayRes = await handler(
+      // Read-only key without workspace:write is rejected with 403 FORBIDDEN_SCOPE on replay
+      const replayForbidden = await handler(
         new Request(
           "http://peal.test/v1/webhooks/endpoints/whe_gone/deliveries/whd_job_wh_410_1/replay",
           {
             headers: { authorization: "Bearer peal_sk_with_ads" },
+            method: "POST",
+          },
+        ),
+      );
+      expect(replayForbidden.status).toBe(403);
+      expect(
+        Schema.decodeUnknownSync(ErrorBodySchema)(await replayForbidden.json()).error.code,
+      ).toBe("FORBIDDEN_SCOPE");
+
+      // Replay quarantined delivery with workspace:write -> queued and dlqCount drops to 0
+      const replayRes = await handler(
+        new Request(
+          "http://peal.test/v1/webhooks/endpoints/whe_gone/deliveries/whd_job_wh_410_1/replay",
+          {
+            headers: { authorization: "Bearer peal_sk_with_write" },
             method: "POST",
           },
         ),

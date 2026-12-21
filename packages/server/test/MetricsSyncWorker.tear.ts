@@ -239,7 +239,7 @@ const wrapLocalIoVault = (
 
       return {
         deleteByoXAppCredentials: (ws) => runVault(inner.deleteByoXAppCredentials(ws)),
-        deleteCredential: (id) => runVault(inner.deleteCredential(id)),
+        deleteCredential: (ws, id) => runVault(inner.deleteCredential(ws, id)),
         getAdCredential: (id, exp) => runVault(inner.getAdCredential(id, exp)),
         getByoXAppCredentials: (ws) => runVault(inner.getByoXAppCredentials(ws)),
         getSocialCredential: (id, exp) => runVault(inner.getSocialCredential(id, exp)),
@@ -769,7 +769,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
               )
               .pipe(Effect.ignore);
             yield* app.runtimeControl.drain;
-            yield* vault.deleteCredential(accountId).pipe(Effect.ignore);
+            yield* vault.deleteCredential(WS_ID, accountId).pipe(Effect.ignore);
             yield* refreshSnapshot(app);
 
             return { kind: "mutated" as const, op: a.op };
@@ -843,7 +843,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
               )
               .pipe(Effect.ignore);
             yield* app.runtimeControl.drain;
-            yield* vault.deleteCredential(AD_META_ID).pipe(Effect.ignore);
+            yield* vault.deleteCredential(WS_ID, AD_META_ID).pipe(Effect.ignore);
             yield* refreshSnapshot(app);
 
             return { kind: "mutated" as const, op: a.op };

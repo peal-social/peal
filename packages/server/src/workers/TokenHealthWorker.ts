@@ -624,7 +624,7 @@ const attemptSocialTokenRefresh = (
         afterDisconnectRow !== null &&
         afterDisconnectRow.accessTokenCiphertext === accessCiphertextRes.success
       ) {
-        yield* vault.deleteCredential(beforeRow.accountRefId).pipe(
+        yield* vault.deleteCredential(beforeRow.workspaceId, beforeRow.accountRefId).pipe(
           catchAndWarnWorkerFailure({
             entityId: beforeRow.accountRefId,
             message: "Failed to purge disconnected social credential from vault",
