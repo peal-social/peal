@@ -126,8 +126,11 @@ describe("@peal/site documentation and marketing invariants", () => {
       (spec) => spec.id === "youtube"
     );
 
-    expect(youtubeSpec?.notes).toContain("1 GB");
+    expect(youtubeSpec?.notes).toContain(
+      `${String(pealMediaUploadLimits.binaryUploadVideoMb)} MB`
+    );
     expect(youtubeSpec?.notes).not.toContain("256 GB");
+    expect(youtubeSpec?.notes).not.toContain("1 GB");
   });
 
   it("keeps homepage SDK snippets runnable and preview tabs keyboard-accessible", () => {

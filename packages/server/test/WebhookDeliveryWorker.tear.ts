@@ -29,12 +29,14 @@ import type { FakeHttpReply, PublicHttp } from "../src/outbound/PublicHttp.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { WebhookDeliveryPayloadSchema } from "../src/workers/PostDispatchWorker.ts";
 import type { WebhookDeliveryRunSummary } from "../src/workers/WebhookDeliveryWorker.ts";
-import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts";
+import {
+  WEBHOOK_RETRY_BACKOFF_SECONDS,
+  runWebhookDeliveryOnce,
+} from "../src/workers/WebhookDeliveryWorker.ts";
 
 const WORKSPACE_ID = "ws_wh_tear";
 const BASE_TIME_MS = 1_700_000_000_000;
 const JOB_LEASE_MS = 5 * 60 * 1000;
-const MAX_WEBHOOK_BACKOFF_MS = 15 * 60 * 1000;
 const BUG_NON_ATOMIC_CLAIM = "non-atomic-claim-overlap";
 
 type EndpointId = "ep_alpha" | "ep_beta";
@@ -69,8 +71,10 @@ const ENDPOINT_CONFIG: Readonly<
   },
 };
 
-const computeExpectedBackoffMs = (attempt: number): number =>
-  Math.min(5_000 * 6 ** Math.max(0, attempt - 1), MAX_WEBHOOK_BACKOFF_MS);
+const computeExpectedBackoffMs = (attempt: number): number => {
+  const index = Math.min(WEBHOOK_RETRY_BACKOFF_SECONDS.length - 1, Math.max(0, attempt - 1));
+  return (WEBHOOK_RETRY_BACKOFF_SECONDS[index] ?? 54_000) * 1000;
+};
 
 const decodeRequestBody = (req: HttpClientRequest.HttpClientRequest): string =>
   req.body._tag === "Uint8Array" ? new TextDecoder().decode(req.body.body) : "";

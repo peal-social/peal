@@ -1,11 +1,12 @@
 import type { SocialPlatform } from "@peal/shared/Platforms";
+import { MAX_BINARY_UPLOAD_VIDEO_BYTES } from "@peal/shared/PostText";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { validateOutboundUrl } from "../../outbound/PublicHttp.ts";
 import { SocialAdapterError } from "./SocialAdapter.ts";
 
-export const MAX_SOCIAL_MEDIA_BYTES = 100 * 1024 * 1024;
+export const MAX_SOCIAL_MEDIA_BYTES = MAX_BINARY_UPLOAD_VIDEO_BYTES;
 
 type LocalMediaResolver = (workspaceId: string, assetId: string) => Uint8Array | null;
 let registeredLocalMediaResolver: LocalMediaResolver | null = null;

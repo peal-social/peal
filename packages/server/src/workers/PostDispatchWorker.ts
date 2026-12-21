@@ -34,6 +34,7 @@ import {
 } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { MediaStorage, isSafeMediaObjectKey } from "../media/MediaStorage.ts";
+import { WEBHOOK_MAX_ATTEMPTS, WebhookDeliveryPayloadSchema } from "./WebhookDeliveryWorker.ts";
 import {
   catchAndWarnWorkerFailure,
   isolateWorkerItemDefect,
@@ -41,9 +42,13 @@ import {
   warnWorkerFailure,
 } from "./WorkerMetrics.ts";
 
+export { WebhookDeliveryPayloadSchema };
+
 /** 23-hour anti-duplicate fingerprint window preventing accidental double-posting across retries. */
 export const PUBLISH_DEDUPE_WINDOW_MS = 23 * 60 * 60 * 1000;
 const LIVE_VERIFICATION_DELAY_MS = 5 * 60 * 1000;
+const LIVE_VERIFICATION_MAX_ATTEMPTS = 6;
+const MAX_WEBHOOK_OCCURRENCE_SCAN = 1000;
 const PRIVATE_MEDIA_PRESIGN_TTL_SECONDS = 900;
 const LOCAL_MEDIA_URL_PREFIX = "/api/media/local/";
 const MAX_POST_DISPATCH_BACKOFF_MS = 30 * 60 * 1000;
@@ -196,20 +201,53 @@ export const LiveVerificationPayloadSchema = Schema.fromJsonString(
     postId: Schema.String,
     socialAccountId: Schema.optionalKey(Schema.String),
     targetId: Schema.String,
+    targetOptions: Schema.optionalKey(TargetOptionsSchema),
     workspaceId: Schema.String,
   }),
 );
 
-export const WebhookDeliveryPayloadSchema = Schema.fromJsonString(
-  Schema.Struct({
-    endpointId: Schema.optionalKey(Schema.String),
-    endpointUrl: Schema.String,
-    eventType: Schema.String,
-    payloadJson: Schema.String,
-    secret: Schema.String,
-    workspaceId: Schema.String,
-  }),
-);
+const resolveNextWebhookOccurrence = (input: {
+  readonly endpointId: string;
+  readonly eventType: string;
+  readonly nowMs: number;
+  readonly postId: string;
+  readonly store: OperationalStore["Service"];
+  readonly workspaceId: string;
+}): Effect.Effect<
+  { readonly eventId: string; readonly jobId: string; readonly occurrence: number },
+  PublishDispatchFailed
+> =>
+  Effect.gen(function* () {
+    const baseJobId = `wh_${input.endpointId}_${input.postId}_${input.eventType}`;
+    const baseEventId = `evt_${input.endpointId}_${input.postId}_${input.eventType}`;
+
+    for (let occurrence = 1; occurrence <= MAX_WEBHOOK_OCCURRENCE_SCAN; occurrence += 1) {
+      const suffix = occurrence === 1 ? "" : `_${String(occurrence)}`;
+      const jobId = `${baseJobId}${suffix}`;
+      const eventId = `${baseEventId}${suffix}`;
+      const existing = yield* input.store
+        .getJob(jobId)
+        .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
+
+      if (existing === null) {
+        return { eventId, jobId, occurrence };
+      }
+
+      if (
+        existing.workspaceId === input.workspaceId &&
+        (existing.status === "pending" || existing.status === "running")
+      ) {
+        return { eventId, jobId, occurrence };
+      }
+    }
+
+    const fallbackSuffix = `_${String(input.nowMs)}`;
+    return {
+      eventId: `${baseEventId}${fallbackSuffix}`,
+      jobId: `${baseJobId}${fallbackSuffix}`,
+      occurrence: MAX_WEBHOOK_OCCURRENCE_SCAN + 1,
+    };
+  });
 
 const WebhookEnvelopePayloadSchema = Schema.fromJsonString(
   Schema.Struct({
@@ -1569,6 +1607,7 @@ export const runPostDispatchOnce = (
                         postId: parsed.postId,
                         socialAccountId: target.socialAccountId,
                         targetId: target.targetId,
+                        targetOptions,
                         workspaceId: parsed.workspaceId,
                       },
                     ).pipe(
@@ -1586,7 +1625,7 @@ export const runPostDispatchOnce = (
                         fingerprint: null,
                         id: `verify_${parsed.postId}_${target.targetId}`,
                         kind: "liveVerification",
-                        maxAttempts: 2,
+                        maxAttempts: LIVE_VERIFICATION_MAX_ATTEMPTS,
                         payloadJson: verifyPayload,
                         runAtMs: nowMs + LIVE_VERIFICATION_DELAY_MS,
                         targetRef: target.targetId,
@@ -1844,42 +1883,62 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
           }),
         );
 
-        const [, endpoints] = yield* Effect.all(
-          [
-            store
-              .recordAuditEvent({
-                action: `webhook.queued.${args.eventType}`,
-                actorId: "system:publisher",
-                actorKind: "system",
-                actorLabel: "Publish Dispatcher",
-                category: "workspace",
-                createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
-                id: `aud_wh_${args.workspaceId}_${args.postId}_${args.eventType}`,
-                ipAddress: "internal-worker",
-                metadataJson,
-                targetId: args.postId,
-                workspaceId: args.workspaceId,
-              })
-              .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason }))),
-            store.listActiveWebhookEndpoints(args.workspaceId, args.eventType).pipe(
-              orElseWarnWorkerFailure({
-                entityId: args.postId,
-                fallback: () => [],
-                message: "Failed to list active webhook endpoints for publish event",
-                operation: "list_webhook_endpoints",
-                worker: "post-dispatch",
-                workspaceId: args.workspaceId,
-              }),
-            ),
-          ],
-          { concurrency: 2 },
-        );
+        const endpoints = yield* store
+          .listActiveWebhookEndpoints(args.workspaceId, args.eventType)
+          .pipe(
+            orElseWarnWorkerFailure({
+              entityId: args.postId,
+              fallback: () => [],
+              message: "Failed to list active webhook endpoints for publish event",
+              operation: "list_webhook_endpoints",
+              worker: "post-dispatch",
+              workspaceId: args.workspaceId,
+            }),
+          );
 
-        yield* Effect.forEach(
+        const endpointDeliveries = yield* Effect.forEach(
           endpoints,
           (endpoint) =>
+            resolveNextWebhookOccurrence({
+              endpointId: endpoint.id,
+              eventType: args.eventType,
+              nowMs,
+              postId: args.postId,
+              store,
+              workspaceId: args.workspaceId,
+            }).pipe(Effect.map((resolved) => ({ endpoint, ...resolved }))),
+          { concurrency: 4 },
+        );
+
+        const maxOccurrence = endpointDeliveries.reduce(
+          (highest, item) => Math.max(highest, item.occurrence),
+          1,
+        );
+        const auditId =
+          maxOccurrence === 1
+            ? `aud_wh_${args.workspaceId}_${args.postId}_${args.eventType}`
+            : `aud_wh_${args.workspaceId}_${args.postId}_${args.eventType}_${String(maxOccurrence)}`;
+
+        yield* store
+          .recordAuditEvent({
+            action: `webhook.queued.${args.eventType}`,
+            actorId: "system:publisher",
+            actorKind: "system",
+            actorLabel: "Publish Dispatcher",
+            category: "workspace",
+            createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+            id: auditId,
+            ipAddress: "internal-worker",
+            metadataJson,
+            targetId: args.postId,
+            workspaceId: args.workspaceId,
+          })
+          .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
+
+        yield* Effect.forEach(
+          endpointDeliveries,
+          ({ endpoint, eventId, jobId }) =>
             Effect.gen(function* () {
-              const eventId = `evt_${endpoint.id}_${args.postId}_${args.eventType}`;
               const envelopeJson = yield* Schema.encodeEffect(WebhookEnvelopePayloadSchema)({
                 data: {
                   postId: args.postId,
@@ -1920,9 +1979,9 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
               yield* store
                 .enqueueJob({
                   fingerprint: null,
-                  id: `wh_${endpoint.id}_${args.postId}_${args.eventType}`,
+                  id: jobId,
                   kind: "webhookDelivery",
-                  maxAttempts: 3,
+                  maxAttempts: WEBHOOK_MAX_ATTEMPTS,
                   payloadJson: deliveryPayloadJson,
                   runAtMs: nowMs,
                   targetRef: endpoint.id,
@@ -1961,7 +2020,7 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
             fingerprint: null,
             id: `verify_${args.postId}_${args.targetId}`,
             kind: "liveVerification",
-            maxAttempts: 2,
+            maxAttempts: LIVE_VERIFICATION_MAX_ATTEMPTS,
             payloadJson,
             runAtMs: nowMs + LIVE_VERIFICATION_DELAY_MS,
             targetRef: args.targetId,

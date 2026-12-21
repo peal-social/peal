@@ -1253,7 +1253,7 @@ describe("Background workers hardening (PostDispatch, Erasure, LiveVerification,
             workspaceId: wsId,
           });
 
-          // Advance attempt counter to 10 so unclamped backoff (10s * 2^10 = ~170m) exceeds 15m cap.
+          // Advance attempt counter to 10 so backoff hits the final 15h step (54,000s) of WEBHOOK_RETRY_BACKOFF_SECONDS.
           for (let i = 0; i < 10; i += 1) {
             const claimed = yield* store.claimDueJobs("webhookDelivery", 10);
             expect(claimed).toHaveLength(1);
@@ -1266,7 +1266,8 @@ describe("Background workers hardening (PostDispatch, Erasure, LiveVerification,
 
           const job = yield* store.getJob("wh_job_cap");
           expect(job?.status).toBe("pending");
-          expect((job?.runAtMs ?? 0) - beforeTick).toBeLessThanOrEqual(15 * 60 * 1000 + 5_000);
+          expect((job?.runAtMs ?? 0) - beforeTick).toBeGreaterThanOrEqual(54_000 * 1000 - 1_000);
+          expect((job?.runAtMs ?? 0) - beforeTick).toBeLessThanOrEqual(54_000 * 1000 + 5_000);
 
           const logs = yield* store.listDeveloperLogs(wsId, 20);
           expect(logs).toHaveLength(1);

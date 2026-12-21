@@ -19,8 +19,9 @@ export {
   socialPlatformMeta,
 } from "../tokens/index.ts";
 
-/** Canonical server-enforced direct upload limits matching `MediaStorage` (`@peal/server`). */
+/** Canonical server-enforced direct upload limits matching `MediaStorage` and `MediaFetch` (`@peal/server`). */
 export const pealMediaUploadLimits = {
+  binaryUploadVideoMb: 100,
   imageMb: 50,
   pdfMb: 100,
   videoGb: 1,
@@ -201,7 +202,7 @@ const platformNotes: Readonly<Record<(typeof allSocialPlatforms)[number], string
   threads: "Native Threads posts, polls (2–4 choices), and up to 20 mixed media items.",
   tiktok: "Direct Post + Draft/Inbox, 5-min post-publish visibility check, watermark warning.",
   x: "Threads, polls, standard $0.015 X posts ($0.20 link posts blocked on Peal Cloud; BYO X App or self-host supported).",
-  youtube: `Shorts & standard video (up to ${String(pealMediaUploadLimits.videoGb)} GB via Peal media upload) plus optional pinned first comment.`,
+  youtube: `Shorts & standard video (up to ${String(pealMediaUploadLimits.binaryUploadVideoMb)} MB binary upload) plus optional pinned first comment.`,
 };
 
 /** Platform specifications derived directly from `@peal/shared/PostText` (`platformRules`). */

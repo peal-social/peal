@@ -12,6 +12,8 @@ import {
   uploadMedia,
 } from "@distilled.cloud/x/x";
 import { xLinksIn } from "@peal/shared/XLinks";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import { bytesToBase64, fetchMediaBytes } from "./MediaFetch.ts";
@@ -61,6 +63,8 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
     );
 
     const handleSlug = credentials.handle.replace(/^@/, "");
+    const nowMs = yield* Clock.currentTimeMillis;
+    const fallbackPublishedAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
 
     return (response.data ?? []).map((tweet) => {
       const m = tweet.public_metrics;
@@ -77,7 +81,7 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
         likes: m?.like_count ?? null,
         permalink: `https://x.com/${handleSlug}/status/${tweet.id}`,
         platform: "x" as const,
-        publishedAtIso: tweet.created_at ?? "2026-12-15T00:00:00.000Z",
+        publishedAtIso: tweet.created_at ?? fallbackPublishedAtIso,
         reach: null,
         saves: m?.bookmark_count ?? null,
         shares,
