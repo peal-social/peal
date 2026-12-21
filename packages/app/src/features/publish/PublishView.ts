@@ -9,7 +9,10 @@ import {
   PealButton,
   PealEmptyState,
   PealFilterSortBar,
+  PealIcon,
   pealIcons,
+  PealSettingsGroup,
+  PealSettingsGroupItem,
   PealSettingsListCard,
   PealTabs,
   socialPlatformMeta,
@@ -18,7 +21,12 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type { Html } from "effect/ui/html";
-import type { PostStatus, SamplePost } from "../../state/WorkspaceData.ts";
+import type {
+  PostStatus,
+  SamplePost,
+  SampleQueueSlot,
+  SampleReviewBatchSummary,
+} from "../../state/WorkspaceData.ts";
 import type { ComposerViewOptions } from "../composer/ComposerView.ts";
 import {
   ComposerStickyFooter,
@@ -26,7 +34,7 @@ import {
   evaluateComposerDraft,
 } from "../composer/ComposerView.ts";
 
-export type PublishViewMode = "list" | "calendar";
+export type PublishViewMode = "list" | "calendar" | "queue";
 type PublishDensity = "cards" | "rows";
 type CalendarRange = "week" | "month";
 type PublishStatusFilter = "all" | PostStatus;
@@ -226,12 +234,15 @@ interface PublishViewOptions<M> {
   readonly density: PublishDensity;
   readonly displayProps: readonly string[];
   readonly filterQuery: string;
+  readonly onAddQueueSlot?: M;
   readonly onBackFilterCategory: M;
   readonly onBoostPost: (postId: string) => M;
   readonly onCalendarStep?: (delta: -1 | 0 | 1) => M;
   readonly onChangeDensity: (density: PublishDensity) => M;
   readonly onChangeFilterQuery: (query: string) => M;
   readonly onChangePlatformFilter: (platform: PublishPlatformFilter) => M;
+  readonly onChangeQueueSlotDay?: (dayOfWeek: number) => M;
+  readonly onChangeQueueSlotTime?: (time: string) => M;
   readonly onChangeSearchQuery: (query: string) => M;
   readonly onChangeSort: (sort: PublishSort) => M;
   readonly onChangeStatusFilter: (status: PublishStatusFilter) => M;
@@ -244,10 +255,14 @@ interface PublishViewOptions<M> {
   readonly onDuplicatePost: (postId: string) => M;
   readonly onOpenFilterCategory: (categoryId: string) => M;
   readonly onOpenPost: (postId: string) => M;
+  readonly onRemoveQueueSlot?: (dayOfWeek: number, time: string) => M;
   readonly onResetDisplay: M;
   readonly onRetryFailedPost: (postId: string) => M;
+  readonly onReviewPost?: (postId: string, decision: "approved" | "changesRequested") => M;
+  readonly onRevokeReviewBatch?: (reviewBatchId: string) => M;
   readonly onSelectCalendarRange: (range: CalendarRange) => M;
   readonly onSelectViewMode: (view: PublishViewMode) => M;
+  readonly onShareReviewBatch?: M;
   readonly onToggleDisplayProp: (propId: string) => M;
   readonly onToggleFilterBarMenu: (menu: PealFilterBarMenu) => M;
   readonly onToggleRowMenu: (rowId: string) => M;
@@ -256,6 +271,10 @@ interface PublishViewOptions<M> {
   readonly openRowMenuId: string | null;
   readonly platformFilter: PublishPlatformFilter;
   readonly posts: readonly SamplePost[];
+  readonly queueSlotDayDraft?: number;
+  readonly queueSlotTimeDraft?: string;
+  readonly queueSlots?: readonly SampleQueueSlot[];
+  readonly reviewBatches?: readonly SampleReviewBatchSummary[];
   readonly searchQuery: string;
   readonly showPublished: boolean;
   readonly sort: PublishSort;
@@ -298,6 +317,194 @@ const sortPosts = (posts: readonly SamplePost[], sort: PublishSort): readonly Sa
 
     return left.title.localeCompare(right.title);
   });
+
+const renderPostCardBadge = (post: SamplePost, showVerification: boolean) => {
+  const leadPlatform = post.platforms[0];
+  const badgeClass =
+    leadPlatform !== undefined
+      ? socialPlatformMeta[leadPlatform].badgeClass
+      : "border-border bg-sidebar text-muted-foreground";
+  const badgeLabel = leadPlatform !== undefined ? socialPlatformMeta[leadPlatform].shortLabel : "P";
+
+  return {
+    badgeClass,
+    badgeLabel,
+    showVerified: showVerification && post.liveVerified,
+  };
+};
+
+const renderPostCardActions = <M>(
+  h: Html.H<M>,
+  options: PublishViewOptions<M>,
+  post: SamplePost,
+  showSchedule: boolean,
+  menuItems: readonly PealActionMenuItem<M>[],
+) => {
+  const canBoost =
+    post.status === "published" &&
+    (post.platforms.includes("instagram") || post.platforms.includes("facebook"));
+  const reviewHandler = post.status === "inReview" ? options.onReviewPost : undefined;
+
+  return h.div.class("flex shrink-0 flex-wrap items-center gap-2").children(
+    showSchedule &&
+      h.span
+        .class(
+          "inline-flex items-center rounded-full bg-gray-100 px-2.5 py-1 text-xs tabular-nums text-gray-600 dark:bg-obsidian-800 dark:text-obsidian-300",
+        )
+        .children(post.scheduledAtLabel),
+    reviewHandler !== undefined &&
+      PealButton(h, {
+        children: ["Approve"],
+        onPress: reviewHandler(post.id, "approved"),
+        size: "sm",
+        variant: "brand",
+      }),
+    reviewHandler !== undefined &&
+      PealButton(h, {
+        children: ["Changes"],
+        onPress: reviewHandler(post.id, "changesRequested"),
+        size: "sm",
+        variant: "secondary",
+      }),
+    canBoost &&
+      PealButton(h, {
+        children: ["Boost"],
+        onPress: options.onBoostPost(post.id),
+        size: "sm",
+        variant: "secondary",
+      }),
+    PealActionMenu(h, {
+      ariaLabel: `Actions for ${post.title}`,
+      items: menuItems,
+      onClose: options.onCloseMenus,
+      onToggle: options.onToggleRowMenu(`post-${post.id}`),
+      open: options.openRowMenuId === `post-${post.id}`,
+    }),
+  );
+};
+
+const renderPostCardFooterMeta = <M>(
+  h: Html.H<M>,
+  post: SamplePost,
+  showPlatforms: boolean,
+  showVerification: boolean,
+) => {
+  const verifiedNote = showVerification ? post.liveVerifiedNote : null;
+  if (!showPlatforms && verifiedNote === null) {
+    return null;
+  }
+
+  return h.div.class("flex flex-wrap items-center justify-between gap-2 pl-0 sm:pl-11").children(
+    showPlatforms &&
+      h.div.class("flex flex-wrap items-center gap-1.5").children(
+        post.platforms.map((platform) =>
+          h.span
+            .key(`${post.id}-${platform}`)
+            .class(
+              `inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium ${socialPlatformMeta[platform].badgeClass}`,
+            )
+            .children(
+              h.span
+                .attr("aria-hidden", "true")
+                .class(`h-1.5 w-1.5 rounded-full ${socialPlatformMeta[platform].dotClass}`),
+              socialPlatformMeta[platform].label,
+            ),
+        ),
+      ),
+    verifiedNote !== null &&
+      h.span.class("text-xs text-emerald-700 dark:text-emerald-400").children(`✓ ${verifiedNote}`),
+  );
+};
+
+const renderPostCardFailure = <M>(
+  h: Html.H<M>,
+  options: PublishViewOptions<M>,
+  post: SamplePost,
+) =>
+  post.status === "failed" && post.failureReason !== null
+    ? h.div
+        .class(
+          "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50/70 px-3.5 py-2.5 text-xs sm:ml-11 dark:border-red-900/50 dark:bg-red-950/30",
+        )
+        .children(
+          h.div
+            .class("space-y-0.5")
+            .children(
+              h.p.class("font-medium text-red-800 dark:text-red-300").children("Draft saved"),
+              h.p.class("text-red-700 dark:text-red-300/90").children(post.failureReason),
+            ),
+          PealButton(h, {
+            children: ["Retry"],
+            onPress: options.onRetryFailedPost(post.id),
+            size: "sm",
+            variant: "primary",
+          }),
+        )
+    : null;
+
+const renderPostCardRow = <M>(
+  h: Html.H<M>,
+  options: PublishViewOptions<M>,
+  post: SamplePost,
+  flags: {
+    readonly buildMenuItems: (post: SamplePost) => readonly PealActionMenuItem<M>[];
+    readonly showPlatforms: boolean;
+    readonly showPreview: boolean;
+    readonly showSchedule: boolean;
+    readonly showVerification: boolean;
+  },
+) => {
+  const { badgeClass, badgeLabel, showVerified } = renderPostCardBadge(
+    post,
+    flags.showVerification,
+  );
+
+  return h.article
+    .key(post.id)
+    .class(
+      "group flex flex-col gap-3 rounded-xl border border-border bg-card px-4 py-3.5 transition-colors hover:border-gray-300 dark:hover:border-obsidian-600",
+    )
+    .children(
+      h.div.class("flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between").children(
+        h.div.class("flex min-w-0 flex-1 items-start gap-3").children(
+          h.span
+            .attr("aria-hidden", "true")
+            .class(
+              cx(
+                "mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold",
+                badgeClass,
+              ),
+            )
+            .children(badgeLabel),
+          h.button
+            .attrs({ type: "button" })
+            .class("min-w-0 flex-1 space-y-1 text-left cursor-pointer focus-visible:outline-none")
+            .on("click", options.onOpenPost(post.id))
+            .children(
+              h.div.class("flex flex-wrap items-center gap-2").children(
+                h.span
+                  .class(
+                    "truncate text-[14px] font-semibold tracking-[-0.01em] text-foreground group-hover:underline",
+                  )
+                  .children(post.title),
+                PealBadge(h, {
+                  label: statusLabel[post.status],
+                  tone: statusTone[post.status],
+                }),
+                showVerified && PealBadge(h, { label: "Live verified", tone: "success" }),
+                post.linkedAdCampaignId !== null &&
+                  PealBadge(h, { label: "Meta Ad", tone: "lavender" }),
+              ),
+              flags.showPreview &&
+                h.p.class("line-clamp-1 text-[13px] text-muted-foreground").children(post.text),
+            ),
+        ),
+        renderPostCardActions(h, options, post, flags.showSchedule, flags.buildMenuItems(post)),
+      ),
+      renderPostCardFooterMeta(h, post, flags.showPlatforms, flags.showVerification),
+      renderPostCardFailure(h, options, post),
+    );
+};
 
 /**
  * Unified `Publish` screen combining reusable 2-level searchable Filter, Display popover
@@ -446,6 +653,13 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
             id: "calendar",
             label: "Calendar",
             onSelect: options.onSelectViewMode("calendar"),
+          },
+          {
+            active: options.viewMode === "queue",
+            icon: pealIcons.clock,
+            id: "queue",
+            label: "Queue",
+            onSelect: options.onSelectViewMode("queue"),
           },
         ],
       },
@@ -670,141 +884,15 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
       sorted.length > 0 &&
       options.density === "cards" &&
       h.div.class("space-y-2.5").children(
-        ...sorted.map((post) => {
-          const canBoost =
-            post.status === "published" &&
-            (post.platforms.includes("instagram") || post.platforms.includes("facebook"));
-          const leadPlatform = post.platforms[0];
-
-          return h.article
-            .key(post.id)
-            .class(
-              "group flex flex-col gap-3 rounded-xl border border-border bg-card px-4 py-3.5 transition-colors hover:border-zinc-300 dark:hover:border-zinc-700",
-            )
-            .children(
-              h.div
-                .class("flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between")
-                .children(
-                  h.div.class("flex min-w-0 flex-1 items-start gap-3").children(
-                    h.span
-                      .attr("aria-hidden", "true")
-                      .class(
-                        cx(
-                          "mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold",
-                          leadPlatform !== undefined
-                            ? socialPlatformMeta[leadPlatform].badgeClass
-                            : "border-border bg-sidebar text-muted-foreground",
-                        ),
-                      )
-                      .children(
-                        leadPlatform !== undefined
-                          ? socialPlatformMeta[leadPlatform].shortLabel
-                          : "P",
-                      ),
-                    h.button
-                      .attrs({ type: "button" })
-                      .class(
-                        "min-w-0 flex-1 space-y-1 text-left cursor-pointer focus-visible:outline-none",
-                      )
-                      .on("click", options.onOpenPost(post.id))
-                      .children(
-                        h.div.class("flex flex-wrap items-center gap-2").children(
-                          h.span
-                            .class(
-                              "truncate text-[14px] font-semibold tracking-[-0.01em] text-foreground group-hover:underline",
-                            )
-                            .children(post.title),
-                          PealBadge(h, {
-                            label: statusLabel[post.status],
-                            tone: statusTone[post.status],
-                          }),
-                          showVerification &&
-                            post.liveVerified &&
-                            PealBadge(h, { label: "Live verified", tone: "success" }),
-                          post.linkedAdCampaignId !== null &&
-                            PealBadge(h, { label: "Meta Ad", tone: "lavender" }),
-                        ),
-                        showPreview &&
-                          h.p
-                            .class("line-clamp-1 text-[13px] text-muted-foreground")
-                            .children(post.text),
-                      ),
-                  ),
-                  h.div.class("flex shrink-0 flex-wrap items-center gap-2").children(
-                    showSchedule &&
-                      h.span
-                        .class(
-                          "inline-flex items-center rounded-md border border-border bg-sidebar px-2 py-1 text-xs tabular-nums text-muted-foreground",
-                        )
-                        .children(post.scheduledAtLabel),
-                    canBoost &&
-                      PealButton(h, {
-                        children: ["Boost"],
-                        onPress: options.onBoostPost(post.id),
-                        size: "sm",
-                        variant: "secondary",
-                      }),
-                    PealActionMenu(h, {
-                      ariaLabel: `Actions for ${post.title}`,
-                      items: buildMenuItems(post),
-                      onClose: options.onCloseMenus,
-                      onToggle: options.onToggleRowMenu(`post-${post.id}`),
-                      open: options.openRowMenuId === `post-${post.id}`,
-                    }),
-                  ),
-                ),
-              (showPlatforms || (showVerification && post.liveVerifiedNote !== null)) &&
-                h.div
-                  .class("flex flex-wrap items-center justify-between gap-2 pl-0 sm:pl-11")
-                  .children(
-                    showPlatforms &&
-                      h.div.class("flex flex-wrap items-center gap-1.5").children(
-                        post.platforms.map((platform) =>
-                          h.span
-                            .key(`${post.id}-${platform}`)
-                            .class(
-                              `inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium ${socialPlatformMeta[platform].badgeClass}`,
-                            )
-                            .children(
-                              h.span
-                                .attr("aria-hidden", "true")
-                                .class(
-                                  `h-1.5 w-1.5 rounded-full ${socialPlatformMeta[platform].dotClass}`,
-                                ),
-                              socialPlatformMeta[platform].label,
-                            ),
-                        ),
-                      ),
-                    showVerification &&
-                      post.liveVerifiedNote !== null &&
-                      h.span
-                        .class("text-xs text-emerald-700 dark:text-emerald-400")
-                        .children(`✓ ${post.liveVerifiedNote}`),
-                  ),
-              post.status === "failed" &&
-                post.failureReason !== null &&
-                h.div
-                  .class(
-                    "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50/70 px-3.5 py-2.5 text-xs sm:ml-11 dark:border-red-900/50 dark:bg-red-950/30",
-                  )
-                  .children(
-                    h.div
-                      .class("space-y-0.5")
-                      .children(
-                        h.p
-                          .class("font-medium text-red-800 dark:text-red-300")
-                          .children("Draft saved"),
-                        h.p.class("text-red-700 dark:text-red-300/90").children(post.failureReason),
-                      ),
-                    PealButton(h, {
-                      children: ["Retry"],
-                      onPress: options.onRetryFailedPost(post.id),
-                      size: "sm",
-                      variant: "primary",
-                    }),
-                  ),
-            );
-        }),
+        ...sorted.map((post) =>
+          renderPostCardRow(h, options, post, {
+            buildMenuItems,
+            showPlatforms,
+            showPreview,
+            showSchedule,
+            showVerification,
+          }),
+        ),
         h.div
           .class(
             "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-xs text-muted-foreground",
@@ -1130,7 +1218,177 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
         );
       })(),
 
-    // Slide-over Composer drawer
+    // Queue Schedule & Review Batches mode (bound to ConfigureQueueSlots + RevokeReviewBatch)
+    options.viewMode === "queue" &&
+      (() => {
+        const dayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+        const slots = options.queueSlots ?? [];
+        const batches = options.reviewBatches ?? [];
+        const dayDraft = options.queueSlotDayDraft ?? 1;
+        const timeDraft = options.queueSlotTimeDraft ?? "09:00";
+
+        return h.div.class("flex flex-col gap-8").children(
+          PealSettingsGroup(h, {
+            children: [
+              PealSettingsGroupItem(h, {
+                children: [
+                  h.div.class("flex flex-wrap items-center gap-2").children(
+                    h.select
+                      .attrs({
+                        "aria-label": "Queue slot day",
+                        id: "queue-slot-day",
+                      })
+                      .class(
+                        "h-10 rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 shadow-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-white",
+                      )
+                      .value(String(dayDraft))
+                      .on("change", ({ value }) => {
+                        const parsed = Number(value);
+
+                        return options.onChangeQueueSlotDay !== undefined && !Number.isNaN(parsed)
+                          ? options.onChangeQueueSlotDay(parsed)
+                          : undefined;
+                      })
+                      .children(
+                        dayLabels.map((label, idx) =>
+                          h.option.key(`qday-${label}`).attr("value", String(idx)).children(label),
+                        ),
+                      ),
+                    h.input
+                      .attrs({
+                        "aria-label": "Queue slot time",
+                        id: "queue-slot-time",
+                        type: "time",
+                      })
+                      .class(
+                        "h-10 rounded-xl border border-gray-200 bg-white px-3 text-sm tabular-nums text-gray-900 shadow-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-white",
+                      )
+                      .value(timeDraft)
+                      .on("input", ({ value }) =>
+                        options.onChangeQueueSlotTime !== undefined
+                          ? options.onChangeQueueSlotTime(value)
+                          : undefined,
+                      ),
+                    options.onAddQueueSlot !== undefined &&
+                      PealButton(h, {
+                        children: [PealIcon(h, pealIcons.plus, "h-3.5 w-3.5"), "Add slot"],
+                        onPress: options.onAddQueueSlot,
+                        size: "sm",
+                        variant: "brand",
+                      }),
+                  ),
+                ],
+                description: `Weekly recurring publishing slots evaluated in ${options.timezone}.`,
+                key: "queue-add-slot",
+                layout: "split",
+                title: "Add recurring queue slot",
+              }),
+              PealSettingsGroupItem(h, {
+                children: [
+                  slots.length === 0
+                    ? h.p
+                        .class("text-xs text-gray-500 dark:text-obsidian-400")
+                        .children("No weekly queue slots configured yet.")
+                    : h.div.class("flex flex-wrap gap-2").children(
+                        slots.map((slot) => {
+                          const dayLabel = dayLabels[slot.dayOfWeek] ?? "Mon";
+
+                          return h.span
+                            .key(`qslot-${String(slot.dayOfWeek)}-${slot.time}`)
+                            .class(
+                              "inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-gray-50 px-3 py-1 text-xs font-medium tabular-nums text-gray-800 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-100",
+                            )
+                            .children(
+                              `${dayLabel} · ${slot.time}`,
+                              options.onRemoveQueueSlot !== undefined &&
+                                h.button
+                                  .attrs({
+                                    "aria-label": `Remove ${dayLabel} ${slot.time} slot`,
+                                    type: "button",
+                                  })
+                                  .class(
+                                    "ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full text-gray-400 hover:bg-gray-200 hover:text-gray-900 dark:hover:bg-obsidian-700 dark:hover:text-white cursor-pointer",
+                                  )
+                                  .on("click", options.onRemoveQueueSlot(slot.dayOfWeek, slot.time))
+                                  .children("×"),
+                            );
+                        }),
+                      ),
+                ],
+                description: "Click × on any slot to remove it and sync immediately.",
+                key: "queue-active-slots",
+                layout: "stacked",
+                title: `Active weekly slots (${String(slots.length)})`,
+              }),
+            ],
+            description: "Configure your workspace's default weekly cadence for auto-queued posts.",
+            key: "queue-schedule-group",
+            title: "Weekly Queue Schedule",
+          }),
+
+          PealSettingsGroup(h, {
+            children:
+              batches.length === 0
+                ? [
+                    PealSettingsGroupItem(h, {
+                      children: [
+                        options.onShareReviewBatch !== undefined &&
+                          PealButton(h, {
+                            children: ["Create review link"],
+                            onPress: options.onShareReviewBatch,
+                            size: "sm",
+                            variant: "secondary",
+                          }),
+                      ],
+                      description:
+                        "Share zero-login review links for clients to approve or request changes.",
+                      key: "review-batches-empty",
+                      layout: "inline",
+                      title: "No active review batches",
+                    }),
+                  ]
+                : batches.map((batch) => {
+                    const batchToneMap = {
+                      completed: "success",
+                      open: "lavender",
+                      revoked: "neutral",
+                    } as const;
+
+                    return PealSettingsGroupItem(h, {
+                      children: [
+                        h.div.class("flex items-center gap-2").children(
+                          PealBadge(h, {
+                            label: `${String(batch.decidedCount)}/${String(batch.postCount)} decided`,
+                            tone: batch.status === "completed" ? "success" : "blue",
+                          }),
+                          PealBadge(h, {
+                            label: batch.status,
+                            tone: batchToneMap[batch.status],
+                          }),
+                          batch.status === "open" &&
+                            options.onRevokeReviewBatch !== undefined &&
+                            PealButton(h, {
+                              children: ["Revoke"],
+                              onPress: options.onRevokeReviewBatch(batch.id),
+                              size: "sm",
+                              variant: "danger",
+                            }),
+                        ),
+                      ],
+                      description: `Expires ${batch.expiresAtLabel}`,
+                      key: `batch-row-${batch.id}`,
+                      layout: "inline",
+                      title: batch.title,
+                    });
+                  }),
+            description: "Zero-login client review links backed by WorkspaceReviews.",
+            key: "review-batches-group",
+            title: "Client Review Batches",
+          }),
+        );
+      })(),
+
+    // Slide-over Composer drawer (nested-shell panel)
     options.composerOpen &&
       (() => {
         const composerEvaluation = evaluateComposerDraft(
@@ -1149,38 +1407,38 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
             "aria-modal": "true",
             role: "dialog",
           })
-          .class("fixed inset-0 z-40 flex justify-end")
+          .class("fixed inset-0 z-40 flex justify-end p-0 sm:p-2")
           .children(
             h.button
               .attrs({ "aria-label": "Close composer", type: "button" })
-              .class("fixed inset-0 bg-zinc-100/60 backdrop-blur-md dark:bg-black/65")
+              .class("fixed inset-0 bg-black/50 backdrop-blur-[2px] dark:bg-black/70")
               .on("click", options.onCloseComposer),
             h.div
               .class(
-                "relative z-50 flex h-full w-full max-w-5xl flex-col border-l border-border bg-background shadow-2xl",
+                "relative z-50 flex h-full w-full max-w-5xl flex-col overflow-hidden bg-white shadow-2xl sm:rounded-2xl sm:border sm:border-gray-200 dark:bg-obsidian-900 dark:sm:border-obsidian-800",
               )
               .children(
                 h.header
                   .class(
-                    "flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-6",
+                    "flex h-14 shrink-0 items-center justify-between gap-3 border-b border-gray-200 bg-white px-6 dark:border-obsidian-800 dark:bg-obsidian-900",
                   )
                   .children(
                     h.div
-                      .class("flex items-center gap-2.5 text-[14px]")
+                      .class("flex items-center gap-2.5 text-sm")
                       .children(
                         h.button
                           .attrs({ type: "button" })
                           .class(
-                            "font-medium text-muted-foreground transition-colors hover:text-foreground cursor-pointer",
+                            "font-medium text-gray-500 transition-colors hover:text-gray-950 dark:text-obsidian-400 dark:hover:text-white cursor-pointer",
                           )
                           .on("click", options.onCloseComposer)
                           .children("Publish"),
                         h.span
                           .attr("aria-hidden", "true")
-                          .class("text-zinc-300 dark:text-zinc-700")
+                          .class("text-gray-300 dark:text-obsidian-600")
                           .children("›"),
                         h.span
-                          .class("font-semibold text-foreground")
+                          .class("font-medium text-gray-950 dark:text-white")
                           .children(
                             options.composer.draft.editingPostId === null
                               ? "New post"
@@ -1190,13 +1448,13 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
                     h.button
                       .attrs({ "aria-label": "Close composer drawer", type: "button" })
                       .class(
-                        "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer",
+                        "inline-flex h-8 w-8 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-obsidian-400 dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
                       )
                       .on("click", options.onCloseComposer)
-                      .children("×"),
+                      .children(PealIcon(h, pealIcons.x, "h-4 w-4")),
                   ),
                 h.div
-                  .class("flex-1 overflow-y-auto px-5 py-6 md:px-7")
+                  .class("flex-1 overflow-y-auto px-5 py-6 md:px-8")
                   .children(ComposerView(h, options.composer, composerEvaluation)),
                 ComposerStickyFooter(h, options.composer, composerEvaluation),
               ),

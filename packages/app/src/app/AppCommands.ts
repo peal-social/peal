@@ -14,6 +14,7 @@ import {
   cancelSubscriptionRpc,
   changeMemberRoleRpc,
   configureAdAccountWritesRpc,
+  configureQueueSlotsRpc,
   configureXGuardrailRpc,
   deleteMediaAssetRpc,
   disconnectAdAccountRpc,
@@ -29,7 +30,10 @@ import {
   removeMemberRpc,
   removePaymentMethodRpc,
   renameWorkspaceRpc,
+  reviewPostRpc,
+  revokeConnectLinkRpc,
   revokeInvitationRpc,
+  revokeReviewBatchRpc,
   revokeWebhookEndpointRpc,
   rollbackAdChangeRpc,
   rotateWebhookEndpointRpc,
@@ -74,6 +78,7 @@ import {
   rotateScimTokenRemote,
   saveByoXAppRemote,
   saveSamlConfigRemote,
+  sendTestWebhookRemote,
   signInWithEmailRemote,
   signOutRemote,
   signUpWithEmailRemote,
@@ -1645,4 +1650,72 @@ export const RotateWebhookEndpointCommand = Command.make(
     }),
   },
   (args) => Effect.promise(() => rotateWebhookEndpointRpc(args)),
+);
+
+export const ReviewPostCommand = Command.make(
+  "ReviewPost",
+  {
+    args: Schema.Struct({
+      comment: Schema.NullOr(Schema.String),
+      decision: Schema.Literals(["approved", "changesRequested"]),
+      postId: Schema.String,
+      reviewerName: Schema.String,
+      workspaceId: Schema.String,
+    }),
+  },
+  (args) => Effect.promise(() => reviewPostRpc(args)),
+);
+
+export const ConfigureQueueSlotsCommand = Command.make(
+  "ConfigureQueueSlots",
+  {
+    args: Schema.Struct({
+      slots: Schema.Array(
+        Schema.Struct({
+          dayOfWeek: Schema.Int,
+          time: Schema.String,
+        }),
+      ),
+      timeZone: Schema.String,
+      workspaceId: Schema.String,
+    }),
+  },
+  (args) => Effect.promise(() => configureQueueSlotsRpc(args)),
+);
+
+export const RevokeConnectLinkCommand = Command.make(
+  "RevokeConnectLink",
+  {
+    args: Schema.Struct({
+      connectLinkId: Schema.String,
+      workspaceId: Schema.String,
+    }),
+  },
+  ({ connectLinkId, workspaceId }) =>
+    Effect.promise(() => revokeConnectLinkRpc(workspaceId, connectLinkId)),
+);
+
+export const RevokeReviewBatchCommand = Command.make(
+  "RevokeReviewBatch",
+  {
+    args: Schema.Struct({
+      reviewBatchId: Schema.String,
+      workspaceId: Schema.String,
+    }),
+  },
+  ({ reviewBatchId, workspaceId }) =>
+    Effect.promise(() => revokeReviewBatchRpc(workspaceId, reviewBatchId)),
+);
+
+export const SendTestWebhookCommand = Command.make(
+  "SendTestWebhook",
+  {
+    args: Schema.Struct({
+      endpointId: Schema.String,
+      eventType: Schema.optional(Schema.String),
+      workspaceId: Schema.String,
+    }),
+  },
+  ({ endpointId, eventType, workspaceId }) =>
+    Effect.promise(() => sendTestWebhookRemote(workspaceId, endpointId, eventType)),
 );

@@ -31,7 +31,7 @@ export const OnboardingBanner = <M>(h: Html.H<M>, options: OnboardingBannerOptio
   return h.div.class("space-y-2.5").children(
     h.div
       .class(
-        "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2 dark:border-zinc-800 dark:bg-zinc-900/70",
+        "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-gray-50/80 px-4 py-2.5 dark:border-obsidian-700 dark:bg-obsidian-800/80",
       )
       .children(
         h.div
@@ -42,10 +42,10 @@ export const OnboardingBanner = <M>(h: Html.H<M>, options: OnboardingBannerOptio
               .class("h-1.5 w-1.5 shrink-0 rounded-full bg-[#415eee]"),
             isDemo && PealBadge(h, { label: "Demo mode", tone: "blue" }),
             h.p
-              .class("truncate text-zinc-600 dark:text-zinc-400")
+              .class("truncate text-gray-500 dark:text-obsidian-400")
               .children(
                 h.span
-                  .class("font-medium text-zinc-950 dark:text-zinc-50")
+                  .class("font-medium text-gray-950 dark:text-white")
                   .children(isDemo ? "Interactive sandbox" : "Sample week"),
                 isDemo
                   ? ` · ${options.workspaceName} (local only, zero backend writes)`
@@ -85,17 +85,21 @@ export const OnboardingBanner = <M>(h: Html.H<M>, options: OnboardingBannerOptio
       ),
     options.mcpSnippetOpen &&
       h.div
-        .class("space-y-2 rounded-lg border border-zinc-200/80 bg-zinc-950 p-3.5 text-zinc-100")
+        .class(
+          "space-y-2 rounded-2xl border border-gray-200 bg-obsidian-950 p-4 text-gray-100 dark:border-obsidian-700",
+        )
         .children(
-          h.div.class("flex items-center justify-between gap-2 text-[11px] text-zinc-400").children(
-            h.span.children(`MCP · OAuth 2.1 · ${displayEndpoint}`),
-            options.onCopyMcpSnippet !== undefined &&
-              PealCopyButton(h, {
-                ariaLabel: "Copy MCP JSON config",
-                copied: options.mcpCopied === true,
-                onCopy: options.onCopyMcpSnippet,
-              }),
-          ),
+          h.div
+            .class("flex items-center justify-between gap-2 text-[11px] text-obsidian-400")
+            .children(
+              h.span.children(`MCP · OAuth 2.1 · ${displayEndpoint}`),
+              options.onCopyMcpSnippet !== undefined &&
+                PealCopyButton(h, {
+                  ariaLabel: "Copy MCP JSON config",
+                  copied: options.mcpCopied === true,
+                  onCopy: options.onCopyMcpSnippet,
+                }),
+            ),
           PealCodeBlock(h, {
             code: buildOnboardingMcpSnippet(options.mcpEndpointUrl),
             lang: "json",

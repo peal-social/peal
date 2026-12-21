@@ -171,7 +171,12 @@ export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
     options.tabs !== undefined && options.tabs.every((tab) => tab.onSelect !== undefined);
 
   return h.section
-    .class(cx("overflow-hidden rounded-xl border border-border bg-card", options.className))
+    .class(
+      cx(
+        "overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-obsidian-700 dark:bg-obsidian-900",
+        options.className,
+      ),
+    )
     .children(
       // Integrated metric-tab strip directly atop the chart card
       hasTabs &&
@@ -183,7 +188,7 @@ export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
           })
           .class(
             cx(
-              "grid divide-x divide-y divide-border border-b border-border lg:divide-y-0",
+              "grid divide-x divide-y divide-gray-200 border-b border-gray-200 lg:divide-y-0 dark:divide-obsidian-700 dark:border-obsidian-700",
               tabGridClass(options.tabs.length),
             ),
           )

@@ -44,7 +44,7 @@ export const PealActionMenu = <M>(h: Html.H<M>, options: PealActionMenuOptions<M
       })
       .class(
         cx(
-          "inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
+          "inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee]/30 cursor-pointer",
           options.open
             ? "border-border bg-muted text-foreground"
             : "border-transparent text-muted-foreground hover:border-border hover:bg-muted hover:text-foreground",
@@ -56,7 +56,7 @@ export const PealActionMenu = <M>(h: Html.H<M>, options: PealActionMenuOptions<M
       h.div
         .attrs({ "aria-label": options.ariaLabel, role: "menu" })
         .class(
-          "absolute top-full right-0 z-40 mt-1 w-44 overflow-hidden rounded-xl border border-border bg-card p-1 shadow-xl shadow-zinc-950/12 dark:shadow-black/60",
+          "absolute top-full right-0 z-40 mt-1 w-44 overflow-hidden rounded-2xl border border-gray-200 bg-white p-1 shadow-xl shadow-black/10 dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/60",
         )
         .children(
           options.items.map((item) =>

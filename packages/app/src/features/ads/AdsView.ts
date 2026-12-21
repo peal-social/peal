@@ -314,7 +314,9 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                       .class("grid grid-cols-2 gap-2.5 sm:grid-cols-4")
                       .children(
                         h.div
-                          .class("rounded-lg border border-border bg-sidebar/60 p-2.5")
+                          .class(
+                            "rounded-xl border border-gray-200 bg-gray-50/80 p-3 dark:border-obsidian-700 dark:bg-obsidian-950/60",
+                          )
                           .children(
                             h.p.class("text-[11px] text-muted-foreground").children("Spend"),
                             h.p
@@ -324,7 +326,9 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                               .children(formatUsdCents(campaign.spendCents)),
                           ),
                         h.div
-                          .class("rounded-lg border border-border bg-sidebar/60 p-2.5")
+                          .class(
+                            "rounded-xl border border-gray-200 bg-gray-50/80 p-3 dark:border-obsidian-700 dark:bg-obsidian-950/60",
+                          )
                           .children(
                             h.p.class("text-[11px] text-muted-foreground").children("Daily budget"),
                             h.p
@@ -334,7 +338,9 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                               .children(formatUsdCents(campaign.dailyBudgetCents)),
                           ),
                         h.div
-                          .class("rounded-lg border border-border bg-sidebar/60 p-2.5")
+                          .class(
+                            "rounded-xl border border-gray-200 bg-gray-50/80 p-3 dark:border-obsidian-700 dark:bg-obsidian-950/60",
+                          )
                           .children(
                             h.p.class("text-[11px] text-muted-foreground").children("Clicks"),
                             h.p
@@ -344,7 +350,9 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                               .children(formatInteger(campaign.clicks)),
                           ),
                         h.div
-                          .class("rounded-lg border border-border bg-sidebar/60 p-2.5")
+                          .class(
+                            "rounded-xl border border-gray-200 bg-gray-50/80 p-3 dark:border-obsidian-700 dark:bg-obsidian-950/60",
+                          )
                           .children(
                             h.p.class("text-[11px] text-muted-foreground").children("Conversions"),
                             h.p
@@ -435,7 +443,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
                     ),
                 ),
                 h.p
-                  .class("text-[13px] leading-relaxed text-zinc-700 dark:text-zinc-300")
+                  .class("text-[13px] leading-relaxed text-gray-700 dark:text-obsidian-300")
                   .children(proposal.rationale),
                 account !== undefined &&
                   PealMeter(h, {

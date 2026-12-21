@@ -545,8 +545,8 @@ export const navIdOfRoute = (route: AppRoute): PealNavId =>
     Ads: (): PealNavId => "ads",
     Analytics: (): PealNavId => "analytics",
     Connect: (): PealNavId => "settings",
-    Demo: (): PealNavId => "publish",
-    Index: (): PealNavId => "publish",
+    Demo: (): PealNavId => "overview",
+    Index: (): PealNavId => "overview",
     Invite: (): PealNavId => "settings",
     Login: (): PealNavId => "publish",
     Media: (): PealNavId => "media",
@@ -568,7 +568,7 @@ export const navIdOfRoute = (route: AppRoute): PealNavId =>
     SettingsSecurity: (): PealNavId => "settings",
     SettingsWebhooks: (): PealNavId => "settings",
     Signup: (): PealNavId => "publish",
-    WorkspaceIndex: (): PealNavId => "publish",
+    WorkspaceIndex: (): PealNavId => "overview",
   });
 
 export const settingsNavIdOfRoute = (route: AppRoute): PealSettingsNavId | undefined =>
@@ -615,8 +615,8 @@ export const pageTitleOfRoute = (route: AppRoute): string =>
     Ads: () => "Ads",
     Analytics: () => "Analytics",
     Connect: () => "Connect accounts",
-    Demo: () => "Publish",
-    Index: () => "Publish",
+    Demo: () => "Overview",
+    Index: () => "Overview",
     Invite: () => "Accept invitation",
     Login: () => "Sign in",
     Media: () => "Media",
@@ -624,8 +624,8 @@ export const pageTitleOfRoute = (route: AppRoute): string =>
     OAuthConsent: () => "Authorize access",
     OnboardingWelcome: () => "Welcome",
     Publish: () => "Publish",
-    PublishNew: () => "Publish",
-    PublishPost: () => "Publish",
+    PublishNew: () => "New post",
+    PublishPost: () => "Edit post",
     Review: () => "Review",
     SettingsApiKeys: () => "API Keys",
     SettingsBilling: () => "Billing",
@@ -638,7 +638,7 @@ export const pageTitleOfRoute = (route: AppRoute): string =>
     SettingsSecurity: () => "Security",
     SettingsWebhooks: () => "Webhooks",
     Signup: () => "Create account",
-    WorkspaceIndex: () => "Publish",
+    WorkspaceIndex: () => "Overview",
   });
 
 const sectionPusher: Readonly<
@@ -647,6 +647,10 @@ const sectionPusher: Readonly<
   ads: (slug) => AppNavigation.Ads.push({ params: { workspace: slug } }),
   analytics: (slug) => AppNavigation.Analytics.push({ params: { workspace: slug } }),
   media: (slug) => AppNavigation.Media.push({ params: { workspace: slug } }),
+  overview: (slug) =>
+    slug === "demo"
+      ? AppNavigation.Demo.push()
+      : AppNavigation.WorkspaceIndex.push({ params: { workspace: slug } }),
   publish: (slug) => AppNavigation.Publish.push({ params: { workspace: slug } }),
   settings: (slug) => AppNavigation.SettingsGeneral.push({ params: { workspace: slug } }),
 };

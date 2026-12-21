@@ -6,6 +6,7 @@ import {
   CancelSubscription,
   ChangeMemberRole,
   ConfigureAdAccountWrites,
+  ConfigureQueueSlots,
   ConfigureXGuardrail,
   CreatePost,
   DeleteMediaAsset,
@@ -23,7 +24,10 @@ import {
   RemovePaymentMethod,
   RenameWorkspace,
   ReserveMediaUpload,
+  ReviewPost,
+  RevokeConnectLink,
   RevokeInvitation,
+  RevokeReviewBatch,
   RevokeWebhookEndpoint,
   RollbackAdChange,
   SchedulePost,
@@ -36,9 +40,11 @@ import {
   AdAccountId,
   AdCampaignId,
   AdChangeProposalId,
+  ConnectLinkId,
   MediaAssetId,
   PostId,
   PostTargetId,
+  ReviewBatchId,
   SocialAccountId,
   UserId,
   WebhookEndpointId,
@@ -49,6 +55,7 @@ import { MediaType } from "@peal/shared/Platforms";
 import type { XBillingMode } from "@peal/shared/Pricing";
 import type { WorkspaceRole } from "@peal/shared/Roles";
 import { TimeZone } from "@peal/shared/TimeZone";
+import { LocalTime } from "@peal/shared/WallClock";
 import type { SubscribableEventType } from "@peal/shared/WebhookEvents";
 import { initialsOf } from "@peal/ui/app";
 import * as Clock from "effect/Clock";
@@ -371,28 +378,38 @@ export const hydrateLiveWorkspace = async (
 
   const viewsProgram = Effect.gen(function* () {
     const client = yield* PealApi.Client;
-    const [membersView, connectionsView, postsView, adsView, analyticsView, entitlementsView] =
-      yield* Effect.all(
-        [
-          client.WorkspaceMembers.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
-          client.WorkspaceConnections.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
-          client.WorkspacePosts.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
-          client.WorkspaceAds.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
-          client.WorkspaceAnalytics.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
-          client.WorkspaceEntitlements.get(wsId, { headers }).pipe(
-            Effect.orElseSucceed(() => null),
-          ),
-        ],
-        { concurrency: 6 },
-      );
+    const [
+      membersView,
+      keysView,
+      connectionsView,
+      postsView,
+      reviewsView,
+      adsView,
+      analyticsView,
+      entitlementsView,
+    ] = yield* Effect.all(
+      [
+        client.WorkspaceMembers.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
+        client.WorkspaceKeys.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
+        client.WorkspaceConnections.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
+        client.WorkspacePosts.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
+        client.WorkspaceReviews.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
+        client.WorkspaceAds.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
+        client.WorkspaceAnalytics.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
+        client.WorkspaceEntitlements.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
+      ],
+      { concurrency: 8 },
+    );
 
     return {
       adsView,
       analyticsView,
       connectionsView,
       entitlementsView,
+      keysView,
       membersView,
       postsView,
+      reviewsView,
     };
   });
 
@@ -404,8 +421,10 @@ export const hydrateLiveWorkspace = async (
         analyticsView: null,
         connectionsView: null,
         entitlementsView: null,
+        keysView: null,
         membersView: null,
         postsView: null,
+        reviewsView: null,
       })),
     fetchEnterpriseState(workspaceId),
     getByoXAppRemote(workspaceId),
@@ -480,10 +499,53 @@ export const hydrateLiveWorkspace = async (
       },
     );
 
+    const connectLinks = Object.entries(views.connectionsView.connectLinks).map(([id, link]) => ({
+      expiresAtLabel: formatDateTimeShort(link.expiresAt),
+      id,
+      label: link.label,
+      maxUses: link.maxUses,
+      uses: link.uses,
+    }));
+
     next = {
       ...next,
+      connectLinks,
       connections,
     };
+  }
+
+  if (views.reviewsView !== null) {
+    const reviewBatches = Object.entries(views.reviewsView.batches).map(([id, batch]) => ({
+      decidedCount: batch.decidedCount,
+      expiresAtLabel: formatDateTimeShort(batch.expiresAt),
+      id,
+      postCount: batch.postCount,
+      status: batch.status,
+      title: batch.title,
+    }));
+
+    next = {
+      ...next,
+      reviewBatches,
+    };
+  }
+
+  if (views.keysView !== null && next.apiKeys.length === 0) {
+    const domainKeys = Object.entries(views.keysView.apiKeys).map(([id, key]) => ({
+      createdAt: "Synced",
+      id,
+      lastUsedAt: "Active",
+      name: key.label,
+      prefix: key.prefix,
+      scopes: [...key.scopes],
+    }));
+
+    if (domainKeys.length > 0) {
+      next = {
+        ...next,
+        apiKeys: domainKeys,
+      };
+    }
   }
 
   if (views.postsView !== null) {
@@ -1460,6 +1522,81 @@ export const deleteMediaAssetRpc = (
       client.DeleteMediaAsset(
         new DeleteMediaAsset({
           mediaId: MediaAssetId.make(mediaId),
+          workspaceId: wsId,
+        }),
+        { headers },
+      ),
+    ),
+  );
+
+export const reviewPostRpc = (input: {
+  readonly comment: string | null;
+  readonly decision: "approved" | "changesRequested";
+  readonly postId: string;
+  readonly reviewerName: string;
+  readonly workspaceId: string;
+}): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.ReviewPost(
+        new ReviewPost({
+          comment: input.comment,
+          decision: input.decision,
+          postId: PostId.make(input.postId),
+          reviewerName: input.reviewerName.trim() || "Workspace Reviewer",
+          workspaceId: wsId,
+        }),
+        { headers },
+      ),
+    ),
+  );
+
+export const configureQueueSlotsRpc = (input: {
+  readonly slots: readonly { readonly dayOfWeek: number; readonly time: string }[];
+  readonly timeZone: string;
+  readonly workspaceId: string;
+}): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.ConfigureQueueSlots(
+        new ConfigureQueueSlots({
+          slots: input.slots.map((slot) => ({
+            dayOfWeek: Math.min(6, Math.max(0, Math.trunc(slot.dayOfWeek))),
+            time: LocalTime.make(parseHourMinuteFromLabel(slot.time)),
+          })),
+          timeZone: TimeZone.make(input.timeZone || "UTC"),
+          workspaceId: wsId,
+        }),
+        { headers },
+      ),
+    ),
+  );
+
+export const revokeConnectLinkRpc = (
+  workspaceId: string,
+  connectLinkId: string,
+): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.RevokeConnectLink(
+        new RevokeConnectLink({
+          connectLinkId: ConnectLinkId.make(connectLinkId),
+          workspaceId: wsId,
+        }),
+        { headers },
+      ),
+    ),
+  );
+
+export const revokeReviewBatchRpc = (
+  workspaceId: string,
+  reviewBatchId: string,
+): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
+    Effect.asVoid(
+      client.RevokeReviewBatch(
+        new RevokeReviewBatch({
+          reviewBatchId: ReviewBatchId.make(reviewBatchId),
           workspaceId: wsId,
         }),
         { headers },

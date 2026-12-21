@@ -99,12 +99,12 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
   const hasError = options.error !== undefined && options.error !== null;
 
   return h.main
-    .class("min-h-screen bg-zinc-50 px-4 py-8 dark:bg-[#09090b] dark:text-zinc-50")
+    .class("min-h-screen bg-gray-100 px-4 py-8 dark:bg-obsidian-950 dark:text-white")
     .children(
       h.div.class("mx-auto max-w-2xl space-y-5").children(
         h.header
           .class(
-            "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)] dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none",
+            "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-4 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-none",
           )
           .children(
             h.div
@@ -113,9 +113,9 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
                 PealMarkSvg(h, { idPrefix: "connect-header", size: 26 }),
                 h.div.children(
                   h.h1
-                    .class("text-sm font-medium tracking-[-0.01em] text-zinc-950 dark:text-zinc-50")
+                    .class("text-sm font-medium tracking-[-0.01em] text-gray-950 dark:text-white")
                     .children(`Connect accounts · ${options.workspaceName}`),
-                  h.p.class("text-xs text-zinc-500 dark:text-zinc-400").children(options.token),
+                  h.p.class("text-xs text-gray-500 dark:text-obsidian-500").children(options.token),
                 ),
               ),
             PealBadge(h, {
@@ -171,7 +171,7 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
                     children: [
                       h.div.class("flex items-center justify-between gap-2").children(
                         h.span
-                          .class("text-xs text-zinc-500 dark:text-zinc-400")
+                          .class("text-xs text-gray-500 dark:text-obsidian-400")
                           .children(connected ? "Connected" : option.description),
                         PealButton(h, {
                           children: [connected ? "Reconnect" : "Connect"],
@@ -206,7 +206,7 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
                       children: [
                         h.div.class("flex items-center justify-between gap-2").children(
                           h.span
-                            .class("text-xs text-zinc-500 dark:text-zinc-400")
+                            .class("text-xs text-gray-500 dark:text-obsidian-400")
                             .children("Connects in read-only mode ($0 caps)"),
                           PealButton(h, {
                             children: [connected ? "Reconnect" : "Connect"],

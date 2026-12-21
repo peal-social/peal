@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { Route } from "effect/ui";
 
-export const PublishViewMode = Schema.Literals(["list", "calendar"]);
+export const PublishViewMode = Schema.Literals(["list", "calendar", "queue"]);
 export type PublishViewMode = typeof PublishViewMode.Type;
 
 /**

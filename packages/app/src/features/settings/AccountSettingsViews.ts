@@ -443,7 +443,7 @@ const themeCards: readonly {
   readonly label: string;
 }[] = [
   { description: "Crisp neutral daylight canvas.", id: "light", label: "Light" },
-  { description: "Low-glare dark zinc surfaces.", id: "dark", label: "Dark" },
+  { description: "Low-glare dark obsidian surfaces.", id: "dark", label: "Dark" },
   { description: "Follows your OS color scheme automatically.", id: "system", label: "System" },
 ];
 
@@ -551,10 +551,10 @@ export const AccountAppearanceSettingsView = <M>(
                 })
                 .class(
                   cx(
-                    "flex flex-col gap-3 rounded-xl border p-3 text-left transition-colors cursor-pointer",
+                    "flex flex-col gap-3 rounded-2xl border p-3.5 text-left transition-colors cursor-pointer",
                     selected
-                      ? "border-foreground bg-sidebar ring-1 ring-foreground"
-                      : "border-border bg-background hover:border-zinc-400 dark:hover:border-zinc-600",
+                      ? "border-[#415eee] bg-gray-50 ring-1 ring-[#415eee] dark:bg-obsidian-800"
+                      : "border-gray-200 bg-white hover:border-gray-300 dark:border-obsidian-700 dark:bg-obsidian-900 dark:hover:border-obsidian-600",
                   ),
                 )
                 .on("click", options.onChangeTheme(card.id))

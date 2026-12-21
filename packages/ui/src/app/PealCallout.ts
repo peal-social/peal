@@ -6,14 +6,14 @@ export type PealCalloutTone = "info" | "warning" | "danger" | "success" | "laven
 
 const calloutClasses: Readonly<Record<PealCalloutTone, string>> = {
   danger:
-    "border-red-200/80 bg-red-50/50 text-zinc-900 dark:border-red-500/30 dark:bg-red-950/35 dark:text-zinc-100",
-  info: "border-zinc-200/80 bg-zinc-50/70 text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-100",
+    "border-red-200/80 bg-red-50/60 text-gray-950 dark:border-red-500/30 dark:bg-red-950/35 dark:text-white",
+  info: "border-gray-200 bg-gray-50/80 text-gray-950 dark:border-obsidian-700 dark:bg-obsidian-800/80 dark:text-white",
   lavender:
-    "border-zinc-200/80 bg-zinc-50/70 text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-100",
+    "border-gray-200 bg-gray-50/80 text-gray-950 dark:border-obsidian-700 dark:bg-obsidian-800/80 dark:text-white",
   success:
-    "border-emerald-200/80 bg-emerald-50/50 text-zinc-900 dark:border-emerald-500/30 dark:bg-emerald-950/35 dark:text-zinc-100",
+    "border-emerald-200/80 bg-emerald-50/60 text-gray-950 dark:border-emerald-500/30 dark:bg-emerald-950/35 dark:text-white",
   warning:
-    "border-amber-200/90 bg-amber-50/55 text-zinc-900 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-zinc-100",
+    "border-amber-200/90 bg-amber-50/60 text-gray-950 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-white",
 };
 
 const dotClasses: Readonly<Record<PealCalloutTone, string>> = {
@@ -34,7 +34,7 @@ export interface PealCalloutOptions<M, A extends View.Children<M> = []> {
   readonly tone?: PealCalloutTone;
 }
 
-/** Calm, low-noise status notice inspired by effectcn Alert. */
+/** Calm, low-noise status notice with elevated Peal surfaces. */
 export const PealCallout = <M, A extends View.Children<M> = []>(
   h: Html.H<M>,
   options: PealCalloutOptions<M, A>,
@@ -46,7 +46,7 @@ export const PealCallout = <M, A extends View.Children<M> = []>(
     .attr("role", options.role ?? (tone === "danger" || tone === "warning" ? "alert" : "status"))
     .class(
       cx(
-        "flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-[13px]",
+        "flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-[13px]",
         calloutClasses[tone],
         options.className,
       ),
@@ -61,9 +61,9 @@ export const PealCallout = <M, A extends View.Children<M> = []>(
           h.div
             .class("min-w-0 space-y-0.5")
             .children(
-              h.p.class("font-medium text-zinc-900 dark:text-zinc-100").children(options.title),
+              h.p.class("font-medium text-gray-950 dark:text-white").children(options.title),
               h.p
-                .class("text-xs leading-relaxed text-zinc-500 dark:text-zinc-400")
+                .class("text-xs leading-relaxed text-gray-500 dark:text-obsidian-400")
                 .children(options.body),
             ),
         ),

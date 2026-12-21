@@ -237,7 +237,7 @@ export const MediaView = <M>(h: Html.H<M>, options: MediaViewOptions<M>) => {
                 showPreview &&
                   h.div
                     .class(
-                      "relative flex h-28 items-center justify-center overflow-hidden rounded-lg border border-border bg-sidebar bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] [background-size:12px_12px] text-center dark:bg-[radial-gradient(#27272a_1px,transparent_1px)]",
+                      "relative flex h-28 items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-gray-50 bg-[radial-gradient(#d1d5db_1px,transparent_1px)] [background-size:12px_12px] text-center dark:border-obsidian-700 dark:bg-obsidian-950 dark:bg-[radial-gradient(#27282b_1px,transparent_1px)]",
                     )
                     .children(
                       asset.publicUrl !== undefined &&

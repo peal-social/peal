@@ -9,9 +9,12 @@ export const APP_CACHE_VERSION = "2.2.0";
 export const THEME_STORAGE_KEY = "peal:theme";
 export const ONBOARDING_STORAGE_KEY = "peal:onboarding";
 export const DEFAULT_WORKSPACE_STORAGE_KEY = "peal:default-workspace";
+export const LAST_LOGIN_METHOD_COOKIE_NAME = "better-auth.last_used_login_method";
+export const LAST_LOGIN_METHOD_STORAGE_KEY = "peal:last-login-method";
 const SESSION_USER_STORAGE_KEY = "peal:session:userId";
 const SESSION_WORKSPACE_STORAGE_KEY = "peal:session:workspaceId";
 
+export type LastLoginMethod = "google" | "github" | "saml" | "email";
 export type PersistedTheme = "system" | "light" | "dark";
 export type PersistedOnboardingRole = "creator" | "agency";
 
@@ -145,6 +148,58 @@ export const saveDefaultWorkspaceSlug = (slug: string, storage?: Storage): void 
   } else {
     safeSetItem(target, DEFAULT_WORKSPACE_STORAGE_KEY, trimmed);
   }
+};
+
+const parseLastLoginMethod = (raw: string | null | undefined): LastLoginMethod | null => {
+  const normalized = raw?.trim().toLowerCase() ?? "";
+  if (
+    normalized === "google" ||
+    normalized === "github" ||
+    normalized === "saml" ||
+    normalized === "email"
+  ) {
+    return normalized;
+  }
+
+  return null;
+};
+
+const readCookieValue = (name: string): string | null => {
+  if (!("document" in globalThis)) {
+    return null;
+  }
+
+  const rawCookies = globalThis.document.cookie;
+  if (rawCookies.length === 0) {
+    return null;
+  }
+
+  const prefix = `${name}=`;
+  for (const part of rawCookies.split(";")) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+  }
+
+  return null;
+};
+
+/** Reads the user's last used sign-in method from Better Auth's `lastLoginMethod` cookie (or localStorage fallback). */
+export const readLastLoginMethod = (storage?: Storage): LastLoginMethod | null => {
+  const fromCookie = parseLastLoginMethod(readCookieValue(LAST_LOGIN_METHOD_COOKIE_NAME));
+  if (fromCookie !== null) {
+    return fromCookie;
+  }
+
+  return parseLastLoginMethod(
+    safeGetItem(resolveLocalStorage(storage), LAST_LOGIN_METHOD_STORAGE_KEY),
+  );
+};
+
+/** Mirrors the user's last used sign-in method in `localStorage` for split-origin deployments alongside Better Auth's cookie. */
+export const saveLastLoginMethod = (method: LastLoginMethod, storage?: Storage): void => {
+  safeSetItem(resolveLocalStorage(storage), LAST_LOGIN_METHOD_STORAGE_KEY, method);
 };
 
 export interface PersistedSessionScope {

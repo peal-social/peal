@@ -12,7 +12,7 @@ import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
-import { jwt, twoFactor } from "better-auth/plugins";
+import { jwt, lastLoginMethod, twoFactor } from "better-auth/plugins";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -560,6 +560,10 @@ const buildBetterAuthInstance = (input: {
       }),
       twoFactor({
         issuer: "Peal",
+      }),
+      lastLoginMethod({
+        cookieName: "better-auth.last_used_login_method",
+        customResolveMethod: (ctx) => (ctx.path.startsWith("/sso/") ? "saml" : null),
       }),
       oauthProvider({
         allowDynamicClientRegistration: true,

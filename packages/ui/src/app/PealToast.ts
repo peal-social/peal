@@ -149,7 +149,7 @@ export const PealToastStack = <M>(h: Html.H<M>, options: PealToastStackOptions<M
             .key(toast.id)
             .attrs({ role: toast.tone === "danger" ? "alert" : undefined })
             .class(
-              "pointer-events-auto flex w-full items-start gap-2.5 rounded-xl border border-border bg-card px-4 py-3 shadow-lg shadow-zinc-950/10 dark:shadow-black/60",
+              "pointer-events-auto flex w-full items-start gap-2.5 rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-lg shadow-black/10 dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/60",
             )
             .children(
               renderToastIcon(h, toast.tone),

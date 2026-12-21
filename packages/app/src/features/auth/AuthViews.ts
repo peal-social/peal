@@ -1,5 +1,15 @@
-import { PealBadge, PealButton, PealCard, PealInput, PealMarkSvg } from "@peal/ui/app";
+import {
+  cx,
+  PealBadge,
+  PealButton,
+  PealCard,
+  PealIcon,
+  pealIcons,
+  PealMarkSvg,
+} from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
+import type { LastLoginMethod } from "../../persistence/AppPersistence.ts";
+import { AuthAsciiShowcase } from "./AuthAsciiCanvas.ts";
 
 interface AuthViewOptions<M> {
   readonly authEmail: string;
@@ -11,6 +21,7 @@ interface AuthViewOptions<M> {
   readonly authSubmitting: boolean;
   readonly githubEnabled: boolean;
   readonly googleEnabled: boolean;
+  readonly lastLoginMethod?: LastLoginMethod | null;
   readonly mode: "login" | "signup";
   readonly onCancelTwoFactor: M;
   readonly onChangeEmail: (value: string) => M;
@@ -30,276 +41,405 @@ interface AuthViewOptions<M> {
   readonly twoFactorUseBackup: boolean;
 }
 
+const renderGoogleIcon = <M>(h: Html.H<M>) =>
+  h.svg
+    .attrs({ "aria-hidden": "true", fill: "none", viewBox: "0 0 18 18" })
+    .class("h-4 w-4 shrink-0")
+    .children(
+      h.path.attrs({
+        d: "M17.64 9.205c0-.639-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615Z",
+        fill: "#4285F4",
+      }),
+      h.path.attrs({
+        d: "M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18Z",
+        fill: "#34A853",
+      }),
+      h.path.attrs({
+        d: "M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332Z",
+        fill: "#FBBC05",
+      }),
+      h.path.attrs({
+        d: "M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58Z",
+        fill: "#EA4335",
+      }),
+    );
+
+const renderGitHubIcon = <M>(h: Html.H<M>) =>
+  h.svg
+    .attrs({ "aria-hidden": "true", fill: "currentColor", viewBox: "0 0 20 20" })
+    .class("h-4 w-4 shrink-0")
+    .children(
+      h.path.attrs({
+        "clip-rule": "evenodd",
+        d: "M10 1.5a8.5 8.5 0 0 0-2.688 16.564c.425.078.58-.184.58-.41 0-.202-.007-.738-.011-1.449-2.362.513-2.86-1.138-2.86-1.138-.386-.981-.943-1.242-.943-1.242-.771-.527.058-.517.058-.517.853.06 1.302.876 1.302.876.758 1.298 1.988.923 2.472.706.077-.549.297-.923.54-1.136-1.886-.214-3.868-.943-3.868-4.197 0-.927.331-1.685.875-2.279-.088-.215-.38-1.078.083-2.248 0 0 .714-.229 2.338.87a8.15 8.15 0 0 1 4.256 0c1.623-1.099 2.336-.87 2.336-.87.464 1.17.172 2.033.084 2.248.545.594.874 1.352.874 2.279 0 3.262-1.985 3.98-3.876 4.19.305.263.576.781.576 1.574 0 1.136-.01 2.052-.01 2.331 0 .228.153.492.584.409A8.501 8.501 0 0 0 10 1.5Z",
+        "fill-rule": "evenodd",
+      }),
+    );
+
+const renderLastUsedPill = <M>(h: Html.H<M>) =>
+  h.span
+    .class(
+      "pointer-events-none absolute -top-2.5 right-3 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[10px] font-medium leading-tight text-gray-700 shadow-2xs dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-200",
+    )
+    .children("Last used");
+
+const authHeading = (options: AuthViewOptions<unknown>): string => {
+  if (options.twoFactorRequired) {
+    return "Two-factor verification";
+  }
+
+  return options.mode === "signup" ? "Create your Peal account" : "Sign in to Peal";
+};
+
+const authSubtitle = (options: AuthViewOptions<unknown>): string | null => {
+  if (!options.twoFactorRequired) {
+    return null;
+  }
+
+  return options.twoFactorUseBackup
+    ? "Enter one of your single-use recovery backup codes."
+    : "Enter the 6-digit code from your authenticator app.";
+};
+
+const authSubmitLabel = (options: AuthViewOptions<unknown>): string => {
+  const isSignup = options.mode === "signup";
+  if (options.authSubmitting) {
+    return isSignup ? "Creating account…" : "Signing in…";
+  }
+
+  return isSignup ? "Create account" : "Sign in with email";
+};
+
+const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
+  h.form
+    .class("space-y-4")
+    .on("submit", options.onSubmitTwoFactor, { preventDefault: true })
+    .children(
+      h.div.class("space-y-1.5").children(
+        h.label
+          .attr("for", "auth-2fa-code")
+          .class("block text-xs font-medium text-gray-700 dark:text-obsidian-300")
+          .children(options.twoFactorUseBackup ? "Backup recovery code" : "Authenticator code"),
+        h.input
+          .attrs({
+            autocomplete: "one-time-code",
+            id: "auth-2fa-code",
+            inputmode: options.twoFactorUseBackup ? "text" : "numeric",
+            placeholder: options.twoFactorUseBackup ? "PEAL-XXXX-XXXX" : "123456",
+            type: "text",
+          })
+          .class(
+            "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 font-mono text-sm tracking-wider text-gray-950 placeholder:text-gray-400 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white",
+          )
+          .value(options.twoFactorCode)
+          .on("input", ({ value }) => options.onChangeTwoFactorCode(value)),
+      ),
+      PealButton(h, {
+        children: [options.authSubmitting ? "Verifying…" : "Verify & sign in"],
+        className: "w-full",
+        disabled: options.authSubmitting || options.twoFactorCode.trim().length < 6,
+        onPress: options.onSubmitTwoFactor,
+        size: "lg",
+        type: "submit",
+        variant: "primary",
+      }),
+      h.div.class("flex items-center justify-between pt-1 text-xs").children(
+        h.button
+          .attr("type", "button")
+          .class(
+            "text-gray-500 transition-colors hover:text-gray-950 dark:text-obsidian-400 dark:hover:text-white cursor-pointer",
+          )
+          .on("click", options.onToggleTwoFactorBackup)
+          .children(
+            options.twoFactorUseBackup
+              ? "Use authenticator app code"
+              : "Use a backup recovery code",
+          ),
+        h.button
+          .attr("type", "button")
+          .class(
+            "text-gray-500 transition-colors hover:text-gray-950 dark:text-obsidian-400 dark:hover:text-white cursor-pointer",
+          )
+          .on("click", options.onCancelTwoFactor)
+          .children("Back to sign in"),
+      ),
+    );
+
+const oauthPillClass = (featured: boolean): string =>
+  cx(
+    "relative flex h-10 w-full items-center justify-center gap-2.5 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-blue-500/25 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50",
+    featured
+      ? "bg-gray-950 text-white hover:bg-gray-800 dark:bg-white dark:text-gray-950 dark:hover:bg-gray-100"
+      : "border border-gray-200 bg-gray-100 text-gray-900 hover:bg-gray-200/80 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-white dark:hover:bg-obsidian-700",
+  );
+
+const renderProviderStack = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
+  const last = options.lastLoginMethod ?? null;
+  const googleFeatured = last === "google" || last === null;
+  const githubFeatured = last === "github";
+  const samlFeatured = last === "saml";
+
+  return h.div.class("space-y-2.5").children(
+    h.button
+      .attrs({
+        ...(options.authSubmitting ? { disabled: "" } : {}),
+        type: "button",
+      })
+      .class(oauthPillClass(googleFeatured))
+      .on("click", options.onStartSocialAuth("google"))
+      .children(
+        renderGoogleIcon(h),
+        h.span.children("Sign in with Google"),
+        last === "google" && renderLastUsedPill(h),
+      ),
+
+    h.button
+      .attrs({
+        ...(options.authSubmitting ? { disabled: "" } : {}),
+        type: "button",
+      })
+      .class(oauthPillClass(githubFeatured))
+      .on("click", options.onStartSocialAuth("github"))
+      .children(
+        renderGitHubIcon(h),
+        h.span.children("Sign in with GitHub"),
+        last === "github" && renderLastUsedPill(h),
+      ),
+
+    h.details
+      .attrs(options.authSamlDomain.trim().length > 0 ? { open: "" } : {})
+      .class("group")
+      .children(
+        h.summary
+          .class(cx(oauthPillClass(samlFeatured), "list-none [&::-webkit-details-marker]:hidden"))
+          .children(
+            PealIcon(h, pealIcons.lock, "h-3.5 w-3.5 shrink-0 opacity-80"),
+            h.span.children("Continue with SAML 2.0 SSO"),
+            last === "saml" && renderLastUsedPill(h),
+          ),
+        h.form
+          .class("mt-2.5 flex items-center gap-2")
+          .on("submit", options.onSubmitSamlSso, { preventDefault: true })
+          .children(
+            h.label.attr("for", "auth-saml-domain").class("sr-only").children("Company SSO domain"),
+            h.input
+              .attrs({
+                id: "auth-saml-domain",
+                placeholder: "company.example",
+                type: "text",
+              })
+              .class(
+                "h-10 min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-400 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-500",
+              )
+              .value(options.authSamlDomain)
+              .on("input", ({ value }) => options.onChangeSamlDomain(value)),
+            PealButton(h, {
+              children: ["Continue"],
+              disabled: options.authSubmitting || options.authSamlDomain.trim().length < 3,
+              onPress: options.onSubmitSamlSso,
+              size: "md",
+              type: "submit",
+              variant: "secondary",
+            }),
+          ),
+      ),
+  );
+};
+
+const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
+  const isSignup = options.mode === "signup";
+  const showPassword = isSignup || options.authEmail.trim().length > 0;
+  const emailDisabled =
+    options.authSubmitting ||
+    options.authEmail.trim().length === 0 ||
+    options.authPassword.length === 0;
+  const emailLastUsed = options.lastLoginMethod === "email";
+
+  return h.form
+    .class("space-y-2.5")
+    .on("submit", options.onSubmitEmailAuth, { preventDefault: true })
+    .children(
+      isSignup &&
+        h.div.children(
+          h.label.attr("for", "auth-name").class("sr-only").children("Full name"),
+          h.input
+            .attrs({
+              autocomplete: "name",
+              id: "auth-name",
+              placeholder: "Full name",
+              type: "text",
+            })
+            .class(
+              "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-400 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-500",
+            )
+            .value(options.authName)
+            .on("input", ({ value }) => options.onChangeName(value)),
+        ),
+      h.div.children(
+        h.label.attr("for", "auth-email").class("sr-only").children("Email"),
+        h.input
+          .attrs({
+            autocomplete: "email",
+            id: "auth-email",
+            placeholder: "Email",
+            type: "email",
+          })
+          .class(
+            "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-400 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-500",
+          )
+          .value(options.authEmail)
+          .on("input", ({ value }) => options.onChangeEmail(value)),
+      ),
+      showPassword &&
+        h.div.children(
+          h.label.attr("for", "auth-password").class("sr-only").children("Password"),
+          h.input
+            .attrs({
+              autocomplete: isSignup ? "new-password" : "current-password",
+              id: "auth-password",
+              placeholder: "Password",
+              type: "password",
+            })
+            .class(
+              "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-400 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-500",
+            )
+            .value(options.authPassword)
+            .on("input", ({ value }) => options.onChangePassword(value)),
+        ),
+      h.div.class("relative pt-0.5").children(
+        PealButton(h, {
+          children: [authSubmitLabel(options)],
+          className: "w-full",
+          disabled: emailDisabled,
+          onPress: options.onSubmitEmailAuth,
+          size: "lg",
+          type: "submit",
+          variant: emailLastUsed ? "primary" : "secondary",
+        }),
+        emailLastUsed && renderLastUsedPill(h),
+      ),
+    );
+};
+
+const renderTermsNotice = <M>(h: Html.H<M>) =>
+  h.p
+    .class("pt-1 text-center text-xs leading-relaxed text-gray-500 dark:text-obsidian-500")
+    .children(
+      "By using Peal, you agree to our ",
+      h.a
+        .attrs({ href: "https://peal.social/terms", rel: "noreferrer", target: "_blank" })
+        .class(
+          "text-gray-700 underline-offset-4 transition-colors hover:text-gray-950 hover:underline dark:text-obsidian-300 dark:hover:text-white",
+        )
+        .children("Terms of Service"),
+      " & ",
+      h.a
+        .attrs({ href: "https://peal.social/privacy", rel: "noreferrer", target: "_blank" })
+        .class(
+          "text-gray-700 underline-offset-4 transition-colors hover:text-gray-950 hover:underline dark:text-obsidian-300 dark:hover:text-white",
+        )
+        .children("Privacy Policy"),
+      ".",
+    );
+
 /**
- * Calm, minimalist Better Auth Enterprise sign-in / sign-up screen (`/login`, `/signup`)
- * supporting Email/Password, 2FA (TOTP + backup codes), Google/GitHub OAuth (when configured),
- * and Enterprise SAML 2.0 SSO.
+ * Calm 2-column split sign-in / sign-up screen (`/login`, `/signup`) with streamlined OAuth,
+ * SAML SSO, and email sign-in on the left, Better Auth `lastLoginMethod` badges, tailored Peal
+ * Terms & Privacy notice, and a full-bleed animated Peal prism ASCII artwork on the right.
  */
 export const AuthScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
   const isSignup = options.mode === "signup";
-  const hasSocialProviders = options.googleEnabled || options.githubEnabled;
+  const subtitle = authSubtitle(options);
 
   return h.main
     .class(
-      "min-h-screen flex items-center justify-center bg-neutral-100 px-4 py-10 dark:bg-zinc-950",
+      "grid min-h-screen grid-cols-1 bg-white text-gray-950 lg:grid-cols-2 dark:bg-obsidian-950 dark:text-white",
     )
     .children(
-      h.div.class("w-full max-w-md space-y-5").children(
-        h.div.class("text-center space-y-1.5").children(
+      h.div
+        .class("flex min-h-screen flex-col justify-between px-6 py-8 sm:px-12 lg:px-16 lg:py-10")
+        .children(
+          h.header
+            .class("flex items-center gap-2.5")
+            .children(
+              PealMarkSvg(h, { idPrefix: "auth-mark", size: 26 }),
+              h.span
+                .class("text-base font-semibold tracking-[-0.02em] text-gray-950 dark:text-white")
+                .children("Peal"),
+            ),
+
           h.div
-            .class("mx-auto flex h-10 w-10 items-center justify-center")
-            .children(PealMarkSvg(h, { idPrefix: "auth-mark", size: 32 })),
-          h.h1.class("text-xl font-semibold tracking-tight text-foreground").children(
-            (() => {
-              if (options.twoFactorRequired) {
-                return "Two-factor verification";
-              }
-
-              return isSignup ? "Create your Peal account" : "Sign in to Peal";
-            })(),
-          ),
-          h.p.class("text-sm text-muted-foreground").children(
-            (() => {
-              if (options.twoFactorRequired) {
-                return options.twoFactorUseBackup
-                  ? "Enter one of your single-use recovery backup codes."
-                  : "Enter the 6-digit code from your authenticator app.";
-              }
-
-              return isSignup
-                ? "Start scheduling across 8 social platforms and Meta/Google Ads."
-                : "Continue to your social & ads control plane.";
-            })(),
-          ),
-        ),
-        PealCard(h, {
-          children: [
-            options.authError !== null &&
+            .class("mx-auto my-auto w-full max-w-[360px] py-10")
+            .children(
               h.div
-                .attr("role", "alert")
-                .class(
-                  "mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
-                )
-                .children(options.authError),
-            options.authNotice !== undefined &&
-              options.authNotice !== null &&
-              h.div
-                .attr("role", "status")
-                .class(
-                  "mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300",
-                )
-                .children(options.authNotice),
-            options.twoFactorRequired &&
-              h.form
-                .class("space-y-3")
-                .on("submit", options.onSubmitTwoFactor, { preventDefault: true })
+                .class("mb-7 space-y-2")
                 .children(
-                  h.div.class("space-y-1.5").children(
-                    h.label
-                      .attr("for", "auth-2fa-code")
-                      .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-                      .children(
-                        options.twoFactorUseBackup ? "Backup recovery code" : "Authenticator code",
-                      ),
-                    h.input
-                      .attrs({
-                        autocomplete: "one-time-code",
-                        id: "auth-2fa-code",
-                        inputmode: options.twoFactorUseBackup ? "text" : "numeric",
-                        placeholder: options.twoFactorUseBackup ? "PEAL-XXXX-XXXX" : "123456",
-                        type: "text",
-                      })
-                      .class(
-                        "h-9 w-full rounded-md border border-border bg-card px-3 font-mono text-[13px] tracking-wider text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40",
-                      )
-                      .value(options.twoFactorCode)
-                      .on("input", ({ value }) => options.onChangeTwoFactorCode(value)),
-                  ),
-                  PealButton(h, {
-                    children: [options.authSubmitting ? "Verifying…" : "Verify & sign in"],
-                    className: "w-full",
-                    disabled: options.authSubmitting || options.twoFactorCode.trim().length < 6,
-                    onPress: options.onSubmitTwoFactor,
-                    type: "submit",
-                    variant: "primary",
-                  }),
-                  h.div.class("flex items-center justify-between pt-1 text-xs").children(
-                    h.button
-                      .attr("type", "button")
-                      .class("text-muted-foreground hover:text-foreground cursor-pointer")
-                      .on("click", options.onToggleTwoFactorBackup)
-                      .children(
-                        options.twoFactorUseBackup
-                          ? "Use authenticator app code"
-                          : "Use a backup recovery code",
-                      ),
-                    h.button
-                      .attr("type", "button")
-                      .class("text-muted-foreground hover:text-foreground cursor-pointer")
-                      .on("click", options.onCancelTwoFactor)
-                      .children("Back to sign in"),
-                  ),
+                  h.h1
+                    .class("text-2xl font-medium tracking-[-0.02em] text-gray-950 dark:text-white")
+                    .children(authHeading(options)),
+                  subtitle !== null &&
+                    h.p
+                      .class("text-sm leading-relaxed text-gray-500 dark:text-obsidian-400")
+                      .children(subtitle),
                 ),
-            !options.twoFactorRequired &&
-              h.div.class("space-y-4").children(
-                hasSocialProviders &&
-                  h.div.class("space-y-2").children(
-                    options.googleEnabled &&
-                      PealButton(h, {
-                        children: ["Continue with Google"],
-                        className: "w-full",
-                        disabled: options.authSubmitting,
-                        onPress: options.onStartSocialAuth("google"),
-                        variant: "secondary",
-                      }),
-                    options.githubEnabled &&
-                      PealButton(h, {
-                        children: ["Continue with GitHub"],
-                        className: "w-full",
-                        disabled: options.authSubmitting,
-                        onPress: options.onStartSocialAuth("github"),
-                        variant: "secondary",
-                      }),
-                    h.div
-                      .class("flex items-center gap-3 pt-1")
-                      .children(
-                        h.div.class("h-px flex-1 bg-border"),
-                        h.span
-                          .class("text-[11px] uppercase tracking-wider text-muted-foreground")
-                          .children("Or continue with email"),
-                        h.div.class("h-px flex-1 bg-border"),
-                      ),
-                  ),
-                h.form
-                  .class("space-y-3")
-                  .on("submit", options.onSubmitEmailAuth, { preventDefault: true })
-                  .children(
-                    isSignup &&
-                      h.div.class("space-y-1.5").children(
-                        h.label
-                          .attr("for", "auth-name")
-                          .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-                          .children("Full name"),
-                        h.input
-                          .attrs({
-                            autocomplete: "name",
-                            id: "auth-name",
-                            placeholder: "Alex Rivera",
-                            type: "text",
-                          })
-                          .class(
-                            "h-9 w-full rounded-md border border-border bg-card px-3 text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40",
-                          )
-                          .value(options.authName)
-                          .on("input", ({ value }) => options.onChangeName(value)),
-                      ),
-                    h.div.class("space-y-1.5").children(
-                      h.label
-                        .attr("for", "auth-email")
-                        .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-                        .children("Work email"),
-                      h.input
-                        .attrs({
-                          autocomplete: "email",
-                          id: "auth-email",
-                          placeholder: "you@company.com",
-                          type: "email",
-                        })
-                        .class(
-                          "h-9 w-full rounded-md border border-border bg-card px-3 text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40",
-                        )
-                        .value(options.authEmail)
-                        .on("input", ({ value }) => options.onChangeEmail(value)),
+              options.authError !== null &&
+                h.div
+                  .attr("role", "alert")
+                  .class(
+                    "mb-5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
+                  )
+                  .children(options.authError),
+              options.authNotice !== undefined &&
+                options.authNotice !== null &&
+                h.div
+                  .attr("role", "status")
+                  .class(
+                    "mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300",
+                  )
+                  .children(options.authNotice),
+              options.twoFactorRequired
+                ? renderTwoFactorForm(h, options)
+                : h.div
+                    .class("space-y-5")
+                    .children(
+                      renderProviderStack(h, options),
+                      h.div
+                        .class("flex items-center gap-3")
+                        .children(
+                          h.div.class("h-px flex-1 bg-gray-200 dark:bg-obsidian-800"),
+                          h.span
+                            .class("text-xs text-gray-400 dark:text-obsidian-500")
+                            .children("or"),
+                          h.div.class("h-px flex-1 bg-gray-200 dark:bg-obsidian-800"),
+                        ),
+                      renderEmailAuthForm(h, options),
+                      renderTermsNotice(h),
                     ),
-                    h.div.class("space-y-1.5").children(
-                      h.label
-                        .attr("for", "auth-password")
-                        .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-                        .children("Password"),
-                      h.input
-                        .attrs({
-                          autocomplete: isSignup ? "new-password" : "current-password",
-                          id: "auth-password",
-                          placeholder: "••••••••••••",
-                          type: "password",
-                        })
-                        .class(
-                          "h-9 w-full rounded-md border border-border bg-card px-3 text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40",
-                        )
-                        .value(options.authPassword)
-                        .on("input", ({ value }) => options.onChangePassword(value)),
-                    ),
-                    PealButton(h, {
-                      children: [
-                        (() => {
-                          if (options.authSubmitting) {
-                            return isSignup ? "Creating account…" : "Signing in…";
-                          }
+            ),
 
-                          return isSignup ? "Create account" : "Continue with email";
-                        })(),
-                      ],
-                      className: "w-full",
-                      disabled:
-                        options.authSubmitting ||
-                        options.authEmail.trim().length === 0 ||
-                        options.authPassword.length === 0,
-                      onPress: options.onSubmitEmailAuth,
-                      type: "submit",
-                      variant: "primary",
-                    }),
-                  ),
-                h.div
-                  .class("flex items-center gap-3")
-                  .children(
-                    h.div.class("h-px flex-1 bg-border"),
-                    h.span
-                      .class("text-[11px] uppercase tracking-wider text-muted-foreground")
-                      .children("Enterprise SSO"),
-                    h.div.class("h-px flex-1 bg-border"),
-                  ),
-                h.form
-                  .class("space-y-2.5")
-                  .on("submit", options.onSubmitSamlSso, { preventDefault: true })
-                  .children(
-                    PealInput(h, {
-                      id: "auth-saml-domain",
-                      label: "Company SSO domain",
-                      onInput: options.onChangeSamlDomain,
-                      placeholder: "company.example",
-                      value: options.authSamlDomain,
-                    }),
-                    PealButton(h, {
-                      children: ["Continue with SAML 2.0 SSO"],
-                      className: "w-full",
-                      disabled: options.authSubmitting || options.authSamlDomain.trim().length < 3,
-                      onPress: options.onSubmitSamlSso,
-                      type: "submit",
-                      variant: "secondary",
-                    }),
-                  ),
-                h.div
-                  .class("border-t border-border pt-4 flex items-center justify-between text-xs")
-                  .children(
-                    h.button
-                      .attr("type", "button")
-                      .class("text-muted-foreground hover:text-foreground cursor-pointer")
-                      .on("click", options.onNavigateMode(isSignup ? "login" : "signup"))
-                      .children(
-                        isSignup
-                          ? "Already have an account? Sign in"
-                          : "New to Peal? Create account",
-                      ),
-                    h.button
-                      .attr("type", "button")
-                      .class("font-medium text-foreground hover:underline cursor-pointer")
-                      .on("click", options.onContinueDemo)
-                      .children("Explore interactive demo →"),
-                  ),
-              ),
-          ],
-        }),
-      ),
+          h.footer
+            .class("flex flex-wrap items-center gap-5 text-xs text-gray-500 dark:text-obsidian-500")
+            .children(
+              h.button
+                .attr("type", "button")
+                .class("transition-colors hover:text-gray-950 dark:hover:text-white cursor-pointer")
+                .on("click", options.onNavigateMode(isSignup ? "login" : "signup"))
+                .children(
+                  isSignup ? "Already have an account? Sign in" : "New to Peal? Create account",
+                ),
+              h.button
+                .attr("type", "button")
+                .class(
+                  "inline-flex items-center gap-1 transition-colors hover:text-gray-950 dark:hover:text-white cursor-pointer",
+                )
+                .on("click", options.onContinueDemo)
+                .children("Interactive demo", PealIcon(h, pealIcons.arrowUpRight, "h-3 w-3")),
+            ),
+        ),
+
+      h.aside
+        .class("hidden p-4 lg:flex")
+        .children(AuthAsciiShowcase(h, { key: "auth-ascii-showcase" })),
     );
 };
 
@@ -321,7 +461,7 @@ interface OAuthConsentViewOptions<M> {
 export const OAuthConsentView = <M>(h: Html.H<M>, options: OAuthConsentViewOptions<M>) =>
   h.main
     .class(
-      "min-h-screen flex items-center justify-center bg-neutral-100 px-4 py-10 dark:bg-zinc-950",
+      "min-h-screen flex items-center justify-center bg-gray-100 px-4 py-10 dark:bg-obsidian-950",
     )
     .children(
       h.div.class("w-full max-w-md space-y-5").children(
@@ -345,11 +485,11 @@ export const OAuthConsentView = <M>(h: Html.H<M>, options: OAuthConsentViewOptio
               h.div
                 .attr("role", "alert")
                 .class(
-                  "mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
+                  "mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
                 )
                 .children(options.error),
             h.div
-              .class("mt-4 rounded-lg border border-border bg-muted/40 p-3 space-y-1.5")
+              .class("mt-4 rounded-xl border border-border bg-muted/40 p-3 space-y-1.5")
               .children(
                 h.div
                   .class("text-[11px] font-medium uppercase tracking-wider text-muted-foreground")
@@ -401,7 +541,7 @@ interface InviteAcceptViewOptions<M> {
 export const InviteAcceptView = <M>(h: Html.H<M>, options: InviteAcceptViewOptions<M>) =>
   h.main
     .class(
-      "min-h-screen flex items-center justify-center bg-neutral-100 px-4 py-10 dark:bg-zinc-950",
+      "min-h-screen flex items-center justify-center bg-gray-100 px-4 py-10 dark:bg-obsidian-950",
     )
     .children(
       h.div.class("w-full max-w-md space-y-5").children(
@@ -424,7 +564,7 @@ export const InviteAcceptView = <M>(h: Html.H<M>, options: InviteAcceptViewOptio
               h.div
                 .attr("role", "alert")
                 .class(
-                  "mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
+                  "mb-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
                 )
                 .children(options.error),
             h.p

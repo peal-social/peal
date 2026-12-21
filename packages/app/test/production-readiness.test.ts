@@ -1046,7 +1046,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
           .expect(Locator.text("Account created. Check your inbox before signing in."))
           .toExist();
         scene.expect(HtmlLocator.role("menuitem", { name: "Rotate secret" })).toExist();
-        scene.expect(HtmlLocator.role("menuitem", { name: "Send test event" })).toBeAbsent();
+        scene.expect(HtmlLocator.role("menuitem", { name: "Send test event" })).toExist();
         scene.expect(HtmlLocator.role("menuitem", { name: "Pause endpoint" })).toBeAbsent();
         scene
           .expect(

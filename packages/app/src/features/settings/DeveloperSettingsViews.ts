@@ -599,15 +599,11 @@ export const DeveloperWebhooksSettingsView = <M>(
                 PealActionMenu(h, {
                   ariaLabel: `Actions for ${hook.url}`,
                   items: [
-                    ...(options.isLiveMode === true
-                      ? []
-                      : [
-                          {
-                            id: "test",
-                            label: "Send test event",
-                            onSelect: options.onSendTestWebhook(hook.id),
-                          },
-                        ]),
+                    {
+                      id: "test",
+                      label: "Send test event",
+                      onSelect: options.onSendTestWebhook(hook.id),
+                    },
                     {
                       id: "rotate",
                       label: "Rotate secret",

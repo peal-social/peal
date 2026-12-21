@@ -1,0 +1,469 @@
+import { isXLinkPostBlocked } from "@peal/shared/Pricing";
+import type { PealFilterBarMenu } from "@peal/ui/app";
+import { PealButton, PealCard, PealIcon, pealIcons } from "@peal/ui/app";
+import type { Html } from "effect/ui/html";
+import { AdsView } from "../../features/ads/AdsView.ts";
+import { AnalyticsView, buildOrganicCsv } from "../../features/analytics/AnalyticsView.ts";
+import { MediaView } from "../../features/media/MediaView.ts";
+import { AppModals } from "../../features/modals/AppModals.ts";
+import { OverviewView } from "../../features/overview/OverviewView.ts";
+import { PublishView } from "../../features/publish/PublishView.ts";
+import { AppRoute } from "../../routes.ts";
+import type { SampleWorkspace } from "../../state/WorkspaceData.ts";
+import { planBadgeLabel } from "../AppHelpers.ts";
+import type { AppModel } from "../handlers/shared.ts";
+import { AppMessage, isLiveMutating } from "../handlers/shared.ts";
+import { renderSettingsRoute } from "./AppSettingsRouter.ts";
+
+interface WorkspaceRenderContext {
+  readonly model: AppModel;
+  readonly runtimeHostPrefix: string;
+  readonly runtimeMcpUrl: string;
+  readonly workspace: SampleWorkspace;
+}
+
+/** Builds contextual pill header actions for the active workspace or settings route. */
+export const buildHeaderActions = (
+  h: Html.H<AppMessage>,
+  model: AppModel,
+  workspace: SampleWorkspace,
+) => {
+  const isPublishRoute =
+    model.route._tag === "Publish" ||
+    model.route._tag === "PublishNew" ||
+    model.route._tag === "PublishPost";
+  const reviewCount = workspace.posts.filter((post) => post.status === "inReview").length;
+  const showShareReviewAction =
+    reviewCount > 0 || workspace.planTier === "agency" || model.onboardingRole === "agency";
+
+  return [
+    isPublishRoute &&
+      showShareReviewAction &&
+      PealButton(h, {
+        children: ["Share review link"],
+        key: "hdr-review-link",
+        onPress: AppMessage.OpenedReviewBatchPreview(),
+        size: "sm",
+        variant: "secondary",
+      }),
+    isPublishRoute &&
+      PealButton(h, {
+        children: ["New post"],
+        key: "hdr-new-post",
+        onPress: AppMessage.OpenedNewPost(),
+        shortcut: "C",
+        size: "sm",
+        variant: "primary",
+      }),
+    model.route._tag === "Media" &&
+      PealButton(h, {
+        children: ["Upload media"],
+        key: "hdr-upload-media",
+        onPress: AppMessage.OpenedModal({ modal: "uploadMedia" }),
+        size: "sm",
+        variant: "primary",
+      }),
+    (model.route._tag === "Analytics" || model.route._tag === "Ads") &&
+      PealButton(h, {
+        children: ["New post"],
+        key: "hdr-quick-post",
+        onPress: AppMessage.OpenedNewPost(),
+        shortcut: "C",
+        size: "sm",
+        variant: "primary",
+      }),
+    model.route._tag === "SettingsConnections" &&
+      h.button
+        .key("hdr-connect-link-icon")
+        .attrs({
+          "aria-label": "Client connect link",
+          title: "Share zero-login Client Connect Link",
+          type: "button",
+        })
+        .class(
+          "inline-flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-300 dark:hover:text-white cursor-pointer",
+        )
+        .on("click", AppMessage.OpenedModal({ modal: "clientConnectLink" }))
+        .children(PealIcon(h, pealIcons.link2, "h-4 w-4 shrink-0")),
+    model.route._tag === "SettingsConnections" &&
+      PealButton(h, {
+        children: ["Add connection"],
+        key: "hdr-add-connection",
+        onPress: AppMessage.OpenedModal({ modal: "addConnection" }),
+        size: "sm",
+        variant: "primary",
+      }),
+    model.route._tag === "SettingsMembers" &&
+      PealButton(h, {
+        children: ["Invite member"],
+        key: "hdr-invite-member",
+        onPress: AppMessage.OpenedModal({ modal: "inviteMember" }),
+        shortcut: "M",
+        size: "sm",
+        variant: "primary",
+      }),
+    model.route._tag === "SettingsApiKeys" &&
+      PealButton(h, {
+        children: ["Create API key"],
+        key: "hdr-create-api-key",
+        onPress: AppMessage.OpenedModal({ modal: "createApiKey" }),
+        size: "sm",
+        variant: "primary",
+      }),
+    model.route._tag === "SettingsOAuthApps" &&
+      PealButton(h, {
+        children: ["Register app"],
+        key: "hdr-register-oauth",
+        onPress: AppMessage.OpenedModal({ modal: "registerOAuthApp" }),
+        size: "sm",
+        variant: "primary",
+      }),
+    model.route._tag === "SettingsWebhooks" &&
+      PealButton(h, {
+        children: ["Create webhook"],
+        key: "hdr-create-webhook",
+        onPress: AppMessage.OpenedModal({ modal: "createWebhook" }),
+        size: "sm",
+        variant: "primary",
+      }),
+  ];
+};
+
+/** Renders the active route body inside the rounded-2xl workspace canvas. */
+export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRenderContext) => {
+  const { model, workspace } = ctx;
+  const composerOpen = model.route._tag === "PublishNew" || model.route._tag === "PublishPost";
+
+  const renderPublishContent = () =>
+    PublishView(h, {
+      activeFilterCategory: model.activeFilterCategory,
+      calendarPeriodOffset: model.calendarPeriodOffset,
+      calendarRange: model.calendarRange,
+      composer: {
+        connections: workspace.connections,
+        draft: model.composerDraft,
+        mediaAssets: workspace.mediaAssets,
+        onChangeDay: (day) => AppMessage.ChangedComposerDay({ day }),
+        onChangeFirstComment: (value) => AppMessage.ChangedComposerFirstComment({ value }),
+        onChangeInstagramFormat: (format) => AppMessage.ChangedComposerInstagramFormat({ format }),
+        onChangeScheduledAt: (value) => AppMessage.ChangedComposerScheduledAt({ value }),
+        onChangeText: (value) => AppMessage.ChangedComposerText({ value }),
+        onChangeThreadFollowUp: (value) => AppMessage.ChangedComposerThreadFollowUp({ value }),
+        onChangeTiktokMode: (mode) => AppMessage.ChangedComposerTiktokMode({ mode }),
+        onChangeTitle: (value) => AppMessage.ChangedComposerTitle({ value }),
+        onChangeXOverride: (value) => AppMessage.ChangedComposerXOverride({ value }),
+        onMoveXLinkToReply: AppMessage.MovedXLinkToSelfReply(),
+        onRemoveXLinksForCloud: AppMessage.RemovedXLinksForCloud(),
+        onSaveDraft: AppMessage.SavedComposerPost({ status: "draft" }),
+        onSchedulePost: AppMessage.SavedComposerPost({ status: "scheduled" }),
+        onSelectPreviewPlatform: (platform) => AppMessage.ChangedPreviewPlatform({ platform }),
+        onSubmitForReview: AppMessage.SavedComposerPost({ status: "inReview" }),
+        onToggleMedia: (mediaId) => AppMessage.ToggledComposerMedia({ mediaId }),
+        onTogglePlatform: (platform) => AppMessage.ToggledComposerPlatform({ platform }),
+        onToggleXLinkCapConfirmed: (confirmed) => AppMessage.ToggledComposerXLinkCap({ confirmed }),
+        previewPlatform: model.composerPreviewPlatform,
+        savedNotice: model.composerSavedNotice,
+        xLinkPostsBlockedOnCloud: isXLinkPostBlocked({
+          billingEnabled: model.serverBillingEnabled ?? workspace.planTier !== "selfHosted",
+          tier: workspace.planTier,
+          xBillingMode: workspace.xBillingMode,
+        }),
+      },
+      composerOpen,
+      density: model.publishDensity,
+      displayProps: model.publishDisplayProps,
+      filterQuery: model.filterPopoverQuery,
+      onAddQueueSlot: AppMessage.AddedQueueSlot(),
+      onBackFilterCategory: AppMessage.BackedFilterCategory(),
+      onBoostPost: (postId) => AppMessage.OpenedBoostForPost({ postId }),
+      onCalendarStep: (delta) => AppMessage.SteppedCalendarPeriod({ delta }),
+      onChangeDensity: (density) => AppMessage.ChangedPublishDensity({ density }),
+      onChangeFilterQuery: (query) => AppMessage.ChangedFilterPopoverQuery({ query }),
+      onChangePlatformFilter: (filter) => AppMessage.ChangedPublishPlatformFilter({ filter }),
+      onChangeQueueSlotDay: (dayOfWeek) => AppMessage.ChangedQueueSlotDay({ dayOfWeek }),
+      onChangeQueueSlotTime: (time) => AppMessage.ChangedQueueSlotTime({ time }),
+      onChangeSearchQuery: (query) => AppMessage.ChangedPublishSearchQuery({ query }),
+      onChangeSort: (sort) => AppMessage.ChangedPublishSort({ sort }),
+      onChangeStatusFilter: (filter) => AppMessage.ChangedPublishStatusFilter({ filter }),
+      onClearFilters: AppMessage.ClearedPublishFilters(),
+      onCloseComposer: AppMessage.ClosedComposer(),
+      onCloseMenus: AppMessage.ClosedOverlays(),
+      onCreateForDay: (day) => AppMessage.OpenedNewPostForDay({ day }),
+      onCreatePost: AppMessage.OpenedNewPost(),
+      onDeletePost: (postId) => AppMessage.DeletedPost({ postId }),
+      onDuplicatePost: (postId) => AppMessage.DuplicatedPost({ postId }),
+      onOpenFilterCategory: (categoryId) => AppMessage.OpenedFilterCategory({ categoryId }),
+      onOpenPost: (postId) => AppMessage.OpenedPostInComposer({ postId }),
+      onRemoveQueueSlot: (dayOfWeek, time) => AppMessage.RemovedQueueSlot({ dayOfWeek, time }),
+      onResetDisplay: AppMessage.ResetPublishDisplay(),
+      onRetryFailedPost: (postId) => AppMessage.RetriedFailedPost({ postId }),
+      onReviewPost: (postId, decision) => AppMessage.ReviewedPost({ decision, postId }),
+      onRevokeReviewBatch: (reviewBatchId) => AppMessage.RevokedReviewBatch({ reviewBatchId }),
+      onSelectCalendarRange: (range) => AppMessage.ChangedCalendarRange({ range }),
+      onSelectViewMode: (view) => AppMessage.ChangedPublishViewMode({ view }),
+      onShareReviewBatch: AppMessage.OpenedReviewBatchPreview(),
+      onToggleDisplayProp: (propId) => AppMessage.ToggledPublishDisplayProp({ propId }),
+      onToggleFilterBarMenu: (menu: PealFilterBarMenu) => AppMessage.ToggledFilterBarMenu({ menu }),
+      onToggleRowMenu: (rowId) => AppMessage.ToggledRowMenu({ rowId }),
+      onToggleShowPublished: (show) => AppMessage.ToggledPublishShowPublished({ show }),
+      openFilterBarMenu: model.openFilterBarMenu,
+      openRowMenuId: model.openRowMenuId,
+      platformFilter: model.publishPlatformFilter,
+      posts: workspace.posts,
+      queueSlotDayDraft: model.queueSlotDayDraft,
+      queueSlotTimeDraft: model.queueSlotTimeDraft,
+      queueSlots: workspace.queueSlots ?? [],
+      reviewBatches: workspace.reviewBatches ?? [],
+      searchQuery: model.publishSearchQuery,
+      showPublished: model.publishShowPublished,
+      sort: model.publishSort,
+      statusFilter: model.publishStatusFilter,
+      timezone: workspace.timezone,
+      useCurrentDate: isLiveMutating(model),
+      viewMode: model.publishViewMode,
+    });
+
+  const renderOverview = () =>
+    OverviewView(h, {
+      onApprovePost: (postId) => AppMessage.ReviewedPost({ decision: "approved", postId }),
+      onOpenAds: AppMessage.NavigatedToSection({ section: "ads" }),
+      onOpenAnalytics: AppMessage.NavigatedToSection({ section: "analytics" }),
+      onOpenConnections: AppMessage.NavigatedToSettings({ page: "connections" }),
+      onOpenNewPost: AppMessage.OpenedNewPost(),
+      onOpenPost: (postId) => AppMessage.OpenedPostInComposer({ postId }),
+      onOpenPublish: AppMessage.NavigatedToSection({ section: "publish" }),
+      onOpenPublishQueue: AppMessage.ChangedPublishViewMode({ view: "queue" }),
+      onOpenReviewBatch: AppMessage.OpenedReviewBatchPreview(),
+      onOpenSecurity: AppMessage.NavigatedToSettings({ page: "security" }),
+      onRevokeReviewBatch: (reviewBatchId) => AppMessage.RevokedReviewBatch({ reviewBatchId }),
+      planLabel: planBadgeLabel(workspace),
+      workspace,
+    });
+
+  const renderSettings = () => renderSettingsRoute(h, ctx);
+
+  return AppRoute.match(model.route, {
+    AccountSettings: renderSettings,
+    AccountSettingsAppearance: renderSettings,
+    AccountSettingsNotifications: renderSettings,
+    AccountSettingsSecurity: renderSettings,
+    Ads: () =>
+      AdsView(h, {
+        accounts: workspace.adAccounts,
+        activeMetric: model.adsMetric,
+        activeTab: model.adsTab,
+        boostPost:
+          model.boostPostId === null
+            ? null
+            : (workspace.posts.find((post) => post.id === model.boostPostId) ?? null),
+        campaigns: workspace.adCampaigns,
+        chartRange: model.chartRange,
+        dailyCapDrafts: model.adDailyCapDrafts,
+        hoveredChartIndex: model.hoveredChartIndex,
+        isDemoMode: model.isDemoMode || workspace.sampleDataActive,
+        monthlyCeilingDrafts: model.adMonthlyCeilingDrafts,
+        onApproveProposal: (proposalId) => AppMessage.ApprovedAdProposal({ proposalId }),
+        onChangeAccountDailyCap: (accountId, dollars) =>
+          AppMessage.ChangedAdAccountDailyCap({ accountId, dollars }),
+        onChangeAccountMonthlyCeiling: (accountId, dollars) =>
+          AppMessage.ChangedAdAccountMonthlyCeiling({ accountId, dollars }),
+        onConnectAdNetwork: (network) => AppMessage.StartedAdOAuth({ network }),
+        onCreateBoostProposal: (postId) => AppMessage.CreatedBoostProposal({ postId }),
+        onDisconnectAdAccount: (accountId) => AppMessage.DisconnectedAdAccount({ accountId }),
+        onDismissBoostPrompt: AppMessage.DismissedBoostPrompt(),
+        onHoverChartPoint: (index) => AppMessage.HoveredChartPoint({ index }),
+        onRejectProposal: (proposalId) => AppMessage.RejectedAdProposal({ proposalId }),
+        onRollbackProposal: (proposalId) => AppMessage.RolledBackAdProposal({ proposalId }),
+        onSaveAccountCaps: (accountId) => AppMessage.SavedAdAccountCaps({ accountId }),
+        onSelectChartRange: (range) => AppMessage.ChangedChartRange({ range }),
+        onSelectMetric: (metric) => AppMessage.ChangedAdsMetric({ metric }),
+        onSelectTab: (tab) => AppMessage.ChangedAdsTab({ tab }),
+        onToggleAccountWrites: (accountId, enableWrites) =>
+          AppMessage.ToggledAdAccountWrites({ accountId, enableWrites }),
+        proposals: workspace.changeProposals,
+      }),
+    Analytics: () => {
+      const filteredOrganicMetrics =
+        model.analyticsOriginFilter === "all"
+          ? workspace.organicMetrics
+          : workspace.organicMetrics.filter((row) => row.origin === model.analyticsOriginFilter);
+
+      return AnalyticsView(h, {
+        activeMetric: model.analyticsMetric,
+        chartRange: model.chartRange,
+        csvCopied: model.copiedFieldId === "analytics-csv",
+        csvPreviewOpen: model.analyticsCsvOpen,
+        hoveredChartIndex: model.hoveredChartIndex,
+        isDemoMode: model.isDemoMode || workspace.sampleDataActive,
+        metrics: workspace.organicMetrics,
+        onCopyCsv: AppMessage.CopiedValue({
+          fieldId: "analytics-csv",
+          label: "Organic CSV",
+          value: model.analyticsCsvOpen ? buildOrganicCsv(filteredOrganicMetrics) : "",
+        }),
+        onDownloadCsv: AppMessage.DownloadedAnalyticsCsv(),
+        onHoverChartPoint: (index) => AppMessage.HoveredChartPoint({ index }),
+        onSelectChartRange: (range) => AppMessage.ChangedChartRange({ range }),
+        onSelectMetric: (metric) => AppMessage.ChangedAnalyticsMetric({ metric }),
+        onSelectOriginFilter: (filter) => AppMessage.ChangedAnalyticsOriginFilter({ filter }),
+        onToggleCsvPreview: AppMessage.ToggledAnalyticsCsvPreview(),
+        originFilter: model.analyticsOriginFilter,
+      });
+    },
+    Connect: () => null,
+    Demo: renderOverview,
+    Index: renderOverview,
+    Invite: () => null,
+    Login: () => null,
+    Media: () =>
+      MediaView(h, {
+        activeFilter: model.mediaFilter,
+        activeFilterCategory: model.activeFilterCategory,
+        assets: workspace.mediaAssets,
+        displayProps: model.mediaDisplayProps,
+        filterQuery: model.filterPopoverQuery,
+        layout: model.mediaLayout,
+        onAttachToComposer: (assetId) => AppMessage.AttachedMediaToComposer({ assetId }),
+        onBackFilterCategory: AppMessage.BackedFilterCategory(),
+        onChangeFilterQuery: (query) => AppMessage.ChangedFilterPopoverQuery({ query }),
+        onChangeLayout: (layout) => AppMessage.ChangedMediaLayout({ layout }),
+        onChangeSearch: (query) => AppMessage.ChangedMediaSearch({ query }),
+        onChangeSort: (sort) => AppMessage.ChangedMediaSort({ sort }),
+        onClearFilters: AppMessage.ClearedMediaFilters(),
+        onCloseMenus: AppMessage.ClosedOverlays(),
+        onDeleteAsset: (assetId) => AppMessage.DeletedMediaAsset({ assetId }),
+        onOpenFilterCategory: (categoryId) => AppMessage.OpenedFilterCategory({ categoryId }),
+        onOpenUploadModal: AppMessage.OpenedModal({ modal: "uploadMedia" }),
+        onResetDisplay: AppMessage.ResetMediaDisplay(),
+        onSelectFilter: (filter) => AppMessage.ChangedMediaFilter({ filter }),
+        onToggleDisplayProp: (propId) => AppMessage.ToggledMediaDisplayProp({ propId }),
+        onToggleFilterBarMenu: (menu) => AppMessage.ToggledFilterBarMenu({ menu }),
+        onUpdateAltText: (assetId, altText) => AppMessage.UpdatedMediaAltText({ altText, assetId }),
+        openFilterBarMenu: model.openFilterBarMenu,
+        searchQuery: model.mediaSearch,
+        sort: model.mediaSort,
+      }),
+    NotFound: () =>
+      PealCard(h, {
+        action: [
+          PealButton(h, {
+            children: ["Return to Overview"],
+            onPress: AppMessage.NavigatedToSection({ section: "overview" }),
+            size: "sm",
+            variant: "primary",
+          }),
+        ],
+        children: [
+          h.p
+            .class("text-sm text-gray-500 dark:text-obsidian-400")
+            .children("Check the URL or use the sidebar to return to your workspace."),
+        ],
+        title: "Route not found",
+      }),
+    OAuthConsent: () => null,
+    OnboardingWelcome: () => null,
+    Publish: renderPublishContent,
+    PublishNew: renderPublishContent,
+    PublishPost: renderPublishContent,
+    Review: () => null,
+    SettingsApiKeys: renderSettings,
+    SettingsBilling: renderSettings,
+    SettingsConnections: renderSettings,
+    SettingsGeneral: renderSettings,
+    SettingsLogs: renderSettings,
+    SettingsMcp: renderSettings,
+    SettingsMembers: renderSettings,
+    SettingsOAuthApps: renderSettings,
+    SettingsSecurity: renderSettings,
+    SettingsWebhooks: renderSettings,
+    Signup: () => null,
+    WorkspaceIndex: renderOverview,
+  });
+};
+
+/** Renders all global workspace & account modals wired to `AppMessage`. */
+export const renderWorkspaceModals = (h: Html.H<AppMessage>, ctx: WorkspaceRenderContext) => {
+  const { model, runtimeHostPrefix, workspace } = ctx;
+
+  return AppModals(h, {
+    activeModal: model.activeModal,
+    apiKeyName: model.newApiKeyName,
+    apiKeyPreset: model.apiKeyPreset,
+    apiKeyScopes: model.apiKeyScopes,
+    blueskyAppPassword: model.blueskyAppPassword,
+    blueskyIdentifier: model.blueskyIdentifier,
+    copiedFieldId: model.copiedFieldId,
+    deleteAccountConfirm: model.deleteAccountConfirm,
+    ...(isLiveMutating(model)
+      ? {
+          deleteAccountPassword: model.deleteAccountPassword,
+          onChangeDeleteAccountPassword: (value: string) =>
+            AppMessage.ChangedDeleteAccountPassword({ value }),
+        }
+      : {}),
+    deleteWorkspacePhrase: model.deleteWorkspacePhrase,
+    deleteWorkspaceSlugConfirm: model.deleteWorkspaceSlugConfirm,
+    hostPrefix: runtimeHostPrefix,
+    inviteEmail: model.inviteEmail,
+    inviteRole: model.inviteRole,
+    newWorkspaceName: model.newWorkspaceName,
+    newWorkspaceSlug: model.newWorkspaceSlug,
+    oauthAppName: model.newOAuthAppName,
+    oauthProviders: model.oauthProviders,
+    oauthRedirectUri: model.newOAuthRedirectUri,
+    onChangeApiKeyName: (name) => AppMessage.ChangedNewApiKeyName({ name }),
+    onChangeBlueskyAppPassword: (value) => AppMessage.ChangedBlueskyAppPassword({ value }),
+    onChangeBlueskyIdentifier: (value) => AppMessage.ChangedBlueskyIdentifier({ value }),
+    onChangeDeleteAccountConfirm: (value) => AppMessage.ChangedDeleteAccountConfirm({ value }),
+    onChangeDeleteWorkspacePhrase: (value) => AppMessage.ChangedDeleteWorkspacePhrase({ value }),
+    onChangeDeleteWorkspaceSlug: (value) => AppMessage.ChangedDeleteWorkspaceSlug({ value }),
+    onChangeInviteEmail: (email) => AppMessage.ChangedInviteEmail({ email }),
+    onChangeInviteRole: (role) => AppMessage.ChangedInviteRole({ role }),
+    onChangeNewWorkspaceName: (name) => AppMessage.ChangedNewWorkspaceName({ name }),
+    onChangeNewWorkspaceSlug: (slug) => AppMessage.ChangedNewWorkspaceSlug({ slug }),
+    onChangeOAuthAppName: (name) => AppMessage.ChangedNewOAuthAppName({ name }),
+    onChangeOAuthRedirectUri: (uri) => AppMessage.ChangedNewOAuthRedirectUri({ uri }),
+    onChangeTwoFactorSetupCode: (value) => AppMessage.ChangedTwoFactorSetupCode({ value }),
+    onChangeUploadAltText: (value) => AppMessage.ChangedUploadAltText({ value }),
+    onChangeUploadFilename: (value) => AppMessage.ChangedUploadFilename({ value }),
+    onChangeUploadMediaType: (contentType) => AppMessage.ChangedUploadMediaType({ contentType }),
+    onChangeWebhookUrl: (url) => AppMessage.ChangedNewWebhookUrl({ url }),
+    onClose: AppMessage.ClosedModal(),
+    onConfirmCancelPlan: AppMessage.CancelledSubscription(),
+    onConfirmDeleteAccount: AppMessage.DeletedAccount(),
+    onConfirmDeleteWorkspace: AppMessage.ErasedWorkspace(),
+    onConfirmTwoFactorSetup: AppMessage.ConfirmedTwoFactorSetup(),
+    onConnectPlatform: (platform, loginKind) =>
+      AppMessage.ConnectedClientPlatform({
+        ...(loginKind !== undefined ? { loginKind } : {}),
+        platform,
+      }),
+    onCopyValue: (fieldId, label, value) => AppMessage.CopiedValue({ fieldId, label, value }),
+    onOpenClientConnectPreview: AppMessage.OpenedClientConnectPreview(),
+    onPickUploadFile: AppMessage.PickedUploadFile(),
+    onResetClientConnectLink: AppMessage.ResetClientConnectLink(),
+    onSelectApiKeyPreset: (preset) => AppMessage.SelectedApiKeyPreset({ preset }),
+    onSubmitConnectBluesky: AppMessage.SubmittedBlueskyConnect(),
+    onSubmitCreateApiKey: AppMessage.CreatedApiKey(),
+    onSubmitCreateWebhook: AppMessage.CreatedWebhookEndpoint(),
+    onSubmitCreateWorkspace: AppMessage.CreatedWorkspace(),
+    onSubmitInviteMember: AppMessage.InvitedMember(),
+    onSubmitRegisterOAuthApp: AppMessage.CreatedOAuthApp(),
+    onSubmitUploadMedia: AppMessage.CreatedMediaAsset(),
+    onToggleApiKeyScope: (scope) => AppMessage.ToggledApiKeyScope({ scope }),
+    onToggleWebhookEvent: (eventName) => AppMessage.ToggledWebhookEvent({ eventName }),
+    recoveryCodes: model.recoveryCodes,
+    revealTokenLabel: model.revealTokenLabel,
+    revealTokenValue: model.revealTokenValue,
+    submitting: model.modalSubmitting,
+    twoFactorSetupCode: model.twoFactorSetupCode,
+    twoFactorSetupError: model.twoFactorSetupError,
+    twoFactorTotpUri: model.pendingMfaTotpUri,
+    uploadAltText: model.uploadAltText,
+    uploadFilename: model.uploadFilename,
+    uploadMediaType: model.uploadMediaType,
+    webhookEvents: model.newWebhookEvents,
+    webhookUrl: model.newWebhookUrl,
+    workspace,
+  });
+};

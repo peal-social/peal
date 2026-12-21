@@ -357,7 +357,7 @@ export const PealFilterSortBar = <
                 type: "search",
               })
               .class(
-                "h-9 w-full rounded-lg border border-border bg-card pr-3 pl-8.5 text-[13px] text-foreground placeholder:text-muted-foreground transition-colors hover:border-zinc-300 focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 dark:hover:border-zinc-700 dark:focus:border-zinc-600 dark:focus:ring-zinc-400/20",
+                "h-9 w-full rounded-full border border-gray-200 bg-white pr-3.5 pl-8.5 text-[13px] text-foreground placeholder:text-muted-foreground transition-colors hover:border-gray-300 focus:border-[#415eee] focus:outline-none focus:ring-2 focus:ring-[#415eee]/15 dark:border-obsidian-700 dark:bg-obsidian-800 dark:hover:border-obsidian-600 dark:focus:border-[#415eee]",
               )
               .value(options.searchValue ?? "")
               .on("input", ({ value }) => onChangeSearch(value)),
@@ -394,10 +394,10 @@ export const PealFilterSortBar = <
               })
               .class(
                 cx(
-                  "inline-flex h-9 items-center gap-2 rounded-lg border bg-card px-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
+                  "inline-flex h-9 items-center gap-2 rounded-full border bg-white px-3.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee]/30 dark:bg-obsidian-800 cursor-pointer",
                   activeChips.length > 0 || openMenu === "filter"
-                    ? "border-zinc-400 text-foreground dark:border-zinc-600"
-                    : "border-border text-foreground hover:border-zinc-300 hover:bg-sidebar dark:hover:border-zinc-700",
+                    ? "border-[#415eee]/60 text-foreground dark:border-[#415eee]"
+                    : "border-gray-200 text-foreground hover:border-gray-300 hover:bg-gray-50 dark:border-obsidian-700 dark:hover:border-obsidian-600 dark:hover:bg-obsidian-700",
                 ),
               )
               .on("click", onToggleMenu("filter"))
@@ -416,7 +416,7 @@ export const PealFilterSortBar = <
               h.div
                 .attrs({ "aria-label": "Filter options", role: "dialog" })
                 .class(
-                  "absolute top-full right-0 z-40 mt-1.5 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-card shadow-xl shadow-zinc-950/12 dark:shadow-black/60",
+                  "absolute top-full right-0 z-40 mt-1.5 max-w-[calc(100vw-2rem)] rounded-2xl border border-gray-200 bg-white shadow-xl shadow-black/10 dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/60",
                 )
                 .children(renderFilterPopoverBody()),
           ),
@@ -440,10 +440,10 @@ export const PealFilterSortBar = <
               })
               .class(
                 cx(
-                  "inline-flex h-9 items-center gap-2 rounded-lg border bg-card px-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
+                  "inline-flex h-9 items-center gap-2 rounded-full border bg-white px-3.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee]/30 dark:bg-obsidian-800 cursor-pointer",
                   openMenu === "display" || display.isDirty === true
-                    ? "border-zinc-400 text-foreground dark:border-zinc-600"
-                    : "border-border text-foreground hover:border-zinc-300 hover:bg-sidebar dark:hover:border-zinc-700",
+                    ? "border-[#415eee]/60 text-foreground dark:border-[#415eee]"
+                    : "border-gray-200 text-foreground hover:border-gray-300 hover:bg-gray-50 dark:border-obsidian-700 dark:hover:border-obsidian-600 dark:hover:bg-obsidian-700",
                 ),
               )
               .on("click", onToggleMenu("display"))
@@ -458,7 +458,7 @@ export const PealFilterSortBar = <
               h.div
                 .attrs({ "aria-label": "Display options", role: "dialog" })
                 .class(
-                  "absolute top-full right-0 z-40 mt-1.5 w-80 max-w-[calc(100vw-2rem)] divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-[13px] shadow-xl shadow-zinc-950/12 dark:shadow-black/60",
+                  "absolute top-full right-0 z-40 mt-1.5 w-80 max-w-[calc(100vw-2rem)] divide-y divide-gray-200 overflow-hidden rounded-2xl border border-gray-200 bg-white text-[13px] shadow-xl shadow-black/10 dark:divide-obsidian-700 dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/60",
                 )
                 .children(
                   // Section 1: Visual View Mode Cards
