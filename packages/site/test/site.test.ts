@@ -709,7 +709,7 @@ describe("@peal/site documentation and marketing invariants", () => {
       "```",
       "",
       '<Callout tone="ai" title="Guardrail">',
-      "  Only <code>ProposeAdChange</code> is allowed.",
+      "  Only <code>ProposeAdChange</code> is allowed &mdash; never double-unescape &amp;lt;script&amp;gt;.",
       "</Callout>",
       "",
       "<Steps>",
@@ -723,8 +723,9 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(cleaned).not.toContain("GENERATED COMMENT");
     expect(cleaned).toContain('import { PealClient } from "@peal-social/sdk";');
     expect(cleaned).toContain(
-      "> **Guardrail:** Only `ProposeAdChange` is allowed."
+      "> **Guardrail:** Only `ProposeAdChange` is allowed — never double-unescape &lt;script&gt;."
     );
+    expect(cleaned).not.toContain("<script>");
     expect(cleaned).toContain("1. **First step.** Check `/readyz`.");
   });
 

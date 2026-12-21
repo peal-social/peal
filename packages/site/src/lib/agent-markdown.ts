@@ -384,6 +384,19 @@ const extractTopLevelObjects = (arraySource: string): readonly string[] => {
   return objects;
 };
 
+const HTML_ENTITIES: ReadonlyMap<string, string> = new Map([
+  ["&#39;", "'"],
+  ["&amp;", "&"],
+  ["&apos;", "'"],
+  ["&gt;", ">"],
+  ["&lt;", "<"],
+  ["&mdash;", "—"],
+  ["&quot;", '"'],
+  ["&rarr;", "→"],
+]);
+
+const HTML_ENTITY_RE = /&(?:amp|apos|#39|gt|lt|mdash|quot|rarr);/gu;
+
 const htmlToInlineMarkdown = (input: string): string =>
   input
     .replaceAll(/\{\s*["']\s*["']\s*\}/gu, " ")
@@ -405,11 +418,7 @@ const htmlToInlineMarkdown = (input: string): string =>
         `[${label.replaceAll(/\s+/gu, " ").trim()}](${href})`
     )
     .replaceAll(/<\/?(?:div|p|ul|ol|span)[^>]*>/gu, " ")
-    .replaceAll("&amp;", "&")
-    .replaceAll("&mdash;", "—")
-    .replaceAll("&rarr;", "→")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
+    .replaceAll(HTML_ENTITY_RE, (entity) => HTML_ENTITIES.get(entity) ?? entity)
     .replaceAll(/\s+/gu, " ")
     .trim();
 
