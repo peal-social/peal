@@ -182,31 +182,29 @@ describe("Peal V2 Core Shell, Publish & Onboarding", () => {
 });
 
 describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
-  it.effect(
-    "approves a Meta Change Sheet proposal to Live verified and supports 1-click Rollback",
-    () =>
-      Effect.gen(function* () {
-        const adsScene = yield* HtmlScene.make(App, {
-          route: AppRoute.Ads({ params: { workspace: "northstar" } }),
-        }).pipe(Effect.provide(makeTestAppLayer("/northstar/ads")));
+  it.effect("approves a Meta ad proposal to Live verified and supports 1-click Rollback", () =>
+    Effect.gen(function* () {
+      const adsScene = yield* HtmlScene.make(App, {
+        route: AppRoute.Ads({ params: { workspace: "northstar" } }),
+      }).pipe(Effect.provide(makeTestAppLayer("/northstar/ads")));
 
-        adsScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+      adsScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
-        adsScene.expect(Locator.text("Attribution: 1d_view_7d_click")).toExist();
-        adsScene.click(HtmlLocator.role("tab", { name: /Change Sheets/u }));
-        adsScene.expect(Locator.text("Account is read-only")).toExist();
+      adsScene.expect(Locator.text("Attribution: 1d_view_7d_click")).toExist();
+      adsScene.click(HtmlLocator.role("tab", { name: /Approvals/u }));
+      adsScene.expect(Locator.text("Account is read-only")).toExist();
 
-        const approveButtons = HtmlLocator.role("button", { name: "Approve" });
-        adsScene.click(firstOf(approveButtons));
-        adsScene.expect(Locator.text("Live verified")).toExist();
+      const approveButtons = HtmlLocator.role("button", { name: "Approve" });
+      adsScene.click(firstOf(approveButtons));
+      adsScene.expect(Locator.text("Live verified")).toExist();
 
-        adsScene.click(HtmlLocator.role("button", { name: "Rollback" }));
-        adsScene.expect(Locator.text("Rolled back")).toExist();
-      }),
+      adsScene.click(HtmlLocator.role("button", { name: "Rollback" }));
+      adsScene.expect(Locator.text("Rolled back")).toExist();
+    }),
   );
 
   it.effect(
-    "blocks approving Change Sheets when account daily cap is $0 or spend ceiling is exceeded",
+    "blocks approving ad proposals when account daily cap is $0 or spend ceiling is exceeded",
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();

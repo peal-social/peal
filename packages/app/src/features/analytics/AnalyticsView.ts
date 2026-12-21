@@ -261,6 +261,7 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
       }),
     filtered.length === 0 &&
       PealEmptyState(h, {
+        accent: "yellow",
         description: "Add a connection to sync organic metrics.",
         title: "No analytics yet",
       }),

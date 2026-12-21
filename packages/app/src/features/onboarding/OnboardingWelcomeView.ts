@@ -30,7 +30,7 @@ const onboardingSteps = [
   },
   {
     active: false,
-    description: "Schedule posts, inspect organic reach, and review ad Change Sheets.",
+    description: "Schedule posts, inspect organic reach, and review ad proposals.",
     number: "3",
     title: "Publish & optimize",
   },

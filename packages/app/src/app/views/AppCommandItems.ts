@@ -60,7 +60,7 @@ export const buildAppCommandItems = (
     {
       group: "Navigation",
       id: "nav-ads",
-      keywords: "meta google change sheets boost campaigns",
+      keywords: "meta google approvals proposals boost campaigns",
       label: "Ads",
       onSelect: AppMessage.NavigatedToSection({ section: "ads" }),
       shortcut: "G D",

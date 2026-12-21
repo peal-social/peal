@@ -97,12 +97,12 @@ const mcpScopes: readonly {
   },
   {
     access: "Read",
-    description: "Inspect Meta and Google Ads accounts, campaigns, and Change Sheets.",
+    description: "Inspect Meta and Google Ads accounts, campaigns, and ad proposals.",
     scope: "ads:read",
   },
   {
     access: "Propose-only",
-    description: "Create Meta/Google Ads Change Sheet proposals (never approves).",
+    description: "Create Meta and Google Ads proposals (never approves).",
     scope: "ads:propose",
   },
 ];
@@ -190,6 +190,7 @@ export const DeveloperApiKeysSettingsView = <M>(
   h.div.class("space-y-4").children(
     options.workspace.apiKeys.length === 0 &&
       PealEmptyState(h, {
+        accent: "lavender",
         action: [
           PealButton(h, {
             children: ["Create API key"],
@@ -303,6 +304,7 @@ export const DeveloperOAuthAppsSettingsView = <M>(
   h.div.class("space-y-4").children(
     options.workspace.oauthApps.length === 0 &&
       PealEmptyState(h, {
+        accent: "lavender",
         action: [
           PealButton(h, {
             children: ["Register app"],
@@ -522,6 +524,7 @@ export const DeveloperWebhooksSettingsView = <M>(
   h.div.class("space-y-4").children(
     options.workspace.webhooks.length === 0 &&
       PealEmptyState(h, {
+        accent: "lavender",
         action: [
           PealButton(h, {
             children: ["Create webhook"],

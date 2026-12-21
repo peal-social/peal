@@ -1259,7 +1259,7 @@ export const WorkspaceBillingSettingsView = <M>(
                 ent.clientConnectLinksIncluded
                   ? "Client Connect & Review links"
                   : "MCP, CLI & SDK included",
-                ent.adsWriteApprovalEnabled ? "Ads Change Sheets" : "Ads read-only",
+                ent.adsWriteApprovalEnabled ? "Ads Approvals" : "Ads read-only",
               ];
 
               return h.div

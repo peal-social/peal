@@ -180,6 +180,57 @@
   }
 
   --animate-bar-grow-x: bar-grow-x 0.3s cubic-bezier(0, 0, 0, 1) both;
+
+  @keyframes peal-stack-lid {
+    0%,
+    100% {
+      transform: translateY(0) rotate(0deg);
+    }
+    50% {
+      transform: translateY(-4px) rotate(-3.5deg);
+    }
+  }
+
+  @keyframes peal-stack-lift-1 {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-2px);
+    }
+  }
+
+  @keyframes peal-stack-lift-2 {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-1px);
+    }
+  }
+}
+
+.peal-empty-lid {
+  transform-origin: 24px 46px;
+  animation: peal-stack-lid 4.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.peal-empty-lift-1 {
+  animation: peal-stack-lift-1 4.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.peal-empty-lift-2 {
+  animation: peal-stack-lift-2 4.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .peal-empty-lid,
+  .peal-empty-lift-1,
+  .peal-empty-lift-2 {
+    animation: none;
+  }
 }
 
 @layer base {
