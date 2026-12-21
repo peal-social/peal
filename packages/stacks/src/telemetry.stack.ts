@@ -1,9 +1,11 @@
 import * as Axiom from "@alchemy.run/axiom";
 import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
+import * as Provider from "alchemy/Provider";
 import { Stage } from "alchemy/Stage";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -318,10 +320,55 @@ export const telemetryStackProgram = Effect.gen(function* () {
   };
 });
 
+/**
+ * Work around an upstream `@alchemy.run/axiom` drift false positive on `Axiom.ApiToken`:
+ * Axiom's `GET /v2/tokens/{id}` updates `ingestLastUsed` and `apiLastUsed` whenever the token
+ * is used (such as continuous OTLP ingest from `PealServer`), while `alchemy drift` deep-compares
+ * the entire `read` result against persisted state. Keep the persisted usage timestamps on `read`
+ * so only real token configuration changes or deletions surface as drift.
+ */
+export const wrapAxiomApiTokenProvider = (
+  provider: Provider.ProviderService<Axiom.ApiToken>,
+): Provider.ProviderService<Axiom.ApiToken> => {
+  if (provider.read === undefined) {
+    return provider;
+  }
+
+  return {
+    ...provider,
+    read: (input) =>
+      provider.read !== undefined
+        ? provider.read(input).pipe(
+            Effect.map((observed) => {
+              if (observed === undefined || input.output === undefined) {
+                return observed;
+              }
+
+              return {
+                ...observed,
+                apiLastUsed: input.output.apiLastUsed,
+                ingestLastUsed: input.output.ingestLastUsed,
+              };
+            }),
+          )
+        : Effect.undefined,
+  };
+};
+
+export const telemetryAxiomProviders = () =>
+  Provider.effect(
+    Axiom.ApiToken,
+    Effect.gen(function* () {
+      const upstream = yield* Axiom.ApiToken.Provider;
+
+      return wrapAxiomApiTokenProvider(upstream);
+    }),
+  ).pipe(Layer.provide(Axiom.ApiTokenProvider()), Layer.provideMerge(Axiom.providers()));
+
 export const TelemetryStack = Alchemy.Stack(
   TELEMETRY_STACK_NAME,
   {
-    providers: Axiom.providers(),
+    providers: telemetryAxiomProviders(),
     state: pealCloudState(),
   },
   telemetryStackProgram,
