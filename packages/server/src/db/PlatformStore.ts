@@ -119,7 +119,10 @@ export interface WebhookDlqRecord {
 export type UploadSessionStatus = "open" | "completing" | "completed" | "aborting" | "aborted";
 
 export interface UploadSessionRecord {
+  readonly byteSize?: number | undefined;
+  readonly fileName?: string | undefined;
   readonly mediaId: string;
+  readonly mimeType?: string | undefined;
   readonly objectKey: string;
   readonly publicUrl: string;
   readonly status: UploadSessionStatus;
@@ -537,7 +540,10 @@ const WebhookDlqRowSchema = Schema.Struct({
 });
 
 const UploadSessionRowSchema = Schema.Struct({
+  byte_size: Schema.NullOr(PgSafeInt),
+  file_name: Schema.NullOr(Schema.String),
   media_id: Schema.String,
+  mime_type: Schema.NullOr(Schema.String),
   object_key: Schema.String,
   public_url: Schema.String,
   status: Schema.Literals(["open", "completing", "completed", "aborting", "aborted"]),
@@ -676,7 +682,10 @@ const mapConnectSessionRow = (
 };
 
 const mapUploadSessionRow = (row: typeof UploadSessionRowSchema.Type): UploadSessionRecord => ({
+  ...(row.byte_size !== null ? { byteSize: row.byte_size } : {}),
+  ...(row.file_name !== null ? { fileName: row.file_name } : {}),
   mediaId: row.media_id,
+  ...(row.mime_type !== null ? { mimeType: row.mime_type } : {}),
   objectKey: row.object_key,
   publicUrl: row.public_url,
   status: row.status,
@@ -2082,7 +2091,7 @@ export const makePostgresPlatformStore = (
       Request: Schema.Struct({ mediaId: Schema.String, workspaceId: Schema.String }),
       Result: UploadSessionRowSchema,
       execute: (req) => sql`
-        SELECT media_id, workspace_id, object_key, public_url, upload_id, status
+        SELECT media_id, workspace_id, object_key, public_url, upload_id, file_name, mime_type, byte_size, status
         FROM peal_upload_sessions
         WHERE workspace_id = ${req.workspaceId} AND media_id = ${req.mediaId}
       `,
@@ -2100,7 +2109,7 @@ export const makePostgresPlatformStore = (
         UPDATE peal_upload_sessions
         SET status = ${req.targetStatus}, updated_at = ${req.now}::timestamptz
         WHERE workspace_id = ${req.workspaceId} AND media_id = ${req.mediaId} AND status = 'open'
-        RETURNING media_id, workspace_id, object_key, public_url, upload_id, status
+        RETURNING media_id, workspace_id, object_key, public_url, upload_id, file_name, mime_type, byte_size, status
       `,
     });
 
@@ -2399,10 +2408,11 @@ export const makePostgresPlatformStore = (
         const now = yield* isoNow;
         yield* sql`
           INSERT INTO peal_upload_sessions (
-            media_id, workspace_id, object_key, public_url, upload_id, status, created_at, updated_at
+            media_id, workspace_id, object_key, public_url, upload_id, file_name, mime_type, byte_size, status, created_at, updated_at
           ) VALUES (
             ${record.mediaId}, ${record.workspaceId}, ${record.objectKey}, ${record.publicUrl},
-            ${record.uploadId ?? null}, 'open', ${now}::timestamptz, ${now}::timestamptz
+            ${record.uploadId ?? null}, ${record.fileName ?? null}, ${record.mimeType ?? null},
+            ${record.byteSize ?? null}, 'open', ${now}::timestamptz, ${now}::timestamptz
           )
         `.pipe(Effect.mapError(mapError));
 

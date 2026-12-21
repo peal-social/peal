@@ -109,6 +109,28 @@ export const ensurePlatformTables = (
               AND column_name = 'proposed_daily_budget_minor_units'
               AND data_type = 'bigint'
           )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'peal_upload_sessions'
+              AND column_name = 'file_name'
+          )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'peal_upload_sessions'
+              AND column_name = 'mime_type'
+          )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'peal_upload_sessions'
+              AND column_name = 'byte_size'
+              AND data_type = 'bigint'
+          )
         ) AS ready
       `,
     });
@@ -233,10 +255,19 @@ export const ensurePlatformTables = (
             object_key TEXT NOT NULL,
             public_url TEXT NOT NULL,
             upload_id TEXT,
+            file_name TEXT,
+            mime_type TEXT,
+            byte_size BIGINT,
             status TEXT NOT NULL DEFAULT 'open',
             created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
             updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
           )
+        `;
+        yield* sql`
+          ALTER TABLE peal_upload_sessions
+          ADD COLUMN IF NOT EXISTS file_name TEXT,
+          ADD COLUMN IF NOT EXISTS mime_type TEXT,
+          ADD COLUMN IF NOT EXISTS byte_size BIGINT
         `;
         yield* sql`
           CREATE TABLE IF NOT EXISTS peal_ad_account_safety (

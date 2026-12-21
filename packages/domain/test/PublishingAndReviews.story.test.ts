@@ -21,7 +21,7 @@ import {
   MediaUploadReserved,
   ReserveMediaUpload,
 } from "../src/publishing/MediaAsset.command.ts";
-import { Post } from "../src/publishing/Post.aggregate.ts";
+import { mergeTargetsOnPostUpdate, Post } from "../src/publishing/Post.aggregate.ts";
 import {
   CancelPost,
   CreatePost,
@@ -1271,4 +1271,478 @@ describe("Publishing & Reviews models", () => {
       );
     },
   );
+
+  it.effect(
+    "preserves already-published target status across UpdatePost, SchedulePost, and retry rounds in Post aggregate and WorkspacePosts view",
+    () => {
+      const partialPostId = PostId.make("post_partial_preserve_1");
+      const dropFailedPostId = PostId.make("post_partial_drop_failed_1");
+      const tgtA = PostTargetId.make("tgt_preserve_a");
+      const tgtB = PostTargetId.make("tgt_preserve_b");
+      const saLi = SocialAccountId.make("sa_li_preserve");
+      const saX = SocialAccountId.make("sa_x_preserve");
+      const partialRef = Post.ref(partialPostId);
+      const dropRef = Post.ref(dropFailedPostId);
+      const scheduledAt = DateTime.makeUnsafe("2026-12-20T12:00:00Z");
+      const retryScheduledAt = DateTime.makeUnsafe("2026-12-21T15:00:00Z");
+
+      return publishingStory(
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new CreatePost({
+            idempotencyKey: "idem_partial_preserve_1",
+            parts: [{ mediaIds: [], text: "Initial post copy" }],
+            postId: partialPostId,
+            targets: [
+              { platform: "linkedin", socialAccountId: saLi, targetId: tgtA },
+              { platform: "x", socialAccountId: saX, targetId: tgtB },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          partialRef,
+          new PostCreated({
+            idempotencyKey: "idem_partial_preserve_1",
+            parts: [{ mediaIds: [], text: "Initial post copy" }],
+            postId: partialPostId,
+            targets: [
+              { platform: "linkedin", socialAccountId: saLi, targetId: tgtA },
+              { platform: "x", socialAccountId: saX, targetId: tgtB },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ postId: partialPostId }),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          const targets = view.posts[partialPostId]?.targets ?? [];
+          expect(targets.find((t) => t.targetId === tgtA)?.status).toBe("pending");
+          expect(targets.find((t) => t.targetId === tgtB)?.status).toBe("pending");
+        }),
+        Story.when(
+          new SchedulePost({
+            postId: partialPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          partialRef,
+          new PostScheduled({
+            approvedByHuman: true,
+            postId: partialPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.enqueueScheduledPublish, {
+          postId: partialPostId,
+          scheduledAt,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.enqueueScheduledPublish, { queued: true }),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventType: "post.scheduled",
+          postId: partialPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        Story.provide(CurrentActor, system("publish-worker")),
+        Story.when(new StartPostPublishing({ postId: partialPostId, workspaceId: wsId })),
+        Story.then(
+          partialRef,
+          new PostPublishingStarted({ postId: partialPostId, round: 1, workspaceId: wsId }),
+        ),
+        // Target A succeeds, Target B fails -> partialFailure with per-target statuses in view
+        Story.when(
+          new RecordTargetOutcome({
+            failureReason: null,
+            liveVerification: "verifiedPublic",
+            permalink: "https://linkedin.com/posts/preserve-1",
+            platformPostId: "li_preserve_1",
+            postId: partialPostId,
+            status: "published",
+            targetId: tgtA,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          partialRef,
+          new TargetOutcomeRecorded({
+            failureReason: null,
+            liveVerification: "verifiedPublic",
+            nextPostStatus: "publishing",
+            permalink: "https://linkedin.com/posts/preserve-1",
+            platform: "linkedin",
+            platformPostId: "li_preserve_1",
+            postId: partialPostId,
+            socialAccountId: saLi,
+            status: "published",
+            targetId: tgtA,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.when(
+          new RecordTargetOutcome({
+            failureReason: "422 rejected",
+            liveVerification: "unknown",
+            permalink: null,
+            platformPostId: null,
+            postId: partialPostId,
+            status: "failed",
+            targetId: tgtB,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          partialRef,
+          new TargetOutcomeRecorded({
+            failureReason: "422 rejected",
+            liveVerification: "unknown",
+            nextPostStatus: "partialFailure",
+            permalink: null,
+            platform: "x",
+            platformPostId: null,
+            postId: partialPostId,
+            socialAccountId: saX,
+            status: "failed",
+            targetId: tgtB,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventType: "post.failed",
+          postId: partialPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          const entry = view.posts[partialPostId];
+          expect(entry?.status).toBe("partialFailure");
+          expect(entry?.targets?.find((t) => t.targetId === tgtA)?.status).toBe("published");
+          expect(entry?.targets?.find((t) => t.targetId === tgtB)?.status).toBe("failed");
+        }),
+        // UpdatePost on partialFailure MUST preserve tgtA as "published" while resetting tgtB to "pending"
+        Story.when(
+          new UpdatePost({
+            parts: [{ mediaIds: [], text: "Fixed post copy for X" }],
+            postId: partialPostId,
+            targets: [
+              { platform: "linkedin", socialAccountId: saLi, targetId: tgtA },
+              { platform: "x", socialAccountId: saX, targetId: tgtB },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          partialRef,
+          new PostUpdated({
+            parts: [{ mediaIds: [], text: "Fixed post copy for X" }],
+            postId: partialPostId,
+            targets: [
+              { platform: "linkedin", socialAccountId: saLi, targetId: tgtA },
+              { platform: "x", socialAccountId: saX, targetId: tgtB },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.cancelScheduledPublish, {
+          postId: partialPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.cancelScheduledPublish, { cancelled: true }),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          const entry = view.posts[partialPostId];
+          expect(entry?.status).toBe("draft");
+          expect(entry?.targets?.find((t) => t.targetId === tgtA)?.status).toBe("published");
+          expect(entry?.targets?.find((t) => t.targetId === tgtB)?.status).toBe("pending");
+        }),
+        // Reschedule + StartPostPublishing + only Target B records published -> post settles directly to "published"!
+        Story.when(
+          new SchedulePost({
+            postId: partialPostId,
+            scheduledAt: retryScheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          partialRef,
+          new PostScheduled({
+            approvedByHuman: true,
+            postId: partialPostId,
+            scheduledAt: retryScheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.enqueueScheduledPublish, {
+          postId: partialPostId,
+          scheduledAt: retryScheduledAt,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.enqueueScheduledPublish, { queued: true }),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventType: "post.scheduled",
+          postId: partialPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        Story.provide(CurrentActor, system("publish-worker")),
+        Story.when(new StartPostPublishing({ postId: partialPostId, workspaceId: wsId })),
+        Story.then(
+          partialRef,
+          new PostPublishingStarted({ postId: partialPostId, round: 2, workspaceId: wsId }),
+        ),
+        // Recording outcome on tgtB alone settles the post to "published" because tgtA stayed "published"
+        Story.when(
+          new RecordTargetOutcome({
+            failureReason: null,
+            liveVerification: "verifiedPublic",
+            permalink: "https://x.com/peal/status/preserve-2",
+            platformPostId: "x_preserve_2",
+            postId: partialPostId,
+            status: "published",
+            targetId: tgtB,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          partialRef,
+          new TargetOutcomeRecorded({
+            failureReason: null,
+            liveVerification: "verifiedPublic",
+            nextPostStatus: "published",
+            permalink: "https://x.com/peal/status/preserve-2",
+            platform: "x",
+            platformPostId: "x_preserve_2",
+            postId: partialPostId,
+            socialAccountId: saX,
+            status: "published",
+            targetId: tgtB,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventType: "post.published",
+          postId: partialPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          const entry = view.posts[partialPostId];
+          expect(entry?.status).toBe("published");
+          expect(entry?.targets?.find((t) => t.targetId === tgtA)?.status).toBe("published");
+          expect(entry?.targets?.find((t) => t.targetId === tgtB)?.status).toBe("published");
+        }),
+        // Updating a partialFailure post to remove the failed target settles it to "published"
+        Story.when(
+          new CreatePost({
+            idempotencyKey: "idem_drop_failed_1",
+            parts: [{ mediaIds: [], text: "Drop failed target test" }],
+            postId: dropFailedPostId,
+            targets: [
+              { platform: "linkedin", socialAccountId: saLi, targetId: tgtA },
+              { platform: "x", socialAccountId: saX, targetId: tgtB },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          dropRef,
+          new PostCreated({
+            idempotencyKey: "idem_drop_failed_1",
+            parts: [{ mediaIds: [], text: "Drop failed target test" }],
+            postId: dropFailedPostId,
+            targets: [
+              { platform: "linkedin", socialAccountId: saLi, targetId: tgtA },
+              { platform: "x", socialAccountId: saX, targetId: tgtB },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ postId: dropFailedPostId }),
+        Story.when(
+          new SchedulePost({
+            postId: dropFailedPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          dropRef,
+          new PostScheduled({
+            approvedByHuman: true,
+            postId: dropFailedPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.enqueueScheduledPublish, {
+          postId: dropFailedPostId,
+          scheduledAt,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.enqueueScheduledPublish, { queued: true }),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventType: "post.scheduled",
+          postId: dropFailedPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        Story.provide(CurrentActor, system("publish-worker")),
+        Story.when(new StartPostPublishing({ postId: dropFailedPostId, workspaceId: wsId })),
+        Story.then(
+          dropRef,
+          new PostPublishingStarted({ postId: dropFailedPostId, round: 1, workspaceId: wsId }),
+        ),
+        Story.when(
+          new RecordTargetOutcome({
+            failureReason: null,
+            liveVerification: "verifiedPublic",
+            permalink: "https://linkedin.com/posts/drop-1",
+            platformPostId: "li_drop_1",
+            postId: dropFailedPostId,
+            status: "published",
+            targetId: tgtA,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          dropRef,
+          new TargetOutcomeRecorded({
+            failureReason: null,
+            liveVerification: "verifiedPublic",
+            nextPostStatus: "publishing",
+            permalink: "https://linkedin.com/posts/drop-1",
+            platform: "linkedin",
+            platformPostId: "li_drop_1",
+            postId: dropFailedPostId,
+            socialAccountId: saLi,
+            status: "published",
+            targetId: tgtA,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.when(
+          new RecordTargetOutcome({
+            failureReason: "422 rejected",
+            liveVerification: "unknown",
+            permalink: null,
+            platformPostId: null,
+            postId: dropFailedPostId,
+            status: "failed",
+            targetId: tgtB,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          dropRef,
+          new TargetOutcomeRecorded({
+            failureReason: "422 rejected",
+            liveVerification: "unknown",
+            nextPostStatus: "partialFailure",
+            permalink: null,
+            platform: "x",
+            platformPostId: null,
+            postId: dropFailedPostId,
+            socialAccountId: saX,
+            status: "failed",
+            targetId: tgtB,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventType: "post.failed",
+          postId: dropFailedPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new UpdatePost({
+            parts: [{ mediaIds: [], text: "Drop failed target test" }],
+            postId: dropFailedPostId,
+            targets: [{ platform: "linkedin", socialAccountId: saLi, targetId: tgtA }],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          dropRef,
+          new PostUpdated({
+            parts: [{ mediaIds: [], text: "Drop failed target test" }],
+            postId: dropFailedPostId,
+            targets: [{ platform: "linkedin", socialAccountId: saLi, targetId: tgtA }],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.cancelScheduledPublish, {
+          postId: dropFailedPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.cancelScheduledPublish, { cancelled: true }),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          expect(view.posts[dropFailedPostId]?.status).toBe("published");
+        }),
+        // Confirm Post aggregate itself settled to terminal "published" (cannot be rescheduled)
+        Story.when(
+          new SchedulePost({
+            postId: dropFailedPostId,
+            scheduledAt: retryScheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(new PostCannotSchedule()),
+      );
+    },
+  );
+
+  it("mergeTargetsOnPostUpdate preserves published targets while resetting failed and adding new targets", () => {
+    const tgtPublished = PostTargetId.make("tgt_m_pub");
+    const tgtFailed = PostTargetId.make("tgt_m_fail");
+    const tgtNew = PostTargetId.make("tgt_m_new");
+    const saLi = SocialAccountId.make("sa_li_m");
+    const saX = SocialAccountId.make("sa_x_m");
+    const saBs = SocialAccountId.make("sa_bs_m");
+
+    const merged = mergeTargetsOnPostUpdate(
+      {
+        [tgtPublished]: {
+          failureReason: null,
+          liveVerification: "verifiedPublic",
+          permalink: "https://linkedin.com/posts/m1",
+          platformPostId: "li_m1",
+          spec: { platform: "linkedin", socialAccountId: saLi, targetId: tgtPublished },
+          status: "published",
+        },
+        [tgtFailed]: {
+          failureReason: "422 rejected",
+          liveVerification: "unknown",
+          permalink: null,
+          platformPostId: null,
+          spec: { platform: "x", socialAccountId: saX, targetId: tgtFailed },
+          status: "failed",
+        },
+      },
+      [
+        { platform: "linkedin", socialAccountId: saLi, targetId: tgtPublished },
+        { platform: "x", socialAccountId: saX, targetId: tgtFailed },
+        { platform: "bluesky", socialAccountId: saBs, targetId: tgtNew },
+      ],
+    );
+
+    expect(merged[tgtPublished]?.status).toBe("published");
+    expect(merged[tgtPublished]?.platformPostId).toBe("li_m1");
+    expect(merged[tgtFailed]?.status).toBe("pending");
+    expect(merged[tgtFailed]?.failureReason).toBeNull();
+    expect(merged[tgtNew]?.status).toBe("pending");
+    expect(merged[tgtNew]?.spec.platform).toBe("bluesky");
+  });
 });

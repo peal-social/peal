@@ -1114,8 +1114,12 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
 
       // Unique-text posts give exact attribution from external adapter calls to a single post.
       if (meta !== undefined && meta.isUnique) {
-        const publishedForPost = snap.publishLog.filter(
+        const postUniquePrefix = `unique_${postId}_v`;
+        const publishedForCurrentText = snap.publishLog.filter(
           (entry) => entry.outcome === "published" && entry.text === post.text,
+        );
+        const publishedForPost = snap.publishLog.filter(
+          (entry) => entry.outcome === "published" && entry.text.startsWith(postUniquePrefix),
         );
 
         if (post.status === "cancelled") {
@@ -1130,9 +1134,9 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
 
         if (post.status === "draft") {
           assert(
-            publishedForPost.length === 0,
+            publishedForCurrentText.length === 0,
             "draft-post-never-publishes-externally",
-            `Draft post ${postId} was externally published (${String(publishedForPost.length)} times)`,
+            `Draft post ${postId} was externally published (${String(publishedForCurrentText.length)} times)`,
           );
         }
 
