@@ -11,11 +11,11 @@ export interface PealInputOptions<M> {
   readonly label: string;
   readonly onInput: (value: string) => M;
   readonly placeholder?: string;
-  readonly type?: "text" | "email" | "url" | "number" | "search" | "datetime-local";
+  readonly type?: "text" | "email" | "url" | "number" | "search" | "datetime-local" | "password";
   readonly value: string;
 }
 
-/** Calm effectcn-style text input with hairline zinc borders and accessible hint/error states. */
+/** Rounded-xl text input with accessible hint/error wiring. */
 export const PealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
   const hasError =
     options.error !== undefined && options.error !== null && options.error.trim().length > 0;
@@ -39,7 +39,7 @@ export const PealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
         .class(
           options.hideLabel === true
             ? "sr-only"
-            : "block text-[13px] font-medium text-zinc-700 dark:text-zinc-300",
+            : "block text-[13px] font-medium text-gray-700 dark:text-obsidian-200",
         )
         .children(options.label),
       h.input
@@ -55,14 +55,14 @@ export const PealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
         })
         .class(
           cx(
-            "block h-9.5 w-full rounded-md border px-3 text-[13.5px]",
-            "placeholder:text-zinc-400 dark:placeholder:text-zinc-500 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-2",
+            "block h-10 w-full rounded-xl border px-3.5 text-sm shadow-xs",
+            "placeholder:text-gray-400 dark:placeholder:text-obsidian-500 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]",
             hasError
-              ? "border-red-400 focus:border-red-500 focus:ring-red-500/15"
-              : "border-zinc-300 focus:border-zinc-500 focus:ring-zinc-900/8 dark:border-zinc-700 dark:focus:border-zinc-500 dark:focus:ring-zinc-400/15",
+              ? "border-red-400 focus:border-red-500 focus:ring-red-500/20"
+              : "border-gray-200 focus:border-blue-400 focus:ring-blue-500/15 dark:border-obsidian-700 dark:focus:border-obsidian-500 dark:focus:ring-obsidian-500/20",
             options.disabled === true
-              ? "bg-zinc-50 text-zinc-500 cursor-not-allowed dark:bg-zinc-900 dark:text-zinc-500"
-              : "bg-white text-zinc-950 dark:bg-zinc-950 dark:text-zinc-50",
+              ? "bg-zinc-50 text-gray-500 cursor-not-allowed dark:bg-obsidian-900 dark:text-obsidian-500"
+              : "bg-white text-gray-950 dark:bg-obsidian-800 dark:text-white",
           ),
         )
         .value(options.value)
@@ -75,7 +75,7 @@ export const PealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
       hasHint &&
         h.p
           .attr("id", hintId)
-          .class("text-xs text-zinc-500 dark:text-zinc-400")
+          .class("text-xs text-gray-500 dark:text-obsidian-400")
           .children(options.hint),
     );
 };
@@ -94,7 +94,7 @@ export interface PealTextareaOptions<M> {
   readonly value: string;
 }
 
-/** Calm effectcn-style multi-line textarea for post drafts and review feedback. */
+/** Rounded-xl multi-line textarea for post drafts and review feedback. */
 export const PealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) => {
   const hasError =
     options.error !== undefined && options.error !== null && options.error.trim().length > 0;
@@ -118,7 +118,7 @@ export const PealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) =
         .class(
           options.hideLabel === true
             ? "sr-only"
-            : "block text-[13px] font-medium text-zinc-700 dark:text-zinc-300",
+            : "block text-[13px] font-medium text-gray-700 dark:text-obsidian-200",
         )
         .children(options.label),
       h.textarea
@@ -134,14 +134,14 @@ export const PealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) =
         })
         .class(
           cx(
-            "block w-full resize-y rounded-md border px-3 py-2 text-[13.5px] leading-relaxed",
-            "placeholder:text-zinc-400 dark:placeholder:text-zinc-500 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-2",
+            "block w-full resize-y rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed shadow-xs",
+            "placeholder:text-gray-400 dark:placeholder:text-obsidian-500 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]",
             hasError
-              ? "border-red-400 focus:border-red-500 focus:ring-red-500/15"
-              : "border-zinc-300 focus:border-zinc-500 focus:ring-zinc-900/8 dark:border-zinc-700 dark:focus:border-zinc-500 dark:focus:ring-zinc-400/15",
+              ? "border-red-400 focus:border-red-500 focus:ring-red-500/20"
+              : "border-gray-200 focus:border-blue-400 focus:ring-blue-500/15 dark:border-obsidian-700 dark:focus:border-obsidian-500 dark:focus:ring-obsidian-500/20",
             options.disabled === true
-              ? "bg-zinc-50 text-zinc-500 cursor-not-allowed dark:bg-zinc-900 dark:text-zinc-500"
-              : "bg-white text-zinc-950 dark:bg-zinc-950 dark:text-zinc-50",
+              ? "bg-zinc-50 text-gray-500 cursor-not-allowed dark:bg-obsidian-900 dark:text-obsidian-500"
+              : "bg-white text-gray-950 dark:bg-obsidian-800 dark:text-white",
           ),
         )
         .value(options.value)
@@ -154,7 +154,7 @@ export const PealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) =
       hasHint &&
         h.p
           .attr("id", hintId)
-          .class("text-xs text-zinc-500 dark:text-zinc-400")
+          .class("text-xs text-gray-500 dark:text-obsidian-400")
           .children(options.hint),
     );
 };

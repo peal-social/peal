@@ -16,12 +16,22 @@ import {
   PealFilterSortBar,
   PealIdentitySettingsCard,
   PealInput,
+  PealList,
+  PealListItem,
+  PealListRow,
   PealMeter,
   PealModal,
+  PealMonthlyBars,
+  PealSettingsGroup,
+  PealSettingsGroupItem,
+  PealShadowBox,
   PealSwitch,
   PealTabs,
   PealTextarea,
   PealToastStack,
+  PealWidgetContainer,
+  PealWidgetLink,
+  PealWidgetRow,
 } from "../src/app/index.ts";
 import type { PealNavId, PealSettingsNavId } from "../src/app/index.ts";
 import { cn, cx } from "../src/tokens/index.ts";
@@ -1084,4 +1094,116 @@ describe("@peal/ui tokens class merging (tailwind-merge)", () => {
       "border-[#415eee]/20 text-[#2840bd] dark:text-[#c3cffc] text-sm",
     );
   });
+});
+
+describe("@peal/ui dashboard layout and widget primitives", () => {
+  const LayoutMsg = UiSchema.TaggedEnum({
+    ClickedWidgetLink: {},
+    SelectedListItem: { id: Schema.String },
+  });
+
+  const LayoutModel = Schema.Struct({
+    linkClicks: Schema.Finite,
+    selectedId: Schema.NullOr(Schema.String),
+  });
+
+  const LayoutHarness = Html.component({
+    message: LayoutMsg,
+    model: LayoutModel,
+    name: "LayoutPrimitivesHarness",
+  }).make({
+    init: () => ({
+      linkClicks: 0,
+      selectedId: null,
+    }),
+    update: {
+      ClickedWidgetLink: ($) => $.evolve({ linkClicks: $.model.linkClicks + 1 }),
+
+      SelectedListItem: ($, { id }) => $.evolve({ selectedId: id }),
+    },
+    view: (h, model) =>
+      h.div.children(
+        PealWidgetRow(h, {
+          children: [
+            PealWidgetContainer(h, {
+              action: [
+                PealWidgetLink(h, {
+                  ariaLabel: "View analytics",
+                  onPress: LayoutMsg.ClickedWidgetLink(),
+                }),
+              ],
+              children: [
+                PealMonthlyBars(h, {
+                  bars: [
+                    { formatted: "1,200", key: "oct", label: "Oct", value: 1200 },
+                    { formatted: "2,400", key: "nov", label: "Nov", value: 2400 },
+                    {
+                      formatted: "3,600",
+                      highlighted: true,
+                      key: "dec",
+                      label: "Dec",
+                      value: 3600,
+                    },
+                  ],
+                }),
+              ],
+              headline: [h.span.children("7,200")],
+              title: "Organic Reach",
+            }),
+            PealWidgetContainer(h, {
+              children: [
+                PealListRow(h, {
+                  children: [h.span.children("Scheduled posts")],
+                  onPress: LayoutMsg.SelectedListItem({ id: "scheduled" }),
+                  trailing: [h.span.children("6")],
+                }),
+              ],
+              title: "Queue Summary",
+            }),
+          ],
+        }),
+        PealSettingsGroup(h, {
+          children: [
+            PealSettingsGroupItem(h, {
+              children: [h.span.children("Configured")],
+              description: "Daily cadence",
+              layout: "inline",
+              title: "Queue Slots",
+            }),
+          ],
+          description: "Automated slots",
+          title: "Publishing Cadence",
+        }),
+        PealShadowBox(h, {
+          children: [
+            PealList(h, {
+              children: [
+                PealListItem(h, {
+                  children: [h.span.children("Item Alpha")],
+                  key: "alpha",
+                  selected: model.selectedId === "scheduled",
+                }),
+              ],
+            }),
+          ],
+        }),
+      ),
+  });
+
+  it.effect("dispatches widget links, list row actions, and renders bars & settings groups", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(LayoutHarness, {});
+
+      yield* play.expect(Locator.text("Organic Reach")).toExist();
+      yield* play.expect(Locator.text("3,600")).toExist();
+      yield* play.expect(Locator.text("Publishing Cadence")).toExist();
+      yield* play.expect(Locator.text("Scheduled posts")).toExist();
+
+      yield* play.click(HtmlLocator.role("button", { name: "View analytics" }));
+      assert.equal(play.root.model()?.linkClicks, 1);
+
+      yield* play.click(HtmlLocator.role("button", { name: "Scheduled posts" }));
+      assert.equal(play.root.model()?.selectedId, "scheduled");
+    }).pipe(Effect.provide(TestHost.layer())),
+  );
 });

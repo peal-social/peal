@@ -20,8 +20,8 @@ export interface PealSettingsListCardOptions<M, C extends View.Children<M> = []>
 }
 
 /**
- * Clean bordered table/list container with plain medium-weight title-case column headers,
- * subtle `divide-y` rows, and optional `Viewing 1–N of N` pagination footer bar.
+ * List / DataTable card with rounded-2xl border, hairline `divide-y` rows,
+ * clean column headers, and optional pagination footer strip.
  */
 export const PealSettingsListCard = <M, C extends View.Children<M> = []>(
   h: Html.H<M>,
@@ -32,42 +32,49 @@ export const PealSettingsListCard = <M, C extends View.Children<M> = []>(
   const hasSimpleHeader =
     !hasColumns && (options.listHeader !== undefined || options.listHeaderMeta !== undefined);
 
-  return root.class(cx("rounded-xl border border-border bg-card", options.className)).children(
-    hasSimpleHeader &&
-      h.div
-        .class(
-          "flex items-center justify-between gap-3 rounded-t-xl border-b border-border bg-card px-5 py-3 text-[13px] font-medium text-foreground",
-        )
-        .children(
-          h.span.children(options.listHeader ?? ""),
-          options.listHeaderMeta !== undefined &&
-            h.span
-              .class("text-xs font-normal tabular-nums text-muted-foreground")
-              .children(options.listHeaderMeta),
-        ),
-    hasColumns &&
-      options.columns !== undefined &&
-      h.div
-        .class(
-          cx(
-            "hidden rounded-t-xl border-b border-border bg-card px-5 py-3 text-[13px] font-medium text-foreground md:grid md:items-center md:gap-4",
-            options.headerClassName,
+  return root
+    .class(
+      cx(
+        "overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-obsidian-700 dark:bg-obsidian-900",
+        options.className,
+      ),
+    )
+    .children(
+      hasSimpleHeader &&
+        h.div
+          .class(
+            "flex items-center justify-between gap-3 border-b border-gray-200 bg-gray-50/70 px-5 py-3 text-xs font-medium text-gray-700 dark:border-obsidian-800 dark:bg-obsidian-950/40 dark:text-obsidian-200",
+          )
+          .children(
+            h.span.children(options.listHeader ?? ""),
+            options.listHeaderMeta !== undefined &&
+              h.span
+                .class("text-xs font-normal tabular-nums text-gray-500 dark:text-obsidian-400")
+                .children(options.listHeaderMeta),
           ),
-        )
-        .children(
-          options.columns.map((column) =>
-            h.span
-              .key(column.label)
-              .class(cx(column.align === "right" && "text-right", column.className))
-              .children(column.label),
+      hasColumns &&
+        options.columns !== undefined &&
+        h.div
+          .class(
+            cx(
+              "hidden border-b border-gray-200 bg-gray-50/70 px-5 py-3 text-xs font-medium text-gray-500 md:grid md:items-center md:gap-4 dark:border-obsidian-800 dark:bg-obsidian-950/40 dark:text-obsidian-400",
+              options.headerClassName,
+            ),
+          )
+          .children(
+            options.columns.map((column) =>
+              h.span
+                .key(column.label)
+                .class(cx(column.align === "right" && "text-right", column.className))
+                .children(column.label),
+            ),
           ),
-        ),
-    h.div.class("divide-y divide-border").children(options.children),
-    options.footerText !== undefined &&
-      h.div
-        .class(
-          "flex flex-wrap items-center justify-between gap-2 rounded-b-xl border-t border-border bg-card px-5 py-3 text-xs text-muted-foreground",
-        )
-        .children(h.span.class("tabular-nums").children(options.footerText)),
-  );
+      h.div.class("divide-y divide-gray-200 dark:divide-obsidian-800").children(options.children),
+      options.footerText !== undefined &&
+        h.div
+          .class(
+            "flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 bg-gray-50/50 px-5 py-3 text-xs text-gray-500 dark:border-obsidian-800 dark:bg-obsidian-950/30 dark:text-obsidian-400",
+          )
+          .children(h.span.class("tabular-nums").children(options.footerText)),
+    );
 };

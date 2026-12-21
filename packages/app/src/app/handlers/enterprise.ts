@@ -15,6 +15,7 @@ import {
   RotateScimTokenCommand,
   RotateWebhookEndpointCommand,
   SaveSamlConfigCommand,
+  SendTestWebhookCommand,
   ToggleScimCommand,
   VerifySamlDomainCommand,
 } from "../AppCommands.ts";
@@ -1067,6 +1068,32 @@ export const enterpriseHandlers = {
 
   SentTestWebhook: ($: AppUpdate<"SentTestWebhook">, { webhookId }: AppMsg<"SentTestWebhook">) => {
     const seq = $.model.nextSeq;
+    const workspace = activeWorkspaceOf($.model.snapshot);
+
+    if (isLiveMutating($.model)) {
+      return $.evolve({
+        nextSeq: seq + 1,
+        openRowMenuId: null,
+        toasts: appendToast($.model.toasts, seq, "Sending test webhook…", "info"),
+      }).run(
+        SendTestWebhookCommand.make({
+          endpointId: webhookId,
+          workspaceId: workspace.id,
+        }).pipe(
+          Command.map((res) =>
+            AppMessage.WebhookTestCompleted({
+              deliveryStatus: res.ok
+                ? `${res.data.data.status.toUpperCase()}${res.data.data.statusCode !== null ? ` (${String(res.data.data.statusCode)})` : ""} · ${res.data.data.eventType}`
+                : "Test delivery failed",
+              error: res.ok ? null : res.error,
+              ok: res.ok,
+              webhookId,
+              workspaceId: workspace.id,
+            }),
+          ),
+        ),
+      );
+    }
 
     return $.evolve({
       nextSeq: seq + 1,
@@ -1080,6 +1107,35 @@ export const enterpriseHandlers = {
         ),
       })),
       toasts: appendToast($.model.toasts, seq, "Test webhook delivered (200 OK)", "success"),
+    });
+  },
+
+  WebhookTestCompleted: (
+    $: AppUpdate<"WebhookTestCompleted">,
+    { deliveryStatus, error, ok, webhookId, workspaceId }: AppMsg<"WebhookTestCompleted">,
+  ) => {
+    if (!hasWorkspaceId($.model.snapshot, workspaceId)) {
+      return $.model;
+    }
+
+    const seq = $.model.nextSeq;
+    const nextSnapshot = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
+      ...ws,
+      webhooks: ws.webhooks.map((hook) =>
+        hook.id === webhookId ? { ...hook, lastDeliveryStatus: deliveryStatus } : hook,
+      ),
+    }));
+
+    return $.evolve({
+      nextSeq: seq + 1,
+      snapshot: nextSnapshot,
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        ok ? "Test webhook queued" : "Test webhook failed",
+        ok ? "success" : "danger",
+        ok ? deliveryStatus : (error ?? "Server rejected the test webhook."),
+      ),
     });
   },
 

@@ -18,8 +18,8 @@ export interface PealTabsOptions<T extends string, M> {
 }
 
 /**
- * Effectcn segmented pill tab control built on `effect/ui/kit`'s `Tabs`:
- * provides roving tabindex, ArrowLeft/ArrowRight/Home/End navigation, and calm active pill styling.
+ * Segmented Pill Tabs built on `effect/ui/kit`'s `Tabs`:
+ * roving tabindex, ArrowLeft/ArrowRight/Home/End navigation, and pill track styling.
  */
 export const PealTabs = <T extends string, M>(h: Html.H<M>, options: PealTabsOptions<T, M>) =>
   Tabs(h, {
@@ -42,7 +42,7 @@ export const PealTabs = <T extends string, M>(h: Html.H<M>, options: PealTabsOpt
               .attrs({ "aria-label": options.ariaLabel, "data-slot": "tabs-list" })
               .class(
                 cx(
-                  "inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-zinc-100/90 p-0.5 dark:bg-zinc-900",
+                  "inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-gray-100 p-1 dark:bg-obsidian-950",
                   options.className,
                 ),
               ),
@@ -57,11 +57,11 @@ export const PealTabs = <T extends string, M>(h: Html.H<M>, options: PealTabsOpt
                     .attr("data-slot", "tab")
                     .class(
                       cx(
-                        "inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium transition-all cursor-pointer select-none",
-                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-400/25",
+                        "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-medium transition-colors cursor-pointer select-none",
+                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/25",
                         selected
-                          ? "bg-white text-zinc-950 shadow-2xs dark:bg-zinc-800 dark:text-zinc-50"
-                          : "text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100",
+                          ? "bg-white text-black shadow-xs dark:bg-obsidian-800 dark:text-white"
+                          : "text-gray-500 hover:text-gray-900 dark:text-obsidian-400 dark:hover:text-white",
                       ),
                     )
                     .on("click", options.onSelect(item.id)),
@@ -73,10 +73,10 @@ export const PealTabs = <T extends string, M>(h: Html.H<M>, options: PealTabsOpt
                     h.span
                       .class(
                         cx(
-                          "text-[11px] font-medium tabular-nums",
+                          "rounded-full px-1.5 py-0.5 text-[10.5px] font-medium leading-none tabular-nums",
                           selected
-                            ? "text-zinc-600 dark:text-zinc-300"
-                            : "text-zinc-500 dark:text-zinc-400",
+                            ? "bg-gray-100 text-gray-700 dark:bg-obsidian-700 dark:text-obsidian-200"
+                            : "text-gray-400 dark:text-obsidian-500",
                         ),
                       )
                       .children(item.badge),

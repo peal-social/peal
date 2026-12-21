@@ -2,12 +2,14 @@ import { Command } from "effect/ui";
 import type { LinkedInLoginKind, OAuthProvidersStatus } from "../../api/PealBackendClient.ts";
 import { appUrl, isLinkedInLoginKind } from "../../api/PealBackendClient.ts";
 import { defaultConnectionsDisplayProps } from "../../features/settings/WorkspaceSettingsViews.ts";
+import { saveLastLoginMethod } from "../../persistence/AppPersistence.ts";
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
 import {
   ConnectBlueskyCommand,
   CreateConnectLinkCommand,
   DeleteByoXAppCommand,
   DisconnectSocialAccountCommand,
+  RevokeConnectLinkCommand,
   SaveByoXAppCommand,
   SetXAnalyticsOptInCommand,
   StartAdOAuthCommand,
@@ -32,6 +34,7 @@ import {
   hasWorkspaceId,
   isLiveMutating,
   isTargetWorkspaceActive,
+  mapRemoteAction,
   parseConnectedFromLocationSearch,
   persistTargetWorkspaceIfLive,
 } from "./shared.ts";
@@ -751,6 +754,8 @@ export const connectionsHandlers = {
       return $.model;
     }
 
+    saveLastLoginMethod(provider);
+
     const redirectTarget =
       $.model.route._tag === "Login" || $.model.route._tag === "Signup"
         ? ($.model.route.search.redirect ?? "/")
@@ -841,6 +846,30 @@ export const connectionsHandlers = {
     $: AppUpdate<"ToggledConnectionsOnlyExpiring">,
     { onlyExpiring }: AppMsg<"ToggledConnectionsOnlyExpiring">,
   ) => $.evolve({ connectionsOnlyExpiring: onlyExpiring }),
+
+  RevokedConnectLink: (
+    $: AppUpdate<"RevokedConnectLink">,
+    { connectLinkId }: AppMsg<"RevokedConnectLink">,
+  ) => {
+    const workspaceId = activeWorkspaceOf($.model.snapshot).id;
+    const filteredSnapshot = updateActiveWorkspace($.model.snapshot, (ws) => ({
+      ...ws,
+      connectLinks: (ws.connectLinks ?? []).filter((link) => link.id !== connectLinkId),
+    }));
+    const updated = $.evolve({
+      nextSeq: $.model.nextSeq + 1,
+      snapshot: filteredSnapshot,
+      toasts: appendToast($.model.toasts, $.model.nextSeq, "Client connect link revoked", "info"),
+    });
+
+    return isLiveMutating($.model)
+      ? updated.run(
+          RevokeConnectLinkCommand.make({ connectLinkId, workspaceId }).pipe(
+            Command.map((res) => mapRemoteAction(res)),
+          ),
+        )
+      : updated;
+  },
 
   ToggledXAnalyticsOptIn: (
     $: AppUpdate<"ToggledXAnalyticsOptIn">,

@@ -1,0 +1,267 @@
+import { cx, PealToastStack } from "@peal/ui/app";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
+import { isLiveBrowserSession } from "../../api/PealBackendClient.ts";
+import {
+  AuthScreenView,
+  InviteAcceptView,
+  OAuthConsentView,
+} from "../../features/auth/AuthViews.ts";
+import { OnboardingWelcomeView } from "../../features/onboarding/OnboardingWelcomeView.ts";
+import { ClientConnectView } from "../../features/review/ClientConnectView.ts";
+import { ExternalReviewView } from "../../features/review/ExternalReviewView.ts";
+import { readLastLoginMethod } from "../../persistence/AppPersistence.ts";
+import type { SamplePost, SampleWorkspace } from "../../state/WorkspaceData.ts";
+import type { AppModel } from "../handlers/shared.ts";
+import { AppMessage, isLiveMutating } from "../handlers/shared.ts";
+
+const renderAuthView = (h: Html.H<AppMessage>, model: AppModel) =>
+  AuthScreenView(h, {
+    authEmail: model.authEmail,
+    authError: model.authError,
+    authName: model.authName,
+    authNotice: model.authNotice,
+    authPassword: model.authPassword,
+    authSamlDomain: model.authSamlDomain,
+    authSubmitting: model.authSubmitting,
+    githubEnabled: model.githubAuthEnabled,
+    googleEnabled: model.googleAuthEnabled,
+    lastLoginMethod: readLastLoginMethod(),
+    mode: model.route._tag === "Signup" ? "signup" : "login",
+    onCancelTwoFactor: AppMessage.CancelledTwoFactor(),
+    onChangeEmail: (value) => AppMessage.ChangedAuthEmail({ value }),
+    onChangeName: (value) => AppMessage.ChangedAuthName({ value }),
+    onChangePassword: (value) => AppMessage.ChangedAuthPassword({ value }),
+    onChangeSamlDomain: (value) => AppMessage.ChangedAuthSamlDomain({ value }),
+    onChangeTwoFactorCode: (value) => AppMessage.ChangedAuthTwoFactorCode({ value }),
+    onContinueDemo: AppMessage.EnteredDemoMode(),
+    onNavigateMode: (mode) => AppMessage.NavigatedAuthMode({ mode }),
+    onStartSocialAuth: (provider) => AppMessage.StartedSocialAuth({ provider }),
+    onSubmitEmailAuth: AppMessage.SubmittedEmailAuth(),
+    onSubmitSamlSso: AppMessage.SubmittedSamlSso(),
+    onSubmitTwoFactor: AppMessage.SubmittedTwoFactor(),
+    onToggleTwoFactorBackup: AppMessage.ToggledTwoFactorBackupMode(),
+    twoFactorCode: model.authTwoFactorCode,
+    twoFactorRequired: model.authTwoFactorRequired,
+    twoFactorUseBackup: model.authTwoFactorUseBackup,
+  });
+
+const renderOAuthView = (
+  h: Html.H<AppMessage>,
+  model: AppModel,
+  workspace: SampleWorkspace,
+  search: {
+    readonly client_id?: string | undefined;
+    readonly consent_code?: string | undefined;
+    readonly scope?: string | undefined;
+  },
+) => {
+  const rawScopes = search.scope ?? "openid workspace:read workspace:publish";
+  const scopes = rawScopes.split(/\s+/u).filter((s) => s.length > 0);
+
+  return OAuthConsentView(h, {
+    clientId: search.client_id ?? "peal-mcp-client",
+    consentCode: search.consent_code ?? "",
+    error: model.authError,
+    onApprove: AppMessage.SubmittedOAuthConsent({ accept: true }),
+    onDeny: AppMessage.SubmittedOAuthConsent({ accept: false }),
+    scopes,
+    submitting: model.authSubmitting,
+    workspaceName: workspace.name || "your Peal workspace",
+  });
+};
+
+const renderOnboardingView = (
+  h: Html.H<AppMessage>,
+  model: AppModel,
+  selectedPlan: string | null,
+) => {
+  const { account } = model.snapshot;
+  const needsWorkspaceName = isLiveMutating(model) && model.snapshot.workspaces.length === 0;
+
+  return OnboardingWelcomeView(h, {
+    email: account.email,
+    helpOpen: model.welcomeHelpOpen,
+    ...(needsWorkspaceName
+      ? {
+          onChangeWorkspaceName: (name: string) =>
+            AppMessage.ChangedOnboardingWorkspaceName({ name }),
+          workspaceName: model.onboardingWorkspaceName,
+        }
+      : {}),
+    onSelectAgency: AppMessage.SelectedOnboardingRole({ role: "agency" }),
+    onSelectCreator: AppMessage.SelectedOnboardingRole({ role: "creator" }),
+    onSwitchAccount: AppMessage.SwitchedWelcomeAccount(),
+    onToggleHelp: AppMessage.ToggledWelcomeHelp(),
+    selectedPlan,
+    submitting: model.modalSubmitting,
+    switchAccountNotice: model.welcomeSwitchNotice,
+  });
+};
+
+const mapPublicReviewPost = (
+  post: NonNullable<AppModel["publicReview"]>["posts"][number],
+  idx: number,
+): SamplePost => ({
+  dayOfWeek: "Mon",
+  draftPreservedOnFailure: false,
+  failureReason: null,
+  firstComment: "",
+  id: post.id,
+  instagramFormat: "feed",
+  linkedAdCampaignId: null,
+  liveVerified: false,
+  liveVerifiedNote: null,
+  mediaIds: [],
+  platforms: [...post.platforms],
+  scheduledAtLabel: post.scheduledAtLabel,
+  sortOrder: idx + 1,
+  status: "inReview",
+  text: post.text,
+  threadFollowUp: "",
+  tiktokMode: "directPost",
+  title: post.title,
+  xOverrideText: "",
+});
+
+const renderReviewView = (
+  h: Html.H<AppMessage>,
+  model: AppModel,
+  workspace: SampleWorkspace,
+  token: string,
+) => {
+  const publicRev = model.publicReview;
+  const reviewPosts: readonly SamplePost[] =
+    publicRev !== null ? publicRev.posts.map(mapPublicReviewPost) : workspace.posts;
+
+  return ExternalReviewView(h, {
+    commentDrafts: model.reviewCommentDrafts,
+    decisions: publicRev !== null ? publicRev.decisions : workspace.reviewDecisions,
+    ...(publicRev !== null ? { error: publicRev.error, loading: publicRev.loading } : {}),
+    onChangeComment: (postId, comment) => AppMessage.ChangedReviewComment({ comment, postId }),
+    onChangeReviewerName: (name) => AppMessage.ChangedReviewerName({ name }),
+    onRecordDecision: (postId, decision) => AppMessage.RecordedReviewDecision({ decision, postId }),
+    posts: reviewPosts,
+    reviewerName: model.reviewerName,
+    token,
+    workspaceName: publicRev !== null ? publicRev.title : workspace.name,
+  });
+};
+
+const renderConnectView = (
+  h: Html.H<AppMessage>,
+  model: AppModel,
+  workspace: SampleWorkspace,
+  token: string,
+) => {
+  const publicConn = model.publicConnect;
+
+  return ClientConnectView(h, {
+    ...(publicConn !== null
+      ? {
+          allowedAdNetworks: publicConn.allowedAdNetworks,
+          allowedPlatforms: publicConn.allowedPlatforms,
+          connectedAdNetworks: publicConn.connectedAdNetworks,
+          error: publicConn.error,
+          loading: publicConn.loading,
+        }
+      : {}),
+    connectedPlatforms:
+      publicConn !== null
+        ? publicConn.connectedPlatforms
+        : workspace.connections.map((connection) => connection.platform),
+    oauthProviders: model.oauthProviders,
+    onConnectAdNetwork: (network) => AppMessage.ConnectedClientAdNetwork({ network }),
+    onConnectPlatform: (platform, loginKind) =>
+      AppMessage.ConnectedClientPlatform({
+        ...(loginKind !== undefined ? { loginKind } : {}),
+        platform,
+      }),
+    token,
+    workspaceName: publicConn !== null ? publicConn.label : workspace.name,
+  });
+};
+
+const renderSessionLoadingCard = (h: Html.H<AppMessage>) =>
+  h.div
+    .class(
+      "min-h-screen flex items-center justify-center bg-gray-100 text-foreground dark:bg-obsidian-950",
+    )
+    .children(
+      h.div
+        .class(
+          "rounded-2xl border border-gray-200 bg-white px-8 py-6 text-center shadow-xs dark:border-obsidian-800 dark:bg-obsidian-900",
+        )
+        .children(
+          h.p
+            .class("text-sm font-medium text-gray-950 dark:text-white")
+            .children("Loading your Peal workspace…"),
+          h.p
+            .class("mt-1 text-xs text-gray-500 dark:text-obsidian-400")
+            .children("Verifying session and configuration."),
+        ),
+    );
+
+/**
+ * Renders standalone routes (`Login`, `Signup`, `OAuthConsent`, `Invite`, `OnboardingWelcome`,
+ * `Review`, `Connect`) and the live auth-check loading screen outside `AppShell`.
+ * Returns `null` when the active route should render inside the main workspace shell.
+ */
+export const renderStandaloneView = (
+  h: Html.H<AppMessage>,
+  model: AppModel,
+  workspace: SampleWorkspace,
+  isDark: boolean,
+) => {
+  const { account } = model.snapshot;
+  const { route } = model;
+  const wrap = <C extends View.Children<AppMessage>>(...body: C) =>
+    h.div.class(cx("min-h-screen", isDark && "dark")).children(
+      ...body,
+      PealToastStack(h, {
+        onDismiss: (id) => AppMessage.DismissedToast({ id }),
+        toasts: model.toasts,
+      }),
+    );
+
+  if (route._tag === "Login" || route._tag === "Signup") {
+    return wrap(renderAuthView(h, model));
+  }
+
+  if (route._tag === "OAuthConsent") {
+    return wrap(renderOAuthView(h, model, workspace, route.search));
+  }
+
+  if (route._tag === "Invite") {
+    return wrap(
+      InviteAcceptView(h, {
+        authenticated: model.authStatus === "authenticated" && account.email.length > 0,
+        error: model.authError,
+        invitationSlug: route.params.slug,
+        onAccept: AppMessage.AcceptedInvitation(),
+        onGoToLogin: AppMessage.NavigatedToLogin(),
+        submitting: model.authSubmitting,
+        userEmail: account.email,
+        workspaceLabel: route.search.workspace ?? route.params.slug,
+      }),
+    );
+  }
+
+  if (route._tag === "OnboardingWelcome") {
+    return wrap(renderOnboardingView(h, model, route.search.plan ?? null));
+  }
+
+  if (route._tag === "Review") {
+    return wrap(renderReviewView(h, model, workspace, route.params.token));
+  }
+
+  if (route._tag === "Connect") {
+    return wrap(renderConnectView(h, model, workspace, route.params.token));
+  }
+
+  if (isLiveBrowserSession() && !model.isDemoMode && model.authStatus === "checking") {
+    return wrap(renderSessionLoadingCard(h));
+  }
+
+  return null;
+};

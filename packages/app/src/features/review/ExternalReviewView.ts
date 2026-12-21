@@ -59,12 +59,12 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
   const hasError = options.error !== undefined && options.error !== null;
 
   return h.main
-    .class("min-h-screen bg-zinc-50 px-4 py-8 dark:bg-[#09090b] dark:text-zinc-50")
+    .class("min-h-screen bg-gray-100 px-4 py-8 dark:bg-obsidian-950 dark:text-white")
     .children(
       h.div.class("mx-auto max-w-2xl space-y-5").children(
         h.header
           .class(
-            "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)] dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none",
+            "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-4 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-none",
           )
           .children(
             h.div
@@ -73,9 +73,9 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                 PealMarkSvg(h, { idPrefix: "review-header", size: 26 }),
                 h.div.children(
                   h.h1
-                    .class("text-sm font-medium tracking-[-0.01em] text-zinc-950 dark:text-zinc-50")
+                    .class("text-sm font-medium tracking-[-0.01em] text-gray-950 dark:text-white")
                     .children(`${options.workspaceName} — Review`),
-                  h.p.class("text-xs text-zinc-500 dark:text-zinc-400").children(options.token),
+                  h.p.class("text-xs text-gray-500 dark:text-obsidian-500").children(options.token),
                 ),
               ),
             h.div.class("flex items-center gap-2").children(
@@ -160,12 +160,12 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                           ),
                         ),
                         h.p
-                          .class("text-[13px] leading-relaxed text-zinc-800 dark:text-zinc-200")
+                          .class("text-[13px] leading-relaxed text-gray-800 dark:text-obsidian-200")
                           .children(post.text),
                         post.firstComment.length > 0 &&
                           h.p
                             .class(
-                              "rounded-lg bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300",
+                              "rounded-xl bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-obsidian-800 dark:text-obsidian-300",
                             )
                             .children(`First comment: ${post.firstComment}`),
                         PealInput(h, {

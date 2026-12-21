@@ -62,14 +62,6 @@ export const chromeHandlers = {
     const liveBrowser = isLiveBrowserSession();
     const enteringDemo = isDemoRoute(route);
 
-    if (route._tag === "WorkspaceIndex") {
-      return $.evolve({ route }).run(
-        AppNavigation.Publish.replace({
-          params: { workspace: route.params.workspace },
-        }).pipe(Command.asNoop),
-      );
-    }
-
     if (route._tag === "Index") {
       if (liveBrowser) {
         if ($.model.authStatus === "unauthenticated") {

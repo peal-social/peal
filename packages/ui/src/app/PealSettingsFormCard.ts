@@ -24,8 +24,8 @@ export interface PealSettingsFormCardOptions<
 }
 
 /**
- * Minimalist stacked settings card with focused form body and muted footer action strip.
- * Supports a calm rose-bordered `danger` variant and 2-column `aside` layout (logo/avatar cards).
+ * Grouped settings card with rounded-2xl border, generous spacing,
+ * clean footer strip, and subtle rose-bordered danger variant.
  */
 export const PealSettingsFormCard = <
   M,
@@ -48,8 +48,10 @@ export const PealSettingsFormCard = <
   return root
     .class(
       cx(
-        "overflow-hidden rounded-xl border bg-card",
-        isDanger ? "border-red-200 dark:border-red-900/60" : "border-border",
+        "overflow-hidden rounded-2xl border bg-white dark:bg-obsidian-900",
+        isDanger
+          ? "border-red-200 dark:border-red-900/60"
+          : "border-gray-200 dark:border-obsidian-700",
         options.className,
       ),
     )
@@ -67,13 +69,13 @@ export const PealSettingsFormCard = <
                     .class("flex flex-wrap items-center gap-2")
                     .children(
                       h.h2
-                        .class("text-[16px] font-semibold tracking-[-0.015em] text-foreground")
+                        .class("text-[15px] font-medium text-gray-950 dark:text-white")
                         .children(options.title),
                       options.titleBadge !== undefined && options.titleBadge,
                     ),
                   options.description !== undefined &&
                     h.p
-                      .class("text-[13.5px] leading-relaxed text-muted-foreground")
+                      .class("text-sm leading-snug text-gray-500 dark:text-obsidian-400")
                       .children(options.description),
                 ),
               rightSlot !== undefined &&
@@ -81,21 +83,23 @@ export const PealSettingsFormCard = <
             ),
           hasBody &&
             h.div
-              .class(options.fullWidth === true ? "w-full" : "max-w-md")
+              .class(options.fullWidth === true ? "w-full" : "max-w-lg")
               .children(options.children),
         ),
       hasFooter &&
         h.footer
           .class(
             cx(
-              "flex flex-wrap items-center justify-between gap-3 border-t px-6 py-3",
+              "flex flex-wrap items-center justify-between gap-3 border-t px-6 py-3.5",
               isDanger
                 ? "border-red-200 bg-red-50/70 dark:border-red-900/50 dark:bg-red-950/25"
-                : "border-border bg-sidebar",
+                : "border-gray-200 bg-gray-50 dark:border-obsidian-800 dark:bg-obsidian-950/50",
             ),
           )
           .children(
-            h.p.class("text-xs text-muted-foreground").children(options.footerHint ?? ""),
+            h.p
+              .class("text-xs text-gray-500 dark:text-obsidian-400")
+              .children(options.footerHint ?? ""),
             options.footerAction !== undefined &&
               h.div.class("flex shrink-0 items-center gap-2").children(options.footerAction),
           ),

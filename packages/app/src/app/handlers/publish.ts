@@ -5,11 +5,18 @@ import {
   makeDefaultComposerDraft,
 } from "../../features/composer/ComposerView.ts";
 import { defaultPublishDisplayProps } from "../../features/publish/PublishView.ts";
-import type { SamplePost, SampleReviewDecision } from "../../state/WorkspaceData.ts";
+import type {
+  SamplePost,
+  SampleQueueSlot,
+  SampleReviewDecision,
+} from "../../state/WorkspaceData.ts";
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
 import {
   CancelPostCommand,
+  ConfigureQueueSlotsCommand,
   CreateReviewBatchCommand,
+  ReviewPostCommand,
+  RevokeReviewBatchCommand,
   SavePostCommand,
   SubmitPublicReviewDecisionCommand,
 } from "../AppCommands.ts";
@@ -36,10 +43,59 @@ import {
   isLiveMutating,
   isTargetWorkspaceActive,
   makeHydrateWorkspaceCmd,
+  mapRemoteAction,
   persistTargetWorkspaceIfLive,
 } from "./shared.ts";
 
+const commitQueueSlots = (
+  $: AppUpdate<"AddedQueueSlot"> | AppUpdate<"RemovedQueueSlot">,
+  nextSlots: readonly SampleQueueSlot[],
+  toastTitle: string,
+  tone: "success" | "info",
+) => {
+  const workspace = activeWorkspaceOf($.model.snapshot);
+  const seq = $.model.nextSeq;
+  const next = $.evolve({
+    nextSeq: seq + 1,
+    snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
+      ...ws,
+      queueSlots: [...nextSlots],
+    })),
+    toasts: appendToast($.model.toasts, seq, toastTitle, tone),
+  });
+
+  return isLiveMutating($.model)
+    ? next.run(
+        ConfigureQueueSlotsCommand.make({
+          slots: [...nextSlots],
+          timeZone: workspace.timezone,
+          workspaceId: workspace.id,
+        }).pipe(Command.map((res) => mapRemoteAction(res))),
+      )
+    : next;
+};
+
 export const publishHandlers = {
+  AddedQueueSlot: ($: AppUpdate<"AddedQueueSlot">) => {
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    const dayOfWeek = Math.min(6, Math.max(0, Math.trunc($.model.queueSlotDayDraft)));
+    const time = $.model.queueSlotTimeDraft.trim();
+    if (!/^\d{2}:\d{2}$/u.test(time)) {
+      return $.model;
+    }
+
+    const existing = workspace.queueSlots ?? [];
+    if (existing.some((slot) => slot.dayOfWeek === dayOfWeek && slot.time === time)) {
+      return $.model;
+    }
+
+    const nextSlots = [...existing, { dayOfWeek, time }].toSorted((a, b) =>
+      a.dayOfWeek !== b.dayOfWeek ? a.dayOfWeek - b.dayOfWeek : a.time.localeCompare(b.time),
+    );
+
+    return commitQueueSlots($, nextSlots, `Added queue slot (${time})`, "success");
+  },
+
   AttachedMediaToComposer: (
     $: AppUpdate<"AttachedMediaToComposer">,
     { assetId }: AppMsg<"AttachedMediaToComposer">,
@@ -217,6 +273,16 @@ export const publishHandlers = {
       }).pipe(Command.asNoop),
     );
   },
+
+  ChangedQueueSlotDay: (
+    $: AppUpdate<"ChangedQueueSlotDay">,
+    { dayOfWeek }: AppMsg<"ChangedQueueSlotDay">,
+  ) => $.evolve({ queueSlotDayDraft: dayOfWeek }),
+
+  ChangedQueueSlotTime: (
+    $: AppUpdate<"ChangedQueueSlotTime">,
+    { time }: AppMsg<"ChangedQueueSlotTime">,
+  ) => $.evolve({ queueSlotTimeDraft: time }),
 
   ChangedReviewComment: (
     $: AppUpdate<"ChangedReviewComment">,
@@ -1092,4 +1158,74 @@ export const publishHandlers = {
     $: AppUpdate<"ToggledPublishShowPublished">,
     { show }: AppMsg<"ToggledPublishShowPublished">,
   ) => $.evolve({ publishShowPublished: show }),
+
+  RemovedQueueSlot: (
+    $: AppUpdate<"RemovedQueueSlot">,
+    { dayOfWeek, time }: AppMsg<"RemovedQueueSlot">,
+  ) => {
+    const nextSlots = (activeWorkspaceOf($.model.snapshot).queueSlots ?? []).filter(
+      (slot) => !(slot.dayOfWeek === dayOfWeek && slot.time === time),
+    );
+
+    return commitQueueSlots($, nextSlots, `Removed queue slot (${time})`, "info");
+  },
+
+  ReviewedPost: ($: AppUpdate<"ReviewedPost">, { decision, postId }: AppMsg<"ReviewedPost">) => {
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    const reviewerName = $.model.snapshot.account.name || "Workspace Reviewer";
+    const seq = $.model.nextSeq;
+    const nextStatus = decision === "approved" ? ("scheduled" as const) : ("draft" as const);
+    const toastTitle =
+      decision === "approved" ? "Post approved for scheduling" : "Returned post to draft";
+
+    const next = $.evolve({
+      nextSeq: seq + 1,
+      openRowMenuId: null,
+      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
+        ...ws,
+        posts: ws.posts.map((post) =>
+          post.id === postId ? { ...post, status: nextStatus } : post,
+        ),
+      })),
+      toasts: appendToast($.model.toasts, seq, toastTitle, "success"),
+    });
+
+    return isLiveMutating($.model)
+      ? next.run(
+          ReviewPostCommand.make({
+            comment: null,
+            decision,
+            postId,
+            reviewerName,
+            workspaceId: workspace.id,
+          }).pipe(Command.map((res) => mapRemoteAction(res))),
+        )
+      : next;
+  },
+
+  RevokedReviewBatch: (
+    $: AppUpdate<"RevokedReviewBatch">,
+    { reviewBatchId }: AppMsg<"RevokedReviewBatch">,
+  ) => {
+    const workspaceId = activeWorkspaceOf($.model.snapshot).id;
+    const nextSnapshot = updateActiveWorkspace($.model.snapshot, (ws) => ({
+      ...ws,
+      reviewBatches: (ws.reviewBatches ?? []).map((batch) =>
+        batch.id === reviewBatchId ? { ...batch, status: "revoked" as const } : batch,
+      ),
+    }));
+    const next = $.evolve({
+      nextSeq: $.model.nextSeq + 1,
+      snapshot: nextSnapshot,
+      toasts: appendToast($.model.toasts, $.model.nextSeq, "Review batch link revoked", "info"),
+    });
+
+    return isLiveMutating($.model)
+      ? next.run(
+          RevokeReviewBatchCommand.make({ reviewBatchId, workspaceId }).pipe(
+            Command.map((res) => mapRemoteAction(res)),
+          ),
+        )
+      : next;
+  },
 };

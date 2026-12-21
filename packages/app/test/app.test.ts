@@ -655,7 +655,12 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
           route: AppRoute.Login(),
         }).pipe(Effect.provide(makeTestAppLayer("/login")));
         assert.include(loginHtml.html, "Sign in to Peal");
+        assert.include(loginHtml.html, "Sign in with Google");
+        assert.include(loginHtml.html, "Sign in with GitHub");
         assert.include(loginHtml.html, "Continue with SAML 2.0 SSO");
+        assert.include(loginHtml.html, "Sign in with email");
+        assert.include(loginHtml.html, "Terms of Service");
+        assert.include(loginHtml.html, "Privacy Policy");
 
         const signupHtml = yield* HtmlServer.renderToHtml(App, {
           route: AppRoute.Signup(),
@@ -689,6 +694,59 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         mediaScene.click(HtmlLocator.role("button", { name: "Upload media" }));
         mediaScene.expect(HtmlLocator.role("dialog", { name: "Upload media" })).toExist();
         mediaScene.expect(Locator.text("Select file (direct zero-recompression upload)")).toExist();
+      }),
+  );
+
+  it.effect(
+    "renders Overview dashboard on /:workspace and binds ReviewPost, ConfigureQueueSlots, RevokeReviewBatch, and RevokeConnectLink",
+    () =>
+      Effect.gen(function* () {
+        // 1. Overview dashboard with all 6 widgets + inline Approve & Revoke
+        const overviewScene = yield* HtmlScene.make(App, {
+          route: AppRoute.WorkspaceIndex({ params: { workspace: "northstar" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/northstar")));
+        overviewScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        overviewScene.expect(Locator.text("Organic Reach")).toExist();
+        overviewScene.expect(Locator.text("Publishing Queue")).toExist();
+        overviewScene.expect(Locator.text("Channels")).toExist();
+        overviewScene.expect(Locator.text("Paid Ads Spend")).toExist();
+        overviewScene.expect(Locator.text("Approvals & Reviews")).toExist();
+        overviewScene.expect(Locator.text("Activity")).toExist();
+
+        // Approve pending inReview post directly from Overview widget
+        overviewScene.click(firstOf(HtmlLocator.role("button", { name: "Approve" })));
+        overviewScene.expect(Locator.text("Post approved for scheduling")).toExist();
+
+        // Revoke active review batch directly from Overview widget
+        overviewScene.click(firstOf(HtmlLocator.role("button", { name: "Revoke" })));
+        overviewScene.expect(Locator.text("Review batch link revoked")).toExist();
+
+        // 2. Publish Queue view: add & remove recurring weekly queue slots
+        const queueScene = yield* HtmlScene.make(App, {
+          route: AppRoute.Publish({
+            params: { workspace: "northstar" },
+            search: { view: "queue" },
+          }),
+        }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish?view=queue")));
+        queueScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        queueScene.expect(Locator.text("Weekly Queue Schedule")).toExist();
+        queueScene.expect(Locator.text("Active weekly slots (3)")).toExist();
+        queueScene.type(Locator.attr("id", "queue-slot-time"), "16:30");
+        queueScene.click(HtmlLocator.role("button", { name: "Add slot" }));
+        queueScene.expect(Locator.text("Active weekly slots (4)")).toExist();
+        queueScene.click(HtmlLocator.role("button", { name: "Remove Mon 16:30 slot" }));
+        queueScene.expect(Locator.text("Active weekly slots (3)")).toExist();
+
+        // 3. Connections settings: revoke active Client Connect Link
+        const connScene = yield* HtmlScene.make(App, {
+          route: AppRoute.SettingsConnections({ params: { workspace: "northstar" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/northstar/settings/connections")));
+        connScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        connScene.expect(Locator.text("Active Client Connect Links")).toExist();
+        connScene.expect(Locator.text("Northstar Q4 Client Onboarding")).toExist();
+        connScene.click(firstOf(HtmlLocator.role("button", { name: "Revoke" })));
+        connScene.expect(Locator.text("Client connect link revoked")).toExist();
+        connScene.expect(Locator.text("Northstar Q4 Client Onboarding")).toBeAbsent();
       }),
   );
 });

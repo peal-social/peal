@@ -1429,3 +1429,26 @@ export const signOutRemote = async (): Promise<RemoteResult<unknown>> => {
 
   return await postAuthJson("/api/auth/sign-out", {}, OkAckSchema);
 };
+
+const TestWebhookDeliveryResponseSchema = Schema.Struct({
+  data: Schema.Struct({
+    deliveryId: Schema.String,
+    endpointId: Schema.String,
+    eventType: Schema.String,
+    status: Schema.Literals(["queued", "delivered", "failed"]),
+    statusCode: Schema.NullOr(Schema.Int),
+  }),
+});
+
+export const sendTestWebhookRemote = (
+  workspaceId: string,
+  endpointId: string,
+  eventType = "post.published",
+): Promise<RemoteResult<typeof TestWebhookDeliveryResponseSchema.Type>> =>
+  workspaceRequest(
+    "POST",
+    workspaceId,
+    `/v1/webhooks/endpoints/${encodeURIComponent(endpointId)}/test`,
+    TestWebhookDeliveryResponseSchema,
+    { eventType },
+  );

@@ -303,7 +303,7 @@ export const ComposerStickyFooter = <M>(
 
   return h.footer
     .class(
-      "sticky bottom-0 z-10 shrink-0 border-t border-border bg-sidebar/95 px-4 py-3 backdrop-blur-xs md:px-7 lg:static",
+      "sticky bottom-0 z-10 shrink-0 border-t border-gray-200 bg-gray-50/95 px-4 py-3 backdrop-blur-xs md:px-7 dark:border-obsidian-800 dark:bg-obsidian-950/95 lg:static",
     )
     .children(
       h.div.class("flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between").children(
@@ -311,7 +311,7 @@ export const ComposerStickyFooter = <M>(
           h.div
             .attrs({ "aria-label": "Schedule day of week", role: "group" })
             .class(
-              "inline-flex max-w-full overflow-x-auto rounded-lg border border-border bg-card p-0.5",
+              "inline-flex max-w-full overflow-x-auto rounded-full border border-gray-200 bg-white p-0.5 dark:border-obsidian-700 dark:bg-obsidian-800",
             )
             .children(
               (["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const).map((day) => {
@@ -322,10 +322,10 @@ export const ComposerStickyFooter = <M>(
                   .attrs({ "aria-pressed": active ? "true" : "false", type: "button" })
                   .class(
                     cx(
-                      "h-6.5 rounded-md px-2 text-[11px] font-medium transition-colors cursor-pointer",
+                      "h-6.5 rounded-full px-2.5 text-[11px] font-medium transition-colors cursor-pointer",
                       active
-                        ? "bg-foreground text-background shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground",
+                        ? "bg-[#415eee] text-white shadow-2xs"
+                        : "text-gray-500 hover:text-gray-950 dark:text-obsidian-400 dark:hover:text-white",
                     ),
                   )
                   .on("click", options.onChangeDay(day))
@@ -344,7 +344,7 @@ export const ComposerStickyFooter = <M>(
                 type: "text",
               })
               .class(
-                "h-8 w-full rounded-md border border-border bg-card px-2.5 text-xs tabular-nums text-foreground focus:border-zinc-400 focus:outline-none dark:focus:border-zinc-600",
+                "h-8 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs tabular-nums text-foreground focus:border-[#415eee] focus:outline-none dark:border-obsidian-700 dark:bg-obsidian-800 dark:focus:border-[#415eee]",
               )
               .value(draft.scheduledAtLabel)
               .on("input", ({ value }) => options.onChangeScheduledAt(value)),
@@ -482,14 +482,14 @@ export const ComposerView = <M>(
                   })
                   .class(
                     cx(
-                      "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
+                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
                       disabled &&
-                        "cursor-not-allowed opacity-50 border-border bg-muted text-muted-foreground",
+                        "cursor-not-allowed opacity-50 border-gray-200 bg-gray-100 text-gray-400 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-500",
                       !disabled && "cursor-pointer",
                       !disabled &&
                         (selected
-                          ? "border-foreground bg-foreground text-background shadow-2xs"
-                          : "border-border bg-card text-muted-foreground hover:border-zinc-300 hover:text-foreground dark:hover:border-zinc-700"),
+                          ? "border-[#415eee] bg-[#415eee] text-white shadow-2xs"
+                          : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-950 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-300 dark:hover:border-obsidian-600 dark:hover:text-white"),
                     ),
                   )
                   .on("click", options.onTogglePlatform(platform))
@@ -497,7 +497,7 @@ export const ComposerView = <M>(
                     h.span.class(
                       cx(
                         "h-1.5 w-1.5 rounded-full",
-                        selected ? "bg-background/90" : socialPlatformMeta[platform].dotClass,
+                        selected ? "bg-white/90" : socialPlatformMeta[platform].dotClass,
                       ),
                     ),
                     socialPlatformMeta[platform].label,
@@ -669,7 +669,7 @@ export const ComposerView = <M>(
             h.div
               .attrs({ "aria-label": "Preview connection", role: "group" })
               .class(
-                "inline-flex flex-wrap gap-0.5 rounded-lg bg-zinc-100/90 p-0.5 dark:bg-zinc-800/80",
+                "inline-flex flex-wrap gap-0.5 rounded-full bg-gray-100 p-0.5 dark:bg-obsidian-800",
               )
               .children(
                 draft.platforms.map((platform) => {
@@ -684,10 +684,10 @@ export const ComposerView = <M>(
                     })
                     .class(
                       cx(
-                        "h-6 rounded-md px-2 text-[11px] font-medium transition-all cursor-pointer",
+                        "h-6 rounded-full px-2.5 text-[11px] font-medium transition-all cursor-pointer",
                         selected
-                          ? "bg-white text-zinc-950 shadow-2xs dark:bg-zinc-950 dark:text-zinc-50"
-                          : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100",
+                          ? "bg-white text-gray-950 shadow-2xs dark:bg-obsidian-900 dark:text-white"
+                          : "text-gray-500 hover:text-gray-950 dark:text-obsidian-400 dark:hover:text-white",
                       ),
                     )
                     .on("click", options.onSelectPreviewPlatform(platform))
@@ -698,12 +698,12 @@ export const ComposerView = <M>(
         children: [
           activePreviewPlatform === null &&
             h.p
-              .class("text-xs text-zinc-500 dark:text-zinc-400")
+              .class("text-xs text-gray-500 dark:text-obsidian-400")
               .children("Select a connection to preview."),
           activePreviewPlatform !== null &&
             h.div
               .class(
-                "rounded-xl border border-zinc-200/80 bg-zinc-50/40 p-3.5 dark:border-zinc-800 dark:bg-zinc-950/60",
+                "rounded-2xl border border-gray-200 bg-gray-50/70 p-4 dark:border-obsidian-700 dark:bg-obsidian-950/70",
               )
               .children(
                 h.div.class("flex items-center justify-between gap-2").children(
@@ -711,20 +711,20 @@ export const ComposerView = <M>(
                     h.span
                       .attr("aria-hidden", "true")
                       .class(
-                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-semibold text-white dark:bg-zinc-100 dark:text-zinc-950",
+                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#415eee] text-[11px] font-semibold text-white",
                       )
                       .children(initialsOf(previewConnection?.name ?? "Peal")),
                     h.div
                       .class("min-w-0")
                       .children(
                         h.p
-                          .class("truncate text-xs font-semibold text-zinc-950 dark:text-zinc-50")
+                          .class("truncate text-xs font-semibold text-gray-950 dark:text-white")
                           .children(
                             previewConnection?.name ??
                               socialPlatformMeta[activePreviewPlatform].label,
                           ),
                         h.p
-                          .class("truncate text-[11px] text-zinc-500 dark:text-zinc-400")
+                          .class("truncate text-[11px] text-gray-500 dark:text-obsidian-400")
                           .children(
                             `${previewConnection?.handle ?? "@workspace"} · ${draft.scheduledAtLabel}`,
                           ),
@@ -732,7 +732,7 @@ export const ComposerView = <M>(
                   ),
                   h.span
                     .class(
-                      "inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-200/80 bg-white px-2 py-0.5 text-[10px] font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300",
+                      "inline-flex shrink-0 items-center gap-1 rounded-full border border-gray-200 bg-white px-2.5 py-0.5 text-[10px] font-medium text-gray-600 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-300",
                     )
                     .children(
                       h.span
@@ -745,7 +745,7 @@ export const ComposerView = <M>(
                 ),
                 h.p
                   .class(
-                    "mt-3 whitespace-pre-wrap text-[13px] leading-relaxed text-zinc-800 dark:text-zinc-200",
+                    "mt-3 whitespace-pre-wrap text-[13px] leading-relaxed text-gray-800 dark:text-obsidian-200",
                   )
                   .children(
                     previewText.trim().length > 0 ? previewText : "Start writing your post…",
@@ -758,15 +758,15 @@ export const ComposerView = <M>(
                         h.div
                           .key(`preview-media-${asset.id}`)
                           .class(
-                            "flex items-center justify-between gap-2 rounded-lg border border-zinc-200/80 bg-white px-2.5 py-2 text-[11px] dark:border-zinc-800 dark:bg-zinc-900",
+                            "flex items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-[11px] dark:border-obsidian-700 dark:bg-obsidian-800",
                           )
                           .children(
                             h.span
-                              .class("truncate font-medium text-zinc-800 dark:text-zinc-200")
+                              .class("truncate font-medium text-gray-800 dark:text-obsidian-200")
                               .children(asset.filename),
                             h.span
                               .class(
-                                "shrink-0 font-mono text-[10px] text-zinc-500 dark:text-zinc-400 tabular-nums",
+                                "shrink-0 font-mono text-[10px] text-gray-500 dark:text-obsidian-400 tabular-nums",
                               )
                               .children(asset.dimensions),
                           ),
@@ -775,22 +775,22 @@ export const ComposerView = <M>(
                 previewShowsFirstComment &&
                   h.div
                     .class(
-                      "mt-3 border-l-2 border-zinc-200 pl-3 text-xs text-zinc-600 dark:border-zinc-700 dark:text-zinc-300",
+                      "mt-3 border-l-2 border-gray-200 pl-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
                     )
                     .children(
                       h.p
-                        .class("text-[10px] font-medium text-zinc-500 dark:text-zinc-400")
+                        .class("text-[10px] font-medium text-gray-500 dark:text-obsidian-400")
                         .children("First comment"),
                       h.p.class("mt-0.5").children(draft.firstComment),
                     ),
                 previewShowsThread &&
                   h.div
                     .class(
-                      "mt-3 border-l-2 border-zinc-900/20 pl-3 text-xs text-zinc-600 dark:border-zinc-500/40 dark:text-zinc-300",
+                      "mt-3 border-l-2 border-[#415eee]/40 pl-3 text-xs text-gray-600 dark:border-[#415eee]/50 dark:text-obsidian-300",
                     )
                     .children(
                       h.p
-                        .class("text-[10px] font-medium text-zinc-500 dark:text-zinc-400")
+                        .class("text-[10px] font-medium text-gray-500 dark:text-obsidian-400")
                         .children("Self-reply · 2/2"),
                       h.p.class("mt-0.5").children(previewFollowUp),
                     ),

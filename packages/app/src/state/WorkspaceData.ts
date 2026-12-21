@@ -290,6 +290,31 @@ export const SampleAccountProfile = Schema.Struct({
 });
 export type SampleAccountProfile = typeof SampleAccountProfile.Type;
 
+export const SampleConnectLink = Schema.Struct({
+  expiresAtLabel: Schema.String,
+  id: Schema.String,
+  label: Schema.String,
+  maxUses: Schema.Finite,
+  uses: Schema.Finite,
+});
+export type SampleConnectLink = typeof SampleConnectLink.Type;
+
+export const SampleReviewBatchSummary = Schema.Struct({
+  decidedCount: Schema.Finite,
+  expiresAtLabel: Schema.String,
+  id: Schema.String,
+  postCount: Schema.Finite,
+  status: Schema.Literals(["open", "completed", "revoked"]),
+  title: Schema.String,
+});
+export type SampleReviewBatchSummary = typeof SampleReviewBatchSummary.Type;
+
+export const SampleQueueSlot = Schema.Struct({
+  dayOfWeek: Schema.Int,
+  time: Schema.String,
+});
+export type SampleQueueSlot = typeof SampleQueueSlot.Type;
+
 export const SampleWorkspace = Schema.Struct({
   adAccounts: Schema.Array(SampleAdAccount),
   adCampaigns: Schema.Array(SampleAdCampaign),
@@ -301,6 +326,7 @@ export const SampleWorkspace = Schema.Struct({
   cardOnFile: Schema.NullOr(Schema.String),
   changeProposals: Schema.Array(SampleChangeProposal),
   clientConnectLink: Schema.String,
+  connectLinks: Schema.optional(Schema.Array(SampleConnectLink)),
   connections: Schema.Array(SampleConnection),
   developerLogs: Schema.Array(SampleDeveloperLog),
   id: Schema.String,
@@ -316,6 +342,8 @@ export const SampleWorkspace = Schema.Struct({
   organicMetrics: Schema.Array(SampleOrganicMetric),
   planTier: PlanTier,
   posts: Schema.Array(SamplePost),
+  queueSlots: Schema.optional(Schema.Array(SampleQueueSlot)),
+  reviewBatches: Schema.optional(Schema.Array(SampleReviewBatchSummary)),
   reviewDecisions: Schema.Array(SampleReviewDecision),
   reviewShareLink: Schema.String,
   samlSso: SampleSamlConfig,
@@ -546,6 +574,15 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
         },
       ],
       clientConnectLink: "https://app.peal.social/connect/tok_northstar_q4_client",
+      connectLinks: [
+        {
+          expiresAtLabel: "Dec 31, 2026",
+          id: "clink_northstar_q4",
+          label: "Northstar Q4 Client Onboarding",
+          maxUses: 10,
+          uses: 3,
+        },
+      ],
       connections: [
         {
           expiresInDays: 52,
@@ -918,6 +955,21 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           xOverrideText: "",
         },
       ],
+      queueSlots: [
+        { dayOfWeek: 1, time: "09:00" },
+        { dayOfWeek: 3, time: "12:00" },
+        { dayOfWeek: 5, time: "14:15" },
+      ],
+      reviewBatches: [
+        {
+          decidedCount: 0,
+          expiresAtLabel: "Dec 23, 2026",
+          id: "rev_wk_dec15_northstar",
+          postCount: 1,
+          status: "open",
+          title: "Northstar Robotics — Week of Dec 15",
+        },
+      ],
       reviewDecisions: [
         {
           comment: "",
@@ -1076,6 +1128,21 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           xOverrideText: "",
         },
       ],
+      queueSlots: [
+        { dayOfWeek: 1, time: "09:00" },
+        { dayOfWeek: 3, time: "12:00" },
+        { dayOfWeek: 5, time: "14:15" },
+      ],
+      reviewBatches: [
+        {
+          decidedCount: 0,
+          expiresAtLabel: "Dec 23, 2026",
+          id: "rev_wk_dec15_northstar",
+          postCount: 1,
+          status: "open",
+          title: "Northstar Robotics — Week of Dec 15",
+        },
+      ],
       reviewDecisions: [],
       reviewShareLink: "https://app.peal.social/review/wk_dec15_creator",
       samlSso: {
@@ -1144,6 +1211,7 @@ export const makeEmptyWorkspaceRecord = (input?: {
     cardOnFile: null,
     changeProposals: [],
     clientConnectLink: "",
+    connectLinks: [],
     connections: [],
     developerLogs: [],
     id,
@@ -1165,6 +1233,8 @@ export const makeEmptyWorkspaceRecord = (input?: {
     organicMetrics: [],
     planTier: input?.billingEnabled === false ? "selfHosted" : "free",
     posts: [],
+    queueSlots: [],
+    reviewBatches: [],
     reviewDecisions: [],
     reviewShareLink: "",
     samlSso: {

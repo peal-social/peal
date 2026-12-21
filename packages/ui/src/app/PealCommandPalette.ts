@@ -238,12 +238,12 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
     view: (dialog) =>
       dialog.portal(h.div)?.children(
         dialog.backdrop(
-          h.div.class("fixed inset-0 z-50 bg-zinc-950/35 backdrop-blur-[2px] dark:bg-black/60"),
+          h.div.class("fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] dark:bg-black/70"),
         ),
         dialog
           .viewport(
             h.div.class(
-              "pointer-events-none fixed inset-0 z-50 flex items-start justify-center px-4 pt-[12vh]",
+              "pointer-events-none fixed inset-0 z-50 flex items-start justify-center px-4 pt-[15vh]",
             ),
           )
           .children(
@@ -252,7 +252,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                 h.div
                   .attr("aria-label", "Command menu")
                   .class(
-                    "pointer-events-auto relative w-full max-w-lg overflow-hidden rounded-xl border border-zinc-200/90 bg-white shadow-2xl shadow-zinc-950/12 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:shadow-black/50",
+                    "pointer-events-auto relative w-full max-w-2xl overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-2xl ring-1 ring-black/5 focus:outline-none dark:border-obsidian-800 dark:bg-obsidian-950 dark:ring-white/5",
                   ),
               )
               .children(
@@ -270,13 +270,13 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                     nav.container(h.div).children(
                       h.div
                         .class(
-                          "flex items-center gap-2.5 border-b border-zinc-100 px-3.5 py-2.5 dark:border-zinc-800",
+                          "flex items-center gap-3 border-b border-gray-200 px-4 py-3.5 dark:border-obsidian-800",
                         )
                         .children(
                           PealIcon(
                             h,
                             pealIcons.search,
-                            "h-4 w-4 shrink-0 text-zinc-400 dark:text-zinc-500",
+                            "h-4.5 w-4.5 shrink-0 text-gray-400 dark:text-obsidian-500",
                           ),
                           dialog
                             .initialFocus(
@@ -290,7 +290,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                                     type: "search",
                                   })
                                   .class(
-                                    "h-7 flex-1 bg-transparent text-[13px] text-zinc-950 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-50 dark:placeholder:text-zinc-500",
+                                    "h-7 flex-1 bg-transparent text-sm text-gray-950 placeholder:text-gray-400 focus:outline-none dark:text-white dark:placeholder:text-obsidian-500",
                                   ),
                               ),
                             )
@@ -298,19 +298,21 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                             .on("input", ({ value }) => options.onChangeQuery(value)),
                           PealKbd(h, { keys: "Esc" }),
                         ),
-                      nav.listbox(h.div.class("max-h-80 overflow-y-auto p-1.5")).children(
+                      nav.listbox(h.div.class("max-h-[400px] overflow-y-auto p-2")).children(
                         ordered.length === 0 &&
                           h.p
-                            .class("px-3 py-8 text-center text-xs text-zinc-500 dark:text-zinc-400")
+                            .class(
+                              "px-3 py-10 text-center text-sm text-gray-500 dark:text-obsidian-500",
+                            )
                             .children("No matching commands."),
                         grouped.map(({ group, members }) =>
                           h.div
                             .key(`cmd-group-${group}`)
-                            .class("py-1")
+                            .class("px-1 py-1.5")
                             .children(
                               h.p
                                 .class(
-                                  "px-2.5 pb-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400",
+                                  "px-2.5 pb-1.5 text-xxs font-medium uppercase tracking-wider text-gray-400 dark:text-obsidian-500",
                                 )
                                 .children(group),
                               h.div.class("space-y-0.5").children(
@@ -323,10 +325,10 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                                         .key(item.id)
                                         .class(
                                           cx(
-                                            "flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors focus-visible:outline-none cursor-pointer",
+                                            "flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-none cursor-pointer",
                                             isActive
-                                              ? "bg-zinc-100 text-zinc-950 dark:bg-zinc-900 dark:text-zinc-50"
-                                              : "text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900 dark:hover:text-zinc-50",
+                                              ? "bg-gray-100 text-black dark:bg-obsidian-800 dark:text-white"
+                                              : "text-gray-700 hover:bg-gray-50 hover:text-black dark:text-obsidian-200 dark:hover:bg-obsidian-800 dark:hover:text-white",
                                           ),
                                         ),
                                       item.id,
@@ -334,13 +336,13 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                                     .on("click", item.onSelect)
                                     .children(
                                       h.div
-                                        .class("flex min-w-0 items-center gap-2")
+                                        .class("flex min-w-0 items-center gap-2.5")
                                         .children(
                                           h.span.class("truncate font-medium").children(item.label),
                                           item.meta !== undefined &&
                                             h.span
                                               .class(
-                                                "truncate text-xs text-zinc-500 dark:text-zinc-400",
+                                                "truncate text-xs text-gray-500 dark:text-obsidian-400",
                                               )
                                               .children(item.meta),
                                         ),
@@ -354,11 +356,11 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                       ),
                       h.div
                         .class(
-                          "flex items-center justify-between border-t border-zinc-100 bg-zinc-50/70 px-3.5 py-2 text-[11px] text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-400",
+                          "flex items-center justify-between border-t border-gray-200 bg-gray-50/70 px-4 py-2.5 text-[11px] text-gray-500 dark:border-obsidian-800 dark:bg-obsidian-900 dark:text-obsidian-400",
                         )
                         .children(
                           h.div
-                            .class("flex items-center gap-2.5")
+                            .class("flex items-center gap-3")
                             .children(
                               h.span
                                 .class("inline-flex items-center gap-1")
@@ -368,7 +370,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                                 .children(PealKbd(h, { keys: "↵" }), "Select"),
                             ),
                           h.div
-                            .class("flex items-center gap-2")
+                            .class("flex items-center gap-3")
                             .children(
                               h.span
                                 .class("inline-flex items-center gap-1")

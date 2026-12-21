@@ -20,6 +20,8 @@ import {
   PealIdentitySettingsCard,
   PealInput,
   PealSettingsFormCard,
+  PealSettingsGroup,
+  PealSettingsGroupItem,
   PealSettingsListCard,
   PealSwitch,
   PealTabs,
@@ -465,6 +467,7 @@ interface WorkspaceConnectionsViewOptions<M> {
   readonly onOpenFilterCategory: (categoryId: string) => M;
   readonly onReconnectConnection: (connectionId: string) => M;
   readonly onResetDisplay: M;
+  readonly onRevokeConnectLink?: (connectLinkId: string) => M;
   readonly onToggleDisplayProp: (propId: string) => M;
   readonly onToggleFilterBarMenu: (menu: PealFilterBarMenu) => M;
   readonly onToggleOnlyExpiring: (onlyExpiring: boolean) => M;
@@ -752,6 +755,35 @@ export const WorkspaceConnectionsSettingsView = <M>(
         ],
         footerText: formatViewingCount(sorted.length, workspace.connections.length, "connection"),
         headerClassName: "md:grid-cols-12",
+      }),
+    (workspace.connectLinks ?? []).length > 0 &&
+      PealSettingsGroup(h, {
+        children: (workspace.connectLinks ?? []).map((link) =>
+          PealSettingsGroupItem(h, {
+            children: [
+              h.div.class("flex items-center gap-2").children(
+                PealBadge(h, {
+                  label: `${String(link.uses)}/${String(link.maxUses)} uses`,
+                  tone: "blue",
+                }),
+                options.onRevokeConnectLink !== undefined &&
+                  PealButton(h, {
+                    children: ["Revoke"],
+                    onPress: options.onRevokeConnectLink(link.id),
+                    size: "sm",
+                    variant: "danger",
+                  }),
+              ),
+            ],
+            description: `Expires ${link.expiresAtLabel}`,
+            key: `connect-link-${link.id}`,
+            layout: "inline",
+            title: link.label,
+          }),
+        ),
+        description: "Zero-login OAuth onboarding links issued for external clients.",
+        key: "active-connect-links-group",
+        title: "Active Client Connect Links",
       }),
   );
 };

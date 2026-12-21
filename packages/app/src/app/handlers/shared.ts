@@ -162,6 +162,7 @@ export const AppMessage = UiSchema.TaggedEnum({
     error: Schema.NullOr(Schema.String),
     ok: Schema.Boolean,
   },
+  AddedQueueSlot: {},
   ApiKeyCreatedRemote: {
     createdAt: Schema.String,
     error: Schema.NullOr(Schema.String),
@@ -283,7 +284,9 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedPublishStatusFilter: {
     filter: Schema.Literals(["all", "draft", "inReview", "scheduled", "published", "failed"]),
   },
-  ChangedPublishViewMode: { view: Schema.Literals(["list", "calendar"]) },
+  ChangedPublishViewMode: { view: Schema.Literals(["list", "calendar", "queue"]) },
+  ChangedQueueSlotDay: { dayOfWeek: Schema.Int },
+  ChangedQueueSlotTime: { time: Schema.String },
   ChangedReviewComment: { comment: Schema.String, postId: Schema.String },
   ChangedReviewerName: { name: Schema.String },
   ChangedRoute: { route: AppRoute },
@@ -397,7 +400,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   NavigatedBackToWorkspace: {},
   NavigatedToLogin: {},
   NavigatedToSection: {
-    section: Schema.Literals(["publish", "media", "analytics", "ads", "settings"]),
+    section: Schema.Literals(["overview", "publish", "media", "analytics", "ads", "settings"]),
   },
   NavigatedToSettings: { page: SettingsNavLiteral },
   OAuthAppRegisteredRemote: {
@@ -508,6 +511,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   RemovedByoXApp: {},
   RemovedMember: { memberId: Schema.String },
   RemovedPaymentMethod: {},
+  RemovedQueueSlot: { dayOfWeek: Schema.Int, time: Schema.String },
   RemovedXLinksForCloud: {},
   ResetAuditDisplay: {},
   ResetClientConnectLink: {},
@@ -523,10 +527,16 @@ export const AppMessage = UiSchema.TaggedEnum({
     reviewUrl: Schema.String,
     workspaceId: Schema.String,
   },
+  ReviewedPost: {
+    decision: Schema.Literals(["approved", "changesRequested"]),
+    postId: Schema.String,
+  },
   RevokedAllOtherSessions: {},
   RevokedApiKey: { keyId: Schema.String },
+  RevokedConnectLink: { connectLinkId: Schema.String },
   RevokedInvitation: { invitationId: Schema.String },
   RevokedOAuthApp: { appId: Schema.String },
+  RevokedReviewBatch: { reviewBatchId: Schema.String },
   RevokedSession: { sessionId: Schema.String },
   RolledBackAdProposal: { proposalId: Schema.String },
   RotatedScimToken: {},
@@ -619,6 +629,13 @@ export const AppMessage = UiSchema.TaggedEnum({
     ok: Schema.Boolean,
     oldEndpointId: Schema.String,
     secret: Schema.String,
+    workspaceId: Schema.String,
+  },
+  WebhookTestCompleted: {
+    deliveryStatus: Schema.String,
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+    webhookId: Schema.String,
     workspaceId: Schema.String,
   },
   WorkspaceErasedRemote: {
@@ -759,7 +776,9 @@ export const AppModel = Schema.Struct({
     "published",
     "failed",
   ]),
-  publishViewMode: Schema.Literals(["list", "calendar"]),
+  publishViewMode: Schema.Literals(["list", "calendar", "queue"]),
+  queueSlotDayDraft: Schema.Int,
+  queueSlotTimeDraft: Schema.String,
   recoveryCodes: Schema.Array(Schema.String),
   revealTokenLabel: Schema.String,
   revealTokenValue: Schema.String,
@@ -1419,3 +1438,13 @@ export const keyboardSubscriptionFor = (model: {
     { keys: ["g", "s"], message: AppMessage.NavigatedToSection({ section: "settings" }) },
   ]);
 };
+
+export const mapRemoteAction = <E extends { readonly error: string; readonly ok: false }>(
+  res: { readonly ok: true } | E,
+  successMessage: string | null = null,
+): AppMessage =>
+  AppMessage.RemoteActionCompleted({
+    error: res.ok ? null : res.error,
+    ok: res.ok,
+    successMessage,
+  });

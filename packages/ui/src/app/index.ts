@@ -70,6 +70,23 @@ export { PealKbd, type PealKbdOptions } from "./PealKbd.ts";
 export { PealMarkSvg, type PealMarkSvgOptions } from "./PealMarkSvg.ts";
 export { PealMeter, type PealMeterOptions } from "./PealMeter.ts";
 export { PealModal, type PealModalOptions, type PealModalSize } from "./PealModal.ts";
+export {
+  PealList,
+  PealListItem,
+  PealListRow,
+  PealMonthlyBars,
+  PealSettingsGroup,
+  PealSettingsGroupItem,
+  PealShadowBox,
+  PealWidgetContainer,
+  PealWidgetLink,
+  PealWidgetRow,
+  type PealListRowOptions,
+  type PealMonthlyBarItem,
+  type PealSettingsGroupItemOptions,
+  type PealSettingsGroupOptions,
+  type PealWidgetContainerOptions,
+} from "./PealLayoutPrimitives.ts";
 export { PealSettingsFormCard, type PealSettingsFormCardOptions } from "./PealSettingsFormCard.ts";
 export {
   PealSettingsListCard,

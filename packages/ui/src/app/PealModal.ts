@@ -2,6 +2,7 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
 import { cx } from "../tokens/cx.ts";
+import { PealIcon, pealIcons } from "./PealIcon.ts";
 
 export type PealModalSize = "sm" | "md" | "lg";
 
@@ -21,15 +22,15 @@ export interface PealModalOptions<
 }
 
 const modalWidthClasses: Readonly<Record<PealModalSize, string>> = {
-  lg: "sm:max-w-xl",
-  md: "sm:max-w-[448px]",
+  lg: "sm:max-w-2xl",
+  md: "sm:max-w-[520px]",
   sm: "sm:max-w-sm",
 };
 
 /**
- * Centered minimalist modal dialog (bottom-sheet style on mobile) built on `effect/ui/kit`'s `Dialog`.
- * Provides top-layer rendering, focus trap/restoration, non-focusable backdrop, `aria-labelledby`/
- * `aria-describedby`, and Escape/outside-press dismissal.
+ * Nested-shell modal dialog built on `effect/ui/kit`'s `Dialog`:
+ * outer `rounded-3xl` gray/obsidian-950 chrome with title + close pill wrapping an inner
+ * `rounded-[20px]` white/obsidian-900 surface sheet. Full ARIA, focus trap, and Escape dismissal.
  */
 export const PealModal = <
   M,
@@ -56,12 +57,12 @@ export const PealModal = <
     view: (dialog) =>
       dialog.portal(h.div)?.children(
         dialog.backdrop(
-          h.div.class("fixed inset-0 z-50 bg-zinc-100/60 backdrop-blur-md dark:bg-black/65"),
+          h.div.class("fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] dark:bg-black/75"),
         ),
         dialog
           .viewport(
             h.div.class(
-              "pointer-events-none fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4",
+              "pointer-events-none fixed inset-0 z-50 flex items-end justify-center p-2 sm:items-center sm:p-4",
             ),
           )
           .children(
@@ -69,34 +70,22 @@ export const PealModal = <
               .popup(
                 h.div.class(
                   cx(
-                    "pointer-events-auto relative flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-2xl border border-border bg-card shadow-xl shadow-zinc-950/12 focus:outline-none sm:rounded-2xl dark:shadow-black/70",
+                    "pointer-events-auto relative flex max-h-[90vh] w-full flex-col gap-y-1 overflow-hidden rounded-3xl bg-gray-100 p-1 shadow-xl focus:outline-none dark:border dark:border-obsidian-800 dark:bg-obsidian-950 dark:shadow-black/70",
                     modalWidthClasses[size],
                   ),
                 ),
               )
               .children(
                 h.header
-                  .class(
-                    "flex items-start justify-between gap-3 border-b border-border bg-card px-6 py-4",
-                  )
+                  .class("flex items-center justify-between gap-3 pt-1.5 pr-1.5 pb-1 pl-4")
                   .children(
-                    h.div
-                      .class("min-w-0 space-y-1")
-                      .children(
-                        dialog
-                          .title(
-                            h.h2.class(
-                              "text-[16px] font-semibold tracking-[-0.015em] text-foreground",
-                            ),
-                          )
-                          .children(options.title),
-                        options.description !== undefined &&
-                          dialog
-                            .description(
-                              h.p.class("text-[13px] leading-relaxed text-muted-foreground"),
-                            )
-                            .children(options.description),
-                      ),
+                    dialog
+                      .title(
+                        h.h2.class(
+                          "truncate text-sm font-medium text-gray-600 dark:text-obsidian-300",
+                        ),
+                      )
+                      .children(options.title),
                     dialog
                       .close(
                         h.button
@@ -105,22 +94,40 @@ export const PealModal = <
                             "data-slot": "dialog-close",
                           })
                           .class(
-                            "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
+                            "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-200/80 hover:text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/25 dark:text-obsidian-400 dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
                           )
                           .on("click", options.onClose),
                       )
-                      .children("×"),
+                      .children(PealIcon(h, pealIcons.x, "h-4 w-4")),
                   ),
                 h.div
-                  .class("flex-1 space-y-4 overflow-y-auto bg-sidebar px-6 py-5")
-                  .children(options.children),
-                hasFooter &&
-                  options.footer !== undefined &&
-                  h.footer
-                    .class(
-                      "flex flex-wrap items-center justify-end gap-2 border-t border-border bg-card px-6 py-3.5",
-                    )
-                    .children(options.footer),
+                  .class(
+                    "flex flex-1 flex-col overflow-hidden rounded-[20px] bg-white dark:bg-obsidian-900",
+                  )
+                  .children(
+                    options.description !== undefined &&
+                      h.div
+                        .class("border-b border-gray-100 px-6 pt-5 pb-4 dark:border-obsidian-800")
+                        .children(
+                          dialog
+                            .description(
+                              h.p.class(
+                                "text-sm leading-relaxed text-gray-500 dark:text-obsidian-400",
+                              ),
+                            )
+                            .children(options.description),
+                        ),
+                    h.div
+                      .class("flex-1 space-y-4 overflow-y-auto px-6 py-5")
+                      .children(options.children),
+                    hasFooter &&
+                      options.footer !== undefined &&
+                      h.footer
+                        .class(
+                          "flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 px-6 py-4 dark:border-obsidian-800",
+                        )
+                        .children(options.footer),
+                  ),
               ),
           ),
       ) ?? h.text(""),
