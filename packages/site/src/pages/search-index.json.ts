@@ -2,13 +2,15 @@ import type { APIRoute } from "astro";
 import type { CollectionEntry } from "astro:content";
 import { getCollection } from "astro:content";
 
+import { classifyDocsSearchSection } from "../lib/search-index.ts";
+import type { SearchSection } from "../lib/search-index.ts";
 import { loadOpenApiSummary } from "../lib/site-content.ts";
 
 interface SearchIndexEntry {
   readonly description: string;
   readonly href: string;
   readonly keywords: readonly string[];
-  readonly section: "docs" | "blog" | "changelog" | "site";
+  readonly section: SearchSection;
   readonly title: string;
 }
 
@@ -87,7 +89,7 @@ const extractMcpToolItems = (body: string): readonly SearchIndexEntry[] => {
       description: "Remote MCP Streamable HTTP tool",
       href: "/docs/mcp",
       keywords: ["mcp", "tool", "agent", toolName.toLowerCase()],
-      section: "docs",
+      section: "api",
       title: toolName,
     });
   }
@@ -107,12 +109,13 @@ const collectDocsSearchItems = (
   for (const entry of sortedDocs) {
     const body = entry.body ?? "";
     const headings = extractMarkdownHeadings(body);
+    const section = classifyDocsSearchSection(entry.id, entry.data.section);
 
     results.push({
       description: entry.data.description,
       href: `/docs/${entry.id}`,
       keywords: [entry.data.section, entry.id, ...headings.slice(0, 8)],
-      section: "docs",
+      section,
       title: entry.data.title,
     });
 
@@ -124,7 +127,7 @@ const collectDocsSearchItems = (
           description: `${entry.data.title} — section`,
           href: `/docs/${entry.id}#${slug}`,
           keywords: [entry.id, entry.data.section, heading],
-          section: "docs",
+          section,
           title: `${heading} (${entry.data.title})`,
         });
       }
@@ -216,7 +219,7 @@ export const GET: APIRoute = async () => {
       description: `SDK namespace (${String(ns.methods.length)} endpoints): ${ns.methods.join(", ")}`,
       href: "/docs/sdk-and-api",
       keywords: ["sdk", "api", "openapi", ns.group, ...ns.methods],
-      section: "docs",
+      section: "api",
       title: `client.${ns.group} (SDK & HTTP API)`,
     });
   }

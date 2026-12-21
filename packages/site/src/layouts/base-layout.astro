@@ -118,32 +118,17 @@ const fullTitle =
     <script>
       import { initPealIsometricMotion } from "../lib/motion.ts";
 
-      let domReadyController: AbortController | null = null;
-
       const bootPealMotion = (): void => {
         initPealIsometricMotion();
       };
 
-      const teardownDomReady = (): void => {
-        domReadyController?.abort();
-        domReadyController = null;
-      };
-
       if (document.readyState === "loading") {
-        domReadyController = new AbortController();
         document.addEventListener("DOMContentLoaded", bootPealMotion, {
           once: true,
-          signal: domReadyController.signal,
         });
       } else {
         bootPealMotion();
       }
-
-      document.addEventListener("astro:page-load", bootPealMotion);
-
-      document.addEventListener("astro:before-swap", teardownDomReady);
-
-      window.addEventListener("pagehide", teardownDomReady);
     </script>
   </body>
 </html>

@@ -1162,6 +1162,17 @@ const isPricingActive = activeHref === "/pricing";
         },
         { signal }
       );
+
+      window.addEventListener(
+        "pageshow",
+        (event) => {
+          if (event.persisted) {
+            clearCloseTimer();
+            setOpenGroup(null);
+          }
+        },
+        { signal }
+      );
     }
 
     if (menu !== null) {
@@ -1251,20 +1262,19 @@ const isPricingActive = activeHref === "/pricing";
         { signal }
       );
 
+      window.addEventListener(
+        "pageshow",
+        (event) => {
+          if (event.persisted && menu.open) {
+            closeMobileMenu(false);
+          }
+        },
+        { signal }
+      );
+
       syncMenuState();
     }
   };
 
-  const cleanupSiteHeader = (): void => {
-    headerController?.abort();
-    headerController = null;
-  };
-
   initSiteHeader();
-
-  document.addEventListener("astro:page-load", initSiteHeader);
-
-  document.addEventListener("astro:before-swap", cleanupSiteHeader);
-
-  window.addEventListener("pagehide", cleanupSiteHeader);
 </script>

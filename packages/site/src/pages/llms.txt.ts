@@ -1,7 +1,11 @@
 import type { APIRoute } from "astro";
 import { getCollection } from "astro:content";
 
-import { formatIsoDate, SITE_ORIGIN } from "../lib/site-content.ts";
+import {
+  formatIsoDate,
+  loadOpenApiSummary,
+  SITE_ORIGIN,
+} from "../lib/site-content.ts";
 
 export const GET: APIRoute = async () => {
   const [docs, blog, changelog] = await Promise.all([
@@ -9,6 +13,8 @@ export const GET: APIRoute = async () => {
     getCollection("blog"),
     getCollection("changelog"),
   ]);
+
+  const openApi = loadOpenApiSummary();
 
   const sortedDocs = [...docs].toSorted(
     (left, right) => left.data.order - right.data.order
@@ -47,12 +53,12 @@ export const GET: APIRoute = async () => {
   const content = [
     "# Peal",
     "",
-    "> Open-source social media scheduling across 8 social networks (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) and safety-first Meta Ads & Google Ads v26 control plane for teams and AI agents. English-only, USD-only, AGPL-3.0-only core with Apache-2.0 Fern SDKs and agent skill.",
+    "> Open-source social media scheduling across 8 social networks (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) and safety-first Meta Ads & Google Ads v26 control plane for teams and AI agents. English-only, USD-only SaaS billing (connected external ad accounts operate in their native ISO-4217 currency), AGPL-3.0-only core with Apache-2.0 Fern SDKs and agent skill.",
     "",
     "## Agent Directives",
     "",
     "- **Remote MCP Endpoint:** `https://api.peal.social/api/mcp` (Streamable HTTP with RFC 9728 OAuth 2.1 discovery; `/api/mcp` on self-hosted instances).",
-    "- **Live OpenAPI 3.1 Specification:** `https://api.peal.social/openapi.json` (51 typed endpoints across 10 namespaces).",
+    `- **Live OpenAPI 3.1 Specification:** \`https://api.peal.social/openapi.json\` (${String(openApi.endpointCount)} typed endpoints across ${String(openApi.namespaces.length)} namespaces).`,
     "- **Ads Safety Invariant (`HumanSessionRequired`):** Ad accounts connect read-only by default. AI agents and API keys may ONLY draft Change Sheets via `ProposeAdChange` (`Peal_ProposeAdChange_send`); approving or rolling back live ad spend (`ApproveAdChange`, `RollbackAdChange`, billing, erasure) structurally requires an authenticated human workspace-owner browser session and returns `403 HumanSessionRequired` for non-human callers.",
     "- **SDKs & Skill:** Always target the latest `@peal-social/sdk` (TypeScript, Apache-2.0) or `peal-social` (Python, Apache-2.0) and consult `SKILL.md` (`https://github.com/peal-social/peal/blob/main/packages/skills/skills/peal/SKILL.md`).",
     `- **Full Markdown Corpus:** Fetch [llms-full.txt](${SITE_ORIGIN}/llms-full.txt) or any individual \`.md\` sibling URL below for zero-HTML ingestion.`,

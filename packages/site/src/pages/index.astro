@@ -155,43 +155,72 @@ const steps: readonly StepCardItem[] = [
   },
 ];
 
-const tsSdkCode = `import { PealClient } from "@peal-social/sdk";
+const tsSdkCode = `import { PealClient, PealEnvironment } from "@peal-social/sdk";
 
-const client = new PealClient({ token: process.env.PEAL_API_KEY });
+const client = new PealClient({ environment: PealEnvironment.Production });
 const controller = new AbortController();
 
-const post = await client.posts.create(
+const receipt = await client.posts.create(
   {
-    workspaceId: "ws_northstar",
-    text: "Shipping Peal V2 across 8 social networks with pre-flight safety.",
-    platforms: ["linkedin", "bluesky", "threads"],
-    scheduledFor: "2026-12-20T15:00:00Z",
+    commandId: "cmd_launch_2026",
+    consistency: "strong",
+    input: {
+      workspaceId: "ws_northstar",
+      postId: "post_launch_2026",
+      idempotencyKey: "launch_2026_12_20",
+      parts: [
+        {
+          text: "Shipping Peal V2 across 8 social networks with pre-flight safety.",
+          mediaIds: [],
+        },
+      ],
+      targets: [
+        {
+          targetId: "tgt_li",
+          platform: "linkedin",
+          socialAccountId: "conn_li_northstar",
+        },
+        {
+          targetId: "tgt_bsky",
+          platform: "bluesky",
+          socialAccountId: "conn_bsky_northstar",
+        },
+      ],
+    },
   },
   { abortSignal: controller.signal }
 );`;
 
-const pythonSdkCode = `from peal_social import Peal
+const pythonSdkCode = `from peal_social import Peal, PealEnvironment
 
-client = Peal(token=os.environ["PEAL_API_KEY"])
+client = Peal(environment=PealEnvironment.PRODUCTION)
 
 proposal = client.ads.propose_change(
-    request={
+    input={
         "workspace_id": "ws_northstar",
+        "proposal_id": "prop_meta_01",
+        "ad_account_id": "ad_meta_northstar",
+        "campaign_id": "cmp_meta_retarg",
+        "linked_post_id": None,
         "network": "meta",
-        "campaign_id": "cmp_launch_q4",
+        "kind": "updateBudget",
+        "field": "dailyBudget",
+        "current_value": "$120/day",
+        "proposed_value": "$150/day",
         "proposed_daily_budget_cents": 15000,
-        "attribution_window": "1d_view_7d_click",
+        "estimated_daily_spend_delta_cents": 3000,
+        "target_ref": "adset_q4_retarg",
+        "rationale": "7-day click ROAS held above 3.6x with steady CPA.",
     }
 )`;
 
-const cliCode = `# Authenticate and schedule across 8 networks
-npx @peal-social/cli auth login --token "$PEAL_API_KEY"
+const cliCode = `# Authenticate via env vars and publish across 8 networks
+export PEAL_API_URL="https://api.peal.social"
+export PEAL_API_KEY="peal_sk_..."
 
-npx @peal-social/cli posts create \\
-  --workspace ws_northstar \\
-  --platforms linkedin,bluesky,threads \\
-  --text "Peal V2: open-source social + ads control plane." \\
-  --schedule "2026-12-20T15:00:00Z"`;
+peal workspace-connections get --key ws_northstar
+peal create-post --json '{"workspaceId":"ws_northstar","postId":"post_launch_2026","idempotencyKey":"launch_2026_12_20","parts":[{"text":"Peal V2: open-source social + ads control plane.","mediaIds":[]}],"targets":[{"targetId":"tgt_li","platform":"linkedin","socialAccountId":"conn_li_northstar"}]}'
+peal workspace-posts get --key ws_northstar`;
 
 const mcpCode = `{
   "mcpServers": {
@@ -307,12 +336,12 @@ const adControlRails = [
 ] as const;
 
 const agentAuditRows = [
-  { action: "Peal_ListPosts_query", mode: "Read", scope: "8 networks", status: "200 OK" },
-  { action: "Peal_ValidateDraft_send", mode: "Check", scope: "X $0.20 safe", status: "Pass" },
-  { action: "Peal_GetAdMetrics_query", mode: "Read", scope: "Meta · v26", status: "Read-only" },
+  { action: "Peal_WorkspacePosts_get", mode: "Read", scope: "8 networks", status: "200 OK" },
+  { action: "Peal_CreatePost_send", mode: "Check", scope: "X $0.20 safe", status: "Pass" },
+  { action: "Peal_WorkspaceAds_get", mode: "Read", scope: "Meta v27.0", status: "Read-only" },
   { action: "Peal_ProposeAdChange_send", mode: "Draft", scope: "$120 → $150", status: "Pending" },
-  { action: "Peal_UploadMedia_send", mode: "Direct", scope: "S3 / R2 0%", status: "Verified" },
-  { action: "Peal_ApproveAdChange_send", mode: "Blocked", scope: "Agent token", status: "403 Human" },
+  { action: "Peal_ReserveMediaUpload_send", mode: "Direct", scope: "S3 / R2 0%", status: "Verified" },
+  { action: "ApproveAdChange", mode: "Blocked", scope: "Agent token", status: "403 Human" },
 ] as const;
 ---
 
@@ -458,7 +487,7 @@ const agentAuditRows = [
       align="window-left"
       prism={2}
       title="Peal Analytics & Ads"
-      description="Inspect organic and paid performance without blending metrics. Agents propose typed Meta and Google Ads Change Sheets with hard USD caps and 1-click rollback."
+      description="Inspect organic and paid performance without blending metrics. Agents propose typed Meta and Google Ads Change Sheets with hard per-account currency caps and 1-click rollback."
       ctaLabel="Explore safety model"
       ctaHref="/docs/platforms"
     >
@@ -473,7 +502,7 @@ const agentAuditRows = [
         <div class="grid grid-cols-2 divide-x divide-[#1c1c1c] border-b border-[#1c1c1c]">
           <div class="flex min-h-[120px] flex-col justify-between p-5">
             <p class="font-mono text-[10px] leading-[15px] tracking-[-0.02em] text-[#8a8a8a]">
-              Daily USD hard cap
+              Daily account hard cap
             </p>
             <p class="text-[24px] leading-[28.8px] font-medium tracking-[-0.02em] text-white tabular-nums">
               $500

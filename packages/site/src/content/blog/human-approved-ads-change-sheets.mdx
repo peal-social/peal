@@ -40,7 +40,7 @@ When you connect Meta Ads or Google Ads API v26 to a Peal workspace, every API t
 >
   <ul slot="before" class="space-y-2 text-sm">
     <li>Direct OAuth write tokens shared with autonomous loops</li>
-    <li>Silent budget updates with no hard workspace USD cap</li>
+    <li>Silent budget updates with no hard per-account spend cap</li>
     <li>Manual cleanup in ad managers when a bad edit lands</li>
   </ul>
   <ul slot="after" class="space-y-2 text-sm">
@@ -52,7 +52,7 @@ When you connect Meta Ads or Google Ads API v26 to a Peal workspace, every API t
 
 ## Proposing a Change Sheet from SDK or MCP
 
-Whether an engineer writes a scheduled script or an AI agent calls `Peal_ProposeAdChange_send`, the payload is validated against the workspace's hard daily USD spend cap before an owner ever sees the review card.
+Whether an engineer writes a scheduled script or an AI agent calls `Peal_ProposeAdChange_send`, the payload is validated against the ad account's hard daily spend cap (in its native ISO-4217 currency) before an owner ever sees the review card.
 
 <CodeTabs
   syncKey="sdk"
@@ -63,37 +63,62 @@ Whether an engineer writes a scheduled script or an AI agent calls `Peal_Propose
       label: "Python SDK",
       lang: "python",
       filename: "propose_budget.py",
-      code: `from peal_social import Peal
-
-client = Peal(token=os.environ["PEAL_API_KEY"])
-
-proposal = client.ads.propose_change(
-request={
-"workspace_id": "ws_northstar",
-"network": "meta",
-"campaign_id": "cmp_launch_q4",
-"proposed_daily_budget_cents": 15000,
-"attribution_window": "1d_view_7d_click",
-}
-)`,
+      code: [
+        "from peal_social import Peal, PealEnvironment",
+        "",
+        "client = Peal(environment=PealEnvironment.PRODUCTION)",
+        "",
+        "proposal = client.ads.propose_change(",
+        "    input={",
+        '        "workspace_id": "ws_northstar",',
+        '        "proposal_id": "prop_meta_01",',
+        '        "ad_account_id": "ad_meta_northstar",',
+        '        "campaign_id": "cmp_launch_q4",',
+        '        "linked_post_id": None,',
+        '        "network": "meta",',
+        '        "kind": "updateBudget",',
+        '        "field": "dailyBudget",',
+        '        "current_value": "$120/day",',
+        '        "proposed_value": "$150/day",',
+        '        "proposed_daily_budget_cents": 15000,',
+        '        "estimated_daily_spend_delta_cents": 3000,',
+        '        "target_ref": "adset_q4_retarg",',
+        '        "rationale": "7-day click ROAS held above 3.6x with steady CPA.",',
+        "    }",
+        ")",
+      ].join("\n"),
     },
     {
       id: "ts",
       label: "TypeScript SDK",
       lang: "typescript",
       filename: "propose-budget.ts",
-      code: `import { PealClient } from "@peal-social/sdk";
-
-const client = new PealClient({ token: process.env.PEAL_API_KEY });
-
-const proposal = await client.ads.proposeChange({
-workspaceId: "ws_northstar",
-network: "google",
-campaignId: "cmp_search_q4",
-proposedDailyBudgetCents: 22000,
-});`,
-},
-]}
+      code: [
+        'import { PealClient, PealEnvironment } from "@peal-social/sdk";',
+        "",
+        "const client = new PealClient({ environment: PealEnvironment.Production });",
+        "",
+        "const proposal = await client.ads.proposeChange({",
+        "  input: {",
+        '    workspaceId: "ws_northstar",',
+        '    proposalId: "prop_google_01",',
+        '    adAccountId: "ad_google_northstar",',
+        '    campaignId: "cmp_search_q4",',
+        "    linkedPostId: null,",
+        '    network: "google",',
+        '    kind: "updateBudget",',
+        '    field: "dailyBudget",',
+        '    currentValue: "$180/day",',
+        '    proposedValue: "$220/day",',
+        "    proposedDailyBudgetCents: 22000,",
+        "    estimatedDailySpendDeltaCents: 4000,",
+        '    targetRef: "budget_search_q4",',
+        '    rationale: "Non-brand search CPA stayed below target for 14 days.",',
+        "  },",
+        "});",
+      ].join("\n"),
+    },
+  ]}
 />
 
 ## Live read-back and 1-click rollback

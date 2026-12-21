@@ -6,6 +6,8 @@ import { z } from "astro/zod";
 import type { CollectionEntry } from "astro:content";
 import { getCollection } from "astro:content";
 
+export { cleanRawMarkdown } from "./agent-markdown.ts";
+
 export type EditorialVisual =
   | "publishing"
   | "ads"
@@ -35,7 +37,13 @@ export interface BlogPostSummary {
   readonly visual?: EditorialVisual | undefined;
 }
 
-export type ApiEndpointMethod = "GET" | "POST" | "PATCH" | "DELETE" | "SSE";
+export type ApiEndpointMethod =
+  | "GET"
+  | "POST"
+  | "PUT"
+  | "PATCH"
+  | "DELETE"
+  | "SSE";
 
 export interface ApiEndpointRequestTab {
   readonly code: string;
@@ -233,14 +241,6 @@ export const loadPublishedBlogSummaries =
     return { publishedPosts, summaries };
   };
 
-/** Strips MDX import/comment scaffolding so `.md` and `llms-full.txt` stay clean Markdown. */
-export const cleanRawMarkdown = (body: string): string =>
-  body
-    .replaceAll(/^import\s+[\s\S]*?from\s+["'][^"']+["'];?\s*$/gmu, "")
-    .replaceAll(/^\{\/\*[\s\S]*?\*\/\}\s*$/gmu, "")
-    .replaceAll(/\n{3,}/gu, "\n\n")
-    .trim();
-
 export const buildDocsTopTabs = (
   activeSection: DocsSectionId
 ): readonly PillNavItem[] =>
@@ -353,8 +353,11 @@ const openApiOperationSchema = z.object({
 });
 
 const openApiPathItemSchema = z.object({
+  delete: openApiOperationSchema.optional(),
   get: openApiOperationSchema.optional(),
+  patch: openApiOperationSchema.optional(),
   post: openApiOperationSchema.optional(),
+  put: openApiOperationSchema.optional(),
 });
 
 const openApiSpecSchema = z.object({
@@ -398,42 +401,45 @@ export const loadOpenApiSummary = (): OpenApiIndexSummary => {
   }[] = [];
 
   for (const [routePath, item] of Object.entries(parsed.paths)) {
-    const isPost = item.post !== undefined;
-    const op = item.post ?? item.get;
+    const methodEntries: readonly (readonly [
+      Exclude<ApiEndpointMethod, "SSE">,
+      z.infer<typeof openApiOperationSchema> | undefined,
+    ])[] = [
+      ["GET", item.get],
+      ["POST", item.post],
+      ["PUT", item.put],
+      ["PATCH", item.patch],
+      ["DELETE", item.delete],
+    ];
 
-    if (op === undefined) {
-      continue;
+    for (const [httpMethod, op] of methodEntries) {
+      if (op === undefined) {
+        continue;
+      }
+
+      const method: ApiEndpointMethod =
+        op["x-fern-streaming"] === undefined ? httpMethod : "SSE";
+
+      const group = op["x-fern-sdk-group-name"] ?? "core";
+      const sdkMethod = op["x-fern-sdk-method-name"] ?? routePath;
+      const summary = op.summary ?? `${method} ${routePath}`;
+
+      operations.push({
+        group,
+        method,
+        path: routePath,
+        sdkMethod,
+        summary,
+      });
+
+      const methods = groupedMethods.get(group) ?? [];
+      methods.push(sdkMethod);
+      groupedMethods.set(group, methods);
+
+      const paths = groupedPaths.get(group) ?? [];
+      paths.push(routePath);
+      groupedPaths.set(group, paths);
     }
-
-    const isStream = op["x-fern-streaming"] !== undefined;
-
-    let method: ApiEndpointMethod = "GET";
-
-    if (isStream) {
-      method = "SSE";
-    } else if (isPost) {
-      method = "POST";
-    }
-
-    const group = op["x-fern-sdk-group-name"] ?? "core";
-    const sdkMethod = op["x-fern-sdk-method-name"] ?? routePath;
-    const summary = op.summary ?? `${method} ${routePath}`;
-
-    operations.push({
-      group,
-      method,
-      path: routePath,
-      sdkMethod,
-      summary,
-    });
-
-    const methods = groupedMethods.get(group) ?? [];
-    methods.push(sdkMethod);
-    groupedMethods.set(group, methods);
-
-    const paths = groupedPaths.get(group) ?? [];
-    paths.push(routePath);
-    groupedPaths.set(group, paths);
   }
 
   const namespaces: OpenApiNamespaceSummary[] = [...groupedMethods.entries()]
@@ -482,9 +488,8 @@ export const buildFeaturedApiEndpoints =
         method: "POST",
         params: [
           {
-            description: "Idempotent client command identifier.",
+            description: "Optional idempotent client command identifier.",
             name: "commandId",
-            required: true,
             type: "string",
           },
           {
@@ -496,6 +501,18 @@ export const buildFeaturedApiEndpoints =
           {
             description: "Target workspace identifier (e.g. ws_northstar).",
             name: "input.workspaceId",
+            required: true,
+            type: "string",
+          },
+          {
+            description: "Client-generated opaque post identifier.",
+            name: "input.postId",
+            required: true,
+            type: "string",
+          },
+          {
+            description: "Idempotency key deduplicating retries.",
+            name: "input.idempotencyKey",
             required: true,
             type: "string",
           },
@@ -525,7 +542,7 @@ export const buildFeaturedApiEndpoints =
     parts: [{ text: "Peal V2 ships today.", mediaIds: [] }],
     targets: [{ targetId: "tgt_li", platform: "linkedin", socialAccountId: "conn_li_01" }],
   },
-});`,
+}).withRawResponse();`,
             filename: "create-post.ts",
             id: "ts",
             label: "TypeScript",
@@ -535,7 +552,7 @@ export const buildFeaturedApiEndpoints =
             code: `curl -sS https://api.peal.social/v1/CreatePost \\
   -H "Authorization: Bearer $PEAL_API_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"commandId":"cmd_launch_01","consistency":"strong","input":{"workspaceId":"ws_northstar"}}'`,
+  -d '{"commandId":"cmd_launch_01","consistency":"strong","input":{"workspaceId":"ws_northstar","postId":"post_launch_01","idempotencyKey":"launch_2026_12_18","parts":[{"text":"Peal V2 ships today.","mediaIds":[]}],"targets":[{"targetId":"tgt_li","platform":"linkedin","socialAccountId":"conn_li_01"}]}}'`,
             filename: "create-post.sh",
             id: "curl",
             label: "cURL",
@@ -545,16 +562,19 @@ export const buildFeaturedApiEndpoints =
         responseCode: `{
   "stream": "post:post_launch_01",
   "version": 1,
-  "commits": 1,
-  "reply": { "postId": "post_launch_01", "status": "draft" }
+  "commits": [
+    { "stream": "post:post_launch_01", "version": 1, "sig": null }
+  ],
+  "sig": null,
+  "reply": { "postId": "post_launch_01" }
 }`,
         responseStatus: 200,
-        scopes: ["posts:write"],
+        scopes: ["workspace:write"],
         summary: summaryFor("/v1/CreatePost", "Create a social post"),
       },
       {
         description:
-          "Drafts a safety-first Meta or Google Ads Change Sheet validated against daily and projected monthly USD ceilings. Never mutates live spend on its own.",
+          "Drafts a safety-first Meta or Google Ads Change Sheet validated against daily and projected monthly ceilings in the ad account's native ISO-4217 currency. Never mutates live spend on its own.",
         humanOnly: false,
         method: "POST",
         params: [
@@ -565,13 +585,14 @@ export const buildFeaturedApiEndpoints =
             type: "string",
           },
           {
-            description: "Target ad network (meta or google).",
+            description: "Target ad network (meta, google, tiktok, or x).",
             name: "input.network",
             required: true,
-            type: '"meta" | "google"',
+            type: '"meta" | "google" | "tiktok" | "x"',
           },
           {
-            description: "Proposed daily budget in integer USD cents.",
+            description:
+              "Proposed daily budget in integer minor units of the ad account's native ISO-4217 currency.",
             name: "input.proposedDailyBudgetCents",
             required: true,
             type: "number",
@@ -595,7 +616,7 @@ export const buildFeaturedApiEndpoints =
     linkedPostId: null,
     network: "meta",
     kind: "updateBudget",
-    field: "dailyBudgetUsd",
+    field: "dailyBudget",
     currentValue: "$120/day",
     proposedValue: "$150/day",
     proposedDailyBudgetCents: 15000,
@@ -616,10 +637,16 @@ export const buildFeaturedApiEndpoints =
         "proposal_id": "prop_meta_01",
         "ad_account_id": "ad_meta_northstar",
         "campaign_id": "cmp_meta_retarg",
+        "linked_post_id": None,
         "network": "meta",
         "kind": "updateBudget",
+        "field": "dailyBudget",
+        "current_value": "$120/day",
+        "proposed_value": "$150/day",
         "proposed_daily_budget_cents": 15000,
         "estimated_daily_spend_delta_cents": 3000,
+        "target_ref": "adset_q4_retarg",
+        "rationale": "7-day click ROAS held above 3.6x.",
     }
 )`,
             filename: "propose_ad_change.py",
@@ -631,7 +658,11 @@ export const buildFeaturedApiEndpoints =
         responseCode: `{
   "stream": "ad-proposal:prop_meta_01",
   "version": 1,
-  "reply": { "status": "pending_approval", "requiresHumanOwner": true }
+  "commits": [
+    { "stream": "ad-proposal:prop_meta_01", "version": 1, "sig": null }
+  ],
+  "sig": null,
+  "reply": { "proposalId": "prop_meta_01" }
 }`,
         responseStatus: 200,
         scopes: ["ads:propose"],
@@ -642,13 +673,19 @@ export const buildFeaturedApiEndpoints =
       },
       {
         description:
-          "Executes an approved Change Sheet against Meta Marketing API or Google Ads v26, verifies the live read-back, and captures a 1-click rollback snapshot. Structurally omitted from Remote MCP and API-key clients.",
+          "Executes an approved Change Sheet against Meta Marketing API (Graph v27.0) or Google Ads v26, verifies the live read-back, and captures a 1-click rollback snapshot. Structurally omitted from Remote MCP and API-key clients.",
         humanOnly: true,
         method: "POST",
         params: [
           {
             description: "Workspace identifier for owner authorization.",
             name: "input.workspaceId",
+            required: true,
+            type: "string",
+          },
+          {
+            description: "Connected ad account identifier owning the campaign.",
+            name: "input.adAccountId",
             required: true,
             type: "string",
           },
@@ -670,7 +707,11 @@ await fetch("https://api.peal.social/v1/ApproveAdChange", {
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({
     commandId: "cmd_approve_01",
-    input: { workspaceId: "ws_northstar", proposalId: "prop_meta_01" },
+    input: {
+      workspaceId: "ws_northstar",
+      adAccountId: "ad_meta_northstar",
+      proposalId: "prop_meta_01",
+    },
   }),
 });`,
             filename: "approve-ad-change.ts",
@@ -680,11 +721,13 @@ await fetch("https://api.peal.social/v1/ApproveAdChange", {
           },
         ],
         responseCode: `{
-  "reply": {
-    "status": "applied",
-    "verifiedDailyBudgetCents": 15000,
-    "rollbackAvailable": true
-  }
+  "stream": "ad-proposal:prop_meta_01",
+  "version": 2,
+  "commits": [
+    { "stream": "ad-proposal:prop_meta_01", "version": 2, "sig": null }
+  ],
+  "sig": null,
+  "reply": null
 }`,
         responseStatus: 200,
         scopes: ["owner-session"],
@@ -738,11 +781,18 @@ await fetch("https://api.peal.social/v1/ApproveAdChange", {
           },
         ],
         responseCode: `{
-  "workspaceId": "ws_northstar",
-  "posts": [{ "postId": "post_launch_01", "status": "scheduled" }]
+  "posts": {
+    "post_launch_01": {
+      "partCount": 1,
+      "previewText": "Peal V2 ships today.",
+      "scheduledAt": "2026-12-20T15:00:00Z",
+      "status": "scheduled",
+      "targetCount": 1
+    }
+  }
 }`,
         responseStatus: 200,
-        scopes: ["posts:read"],
+        scopes: ["workspace:read"],
         summary: summaryFor("/v1/WorkspacePosts/{key}", "Get workspace posts"),
       },
       {
@@ -761,8 +811,9 @@ await fetch("https://api.peal.social/v1/ApproveAdChange", {
         path: "/v1/WorkspaceAds/{key}/watch",
         requestTabs: [
           {
-            code: `for await (const snapshot of await peal.ads.watch("ws_northstar")) {
-  console.log(snapshot.proposals.length, "active Change Sheets");
+            code: `for await (const event of await peal.ads.watch("ws_northstar")) {
+  const proposalCount = Object.keys(event.state?.proposals ?? {}).length;
+  console.log(proposalCount, "active Change Sheets");
 }`,
             filename: "watch-ads.ts",
             id: "ts",
@@ -771,7 +822,7 @@ await fetch("https://api.peal.social/v1/ApproveAdChange", {
           },
         ],
         responseCode: `event: snapshot
-data: {"workspaceId":"ws_northstar","accounts":2,"pendingProposals":1}`,
+data: {"state":{"accounts":{},"proposals":{}},"cursor":1,"position":{"stream":"workspace:ws_northstar","seq":1}}`,
         responseStatus: 200,
         scopes: ["ads:read"],
         summary: summaryFor(

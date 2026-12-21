@@ -49,7 +49,7 @@ Because the web Composer, `/v1` HTTP API, terminal CLI, and Remote MCP tools all
 
 Giving AI agents or busy teams raw write tokens to Meta Marketing API or Google Ads v26 is a recipe for an accidental zero in a daily budget field. Peal treats paid ad accounts as **read-only by default** and enforces strict separation between organic metrics and paid spend—every paid view renders explicit `attributionWindow` and `conversionAction` labels and never blends ad spend into organic reach.
 
-When an agent or editor wants to raise a budget, pause an underperforming ad set, add a negative keyword, or boost a high-performing organic post on Meta, they submit a typed **Change Sheet proposal** (`Peal_ProposeAdChange_send`). Nothing touches real ad spend until an authenticated human workspace owner reviews the exact before/after diff, confirms it sits inside hard daily and monthly USD ceilings, and clicks approve. After execution, Peal runs a live API read-back check and retains a 1-click rollback path.
+When an agent or editor wants to raise a budget, pause an underperforming ad set, add a negative keyword, or boost a high-performing organic post on Meta, they submit a typed **Change Sheet proposal** (`Peal_ProposeAdChange_send`). Nothing touches real ad spend until an authenticated human workspace owner reviews the exact before/after diff, confirms it sits inside hard daily and monthly ceilings in the ad account's native currency, and clicks approve. After execution, Peal runs a live API read-back check and retains a 1-click rollback path.
 
 <BeforeAfter
   beforeLabel="Unbounded API write script"
@@ -63,7 +63,7 @@ When an agent or editor wants to raise a budget, pause an underperforming ad set
         Direct write token mutates campaign budgets without human sign-off.
       </li>
       <li>
-        No hard daily or monthly USD spend ceiling enforced at the domain
+        No hard daily or monthly account spend ceiling enforced at the domain
         boundary.
       </li>
       <li>
@@ -82,8 +82,8 @@ When an agent or editor wants to raise a budget, pause an underperforming ad set
         <code>adset_q4_retarg</code> with explicit rationale.
       </li>
       <li>
-        Domain enforces daily &amp; monthly USD ceilings before approval is
-        possible.
+        Domain enforces daily &amp; monthly ceilings in the ad account's native
+        currency before approval is possible.
       </li>
       <li>
         Only an authenticated human workspace owner can trigger{" "}
@@ -116,7 +116,7 @@ MCP clients discover OAuth 2.1 metadata automatically via RFC 9728 (`/.well-know
 
 ## Typed OpenAPI 3.1 & Apache-2.0 Fern SDKs
 
-Every workspace aggregate and read model exports into a single OpenAPI 3.1 document (`GET /openapi.json`) covering **10 resource namespaces and 51 endpoints**, plus three real-time SSE streams (`ads.watch`, `connections.watch`, `posts.watch`). Command responses return a typed `CommandReceipt` (`stream` + `version`) so callers can pass cursors into subsequent reads for deterministic read-your-writes consistency.
+Every workspace aggregate and read model exports into a single OpenAPI 3.1 document (`GET /openapi.json`) covering **13 resource namespaces and 83 endpoints**, plus three real-time SSE streams (`ads.watch`, `connections.watch`, `posts.watch`). Command responses return a typed `CommandReceipt` (`stream` + `version`) so callers can pass cursors into subsequent reads for deterministic read-your-writes consistency.
 
 To make integrating Peal into proprietary products frictionless, our generated TypeScript (`@peal-social/sdk`) and Python (`peal-social`) SDKs are published outside the monorepo under **Apache-2.0** via Fern, complete with built-in Standard Webhooks HMAC-SHA256 verification.
 
@@ -125,115 +125,119 @@ To make integrating Peal into proprietary products frictionless, our generated T
   syncKey="sdk"
   tabs={[
     {
-      code: `import { PealClient, PealEnvironment } from "@peal-social/sdk";
-
-const peal = new PealClient({
-environment: PealEnvironment.Production,
-maxRetries: 2,
-});
-
-// 1. Create a cross-network draft with idempotency
-const { data: receipt } = await peal.posts
-.create(
-{
-commandId: "cmd_launch_northstar",
-consistency: "strong",
-input: {
-workspaceId: "ws_northstar",
-postId: "post_launch_2026",
-idempotencyKey: "launch_2026_12_16",
-parts: [
-{
-text: "Shipping Peal V2 across 8 networks today.",
-mediaIds: [],
-},
-],
-targets: [
-{
-targetId: "tgt_li",
-platform: "linkedin",
-socialAccountId: "conn_li_northstar",
-},
-{
-targetId: "tgt_bsky",
-platform: "bluesky",
-socialAccountId: "conn_bsky_northstar",
-},
-],
-},
-},
-{ abortSignal: AbortSignal.timeout(10_000) }
-)
-.withRawResponse();
-
-// 2. Read-your-writes using the receipt stream + version cursor
-const snapshot = await peal.posts.get("ws_northstar", {
-stream: receipt.stream,
-version: receipt.version,
-});
-
-console.log(Object.keys(snapshot?.posts ?? {}));`,
+      code: [
+        'import { PealClient, PealEnvironment } from "@peal-social/sdk";',
+        "",
+        "const peal = new PealClient({",
+        "  environment: PealEnvironment.Production,",
+        "  maxRetries: 2,",
+        "});",
+        "",
+        "// 1. Create a cross-network draft with idempotency",
+        "const { data: receipt } = await peal.posts",
+        "  .create(",
+        "    {",
+        '      commandId: "cmd_launch_northstar",',
+        '      consistency: "strong",',
+        "      input: {",
+        '        workspaceId: "ws_northstar",',
+        '        postId: "post_launch_2026",',
+        '        idempotencyKey: "launch_2026_12_16",',
+        "        parts: [",
+        "          {",
+        '            text: "Shipping Peal V2 across 8 networks today.",',
+        "            mediaIds: [],",
+        "          },",
+        "        ],",
+        "        targets: [",
+        "          {",
+        '            targetId: "tgt_li",',
+        '            platform: "linkedin",',
+        '            socialAccountId: "conn_li_northstar",',
+        "          },",
+        "          {",
+        '            targetId: "tgt_bsky",',
+        '            platform: "bluesky",',
+        '            socialAccountId: "conn_bsky_northstar",',
+        "          },",
+        "        ],",
+        "      },",
+        "    },",
+        "    { abortSignal: AbortSignal.timeout(10_000) }",
+        "  )",
+        "  .withRawResponse();",
+        "",
+        "// 2. Read-your-writes using the receipt stream + version cursor",
+        'const snapshot = await peal.posts.get("ws_northstar", {',
+        "  stream: receipt.stream,",
+        "  version: receipt.version,",
+        "});",
+        "",
+        "console.log(Object.keys(snapshot?.posts ?? {}));",
+      ].join("\n"),
       filename: "launch.ts",
       id: "ts",
       label: "TypeScript SDK",
       lang: "typescript",
     },
     {
-      code: `from peal_social import AsyncPeal, Peal, PealEnvironment
-
-# Synchronous read with raw response metadata
-
-client = Peal(environment=PealEnvironment.PRODUCTION, timeout=60.0)
-raw = client.posts.with_raw_response.get("ws_northstar")
-print(raw.headers.get("content-type"), len(raw.data.posts) if raw.data else 0)
-
-# Async proposal for a human-approved Meta Ads Change Sheet
-
-async def propose_budget_bump() -> None:
-async_client = AsyncPeal()
-await async_client.ads.propose_change(
-input={
-"workspace_id": "ws_northstar",
-"proposal_id": "prop_meta_01",
-"ad_account_id": "ad_meta_northstar",
-"campaign_id": "cmp_meta_retarg",
-"linked_post_id": None,
-"network": "meta",
-"kind": "updateBudget",
-"field": "dailyBudgetUsd",
-"current_value": "$100/day",
-"proposed_value": "$120/day",
-"proposed_daily_budget_cents": 12000,
-"estimated_daily_spend_delta_cents": 2000,
-"target_ref": "adset_q4_retarg",
-"rationale": "7-day click ROAS reached 3.8x with zero frequency fatigue.",
-}
-)`,
+      code: [
+        "from peal_social import AsyncPeal, Peal, PealEnvironment",
+        "",
+        "# Synchronous read with raw response metadata",
+        "client = Peal(environment=PealEnvironment.PRODUCTION, timeout=60.0)",
+        'raw = client.posts.with_raw_response.get("ws_northstar")',
+        'print(raw.headers.get("content-type"), len(raw.data.posts) if raw.data else 0)',
+        "",
+        "# Async proposal for a human-approved Meta Ads Change Sheet",
+        "async def propose_budget_bump() -> None:",
+        "    async_client = AsyncPeal()",
+        "    await async_client.ads.propose_change(",
+        "        input={",
+        '            "workspace_id": "ws_northstar",',
+        '            "proposal_id": "prop_meta_01",',
+        '            "ad_account_id": "ad_meta_northstar",',
+        '            "campaign_id": "cmp_meta_retarg",',
+        '            "linked_post_id": None,',
+        '            "network": "meta",',
+        '            "kind": "updateBudget",',
+        '            "field": "dailyBudget",',
+        '            "current_value": "$100/day",',
+        '            "proposed_value": "$120/day",',
+        '            "proposed_daily_budget_cents": 12000,',
+        '            "estimated_daily_spend_delta_cents": 2000,',
+        '            "target_ref": "adset_q4_retarg",',
+        '            "rationale": "7-day click ROAS reached 3.8x with zero frequency fatigue.",',
+        "        }",
+        "    )",
+      ].join("\n"),
       filename: "ads_proposal.py",
       id: "python",
       label: "Python SDK",
       lang: "python",
     },
     {
-      code: `{
-"mcpServers": {
-"peal": {
-"type": "http",
-"url": "https://api.peal.social/api/mcp"
-}
-}
-}`,
-filename: "mcp.json",
-id: "mcp",
-label: "Remote MCP",
-lang: "json",
-},
-]}
+      code: [
+        "{",
+        '  "mcpServers": {',
+        '    "peal": {',
+        '      "type": "http",',
+        '      "url": "https://api.peal.social/api/mcp"',
+        "    }",
+        "  }",
+        "}",
+      ].join("\n"),
+      filename: "mcp.json",
+      id: "mcp",
+      label: "Remote MCP",
+      lang: "json",
+    },
+  ]}
 />
 
 ## What Comes Next
 
-Whether you run Peal Cloud (`$0/mo` Free tier with Remote MCP included) or deploy the 2-container Docker stack on your own server, you run the exact same open-source codebase. Explore the [platform matrix](/docs/platforms), inspect the [51-endpoint SDK reference](/docs/sdk-and-api), or follow our [2-container self-hosting guide](/blog/self-hosting-peal-in-two-containers).
+Whether you run Peal Cloud (`$0/mo` Free tier with Remote MCP included) or deploy the 2-container Docker stack on your own server, you run the exact same open-source codebase. Explore the [platform matrix](/docs/platforms), inspect the [83-endpoint SDK reference](/docs/sdk-and-api), or follow our [2-container self-hosting guide](/blog/self-hosting-peal-in-two-containers).
 
 <CtaBand
   variant="inline"

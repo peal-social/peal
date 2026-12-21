@@ -108,7 +108,8 @@ const scopeFilters = [
 </peal-search>
 
 <script>
-  type SearchScope = "all" | "docs" | "api" | "changelog" | "blog";
+  import { normalizeSearchSection } from '../../lib/search-index.ts';
+import type { SearchFilterScope as SearchScope } from '../../lib/search-index.ts';
 
   interface SearchEntry {
     description: string;
@@ -312,49 +313,6 @@ const scopeFilters = [
     return "";
   };
 
-  const normalizeSection = (
-    raw: string | undefined,
-    href: string
-  ): Exclude<SearchScope, "all"> => {
-    if (raw !== undefined) {
-      const value = raw.trim().toLowerCase();
-
-      if (value === "api" || value === "sdk" || value === "mcp") {
-        return "api";
-      }
-
-      if (value === "changelog" || value === "releases") {
-        return "changelog";
-      }
-
-      if (value === "blog" || value === "editorial") {
-        return "blog";
-      }
-
-      if (value === "docs" || value === "guides" || value === "reference") {
-        return "docs";
-      }
-    }
-
-    if (href.startsWith("/changelog")) {
-      return "changelog";
-    }
-
-    if (href.startsWith("/blog")) {
-      return "blog";
-    }
-
-    if (
-      href.includes("/sdk") ||
-      href.includes("/api") ||
-      href.includes("/mcp")
-    ) {
-      return "api";
-    }
-
-    return "docs";
-  };
-
   const parseSearchEntry = (raw: RawSearchEntry): SearchEntry | null => {
     const title = pickNonEmptyText(raw.title, undefined);
     const href = pickNonEmptyText(raw.href, raw.url);
@@ -377,7 +335,7 @@ const scopeFilters = [
       }
     }
 
-    const section = normalizeSection(raw.section ?? raw.category, href);
+    const section = normalizeSearchSection(raw.section ?? raw.category, href);
 
     return {
       description,

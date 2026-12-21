@@ -10,6 +10,28 @@ import {
   pealMediaUploadLimits,
   planRateCard,
 } from "@peal/ui/marketing";
+import { Schema } from "effect";
+
+import { cleanRawMarkdown } from "../src/lib/agent-markdown.ts";
+import {
+  classifyDocsSearchSection,
+  normalizeSearchSection,
+} from "../src/lib/search-index.ts";
+
+const SearchIndexResponseSchema = Schema.Struct({
+  items: Schema.Array(
+    Schema.Struct({
+      description: Schema.String,
+      href: Schema.String,
+      section: Schema.String,
+      title: Schema.String,
+    })
+  ),
+});
+
+const decodeSearchIndex = Schema.decodeUnknownSync(
+  Schema.fromJsonString(SearchIndexResponseSchema)
+);
 
 const siteRoot = path.resolve(import.meta.dirname, "..");
 const repoRoot = path.resolve(siteRoot, "../..");
@@ -129,9 +151,36 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(declPos).toBeGreaterThan(-1);
     expect(usePos).toBeGreaterThan(declPos);
 
-    // Python snippet uses Fern snake_case TypedDict keys
+    // Python snippet uses Fern snake_case TypedDict keys inside `input={...}`
+    expect(indexSource).toContain("input={");
     expect(indexSource).toContain('"workspace_id": "ws_northstar"');
     expect(indexSource).toContain('"proposed_daily_budget_cents": 15000');
+    expect(indexSource).not.toContain('"attribution_window"');
+
+    // TypeScript snippet uses the real CreatePost `{ input: { workspaceId, postId, idempotencyKey, parts, targets } }` shape
+    expect(indexSource).toContain('postId: "post_launch_2026"');
+    expect(indexSource).toContain('idempotencyKey: "launch_2026_12_20"');
+    expect(indexSource).not.toContain('platforms: ["linkedin"');
+
+    // CLI snippet uses real commands from pealCliExpose (not nonexistent auth login / posts create)
+    expect(indexSource).toContain("peal create-post --json");
+    expect(indexSource).toContain(
+      "peal workspace-posts get --key ws_northstar"
+    );
+    expect(indexSource).not.toContain("auth login");
+    expect(indexSource).not.toContain("posts create");
+
+    // Agent ledger uses real MCP tool names and Meta Graph API v27.0
+    expect(indexSource).toContain("Peal_WorkspacePosts_get");
+    expect(indexSource).toContain("Peal_CreatePost_send");
+    expect(indexSource).toContain("Peal_WorkspaceAds_get");
+    expect(indexSource).toContain("Peal_ReserveMediaUpload_send");
+    expect(indexSource).toContain("Meta v27.0");
+    expect(indexSource).not.toContain("Peal_ListPosts_query");
+    expect(indexSource).not.toContain("Peal_ValidateDraft_send");
+    expect(indexSource).not.toContain("Peal_GetAdMetrics_query");
+    expect(indexSource).not.toContain("Peal_UploadMedia_send");
+    expect(indexSource).not.toContain("Meta · v26");
 
     // Code tabs implement roving tabindex and ArrowLeft/ArrowRight/Home/End navigation
     expect(codeTabsSource).toContain('tabindex={isFirst ? "0" : "-1"}');
@@ -431,10 +480,36 @@ describe("@peal/site documentation and marketing invariants", () => {
       );
     }
 
+    // Search index exposes real API-section entries for the CommandSearch "API" filter
     const searchIndexRaw = readFileSync(
       path.join(siteRoot, "dist/search-index.json"),
       "utf-8"
     );
+
+    const searchIndexJson = decodeSearchIndex(searchIndexRaw);
+
+    const apiSearchItems = searchIndexJson.items.filter(
+      (item) => item.section === "api"
+    );
+
+    expect(apiSearchItems.length).toBeGreaterThanOrEqual(30);
+    expect(apiSearchItems.some((item) => item.href === "/docs/mcp")).toBe(true);
+    expect(
+      apiSearchItems.some((item) => item.href === "/docs/sdk-and-api")
+    ).toBe(true);
+    expect(
+      apiSearchItems.some((item) => item.title === "Peal_ProposeAdChange_send")
+    ).toBe(true);
+    expect(
+      apiSearchItems.some(
+        (item) => item.title === "client.ads (SDK & HTTP API)"
+      )
+    ).toBe(true);
+    expect(
+      apiSearchItems.some(
+        (item) => item.title === "client.profiles (SDK & HTTP API)"
+      )
+    ).toBe(true);
 
     expect(searchIndexRaw).toContain('"POSTGRES_PASSWORD"');
     expect(searchIndexRaw).toContain('"Peal_ProposeAdChange_send"');
@@ -445,6 +520,88 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(searchIndexRaw).toContain(
       '"/changelog/v2-0-0-peal-v2-clean-slate-launch"'
     );
+
+    // llms.txt and /docs reflect live OpenAPI endpoint & namespace counts (not hardcoded 51/10)
+    expect(llmsTxt).toContain("83 typed endpoints across 13 namespaces");
+    expect(llmsTxt).not.toContain("51 typed endpoints");
+
+    const docsHomeHtml = readFileSync(
+      path.join(siteRoot, "dist/docs/index.html"),
+      "utf-8"
+    );
+
+    expect(docsHomeHtml).toContain("83 OpenAPI 3.1 endpoints");
+    expect(docsHomeHtml).not.toContain("51 OpenAPI 3.1 endpoints");
+
+    // Agent Markdown preserves SDK imports inside code fences and contains no raw JSX/MDX leaks
+    const sdkAndApiMd = readFileSync(
+      path.join(siteRoot, "dist/docs/sdk-and-api.md"),
+      "utf-8"
+    );
+
+    expect(sdkAndApiMd).toContain(
+      'import { PealClient, PealEnvironment } from "@peal-social/sdk";'
+    );
+
+    const platformsMd = readFileSync(
+      path.join(siteRoot, "dist/docs/platforms.md"),
+      "utf-8"
+    );
+
+    expect(platformsMd).toMatch(/\|\s*\*\*LinkedIn\*\*\s*\|/u);
+    expect(platformsMd).not.toContain("marketingPlatformSpecs.map");
+    expect(platformsMd).not.toContain("marketingAdNetworks.map");
+
+    for (const agentMdPath of [
+      "dist/llms-full.txt",
+      "dist/docs/platforms.md",
+      "dist/blog/introducing-peal-v2-control-plane.md",
+      "dist/blog/human-approved-ads-change-sheets.md",
+      "dist/blog/self-hosting-peal-in-two-containers.md",
+      "dist/changelog/v2-0-0-peal-v2-clean-slate-launch.md",
+    ]) {
+      const content = readFileSync(path.join(siteRoot, agentMdPath), "utf-8");
+
+      expect(content).not.toContain("<CodeTabs");
+      expect(content).not.toContain("<CodeBlock");
+      expect(content).not.toContain("<BeforeAfter");
+      expect(content).not.toContain("<Callout");
+      expect(content).not.toContain("<CtaBand");
+      expect(content).not.toContain("<Steps>");
+      expect(content).not.toContain("marketingPlatformSpecs.map");
+    }
+
+    // Blog Python snippets keep valid 4-space indentation after formatting & build
+    const launchBlogMd = readFileSync(
+      path.join(siteRoot, "dist/blog/introducing-peal-v2-control-plane.md"),
+      "utf-8"
+    );
+
+    expect(launchBlogMd).toContain(
+      "async def propose_budget_bump() -> None:\n    async_client = AsyncPeal()"
+    );
+
+    const adsBlogMd = readFileSync(
+      path.join(siteRoot, "dist/blog/human-approved-ads-change-sheets.md"),
+      "utf-8"
+    );
+
+    expect(adsBlogMd).toContain(
+      "proposal = client.ads.propose_change(\n    input={"
+    );
+    expect(adsBlogMd).not.toContain("attribution_window");
+
+    // Featured endpoints on /docs/sdk-and-api match OpenAPI scopes and schemas
+    const sdkAndApiHtml = readFileSync(
+      path.join(siteRoot, "dist/docs/sdk-and-api/index.html"),
+      "utf-8"
+    );
+
+    expect(sdkAndApiHtml).toContain("workspace:write");
+    expect(sdkAndApiHtml).toContain("workspace:read");
+    expect(sdkAndApiHtml).not.toContain("posts:write");
+    expect(sdkAndApiHtml).not.toContain("posts:read");
+    expect(sdkAndApiHtml).toContain("input.adAccountId");
 
     // Blog, Changelog [slug], RSS, JSON Feed, and Sitemap exist in dist/
     expect(existsSync(path.join(siteRoot, "dist/blog/index.html"))).toBe(true);
@@ -490,5 +647,129 @@ describe("@peal/site documentation and marketing invariants", () => {
     );
 
     expect(sitemapIndex).toContain("sitemap-0.xml");
+  });
+
+  it("keeps header and motion listeners alive across bfcache restore without dead ViewTransitions hooks", () => {
+    const headerSource = readFileSync(
+      path.join(siteRoot, "src/components/site-header.astro"),
+      "utf-8"
+    );
+
+    const motionSource = readFileSync(
+      path.join(siteRoot, "src/lib/motion.ts"),
+      "utf-8"
+    );
+
+    const layoutSource = readFileSync(
+      path.join(siteRoot, "src/layouts/base-layout.astro"),
+      "utf-8"
+    );
+
+    for (const source of [headerSource, motionSource, layoutSource]) {
+      expect(source).not.toContain("pagehide");
+      expect(source).not.toContain("astro:page-load");
+      expect(source).not.toContain("astro:before-swap");
+      expect(source).not.toContain("ClientRouter");
+    }
+
+    expect(motionSource).toContain('"visibilitychange"');
+    expect(motionSource).toContain("prefers-reduced-motion");
+    expect(motionSource).toContain('"pageshow"');
+    expect(headerSource).toContain('"pageshow"');
+  });
+
+  it("classifies MCP and SDK/API search entries under the api scope", () => {
+    expect(classifyDocsSearchSection("mcp", "ai-mcp")).toBe("api");
+    expect(classifyDocsSearchSection("sdk-and-api", "api-sdk")).toBe("api");
+    expect(classifyDocsSearchSection("platforms", "platforms")).toBe("docs");
+    expect(classifyDocsSearchSection("self-hosting", "self-host")).toBe("docs");
+
+    expect(normalizeSearchSection("api", "/docs/mcp")).toBe("api");
+    expect(normalizeSearchSection("docs", "/docs/mcp")).toBe("api");
+    expect(normalizeSearchSection("docs", "/docs/sdk-and-api")).toBe("api");
+    expect(normalizeSearchSection("docs", "/docs/self-hosting")).toBe("docs");
+    expect(normalizeSearchSection("blog", "/blog/post")).toBe("blog");
+    expect(normalizeSearchSection("changelog", "/changelog/v2")).toBe(
+      "changelog"
+    );
+  });
+
+  it("strips MDX scaffolding outside fences while preserving SDK imports inside code blocks", () => {
+    const sample = [
+      'import Callout from "../../components/primitives/callout.astro";',
+      "",
+      "{/* GENERATED COMMENT */}",
+      "",
+      "# SDK Example",
+      "",
+      "```ts",
+      'import { PealClient } from "@peal-social/sdk";',
+      "",
+      "const client = new PealClient();",
+      "```",
+      "",
+      '<Callout tone="ai" title="Guardrail">',
+      "  Only <code>ProposeAdChange</code> is allowed.",
+      "</Callout>",
+      "",
+      "<Steps>",
+      "  <li><p><strong>First step.</strong> Check <code>/readyz</code>.</p></li>",
+      "</Steps>",
+    ].join("\n");
+
+    const cleaned = cleanRawMarkdown(sample);
+
+    expect(cleaned).not.toContain('import Callout from "');
+    expect(cleaned).not.toContain("GENERATED COMMENT");
+    expect(cleaned).toContain('import { PealClient } from "@peal-social/sdk";');
+    expect(cleaned).toContain(
+      "> **Guardrail:** Only `ProposeAdChange` is allowed."
+    );
+    expect(cleaned).toContain("1. **First step.** Check `/readyz`.");
+  });
+
+  it("keeps platforms.mdx synchronized with @peal/ui/marketing without raw JSX loops and keeps self-hosting readiness probe accurate", () => {
+    const platformsSource = readFileSync(
+      path.join(siteRoot, "src/content/docs/platforms.mdx"),
+      "utf-8"
+    );
+
+    expect(platformsSource).not.toContain("marketingPlatformSpecs.map");
+    expect(platformsSource).not.toContain("marketingAdNetworks.map");
+
+    for (const spec of marketingPlatformSpecs) {
+      expect(platformsSource).toMatch(
+        new RegExp(`\\|\\s*\\*\\*${spec.label}\\*\\*\\s*\\|`, "u")
+      );
+      expect(platformsSource).toContain(`\`${spec.textLimit}\``);
+    }
+
+    for (const network of marketingAdNetworks) {
+      expect(platformsSource).toContain(`### ${network.label}`);
+    }
+
+    expect(platformsSource).toContain(
+      `**${String(pealMediaUploadLimits.imageMb)} MB for images**`
+    );
+    expect(platformsSource).toContain(
+      `**${String(pealMediaUploadLimits.videoGb)} GB for videos**`
+    );
+    expect(platformsSource).toContain(
+      `**${String(pealMediaUploadLimits.pdfMb)} MB for PDFs**`
+    );
+
+    const selfHostBlog = readFileSync(
+      path.join(
+        siteRoot,
+        "src/content/blog/self-hosting-peal-in-two-containers.mdx"
+      ),
+      "utf-8"
+    );
+
+    expect(selfHostBlog).toContain("/readyz");
+    expect(selfHostBlog).not.toContain("`/healthz` readiness probe");
+    expect(selfHostBlog).not.toContain(
+      "# Verify readiness\n\ncurl -sf http://127.0.0.1:3001/healthz"
+    );
   });
 });

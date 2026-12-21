@@ -176,17 +176,11 @@ const ensureGlobalListeners = (): void => {
   );
 
   globalThis.addEventListener(
-    "pagehide",
-    () => {
-      destroyPealIsometricMotion();
-    },
-    { signal }
-  );
-
-  document.addEventListener(
-    "astro:before-swap",
-    () => {
-      destroyPealIsometricMotion();
+    "pageshow",
+    (event) => {
+      if (event instanceof PageTransitionEvent && event.persisted) {
+        syncAllPulsePlayback();
+      }
     },
     { signal }
   );
@@ -614,25 +608,6 @@ const wireWordReveal = (container: Element): (() => void) | undefined =>
     opacityStart: 0.25,
     staggerSeconds: 0.025,
   });
-
-const destroyPealIsometricMotion = (): void => {
-  for (const scene of activeScenes) {
-    scene.cleanup();
-  }
-
-  for (const cleanup of activeStaggers) {
-    cleanup();
-  }
-
-  for (const cleanup of activeWordReveals) {
-    cleanup();
-  }
-
-  if (globalController !== undefined) {
-    globalController.abort();
-    globalController = undefined;
-  }
-};
 
 export const initPealIsometricMotion = (
   root: ParentNode = document
