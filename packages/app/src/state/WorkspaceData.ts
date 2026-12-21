@@ -317,6 +317,21 @@ export const SampleQueueSlot = Schema.Struct({
 });
 export type SampleQueueSlot = typeof SampleQueueSlot.Type;
 
+export const WorkspaceHydrationSection = Schema.Literals([
+  "members",
+  "connections",
+  "reviews",
+  "keys",
+  "posts",
+  "ads",
+  "analytics",
+  "entitlements",
+  "byoXApp",
+  "enterprise",
+  "media",
+]);
+export type WorkspaceHydrationSection = typeof WorkspaceHydrationSection.Type;
+
 export const SampleWorkspace = Schema.Struct({
   adAccounts: Schema.Array(SampleAdAccount),
   adCampaigns: Schema.Array(SampleAdCampaign),
@@ -352,6 +367,7 @@ export const SampleWorkspace = Schema.Struct({
   sampleDataActive: Schema.Boolean,
   scim: SampleScimConfig,
   slug: Schema.String,
+  summaryOnly: Schema.optional(Schema.Boolean),
   timezone: Schema.String,
   webhooks: Schema.Array(SampleWebhookEndpoint),
   xBillingMode: XBillingMode,

@@ -59,6 +59,105 @@ import {
   persistTargetWorkspaceIfLive,
 } from "./shared.ts";
 
+const buildPublicReviewDecisionCommand = (input: {
+  readonly comment: string;
+  readonly decision: "approved" | "changesRequested";
+  readonly postId: string;
+  readonly previousDecision: SampleReviewDecision | null;
+  readonly previousPostStatus: SamplePost["status"] | null;
+  readonly reviewerName: string;
+  readonly token: string;
+}) =>
+  SubmitPublicReviewDecisionCommand.make({
+    comment: input.comment.trim().length > 0 ? input.comment.trim() : null,
+    decision: input.decision,
+    postId: input.postId,
+    reviewerName: input.reviewerName,
+    token: input.token,
+  }).pipe(
+    Command.map((res) =>
+      AppMessage.PublicReviewDecisionCompleted({
+        error: res.ok ? null : res.error,
+        ok: res.ok,
+        postId: input.postId,
+        previousDecision: input.previousDecision,
+        previousPostStatus: input.previousPostStatus,
+        token: input.token,
+      }),
+    ),
+  );
+
+const upsertReviewDecision = (
+  decisions: readonly SampleReviewDecision[],
+  nextDecision: SampleReviewDecision,
+): SampleReviewDecision[] =>
+  decisions.some((item) => item.postId === nextDecision.postId)
+    ? decisions.map((item) => (item.postId === nextDecision.postId ? nextDecision : item))
+    : [...decisions, nextDecision];
+
+const applyApprovedReviewPostStatus = (
+  posts: readonly SamplePost[],
+  postId: string,
+  decision: SampleReviewDecision["decision"],
+): SamplePost[] => {
+  if (decision !== "approved") {
+    return [...posts];
+  }
+
+  return posts.map((post) => {
+    if (post.id !== postId || post.status !== "inReview") {
+      return post;
+    }
+
+    const scheduledAtLabel =
+      post.scheduledAt !== undefined && post.scheduledAt !== null
+        ? post.scheduledAtLabel
+        : "Not scheduled";
+
+    return { ...post, scheduledAtLabel, status: "approved" as const };
+  });
+};
+
+const rpcModeForStatus = (status: "draft" | "inReview" | "scheduled") => {
+  if (status === "inReview") {
+    return "review" as const;
+  }
+
+  return status === "scheduled" ? ("schedule" as const) : ("draft" as const);
+};
+
+const allocateLivePostDraft = (
+  draft: AppUpdate<"SavedComposerPost">["model"]["composerDraft"],
+  seq: number,
+) => {
+  if (draft.editingPostId !== null) {
+    return { allocated: false, draft, pendingPostId: null };
+  }
+
+  const existingPendingId =
+    draft.pendingPostId !== undefined &&
+    draft.pendingPostId !== null &&
+    draft.pendingPostId.trim().length > 0
+      ? draft.pendingPostId.trim()
+      : null;
+
+  if (existingPendingId !== null) {
+    return {
+      allocated: false,
+      draft: { ...draft, pendingPostId: existingPendingId },
+      pendingPostId: existingPendingId,
+    };
+  }
+
+  const pendingPostId = `post_${String(Effect.runSync(Clock.currentTimeMillis))}_${String(seq)}`;
+
+  return {
+    allocated: true,
+    draft: { ...draft, pendingPostId },
+    pendingPostId,
+  };
+};
+
 const commitQueueSlots = (
   $: AppUpdate<"AddedQueueSlot"> | AppUpdate<"RemovedQueueSlot">,
   nextSlots: readonly SampleQueueSlot[],
@@ -115,13 +214,15 @@ export const publishHandlers = {
     { assetId }: AppMsg<"AttachedMediaToComposer">,
   ) => {
     const workspace = activeWorkspaceOf($.model.snapshot);
-    const exists = $.model.composerDraft.mediaIds.includes(assetId);
-    const nextMediaIds = exists
-      ? $.model.composerDraft.mediaIds
-      : [...$.model.composerDraft.mediaIds, assetId];
+    const baseDraft =
+      $.model.composerDraft.editingPostId !== null
+        ? makeDefaultComposerDraft(workspace.connections, workspace.timezone)
+        : $.model.composerDraft;
+    const exists = baseDraft.mediaIds.includes(assetId);
+    const nextMediaIds = exists ? baseDraft.mediaIds : [...baseDraft.mediaIds, assetId];
 
     return $.evolve({
-      composerDraft: { ...$.model.composerDraft, mediaIds: nextMediaIds },
+      composerDraft: { ...baseDraft, mediaIds: nextMediaIds },
       composerSavedNotice: null,
     }).run(
       AppNavigation.PublishNew.push({ params: { workspace: workspace.slug } }).pipe(Command.asNoop),
@@ -330,7 +431,11 @@ export const publishHandlers = {
   ClosedComposer: ($: AppUpdate<"ClosedComposer">) => {
     const workspace = activeWorkspaceOf($.model.snapshot);
 
-    return $.evolve({ composerSavedNotice: null }).run(
+    return $.evolve({
+      composerDraft: makeDefaultComposerDraft(workspace.connections, workspace.timezone),
+      composerPreviewPlatform: null,
+      composerSavedNotice: null,
+    }).run(
       AppNavigation.Publish.push({
         params: { workspace: workspace.slug },
         search: { view: $.model.publishViewMode },
@@ -678,7 +783,7 @@ export const publishHandlers = {
 
     const nextState = $.evolve({
       ...clearSaving,
-      composerDraft: { ...draft, editingPostId: postId },
+      composerDraft: { ...draft, editingPostId: postId, pendingPostId: null },
       composerSavedNotice: `${statusPhrase}: "${nextPost.title}".`,
       nextSeq: seq + 1,
       snapshot: nextSnapshot,
@@ -701,6 +806,69 @@ export const publishHandlers = {
     }
 
     return cmds.length > 0 ? nextState.run(...cmds) : nextState;
+  },
+
+  PublicReviewDecisionCompleted: (
+    $: AppUpdate<"PublicReviewDecisionCompleted">,
+    {
+      error,
+      ok,
+      postId,
+      previousDecision,
+      previousPostStatus,
+      token,
+    }: AppMsg<"PublicReviewDecisionCompleted">,
+  ) => {
+    const seq = $.model.nextSeq;
+
+    if (ok) {
+      return $.evolve({
+        nextSeq: seq + 1,
+        toasts: appendToast($.model.toasts, seq, "Review decision recorded", "success"),
+      });
+    }
+
+    const rolledBackPublicReview =
+      $.model.publicReview !== null && $.model.publicReview.token === token
+        ? {
+            ...$.model.publicReview,
+            decisions:
+              previousDecision !== null
+                ? $.model.publicReview.decisions.map((item) =>
+                    item.postId === postId ? previousDecision : item,
+                  )
+                : $.model.publicReview.decisions.filter((item) => item.postId !== postId),
+          }
+        : $.model.publicReview;
+
+    const rolledBackSnapshot = updateActiveWorkspace($.model.snapshot, (workspace) => ({
+      ...workspace,
+      posts:
+        previousPostStatus !== undefined && previousPostStatus !== null
+          ? workspace.posts.map((post) =>
+              post.id === postId ? { ...post, status: previousPostStatus } : post,
+            )
+          : workspace.posts,
+      reviewDecisions:
+        previousDecision !== null
+          ? workspace.reviewDecisions.map((item) =>
+              item.postId === postId ? previousDecision : item,
+            )
+          : workspace.reviewDecisions.filter((item) => item.postId !== postId),
+    }));
+
+    return $.evolve({
+      nextSeq: seq + 1,
+      publicReview: rolledBackPublicReview,
+      snapshot: rolledBackSnapshot,
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        "Action failed",
+        "danger",
+        error ?? "Could not record review decision.",
+      ),
+    });
   },
 
   PublicReviewLoaded: (
@@ -730,6 +898,13 @@ export const publishHandlers = {
   ) => {
     const reviewer = $.model.reviewerName.trim();
     const comment = $.model.reviewCommentDrafts[postId] ?? "";
+    const activeWorkspace = activeWorkspaceOf($.model.snapshot);
+    const previousDecision =
+      ($.model.publicReview?.decisions ?? activeWorkspace.reviewDecisions).find(
+        (item) => item.postId === postId,
+      ) ?? null;
+    const previousPostStatus =
+      activeWorkspace.posts.find((post) => post.id === postId)?.status ?? null;
 
     if (decision === "approved") {
       captureAppEvent("review_batch_approved", { postId });
@@ -747,62 +922,30 @@ export const publishHandlers = {
       $.model.publicReview !== null
         ? {
             ...$.model.publicReview,
-            decisions: $.model.publicReview.decisions.some((item) => item.postId === postId)
-              ? $.model.publicReview.decisions.map((item) =>
-                  item.postId === postId ? nextDecision : item,
-                )
-              : [...$.model.publicReview.decisions, nextDecision],
+            decisions: upsertReviewDecision($.model.publicReview.decisions, nextDecision),
           }
         : null;
 
     const next = $.evolve({
       publicReview: nextPublicReview,
-      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => {
-        const exists = workspace.reviewDecisions.some((item) => item.postId === postId);
-
-        return {
-          ...workspace,
-          posts:
-            decision === "approved"
-              ? workspace.posts.map((post) =>
-                  post.id === postId && post.status === "inReview"
-                    ? {
-                        ...post,
-                        scheduledAtLabel:
-                          post.scheduledAt !== undefined && post.scheduledAt !== null
-                            ? post.scheduledAtLabel
-                            : "Not scheduled",
-                        status: "approved" as const,
-                      }
-                    : post,
-                )
-              : workspace.posts,
-          reviewDecisions: exists
-            ? workspace.reviewDecisions.map((item) =>
-                item.postId === postId ? nextDecision : item,
-              )
-            : [...workspace.reviewDecisions, nextDecision],
-        };
-      }),
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        posts: applyApprovedReviewPostStatus(workspace.posts, postId, decision),
+        reviewDecisions: upsertReviewDecision(workspace.reviewDecisions, nextDecision),
+      })),
     });
 
     if (isLiveMutating($.model) && $.model.route._tag === "Review") {
       return next.run(
-        SubmitPublicReviewDecisionCommand.make({
-          comment: comment.trim().length > 0 ? comment.trim() : null,
+        buildPublicReviewDecisionCommand({
+          comment,
           decision,
           postId,
+          previousDecision,
+          previousPostStatus,
           reviewerName: reviewer,
           token: $.model.route.params.token,
-        }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: res.ok ? "Review decision recorded" : null,
-            }),
-          ),
-        ),
+        }),
       );
     }
 
@@ -1038,36 +1181,39 @@ export const publishHandlers = {
         return $.model;
       }
 
-      let rpcMode: "draft" | "review" | "schedule" = "draft";
-      if (status === "inReview") {
-        rpcMode = "review";
-      } else if (status === "scheduled") {
-        rpcMode = "schedule";
-      }
+      const rpcMode = rpcModeForStatus(status);
+      const {
+        allocated,
+        draft: draftWithPendingId,
+        pendingPostId,
+      } = allocateLivePostDraft(normalizedDraft, $.model.nextSeq);
 
       return $.evolve({
+        composerDraft: draftWithPendingId,
         composerSavedNotice: null,
+        ...(allocated ? { nextSeq: $.model.nextSeq + 1 } : {}),
         savingComposerWorkspaceId: workspace.id,
       }).run(
         SavePostCommand.make({
           connections: [...workspace.connections],
-          editingPostId: normalizedDraft.editingPostId,
-          instagramFormat: normalizedDraft.instagramFormat,
-          mediaIds: [...normalizedDraft.mediaIds],
+          editingPostId: draftWithPendingId.editingPostId,
+          instagramFormat: draftWithPendingId.instagramFormat,
+          mediaIds: [...draftWithPendingId.mediaIds],
           mode: rpcMode,
-          platforms: [...normalizedDraft.platforms],
+          ...(pendingPostId !== null ? { pendingPostId } : {}),
+          platforms: [...draftWithPendingId.platforms],
           scheduledAt: status === "scheduled" ? validatedScheduleIso : null,
-          text: normalizedDraft.text,
-          threadFollowUp: normalizedDraft.threadFollowUp,
-          tiktokMode: normalizedDraft.tiktokMode,
+          text: draftWithPendingId.text,
+          threadFollowUp: draftWithPendingId.threadFollowUp,
+          tiktokMode: draftWithPendingId.tiktokMode,
           timeZone: workspace.timezone,
           workspaceId: workspace.id,
-          xOverrideText: normalizedDraft.xOverrideText,
-          xThreadFollowUpOverride: normalizedDraft.xThreadFollowUpOverride ?? null,
+          xOverrideText: draftWithPendingId.xOverrideText,
+          xThreadFollowUpOverride: draftWithPendingId.xThreadFollowUpOverride ?? null,
         }).pipe(
           Command.map((res) =>
             AppMessage.PostSavedRemote({
-              draft: normalizedDraft,
+              draft: draftWithPendingId,
               error: res.ok ? null : res.error,
               ok: res.ok,
               postId: res.ok ? res.data.postId : "",

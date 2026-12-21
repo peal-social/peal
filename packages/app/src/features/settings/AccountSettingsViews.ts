@@ -117,6 +117,7 @@ interface AccountGeneralViewOptions<M> {
   readonly copiedFieldId: string | null;
   readonly defaultWorkspaceDraft: string;
   readonly emailDraft: string;
+  readonly isLiveMode?: boolean;
   readonly nameDraft: string;
   readonly onChangeAvatarDraft: (initials: string) => M;
   readonly onChangeDefaultWorkspaceDraft: (slug: string) => M;
@@ -199,7 +200,7 @@ export const AccountGeneralSettingsView = <M>(
       onCloseMediaMenu: options.onCloseAvatarMenu,
       onCopyId: options.onCopyUserId,
       onSave: options.onSaveAccountIdentity,
-      onSelectMediaFile: options.onSelectAvatarFile,
+      ...(options.isLiveMode === true ? {} : { onSelectMediaFile: options.onSelectAvatarFile }),
       onToggleMediaMenu: options.onToggleAvatarMenu,
       secondaryField: {
         id: "account-email",
@@ -415,8 +416,7 @@ export const AccountSecuritySettingsView = <M>(
           PealSwitch(h, {
             align: "right",
             checked: account.mfaEnabled,
-            description:
-              "Require a TOTP authenticator code before approving high-spend ad proposals or rotating keys.",
+            description: "Require a TOTP authenticator code when signing in to your Peal account.",
             label: "Authenticator app (TOTP)",
             name: "account-mfa-totp",
             onToggle: options.onToggleMfa,
@@ -682,6 +682,7 @@ export const AccountAppearanceSettingsView = <M>(
   );
 
 interface AccountNotificationsViewOptions<M> {
+  readonly isLiveMode?: boolean;
   readonly notifications: SampleNotificationPrefs;
   readonly onToggleNotification: (key: keyof SampleNotificationPrefs, enabled: boolean) => M;
 }
@@ -726,31 +727,39 @@ export const AccountNotificationsSettingsView = <M>(
   h: Html.H<M>,
   options: AccountNotificationsViewOptions<M>,
 ) =>
-  h.div.class("space-y-6").children(
-    PealSettingsFormCard(h, {
-      children: [
-        PealSettingsListCard(h, {
-          children: notificationRows.map((row) =>
-            h.div
-              .key(`notif-${row.key}`)
-              .class("px-4 py-3.5 transition-colors hover:bg-sidebar/50")
-              .children(
-                PealSwitch(h, {
-                  align: "right",
-                  checked: options.notifications[row.key],
-                  description: row.description,
-                  label: row.label,
-                  name: `notif-${row.key}`,
-                  onToggle: (enabled) => options.onToggleNotification(row.key, enabled),
-                }),
-              ),
-          ),
+  options.isLiveMode === true
+    ? h.div.class("space-y-6").children(
+        PealCallout(h, {
+          body: "Per-account email notification preferences are not yet configurable in live workspaces. Critical security and billing emails continue to be delivered automatically.",
+          title: "Email notification preferences unavailable",
+          tone: "info",
         }),
-      ],
-      description: "Email notification rules across all of your Peal workspaces.",
-      footerHint: "Changes apply immediately across all workspaces.",
-      fullWidth: true,
-      key: "acct-notifications-card",
-      title: "Email Notifications",
-    }),
-  );
+      )
+    : h.div.class("space-y-6").children(
+        PealSettingsFormCard(h, {
+          children: [
+            PealSettingsListCard(h, {
+              children: notificationRows.map((row) =>
+                h.div
+                  .key(`notif-${row.key}`)
+                  .class("px-4 py-3.5 transition-colors hover:bg-sidebar/50")
+                  .children(
+                    PealSwitch(h, {
+                      align: "right",
+                      checked: options.notifications[row.key],
+                      description: row.description,
+                      label: row.label,
+                      name: `notif-${row.key}`,
+                      onToggle: (enabled) => options.onToggleNotification(row.key, enabled),
+                    }),
+                  ),
+              ),
+            }),
+          ],
+          description: "Email notification rules across all of your Peal workspaces.",
+          footerHint: "Changes apply immediately across all workspaces.",
+          fullWidth: true,
+          key: "acct-notifications-card",
+          title: "Email Notifications",
+        }),
+      );

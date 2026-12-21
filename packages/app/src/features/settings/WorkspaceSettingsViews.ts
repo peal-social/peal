@@ -267,6 +267,7 @@ interface WorkspaceGeneralViewOptions<M> {
   readonly copiedFieldId: string | null;
   readonly erasureCompleted: boolean;
   readonly hostPrefix?: string;
+  readonly isLiveMode?: boolean;
   readonly logoColorDraft: string;
   readonly logoMenuOpen: boolean;
   readonly nameDraft: string;
@@ -292,10 +293,11 @@ export const WorkspaceGeneralSettingsView = <M>(
   options: WorkspaceGeneralViewOptions<M>,
 ) => {
   const { workspace } = options;
+  const isLive = options.isLiveMode === true;
   const nameDirty =
     options.nameDraft.trim().length > 0 && options.nameDraft.trim() !== workspace.name;
   const slugClean = options.slugDraft.trim().toLowerCase();
-  const slugDirty = slugClean.length > 0 && slugClean !== workspace.slug;
+  const slugDirty = !isLive && slugClean.length > 0 && slugClean !== workspace.slug;
   const logoDirty = options.logoColorDraft !== workspace.logoColor;
   const identityDirty = nameDirty || slugDirty || logoDirty;
   const timezoneDirty = options.timezoneDraft !== workspace.timezone;
@@ -304,76 +306,197 @@ export const WorkspaceGeneralSettingsView = <M>(
     options.timezoneDraft,
   ]);
 
-  return h.div.class("space-y-6").children(
-    PealIdentitySettingsCard(h, {
-      description: "Manage your workspace name, URL slug, identifier, and brand logo.",
-      dirty: identityDirty,
-      footerHint:
-        "Name & slug max 48 characters. Slug uses lowercase letters, numbers, and dashes.",
-      idCopied: options.copiedFieldId === "ws-id",
-      idCopyAriaLabel: "Copy Workspace ID",
-      idFieldId: "ws-general-id",
-      idHint: "Used across the TypeScript/Python SDKs, CLI, and MCP server.",
-      idLabel: "Workspace ID",
-      idValue: workspace.id,
-      key: "ws-identity-card",
-      mediaControls: workspaceLogoPresets.map((preset) => {
-        const selected = options.logoColorDraft === preset.color;
+  const logoPresetButtons = workspaceLogoPresets.map((preset) => {
+    const selected = options.logoColorDraft === preset.color;
 
-        return h.button
-          .key(preset.label)
-          .attrs({
-            "aria-label": `Select ${preset.label} logo background`,
-            "aria-pressed": selected ? "true" : "false",
-            type: "button",
-          })
-          .class(
-            cx(
-              "h-7 w-7 rounded-full border border-black/10 transition-transform dark:border-white/15 cursor-pointer",
-              preset.color,
-              selected
-                ? "ring-2 ring-foreground ring-offset-2 ring-offset-card"
-                : "opacity-80 hover:opacity-100",
+    return h.button
+      .key(preset.label)
+      .attrs({
+        "aria-label": `Select ${preset.label} logo background`,
+        "aria-pressed": selected ? "true" : "false",
+        type: "button",
+      })
+      .class(
+        cx(
+          "h-7 w-7 rounded-full border border-black/10 transition-transform dark:border-white/15 cursor-pointer",
+          preset.color,
+          selected
+            ? "ring-2 ring-foreground ring-offset-2 ring-offset-card"
+            : "opacity-80 hover:opacity-100",
+        ),
+      )
+      .on("click", options.onChangeLogoColorDraft(preset.color));
+  });
+
+  const liveWorkspaceIdentityCard = PealSettingsFormCard(h, {
+    children: [
+      h.div.class("flex flex-wrap items-center justify-between gap-4").children(
+        h.div.class("min-w-0 flex-1 max-w-md space-y-1.5").children(
+          h.label
+            .attr("for", "ws-general-name")
+            .class("block text-[13px] font-medium text-foreground")
+            .children("Workspace name"),
+          h.input
+            .attrs({
+              "data-slot": "input",
+              id: "ws-general-name",
+              name: "ws-general-name",
+              placeholder: "Acme Studio",
+              type: "text",
+            })
+            .class(
+              "block h-9.5 w-full rounded-xl border border-gray-200 bg-white px-3 text-[13.5px] text-foreground placeholder:text-muted-foreground transition-[border-color,box-shadow] duration-150 focus:border-[#415eee] focus:outline-none focus:ring-2 focus:ring-[#415eee]/15 dark:border-obsidian-700 dark:bg-obsidian-800 dark:focus:border-[#415eee]",
+            )
+            .value(options.nameDraft)
+            .on("input", ({ value }) => options.onChangeNameDraft(value)),
+        ),
+        h.div.class("relative shrink-0").children(
+          h.button
+            .attrs({
+              "aria-expanded": options.logoMenuOpen ? "true" : "false",
+              "aria-haspopup": "dialog",
+              "aria-label": `${workspace.logoInitials} — Change workspace logo`,
+              title: `${workspace.logoInitials} — Change workspace logo`,
+              type: "button",
+            })
+            .class(
+              "inline-flex shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-card cursor-pointer",
+            )
+            .on("click", options.onToggleLogoMenu)
+            .children(
+              h.span
+                .class(
+                  cx(
+                    "flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-base font-semibold text-white ring-1 ring-black/10 dark:ring-white/15",
+                    options.logoColorDraft,
+                  ),
+                )
+                .children(workspace.logoInitials),
             ),
-          )
-          .on("click", options.onChangeLogoColorDraft(preset.color));
+          options.logoMenuOpen &&
+            h.div
+              .attrs({ "aria-hidden": "true" })
+              .class("fixed inset-0 z-30 bg-transparent")
+              .on("click", options.onCloseLogoMenu),
+          options.logoMenuOpen &&
+            h.div
+              .attrs({ "aria-label": "Workspace logo", role: "dialog" })
+              .class(
+                "absolute top-full right-0 z-40 mt-2 w-64 rounded-xl border border-border bg-card p-3.5 shadow-xl shadow-zinc-950/12 dark:shadow-black/60",
+              )
+              .children(
+                h.p.class("text-[12.5px] font-medium text-foreground").children("Workspace logo"),
+                h.div.class("mt-2.5 flex flex-wrap items-center gap-2").children(logoPresetButtons),
+                h.p
+                  .class("mt-2.5 text-xs leading-relaxed text-muted-foreground")
+                  .children("Displayed in the workspace switcher and client-facing links."),
+              ),
+        ),
+      ),
+      h.div.class("border-t border-border pt-5").children(
+        h.div.class("max-w-md space-y-1.5").children(
+          h.label
+            .attr("for", "ws-general-id")
+            .class("block text-[13px] font-medium text-foreground")
+            .children("Workspace ID"),
+          h.div
+            .class(
+              "flex min-h-9.5 items-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50/70 py-1 pr-1 pl-3 dark:border-obsidian-700 dark:bg-obsidian-950/60",
+            )
+            .children(
+              h.input
+                .attrs({
+                  "aria-describedby": "ws-general-id-hint",
+                  "data-slot": "input",
+                  id: "ws-general-id",
+                  name: "ws-general-id",
+                  readonly: "",
+                  type: "text",
+                })
+                .class(
+                  "min-w-0 flex-1 bg-transparent font-mono text-xs text-muted-foreground focus:outline-none",
+                )
+                .value(workspace.id),
+              PealCopyButton(h, {
+                ariaLabel: "Copy Workspace ID",
+                copied: options.copiedFieldId === "ws-id",
+                onCopy: options.onCopyWorkspaceId,
+              }),
+            ),
+          h.p
+            .attr("id", "ws-general-id-hint")
+            .class("text-xs text-muted-foreground")
+            .children("Used across the TypeScript/Python SDKs, CLI, and MCP server."),
+        ),
+      ),
+    ],
+    description: "Manage your workspace name, identifier, and brand logo color.",
+    footerAction: [
+      PealButton(h, {
+        children: ["Save Changes"],
+        disabled: !identityDirty,
+        onPress: options.onSaveWorkspaceIdentity,
+        size: "sm",
+        variant: "primary",
       }),
-      mediaDescription: "Displayed in the workspace switcher and client-facing links.",
-      mediaEditAriaLabel: `${workspace.logoInitials} — Change workspace logo`,
-      mediaLabel: "Workspace logo",
-      mediaMenuOpen: options.logoMenuOpen,
-      mediaPreview: [
-        h.span
-          .class(
-            cx(
-              "flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-base font-semibold text-white ring-1 ring-black/10 dark:ring-white/15",
-              options.logoColorDraft,
-            ),
-          )
-          .children(workspace.logoInitials),
-      ],
-      nameField: {
-        id: "ws-general-name",
-        label: "Workspace name",
-        onInput: options.onChangeNameDraft,
-        placeholder: "Acme Studio",
-        value: options.nameDraft,
-      },
-      onCloseMediaMenu: options.onCloseLogoMenu,
-      onCopyId: options.onCopyWorkspaceId,
-      onSave: options.onSaveWorkspaceIdentity,
-      onSelectMediaFile: options.onSelectLogoFile,
-      onToggleMediaMenu: options.onToggleLogoMenu,
-      secondaryField: {
-        id: "ws-general-slug",
-        label: "Workspace slug",
-        onInput: options.onChangeSlugDraft,
-        placeholder: "acme-studio",
-        prefix: options.hostPrefix ?? "app.peal.social/",
-        value: options.slugDraft,
-      },
-      title: "Workspace",
-    }),
+    ],
+    footerHint: "Workspace name max 48 characters.",
+    key: "ws-identity-card",
+    title: "Workspace",
+  });
+
+  return h.div.class("space-y-6").children(
+    isLive
+      ? liveWorkspaceIdentityCard
+      : PealIdentitySettingsCard(h, {
+          description: "Manage your workspace name, URL slug, identifier, and brand logo.",
+          dirty: identityDirty,
+          footerHint:
+            "Name & slug max 48 characters. Slug uses lowercase letters, numbers, and dashes.",
+          idCopied: options.copiedFieldId === "ws-id",
+          idCopyAriaLabel: "Copy Workspace ID",
+          idFieldId: "ws-general-id",
+          idHint: "Used across the TypeScript/Python SDKs, CLI, and MCP server.",
+          idLabel: "Workspace ID",
+          idValue: workspace.id,
+          key: "ws-identity-card",
+          mediaControls: logoPresetButtons,
+          mediaDescription: "Displayed in the workspace switcher and client-facing links.",
+          mediaEditAriaLabel: `${workspace.logoInitials} — Change workspace logo`,
+          mediaLabel: "Workspace logo",
+          mediaMenuOpen: options.logoMenuOpen,
+          mediaPreview: [
+            h.span
+              .class(
+                cx(
+                  "flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-base font-semibold text-white ring-1 ring-black/10 dark:ring-white/15",
+                  options.logoColorDraft,
+                ),
+              )
+              .children(workspace.logoInitials),
+          ],
+          nameField: {
+            id: "ws-general-name",
+            label: "Workspace name",
+            onInput: options.onChangeNameDraft,
+            placeholder: "Acme Studio",
+            value: options.nameDraft,
+          },
+          onCloseMediaMenu: options.onCloseLogoMenu,
+          onCopyId: options.onCopyWorkspaceId,
+          onSave: options.onSaveWorkspaceIdentity,
+          onSelectMediaFile: options.onSelectLogoFile,
+          onToggleMediaMenu: options.onToggleLogoMenu,
+          secondaryField: {
+            id: "ws-general-slug",
+            label: "Workspace slug",
+            onInput: options.onChangeSlugDraft,
+            placeholder: "acme-studio",
+            prefix: options.hostPrefix ?? "app.peal.social/",
+            value: options.slugDraft,
+          },
+          title: "Workspace",
+        }),
     PealSettingsFormCard(h, {
       children: [
         h.div.class("space-y-3").children(

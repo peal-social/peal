@@ -1,4 +1,4 @@
-import { cx, PealToastStack } from "@peal/ui/app";
+import { cx, PealButton, PealToastStack } from "@peal/ui/app";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { isLiveBrowserSession } from "../../api/PealBackendClient.ts";
@@ -202,9 +202,35 @@ const renderSessionLoadingCard = (h: Html.H<AppMessage>) =>
         ),
     );
 
+const renderSessionErrorCard = (h: Html.H<AppMessage>, error: string) =>
+  h.div
+    .class(
+      "min-h-screen flex items-center justify-center bg-gray-100 px-4 text-foreground dark:bg-obsidian-950",
+    )
+    .children(
+      h.div
+        .class(
+          "max-w-md rounded-2xl border border-gray-200 bg-white px-8 py-6 text-center shadow-xs dark:border-obsidian-800 dark:bg-obsidian-900",
+        )
+        .children(
+          h.p
+            .class("text-sm font-medium text-gray-950 dark:text-white")
+            .children("Unable to verify your session"),
+          h.p.class("mt-1.5 text-xs text-gray-500 dark:text-obsidian-400").children(error),
+          h.div.class("mt-4 flex justify-center").children(
+            PealButton(h, {
+              children: ["Retry"],
+              onPress: AppMessage.RetriedSessionCheck(),
+              size: "sm",
+              variant: "primary",
+            }),
+          ),
+        ),
+    );
+
 /**
  * Renders standalone routes (`Login`, `Signup`, `OAuthConsent`, `Invite`, `OnboardingWelcome`,
- * `Review`, `Connect`) and the live auth-check loading screen outside `AppShell`.
+ * `Review`, `Connect`) and the live auth-check loading/error screens outside `AppShell`.
  * Returns `null` when the active route should render inside the main workspace shell.
  */
 export const renderStandaloneView = (
@@ -261,6 +287,16 @@ export const renderStandaloneView = (
 
   if (isLiveBrowserSession() && !model.isDemoMode && model.authStatus === "checking") {
     return wrap(renderSessionLoadingCard(h));
+  }
+
+  if (isLiveBrowserSession() && !model.isDemoMode && model.authStatus === "error") {
+    return wrap(
+      renderSessionErrorCard(
+        h,
+        model.sessionError ??
+          "Could not reach the Peal API server. Check your network connection and try again.",
+      ),
+    );
   }
 
   return null;

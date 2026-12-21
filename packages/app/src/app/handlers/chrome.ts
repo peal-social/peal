@@ -43,6 +43,25 @@ import {
   syncDraftsForWorkspace,
 } from "./shared.ts";
 
+const maybeHydrateAfterRemoteAction = (
+  $: AppUpdate<"RemoteActionCompleted">,
+  patch: Partial<AppUpdate<"RemoteActionCompleted">["model"]>,
+  workspace: ReturnType<typeof activeWorkspaceOf>,
+) => {
+  const canHydrate =
+    isLiveMutating($.model) && workspace.id.length > 0 && $.model.authStatus === "authenticated";
+  if (!canHydrate) {
+    return $.evolve(patch);
+  }
+
+  const hydration = allocateWorkspaceHydration($.model, workspace.id);
+
+  return $.evolve({
+    ...patch,
+    workspaceHydrationSeq: hydration.workspaceHydrationSeq,
+  }).run(makeHydrateWorkspaceCmd($.model, workspace, hydration.hydrationSeq, false));
+};
+
 export const chromeHandlers = {
   BackedFilterCategory: ($: AppUpdate<"BackedFilterCategory">) =>
     $.evolve({ activeFilterCategory: null, filterPopoverQuery: "" }),
@@ -172,8 +191,15 @@ export const chromeHandlers = {
       commands.push(makeSessionHydrateCommand(nextSessionEpoch));
     }
 
+    const needsInitialHydration =
+      !nextIsDemo &&
+      workspace.id.length > 0 &&
+      workspace.summaryOnly === true &&
+      ($.model.workspaceHydrationSeq[workspace.id] ?? 0) === 0;
     const hydration =
-      activeWorkspaceChanged && liveBrowser && $.model.authStatus === "authenticated"
+      (activeWorkspaceChanged || needsInitialHydration) &&
+      liveBrowser &&
+      $.model.authStatus === "authenticated"
         ? allocateWorkspaceHydration($.model, workspace.id)
         : undefined;
     if (hydration !== undefined) {
@@ -223,6 +249,29 @@ export const chromeHandlers = {
       );
     }
 
+    const composerRoutePatch = (() => {
+      if (matchedPost !== undefined) {
+        return {
+          composerDraft: postToDraft(matchedPost, workspace.timezone),
+          composerPreviewPlatform: matchedPost.platforms[0] ?? null,
+          composerSavedNotice: null,
+        };
+      }
+
+      if (
+        activeWorkspaceChanged ||
+        ($.model.route._tag === "PublishPost" && route._tag !== "PublishPost")
+      ) {
+        return {
+          composerDraft: makeDefaultComposerDraft(workspace.connections, workspace.timezone),
+          composerPreviewPlatform: null,
+          composerSavedNotice: null,
+        };
+      }
+
+      return {};
+    })();
+
     const nextState = $.evolve({
       ...(sessionReset !== undefined
         ? {
@@ -240,13 +289,7 @@ export const chromeHandlers = {
       ...(shouldReloadSession ? { authStatus: "checking" as const } : {}),
       commandPaletteOpen: false,
       commandQuery: "",
-      ...(matchedPost !== undefined
-        ? {
-            composerDraft: postToDraft(matchedPost, workspace.timezone),
-            composerPreviewPlatform: matchedPost.platforms[0] ?? null,
-            composerSavedNotice: null,
-          }
-        : {}),
+      ...composerRoutePatch,
       copiedFieldId: null,
       filterPopoverQuery: "",
       hoveredChartIndex: null,
@@ -350,7 +393,11 @@ export const chromeHandlers = {
     if (inComposer) {
       const workspace = activeWorkspaceOf($.model.snapshot);
 
-      return $.evolve({ composerSavedNotice: null }).run(
+      return $.evolve({
+        composerDraft: makeDefaultComposerDraft(workspace.connections, workspace.timezone),
+        composerPreviewPlatform: null,
+        composerSavedNotice: null,
+      }).run(
         AppNavigation.Publish.push({
           params: { workspace: workspace.slug },
           search: { view: $.model.publishViewMode },
@@ -533,7 +580,11 @@ export const chromeHandlers = {
     if (inComposer) {
       const workspace = activeWorkspaceOf($.model.snapshot);
 
-      return $.evolve({ composerSavedNotice: null }).run(
+      return $.evolve({
+        composerDraft: makeDefaultComposerDraft(workspace.connections, workspace.timezone),
+        composerPreviewPlatform: null,
+        composerSavedNotice: null,
+      }).run(
         AppNavigation.Publish.push({
           params: { workspace: workspace.slug },
           search: { view: $.model.publishViewMode },
@@ -565,24 +616,28 @@ export const chromeHandlers = {
     const workspace = activeWorkspaceOf($.model.snapshot);
 
     if (!ok) {
-      return $.evolve({
-        authError:
-          $.model.route._tag === "Invite" ? (error ?? "Request failed") : $.model.authError,
-        authSubmitting: false,
-        modalSubmitting: false,
-        nextSeq: seq + 1,
-        submittingModalWorkspaceId: null,
-        toasts: appendToast(
-          $.model.toasts,
-          seq,
-          "Action failed",
-          "danger",
-          error ?? "The server rejected this request.",
-        ),
-      });
+      return maybeHydrateAfterRemoteAction(
+        $,
+        {
+          authError:
+            $.model.route._tag === "Invite" ? (error ?? "Request failed") : $.model.authError,
+          authSubmitting: false,
+          modalSubmitting: false,
+          nextSeq: seq + 1,
+          submittingModalWorkspaceId: null,
+          toasts: appendToast(
+            $.model.toasts,
+            seq,
+            "Action failed",
+            "danger",
+            error ?? "The server rejected this request.",
+          ),
+        },
+        workspace,
+      );
     }
 
-    const next = $.evolve({
+    const basePatch = {
       authSubmitting: false,
       modalSubmitting: false,
       submittingModalWorkspaceId: null,
@@ -592,34 +647,13 @@ export const chromeHandlers = {
             toasts: appendToast($.model.toasts, seq, successMessage, "success"),
           }
         : {}),
-    });
+    };
 
     if (isLiveMutating($.model) && $.model.route._tag === "Invite") {
-      return next.run(makeSessionHydrateCommand($.model.sessionEpoch));
+      return $.evolve(basePatch).run(makeSessionHydrateCommand($.model.sessionEpoch));
     }
 
-    if (
-      isLiveMutating($.model) &&
-      workspace.id.length > 0 &&
-      $.model.authStatus === "authenticated"
-    ) {
-      const hydration = allocateWorkspaceHydration($.model, workspace.id);
-
-      return $.evolve({
-        authSubmitting: false,
-        modalSubmitting: false,
-        submittingModalWorkspaceId: null,
-        ...(successMessage !== null
-          ? {
-              nextSeq: seq + 1,
-              toasts: appendToast($.model.toasts, seq, successMessage, "success"),
-            }
-          : {}),
-        workspaceHydrationSeq: hydration.workspaceHydrationSeq,
-      }).run(makeHydrateWorkspaceCmd($.model, workspace, hydration.hydrationSeq, false));
-    }
-
-    return next;
+    return maybeHydrateAfterRemoteAction($, basePatch, workspace);
   },
 
   SelectedIdentityMediaFile: (
@@ -628,7 +662,7 @@ export const chromeHandlers = {
   ) => {
     const cleanName = filename.trim();
 
-    if (cleanName.length === 0) {
+    if (cleanName.length === 0 || isLiveMutating($.model)) {
       return $.evolve({ identityMediaMenuOpen: false });
     }
 

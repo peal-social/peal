@@ -21,6 +21,7 @@ import {
   disconnectSocialAccountRpc,
   eraseWorkspaceRpc,
   hydrateLiveWorkspace,
+  hydrateLiveWorkspaceDetailed,
   hydrateLiveWorkspaceSummary,
   inviteMemberRpc,
   proposeAdChangeRpc,
@@ -41,7 +42,11 @@ import {
   savePostRpc,
   setXAnalyticsOptInRpc,
 } from "../api/DomainRpcClient.ts";
-import type { BetterAuthSessionItem } from "../api/PealBackendClient.ts";
+import type {
+  BetterAuthSessionItem,
+  BrowserSessionState,
+  OAuthProvidersStatus,
+} from "../api/PealBackendClient.ts";
 import {
   apiUrl,
   appUrl,
@@ -59,6 +64,7 @@ import {
   disableTwoFactorRemote,
   enableTwoFactorRemote,
   fetchBrowserSessionRemote,
+  fetchBrowserSessionResultRemote,
   fetchEnterpriseState,
   fetchOAuthProvidersRemote,
   fetchPublicConnectLinkRemote,
@@ -96,7 +102,11 @@ import {
   verifyTwoFactorBackupCodeRemote,
   verifyTwoFactorTotpRemote,
 } from "../api/PealBackendClient.ts";
-import type { SampleUserSession, SampleWorkspace } from "../state/WorkspaceData.ts";
+import type {
+  SampleUserSession,
+  SampleWorkspace,
+  WorkspaceHydrationSection,
+} from "../state/WorkspaceData.ts";
 import { makeEmptyWorkspaceRecord, SampleConnection } from "../state/WorkspaceData.ts";
 import { isSafeBrowserRedirect } from "./AppHelpers.ts";
 
@@ -167,21 +177,52 @@ export const mapBetterAuthSessions = (
   }));
 };
 
-export const hydrateAuthenticatedBundle = async () => {
+interface AuthenticatedBundleResult {
+  readonly billingEnabled: boolean | null;
+  readonly oauthProviders: OAuthProvidersStatus | null;
+  readonly runtimeConfig: Awaited<ReturnType<typeof bootRuntimeConfig>>;
+  readonly session: BrowserSessionState | null;
+  readonly sessionError?: string | null;
+  readonly sessions: readonly SampleUserSession[];
+  readonly workspaces: readonly SampleWorkspace[];
+}
+
+export const hydrateAuthenticatedBundle = async (): Promise<AuthenticatedBundleResult> => {
   // Always resolve runtime API/App origins BEFORE fetching `/api/session` so split-origin
   // deployments (`app.peal.social` -> `api.peal.social`) send session cookies to the API origin.
   const runtimeConfig = await bootRuntimeConfig();
-  const [session, oauthProviders] = await Promise.all([
-    fetchBrowserSessionRemote(),
+  const [sessionResult, oauthProviders] = await Promise.all([
+    fetchBrowserSessionResultRemote(),
     fetchOAuthProvidersRemote(),
   ]);
 
-  if (session === null || !session.authenticated || session.user === null) {
+  if (!sessionResult.ok) {
+    const isUnauthenticated = sessionResult.status === 401;
+    const unauthSession: BrowserSessionState = {
+      authenticated: false,
+      user: null,
+      workspaces: [],
+    };
+
+    return {
+      billingEnabled: runtimeConfig?.billingEnabled ?? null,
+      oauthProviders,
+      runtimeConfig,
+      session: isUnauthenticated ? unauthSession : null,
+      sessionError: isUnauthenticated ? null : sessionResult.error,
+      sessions: [] as readonly SampleUserSession[],
+      workspaces: [] as readonly SampleWorkspace[],
+    };
+  }
+
+  const session = sessionResult.data;
+  if (!session.authenticated || session.user === null) {
     return {
       billingEnabled: runtimeConfig?.billingEnabled ?? null,
       oauthProviders,
       runtimeConfig,
       session,
+      sessionError: null,
       sessions: [] as readonly SampleUserSession[],
       workspaces: [] as readonly SampleWorkspace[],
     };
@@ -189,7 +230,7 @@ export const hydrateAuthenticatedBundle = async () => {
 
   const [hydratedWorkspaces, rawSessions] = await Promise.all([
     Promise.all(
-      session.workspaces.map((membership, idx) => {
+      session.workspaces.map(async (membership, idx) => {
         const empty = makeEmptyWorkspaceRecord({
           billingEnabled: runtimeConfig?.billingEnabled ?? true,
           id: membership.id,
@@ -197,9 +238,15 @@ export const hydrateAuthenticatedBundle = async () => {
           slug: membership.id,
         });
 
-        return idx === 0
-          ? hydrateLiveWorkspace(membership.id, empty, session.user)
-          : hydrateLiveWorkspaceSummary(membership.id, empty);
+        if (idx === 0) {
+          const result = await hydrateLiveWorkspaceDetailed(membership.id, empty, session.user);
+
+          return result.loadedSections.length === 0
+            ? { ...result.workspace, summaryOnly: true }
+            : result.workspace;
+        }
+
+        return hydrateLiveWorkspaceSummary(membership.id, empty);
       }),
     ),
     listAccountSessionsRemote(),
@@ -210,6 +257,7 @@ export const hydrateAuthenticatedBundle = async () => {
     oauthProviders,
     runtimeConfig,
     session,
+    sessionError: null,
     sessions: mapBetterAuthSessions(
       rawSessions,
       session.currentSessionId ?? null,
@@ -224,6 +272,13 @@ export const LoadBrowserSessionCommand = Command.make(
   { args: Schema.Struct({}) },
   () => Effect.promise(() => hydrateAuthenticatedBundle()),
 );
+
+interface HydrateWorkspaceCommandResult {
+  readonly error?: string | null;
+  readonly failedSections?: readonly WorkspaceHydrationSection[];
+  readonly loadedSections?: readonly WorkspaceHydrationSection[];
+  readonly workspace: SampleWorkspace;
+}
 
 export const HydrateWorkspaceCommand = Command.make(
   "HydrateWorkspace",
@@ -240,21 +295,26 @@ export const HydrateWorkspaceCommand = Command.make(
     }),
   },
   (args) =>
-    Effect.promise(async () => {
+    Effect.promise(async (): Promise<HydrateWorkspaceCommandResult> => {
       const base = makeEmptyWorkspaceRecord({
         billingEnabled: args.billingEnabled,
         id: args.workspaceId,
         name: args.workspaceName || args.workspaceId,
         slug: args.workspaceSlug || args.workspaceId,
       });
-      const hydrated = await hydrateLiveWorkspace(args.workspaceId, base, {
+      const result = await hydrateLiveWorkspaceDetailed(args.workspaceId, base, {
         email: args.userEmail,
         id: args.userId,
         name: args.userName,
         twoFactorEnabled: args.userTwoFactorEnabled,
       });
 
-      return { workspace: hydrated };
+      return {
+        error: result.error,
+        failedSections: result.failedSections,
+        loadedSections: result.loadedSections,
+        workspace: result.workspace,
+      };
     }),
 );
 
@@ -1314,6 +1374,7 @@ export const SavePostCommand = Command.make(
       instagramFormat: Schema.Literals(["feed", "reel", "story"]),
       mediaIds: Schema.Array(Schema.String),
       mode: Schema.Literals(["draft", "review", "schedule"]),
+      pendingPostId: Schema.optional(Schema.NullOr(Schema.String)),
       platforms: Schema.Array(SocialPlatform),
       scheduledAt: Schema.NullOr(Schema.String),
       text: Schema.String,

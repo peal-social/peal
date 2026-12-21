@@ -50,6 +50,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         copiedFieldId: model.copiedFieldId,
         defaultWorkspaceDraft: model.acctDefaultWorkspaceDraft,
         emailDraft: model.acctEmailDraft,
+        isLiveMode: isLiveMutating(model),
         nameDraft: model.acctNameDraft,
         onChangeAvatarDraft: (initials) => AppMessage.ChangedAccountAvatarDraft({ initials }),
         onChangeDefaultWorkspaceDraft: (slug) =>
@@ -78,6 +79,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
       }),
     AccountSettingsNotifications: () =>
       AccountNotificationsSettingsView(h, {
+        isLiveMode: isLiveMutating(model),
         notifications: account.notifications,
         onToggleNotification: (key, enabled) =>
           AppMessage.ToggledAccountNotification({ enabled, key }),
@@ -198,6 +200,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         copiedFieldId: model.copiedFieldId,
         erasureCompleted: model.erasureCompleted,
         hostPrefix: runtimeHostPrefix,
+        isLiveMode: isLiveMutating(model),
         logoColorDraft: model.wsLogoColorDraft,
         logoMenuOpen: model.identityMediaMenuOpen,
         nameDraft: model.wsNameDraft,

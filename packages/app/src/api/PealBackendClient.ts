@@ -1213,19 +1213,27 @@ export const presignAndUploadMediaFile = async (
   };
 };
 
-export const fetchBrowserSessionRemote = async (): Promise<BrowserSessionState | null> => {
-  const result = await runBrowserRequest(
+export const fetchBrowserSessionResultRemote = async (): Promise<
+  RemoteResult<BrowserSessionState>
+> => {
+  const result = await runBrowserRequestResult(
     () => HttpClientRequest.get(apiUrl("/api/session")),
     BrowserSessionResponseSchema,
   );
 
-  if (result?.authenticated === true) {
-    setCookieSessionActive(true);
-  } else if (result?.authenticated === false) {
+  if (result.ok) {
+    setCookieSessionActive(result.data.authenticated === true);
+  } else if (result.status === 401) {
     setCookieSessionActive(false);
   }
 
   return result;
+};
+
+export const fetchBrowserSessionRemote = async (): Promise<BrowserSessionState | null> => {
+  const result = await fetchBrowserSessionResultRemote();
+
+  return result.ok ? result.data : null;
 };
 
 export const signInWithEmailRemote = async (
@@ -1425,9 +1433,12 @@ export const deleteUserAccountRemote = (password?: string): Promise<RemoteResult
   postAuthJson("/api/auth/delete-user", password !== undefined ? { password } : {}, OkAckSchema);
 
 export const signOutRemote = async (): Promise<RemoteResult<unknown>> => {
-  setCookieSessionActive(false);
+  const result = await postAuthJson("/api/auth/sign-out", {}, OkAckSchema);
+  if (result.ok || result.status === 401) {
+    setCookieSessionActive(false);
+  }
 
-  return await postAuthJson("/api/auth/sign-out", {}, OkAckSchema);
+  return result;
 };
 
 const TestWebhookDeliveryResponseSchema = Schema.Struct({
