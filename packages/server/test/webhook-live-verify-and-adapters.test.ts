@@ -326,8 +326,12 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
         let tiktokPublicIds: readonly string[] = [];
 
         const fakeHttp = PublicHttpFake((req) => {
-          if (req.url.includes("googleapis.com") && req.url.includes("videos")) {
-            const videoId = new URL(req.url).searchParams.get("id") ?? "yt_vid_1";
+          const url = new URL(req.url);
+          if (
+            (url.hostname === "youtube.googleapis.com" || url.hostname === "www.googleapis.com") &&
+            url.pathname.endsWith("/videos")
+          ) {
+            const videoId = url.searchParams.get("id") ?? "yt_vid_1";
             return {
               body: JSON.stringify({
                 items: [{ id: videoId, status: { privacyStatus: youtubePrivacy } }],
@@ -335,7 +339,10 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
               status: 200,
             };
           }
-          if (req.url.includes("open.tiktokapis.com/v2/post/publish/status/fetch/")) {
+          if (
+            url.hostname === "open.tiktokapis.com" &&
+            url.pathname === "/v2/post/publish/status/fetch/"
+          ) {
             return {
               body: JSON.stringify({
                 data: {
@@ -647,7 +654,12 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
 
         let sentCommentary = "";
         const fakeHttp = PublicHttpFake((req) => {
-          if (req.url.includes("api.linkedin.com/rest/posts") && req.method === "POST") {
+          const url = new URL(req.url);
+          if (
+            url.hostname === "api.linkedin.com" &&
+            url.pathname === "/rest/posts" &&
+            req.method === "POST"
+          ) {
             const parsed = Schema.decodeOption(
               Schema.fromJsonString(Schema.Struct({ commentary: Schema.String })),
             )(decodeRequestText(req));
