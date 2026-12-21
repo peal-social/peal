@@ -22,6 +22,7 @@ import {
   classifyAdAdapterError,
   parseProposedDailyBudgetCents,
   recordAdAdapterErrorMetric,
+  runAdDistilled,
 } from "./AdAdapter.ts";
 
 export const X_ADS_BASE = XAdsCredentials.DEFAULT_API_BASE_URL;
@@ -174,13 +175,11 @@ export const makeXAdsAdapter = (
     fallbackTargetRef: string,
   ) =>
     Effect.gen(function* () {
-      const fundingRes = yield* listFundingInstruments({
-        account_id: accountId,
-      }).pipe(
-        Effect.provide(credsLayer),
-        XAdsRetry.none,
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyAdAdapterError("x", err)),
+      const fundingRes = yield* runAdDistilled(
+        "x",
+        credsLayer,
+        httpClient,
+        listFundingInstruments({ account_id: accountId }).pipe(XAdsRetry.none),
       );
 
       const items = (fundingRes.data ?? []).filter(
@@ -219,17 +218,17 @@ export const makeXAdsAdapter = (
         input.targetRef,
       );
 
-      const created = yield* createCampaign({
-        account_id: accountId,
-        daily_budget_amount_local_micro: budgetMicros,
-        entity_status: "PAUSED",
-        funding_instrument_id: fundingInstrumentId,
-        name: input.proposedValue,
-      }).pipe(
-        Effect.provide(credsLayer),
-        XAdsRetry.none,
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyAdAdapterError("x", err)),
+      const created = yield* runAdDistilled(
+        "x",
+        credsLayer,
+        httpClient,
+        createCampaign({
+          account_id: accountId,
+          daily_budget_amount_local_micro: budgetMicros,
+          entity_status: "PAUSED",
+          funding_instrument_id: fundingInstrumentId,
+          name: input.proposedValue,
+        }).pipe(XAdsRetry.none),
       );
 
       const campaignId = created.data?.id;
@@ -241,14 +240,14 @@ export const makeXAdsAdapter = (
         });
       }
 
-      const verified = yield* getCampaign({
-        account_id: accountId,
-        campaign_id: campaignId,
-      }).pipe(
-        Effect.provide(credsLayer),
-        XAdsRetry.none,
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyAdAdapterError("x", err)),
+      const verified = yield* runAdDistilled(
+        "x",
+        credsLayer,
+        httpClient,
+        getCampaign({
+          account_id: accountId,
+          campaign_id: campaignId,
+        }).pipe(XAdsRetry.none),
       );
 
       return {
@@ -274,25 +273,25 @@ export const makeXAdsAdapter = (
       );
       const nextMicros = minorUnitsToMicros(nextMinor, currency);
 
-      yield* updateCampaign({
-        account_id: accountId,
-        campaign_id: campId,
-        daily_budget_amount_local_micro: nextMicros,
-      }).pipe(
-        Effect.provide(credsLayer),
-        XAdsRetry.none,
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyAdAdapterError("x", err)),
+      yield* runAdDistilled(
+        "x",
+        credsLayer,
+        httpClient,
+        updateCampaign({
+          account_id: accountId,
+          campaign_id: campId,
+          daily_budget_amount_local_micro: nextMicros,
+        }).pipe(XAdsRetry.none),
       );
 
-      const after = yield* getCampaign({
-        account_id: accountId,
-        campaign_id: campId,
-      }).pipe(
-        Effect.provide(credsLayer),
-        XAdsRetry.none,
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyAdAdapterError("x", err)),
+      const after = yield* runAdDistilled(
+        "x",
+        credsLayer,
+        httpClient,
+        getCampaign({
+          account_id: accountId,
+          campaign_id: campId,
+        }).pipe(XAdsRetry.none),
       );
 
       const verifiedMinor = microsToMinorUnits(
@@ -323,23 +322,25 @@ export const makeXAdsAdapter = (
       const campId = input.targetRef;
       const nextStatus = input.kind === "pauseCampaign" ? "PAUSED" : "ACTIVE";
 
-      yield* updateCampaign({
-        account_id: accountId,
-        campaign_id: campId,
-        entity_status: nextStatus,
-      }).pipe(
-        Effect.provide(credsLayer),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyAdAdapterError("x", err)),
+      yield* runAdDistilled(
+        "x",
+        credsLayer,
+        httpClient,
+        updateCampaign({
+          account_id: accountId,
+          campaign_id: campId,
+          entity_status: nextStatus,
+        }).pipe(XAdsRetry.none),
       );
 
-      const after = yield* getCampaign({
-        account_id: accountId,
-        campaign_id: campId,
-      }).pipe(
-        Effect.provide(credsLayer),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyAdAdapterError("x", err)),
+      const after = yield* runAdDistilled(
+        "x",
+        credsLayer,
+        httpClient,
+        getCampaign({
+          account_id: accountId,
+          campaign_id: campId,
+        }),
       );
 
       if ((after.data?.entity_status ?? "") !== nextStatus) {

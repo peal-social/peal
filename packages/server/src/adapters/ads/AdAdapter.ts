@@ -1,6 +1,8 @@
 import type { AdChangeKind, AdNetwork, AttributionWindow } from "@peal/shared/Ads";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
+import type * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
@@ -89,9 +91,10 @@ export class AdAdapterError extends Schema.TaggedError<
 
 export interface DistilledAdErrorLike {
   readonly _tag?: string;
+  readonly code?: number | string;
   readonly message?: string;
   readonly reason?: string;
-  readonly status?: number;
+  readonly status?: number | string;
   readonly statusCode?: number;
 }
 
@@ -109,9 +112,10 @@ export type DistilledAdErrorInput =
 
 const StructuredAdErrorSchema = Schema.Struct({
   _tag: Schema.optional(Schema.String),
+  code: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),
   message: Schema.optional(Schema.String),
   reason: Schema.optional(Schema.String),
-  status: Schema.optional(Schema.Finite),
+  status: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),
   statusCode: Schema.optional(Schema.Finite),
 });
 
@@ -297,7 +301,9 @@ export const classifyAdAdapterError = (
     return new AdAdapterError({ kind: tagKind, network, reason });
   }
 
-  const statusCode = structured?.status ?? structured?.statusCode;
+  const statusCode = [structured?.status, structured?.statusCode, structured?.code].find(
+    (value): value is number => Schema.is(Schema.Finite)(value),
+  );
   const statusKind = statusCode !== undefined ? classifyAdErrorByStatus(statusCode) : null;
   if (statusKind !== null) {
     return new AdAdapterError({ kind: statusKind, network, reason });
@@ -309,6 +315,27 @@ export const classifyAdAdapterError = (
     reason,
   });
 };
+
+/**
+ * Shared runner providing credentials + SSRF-guarded `HttpClient` to a `@distilled.cloud/*`
+ * ad SDK operation and mapping errors through `classifyAdAdapterError`.
+ */
+export const runAdDistilled = <
+  A,
+  E extends DistilledAdErrorInput,
+  C,
+  CE extends DistilledAdErrorInput = never,
+>(
+  network: AdNetwork,
+  creds: Layer.Layer<C, CE>,
+  httpClient: HttpClient.HttpClient,
+  effect: Effect.Effect<A, E, C | HttpClient.HttpClient>,
+): Effect.Effect<A, AdAdapterError> =>
+  effect.pipe(
+    Effect.provide(creds),
+    Effect.provideService(HttpClient.HttpClient, httpClient),
+    Effect.mapError((err) => classifyAdAdapterError(network, err)),
+  );
 
 /**
  * Increments `peal.ads.adapter_errors` tagged by `network` and `kind`.

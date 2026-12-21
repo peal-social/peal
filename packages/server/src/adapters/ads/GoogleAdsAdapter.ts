@@ -5,6 +5,7 @@ import {
   mutateCustomersCampaigns,
   searchCustomersGoogleAds,
 } from "@distilled.cloud/gcp/googleads_v26";
+import * as GcpRetry from "@distilled.cloud/gcp/Retry";
 import { microsToMinorUnits, minorUnitsToMicros } from "@peal/shared/Ads";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -15,6 +16,7 @@ import {
   classifyAdAdapterError,
   parseProposedDailyBudgetCents,
   recordAdAdapterErrorMetric,
+  runAdDistilled,
 } from "./AdAdapter.ts";
 
 /** Google Ads v26+ default EU political advertising declaration enum. */
@@ -169,22 +171,27 @@ export const makeGoogleAdsAdapter = (
         let createdCriterionResourceName: string | undefined;
 
         if (input.kind === "addNegativeKeyword") {
-          const created = yield* mutateCustomersCampaignCriteria({
-            customerId,
-            ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
-            operations: [
-              {
-                create: {
-                  campaign: campaignRef,
-                  keyword: {
-                    matchType: "EXACT",
-                    text: input.proposedValue,
+          const created = yield* runAdDistilled(
+            "google",
+            creds,
+            httpClient,
+            mutateCustomersCampaignCriteria({
+              customerId,
+              ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
+              operations: [
+                {
+                  create: {
+                    campaign: campaignRef,
+                    keyword: {
+                      matchType: "EXACT",
+                      text: input.proposedValue,
+                    },
+                    negative: true,
                   },
-                  negative: true,
                 },
-              },
-            ],
-          }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+              ],
+            }).pipe(GcpRetry.none),
+          );
 
           const criterionResourceName = created.results?.[0]?.resourceName;
           if (criterionResourceName === undefined) {
@@ -237,19 +244,24 @@ export const makeGoogleAdsAdapter = (
           const targetMicros = minorToMicrosString(cents, input.credentials.currency ?? "USD");
           expectedValue = targetMicros;
 
-          yield* mutateCustomersCampaignBudgets({
-            customerId,
-            ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
-            operations: [
-              {
-                update: {
-                  amountMicros: targetMicros,
-                  resourceName: budgetResourceName,
+          yield* runAdDistilled(
+            "google",
+            creds,
+            httpClient,
+            mutateCustomersCampaignBudgets({
+              customerId,
+              ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
+              operations: [
+                {
+                  update: {
+                    amountMicros: targetMicros,
+                    resourceName: budgetResourceName,
+                  },
+                  updateMask: "amount_micros",
                 },
-                updateMask: "amount_micros",
-              },
-            ],
-          }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+              ],
+            }).pipe(GcpRetry.none),
+          );
         } else {
           // Verify live daily budget before resuming a paused campaign so a hidden high-budget
           // campaign cannot bypass approved spend caps.
@@ -274,19 +286,24 @@ export const makeGoogleAdsAdapter = (
           const nextStatus = input.kind === "pauseCampaign" ? "PAUSED" : "ENABLED";
           expectedValue = nextStatus;
 
-          yield* mutateCustomersCampaigns({
-            customerId,
-            ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
-            operations: [
-              {
-                update: {
-                  resourceName: campaignRef,
-                  status: nextStatus,
+          yield* runAdDistilled(
+            "google",
+            creds,
+            httpClient,
+            mutateCustomersCampaigns({
+              customerId,
+              ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
+              operations: [
+                {
+                  update: {
+                    resourceName: campaignRef,
+                    status: nextStatus,
+                  },
+                  updateMask: "status",
                 },
-                updateMask: "status",
-              },
-            ],
-          }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+              ],
+            }).pipe(GcpRetry.none),
+          );
         }
 
         if (input.kind === "addNegativeKeyword" && createdCriterionResourceName !== undefined) {
@@ -481,11 +498,16 @@ export const makeGoogleAdsAdapter = (
             "criterion",
           );
 
-          yield* mutateCustomersCampaignCriteria({
-            customerId,
-            ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
-            operations: [{ remove: criterionResourceName }],
-          }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+          yield* runAdDistilled(
+            "google",
+            creds,
+            httpClient,
+            mutateCustomersCampaignCriteria({
+              customerId,
+              ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
+              operations: [{ remove: criterionResourceName }],
+            }).pipe(GcpRetry.none),
+          );
 
           return { reverted: true };
         }
@@ -511,19 +533,24 @@ export const makeGoogleAdsAdapter = (
             "campaignBudget",
           );
 
-          yield* mutateCustomersCampaignBudgets({
-            customerId,
-            ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
-            operations: [
-              {
-                update: {
-                  amountMicros,
-                  resourceName: budgetResourceName,
+          yield* runAdDistilled(
+            "google",
+            creds,
+            httpClient,
+            mutateCustomersCampaignBudgets({
+              customerId,
+              ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
+              operations: [
+                {
+                  update: {
+                    amountMicros,
+                    resourceName: budgetResourceName,
+                  },
+                  updateMask: "amount_micros",
                 },
-                updateMask: "amount_micros",
-              },
-            ],
-          }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+              ],
+            }).pipe(GcpRetry.none),
+          );
 
           return { reverted: true };
         }
@@ -536,19 +563,24 @@ export const makeGoogleAdsAdapter = (
             "campaign",
           );
 
-          yield* mutateCustomersCampaigns({
-            customerId,
-            ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
-            operations: [
-              {
-                update: {
-                  resourceName: campaignRef,
-                  status: input.previousValueSnapshot,
+          yield* runAdDistilled(
+            "google",
+            creds,
+            httpClient,
+            mutateCustomersCampaigns({
+              customerId,
+              ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
+              operations: [
+                {
+                  update: {
+                    resourceName: campaignRef,
+                    status: input.previousValueSnapshot,
+                  },
+                  updateMask: "status",
                 },
-                updateMask: "status",
-              },
-            ],
-          }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+              ],
+            }).pipe(GcpRetry.none),
+          );
 
           return { reverted: true };
         }

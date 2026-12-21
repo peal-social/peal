@@ -217,7 +217,7 @@ describe("pollUntilReady and fail-closed video polling", () => {
     }),
   );
 
-  it.effect("fails with retryable network_error when polling exhausts attempts", () =>
+  it.effect("fails with retryable pre_publish_error when polling exhausts attempts", () =>
     Effect.gen(function* () {
       let attempts = 0;
       const fiber = yield* Effect.forkChild(
@@ -238,7 +238,7 @@ describe("pollUntilReady and fail-closed video polling", () => {
       expect(Exit.isFailure(exit)).toBe(true);
       if (Exit.isFailure(exit)) {
         const failure = exit.cause.reasons[0];
-        expect(failure?._tag === "Fail" && failure.error.kind).toBe("network_error");
+        expect(failure?._tag === "Fail" && failure.error.kind).toBe("pre_publish_error");
       }
     }),
   );
@@ -347,12 +347,12 @@ describe("pollUntilReady and fail-closed video polling", () => {
               text: "Reel without status_code",
             }),
           );
-          yield* advancePollingClock(25);
+          yield* advancePollingClock(40);
           const exit = yield* Fiber.await(fiber);
           expect(Exit.isFailure(exit)).toBe(true);
           if (Exit.isFailure(exit)) {
             const failure = exit.cause.reasons[0];
-            expect(failure?._tag === "Fail" && failure.error.kind).toBe("network_error");
+            expect(failure?._tag === "Fail" && failure.error.kind).toBe("pre_publish_error");
           }
         }).pipe(
           Effect.provide(SocialAdapterRegistryLive.pipe(Layer.provideMerge(undefinedStatusHttp))),
@@ -464,7 +464,7 @@ describe("pollUntilReady and fail-closed video polling", () => {
   );
 
   it.effect(
-    "X chunked video upload fails with retryable network_error if transcoding never finishes",
+    "X chunked video upload fails with retryable pre_publish_error if transcoding never finishes",
     () =>
       Effect.gen(function* () {
         let tweetCalled = false;
@@ -531,7 +531,7 @@ describe("pollUntilReady and fail-closed video polling", () => {
           expect(tweetCalled).toBe(false);
           if (Exit.isFailure(exit)) {
             const failure = exit.cause.reasons[0];
-            expect(failure?._tag === "Fail" && failure.error.kind).toBe("network_error");
+            expect(failure?._tag === "Fail" && failure.error.kind).toBe("pre_publish_error");
           }
         }).pipe(Effect.provide(SocialAdapterRegistryLive.pipe(Layer.provideMerge(fakeHttp))));
       }),
@@ -662,7 +662,7 @@ describe("pollUntilReady and fail-closed video polling", () => {
           expect(missingDataTweetCalled).toBe(false);
           if (Exit.isFailure(exit)) {
             const failure = exit.cause.reasons[0];
-            expect(failure?._tag === "Fail" && failure.error.kind).toBe("network_error");
+            expect(failure?._tag === "Fail" && failure.error.kind).toBe("pre_publish_error");
           }
         }).pipe(
           Effect.provide(SocialAdapterRegistryLive.pipe(Layer.provideMerge(missingDataHttp))),
@@ -670,7 +670,7 @@ describe("pollUntilReady and fail-closed video polling", () => {
       }),
   );
 
-  it.effect("Bluesky video polling fails with retryable network_error on timeout", () =>
+  it.effect("Bluesky video polling fails with retryable pre_publish_error on timeout", () =>
     Effect.gen(function* () {
       const fakeHttp = PublicHttpFake((req) => {
         if (req.url.startsWith("https://cdn.peal.example/")) {
@@ -714,12 +714,12 @@ describe("pollUntilReady and fail-closed video polling", () => {
             text: "Bluesky stuck video",
           }),
         );
-        yield* advancePollingClock(25);
+        yield* advancePollingClock(40);
         const exit = yield* Fiber.await(fiber);
         expect(Exit.isFailure(exit)).toBe(true);
         if (Exit.isFailure(exit)) {
           const failure = exit.cause.reasons[0];
-          expect(failure?._tag === "Fail" && failure.error.kind).toBe("network_error");
+          expect(failure?._tag === "Fail" && failure.error.kind).toBe("pre_publish_error");
         }
       }).pipe(Effect.provide(SocialAdapterRegistryLive.pipe(Layer.provideMerge(fakeHttp))));
     }),

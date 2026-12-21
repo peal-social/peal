@@ -170,6 +170,34 @@ const removeUserFromMemoryState = (state: MemoryStoreState, userId: string) => {
   };
 };
 
+const isExpiredFinalAttemptEntry = (
+  entry: MemoryJobEntry,
+  kind: ScheduledJobRecord["kind"],
+  now: number,
+): boolean =>
+  entry.job.kind === kind &&
+  entry.job.status === "running" &&
+  entry.leaseExpiresAtMs !== null &&
+  entry.leaseExpiresAtMs <= now &&
+  entry.job.attempts >= entry.job.maxAttempts;
+
+const deadLetterExpiredEntry = (entry: MemoryJobEntry, now: number) => {
+  const updated: ScheduledJobRecord = {
+    ...entry.job,
+    lastError: entry.job.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
+    status: "failed",
+  };
+  const nextEntry: MemoryJobEntry = {
+    job: updated,
+    leaseExpiresAtMs: null,
+    updatedAtMs: now,
+  };
+  return {
+    entry: nextEntry,
+    job: updated,
+  };
+};
+
 const compareDueJobsAsc = (left: MemoryJobEntry, right: MemoryJobEntry): number => {
   if (left.job.runAtMs !== right.job.runAtMs) {
     return left.job.runAtMs - right.job.runAtMs;
@@ -255,6 +283,40 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           next.set(fingerprint, { ...existing, confirmed: true });
 
           return { ...state, fingerprints: next };
+        }),
+
+      getPublishFingerprint: (fingerprint) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+          const state = yield* Ref.get(stateRef);
+          const existing = state.fingerprints.get(fingerprint);
+          if (existing === undefined || existing.expiresAtMs <= now) {
+            return null;
+          }
+
+          return { confirmed: existing.confirmed, postId: existing.postId };
+        }),
+
+      reapExpiredFinalAttemptJobs: (kind, limit = 20) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+
+          return yield* Ref.modify(stateRef, (state) => {
+            const next = new Map(state.jobs);
+            const expired = Array.from(state.jobs.values())
+              .filter((entry) => isExpiredFinalAttemptEntry(entry, kind, now))
+              .toSorted(compareDueJobsAsc)
+              .slice(0, Math.max(0, limit));
+
+            const reaped: ScheduledJobRecord[] = [];
+            for (const item of expired) {
+              const dead = deadLetterExpiredEntry(item, now);
+              next.set(dead.job.id, dead.entry);
+              reaped.push(dead.job);
+            }
+
+            return [reaped, { ...state, jobs: next }] as const;
+          });
         }),
 
       checkUserDeletionSafety: (userId) =>

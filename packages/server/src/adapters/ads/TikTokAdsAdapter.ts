@@ -1,4 +1,5 @@
 import * as TikTokBusinessCredentials from "@distilled.cloud/tiktok-business/Credentials";
+import * as TikTokBusinessRetry from "@distilled.cloud/tiktok-business/Retry";
 import {
   createSmartPlusCampaign,
   getReportIntegrated,
@@ -18,6 +19,7 @@ import {
   classifyAdAdapterError,
   parseProposedDailyBudgetCents,
   recordAdAdapterErrorMetric,
+  runAdDistilled,
 } from "./AdAdapter.ts";
 
 const TikTokCampaignRowSchema = Schema.Struct({
@@ -157,18 +159,19 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
         input.proposedValue,
       ).pipe(Effect.orElseSucceed(() => 5000));
       const budgetDecimal = minorUnitsToMajorDecimal(budgetMinor, currency);
-      const raw = yield* createSmartPlusCampaign({
-        advertiser_id: advertiserId,
-        budget: budgetDecimal,
-        budget_mode: "BUDGET_MODE_DAY",
-        campaign_name: input.proposedValue,
-        objective_type: "TRAFFIC",
-        operation_status: "DISABLE",
-        request_id: `peal_${randomTokenHex(8)}`,
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyAdAdapterError("tiktok", err)),
+      const raw = yield* runAdDistilled(
+        "tiktok",
+        creds,
+        httpClient,
+        createSmartPlusCampaign({
+          advertiser_id: advertiserId,
+          budget: budgetDecimal,
+          budget_mode: "BUDGET_MODE_DAY",
+          campaign_name: input.proposedValue,
+          objective_type: "TRAFFIC",
+          operation_status: "DISABLE",
+          request_id: `peal_${randomTokenHex(8)}`,
+        }).pipe(TikTokBusinessRetry.none),
       );
       const created = yield* unwrapTikTokEnvelope(raw, TikTokCreateCampaignDataSchema);
       const live = yield* fetchCampaign(
@@ -198,14 +201,15 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
         input.proposedValue,
       );
       const nextDecimal = minorUnitsToMajorDecimal(nextMinor, currency);
-      const raw = yield* updateSmartPlusCampaign({
-        advertiser_id: advertiserId,
-        budget: nextDecimal,
-        campaign_id: input.targetRef,
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyAdAdapterError("tiktok", err)),
+      const raw = yield* runAdDistilled(
+        "tiktok",
+        creds,
+        httpClient,
+        updateSmartPlusCampaign({
+          advertiser_id: advertiserId,
+          budget: nextDecimal,
+          campaign_id: input.targetRef,
+        }).pipe(TikTokBusinessRetry.none),
       );
       yield* unwrapTikTokEnvelope(raw, Schema.Unknown);
 
@@ -238,14 +242,15 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
     Effect.gen(function* () {
       const nextStatus = input.kind === "pauseCampaign" ? "DISABLE" : "ENABLE";
       const prevStatus = beforeStatus ?? "DISABLE";
-      const raw = yield* updateSmartPlusCampaignStatus({
-        advertiser_id: advertiserId,
-        campaign_ids: [input.targetRef],
-        operation_status: nextStatus,
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyAdAdapterError("tiktok", err)),
+      const raw = yield* runAdDistilled(
+        "tiktok",
+        creds,
+        httpClient,
+        updateSmartPlusCampaignStatus({
+          advertiser_id: advertiserId,
+          campaign_ids: [input.targetRef],
+          operation_status: nextStatus,
+        }).pipe(TikTokBusinessRetry.none),
       );
       yield* unwrapTikTokEnvelope(raw, Schema.Unknown);
 
@@ -367,14 +372,15 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
 
       if (input.previousValueSnapshot.startsWith("delete:")) {
         const createdId = input.previousValueSnapshot.slice("delete:".length);
-        const raw = yield* updateSmartPlusCampaignStatus({
-          advertiser_id: advertiserId,
-          campaign_ids: [createdId],
-          operation_status: "DELETE",
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyAdAdapterError("tiktok", err)),
+        const raw = yield* runAdDistilled(
+          "tiktok",
+          creds,
+          httpClient,
+          updateSmartPlusCampaignStatus({
+            advertiser_id: advertiserId,
+            campaign_ids: [createdId],
+            operation_status: "DELETE",
+          }).pipe(TikTokBusinessRetry.none),
         );
         yield* unwrapTikTokEnvelope(raw, Schema.Unknown);
 
@@ -383,14 +389,15 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
 
       if (/^\d+$/u.test(input.previousValueSnapshot)) {
         const prevMinor = Number.parseInt(input.previousValueSnapshot, 10);
-        const raw = yield* updateSmartPlusCampaign({
-          advertiser_id: advertiserId,
-          budget: minorUnitsToMajorDecimal(prevMinor, currency),
-          campaign_id: input.targetRef,
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyAdAdapterError("tiktok", err)),
+        const raw = yield* runAdDistilled(
+          "tiktok",
+          creds,
+          httpClient,
+          updateSmartPlusCampaign({
+            advertiser_id: advertiserId,
+            budget: minorUnitsToMajorDecimal(prevMinor, currency),
+            campaign_id: input.targetRef,
+          }).pipe(TikTokBusinessRetry.none),
         );
         yield* unwrapTikTokEnvelope(raw, Schema.Unknown);
 
@@ -398,14 +405,15 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
       }
 
       if (input.previousValueSnapshot === "ENABLE" || input.previousValueSnapshot === "DISABLE") {
-        const raw = yield* updateSmartPlusCampaignStatus({
-          advertiser_id: advertiserId,
-          campaign_ids: [input.targetRef],
-          operation_status: input.previousValueSnapshot,
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyAdAdapterError("tiktok", err)),
+        const raw = yield* runAdDistilled(
+          "tiktok",
+          creds,
+          httpClient,
+          updateSmartPlusCampaignStatus({
+            advertiser_id: advertiserId,
+            campaign_ids: [input.targetRef],
+            operation_status: input.previousValueSnapshot,
+          }).pipe(TikTokBusinessRetry.none),
         );
         yield* unwrapTikTokEnvelope(raw, Schema.Unknown);
 

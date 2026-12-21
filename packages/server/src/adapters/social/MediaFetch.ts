@@ -87,7 +87,7 @@ export const fetchMediaBytes = (
       Effect.mapError(
         (err) =>
           new SocialAdapterError({
-            kind: "network_error",
+            kind: "pre_publish_error",
             platform,
             reason: `Failed to download media bytes from ${safeUrl.toString()}: ${String(err)}`,
           }),
@@ -118,7 +118,7 @@ export const fetchMediaBytes = (
       Effect.mapError(
         (err) =>
           new SocialAdapterError({
-            kind: "network_error",
+            kind: "pre_publish_error",
             platform,
             reason: `Failed to buffer media response from ${url}: ${String(err)}`,
           }),
@@ -183,7 +183,7 @@ export const uploadBinaryPut = (
       Effect.mapError(
         (err) =>
           new SocialAdapterError({
-            kind: "network_error",
+            kind: "pre_publish_error",
             platform,
             reason: `Binary upload PUT failed: ${String(err)}`,
           }),

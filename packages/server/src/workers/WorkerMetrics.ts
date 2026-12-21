@@ -1,4 +1,6 @@
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Metric from "effect/Metric";
 
 export type PealWorkerName =
@@ -201,19 +203,58 @@ export const catchAndWarnWorkerFailure =
       }),
     );
 
+interface WorkerFallbackContext<Fallback> {
+  readonly entityId?: string;
+  readonly fallback: () => Fallback;
+  readonly message: string;
+  readonly operation: string;
+  readonly worker: PealWorkerName;
+  readonly workspaceId?: string;
+}
+
+const warnAndFallback = <Fallback>(
+  input: WorkerFallbackContext<Fallback>,
+  errorTag: string,
+  reason: string,
+): Effect.Effect<Fallback> =>
+  warnWorkerFailure({
+    ...(input.entityId !== undefined ? { entityId: input.entityId } : {}),
+    errorTag,
+    message: input.message,
+    operation: input.operation,
+    reason,
+    worker: input.worker,
+    ...(input.workspaceId !== undefined ? { workspaceId: input.workspaceId } : {}),
+  }).pipe(Effect.andThen(Effect.sync(input.fallback)));
+
+/**
+ * Isolates unexpected defects per batch item inside concurrent worker `Effect.forEach` loops
+ * so one tenant's defect never interrupts sibling jobs, while still propagating pure external
+ * fiber interruption (graceful shutdown).
+ */
+export const isolateWorkerItemDefect =
+  <Fallback = void>(input: WorkerFallbackContext<Fallback>) =>
+  <A, R>(effect: Effect.Effect<A, never, R>): Effect.Effect<A | Fallback, never, R> =>
+    Effect.exit(effect).pipe(
+      Effect.flatMap((exit): Effect.Effect<A | Fallback> => {
+        if (Exit.isSuccess(exit)) {
+          return Effect.succeed(exit.value);
+        }
+
+        if (Cause.hasInterruptsOnly(exit.cause)) {
+          return Effect.failCause(exit.cause);
+        }
+
+        return warnAndFallback(input, "WorkerDefect", Cause.pretty(exit.cause));
+      }),
+    );
+
 /**
  * Replaces silent `Effect.orElseSucceed(fallback)` on non-fatal worker reads with a
  * structured redacted warning log, `peal.worker.op_failures` increment, and safe fallback.
  */
 export const orElseWarnWorkerFailure =
-  <Fallback>(input: {
-    readonly entityId?: string;
-    readonly fallback: () => Fallback;
-    readonly message: string;
-    readonly operation: string;
-    readonly worker: PealWorkerName;
-    readonly workspaceId?: string;
-  }) =>
+  <Fallback>(input: WorkerFallbackContext<Fallback>) =>
   <A, E extends TaggedWorkerError, R>(
     effect: Effect.Effect<A, E, R>,
   ): Effect.Effect<A | Fallback, never, R> =>
@@ -221,14 +262,6 @@ export const orElseWarnWorkerFailure =
       Effect.catch((error) => {
         const formatted = formatTaggedError(error);
 
-        return warnWorkerFailure({
-          ...(input.entityId !== undefined ? { entityId: input.entityId } : {}),
-          errorTag: formatted.errorTag,
-          message: input.message,
-          operation: input.operation,
-          reason: formatted.reason,
-          worker: input.worker,
-          ...(input.workspaceId !== undefined ? { workspaceId: input.workspaceId } : {}),
-        }).pipe(Effect.andThen(Effect.sync(input.fallback)));
+        return warnAndFallback(input, formatted.errorTag, formatted.reason);
       }),
     );

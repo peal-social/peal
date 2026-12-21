@@ -422,6 +422,27 @@ const mapScheduledJobRow = (
   workspaceId: row.workspace_id,
 });
 
+const mapAndSortScheduledJobRows = (
+  rows: readonly (typeof ScheduledJobRowSchema.Type)[],
+  fallbackNowMs: number,
+  kind: ScheduledJobKind,
+): readonly ScheduledJobRecord[] =>
+  rows
+    .map((row) => mapScheduledJobRow(row, fallbackNowMs, kind))
+    .toSorted((left, right) => {
+      if (left.runAtMs !== right.runAtMs) {
+        return left.runAtMs - right.runAtMs;
+      }
+      if (left.id < right.id) {
+        return -1;
+      }
+      if (left.id > right.id) {
+        return 1;
+      }
+
+      return 0;
+    });
+
 /**
  * Live PostgreSQL 18 `OperationalStore` backed by `@effect/sql-pg/PgClient` (`SqlClient`).
  */
@@ -442,6 +463,13 @@ export const OperationalStorePostgres: Layer.Layer<
       Result: FingerprintStatusRowSchema,
       execute: (fingerprint) =>
         sql`SELECT post_id, confirmed FROM peal_publish_fingerprints WHERE fingerprint = ${fingerprint} LIMIT 1`,
+    });
+
+    const findActiveFingerprint = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: FingerprintStatusRowSchema,
+      execute: (fingerprint) =>
+        sql`SELECT post_id, confirmed FROM peal_publish_fingerprints WHERE fingerprint = ${fingerprint} AND expires_at > now() LIMIT 1`,
     });
 
     const upsertFingerprintIfAbsentOrExpired = SqlSchema.findAll({
@@ -568,6 +596,32 @@ export const OperationalStorePostgres: Layer.Layer<
                 (status = 'pending' AND run_at <= now())
                 OR (status = 'running' AND lease_expires_at IS NOT NULL AND lease_expires_at <= now() AND attempts < max_attempts)
               )
+            ORDER BY run_at ASC
+            LIMIT ${req.limit}
+            FOR UPDATE SKIP LOCKED
+          )
+          RETURNING *
+        `,
+    });
+
+    const reapExpiredFinalAttemptJobsQuery = SqlSchema.findAll({
+      Request: Schema.Struct({ kind: Schema.String, limit: Schema.Finite }),
+      Result: ScheduledJobRowSchema,
+      execute: (req) =>
+        sql`
+          UPDATE peal_scheduled_jobs
+          SET
+            status = 'failed',
+            lease_expires_at = NULL,
+            last_error = COALESCE(last_error, ${FINAL_ATTEMPT_LEASE_EXPIRED_ERROR}),
+            updated_at = now()
+          WHERE id IN (
+            SELECT id FROM peal_scheduled_jobs
+            WHERE kind = ${req.kind}
+              AND status = 'running'
+              AND lease_expires_at IS NOT NULL
+              AND lease_expires_at <= now()
+              AND attempts >= max_attempts
             ORDER BY run_at ASC
             LIMIT ${req.limit}
             FOR UPDATE SKIP LOCKED
@@ -1212,6 +1266,25 @@ export const OperationalStorePostgres: Layer.Layer<
           };
         }).pipe(Effect.mapError(mapSqlError)),
 
+      getPublishFingerprint: (fingerprint) =>
+        findActiveFingerprint(fingerprint).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (opt) =>
+              Option.isSome(opt)
+                ? { confirmed: opt.value.confirmed, postId: opt.value.post_id }
+                : null,
+          }),
+        ),
+
+      reapExpiredFinalAttemptJobs: (kind, limit = 20) =>
+        Effect.gen(function* () {
+          const fallbackNowMs = yield* Clock.currentTimeMillis;
+          const rows = yield* reapExpiredFinalAttemptJobsQuery({ kind, limit });
+
+          return mapAndSortScheduledJobRows(rows, fallbackNowMs, kind);
+        }).pipe(Effect.mapError(mapSqlError)),
+
       claimDueJobs: (kind, limit = 20, leaseMs = DEFAULT_JOB_LEASE_MS) =>
         Effect.gen(function* () {
           const fallbackNowMs = yield* Clock.currentTimeMillis;
@@ -1235,21 +1308,7 @@ export const OperationalStorePostgres: Layer.Layer<
 
               const rows = yield* claimDueJobsQuery({ kind, leaseMs, limit });
 
-              return rows
-                .map((row) => mapScheduledJobRow(row, fallbackNowMs, kind))
-                .toSorted((left, right) => {
-                  if (left.runAtMs !== right.runAtMs) {
-                    return left.runAtMs - right.runAtMs;
-                  }
-                  if (left.id < right.id) {
-                    return -1;
-                  }
-                  if (left.id > right.id) {
-                    return 1;
-                  }
-
-                  return 0;
-                });
+              return mapAndSortScheduledJobRows(rows, fallbackNowMs, kind);
             }),
           );
         }).pipe(Effect.mapError(mapSqlError)),

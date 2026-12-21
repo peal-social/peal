@@ -20,6 +20,7 @@ import { OperationalStore } from "../db/OperationalStore.ts";
 import {
   catchAndWarnWorkerFailure,
   formatTaggedError,
+  isolateWorkerItemDefect,
   orElseWarnWorkerFailure,
   warnWorkerFailure,
 } from "./WorkerMetrics.ts";
@@ -591,7 +592,16 @@ export const runMetricsSyncAllWorkspacesOnce: Effect.Effect<
 
   const summaries = yield* Effect.forEach(
     workspaceIds,
-    (workspaceId) => syncWorkspaceMetricsOnce({ workspaceId }),
+    (workspaceId) =>
+      syncWorkspaceMetricsOnce({ workspaceId }).pipe(
+        isolateWorkerItemDefect({
+          fallback: () => EMPTY_METRICS_SYNC_SUMMARY,
+          message: "Unexpected defect while syncing workspace metrics",
+          operation: "sync_workspace_metrics",
+          worker: "metrics-sync",
+          workspaceId,
+        }),
+      ),
     { concurrency: 4 },
   );
 

@@ -11,13 +11,14 @@ import {
   initializeUploadImage,
   initializeUploadVideo,
 } from "@distilled.cloud/linkedin/linkedin";
+import * as LinkedInRetry from "@distilled.cloud/linkedin/Retry";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Redacted from "effect/Redacted";
 import { fetchMediaBytes, uploadBinaryPut } from "./MediaFetch.ts";
 import type { SocialMediaAttachment, SocialPlatformAdapter } from "./SocialAdapter.ts";
-import { SocialAdapterError, runDistilled } from "./SocialAdapter.ts";
+import { SocialAdapterError, runDistilled, runPrePublishDistilled } from "./SocialAdapter.ts";
 
 interface LinkedInShareStats {
   readonly clicks: number | null;
@@ -159,7 +160,7 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
                 ? { expectedWorkspaceId: input.workspaceId }
                 : undefined,
             ),
-            runDistilled(
+            runPrePublishDistilled(
               "linkedin",
               creds,
               httpClient,
@@ -203,7 +204,7 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
                 ? { expectedWorkspaceId: input.workspaceId }
                 : undefined,
             ),
-            runDistilled(
+            runPrePublishDistilled(
               "linkedin",
               creds,
               httpClient,
@@ -246,7 +247,7 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
           asset.url,
           input.workspaceId !== undefined ? { expectedWorkspaceId: input.workspaceId } : undefined,
         );
-        const init = yield* runDistilled(
+        const init = yield* runPrePublishDistilled(
           "linkedin",
           creds,
           httpClient,
@@ -303,7 +304,7 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
           }
         }
 
-        yield* runDistilled(
+        yield* runPrePublishDistilled(
           "linkedin",
           creds,
           httpClient,
@@ -381,7 +382,7 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
         ...(disableReshare ? { isReshareDisabledByAuthor: true } : {}),
         lifecycleState: "PUBLISHED",
         visibility,
-      }),
+      }).pipe(LinkedInRetry.none),
     );
 
     const externalPostId = created.xRestliId ?? "";
@@ -406,7 +407,7 @@ export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPl
           message: { text: firstCommentText.trim() },
           object: externalPostId,
           socialActionId: externalPostId,
-        }),
+        }).pipe(LinkedInRetry.none),
       ).pipe(Effect.result);
 
       if (commentExit._tag === "Success") {

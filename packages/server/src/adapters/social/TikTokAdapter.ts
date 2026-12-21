@@ -1,4 +1,5 @@
 import * as TikTokBusinessCredentials from "@distilled.cloud/tiktok-business/Credentials";
+import * as TikTokBusinessRetry from "@distilled.cloud/tiktok-business/Retry";
 import { createBusinessComment } from "@distilled.cloud/tiktok-business/tiktok-business";
 import * as TikTokCredentials from "@distilled.cloud/tiktok/Credentials";
 import * as TikTokRetry from "@distilled.cloud/tiktok/Retry";
@@ -20,7 +21,7 @@ import type { PublicHttpShape } from "../../outbound/PublicHttp.ts";
 import { stripTrailingSlashes } from "../../shared/ServerHelpers.ts";
 import { fetchMediaBytes } from "./MediaFetch.ts";
 import type { SocialPlatformAdapter } from "./SocialAdapter.ts";
-import { SocialAdapterError, classifyDistilledError } from "./SocialAdapter.ts";
+import { SocialAdapterError, asPrePublishError, classifyDistilledError } from "./SocialAdapter.ts";
 
 export const TIKTOK_MIN_CHUNK_BYTES = 5 * 1024 * 1024;
 export const TIKTOK_DEFAULT_CHUNK_BYTES = 10 * 1024 * 1024;
@@ -502,7 +503,7 @@ export const makeTikTokAdapter = (
         TikTokRetry.none,
         Effect.provide(ttCreds),
         Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-        Effect.mapError((err) => mapTikTokSdkError(err, "creator_info query")),
+        Effect.mapError((err) => asPrePublishError(mapTikTokSdkError(err, "creator_info query"))),
       );
 
       creatorInfo = creatorInfoRes.data;
@@ -715,6 +716,7 @@ export const makeTikTokAdapter = (
         text: input.firstComment.trim(),
         video_id: publishId,
       }).pipe(
+        TikTokBusinessRetry.none,
         Effect.provide(ttBusinessCreds),
         Effect.provideService(HttpClient.HttpClient, httpClient),
         Effect.option,

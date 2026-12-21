@@ -19,6 +19,15 @@ export class SsrfBlockedError extends Schema.TaggedError<
   url: Schema.String,
 }) {}
 
+export class OutboundDnsLookupError extends Schema.TaggedError<
+  OutboundDnsLookupError,
+  { readonly brand: unique symbol }
+>()("OutboundDnsLookupError", {
+  host: Schema.String,
+  reason: Schema.String,
+  url: Schema.String,
+}) {}
+
 export class OutboundResponseTooLargeError extends Schema.TaggedError<
   OutboundResponseTooLargeError,
   { readonly brand: unique symbol }
@@ -446,7 +455,7 @@ export const checkResolvedIpAddress = (address: string): string | null => {
 export const resolveAndValidateOutboundUrl = (
   rawUrl: string,
   options?: Pick<OutboundUrlPolicy, "allowInsecureLocalhost" | "dnsResolver" | "resolveDns">,
-): Effect.Effect<URL, SsrfBlockedError> =>
+): Effect.Effect<URL, SsrfBlockedError | OutboundDnsLookupError> =>
   Effect.gen(function* () {
     const parsed = yield* validateOutboundUrl(rawUrl, options);
 
@@ -463,7 +472,8 @@ export const resolveAndValidateOutboundUrl = (
       options?.dnsResolver ?? ((name: string) => dnsLookup(name, { all: true, verbatim: true }));
     const records = yield* Effect.tryPromise({
       catch: (err) =>
-        new SsrfBlockedError({
+        new OutboundDnsLookupError({
+          host,
           reason: `DNS lookup failed for "${host}": ${String(err)}`,
           url: rawUrl,
         }),
@@ -471,7 +481,8 @@ export const resolveAndValidateOutboundUrl = (
     });
 
     if (records.length === 0) {
-      return yield* new SsrfBlockedError({
+      return yield* new OutboundDnsLookupError({
+        host,
         reason: `DNS lookup returned no addresses for "${host}"`,
         url: rawUrl,
       });
@@ -518,12 +529,61 @@ export interface PublicHttpShape {
  */
 export class PublicHttp extends Context.Service<PublicHttp, PublicHttpShape>()("Peal/PublicHttp") {}
 
+const isNullBodyStatus = (status: number): boolean =>
+  status === 204 || status === 205 || status === 304;
+
+const buildWebResponseSafe = (
+  request: HttpClientRequest.HttpClientRequest,
+  body: Uint8Array<ArrayBuffer> | null,
+  headers: Readonly<Record<string, string>>,
+  status: number,
+): Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError> => {
+  if (!Number.isInteger(status) || status < 200 || status > 599) {
+    return Effect.fail(
+      new HttpClientError.HttpClientError({
+        reason: new HttpClientError.TransportError({
+          description: `Upstream returned out-of-range HTTP status ${String(status)}`,
+          request,
+        }),
+      }),
+    );
+  }
+
+  return Effect.try({
+    catch: (err) =>
+      new HttpClientError.HttpClientError({
+        reason: new HttpClientError.TransportError({
+          cause: err,
+          description: `Failed to construct HTTP response for status ${String(status)}: ${String(err)}`,
+          request,
+        }),
+      }),
+    try: () =>
+      HttpClientResponse.fromWeb(
+        request,
+        new Response(isNullBodyStatus(status) ? null : body, {
+          headers,
+          status,
+        }),
+      ),
+  });
+};
+
 const readBoundedResponse = (
   request: HttpClientRequest.HttpClientRequest,
   response: HttpClientResponse.HttpClientResponse,
   maxBytes: number,
 ): Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError> =>
   Effect.gen(function* () {
+    if (!Number.isInteger(response.status) || response.status < 200 || response.status > 599) {
+      return yield* new HttpClientError.HttpClientError({
+        reason: new HttpClientError.TransportError({
+          description: `Upstream returned out-of-range HTTP status ${String(response.status)}`,
+          request,
+        }),
+      });
+    }
+
     let totalBytes = 0;
     const chunks: Uint8Array[] = [];
 
@@ -560,12 +620,7 @@ const readBoundedResponse = (
       headersInit[key] = value;
     }
 
-    const webResponse = new Response(combined, {
-      headers: headersInit,
-      status: response.status,
-    });
-
-    return HttpClientResponse.fromWeb(request, webResponse);
+    return yield* buildWebResponseSafe(request, combined, headersInit, response.status);
   });
 
 const buildGuardedClient = (
@@ -576,16 +631,27 @@ const buildGuardedClient = (
   const timeoutMs = policy.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const scopedBase = HttpClient.withScope(base);
 
-  const mapSsrfError =
+  const mapOutboundValidationError =
     (request: HttpClientRequest.HttpClientRequest, prefix: string) =>
-    (err: SsrfBlockedError): HttpClientError.HttpClientError =>
-      new HttpClientError.HttpClientError({
+    (err: SsrfBlockedError | OutboundDnsLookupError): HttpClientError.HttpClientError => {
+      if (err._tag === "OutboundDnsLookupError") {
+        return new HttpClientError.HttpClientError({
+          reason: new HttpClientError.TransportError({
+            cause: err,
+            description: err.reason,
+            request,
+          }),
+        });
+      }
+
+      return new HttpClientError.HttpClientError({
         reason: new HttpClientError.InvalidUrlError({
           cause: err,
           description: `${prefix}: ${err.reason}`,
           request,
         }),
       });
+    };
 
   return HttpClient.make(
     Effect.fn(function* (request) {
@@ -594,7 +660,7 @@ const buildGuardedClient = (
           // Bind a local HttpClient scope so interrupting on timeout, size cap, or DNS rebinding
           // immediately triggers FetchHttpClient's AbortController and tears down the socket.
           const checked = yield* resolveAndValidateOutboundUrl(request.url, policy).pipe(
-            Effect.mapError(mapSsrfError(request, "SSRF blocked")),
+            Effect.mapError(mapOutboundValidationError(request, "SSRF blocked")),
           );
 
           const response = yield* scopedBase.execute(request);
@@ -603,7 +669,9 @@ const buildGuardedClient = (
           // before returning any response body to the caller.
           if (policy.allowInsecureLocalhost !== true && policy.resolveDns !== false) {
             yield* resolveAndValidateOutboundUrl(request.url, policy).pipe(
-              Effect.mapError(mapSsrfError(request, "SSRF blocked (post-flight DNS check)")),
+              Effect.mapError(
+                mapOutboundValidationError(request, "SSRF blocked (post-flight DNS check)"),
+              ),
             );
           }
 
@@ -623,7 +691,9 @@ const buildGuardedClient = (
               });
 
               yield* resolveAndValidateOutboundUrl(resolvedLocation, policy).pipe(
-                Effect.mapError(mapSsrfError(request, "SSRF blocked redirect target")),
+                Effect.mapError(
+                  mapOutboundValidationError(request, "SSRF blocked redirect target"),
+                ),
               );
             }
           }
@@ -642,16 +712,13 @@ const buildGuardedClient = (
           }
 
           // Enforce streaming byte ceiling even when Content-Length is omitted or spoofed.
-          if (request.method === "HEAD" || response.status === 204 || response.status === 304) {
+          if (request.method === "HEAD" || isNullBodyStatus(response.status)) {
             const headersInit: Record<string, string> = {};
             for (const [key, value] of Object.entries(response.headers)) {
               headersInit[key] = value;
             }
 
-            return HttpClientResponse.fromWeb(
-              request,
-              new Response(null, { headers: headersInit, status: response.status }),
-            );
+            return yield* buildWebResponseSafe(request, null, headersInit, response.status);
           }
 
           return yield* readBoundedResponse(request, response, maxBytes);
@@ -806,10 +873,13 @@ export const PublicHttpFake = (
       Effect.fn(function* (request) {
         const result = handler(request);
         const reply = Effect.isEffect(result) ? yield* result : result;
-        const webResponse = new Response(reply.body ?? "", {
-          headers: reply.headers ?? { "content-type": "application/json" },
-          status: reply.status,
-        });
+        const webResponse = new Response(
+          isNullBodyStatus(reply.status) ? null : (reply.body ?? ""),
+          {
+            headers: reply.headers ?? { "content-type": "application/json" },
+            status: reply.status,
+          },
+        );
 
         return HttpClientResponse.fromWeb(request, webResponse);
       }),

@@ -234,20 +234,28 @@ export const runSupervisedCycle = <Summary, R>(
         return yield* Effect.interrupt;
       }
 
-      yield* Effect.all(
-        [
-          Metric.update(Metric.withAttributes(workerCycleDurationMs, { worker: name }), durationMs),
-          Metric.update(Metric.withAttributes(workerCyclesTotal, { worker: name }), 1),
-          Metric.update(Metric.withAttributes(workerCycleErrorsTotal, { worker: name }), 1),
-        ],
-        { concurrency: 3, discard: true },
-      );
-      yield* Effect.logWarning(`Peal worker "${name}" cycle failed`).pipe(
-        Effect.annotateLogs({
-          durationMs,
-          reason: redactWorkerReason(Cause.pretty(exit.cause)),
-          worker: name,
-        }),
+      yield* Effect.uninterruptible(
+        Effect.all(
+          [
+            Metric.update(
+              Metric.withAttributes(workerCycleDurationMs, { worker: name }),
+              durationMs,
+            ),
+            Metric.update(Metric.withAttributes(workerCyclesTotal, { worker: name }), 1),
+            Metric.update(Metric.withAttributes(workerCycleErrorsTotal, { worker: name }), 1),
+          ],
+          { concurrency: 3, discard: true },
+        ).pipe(
+          Effect.andThen(
+            Effect.logWarning(`Peal worker "${name}" cycle failed`).pipe(
+              Effect.annotateLogs({
+                durationMs,
+                reason: redactWorkerReason(Cause.pretty(exit.cause)),
+                worker: name,
+              }),
+            ),
+          ),
+        ),
       );
 
       return;

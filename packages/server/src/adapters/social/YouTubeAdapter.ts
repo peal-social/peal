@@ -1,4 +1,5 @@
 import * as GcpCredentials from "@distilled.cloud/gcp/Credentials";
+import * as GcpRetry from "@distilled.cloud/gcp/Retry";
 import {
   insertVideos,
   listChannels,
@@ -175,7 +176,7 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
               ? (input.targetOptions.madeForKids ?? false)
               : false,
         },
-      }),
+      }).pipe(GcpRetry.none),
     );
 
     const videoId = inserted.id;
