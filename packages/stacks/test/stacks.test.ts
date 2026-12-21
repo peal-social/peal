@@ -10,10 +10,13 @@ import * as Alchemy from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import { AlchemyContextLive } from "alchemy/AlchemyContext";
 import { ArtifactStore, createArtifactStore } from "alchemy/Artifacts";
+import { AuthProvidersLive } from "alchemy/Auth";
 import { CredentialsStoreLive } from "alchemy/Auth/Credentials";
 import { ProfileStoreLive } from "alchemy/Auth/Profile";
+import * as Drift from "alchemy/Drift";
 import * as Interaction from "alchemy/Interaction";
 import * as Output from "alchemy/Output";
+import { Stack } from "alchemy/Stack";
 import { Stage } from "alchemy/Stage";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -38,7 +41,9 @@ import {
 } from "../src/index.ts";
 import SiteStackDefault, { SiteStack, siteStackProgram } from "../src/site.stack.ts";
 import TelemetryStackDefault, {
+  TELEMETRY_STACK_NAME,
   TelemetryStack,
+  telemetryAxiomProviders,
   telemetryStackProgram,
 } from "../src/telemetry.stack.ts";
 import UptimeStackDefault, {
@@ -1601,5 +1606,154 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.equal(compiled.output.prodAlerting, "telegram");
         assert.equal(compiled.output.stagingAlerting, "telegram");
       }).pipe(Effect.asVoid),
+  );
+
+  it.live(
+    "ignores volatile Axiom.ApiToken usage timestamps during drift while keeping real drift and deletions",
+    () =>
+      Effect.gen(function* () {
+        const baseToken = {
+          datasetCapabilities: {
+            "peal-prod-logs": { ingest: ["create"] },
+            "peal-prod-metrics": { ingest: ["create"] },
+            "peal-prod-traces": { ingest: ["create"] },
+          },
+          description: "Scoped OTEL ingest token for Peal prod",
+          id: "tok_synthetic_prod",
+          name: "peal-prod-otel-ingest",
+          orgCapabilities: {},
+        };
+
+        let responseMode: "used" | "renamed" | "missing" = "used";
+
+        const server = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.serve({
+              fetch(request) {
+                const pathname = new URL(request.url).pathname;
+
+                if (pathname !== `/v2/tokens/${baseToken.id}`) {
+                  return Response.json({ message: "not found" }, { status: 404 });
+                }
+
+                if (responseMode === "missing") {
+                  return Response.json({ message: "token not found" }, { status: 404 });
+                }
+
+                if (responseMode === "renamed") {
+                  return Response.json({
+                    ...baseToken,
+                    ingestLastUsed: "2026-12-21T15:38:20Z",
+                    name: "peal-prod-otel-ingest-drifted",
+                  });
+                }
+
+                return Response.json({
+                  ...baseToken,
+                  apiLastUsed: "2026-12-21T15:30:00Z",
+                  ingestLastUsed: "2026-12-21T15:38:20Z",
+                });
+              },
+              hostname: "127.0.0.1",
+              port: 0,
+            }),
+          ),
+          (started) => Effect.promise(() => started.stop(true)),
+        );
+
+        const apiBaseUrl = `http://127.0.0.1:${String(server.port)}`;
+        const axiomCredentials = Layer.succeed(
+          Axiom.Credentials,
+          Effect.succeed({
+            apiBaseUrl,
+            apiKey: Redacted.make("synthetic-axiom-admin-key"),
+            orgId: "synthetic-org",
+          }),
+        );
+
+        const makeTokenState = (ingestLastUsed: string | null | undefined) =>
+          Alchemy.inMemoryState({
+            [TELEMETRY_STACK_NAME]: {
+              prod: {
+                OtelIngestToken: {
+                  attr: {
+                    ...baseToken,
+                    ...(ingestLastUsed !== undefined ? { ingestLastUsed } : {}),
+                    token: Redacted.make("synthetic-otel-ingest-bearer"),
+                  },
+                  bindings: [],
+                  downstream: [],
+                  fqn: "OtelIngestToken",
+                  instanceId: "inst_otel_ingest_token",
+                  kind: "resource" as const,
+                  logicalId: "OtelIngestToken",
+                  namespace: undefined,
+                  props: {
+                    datasetCapabilities: baseToken.datasetCapabilities,
+                    description: baseToken.description,
+                    name: baseToken.name,
+                  },
+                  providerVersion: 0,
+                  resourceType: Axiom.ApiToken.Type,
+                  status: "created" as const,
+                },
+              },
+            },
+          });
+
+        const runDrift = (
+          providers:
+            | ReturnType<typeof Axiom.providers>
+            | ReturnType<typeof telemetryAxiomProviders>,
+          ingestLastUsed: string | null | undefined,
+        ) => {
+          const stackLayer = Layer.succeed(Stack, {
+            actions: {},
+            bindings: {},
+            name: TELEMETRY_STACK_NAME,
+            resources: {},
+            stage: "prod",
+          });
+          const runtimeDeps = Layer.mergeAll(AuthProvidersLive, axiomCredentials, stackLayer).pipe(
+            Layer.provideMerge(makeTestHarness("prod", {})),
+          );
+
+          return Drift.detect({ name: TELEMETRY_STACK_NAME, stage: "prod" }).pipe(
+            Effect.provide(
+              Layer.mergeAll(providers, makeTokenState(ingestLastUsed)).pipe(
+                Layer.provideMerge(runtimeDeps),
+              ),
+            ),
+          );
+        };
+
+        // Upstream Axiom.providers() reports false-positive drift once ingestLastUsed/apiLastUsed move
+        responseMode = "used";
+        const upstreamResult = yield* runDrift(Axiom.providers(), undefined);
+        assert.equal(upstreamResult.resources["OtelIngestToken"]?.action, "drifted");
+
+        // TelemetryStack's wrapped provider stays unchanged when only usage timestamps advance
+        const cleanFromUnset = yield* runDrift(telemetryAxiomProviders(), undefined);
+        assert.equal(cleanFromUnset.resources["OtelIngestToken"]?.action, "unchanged");
+
+        const cleanFromNull = yield* runDrift(telemetryAxiomProviders(), null);
+        assert.equal(cleanFromNull.resources["OtelIngestToken"]?.action, "unchanged");
+
+        const cleanFromPreviousTimestamp = yield* runDrift(
+          telemetryAxiomProviders(),
+          "2026-12-19T22:28:39Z",
+        );
+        assert.equal(cleanFromPreviousTimestamp.resources["OtelIngestToken"]?.action, "unchanged");
+
+        // Real configuration drift still surfaces as drifted
+        responseMode = "renamed";
+        const configDrift = yield* runDrift(telemetryAxiomProviders(), undefined);
+        assert.equal(configDrift.resources["OtelIngestToken"]?.action, "drifted");
+
+        // Deleted token still surfaces as missing
+        responseMode = "missing";
+        const missingToken = yield* runDrift(telemetryAxiomProviders(), undefined);
+        assert.equal(missingToken.resources["OtelIngestToken"]?.action, "missing");
+      }).pipe(Effect.scoped, Effect.asVoid),
   );
 });
