@@ -74,9 +74,6 @@ const decodeSearchIndex = Schema.decodeUnknownSync(
   Schema.fromJsonString(SearchIndexSchema)
 );
 
-const STRIP_NON_MARKUP_RE =
-  /<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>|<!--[\s\S]*?-->/giu;
-
 const ID_ATTR_RE = /\bid=(?:"(?<dq>[^"]+)"|'(?<sq>[^']+)')/giu;
 const HREF_ATTR_RE = /\bhref=(?:"(?<dq>[^"]+)"|'(?<sq>[^']+)')/giu;
 const IMG_TAG_RE = /<img\b[^>]*>/giu;
@@ -87,14 +84,22 @@ const XML_URL_TAG_RE =
 
 const MARKDOWN_LINK_RE = /\]\((?<url>\/[^)\s]+)\)/gu;
 const TRAILING_PUNCT_RE = /[.,;)>`'"\]]+$/u;
+const HTML_ENTITY_RE = /&(?:amp|apos|quot|#39|lt|gt);/gu;
 
-const decodeEntities = (value: string): string =>
-  value
-    .replaceAll("&amp;", "&")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">");
+const HTML_ENTITY_MAP: ReadonlyMap<string, string> = new Map([
+  ["&#39;", "'"],
+  ["&amp;", "&"],
+  ["&apos;", "'"],
+  ["&gt;", ">"],
+  ["&lt;", "<"],
+  ["&quot;", '"'],
+]);
+
+export const decodeEntities = (value: string): string =>
+  value.replaceAll(
+    HTML_ENTITY_RE,
+    (entity) => HTML_ENTITY_MAP.get(entity) ?? entity
+  );
 
 const safeDecodeUriComponent = (value: string): string => {
   try {
@@ -104,8 +109,144 @@ const safeDecodeUriComponent = (value: string): string => {
   }
 };
 
-export const stripNonMarkup = (html: string): string =>
-  html.replaceAll(STRIP_NON_MARKUP_RE, "");
+const isHtmlTagBoundary = (ch: string | undefined): boolean =>
+  ch === undefined ||
+  ch === ">" ||
+  ch === "/" ||
+  ch === " " ||
+  ch === "\t" ||
+  ch === "\n" ||
+  ch === "\r" ||
+  ch === "\f";
+
+const findRawTextEnd = (
+  lowerHtml: string,
+  from: number,
+  tagName: "script" | "style"
+): number => {
+  const closeMarker = `</${tagName}`;
+  let searchFrom = from;
+
+  while (searchFrom < lowerHtml.length) {
+    const closeIdx = lowerHtml.indexOf(closeMarker, searchFrom);
+
+    if (closeIdx === -1) {
+      return lowerHtml.length;
+    }
+
+    const afterName = closeIdx + closeMarker.length;
+
+    if (isHtmlTagBoundary(lowerHtml[afterName])) {
+      const gtIdx = lowerHtml.indexOf(">", afterName);
+
+      return gtIdx === -1 ? lowerHtml.length : gtIdx + 1;
+    }
+
+    searchFrom = closeIdx + 2;
+  }
+
+  return lowerHtml.length;
+};
+
+const findHtmlCommentEnd = (html: string, from: number): number => {
+  if (html.startsWith(">", from)) {
+    return from + 1;
+  }
+
+  if (html.startsWith("->", from)) {
+    return from + 2;
+  }
+
+  const stdEnd = html.indexOf("-->", from);
+  const bangEnd = html.indexOf("--!>", from);
+
+  if (stdEnd === -1 && bangEnd === -1) {
+    return html.length;
+  }
+
+  if (stdEnd !== -1 && (bangEnd === -1 || stdEnd <= bangEnd)) {
+    return stdEnd + 3;
+  }
+
+  return bangEnd + 4;
+};
+
+const findRawTextElementEnd = (
+  html: string,
+  lower: string,
+  ltIdx: number,
+  tagName: "script" | "style"
+): number | null => {
+  const prefix = `<${tagName}`;
+  const afterName = ltIdx + prefix.length;
+
+  if (
+    !lower.startsWith(prefix, ltIdx) ||
+    !isHtmlTagBoundary(lower[afterName])
+  ) {
+    return null;
+  }
+
+  const openEnd = html.indexOf(">", afterName);
+
+  return openEnd === -1
+    ? html.length
+    : findRawTextEnd(lower, openEnd + 1, tagName);
+};
+
+const matchNonMarkupEnd = (
+  html: string,
+  lower: string,
+  ltIdx: number
+): number | null => {
+  if (html.startsWith("<!--", ltIdx)) {
+    return findHtmlCommentEnd(html, ltIdx + 4);
+  }
+
+  return (
+    findRawTextElementEnd(html, lower, ltIdx, "script") ??
+    findRawTextElementEnd(html, lower, ltIdx, "style")
+  );
+};
+
+export const stripSkippedRanges = (
+  input: string,
+  matchEnd: (ltIdx: number) => number | null
+): string => {
+  const chunks: string[] = [];
+  let cursor = 0;
+
+  while (cursor < input.length) {
+    const ltIdx = input.indexOf("<", cursor);
+
+    if (ltIdx === -1) {
+      chunks.push(input.slice(cursor));
+      break;
+    }
+
+    chunks.push(input.slice(cursor, ltIdx));
+
+    const skipTo = matchEnd(ltIdx);
+
+    if (skipTo !== null) {
+      cursor = skipTo;
+      continue;
+    }
+
+    chunks.push("<");
+    cursor = ltIdx + 1;
+  }
+
+  return chunks.join("");
+};
+
+export const stripNonMarkup = (html: string): string => {
+  const asciiLower = html.replaceAll(/[A-Z]/gu, (ch) => ch.toLowerCase());
+
+  return stripSkippedRanges(html, (ltIdx) =>
+    matchNonMarkupEnd(html, asciiLower, ltIdx)
+  );
+};
 
 export const extractHtmlIds = (html: string): ReadonlySet<string> => {
   const cleaned = stripNonMarkup(html);

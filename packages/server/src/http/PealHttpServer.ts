@@ -33,6 +33,7 @@ import {
   PealMcpHttpLayer,
 } from "../mcp/PealMcpServer.ts";
 import { handleHealthCheck, handleReadinessCheck } from "../runtime/PealRuntime.ts";
+import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 import { BillingRoutes } from "./BillingRoutes.ts";
 import {
   DomainSyncError,
@@ -315,8 +316,8 @@ const isCsrfExemptPath = (pathname: string): boolean =>
   pathname.startsWith("/api/public/");
 
 const buildLlmsTxt = (apiUrl: string, appUrl: string): string => {
-  const apiBase = apiUrl.replace(/\/+$/u, "");
-  const appBase = appUrl.replace(/\/+$/u, "");
+  const apiBase = stripTrailingSlashes(apiUrl);
+  const appBase = stripTrailingSlashes(appUrl);
 
   return [
     "# Peal — Open-Source Social Scheduling & Ads Control Plane",
@@ -476,7 +477,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
     if (appOrigin !== null) allowedOrigins.add(appOrigin);
     if (apiOrigin !== null) allowedOrigins.add(apiOrigin);
 
-    const apiBase = config.apiUrl.replace(/\/+$/u, "");
+    const apiBase = stripTrailingSlashes(config.apiUrl);
     const resourceMetadataUrl = buildOAuthProtectedResourceMetadataUrl(apiBase);
 
     const corsMiddleware = HttpMiddleware.cors({
@@ -509,7 +510,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           const request = yield* HttpServerRequest.HttpServerRequest;
           const parsedUrl = new URL(request.url, config.apiUrl);
           const pathname = parsedUrl.pathname;
-          const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/u, "") : pathname;
+          const normalizedPath = stripTrailingSlashesKeepRoot(pathname);
           const metricRoute = normalizeHttpRoute(pathname);
           const method = request.method.toUpperCase();
           const requestStartedAtMs = yield* Clock.currentTimeMillis;

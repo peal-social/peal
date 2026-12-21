@@ -200,6 +200,23 @@ describe("smoke-test-site", () => {
       validateHtmlDocument("/pricing", htmlPage("Pricing", "/pricing"))
     ).toStrictEqual([]);
 
+    const htmlWithNonMarkupH1 = `<!doctype html>
+<html>
+  <head>
+    <title>Docs</title>
+    <meta name="description" content="Docs description" />
+    <link rel="canonical" href="https://peal.social/docs" />
+    <script>const tpl = "<h1>Fake</h1>";</script >
+    <style>/* <h1>Fake</h1> */</style >
+    <!-- <h1>Commented</h1> --!>
+  </head>
+  <body><main><h1>Docs</h1></main></body>
+</html>`;
+
+    expect(validateHtmlDocument("/docs", htmlWithNonMarkupH1)).toStrictEqual(
+      []
+    );
+
     const badHtml =
       "<html><head><title></title></head><body><h1>A</h1><h1>B</h1></body></html>";
 
@@ -237,6 +254,18 @@ describe("smoke-test-site", () => {
         "sitemapindex"
       ).map((item) => item.check)
     ).toStrictEqual(["xml-root"]);
+
+    for (const malformed of [
+      "<rss></rss><!-- unclosed",
+      "<rss></rss><![CDATA[unclosed",
+      "<rss></rss><?unclosed",
+    ]) {
+      expect(
+        validateXmlDocument("/rss.xml", malformed, "rss").map(
+          (item) => item.check
+        )
+      ).toStrictEqual(["xml-wellformed"]);
+    }
   });
 
   it("serves dist on an ephemeral port, replicates _headers and 404.html, and supports both local and --base-url modes", async () => {

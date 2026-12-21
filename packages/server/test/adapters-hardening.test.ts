@@ -61,6 +61,7 @@ import { makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
+import { matchesRoute, matchesRoutePrefix } from "./mock-url.ts";
 
 const makeTestCreds = (externalAccountId: string, handle: string) => ({
   accessToken: Redacted.make("tok_synthetic_hardening"),
@@ -1110,6 +1111,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
           let igHasBusinessAccount = false;
 
           const fakeHttp = PublicHttpFake((req) => {
+            const parsedUrl = new URL(req.url);
             if (req.url === "https://www.linkedin.com/oauth/v2/accessToken") {
               return {
                 body: JSON.stringify({ access_token: "li_tok", expires_in: 3600 }),
@@ -1122,13 +1124,13 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
                 status: 200,
               };
             }
-            if (req.url.includes("graph.facebook.com") && req.url.includes("/oauth/access_token")) {
+            if (matchesRoute(parsedUrl, "graph.facebook.com", "/oauth/access_token")) {
               return {
                 body: JSON.stringify({ access_token: "meta_user_tok", expires_in: 3600 }),
                 status: 200,
               };
             }
-            if (req.url.includes("graph.facebook.com/v27.0/me/accounts")) {
+            if (matchesRoutePrefix(parsedUrl, "graph.facebook.com", "/v27.0/me/accounts")) {
               return {
                 body: JSON.stringify({
                   data: igHasBusinessAccount

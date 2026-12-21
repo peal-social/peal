@@ -37,7 +37,7 @@ import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
-import { toMs } from "../shared/ServerHelpers.ts";
+import { stripTrailingSlashes, toMs } from "../shared/ServerHelpers.ts";
 
 const USER_CLEANUP_RETRY_SCHEDULE = Schedule.exponential("100 millis").pipe(
   Schedule.upTo({ times: 3 }),
@@ -343,8 +343,8 @@ const buildBetterAuthInstance = (input: {
 }) => {
   const { config, database, mailer, store } = input;
   const authSecret = Redacted.value(config.authSecret);
-  const apiBase = config.apiUrl.replace(/\/+$/u, "");
-  const appBase = config.appUrl.replace(/\/+$/u, "");
+  const apiBase = stripTrailingSlashes(config.apiUrl);
+  const appBase = stripTrailingSlashes(config.appUrl);
   const mcpResourceUrl = `${apiBase}/api/mcp`;
   const requireEmailVerification =
     config.nodeEnv.toLowerCase() === "production" || Option.isSome(config.resendApiKey);
@@ -910,7 +910,7 @@ export const PealBetterAuthLive: Layer.Layer<
       });
     }
 
-    const apiBase = config.apiUrl.replace(/\/+$/u, "");
+    const apiBase = stripTrailingSlashes(config.apiUrl);
     const mcpResourceUrl = `${apiBase}/api/mcp`;
     const authServerMetadata = oauthProviderAuthServerMetadata(auth);
     const openIdConfigMetadata = oauthProviderOpenIdConfigMetadata(auth);
@@ -1017,7 +1017,7 @@ export const PealBetterAuthLive: Layer.Layer<
           });
         }
 
-        const appBase = config.appUrl.replace(/\/+$/u, "");
+        const appBase = stripTrailingSlashes(config.appUrl);
         const samlConfigJson = yield* Schema.encodeEffect(SamlProviderConfigJsonSchema)({
           callbackUrl: `${appBase}/`,
           cert: input.certificate,
@@ -1372,11 +1372,11 @@ export const PealBetterAuthLive: Layer.Layer<
         if (Schema.is(Schema.String)(row.resources)) {
           tokenResources = row.resources
             .split(/[\s,]+/u)
-            .map((entry) => entry.replace(/\/+$/u, ""))
+            .map((entry) => stripTrailingSlashes(entry))
             .filter((entry) => entry.length > 0);
         } else if (row.resources !== undefined && row.resources !== null) {
           tokenResources = row.resources
-            .map((entry) => entry.replace(/\/+$/u, ""))
+            .map((entry) => stripTrailingSlashes(entry))
             .filter((entry) => entry.length > 0);
         }
 
@@ -1435,10 +1435,9 @@ export const PealBetterAuthLive: Layer.Layer<
         return false;
       }
       try {
-        const pathname = new URL(request.url, config.apiUrl).pathname
-          .replace(/\/+/gu, "/")
-          .replace(/\/+$/u, "")
-          .toLowerCase();
+        const pathname = stripTrailingSlashes(
+          new URL(request.url, config.apiUrl).pathname.replace(/\/+/gu, "/"),
+        ).toLowerCase();
 
         return pathname.endsWith("/delete-user");
       } catch {

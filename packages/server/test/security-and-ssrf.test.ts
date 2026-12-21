@@ -12,13 +12,15 @@ import { AuthService, AuthServiceLive, SessionLive } from "../src/auth/AuthServi
 import { PealBetterAuthLive } from "../src/auth/EnterpriseAuth.ts";
 import { TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
-import { ServerConfigTest } from "../src/config/ServerConfig.ts";
+import { resolvePostHogApiHost, ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
+import { resolveSafeAppRedirectUrl } from "../src/http/HttpHelpers.ts";
 import { PealFullServerRoutes } from "../src/http/PealHttpServer.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import { PublicHttp, PublicHttpFake, validateOutboundUrl } from "../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
+import { stripTrailingSlashes } from "../src/shared/ServerHelpers.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
@@ -459,4 +461,42 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
         }),
       ),
   );
+
+  it("strips trailing slashes in linear time across PostHog host and redirect URL helpers", () => {
+    const manySlashes = "/".repeat(50_000);
+    const startedAt = performance.now();
+
+    expect(stripTrailingSlashes(`https://app.peal.example${manySlashes}`)).toBe(
+      "https://app.peal.example",
+    );
+    expect(stripTrailingSlashes(manySlashes)).toBe("");
+    expect(
+      resolvePostHogApiHost({
+        posthogApiHost: Option.some(`https://eu.posthog.com${manySlashes}`),
+        posthogHost: "https://eu.i.posthog.com",
+      }),
+    ).toBe("https://eu.posthog.com");
+    expect(
+      resolvePostHogApiHost({
+        posthogApiHost: Option.none(),
+        posthogHost: `https://eu.i.posthog.com${manySlashes}`,
+      }),
+    ).toBe("https://eu.posthog.com");
+    expect(
+      resolveSafeAppRedirectUrl(
+        "/settings/billing",
+        "/home",
+        `https://app.peal.example${manySlashes}`,
+      ),
+    ).toBe("https://app.peal.example/settings/billing");
+    expect(
+      resolveSafeAppRedirectUrl(
+        "https://evil.example/phish",
+        "/home",
+        `https://app.peal.example${manySlashes}`,
+      ),
+    ).toBeNull();
+
+    expect(performance.now() - startedAt).toBeLessThan(500);
+  });
 });

@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 
 export const DEV_AUTH_SECRET_PLACEHOLDER = "dev-only-better-auth-secret-replace-in-production";
 export const DEV_ENCRYPTION_KEY_PLACEHOLDER = "dev-only-encryption-key-replace-in-production";
@@ -101,10 +102,10 @@ export const resolvePostHogApiHost = (
   config: Pick<ServerConfigValues, "posthogApiHost" | "posthogHost">,
 ): string => {
   if (Option.isSome(config.posthogApiHost)) {
-    return config.posthogApiHost.value.replace(/\/+$/u, "");
+    return stripTrailingSlashes(config.posthogApiHost.value);
   }
 
-  const trimmed = config.posthogHost.replace(/\/+$/u, "");
+  const trimmed = stripTrailingSlashes(config.posthogHost);
 
   return trimmed
     .replace("://eu.i.posthog.com", "://eu.posthog.com")
@@ -133,14 +134,6 @@ const defaultAxiomStage = (nodeEnv: string): string => {
  * Accepts either a root OTLP base URL (`https://eu-central-1.aws.edge.axiom.co`) or a
  * signal-suffixed endpoint (`.../v1/traces`, `.../v1/logs`, `.../v1/metrics`).
  */
-const stripTrailingSlashes = (value: string): string => {
-  let end = value.length;
-  while (end > 0 && value.charCodeAt(end - 1) === 47) {
-    end -= 1;
-  }
-  return value.slice(0, end);
-};
-
 const stripOtlpSignalSuffix = (value: string): string => {
   const lower = value.toLowerCase();
   for (const suffix of ["/v1/traces", "/v1/logs", "/v1/metrics"]) {

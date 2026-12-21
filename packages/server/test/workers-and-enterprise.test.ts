@@ -53,6 +53,7 @@ import { syncWorkspaceMetricsOnce } from "../src/workers/MetricsSyncWorker.ts";
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 import { runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
 import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts";
+import { matchesRoute, matchesRoutePrefix } from "./mock-url.ts";
 
 describe("AES-256-GCM TokenVault", () => {
   it.effect("encrypts with random IVs, decrypts cleanly, and fails closed on tampering", () =>
@@ -94,10 +95,15 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
 
         const metaInsightsShouldFail = { current: false };
         const fakeHttp = PublicHttpFake((req) => {
-          if (req.url.includes("open.tiktokapis.com/v2/post/publish/video/init/")) {
+          const parsedUrl = new URL(req.url);
+          if (
+            matchesRoutePrefix(parsedUrl, "open.tiktokapis.com", "/v2/post/publish/video/init/")
+          ) {
             return { body: JSON.stringify({ data: { publish_id: "tt_live_1" } }), status: 200 };
           }
-          if (req.url.includes("open.tiktokapis.com/v2/post/publish/status/fetch/")) {
+          if (
+            matchesRoutePrefix(parsedUrl, "open.tiktokapis.com", "/v2/post/publish/status/fetch/")
+          ) {
             return {
               body: JSON.stringify({
                 data: { publicaly_available_post_id: [], status: "PUBLISH_COMPLETE" },
@@ -105,7 +111,10 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
               status: 200,
             };
           }
-          if (req.url.includes("api.linkedin.com/rest/posts") && req.method === "GET") {
+          if (
+            matchesRoutePrefix(parsedUrl, "api.linkedin.com", "/rest/posts") &&
+            req.method === "GET"
+          ) {
             return {
               body: JSON.stringify({
                 elements: [{ id: "urn:li:share:native_ent_1", publishedAt: 1_765_700_000_000 }],
@@ -113,7 +122,7 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
               status: 200,
             };
           }
-          if (req.url.includes("graph.facebook.com") && req.url.includes("/insights")) {
+          if (matchesRoute(parsedUrl, "graph.facebook.com", "/insights")) {
             if (metaInsightsShouldFail.current) {
               return { body: JSON.stringify({ error: { message: "Meta API 503" } }), status: 503 };
             }

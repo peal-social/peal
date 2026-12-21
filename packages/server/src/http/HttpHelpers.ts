@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { AuthService } from "../auth/AuthService.ts";
 import type { OperationalStore } from "../db/OperationalStore.ts";
+import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 
 export const randomTokenHex = (byteLength: number): string => {
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(byteLength));
@@ -277,7 +278,7 @@ export const resolveSafeAppRedirectUrl = (
   fallbackPath: string,
   appUrl: string,
 ): string | null => {
-  const base = appUrl.replace(/\/+$/u, "");
+  const base = stripTrailingSlashes(appUrl);
   let allowedOrigin: string;
   try {
     allowedOrigin = new URL(base).origin;

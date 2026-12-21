@@ -25,6 +25,7 @@ import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
+import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogService.ts";
 import {
   randomBase64Url,
@@ -428,7 +429,7 @@ export const startSocialOAuthFlow = (input: {
         ),
       );
 
-    const apiBase = config.apiUrl.replace(/\/+$/u, "");
+    const apiBase = stripTrailingSlashes(config.apiUrl);
     const callbackUrl = `${apiBase}/api/oauth/social/${input.platform}/callback`;
     const desc = SOCIAL_OAUTH_DESCRIPTORS[input.platform];
     const scopes = resolveSocialOAuthScopes(input.platform, effectiveLoginKind);
@@ -519,7 +520,7 @@ export const startAdOAuthFlow = (input: {
         ),
       );
 
-    const apiBase = config.apiUrl.replace(/\/+$/u, "");
+    const apiBase = stripTrailingSlashes(config.apiUrl);
     const callbackUrl = `${apiBase}/api/oauth/ads/${input.network}/callback`;
     const desc = AD_OAUTH_DESCRIPTORS[input.network];
     const url = new URL(desc.authUrl);
@@ -808,7 +809,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           );
         }
 
-        const apiBase = config.apiUrl.replace(/\/+$/u, "");
+        const apiBase = stripTrailingSlashes(config.apiUrl);
         const callbackUrl = `${apiBase}/api/oauth/social/${platform}/callback`;
         const desc = SOCIAL_OAUTH_DESCRIPTORS[platform];
 
@@ -1153,7 +1154,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
         }
 
         const body = yield* readBoundedJsonBody(request, BlueskyConnectBodySchema);
-        const rawService = (body.serviceUrl ?? "https://bsky.social").trim().replace(/\/+$/u, "");
+        const rawService = stripTrailingSlashes((body.serviceUrl ?? "https://bsky.social").trim());
         const validated = yield* validateOutboundUrl(rawService).pipe(
           Effect.mapError((err) =>
             HttpServerResponse.jsonUnsafe(
@@ -1575,7 +1576,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           );
         }
 
-        const apiBase = config.apiUrl.replace(/\/+$/u, "");
+        const apiBase = stripTrailingSlashes(config.apiUrl);
         const callbackUrl = `${apiBase}/api/oauth/ads/${network}/callback`;
         const desc = AD_OAUTH_DESCRIPTORS[network];
         const form = new URLSearchParams();

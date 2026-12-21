@@ -11,6 +11,8 @@ import path from "node:path";
 import { parseStrictFlags, readStringFlag } from "@peal/utils/cli";
 import { Schema } from "effect";
 
+import { stripNonMarkup, stripSkippedRanges } from "./check-site-links.ts";
+
 export type SmokeEndpointKind =
   | "html"
   | "text"
@@ -116,16 +118,40 @@ const decodeJsonItems = Schema.decodeUnknownSync(
   Schema.fromJsonString(JsonItemsEnvelopeSchema)
 );
 
-const STRIP_NON_MARKUP_RE =
-  /<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>|<!--[\s\S]*?-->/giu;
-
 const H1_OPEN_RE = /<h1(?:\s[^>]*)?>/giu;
 const TITLE_RE = /<title(?:\s[^>]*)?>(?<text>[\s\S]*?)<\/title>/iu;
 const LINK_TAG_RE = /<link\b[^>]*>/giu;
 const META_TAG_RE = /<meta\b[^>]*>/giu;
 
-const XML_STRIP_IGNORABLE_RE =
-  /<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>/gu;
+const XML_IGNORABLE_DELIMITERS: readonly (readonly [string, string])[] = [
+  ["<![CDATA[", "]]>"],
+  ["<!--", "-->"],
+  ["<?", "?>"],
+];
+
+const stripXmlIgnorable = (xml: string): string | null => {
+  let hasUnclosedConstruct = false;
+
+  const stripped = stripSkippedRanges(xml, (ltIdx) => {
+    for (const [open, close] of XML_IGNORABLE_DELIMITERS) {
+      if (xml.startsWith(open, ltIdx)) {
+        const end = xml.indexOf(close, ltIdx + open.length);
+
+        if (end === -1) {
+          hasUnclosedConstruct = true;
+
+          return xml.length;
+        }
+
+        return end + close.length;
+      }
+    }
+
+    return null;
+  });
+
+  return hasUnclosedConstruct ? null : stripped;
+};
 
 const XML_TAG_RE =
   /<(?<closing>\/)?(?<name>[A-Za-z_][\w:.-]*)(?<attrs>(?:"[^"]*"|'[^']*'|[^>"'])*?)(?<selfClose>\/)?>/gu;
@@ -376,7 +402,7 @@ export const validateHtmlDocument = (
   html: string
 ): readonly SmokeFailure[] => {
   const failures: SmokeFailure[] = [];
-  const cleaned = html.replaceAll(STRIP_NON_MARKUP_RE, "");
+  const cleaned = stripNonMarkup(html);
 
   const h1Count = cleaned.match(H1_OPEN_RE)?.length ?? 0;
 
@@ -454,6 +480,105 @@ export const findDuplicatedHeaderValues = (
   return failures;
 };
 
+type XmlRootParseResult =
+  | { readonly failure: SmokeFailure; readonly ok: false }
+  | { readonly ok: true; readonly rootTag: string };
+
+interface XmlParseState {
+  rootClosed: boolean;
+  rootTag: string | null;
+  readonly stack: string[];
+}
+
+const xmlWellFormedFailure = (
+  routePath: string,
+  message: string
+): SmokeFailure => ({
+  check: "xml-wellformed",
+  message,
+  path: routePath,
+});
+
+const applyXmlTag = (
+  routePath: string,
+  state: XmlParseState,
+  match: RegExpMatchArray
+): SmokeFailure | null => {
+  const isClosing = match.groups?.["closing"] === "/";
+  const isSelfClosing = match.groups?.["selfClose"] === "/";
+  const name = match.groups?.["name"] ?? "";
+
+  if (isClosing) {
+    const top = state.stack.pop();
+
+    if (top !== name) {
+      return xmlWellFormedFailure(
+        routePath,
+        `Mismatched XML closing tag </${name}> (expected </${top ?? "none"}>).`
+      );
+    }
+
+    state.rootClosed = state.stack.length === 0;
+
+    return null;
+  }
+
+  if (state.rootClosed) {
+    return xmlWellFormedFailure(
+      routePath,
+      `Unexpected trailing XML element <${name}> after closing root element.`
+    );
+  }
+
+  state.rootTag ??= name;
+
+  if (!isSelfClosing) {
+    state.stack.push(name);
+  } else if (state.stack.length === 0) {
+    state.rootClosed = true;
+  }
+
+  return null;
+};
+
+const findXmlRootTag = (
+  routePath: string,
+  withoutIgnorable: string
+): XmlRootParseResult => {
+  const state: XmlParseState = {
+    rootClosed: false,
+    rootTag: null,
+    stack: [],
+  };
+
+  for (const match of withoutIgnorable.matchAll(XML_TAG_RE)) {
+    const failure = applyXmlTag(routePath, state, match);
+
+    if (failure !== null) {
+      return { failure, ok: false };
+    }
+  }
+
+  if (state.rootTag === null) {
+    return {
+      failure: xmlWellFormedFailure(routePath, "No XML root element found."),
+      ok: false,
+    };
+  }
+
+  if (state.stack.length > 0) {
+    return {
+      failure: xmlWellFormedFailure(
+        routePath,
+        `Unclosed XML element(s): ${state.stack.join(", ")}.`
+      ),
+      ok: false,
+    };
+  }
+
+  return { ok: true, rootTag: state.rootTag };
+};
+
 export const validateXmlDocument = (
   routePath: string,
   xml: string,
@@ -463,90 +588,35 @@ export const validateXmlDocument = (
 
   if (trimmed.length === 0 || !trimmed.startsWith("<")) {
     return [
-      {
-        check: "xml-wellformed",
-        message: "XML response is empty or does not start with an XML tag.",
-        path: routePath,
-      },
+      xmlWellFormedFailure(
+        routePath,
+        "XML response is empty or does not start with an XML tag."
+      ),
     ];
   }
 
-  const withoutIgnorable = trimmed.replaceAll(XML_STRIP_IGNORABLE_RE, "");
-  const stack: string[] = [];
-  let rootTag: string | null = null;
-  let rootClosed = false;
+  const withoutIgnorable = stripXmlIgnorable(trimmed);
 
-  for (const match of withoutIgnorable.matchAll(XML_TAG_RE)) {
-    const isClosing = match.groups?.["closing"] === "/";
-    const isSelfClosing = match.groups?.["selfClose"] === "/";
-    const name = match.groups?.["name"] ?? "";
-
-    if (isClosing) {
-      const top = stack.pop();
-
-      if (top !== name) {
-        return [
-          {
-            check: "xml-wellformed",
-            message: `Mismatched XML closing tag </${name}> (expected </${top ?? "none"}>).`,
-            path: routePath,
-          },
-        ];
-      }
-
-      if (stack.length === 0) {
-        rootClosed = true;
-      }
-
-      continue;
-    }
-
-    if (rootClosed) {
-      return [
-        {
-          check: "xml-wellformed",
-          message: `Unexpected trailing XML element <${name}> after closing root element.`,
-          path: routePath,
-        },
-      ];
-    }
-
-    rootTag ??= name;
-
-    if (isSelfClosing) {
-      if (stack.length === 0) {
-        rootClosed = true;
-      }
-    } else {
-      stack.push(name);
-    }
-  }
-
-  if (rootTag === null) {
+  if (withoutIgnorable === null) {
     return [
-      {
-        check: "xml-wellformed",
-        message: "No XML root element found.",
-        path: routePath,
-      },
+      xmlWellFormedFailure(
+        routePath,
+        "Unclosed XML comment, CDATA section, or processing instruction."
+      ),
     ];
   }
 
-  if (stack.length > 0) {
-    return [
-      {
-        check: "xml-wellformed",
-        message: `Unclosed XML element(s): ${stack.join(", ")}.`,
-        path: routePath,
-      },
-    ];
+  const parsed = findXmlRootTag(routePath, withoutIgnorable);
+
+  if (!parsed.ok) {
+    return [parsed.failure];
   }
 
-  if (expectedRootTag !== undefined && rootTag !== expectedRootTag) {
+  if (expectedRootTag !== undefined && parsed.rootTag !== expectedRootTag) {
     return [
       {
         check: "xml-root",
-        message: `Expected XML root element <${expectedRootTag}>, found <${rootTag}>.`,
+        message: `Expected XML root element <${expectedRootTag}>, found <${parsed.rootTag}>.`,
         path: routePath,
       },
     ];

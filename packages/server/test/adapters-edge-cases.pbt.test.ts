@@ -53,6 +53,7 @@ import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/Pe
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
+import { isHostOrSubdomain, matchesRoute } from "./mock-url.ts";
 
 const utf8Encoder = new TextEncoder();
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
@@ -417,6 +418,7 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
         let threadsPubCount = 0;
 
         const fakeHttp = PublicHttpFake((req) => {
+          const parsedUrl = new URL(req.url);
           if (req.url === "https://cdn.peal.example/huge.mp4") {
             return {
               body: "small",
@@ -481,7 +483,7 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
             };
           }
 
-          if (req.url.includes("graph.threads.net") && req.url.includes("/threads_publish")) {
+          if (matchesRoute(parsedUrl, "graph.threads.net", "/threads_publish")) {
             threadsPubCount += 1;
             return {
               body: JSON.stringify({ id: `th_id_${String(threadsPubCount)}` }),
@@ -489,13 +491,13 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
             };
           }
 
-          if (req.url.includes("graph.threads.net") && req.url.includes("/threads")) {
+          if (matchesRoute(parsedUrl, "graph.threads.net", "/threads")) {
             return { body: JSON.stringify({ id: "th_cont_1" }), status: 200 };
           }
 
           if (
-            req.url.includes("googleapis.com") &&
-            req.url.includes("videos") &&
+            isHostOrSubdomain(parsedUrl, "googleapis.com") &&
+            parsedUrl.pathname.includes("videos") &&
             req.method === "POST"
           ) {
             const decodedBody =

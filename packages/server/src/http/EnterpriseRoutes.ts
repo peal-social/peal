@@ -29,7 +29,7 @@ import {
   validateMediaUpload,
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
-import { timingSafeEqualHex } from "../shared/ServerHelpers.ts";
+import { stripTrailingSlashes, timingSafeEqualHex } from "../shared/ServerHelpers.ts";
 import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogService.ts";
 import {
   isSafeIdentifier,
@@ -80,7 +80,7 @@ const normalizeAuthPath = (rawUrl: string, baseUrl: string): string => {
   } catch {
     // Keep raw pathname if percent-encoding is malformed
   }
-  return pathname.replace(/\/+/gu, "/").replace(/\/+$/u, "").toLowerCase();
+  return stripTrailingSlashes(pathname.replace(/\/+/gu, "/")).toLowerCase();
 };
 const localMediaObjects = new Map<string, LocalMediaObject>();
 
@@ -335,7 +335,7 @@ const PresignMediaBodySchema = Schema.Struct({
 });
 
 const defaultSamlConfig = (workspaceId: string, apiUrl: string): EnterpriseSamlRecord => {
-  const base = apiUrl.replace(/\/+$/u, "");
+  const base = stripTrailingSlashes(apiUrl);
   const providerId = `peal_${workspaceId}`;
 
   return {
@@ -355,7 +355,7 @@ const defaultSamlConfig = (workspaceId: string, apiUrl: string): EnterpriseSamlR
 };
 
 const defaultScimConfig = (workspaceId: string, apiUrl: string): EnterpriseScimRecord => {
-  const base = apiUrl.replace(/\/+$/u, "");
+  const base = stripTrailingSlashes(apiUrl);
 
   return {
     connectionId: `scim_${workspaceId}`,
@@ -546,7 +546,7 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         const incomingUrl = new URL(request.url, config.apiUrl);
         const suffix = incomingUrl.pathname.replace(/^\/pulse\/site\/e/u, "") || "/";
-        const upstreamBase = config.posthogHost.replace(/\/+$/u, "");
+        const upstreamBase = stripTrailingSlashes(config.posthogHost);
         const parsedBase = new URL(upstreamBase);
         const resolvedTarget = new URL(`${suffix}${incomingUrl.search}`, parsedBase);
 
