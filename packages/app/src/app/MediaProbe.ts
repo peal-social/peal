@@ -81,7 +81,15 @@ export const formatDurationLabel = (durationMs: number | null | undefined): stri
 
 const tryCreateObjectUrl = (file: Blob): string | null => {
   try {
-    return URL.createObjectURL(file);
+    const raw = URL.createObjectURL(file);
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "blob:" || /["'&<>]/.test(raw)) {
+      safeRevokeObjectUrl(raw);
+
+      return null;
+    }
+
+    return encodeURI(raw);
   } catch {
     return null;
   }

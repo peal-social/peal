@@ -473,6 +473,27 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
       const probedVid = await probeMediaFileMetadata(new Blob(["vid"]), "video/mp4");
       assert.deepStrictEqual(probedVid, { durationMs: 605_000, height: 720, width: 1280 });
       assert.strictEqual(revokedUrl, "blob:mock-video");
+
+      // Rejects non-blob URLs or URLs containing HTML metacharacters without assigning video.src
+      revokedUrl = "";
+      Object.defineProperty(URL, "createObjectURL", {
+        configurable: true,
+        value: () => "https://evil.example/video.mp4",
+        writable: true,
+      });
+      const rejectedProtocol = await probeMediaFileMetadata(new Blob(["vid"]), "video/mp4");
+      assert.deepStrictEqual(rejectedProtocol, { durationMs: null, height: null, width: null });
+      assert.strictEqual(revokedUrl, "https://evil.example/video.mp4");
+
+      revokedUrl = "";
+      Object.defineProperty(URL, "createObjectURL", {
+        configurable: true,
+        value: () => "blob:https://peal.test/<script>",
+        writable: true,
+      });
+      const rejectedHtml = await probeMediaFileMetadata(new Blob(["vid"]), "video/mp4");
+      assert.deepStrictEqual(rejectedHtml, { durationMs: null, height: null, width: null });
+      assert.strictEqual(revokedUrl, "blob:https://peal.test/<script>");
     } finally {
       if (origCreateUrlDesc !== undefined) {
         Object.defineProperty(URL, "createObjectURL", origCreateUrlDesc);
