@@ -11,7 +11,16 @@ import {
   MediaAssetId,
   WorkspaceId,
 } from "../src/Ids.ts";
-import { entitlementsFor, planRateCard, xApiCostCents } from "../src/Pricing.ts";
+import {
+  computeXPostUsageChargeCents,
+  effectiveMonthlyXUsage,
+  entitlementsFor,
+  hasUsageMonthAdvanced,
+  isXLinkPostBlocked,
+  planRateCard,
+  utcYearMonth,
+  xApiCostCents,
+} from "../src/Pricing.ts";
 import { roleHasCapability } from "../src/Roles.ts";
 import {
   deliveryOf,
@@ -161,5 +170,127 @@ describe("Standard Webhooks catalogue", () => {
 
       expect(Option.isSome(decoded)).toBe(true);
     }
+  });
+
+  it("evaluates X link-post blocking, UTC month rollover, and multi-part X usage charges accurately", () => {
+    expect(
+      isXLinkPostBlocked({
+        billingEnabled: true,
+        tier: "pro",
+        xBillingMode: "includedAllowance",
+      }),
+    ).toBe(true);
+    expect(
+      isXLinkPostBlocked({
+        billingEnabled: true,
+        tier: "pro",
+        xBillingMode: "atCostCapped",
+      }),
+    ).toBe(true);
+    expect(
+      isXLinkPostBlocked({
+        billingEnabled: true,
+        tier: "pro",
+        xBillingMode: "byoApp",
+      }),
+    ).toBe(false);
+    expect(
+      isXLinkPostBlocked({
+        billingEnabled: true,
+        tier: "selfHosted",
+        xBillingMode: "includedAllowance",
+      }),
+    ).toBe(false);
+    expect(
+      isXLinkPostBlocked({
+        billingEnabled: false,
+        tier: "pro",
+        xBillingMode: "includedAllowance",
+      }),
+    ).toBe(false);
+
+    expect(utcYearMonth(Date.UTC(2026, 11, 20))).toBe("2026-12");
+    expect(hasUsageMonthAdvanced(undefined, "2026-12")).toBe(false);
+    expect(hasUsageMonthAdvanced("", "2026-12")).toBe(false);
+    expect(hasUsageMonthAdvanced("2026-12", "2026-12")).toBe(false);
+    expect(hasUsageMonthAdvanced("2027-01", "2026-12")).toBe(false);
+    expect(hasUsageMonthAdvanced("2026-11", "2026-12")).toBe(true);
+
+    const sameMonth = effectiveMonthlyXUsage(
+      { usageMonth: "2026-12", xMonthSpendCents: 6, xStandardPostsUsed: 25 },
+      Date.UTC(2026, 11, 28),
+    );
+    expect(sameMonth).toEqual({
+      currentMonth: "2026-12",
+      rolledOver: false,
+      xMonthSpendCents: 6,
+      xStandardPostsUsed: 25,
+    });
+
+    const rolledMonth = effectiveMonthlyXUsage(
+      { usageMonth: "2026-12", xMonthSpendCents: 6, xStandardPostsUsed: 25 },
+      Date.UTC(2027, 0, 1),
+    );
+    expect(rolledMonth).toEqual({
+      currentMonth: "2027-01",
+      rolledOver: true,
+      xMonthSpendCents: 0,
+      xStandardPostsUsed: 0,
+    });
+
+    expect(
+      computeXPostUsageChargeCents({
+        billingEnabled: false,
+        postCount: 50,
+        standardPostsUsed: 100,
+        tier: "free",
+        xBillingMode: "includedAllowance",
+      }),
+    ).toBe(0);
+    expect(
+      computeXPostUsageChargeCents({
+        billingEnabled: true,
+        postCount: 50,
+        standardPostsUsed: 100,
+        tier: "selfHosted",
+        xBillingMode: "includedAllowance",
+      }),
+    ).toBe(0);
+    expect(
+      computeXPostUsageChargeCents({
+        billingEnabled: true,
+        postCount: 50,
+        standardPostsUsed: 100,
+        tier: "free",
+        xBillingMode: "byoApp",
+      }),
+    ).toBe(0);
+    expect(
+      computeXPostUsageChargeCents({
+        billingEnabled: true,
+        postCount: 2,
+        standardPostsUsed: 28,
+        tier: "free",
+        xBillingMode: "includedAllowance",
+      }),
+    ).toBe(0);
+    expect(
+      computeXPostUsageChargeCents({
+        billingEnabled: true,
+        postCount: 4,
+        standardPostsUsed: 28,
+        tier: "free",
+        xBillingMode: "atCostCapped",
+      }),
+    ).toBe(4);
+    expect(
+      computeXPostUsageChargeCents({
+        billingEnabled: true,
+        postCount: 3,
+        standardPostsUsed: 200,
+        tier: "pro",
+        xBillingMode: "atCostCapped",
+      }),
+    ).toBe(6);
   });
 });

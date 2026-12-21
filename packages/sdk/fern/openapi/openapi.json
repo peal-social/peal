@@ -8470,6 +8470,10 @@
                         "tier": {
                           "$ref": "#/components/schemas/PlanTier"
                         },
+                        "usageMonth": {
+                          "type": "string",
+                          "description": "UTC calendar month in YYYY-MM format"
+                        },
                         "xBillingMode": {
                           "$ref": "#/components/schemas/XBillingMode"
                         },

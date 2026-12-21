@@ -4,6 +4,7 @@ import { ReconnectAlertFailed, ReconnectAlerts } from "@peal/domain";
 import type { PealEmail, RenderedEmail } from "@peal/emails";
 import { renderEmail } from "@peal/emails";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
@@ -12,7 +13,7 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
-import { OperationalStore } from "../db/OperationalStore.ts";
+import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 
 export const mailDeliveryFailuresTotal = Metric.counter("peal.mail.failures", {
   description: "Total transactional email delivery failures",
@@ -214,6 +215,11 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
             ? [`alerts+${args.workspaceId}@${fromDomain}`]
             : [];
         const recipients = ownerEmails.length > 0 ? ownerEmails : fallbackRecipients;
+        const eventBucket =
+          args.expiresAt !== null
+            ? `exp-${String(Math.floor(DateTime.toEpochMillis(args.expiresAt) / 86_400_000))}`
+            : "needs-reconnect";
+        const reasonDigest = (yield* sha256Hex(args.reason)).slice(0, 12);
 
         yield* Effect.forEach(
           recipients,
@@ -228,7 +234,7 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
                   reconnectUrl,
                   workspaceName: args.workspaceId,
                 },
-                idempotencyKey: `reconnect-${args.workspaceId}-${args.socialAccountId}-${recipient}`,
+                idempotencyKey: `reconnect-${args.workspaceId}-${args.socialAccountId}-${eventBucket}-${reasonDigest}-${recipient}`,
                 to: recipient,
               })
               .pipe(Effect.mapError((err) => new ReconnectAlertFailed({ reason: err.reason }))),

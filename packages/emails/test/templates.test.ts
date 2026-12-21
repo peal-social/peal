@@ -64,4 +64,36 @@ describe("Peal transactional emails", () => {
     expect(alert.subject).toContain("@pealsocial");
     expect(alert.text).toContain("48 hours");
   });
+
+  it("renders exact network labels for all four paid ad networks in approval emails", () => {
+    const cases = [
+      { expectedLabel: "Meta Ads", network: "meta" as const },
+      { expectedLabel: "Google Ads", network: "google" as const },
+      { expectedLabel: "TikTok Ads", network: "tiktok" as const },
+      { expectedLabel: "X Ads", network: "x" as const },
+    ];
+
+    for (const testCase of cases) {
+      const rendered = renderEmail({
+        currentValue: "$50/day",
+        field: "dailyBudget",
+        kind: "adChangePendingApproval",
+        network: testCase.network,
+        proposedValue: "$75/day",
+        rationale: "Scale top-performing campaign",
+        reviewUrl: "https://app.peal.social/ws_1/ads/approvals",
+        workspaceName: "Northwind Agency",
+      });
+
+      expect(rendered.subject).toContain(testCase.expectedLabel);
+      expect(rendered.text).toContain(testCase.expectedLabel);
+      expect(rendered.html).toContain(testCase.expectedLabel);
+
+      if (testCase.network !== "google") {
+        expect(rendered.subject).not.toContain("Google Ads");
+        expect(rendered.text).not.toContain("Google Ads");
+        expect(rendered.html).not.toContain("Google Ads");
+      }
+    }
+  });
 });

@@ -746,6 +746,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           assert.isDefined(srvEnv["S3_ENDPOINT"]);
           assert.isDefined(srvEnv["S3_ACCESS_KEY_ID"]);
           assert.isDefined(srvEnv["S3_SECRET_ACCESS_KEY"]);
+          assert.isDefined(srvEnv["STRIPE_BILLING_PORTAL_CONFIGURATION"]);
           assert.isDefined(srvEnv["STRIPE_PRICE_PRO"]);
           assert.isDefined(srvEnv["STRIPE_PRICE_AGENCY"]);
           assert.isDefined(srvEnv["STRIPE_PRICE_SCALE"]);

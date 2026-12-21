@@ -504,6 +504,16 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     },
   ],
   [
+    "STRIPE_BILLING_PORTAL_CONFIGURATION",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) enabling self-serve plan switching (`subscription_update`) and payment-method management in Stripe's hosted Customer Portal.",
+      requiredDisplay: "No",
+      section: "integrations",
+    },
+  ],
+  [
     "STRIPE_PRICE_AGENCY",
     {
       defaultDisplay: "—",

@@ -1,4 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import { retryPolicyDelivery } from "../shared/PolicyRetry.ts";
@@ -46,7 +47,7 @@ export const TokenExpiryAlertingLive = TokenExpiryAlerting.toLayer(
               alerts.notifyReconnectRequired({
                 expiresAt: expiring.expiresAt,
                 platform: expiring.platform,
-                reason: "OAuth token expires within 48 hours.",
+                reason: `OAuth token expires on ${DateTime.formatIso(expiring.expiresAt)}. Reconnect before scheduled posts run.`,
                 socialAccountId: expiring.socialAccountId,
                 workspaceId: expiring.workspaceId,
               }),

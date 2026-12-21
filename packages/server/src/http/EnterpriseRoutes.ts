@@ -30,6 +30,7 @@ import {
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
 import { stripTrailingSlashes, timingSafeEqualHex } from "../shared/ServerHelpers.ts";
+import { PostHogService } from "../telemetry/PostHogService.ts";
 import {
   isSafeIdentifier,
   randomTokenHex,
@@ -381,6 +382,7 @@ export const EnterpriseRoutes = HttpRouter.use(
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
+    const maybePostHog = yield* Effect.serviceOption(PostHogService);
 
     const withRouteServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       effect.pipe(
@@ -477,7 +479,15 @@ export const EnterpriseRoutes = HttpRouter.use(
         const rawBody = yield* readBoundedRequestText(request, MAX_STRIPE_WEBHOOK_BYTES);
         const signatureHeader = request.headers["stripe-signature"];
 
-        return yield* withRouteServices(processStripeWebhook({ rawBody, signatureHeader })).pipe(
+        let webhookEffect = withRouteServices(processStripeWebhook({ rawBody, signatureHeader }));
+        if (Option.isSome(maybePublicHttp)) {
+          webhookEffect = Effect.provideService(webhookEffect, PublicHttp, maybePublicHttp.value);
+        }
+        if (Option.isSome(maybePostHog)) {
+          webhookEffect = Effect.provideService(webhookEffect, PostHogService, maybePostHog.value);
+        }
+
+        return yield* webhookEffect.pipe(
           Effect.map((outcome) => HttpServerResponse.jsonUnsafe(outcome)),
           Effect.catchTag("StripeWebhookError", (err) =>
             Effect.succeed(

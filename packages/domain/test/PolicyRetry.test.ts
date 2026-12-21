@@ -11,7 +11,10 @@ import {
   WorkspaceId,
 } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
+import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import { Access, AccessHandlers } from "../src/access/Access.model.ts";
 import { ErasureDeliveryFailed, ErasureNotifier } from "../src/access/ErasureNotifier.external.ts";
 import { Workspace } from "../src/access/Workspace.aggregate.ts";
@@ -37,6 +40,15 @@ import {
   RollbackAdChange,
 } from "../src/ads/AdChangeProposal.aggregate.ts";
 import { AdExecutor, Ads, AdsHandlers, WorkspaceAds } from "../src/ads/Ads.model.ts";
+import { Billing, BillingHandlers } from "../src/billing/Billing.model.ts";
+import { BillingAccount } from "../src/billing/BillingAccount.aggregate.ts";
+import {
+  BillingInitialized,
+  CancelSubscription,
+  PlanTierChanged,
+  SubscriptionCanceled,
+} from "../src/billing/BillingAccount.command.ts";
+import { PaymentProvider, PaymentSyncFailed } from "../src/billing/PaymentProvider.external.ts";
 import { Post } from "../src/publishing/Post.aggregate.ts";
 import { PostCreated, PostScheduled, SchedulePost } from "../src/publishing/Post.command.ts";
 import {
@@ -47,6 +59,7 @@ import {
 } from "../src/publishing/Publishing.model.ts";
 import { humanMember, system } from "../src/shared/Actor.ts";
 import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
+import { retryPolicyDeliveryOrDie } from "../src/shared/PolicyRetry.ts";
 
 const wsId = WorkspaceId.make("ws_policy_guard");
 const ownerId = UserId.make("usr_policy_owner");
@@ -337,5 +350,77 @@ describe("Policy retry guards & pre-upgrade rollback safety", () => {
         }),
       );
     },
+  );
+
+  it.live(
+    "retryPolicyDeliveryOrDie and BillingSyncLive retry transient Stripe errors and propagate exhaustion as a defect for runtime redelivery",
+    () =>
+      Effect.gen(function* () {
+        let attempts = 0;
+        const exhaustedExit = yield* Effect.exit(
+          retryPolicyDeliveryOrDie(
+            "BillingSync.cancelSubscription",
+            { stripeSubscriptionId: "sub_retry_fail_1", workspaceId: wsId },
+            Effect.sync(() => {
+              attempts += 1;
+            }).pipe(
+              Effect.andThen(
+                Effect.fail(new PaymentSyncFailed({ reason: "Stripe 503 Service Unavailable" })),
+              ),
+            ),
+          ),
+        );
+
+        expect(attempts).toBe(3);
+        expect(Exit.isFailure(exhaustedExit)).toBe(true);
+        if (Exit.isFailure(exhaustedExit)) {
+          expect(Cause.hasDies(exhaustedExit.cause)).toBe(true);
+        }
+
+        // BillingSyncLive retries transient PaymentProvider failures and succeeds when Stripe recovers
+        const billingStory = Story.make(Billing, {
+          layer: BillingHandlers,
+          stub: [PaymentProvider],
+        });
+        const billingRef = BillingAccount.ref(wsId);
+        yield* billingStory(
+          Story.given(
+            billingRef,
+            new BillingInitialized({ billingEnabled: true, tier: "free", workspaceId: wsId }),
+            new PlanTierChanged({
+              hasPaymentMethod: true,
+              stripeCustomerId: "cus_retry_ok_1",
+              stripeSubscriptionId: "sub_retry_ok_1",
+              tier: "pro",
+              workspaceId: wsId,
+            }),
+          ),
+          Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+          Story.when(new CancelSubscription({ cancelImmediately: false, workspaceId: wsId })),
+          Story.then(
+            billingRef,
+            new SubscriptionCanceled({
+              cancelImmediately: false,
+              stripeSubscriptionId: "sub_retry_ok_1",
+              workspaceId: wsId,
+            }),
+          ),
+          Story.call(PaymentProvider.cancelSubscription, {
+            cancelImmediately: false,
+            stripeSubscriptionId: "sub_retry_ok_1",
+            workspaceId: wsId,
+          }),
+          Story.fail(
+            PaymentProvider.cancelSubscription,
+            new PaymentSyncFailed({ reason: "Stripe 503 transient" }),
+          ),
+          Story.call(PaymentProvider.cancelSubscription, {
+            cancelImmediately: false,
+            stripeSubscriptionId: "sub_retry_ok_1",
+            workspaceId: wsId,
+          }),
+          Story.succeed(PaymentProvider.cancelSubscription, { canceled: true }),
+        );
+      }),
   );
 });

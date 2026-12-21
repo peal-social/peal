@@ -1182,6 +1182,14 @@ export const runTokenHealthOnce = (
               }
 
               expiringSoonCount += 1;
+              const connectionsBeforeMark = yield* peal.WorkspaceConnections.get(workspaceId, {
+                headers,
+              }).pipe(Effect.orElseSucceed(() => null));
+              const statusBeforeMark =
+                connectionsBeforeMark?.connections[beforeRow.accountRefId]?.status;
+              const willTriggerExpiringSoonPolicy =
+                statusBeforeMark !== "expiringSoon" && statusBeforeMark !== "needsReconnect";
+
               yield* peal
                 .MarkTokenExpiringSoon(
                   new MarkTokenExpiringSoon({
@@ -1232,7 +1240,10 @@ export const runTokenHealthOnce = (
                     }),
                   );
 
-                if (!shouldAlert) {
+                // If `MarkTokenExpiringSoon` just transitioned the account from `active` to
+                // `expiringSoon`, `TokenExpiryAlerting` policy already dispatches the reconnect
+                // email — skip the worker's duplicate email while keeping the 72h cooldown armed.
+                if (!shouldAlert || willTriggerExpiringSoonPolicy) {
                   return null;
                 }
 

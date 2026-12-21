@@ -75,6 +75,7 @@ export interface ServerConfigValues {
   readonly serverImage: Option.Option<string>;
   readonly strictDomainSync: boolean;
   readonly stripeApiKey: Option.Option<Redacted.Redacted<string>>;
+  readonly stripeBillingPortalConfiguration: Option.Option<string>;
   readonly stripePriceAgency: Option.Option<string>;
   readonly stripePricePro: Option.Option<string>;
   readonly stripePriceScale: Option.Option<string>;
@@ -267,6 +268,7 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
   s3SecretAccessKey: optionalNonEmptyRedacted("S3_SECRET_ACCESS_KEY"),
   serverImage: optionalNonEmptyString("PEAL_SERVER_IMAGE"),
   stripeApiKey: optionalNonEmptyRedacted("STRIPE_API_KEY"),
+  stripeBillingPortalConfiguration: optionalNonEmptyString("STRIPE_BILLING_PORTAL_CONFIGURATION"),
   stripePriceAgency: optionalNonEmptyString("STRIPE_PRICE_AGENCY"),
   stripePricePro: optionalNonEmptyString("STRIPE_PRICE_PRO"),
   stripePriceScale: optionalNonEmptyString("STRIPE_PRICE_SCALE"),
@@ -440,6 +442,7 @@ export const makeTestServerConfig = (
   serverImage: Option.none(),
   strictDomainSync: true,
   stripeApiKey: Option.none(),
+  stripeBillingPortalConfiguration: Option.none(),
   stripePriceAgency: Option.some("price_test_agency"),
   stripePricePro: Option.some("price_test_pro"),
   stripePriceScale: Option.some("price_test_scale"),

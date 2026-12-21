@@ -1,3 +1,4 @@
+import type { StripeOpError } from "@distilled.cloud/stripe";
 import * as StripeCredentials from "@distilled.cloud/stripe/Credentials";
 import {
   CreatePaymentMethodDetach,
@@ -12,6 +13,34 @@ import type * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import { ServerConfig } from "../config/ServerConfig.ts";
+
+/**
+ * Returns `true` when a Stripe API error indicates the target subscription, customer, or
+ * payment method is already deleted/missing/canceled so idempotent cleanup retries never poison
+ * policy redelivery or GDPR erasure queues.
+ */
+export const isStripeAlreadyGoneError = (error: StripeOpError): boolean => {
+  if (error._tag === "NotFound") {
+    return true;
+  }
+
+  if (
+    error._tag === "InvalidRequestError" &&
+    (error.code === "resource_missing" || error.status === 404)
+  ) {
+    return true;
+  }
+
+  const normalized = String(error).toLowerCase();
+
+  return (
+    normalized.includes("no such subscription") ||
+    normalized.includes("no such customer") ||
+    normalized.includes("no such payment_method") ||
+    normalized.includes("already canceled") ||
+    normalized.includes("already been canceled")
+  );
+};
 
 /**
  * Live domain `PaymentProvider` backed by `@distilled.cloud/stripe/stripe` over Effect `HttpClient`.
@@ -55,6 +84,7 @@ export const StripePaymentProviderLive = PaymentProvider.toLayer(
           }).pipe(
             Effect.provide(creds),
             Effect.provideService(HttpClient.HttpClient, httpClient),
+            Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void),
             Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
           );
         } else {
@@ -64,6 +94,7 @@ export const StripePaymentProviderLive = PaymentProvider.toLayer(
           }).pipe(
             Effect.provide(creds),
             Effect.provideService(HttpClient.HttpClient, httpClient),
+            Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void),
             Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
           );
         }
@@ -82,21 +113,34 @@ export const StripePaymentProviderLive = PaymentProvider.toLayer(
         }).pipe(
           Effect.provide(creds),
           Effect.provideService(HttpClient.HttpClient, httpClient),
+          Effect.catchIf(isStripeAlreadyGoneError, () =>
+            Effect.succeed({ data: [] as readonly { readonly id: string }[] }),
+          ),
           Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
         );
 
+        let detachedCount = 0;
         yield* Effect.forEach(
-          listed.data,
+          listed.data ?? [],
           (pm) =>
             CreatePaymentMethodDetach({ payment_method: pm.id }).pipe(
               Effect.provide(creds),
               Effect.provideService(HttpClient.HttpClient, httpClient),
+              Effect.as(true),
+              Effect.catchIf(isStripeAlreadyGoneError, () => Effect.succeed(false)),
+              Effect.tap((detached) =>
+                Effect.sync(() => {
+                  if (detached) {
+                    detachedCount += 1;
+                  }
+                }),
+              ),
               Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
             ),
-          { concurrency: 4 },
+          { concurrency: 4, discard: true },
         );
 
-        return { detachedCount: listed.data.length };
+        return { detachedCount };
       }),
     };
   }),

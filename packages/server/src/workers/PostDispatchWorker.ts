@@ -1,4 +1,6 @@
 import {
+  computeXPostUsageChargeCents,
+  effectiveMonthlyXUsage,
   MarkNeedsReconnect,
   PealApi,
   PublishDispatcher,
@@ -9,7 +11,7 @@ import {
 } from "@peal/domain";
 import { PostId, PostTargetId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialPlatform } from "@peal/shared/Platforms";
-import { entitlementsFor, isXLinkPostBlocked, xApiCostCents } from "@peal/shared/Pricing";
+import { isXLinkPostBlocked, xApiCostCents } from "@peal/shared/Pricing";
 import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
 import { xLinksIn } from "@peal/shared/XLinks";
@@ -1392,7 +1394,8 @@ export const runPostDispatchOnce = (
                 const storedCred = storedCredResult.success;
 
                 // Pre-check X monthly standard-post allowance & spend cap on Peal Cloud BEFORE calling X API
-                // so exhausted workspaces never incur unbilled X API usage.
+                // so exhausted workspaces never incur unbilled X API usage (rolling over automatically on
+                // new UTC calendar months and counting every tweet in a multi-part thread).
                 if (
                   target.platform === "x" &&
                   entitlements !== null &&
@@ -1403,23 +1406,25 @@ export const runPostDispatchOnce = (
                   const isLinkPost =
                     textContainsExternalUrl(target.text) ||
                     (target.threadParts ?? []).some((part) => textContainsExternalUrl(part));
-                  const allowance = entitlementsFor(
-                    entitlements.tier,
-                    entitlements.billingEnabled,
-                  ).includedMonthlyStandardXPosts;
-                  let projectedCharge = 0;
-                  if (isLinkPost) {
-                    projectedCharge = xApiCostCents.linkPost;
-                  } else if (allowance !== null && entitlements.xStandardPostsUsed >= allowance) {
-                    projectedCharge = Math.ceil(xApiCostCents.standardPost);
-                  }
+                  const nowMs = yield* Clock.currentTimeMillis;
+                  const usage = effectiveMonthlyXUsage(entitlements, nowMs);
+                  const plannedPostCount = 1 + (target.threadParts?.length ?? 0);
+                  const projectedCharge = isLinkPost
+                    ? xApiCostCents.linkPost
+                    : computeXPostUsageChargeCents({
+                        billingEnabled: entitlements.billingEnabled,
+                        postCount: plannedPostCount,
+                        standardPostsUsed: usage.xStandardPostsUsed,
+                        tier: entitlements.tier,
+                        xBillingMode: effectiveXBillingMode,
+                      });
                   const effectiveCap =
                     effectiveXBillingMode === "atCostCapped" ? entitlements.xMonthlyCapCents : 0;
 
                   if (
                     !isLinkPost &&
                     projectedCharge > 0 &&
-                    entitlements.xMonthSpendCents + projectedCharge > effectiveCap
+                    usage.xMonthSpendCents + projectedCharge > effectiveCap
                   ) {
                     yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(
                       catchAndWarnWorkerFailure({
@@ -1534,10 +1539,12 @@ export const runPostDispatchOnce = (
                     const isLinkPost =
                       textContainsExternalUrl(target.text) ||
                       (target.threadParts ?? []).some((part) => textContainsExternalUrl(part));
+                    const publishedPostCount = Math.max(1, outcome.threadIds.length);
                     yield* peal
                       .RecordXPostUsage(
                         new RecordXPostUsage({
                           hasLink: isLinkPost,
+                          postCount: publishedPostCount,
                           workspaceId,
                         }),
                         { headers },

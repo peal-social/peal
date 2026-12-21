@@ -2,7 +2,11 @@ import * as Prove from "@alchemy.run/domain/Prove";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { BillingAccount } from "../src/billing/BillingAccount.aggregate.ts";
+import {
+  BillingAccount,
+  hasUsageMonthAdvanced,
+  utcYearMonth,
+} from "../src/billing/BillingAccount.aggregate.ts";
 import { holdsFor, proofTimeoutMs } from "./proof.ts";
 
 const at = (file: string) => new URL(`../${file}`, import.meta.url);
@@ -13,6 +17,7 @@ describe("BillingAccount formal SMT proofs (Prove)", () => {
     () =>
       Effect.gen(function* () {
         const report = yield* Prove.report(BillingAccount, {
+          opaque: [hasUsageMonthAdvanced, utcYearMonth],
           source: at("src/billing/BillingAccount.aggregate.ts"),
         });
 
