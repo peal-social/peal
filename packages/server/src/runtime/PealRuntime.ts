@@ -6,6 +6,7 @@ import {
   PealApi,
   PealHandlers,
   PublishDispatcher,
+  Session,
   domainModels,
 } from "@peal/domain";
 import * as Clock from "effect/Clock";
@@ -20,7 +21,11 @@ import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { REQUIRED_AUTH_TABLES } from "../auth/EnterpriseAuth.ts";
-import { REQUIRED_OPERATIONAL_RELATIONS } from "../db/OperationalStore.ts";
+import { TokenVault } from "../auth/TokenVault.ts";
+import { ServerConfig } from "../config/ServerConfig.ts";
+import { OperationalStore, REQUIRED_OPERATIONAL_RELATIONS } from "../db/OperationalStore.ts";
+import { bindDomainSyncServices } from "../http/DomainSync.ts";
+import { Mailer } from "../mail/Mailer.ts";
 import { annotatePostHogSession } from "../telemetry/PostHogService.ts";
 import {
   PostgresDomainPlatformLayer,
@@ -168,7 +173,31 @@ export const makeAdExecutorMemory = () => {
  */
 export const PealModelLayer = Peal.layer(PealHandlers);
 
-export const PealDomainLayer = PealApi.layerClientInProcess.pipe(
+const BindDomainSyncClientLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const maybeSession = yield* Effect.serviceOption(Session);
+    const peal = yield* PealApi.Client;
+    if (Option.isNone(maybeSession)) {
+      return;
+    }
+
+    const maybeConfig = yield* Effect.serviceOption(ServerConfig);
+    const maybeStore = yield* Effect.serviceOption(OperationalStore);
+    const maybeVault = yield* Effect.serviceOption(TokenVault);
+    const maybeMailer = yield* Effect.serviceOption(Mailer);
+
+    bindDomainSyncServices(maybeSession.value, {
+      config: Option.getOrUndefined(maybeConfig),
+      mailer: Option.getOrUndefined(maybeMailer),
+      peal,
+      store: Option.getOrUndefined(maybeStore),
+      vault: Option.getOrUndefined(maybeVault),
+    });
+  }),
+);
+
+export const PealDomainLayer = BindDomainSyncClientLayer.pipe(
+  Layer.provideMerge(PealApi.layerClientInProcess),
   Layer.provideMerge(PealModelLayer),
 );
 

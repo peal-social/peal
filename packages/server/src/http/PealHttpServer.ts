@@ -1,13 +1,19 @@
 import type { Actor, NotSignedIn } from "@peal/domain";
-import { buildPealOpenApiDocument, PealApi, PealHttp, PealPublicHttpApi } from "@peal/domain";
+import {
+  buildPealOpenApiDocument,
+  PealApi,
+  PealHttp,
+  PealPublicHttpApi,
+  Session,
+} from "@peal/domain";
 import * as ByteSize from "effect/ByteSize";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Etag from "effect/http/Etag";
-import * as HttpBody from "effect/http/HttpBody";
 import * as HttpMiddleware from "effect/http/HttpMiddleware";
 import * as HttpPlatform from "effect/http/HttpPlatform";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -20,10 +26,11 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import { SqlClient } from "effect/sql/SqlClient";
-import * as Stream from "effect/Stream";
 import { AuthService, RequestAuthMemo } from "../auth/AuthService.ts";
+import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+import { Mailer } from "../mail/Mailer.ts";
 import { processResendWebhook } from "../mail/ResendWebhook.ts";
 import {
   buildOAuthProtectedResourceMetadata,
@@ -35,16 +42,13 @@ import {
 import { handleHealthCheck, handleReadinessCheck } from "../runtime/PealRuntime.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 import { BillingRoutes } from "./BillingRoutes.ts";
+import type { DomainSyncError, DomainSyncErrorSlot } from "./DomainSync.ts";
 import {
-  DomainSyncError,
-  SYNCED_DOMAIN_COMMANDS,
-  domainSyncErrorsCounter,
-  extractSuccessfulRpcExitIds,
-  isSuccessfulMcpResponse,
-  parseMcpSyncedCommand,
-  parseRpcSyncedCommands,
-  syncDomainCommandPayload,
-  syncDomainCommandSideEffects,
+  bindDomainSyncServices,
+  registerRequestDomainSyncSlot,
+  RequestDomainSyncId,
+  RequestDomainSyncSlot,
+  unregisterRequestDomainSyncSlot,
 } from "./DomainSync.ts";
 import { EnterpriseRoutes } from "./EnterpriseRoutes.ts";
 import { randomTokenHex, readBoundedRequestText } from "./HttpHelpers.ts";
@@ -431,31 +435,6 @@ const PealRpcRoute = HttpRouter.use(
   }),
 );
 
-const handleDomainSyncFailure = (input: {
-  readonly cause?: unknown;
-  readonly err: DomainSyncError;
-  readonly method: string;
-  readonly metricRoute: string;
-  readonly pathname: string;
-  readonly strictDomainSync: boolean;
-}): Effect.Effect<void, DomainSyncError> =>
-  Effect.gen(function* () {
-    yield* Metric.update(
-      Metric.withAttributes(domainSyncErrorsCounter, {
-        command: input.err.commandName,
-        route: input.metricRoute,
-      }),
-      1,
-    );
-    yield* Effect.logError(
-      `Domain sync side-effect failed on ${input.method} ${input.pathname} (${input.err.commandName}): ${input.err.reason}`,
-      ...(input.cause !== undefined ? [input.cause] : []),
-    );
-    if (input.strictDomainSync) {
-      return yield* input.err;
-    }
-  });
-
 const buildStrictSyncErrorResponse = (err: DomainSyncError) =>
   HttpServerResponse.jsonUnsafe(
     {
@@ -468,16 +447,26 @@ const buildStrictSyncErrorResponse = (err: DomainSyncError) =>
 
 /**
  * Global split-origin CORS (`PEAL_APP_URL` <-> `PEAL_API_URL`), CSRF protection on cookie-authenticated
- * mutations, RFC 9728 HTTP 401 `WWW-Authenticate` gate on `/api/mcp`, `kind: "api"` developer logs,
- * and domain-to-OperationalStore/Mailer sync on `/v1/*` commands.
+ * mutations, RFC 9728 HTTP 401 `WWW-Authenticate` gate on `/api/mcp`, 2 MiB domain body cap,
+ * `kind: "api"` developer logs, and strict `DomainSync` error response propagation.
  */
 const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
   Effect.fn(function* (router) {
     const config = yield* ServerConfig;
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
+    const session = yield* Session;
     const maybeStore = yield* Effect.serviceOption(OperationalStore);
-    const services = yield* Effect.context();
+    const maybeVault = yield* Effect.serviceOption(TokenVault);
+    const maybeMailer = yield* Effect.serviceOption(Mailer);
+
+    bindDomainSyncServices(session, {
+      config,
+      mailer: Option.getOrUndefined(maybeMailer),
+      peal,
+      store: Option.getOrUndefined(maybeStore),
+      vault: Option.getOrUndefined(maybeVault),
+    });
 
     const allowedOrigins = new Set<string>();
     const appOrigin = safeOrigin(config.appUrl);
@@ -606,8 +595,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           const isApiLoggedPath = pathname.startsWith("/v1/") || normalizedPath === "/api/mcp";
           const startedAtMs = isApiLoggedPath ? requestStartedAtMs : 0;
 
-          // Enforce a 2 MiB hard body limit before buffering `/v1/*`, `/rpc`, or `/api/mcp` payloads.
-          let rawBodyText = "";
+          // Enforce a 2 MiB hard body limit before forwarding `/v1/*`, `/rpc`, or `/api/mcp` payloads.
           if (isDomainRestCommand || isDomainRpcCall || isDomainMcpCall) {
             const declaredLen = Number(request.headers["content-length"]);
             if (Number.isFinite(declaredLen) && declaredLen > MAX_DOMAIN_BODY_BYTES) {
@@ -639,233 +627,40 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
                 ),
               );
             }
-            rawBodyText = bodyResult.success;
           }
 
-          let response = yield* app.pipe(
-            Effect.onError((cause) =>
-              Effect.gen(function* () {
-                const [errorResponse] = yield* HttpServerError.causeResponse(cause);
-                const endedAtMs = yield* Clock.currentTimeMillis;
-                yield* recordHttpMetrics({
-                  durationMs: endedAtMs - requestStartedAtMs,
-                  method,
-                  route: metricRoute,
-                  status: errorResponse.status,
-                });
+          const syncErrorSlot: DomainSyncErrorSlot = {};
+          const requestSyncId = randomTokenHex(16);
+          registerRequestDomainSyncSlot(session, requestSyncId, syncErrorSlot);
+
+          const appOutcome = yield* app.pipe(
+            Effect.provideService(RequestDomainSyncSlot, syncErrorSlot),
+            Effect.provideService(RequestDomainSyncId, requestSyncId),
+            Effect.ensuring(
+              Effect.sync(() => {
+                unregisterRequestDomainSyncSlot(session, requestSyncId);
               }),
             ),
+            Effect.exit,
           );
 
-          const runSyncContext = (
-            commandName: string,
-            effect: Effect.Effect<
-              void,
-              DomainSyncError,
-              ServerConfig | AuthService | typeof PealApi.Client.Identifier
-            >,
-          ): Effect.Effect<void, DomainSyncError> =>
-            effect.pipe(
-              Effect.provideContext(services),
-              Effect.provideService(ServerConfig, config),
-              Effect.provideService(AuthService, auth),
-              Effect.provideService(PealApi.Client, peal),
-              Effect.catchTag("DomainSyncError", (err) =>
-                handleDomainSyncFailure({
-                  err,
-                  method,
-                  metricRoute,
-                  pathname,
-                  strictDomainSync: config.strictDomainSync,
-                }),
-              ),
-              Effect.catchDefect((defect) =>
-                handleDomainSyncFailure({
-                  cause: defect,
-                  err: new DomainSyncError({
-                    commandName,
-                    reason: `Unexpected defect: ${String(defect)}`,
-                  }),
-                  method,
-                  metricRoute,
-                  pathname,
-                  strictDomainSync: config.strictDomainSync,
-                }),
-              ),
-            );
-
-          const strictSyncErrorResponse = (err: DomainSyncError) =>
-            finishWithMetrics(buildStrictSyncErrorResponse(err));
-
-          const resolveActorMeta = Effect.gen(function* () {
-            if (resolvedActor === null) {
-              resolvedActor = yield* auth
-                .resolveHeaders(request.headers)
-                .pipe(Effect.orElseSucceed(() => null));
-            }
-            const actorUserId =
-              resolvedActor !== null &&
-              (resolvedActor._tag === "Member" || resolvedActor._tag === "Person")
-                ? resolvedActor.userId
-                : undefined;
-            const actorEmail =
-              resolvedActor !== null &&
-              (resolvedActor._tag === "Member" || resolvedActor._tag === "Person")
-                ? resolvedActor.email
-                : undefined;
-
-            return { actorEmail, actorUserId };
-          });
-
-          // 3a. Synchronize successful `/v1/<CommandName>` mutations with OperationalStore/TokenVault/Mailer
-          if (isDomainRestCommand && response.status >= 200 && response.status < 300) {
-            const commandName = pathname.slice("/v1/".length).split("/")[0] ?? "";
-            if (SYNCED_DOMAIN_COMMANDS.has(commandName) && rawBodyText.length > 0) {
-              const { actorEmail, actorUserId } = yield* resolveActorMeta;
-              const syncResult = yield* runSyncContext(
-                commandName,
-                syncDomainCommandSideEffects({
-                  ...(actorEmail !== undefined ? { actorEmail } : {}),
-                  ...(actorUserId !== undefined ? { actorUserId } : {}),
-                  commandName,
-                  rawBodyText,
-                }),
-              ).pipe(Effect.result);
-              if (Result.isFailure(syncResult)) {
-                return yield* strictSyncErrorResponse(syncResult.failure);
-              }
-            }
+          if (syncErrorSlot.error !== undefined) {
+            return yield* finishWithMetrics(buildStrictSyncErrorResponse(syncErrorSlot.error));
           }
 
-          // 3b. Synchronize successful `/rpc` Effect RPC mutations (used by Effect UI app & CLI)
-          if (
-            isDomainRpcCall &&
-            rawBodyText.length > 0 &&
-            response.status >= 200 &&
-            response.status < 300
-          ) {
-            const pendingRpcCommands = parseRpcSyncedCommands(rawBodyText);
-            if (pendingRpcCommands.size > 0) {
-              const { actorEmail, actorUserId } = yield* resolveActorMeta;
-              let lineBuffer = "";
-
-              const processRpcText = (
-                chunkText: string,
-                flush: boolean,
-              ): Effect.Effect<void, DomainSyncError> =>
-                Effect.gen(function* () {
-                  lineBuffer += chunkText;
-                  const newlineIndex = lineBuffer.lastIndexOf("\n");
-                  let readyText = "";
-                  if (flush) {
-                    readyText = lineBuffer;
-                    lineBuffer = "";
-                  } else if (newlineIndex >= 0) {
-                    readyText = lineBuffer.slice(0, newlineIndex + 1);
-                    lineBuffer = lineBuffer.slice(newlineIndex + 1);
-                  }
-
-                  if (readyText.length === 0) {
-                    return;
-                  }
-
-                  for (const succeededId of extractSuccessfulRpcExitIds(readyText)) {
-                    const matched = pendingRpcCommands.get(succeededId);
-                    if (matched === undefined) continue;
-                    pendingRpcCommands.delete(succeededId);
-                    yield* runSyncContext(
-                      matched.commandName,
-                      syncDomainCommandPayload({
-                        ...(actorEmail !== undefined ? { actorEmail } : {}),
-                        ...(actorUserId !== undefined ? { actorUserId } : {}),
-                        commandName: matched.commandName,
-                        payload: matched.payload,
-                      }),
-                    );
-                  }
-                });
-
-              if (response.body._tag === "Uint8Array") {
-                const syncResult = yield* processRpcText(
-                  new TextDecoder().decode(response.body.body),
-                  true,
-                ).pipe(Effect.result);
-                if (Result.isFailure(syncResult)) {
-                  return yield* strictSyncErrorResponse(syncResult.failure);
-                }
-              } else if (response.body._tag === "Stream") {
-                const decoder = new TextDecoder();
-                const tapped = response.body.stream.pipe(
-                  Stream.tap((chunk) =>
-                    processRpcText(decoder.decode(chunk, { stream: true }), false),
-                  ),
-                  Stream.onEnd(Effect.suspend(() => processRpcText(decoder.decode(), true))),
-                );
-                response = HttpServerResponse.setBody(
-                  response,
-                  HttpBody.stream(tapped, response.body.contentType, response.body.contentLength),
-                );
-              }
-            }
+          if (Exit.isFailure(appOutcome)) {
+            const [errorResponse] = yield* HttpServerError.causeResponse(appOutcome.cause);
+            const endedAtMs = yield* Clock.currentTimeMillis;
+            yield* recordHttpMetrics({
+              durationMs: endedAtMs - requestStartedAtMs,
+              method,
+              route: metricRoute,
+              status: errorResponse.status,
+            });
+            return yield* Effect.failCause(appOutcome.cause);
           }
 
-          // 3c. Synchronize successful `/api/mcp` mutations (e.g. `Peal_ProposeAdChange_send`)
-          if (
-            isDomainMcpCall &&
-            rawBodyText.length > 0 &&
-            response.status >= 200 &&
-            response.status < 300
-          ) {
-            const mcpCommand = parseMcpSyncedCommand(rawBodyText);
-            if (mcpCommand !== null) {
-              const { actorEmail, actorUserId } = yield* resolveActorMeta;
-              let synced = false;
-              const triggerOnce = (): Effect.Effect<void, DomainSyncError> => {
-                if (synced) return Effect.void;
-                synced = true;
-                return runSyncContext(
-                  mcpCommand.commandName,
-                  syncDomainCommandPayload({
-                    ...(actorEmail !== undefined ? { actorEmail } : {}),
-                    ...(actorUserId !== undefined ? { actorUserId } : {}),
-                    commandName: mcpCommand.commandName,
-                    payload: mcpCommand.payload,
-                  }),
-                );
-              };
-
-              if (response.body._tag === "Uint8Array") {
-                const bodyText = new TextDecoder().decode(response.body.body);
-                if (isSuccessfulMcpResponse(bodyText)) {
-                  const syncResult = yield* triggerOnce().pipe(Effect.result);
-                  if (Result.isFailure(syncResult)) {
-                    return yield* strictSyncErrorResponse(syncResult.failure);
-                  }
-                }
-              } else if (response.body._tag === "Stream") {
-                const decoder = new TextDecoder();
-                let mcpBuffer = "";
-                const tapped = response.body.stream.pipe(
-                  Stream.tap((chunk) => {
-                    if (synced || mcpBuffer.length >= 65_536) return Effect.void;
-                    mcpBuffer += decoder.decode(chunk, { stream: true });
-                    return isSuccessfulMcpResponse(mcpBuffer) ? triggerOnce() : Effect.void;
-                  }),
-                  Stream.onEnd(
-                    Effect.suspend(() => {
-                      if (synced) return Effect.void;
-                      mcpBuffer += decoder.decode();
-                      return isSuccessfulMcpResponse(mcpBuffer) ? triggerOnce() : Effect.void;
-                    }),
-                  ),
-                );
-                response = HttpServerResponse.setBody(
-                  response,
-                  HttpBody.stream(tapped, response.body.contentType, response.body.contentLength),
-                );
-              }
-            }
-          }
+          const response = appOutcome.value;
 
           // 4. Persist `kind: "api"` developer logs ONLY for authenticated workspace members
           // (never trust unauthenticated `x-peal-workspace-id` headers or path segments to avoid

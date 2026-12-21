@@ -204,10 +204,11 @@ describe("Phase 0C operability signals", () => {
         );
 
         const sysHeaders = yield* auth.internalSystemHeaders("phase0c-test");
-        yield* peal.InitializeBilling(
-          new InitializeBilling({ billingEnabled: true, workspaceId: wsId }),
-          { headers: sysHeaders },
-        );
+        yield* peal
+          .InitializeBilling(new InitializeBilling({ billingEnabled: true, workspaceId: wsId }), {
+            headers: sysHeaders,
+          })
+          .pipe(Effect.catchTag("BillingAlreadyInitialized", () => Effect.void));
         yield* env.runtime.control.drain;
 
         interface StripeTestObject {
