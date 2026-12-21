@@ -355,6 +355,23 @@ export const validateServerConfigSecrets = (
   return Effect.succeed(config);
 };
 
+/**
+ * Returns a startup warning when `NODE_ENV=production` is active without `RESEND_API_KEY`,
+ * because production requires email verification for email/password sign-in and fails closed
+ * when transactional mail cannot be delivered.
+ */
+export const productionEmailConfigWarning = (
+  config: Pick<ServerConfigValues, "nodeEnv" | "resendApiKey">,
+): Option.Option<string> => {
+  if (config.nodeEnv.trim().toLowerCase() === "production" && Option.isNone(config.resendApiKey)) {
+    return Option.some(
+      "NODE_ENV=production requires email verification for email/password sign-in, but RESEND_API_KEY is unset. Verification emails cannot be sent; configure RESEND_API_KEY (+ PEAL_EMAIL_FROM) or an OAuth/OIDC provider (GITHUB_CLIENT_ID/GITHUB_CLIENT_SECRET or GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET).",
+    );
+  }
+
+  return Option.none();
+};
+
 export class ServerConfig extends Context.Service<ServerConfig, ServerConfigValues>()(
   "Peal/ServerConfig",
 ) {}

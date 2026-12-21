@@ -43,12 +43,13 @@ import {
 } from "./OperationalStoreTypes.ts";
 import {
   PLATFORM_STORE_TABLE_COUNT,
+  PgSafeInt,
   deletePlatformWorkspaceTables,
   ensurePlatformTables,
 } from "./PlatformStoreDdl.ts";
 
 const PgTimestampSchema = Schema.Union([Schema.Date, Schema.String]);
-const PgBigIntSchema = Schema.Union([Schema.Finite, Schema.String]);
+const PgBigIntSchema = PgSafeInt;
 
 const isoFromMs = (ms: number): string => DateTime.formatIso(DateTime.makeUnsafe(ms));
 

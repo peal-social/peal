@@ -212,7 +212,9 @@ describe("@peal/site documentation and marketing invariants", () => {
       "utf-8"
     );
 
-    expect(selfHostSource).toContain("export POSTGRES_PASSWORD=");
+    expect(selfHostSource).toContain("POSTGRES_PASSWORD=");
+    expect(selfHostSource).toContain("chmod 600 .env");
+    expect(selfHostSource).toContain("RESEND_API_KEY");
     expect(selfHostSource).toMatch(
       /pg_dump -U "\$\{POSTGRES_USER:-peal\}" "\$\{POSTGRES_DB:-peal\}"/u
     );

@@ -1,11 +1,38 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import type { SqlClient } from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 export const PLATFORM_STORE_TABLE_COUNT = 9;
+
+const MIN_SAFE_BIGINT = BigInt(Number.MIN_SAFE_INTEGER);
+const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
+
+const SafeIntFromBigInt = Schema.BigInt.check(
+  Schema.isBetweenBigInt({ maximum: MAX_SAFE_BIGINT, minimum: MIN_SAFE_BIGINT }),
+).pipe(
+  Schema.decodeTo(
+    Schema.Int,
+    SchemaTransformation.transform({
+      decode: (value) => Number(value),
+      encode: (value) => BigInt(value),
+    }),
+  ),
+);
+
+/**
+ * Decodes PostgreSQL `INTEGER` / `BIGINT` (`int8`) columns regardless of whether the driver
+ * yields JS `number`, decimal `string`, or JS `bigint` (as `@effect/sql-pg` does for `int8`),
+ * failing closed on values outside `[Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]`.
+ */
+export const PgSafeInt = Schema.Union([
+  Schema.Int,
+  Schema.FiniteFromString.check(Schema.isInt()),
+  SafeIntFromBigInt,
+]);
 
 /**
  * Deletes all workspace-scoped rows across the 9 `PlatformStore` tables.

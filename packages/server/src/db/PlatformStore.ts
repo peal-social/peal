@@ -17,6 +17,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { randomTokenHex } from "../http/HttpHelpers.ts";
 import {
   PLATFORM_STORE_TABLE_COUNT,
+  PgSafeInt,
   deletePlatformWorkspaceTables,
   ensurePlatformTables,
 } from "./PlatformStoreDdl.ts";
@@ -431,7 +432,6 @@ const isoNow = Effect.map(Clock.currentTimeMillis, (ms) =>
 );
 
 const PgTimestamp = Schema.Union([Schema.Date, Schema.String]);
-const PgSafeInt = Schema.Union([Schema.Int, Schema.FiniteFromString.check(Schema.isInt())]);
 const toIsoString = (value: Date | string): string =>
   value instanceof Date ? value.toISOString() : value;
 

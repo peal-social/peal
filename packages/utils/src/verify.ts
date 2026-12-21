@@ -102,6 +102,13 @@ const COMPOSE_TRIGGER_FILES: ReadonlySet<string> = new Set([
   "docker-compose.yaml",
 ]);
 
+export const LIVE_POSTGRES_TEST_FILES = [
+  "packages/e2e/test/postgres-persistence.test.ts",
+  "packages/server/test/postgres-platform-store.test.ts",
+  "packages/server/test/auth-2fa-and-delete-user.test.ts",
+  "packages/server/test/readiness.test.ts",
+] as const;
+
 interface RawWorkspaceNode {
   readonly depNames: readonly string[];
   readonly dir: string;
@@ -368,7 +375,7 @@ const addUnitSteps = (
 
   if (filterArgs.length > 0) {
     steps.push({
-      cmd: ["vp", "run", "--cache", ...filterArgs, "test"],
+      cmd: ["vp", "run", "--no-cache", ...filterArgs, "test"],
       id: "unit",
       label: `test:unit (affected: ${affectedPackages.join(", ")})`,
       phase: 2,
@@ -503,17 +510,26 @@ const addComposeStep = (
 
 const addPostgresStep = (
   steps: VerifyStep[],
+  skippedReasons: string[],
   fullSweep: boolean,
   affectedSet: ReadonlySet<string>,
   options: VerifyPlanOptions
 ): void => {
-  const postgresUrl =
-    options.postgresUrl ?? process.env["PEAL_TEST_POSTGRES_URL"] ?? "";
+  if (!hasAnyPackage(fullSweep, affectedSet, ["server", "e2e"])) {
+    return;
+  }
 
-  if (
-    postgresUrl.trim().length === 0 ||
-    !hasAnyPackage(fullSweep, affectedSet, ["server", "e2e"])
-  ) {
+  const postgresUrl = (
+    options.postgresUrl ??
+    process.env["PEAL_TEST_POSTGRES_URL"] ??
+    ""
+  ).trim();
+
+  if (postgresUrl.length === 0) {
+    skippedReasons.push(
+      "postgres skipped: PEAL_TEST_POSTGRES_URL is not set locally (set PEAL_TEST_POSTGRES_URL to run live PostgreSQL 18 tests for @peal/e2e and @peal/server)."
+    );
+
     return;
   }
 
@@ -523,11 +539,11 @@ const addPostgresStep = (
       "test",
       "--preload",
       "./packages/utils/src/test-preload.ts",
-      "packages/e2e/test/postgres-persistence.test.ts",
+      ...LIVE_POSTGRES_TEST_FILES,
     ],
     env: { PEAL_TEST_POSTGRES_URL: postgresUrl },
     id: "postgres",
-    label: "postgres-persistence (PostgreSQL 18 E2E suite)",
+    label: "postgres-persistence (PostgreSQL 18 live E2E & server suites)",
     phase: 2,
   });
 };
@@ -562,7 +578,7 @@ const addInfraSteps = (
     addComposeStep(steps, skippedReasons, options);
   }
 
-  addPostgresStep(steps, fullSweep, affectedSet, options);
+  addPostgresStep(steps, skippedReasons, fullSweep, affectedSet, options);
 };
 
 export const computeVerifyPlan = (

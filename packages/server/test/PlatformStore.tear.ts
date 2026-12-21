@@ -43,20 +43,34 @@ const ReplySchema = Schema.Union([
 type Reply = typeof ReplySchema.Type;
 
 interface Snap {
+  readonly dailyCap: number;
   readonly profileCountForExtA: number;
+  readonly writesEnabled: boolean;
+}
+
+interface SafetySnapshot {
+  readonly dailyCap: number;
+  readonly enableWrites: boolean;
 }
 
 interface State {
+  readonly currentStep: number;
+  readonly dailyCap: number;
   readonly dlqClaimCount: number;
+  readonly idempCompleted: Record<string, boolean>;
   readonly idempExecCount: Record<string, number>;
   readonly profileIdByExt: Record<string, string>;
   readonly sheetEverApproved: boolean;
   readonly sheetEverRejected: boolean;
   readonly sheetEverRolledBack: boolean;
   readonly sheetStatus: string;
+  readonly stepReleasedKeys: Record<string, number>;
+  readonly stepSafetyChoices: SafetySnapshot[];
+  readonly stepStartDailyCap: number;
+  readonly stepStartIdempCompleted: Record<string, boolean>;
+  readonly stepStartWritesEnabled: boolean;
   readonly uploadClaimCount: number;
   readonly writesEnabled: boolean;
-  readonly dailyCap: number;
 }
 
 interface StoreApp {
@@ -242,15 +256,25 @@ const storeHost = host<StoreApp, Act, Reply, Snap>({
     await app.runtime.dispose();
   },
   observe: async (app) => {
-    const page = await app.runtime.runPromise(
+    const { page, safety } = await app.runtime.runPromise(
       Effect.gen(function* () {
         const store = yield* PlatformStore;
+        const profilesPage = yield* store.listProfiles({
+          externalId: "ext_a",
+          limit: 10,
+          workspaceId: WS,
+        });
+        const safetyOpt = yield* store.getAdAccountSafety(WS, "ad_tear_1");
 
-        return yield* store.listProfiles({ externalId: "ext_a", limit: 10, workspaceId: WS });
+        return { page: profilesPage, safety: safetyOpt };
       }),
     );
 
-    return { profileCountForExtA: page.items.length };
+    return {
+      dailyCap: Option.isSome(safety) ? safety.value.dailyBudgetCapMinorUnits : 0,
+      profileCountForExtA: page.items.length,
+      writesEnabled: Option.isSome(safety) ? safety.value.enableWrites : false,
+    };
   },
   open: async () => {
     const runtime = ManagedRuntime.make(PlatformStoreMemory);
@@ -308,6 +332,33 @@ const storeHost = host<StoreApp, Act, Reply, Snap>({
 
 export default test<Act, State, { readonly store: typeof storeHost }>({
   act(w, action) {
+    const mutable = w.state as {
+      currentStep: number;
+      stepReleasedKeys: Record<string, number>;
+      stepSafetyChoices: SafetySnapshot[];
+      stepStartDailyCap: number;
+      stepStartIdempCompleted: Record<string, boolean>;
+      stepStartWritesEnabled: boolean;
+    };
+
+    if (mutable.currentStep !== w.step) {
+      mutable.currentStep = w.step;
+      mutable.stepStartWritesEnabled = w.snapshots.store?.writesEnabled ?? w.state.writesEnabled;
+      mutable.stepStartDailyCap = w.snapshots.store?.dailyCap ?? w.state.dailyCap;
+      mutable.stepStartIdempCompleted = { ...w.state.idempCompleted };
+      mutable.stepSafetyChoices = [];
+      mutable.stepReleasedKeys = {};
+    }
+
+    if (action.op === "setSafety") {
+      mutable.stepSafetyChoices.push({
+        dailyCap: action.dailyCap,
+        enableWrites: action.enableWrites,
+      });
+    } else if (action.op === "releaseIdemp") {
+      mutable.stepReleasedKeys[action.key] = (mutable.stepReleasedKeys[action.key] ?? 0) + 1;
+    }
+
     w.hosts.store.send(action);
   },
   check(w) {
@@ -326,6 +377,17 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
       "dlq-replayed-at-most-once",
       `DLQ entry replayed ${String(w.state.dlqClaimCount)} times`,
     );
+    if (w.state.stepSafetyChoices.length === 1) {
+      const expected = w.state.stepSafetyChoices[0];
+      if (expected !== undefined) {
+        assert(
+          w.snapshots.store.writesEnabled === expected.enableWrites &&
+            w.snapshots.store.dailyCap === expected.dailyCap,
+          "safety-config-persisted",
+          `Expected safety (${String(expected.enableWrites)}, ${String(expected.dailyCap)}), got (${String(w.snapshots.store.writesEnabled)}, ${String(w.snapshots.store.dailyCap)})`,
+        );
+      }
+    }
   },
   choices(): Choice<Act>[] {
     return [
@@ -334,6 +396,7 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
       choice<Act>({ hash: "h1", key: "ik_1", op: "reserveIdemp" }, 2),
       choice<Act>({ hash: "h2", key: "ik_1", op: "reserveIdemp" }),
       choice<Act>({ hash: "h1", key: "ik_1", op: "completeIdemp" }),
+      choice<Act>({ key: "ik_1", op: "releaseIdemp" }),
       choice<Act>({ op: "claimUpload", target: "completing" }, 2),
       choice<Act>({ op: "claimUpload", target: "aborting" }, 2),
       choice<Act>({ op: "claimDlqReplay" }, 2),
@@ -371,14 +434,32 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
       return;
     }
 
-    if (reply.kind === "idemp" && reply.outcome === "reserved") {
-      const count = (w.state.idempExecCount[reply.key] ?? 0) + 1;
-      w.state.idempExecCount[reply.key] = count;
-      assert(
-        count <= 1,
-        "idempotency-at-most-once",
-        `Idempotency key ${reply.key} reserved ${String(count)} times without release`,
-      );
+    if (reply.kind === "idemp") {
+      if (reply.outcome === "reserved") {
+        assert(
+          w.state.stepStartIdempCompleted[reply.key] !== true,
+          "completed-idemp-never-re-reserved",
+          `Completed idempotency key ${reply.key} was reserved again`,
+        );
+        const count = (w.state.idempExecCount[reply.key] ?? 0) + 1;
+        w.state.idempExecCount[reply.key] = count;
+        const allowedInStep = 1 + (w.state.stepReleasedKeys[reply.key] ?? 0);
+        assert(
+          count <= allowedInStep,
+          "idempotency-at-most-once",
+          `Idempotency key ${reply.key} reserved ${String(count)} times without release (allowed ${String(allowedInStep)})`,
+        );
+      } else if (reply.outcome === "released") {
+        if (w.state.idempCompleted[reply.key] !== true) {
+          w.state.idempExecCount[reply.key] = Math.max(
+            0,
+            (w.state.idempExecCount[reply.key] ?? 0) - 1,
+          );
+        }
+      } else if (reply.outcome === "stored") {
+        w.state.idempCompleted[reply.key] = true;
+        w.state.idempExecCount[reply.key] = 0;
+      }
       return;
     }
 
@@ -409,6 +490,23 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
         sheetStatus: string;
       };
       if (reply.op === "approve" && reply.outcome === "approved") {
+        const candidateSafety: readonly SafetySnapshot[] = [
+          {
+            dailyCap: w.state.stepStartDailyCap,
+            enableWrites: w.state.stepStartWritesEnabled,
+          },
+          ...w.state.stepSafetyChoices,
+        ];
+        assert(
+          candidateSafety.some((s) => s.enableWrites),
+          "approval-requires-writes-enabled",
+          "Change sheet was approved while writesEnabled was false",
+        );
+        assert(
+          candidateSafety.some((s) => s.enableWrites && s.dailyCap >= PROPOSED_DAILY),
+          "approval-respects-daily-cap",
+          `Change sheet with daily budget ${String(PROPOSED_DAILY)} was approved when dailyCap was below the proposed budget`,
+        );
         assert(
           !mutable.sheetEverRejected,
           "rejected-never-approved",
@@ -441,14 +539,21 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
     }
   },
   state: () => ({
+    currentStep: -1,
     dailyCap: 0,
     dlqClaimCount: 0,
+    idempCompleted: {},
     idempExecCount: {},
     profileIdByExt: {},
     sheetEverApproved: false,
     sheetEverRejected: false,
     sheetEverRolledBack: false,
     sheetStatus: "pendingApproval",
+    stepReleasedKeys: {},
+    stepSafetyChoices: [],
+    stepStartDailyCap: 0,
+    stepStartIdempCompleted: {},
+    stepStartWritesEnabled: false,
     uploadClaimCount: 0,
     writesEnabled: false,
   }),

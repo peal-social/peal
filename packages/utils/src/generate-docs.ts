@@ -422,8 +422,8 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "Resend API key used by `@distilled.cloud/resend` for invites and proactive 7-day/3-day OAuth expiry alerts (redacted). When `NODE_ENV=production`, omitting this variable fails closed with `MailDeliveryError` instead of silently capturing emails into RAM (development/test capture locally).",
-      requiredDisplay: "No (required for email in production)",
+        "Resend API key used by `@distilled.cloud/resend` for email verification, invites, and proactive 7-day/3-day OAuth expiry alerts (redacted). Required in production (`NODE_ENV=production`, the Docker default) for email/password sign-in because verification emails fail closed with `MailDeliveryError` when unset (unless you configure an OAuth/OIDC provider such as GitHub or Google); development/test capture emails locally.",
+      requiredDisplay: "Yes (for email/password sign-in in production)",
       section: "integrations",
     },
   ],

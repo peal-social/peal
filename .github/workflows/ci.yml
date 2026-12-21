@@ -360,11 +360,9 @@ jobs:
             packages
           sparse-checkout-cone-mode: true
 
-      - id: setup
-        uses: ./.github/actions/setup-peal
+      - uses: ./.github/actions/setup-peal
         with:
           install-args: "--frozen-lockfile --ignore-scripts"
-          cache-key-prefix: vp-test
 
       - id: test_unit
         name: Root invariants & workspace unit/story/PBT suites
@@ -373,12 +371,6 @@ jobs:
       - id: tear
         name: Concurrent Effect model tests (Tear)
         run: bun run test:tear
-
-      - if: github.ref == 'refs/heads/main' && steps.setup.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: node_modules/.vite/task-cache
-          key: vp-test-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
 
   tear-browser:
     name: Browser Model Tests (@anomaly/tear-browser)
@@ -490,12 +482,17 @@ jobs:
       - uses: ./.github/actions/setup-peal
         with:
           node: "false"
-          install-args: "--frozen-lockfile --filter @peal/e2e --ignore-scripts"
+          install-args: "--frozen-lockfile --filter @peal/e2e --filter @peal/server --ignore-scripts"
 
-      - name: Run PostgreSQL 18 persistence E2E suite
+      - name: Run PostgreSQL 18 persistence & server integration suites
         env:
           PEAL_TEST_POSTGRES_URL: postgres://peal:peal@127.0.0.1:5432/peal
-        run: bun test --preload ./packages/utils/src/test-preload.ts packages/e2e/test/postgres-persistence.test.ts
+        run: >-
+          bun test --preload ./packages/utils/src/test-preload.ts
+          packages/e2e/test/postgres-persistence.test.ts
+          packages/server/test/postgres-platform-store.test.ts
+          packages/server/test/auth-2fa-and-delete-user.test.ts
+          packages/server/test/readiness.test.ts
 
   docker-build:
     name: Docker Image Build & 2-Container Compose Smoke
@@ -792,7 +789,7 @@ jobs:
             { "name": "OpenAPI 3.1.0 & Fern SDK Contract", "command": "bun --cwd packages/sdk test", "status": "$(to_status "$FERN_OUTCOME")" },
             { "name": "Zero Documentation Drift", "command": "bun run docs:check", "status": "$(to_status "$DOCS_OUTCOME")" },
             { "name": "2-Container Self-Host Compose", "command": "docker compose config --services", "status": "$(to_status "$COMPOSE_OUTCOME")" },
-            { "name": "PostgreSQL 18 Persistence E2E", "command": "bun test packages/e2e/test/postgres-persistence.test.ts", "status": "$(to_status "$POSTGRES_RESULT")" },
+            { "name": "PostgreSQL 18 Persistence E2E", "command": "bun test packages/e2e/test/postgres-persistence.test.ts packages/server/test/{postgres-platform-store,auth-2fa-and-delete-user,readiness}.test.ts", "status": "$(to_status "$POSTGRES_RESULT")" },
             { "name": "Docker Image Build & Non-Root Smoke", "command": "docker buildx build -t peal-ci-smoke .", "status": "$(to_status "$DOCKER_RESULT")" }
           ]
           EOF

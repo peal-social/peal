@@ -1,8 +1,14 @@
 import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 
+import { Schema } from "effect";
+
+import { REPO_ROOT } from "../src/lib/repo.ts";
 import {
   computeVerifyPlan,
   expandAffectedPackages,
+  LIVE_POSTGRES_TEST_FILES,
   loadWorkspaceGraph,
 } from "../src/verify.ts";
 import type { WorkspaceNode } from "../src/verify.ts";
@@ -167,8 +173,36 @@ describe("bun run verify planner (packages/utils/src/verify.ts)", () => {
     expect(ids).toContain("mutate");
   });
 
-  it("includes postgres persistence when PEAL_TEST_POSTGRES_URL is set and server/e2e is affected", () => {
+  it("disables vp task caching for unit tests in verify and root package.json", () => {
     const plan = computeVerifyPlan(sampleGraph, {
+      baseRef: "origin/main",
+      browserAvailable: true,
+      dockerAvailable: true,
+      files: ["packages/server/src/http/DomainSync.ts"],
+      postgresUrl: "",
+    });
+
+    const unitStep = plan.steps.find((step) => step.id === "unit");
+
+    expect(unitStep?.cmd).toContain("--no-cache");
+    expect(unitStep?.cmd).not.toContain("--cache");
+
+    const RootPkgSchema = Schema.fromJsonString(
+      Schema.Struct({
+        scripts: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+      })
+    );
+
+    const rootPkg = Schema.decodeUnknownSync(RootPkgSchema)(
+      readFileSync(path.join(REPO_ROOT, "package.json"), "utf-8")
+    );
+
+    expect(rootPkg.scripts?.["test:unit"]).toContain("vp run --no-cache");
+    expect(rootPkg.scripts?.["test:unit"]).not.toContain("vp run --cache");
+  });
+
+  it("includes all live Postgres persistence and server suites when PEAL_TEST_POSTGRES_URL is set, and reports a skip reason when unset", () => {
+    const withPg = computeVerifyPlan(sampleGraph, {
       baseRef: "origin/main",
       browserAvailable: false,
       dockerAvailable: false,
@@ -176,7 +210,29 @@ describe("bun run verify planner (packages/utils/src/verify.ts)", () => {
       postgresUrl: "postgres://peal:peal@127.0.0.1:5432/peal",
     });
 
-    expect(plan.steps.some((step) => step.id === "postgres")).toBe(true);
-    expect(plan.skippedReasons.length).toBeGreaterThan(0);
+    const pgStep = withPg.steps.find((step) => step.id === "postgres");
+
+    expect(pgStep).toBeDefined();
+
+    for (const file of LIVE_POSTGRES_TEST_FILES) {
+      expect(pgStep?.cmd).toContain(file);
+    }
+
+    expect(withPg.skippedReasons.length).toBeGreaterThan(0);
+
+    const withoutPg = computeVerifyPlan(sampleGraph, {
+      baseRef: "origin/main",
+      browserAvailable: true,
+      dockerAvailable: true,
+      files: ["packages/server/src/db/OperationalStore.ts"],
+      postgresUrl: "",
+    });
+
+    expect(withoutPg.steps.some((step) => step.id === "postgres")).toBe(false);
+    expect(
+      withoutPg.skippedReasons.some((reason) =>
+        reason.includes("PEAL_TEST_POSTGRES_URL")
+      )
+    ).toBe(true);
   });
 });

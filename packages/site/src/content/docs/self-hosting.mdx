@@ -17,33 +17,45 @@ There is **no Redis**, **no Temporal**, **no Elasticsearch**, and **no root `.en
 
 ## 60-Second Quickstart
 
+Persist generated secrets in a local `.env` file (`chmod 600 .env`, never committed to Git) so restarts and upgrades preserve `PEAL_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`, and `POSTGRES_PASSWORD`. Regenerating `PEAL_ENCRYPTION_KEY` makes previously encrypted OAuth tokens unreadable.
+
 ```bash
 git clone https://github.com/peal-social/peal.git
 cd peal
 
-# Generate strong production secrets before starting
-export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-export BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
-export PEAL_ENCRYPTION_KEY="$(openssl rand -hex 32)"
-export PEAL_APP_URL="https://peal.yourdomain.com"
-export PEAL_API_URL="https://peal.yourdomain.com"
+# Generate and persist strong production secrets in .env (loaded automatically by docker compose)
+umask 077
+cat <<EOF > .env
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+BETTER_AUTH_SECRET=$(openssl rand -hex 32)
+PEAL_ENCRYPTION_KEY=$(openssl rand -hex 32)
+PEAL_APP_URL=https://peal.yourdomain.com
+PEAL_API_URL=https://peal.yourdomain.com
+# Required for email/password sign-in in production (NODE_ENV=production requires email verification).
+# Omit only if you configure GitHub or Google OAuth sign-in instead.
+RESEND_API_KEY=<your-resend-api-key>
+PEAL_EMAIL_FROM="Peal <no-reply@yourdomain.com>"
+EOF
+chmod 600 .env
 
 docker compose up -d
 ```
 
-Open `http://localhost:3001` (or your reverse-proxied HTTPS domain) to sign in, add your first connection, and start scheduling immediately. Container healthchecks probe `GET /readyz` (verifying PostgreSQL connectivity and schema readiness) while `GET /healthz` serves lightweight liveness; override `PEAL_IMAGE` to pin an immutable release tag or `@sha256:` digest.
+Open `http://localhost:3001` (or your reverse-proxied HTTPS domain) to sign in, add your first connection, and start scheduling immediately. Because the Docker image runs with `NODE_ENV=production`, email/password sign-in requires email verification via `RESEND_API_KEY` (or configure `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` or `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` in `.env` for OAuth sign-in). Container healthchecks probe `GET /readyz` (verifying PostgreSQL connectivity and schema readiness) while `GET /healthz` serves lightweight liveness; override `PEAL_IMAGE` to pin an immutable release tag or `@sha256:` digest.
 
 ## Baseline vs. Production Checklist
 
-- **Baseline local/VPS run:** Only `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `PEAL_ENCRYPTION_KEY`, and `DATABASE_URL` (pre-wired inside `docker-compose.yaml`) are needed. `PEAL_BILLING_ENABLED` defaults to `false`, unlocking unlimited social accounts, unlimited seats, Remote MCP, and agency review links at `$0`.
+- **Baseline local/VPS run:** Persist `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, and `PEAL_ENCRYPTION_KEY` in `.env` (`chmod 600 .env`); `DATABASE_URL` is pre-wired inside `docker-compose.yaml`. `PEAL_BILLING_ENABLED` defaults to `false`, unlocking unlimited social accounts, unlimited seats, Remote MCP, and agency review links at `$0`.
+- **Sign-in & transactional email:** Email/password sign-in in production (`NODE_ENV=production`) requires `RESEND_API_KEY` and `PEAL_EMAIL_FROM` for verification emails (plus proactive 7-day and 3-day OAuth token-expiry reconnect reminders and team invitations). If you omit `RESEND_API_KEY`, configure an OAuth/OIDC provider (`GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` or `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`) instead.
 - **Media uploads:** Configure `S3_BUCKET`, `S3_ENDPOINT`, `S3_PUBLIC_BASE_URL`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY` (Cloudflare R2, AWS S3, or MinIO) so uploads stream directly via SigV4 with zero re-compression.
-- **Transactional alerts:** Set `RESEND_API_KEY` and `PEAL_EMAIL_FROM` to enable proactive 7-day and 3-day OAuth token-expiry reconnect reminders and team invitations.
 - **Full variable catalog:** See the [Environment Variables reference](/docs/environment-variables).
 
 ## Backups & Upgrades
 
+Run backup and upgrade commands from the directory containing your `.env` file (or pass `--env-file /path/to/.env`) so `PEAL_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`, and `POSTGRES_PASSWORD` are preserved across container updates:
+
 ```bash
-# Logical backup of PostgreSQL 18 state
+# Logical backup of PostgreSQL 18 state (also back up .env securely)
 docker compose exec -T postgres pg_dump -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" > peal-backup-$(date +%F).sql
 
 # Pull latest image and restart with automatic schema migration
