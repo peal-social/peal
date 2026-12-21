@@ -28,7 +28,7 @@
     "@astrojs/sitemap": "3.7.8",
     "@peal/ui": "workspace:*",
     "@tailwindcss/vite": "4.3.5",
-    "astro": "7.5.1",
+    "astro": "7.5.2",
     "motion": "15.0.3",
     "rehype-autolink-headings": "7.1.0",
     "tailwindcss": "4.3.5"
