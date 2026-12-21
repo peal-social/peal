@@ -14,6 +14,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import { PealBetterAuth } from "../auth/EnterpriseAuth.ts";
+import { isStripeAlreadyGoneError } from "../billing/StripePaymentProvider.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { OperationalStoreError } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
@@ -63,7 +64,7 @@ const cancelWorkspaceStripeBilling = (
   store: OperationalStore["Service"],
   maybeConfig: Option.Option<ServerConfig["Service"]>,
   maybePublicHttp: Option.Option<PublicHttp["Service"]>,
-): Effect.Effect<void, OperationalStoreError> =>
+): Effect.Effect<void, ErasureDeliveryFailed | OperationalStoreError> =>
   Effect.gen(function* () {
     if (Option.isNone(maybeConfig) || Option.isNone(maybePublicHttp)) {
       return;
@@ -91,13 +92,14 @@ const cancelWorkspaceStripeBilling = (
           }).pipe(
             Effect.provide(creds),
             Effect.provideService(HttpClient.HttpClient, client),
-            catchAndWarnWorkerFailure({
-              entityId: billing.stripeSubscriptionId,
-              message: "Failed to cancel Stripe subscription during workspace erasure",
-              operation: "stripe_cancel_subscription",
-              worker: "erasure",
-              workspaceId,
-            }),
+            Effect.asVoid,
+            Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void),
+            Effect.mapError(
+              (err) =>
+                new ErasureDeliveryFailed({
+                  reason: `Stripe subscription cancellation failed for ${billing.stripeSubscriptionId}: ${String(err)}`,
+                }),
+            ),
           )
         : Effect.void;
 
@@ -109,14 +111,15 @@ const cancelWorkspaceStripeBilling = (
           }).pipe(
             Effect.provide(creds),
             Effect.provideService(HttpClient.HttpClient, client),
-            orElseWarnWorkerFailure({
-              entityId: billing.stripeCustomerId,
-              fallback: () => ({ data: [] as readonly { readonly id: string }[] }),
-              message: "Failed to list Stripe payment methods during workspace erasure",
-              operation: "stripe_list_payment_methods",
-              worker: "erasure",
-              workspaceId,
-            }),
+            Effect.catchIf(isStripeAlreadyGoneError, () =>
+              Effect.succeed({ data: [] as readonly { readonly id: string }[] }),
+            ),
+            Effect.mapError(
+              (err) =>
+                new ErasureDeliveryFailed({
+                  reason: `Stripe payment method listing failed for ${billing.stripeCustomerId}: ${String(err)}`,
+                }),
+            ),
             Effect.flatMap((listed) =>
               Effect.forEach(
                 listed.data ?? [],
@@ -124,13 +127,14 @@ const cancelWorkspaceStripeBilling = (
                   CreatePaymentMethodDetach({ payment_method: pm.id }).pipe(
                     Effect.provide(creds),
                     Effect.provideService(HttpClient.HttpClient, client),
-                    catchAndWarnWorkerFailure({
-                      entityId: pm.id,
-                      message: "Failed to detach Stripe payment method during workspace erasure",
-                      operation: "stripe_detach_payment_method",
-                      worker: "erasure",
-                      workspaceId,
-                    }),
+                    Effect.asVoid,
+                    Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void),
+                    Effect.mapError(
+                      (err) =>
+                        new ErasureDeliveryFailed({
+                          reason: `Stripe payment method detach failed for ${pm.id}: ${String(err)}`,
+                        }),
+                    ),
                   ),
                 { concurrency: 4, discard: true },
               ),

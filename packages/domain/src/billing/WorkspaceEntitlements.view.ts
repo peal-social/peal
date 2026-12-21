@@ -6,7 +6,7 @@ import { requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 import { BillingAccount } from "./BillingAccount.aggregate.ts";
-import { NonNegativeCents } from "./BillingAccount.command.ts";
+import { NonNegativeCents, UsageMonth } from "./BillingAccount.command.ts";
 
 export const WorkspaceEntitlementsViewState = Schema.Struct({
   billingEnabled: Schema.Boolean,
@@ -15,6 +15,7 @@ export const WorkspaceEntitlementsViewState = Schema.Struct({
   closed: Schema.Boolean,
   hasPaymentMethod: Schema.Boolean,
   tier: PlanTier,
+  usageMonth: Schema.optionalKey(UsageMonth),
   xBillingMode: XBillingMode,
   xMonthSpendCents: NonNegativeCents,
   xMonthlyCapCents: NonNegativeCents,
@@ -52,8 +53,9 @@ export class WorkspaceEntitlements extends Domain.View("WorkspaceEntitlements", 
       xMonthlyCapCents: 0,
       xStandardPostsUsed: 0,
     }),
-    BillingPeriodReset: (view) => ({
+    BillingPeriodReset: (view, event) => ({
       ...view,
+      ...(event.usageMonth !== undefined ? { usageMonth: event.usageMonth } : {}),
       xMonthSpendCents: 0,
       xStandardPostsUsed: 0,
     }),
@@ -87,6 +89,7 @@ export class WorkspaceEntitlements extends Domain.View("WorkspaceEntitlements", 
     }),
     XPostUsageRecorded: (view, event) => ({
       ...view,
+      ...(event.usageMonth !== undefined ? { usageMonth: event.usageMonth } : {}),
       xMonthSpendCents: event.monthSpendAfterCents,
       xStandardPostsUsed: event.standardPostsUsedAfter,
     }),

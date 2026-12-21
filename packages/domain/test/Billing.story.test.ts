@@ -1,9 +1,14 @@
 import { Story } from "@alchemy.run/domain/Story";
-import { describe, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { entitlementsFor } from "@peal/shared/Pricing";
+import * as Schema from "effect/Schema";
 import { Billing, BillingHandlers } from "../src/billing/Billing.model.ts";
-import { BillingAccount } from "../src/billing/BillingAccount.aggregate.ts";
+import {
+  BillingAccount,
+  BillingAccountState,
+  effectiveMonthlyXUsage,
+} from "../src/billing/BillingAccount.aggregate.ts";
 import {
   ActiveSubscriptionBlocksCardRemoval,
   BillingInitialized,
@@ -20,10 +25,14 @@ import {
   SubscriptionCanceled,
   XGuardrailConfigured,
   XLinkPostBlockedOnCloud,
+  XMonthlyCapExceeded,
   XPostUsageRecorded,
 } from "../src/billing/BillingAccount.command.ts";
 import { PaymentProvider } from "../src/billing/PaymentProvider.external.ts";
-import { WorkspaceEntitlements } from "../src/billing/WorkspaceEntitlements.view.ts";
+import {
+  WorkspaceEntitlements,
+  WorkspaceEntitlementsViewState,
+} from "../src/billing/WorkspaceEntitlements.view.ts";
 import { apiKeyMember, humanMember, system } from "../src/shared/Actor.ts";
 import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
 import { Forbidden, HumanSessionRequired } from "../src/shared/Rejections.ts";
@@ -42,6 +51,7 @@ describe("Billing model", () => {
     "manages flat $29/$49/$99 tiers, 1-click self-serve cancel & card removal, and X link-post cost caps",
     () =>
       story(
+        Story.clock("2026-12-15T12:00:00Z"),
         Story.provide(CurrentActor, system("workspace-init")),
         Story.when(new InitializeBilling({ billingEnabled: true, workspaceId: wsId })),
         Story.then(
@@ -111,6 +121,7 @@ describe("Billing model", () => {
             hasLink: false,
             monthSpendAfterCents: 0,
             standardPostsUsedAfter: 1,
+            usageMonth: "2026-12",
             workspaceId: wsId,
           }),
         ),
@@ -176,6 +187,7 @@ describe("Billing model", () => {
             hasLink: true,
             monthSpendAfterCents: 0,
             standardPostsUsedAfter: 1,
+            usageMonth: "2026-12",
             workspaceId: wsId,
           }),
         ),
@@ -262,6 +274,7 @@ describe("Billing model", () => {
     const selfRef = BillingAccount.ref(selfWs);
 
     return story(
+      Story.clock("2026-12-15T12:00:00Z"),
       Story.provide(CurrentActor, system("self-host-init")),
       Story.when(new InitializeBilling({ billingEnabled: false, workspaceId: selfWs })),
       Story.then(
@@ -289,9 +302,161 @@ describe("Billing model", () => {
           hasLink: true,
           monthSpendAfterCents: 0,
           standardPostsUsedAfter: 0,
+          usageMonth: "2026-12",
           workspaceId: selfWs,
         }),
       ),
     );
+  });
+
+  it.effect(
+    "rolls over monthly X allowance automatically on new UTC months for Free workspaces and counts multi-part threads",
+    () => {
+      const freeWs = WorkspaceId.make("ws_free_rollover");
+      const freeRef = BillingAccount.ref(freeWs);
+
+      return story(
+        Story.clock("2026-12-20T12:00:00Z"),
+        Story.provide(CurrentActor, system("workspace-init")),
+        Story.when(new InitializeBilling({ billingEnabled: true, workspaceId: freeWs })),
+        Story.then(
+          freeRef,
+          new BillingInitialized({ billingEnabled: true, tier: "free", workspaceId: freeWs }),
+        ),
+        Story.provide(CurrentActor, humanMember(freeWs, ownerId, "owner")),
+        // Publishing a 4-part X thread consumes 4 of the 30 monthly included standard posts
+        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 4, workspaceId: freeWs })),
+        Story.then(
+          freeRef,
+          new XPostUsageRecorded({
+            billedCents: 0,
+            hasLink: false,
+            monthSpendAfterCents: 0,
+            standardPostsUsedAfter: 4,
+            usageMonth: "2026-12",
+            workspaceId: freeWs,
+          }),
+        ),
+        // Publishing 24 more brings December usage to 28/30
+        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 24, workspaceId: freeWs })),
+        Story.then(
+          freeRef,
+          new XPostUsageRecorded({
+            billedCents: 0,
+            hasLink: false,
+            monthSpendAfterCents: 0,
+            standardPostsUsedAfter: 28,
+            usageMonth: "2026-12",
+            workspaceId: freeWs,
+          }),
+        ),
+        // A 4-part thread at 28/30 exceeds the 30-post allowance by 2 posts (4 cents > 0 cap)
+        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 4, workspaceId: freeWs })),
+        Story.rejected(new XMonthlyCapExceeded({ capCents: 0, projectedSpendCents: 4 })),
+        // A 2-part thread fits cleanly to reach 30/30
+        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 2, workspaceId: freeWs })),
+        Story.then(
+          freeRef,
+          new XPostUsageRecorded({
+            billedCents: 0,
+            hasLink: false,
+            monthSpendAfterCents: 0,
+            standardPostsUsedAfter: 30,
+            usageMonth: "2026-12",
+            workspaceId: freeWs,
+          }),
+        ),
+        // Next post in the same month is rejected
+        Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: freeWs })),
+        Story.rejected(new XMonthlyCapExceeded({ capCents: 0, projectedSpendCents: 2 })),
+        // Switching to atCostCapped with a 4-cent cap permits spending up to exact cap (4 === 4) and rejects beyond (6 > 4)
+        Story.when(
+          new ConfigureXGuardrail({
+            mode: "atCostCapped",
+            monthlyCapCents: 4,
+            workspaceId: freeWs,
+          }),
+        ),
+        Story.then(
+          freeRef,
+          new XGuardrailConfigured({
+            mode: "atCostCapped",
+            monthlyCapCents: 4,
+            workspaceId: freeWs,
+          }),
+        ),
+        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 2, workspaceId: freeWs })),
+        Story.then(
+          freeRef,
+          new XPostUsageRecorded({
+            billedCents: 4,
+            hasLink: false,
+            monthSpendAfterCents: 4,
+            standardPostsUsedAfter: 32,
+            usageMonth: "2026-12",
+            workspaceId: freeWs,
+          }),
+        ),
+        Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: freeWs })),
+        Story.rejected(new XMonthlyCapExceeded({ capCents: 4, projectedSpendCents: 6 })),
+        // Advancing to January 2027 automatically rolls over Free allowance with zero invoice.paid events
+        Story.clock("2027-01-01T00:05:00Z"),
+        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 3, workspaceId: freeWs })),
+        Story.then(
+          freeRef,
+          new XPostUsageRecorded({
+            billedCents: 0,
+            hasLink: false,
+            monthSpendAfterCents: 0,
+            standardPostsUsedAfter: 3,
+            usageMonth: "2027-01",
+            workspaceId: freeWs,
+          }),
+        ),
+        Story.view(WorkspaceEntitlements, freeRef, (view) => {
+          expect(view.usageMonth).toBe("2027-01");
+          expect(view.xStandardPostsUsed).toBe(3);
+          expect(view.xMonthSpendCents).toBe(0);
+        }),
+      );
+    },
+  );
+
+  it("decodes legacy BillingAccountState and WorkspaceEntitlementsViewState snapshots without usageMonth", () => {
+    const legacyAccount = Schema.decodeSync(BillingAccountState)({
+      _tag: "Active",
+      billingEnabled: true,
+      cancelAtPeriodEnd: false,
+      hasPaymentMethod: false,
+      stripeCustomerId: null,
+      stripeSubscriptionId: null,
+      tier: "free",
+      xBillingMode: "includedAllowance",
+      xMonthSpendCents: 0,
+      xMonthlyCapCents: 0,
+      xStandardPostsUsed: 12,
+    });
+    expect(legacyAccount._tag).toBe("Active");
+    if (legacyAccount._tag === "Active") {
+      expect(legacyAccount.usageMonth).toBeUndefined();
+      const usage = effectiveMonthlyXUsage(legacyAccount, Date.UTC(2026, 11, 20));
+      expect(usage.rolledOver).toBe(false);
+      expect(usage.xStandardPostsUsed).toBe(12);
+      expect(usage.currentMonth).toBe("2026-12");
+    }
+
+    const legacyView = Schema.decodeSync(WorkspaceEntitlementsViewState)({
+      billingEnabled: true,
+      cancelAtPeriodEnd: false,
+      closed: false,
+      hasPaymentMethod: false,
+      tier: "free",
+      xBillingMode: "includedAllowance",
+      xMonthSpendCents: 0,
+      xMonthlyCapCents: 0,
+      xStandardPostsUsed: 12,
+    });
+    expect(legacyView.usageMonth).toBeUndefined();
+    expect(legacyView.xStandardPostsUsed).toBe(12);
   });
 });

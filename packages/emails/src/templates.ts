@@ -72,6 +72,13 @@ export const emailTemplateNames = [
   "adChangePendingApproval",
 ] as const;
 
+const AD_NETWORK_LABELS: Readonly<Record<AdNetwork, string>> = {
+  google: "Google Ads",
+  meta: "Meta Ads",
+  tiktok: "TikTok Ads",
+  x: "X Ads",
+};
+
 export type EmailTemplateName = (typeof emailTemplateNames)[number];
 
 interface FrameInput {
@@ -210,7 +217,7 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
     }
 
     case "adChangePendingApproval": {
-      const networkLabel = email.network === "meta" ? "Meta Ads" : "Google Ads";
+      const networkLabel = AD_NETWORK_LABELS[email.network];
 
       return renderFrame({
         accentColor: "#b9a6ff",

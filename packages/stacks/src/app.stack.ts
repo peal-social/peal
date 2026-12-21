@@ -511,6 +511,27 @@ export const appStackProgram = Effect.gen(function* () {
     unitAmount: planRateCard.scale.monthlyPriceUsdCents,
   });
 
+  const billingPortal = yield* Stripe.BillingPortalConfiguration("PealBillingPortal", {
+    defaultReturnUrl: `${appUrl}/settings/billing`,
+    features: {
+      invoiceHistory: { enabled: true },
+      paymentMethodUpdate: { enabled: true },
+      subscriptionCancel: { enabled: true, mode: "at_period_end" },
+      subscriptionUpdate: {
+        defaultAllowedUpdates: ["price"],
+        enabled: true,
+        products: [
+          {
+            prices: [proPrice.id, agencyPrice.id, scalePrice.id],
+            product: product.id,
+          },
+        ],
+        prorationBehavior: "create_prorations",
+      },
+    },
+    name: isProd ? "Peal Cloud Billing Portal" : `Peal Cloud Billing Portal (${stage})`,
+  });
+
   const webhook = yield* Stripe.WebhookEndpoint("PealStripeWebhook", {
     description: `Peal ${stage} billing lifecycle webhook`,
     enabledEvents: [
@@ -618,6 +639,7 @@ export const appStackProgram = Effect.gen(function* () {
     S3_ENDPOINT: s3Endpoint,
     S3_REGION: "auto",
     S3_SECRET_ACCESS_KEY: s3SecretAccessKey,
+    STRIPE_BILLING_PORTAL_CONFIGURATION: billingPortal.id,
     STRIPE_PRICE_AGENCY: agencyPrice.id,
     STRIPE_PRICE_PRO: proPrice.id,
     STRIPE_PRICE_SCALE: scalePrice.id,
@@ -752,6 +774,7 @@ export const appStackProgram = Effect.gen(function* () {
     serverContainerId: server.id,
     stage,
     ...(taxSettings !== undefined ? { stripeTaxStatus: taxSettings.status } : {}),
+    stripeBillingPortalConfigurationId: billingPortal.id,
     stripeWebhookId: webhook.id,
     tunnelId: tunnel.tunnelId,
   };

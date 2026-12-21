@@ -10,7 +10,7 @@ badge: Reference
 
 # Environment Variables
 
-Peal keeps self-hosting clean with zero root `.env.example` clutter. Every environment variable below (65 server, 4 CLI/SDK, 5 Docker Compose, and 9 Alchemy stack variables) is extracted directly from source (`ServerConfig.ts`, `packages/cli`, `packages/sdk/fern/custom`, `docker-compose.yaml`, and `packages/stacks`) and enforced against drift in CI.
+Peal keeps self-hosting clean with zero root `.env.example` clutter. Every environment variable below (66 server, 4 CLI/SDK, 5 Docker Compose, and 9 Alchemy stack variables) is extracted directly from source (`ServerConfig.ts`, `packages/cli`, `packages/sdk/fern/custom`, `docker-compose.yaml`, and `packages/stacks`) and enforced against drift in CI.
 
 ## Core Runtime & Security
 
@@ -97,6 +97,7 @@ Peal keeps self-hosting clean with zero root `.env.example` clutter. Every envir
 | `RESEND_API_KEY` | Yes (for email/password sign-in in production) | — | Resend API key used by `@distilled.cloud/resend` for email verification, invites, and proactive 7-day/3-day OAuth expiry alerts (redacted). Required in production (`NODE_ENV=production`, the Docker default) for email/password sign-in because verification emails fail closed with `MailDeliveryError` when unset (unless you configure an OAuth/OIDC provider such as GitHub or Google); development/test capture emails locally. |
 | `RESEND_WEBHOOK_SECRET` | No | — | Optional Resend Standard Webhooks (Svix) signing secret (`whsec_...`) verifying `POST /api/webhooks/resend` bounce, complaint, delivery-delay, and failure events (redacted; endpoint fails closed with `503` when unset). |
 | `STRIPE_API_KEY` | Only if `PEAL_BILLING_ENABLED=true` | — | Stripe secret key for flat USD plans (`$29 / $49 / $99`), 1-click cancel, and card removal (redacted). |
+| `STRIPE_BILLING_PORTAL_CONFIGURATION` | No | — | Optional Stripe Billing Portal Configuration ID (`bpc_...`) enabling self-serve plan switching (`subscription_update`) and payment-method management in Stripe's hosted Customer Portal. |
 | `STRIPE_PRICE_AGENCY` | Only if `PEAL_BILLING_ENABLED=true` | — | Stripe recurring USD Price ID for the Agency plan (`$49/mo`). |
 | `STRIPE_PRICE_PRO` | Only if `PEAL_BILLING_ENABLED=true` | — | Stripe recurring USD Price ID for the Pro plan (`$29/mo`). |
 | `STRIPE_PRICE_SCALE` | Only if `PEAL_BILLING_ENABLED=true` | — | Stripe recurring USD Price ID for the Scale plan (`$99/mo`). |

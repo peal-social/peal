@@ -1,3 +1,5 @@
+import * as StripeCredentials from "@distilled.cloud/stripe/Credentials";
+import { GetSubscription } from "@distilled.cloud/stripe/stripe";
 import {
   ChangePlanTier,
   InitializeBilling,
@@ -10,16 +12,21 @@ import type { PlanTier } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { AuthService } from "../auth/AuthService.ts";
+import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { timingSafeEqualHex } from "../shared/ServerHelpers.ts";
 import { PostHogService } from "../telemetry/PostHogService.ts";
+import { isStripeAlreadyGoneError } from "./StripePaymentProvider.ts";
 
 export const stripeWebhookAlertsCounter = Metric.counter("peal.billing.webhook_alerts", {
   description: "Total Stripe webhook billing alerts (payment failures, disputes, refunds)",
@@ -40,7 +47,14 @@ const STRIPE_ALERT_EVENT_TYPES = new Set([
 
 const failStripeWebhook = (
   status: number,
-  stage: "billing_store" | "config" | "dedupe" | "domain_sync" | "payload" | "signature",
+  stage:
+    | "billing_store"
+    | "config"
+    | "dedupe"
+    | "domain_sync"
+    | "payload"
+    | "signature"
+    | "stripe_fetch",
   reason: string,
 ): Effect.Effect<never, StripeWebhookError> => {
   const logEffect =
@@ -211,6 +225,22 @@ const StripeMetadataSchema = Schema.Struct({
   workspaceId: Schema.optional(Schema.String),
 });
 
+const StripeSubscriptionItemSchema = Schema.Struct({
+  id: Schema.optional(Schema.NullOr(Schema.String)),
+  price: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        id: Schema.optional(Schema.NullOr(Schema.String)),
+      }),
+    ),
+  ),
+});
+
+const StripeSubscriptionDetailsSchema = Schema.Struct({
+  metadata: Schema.optional(Schema.NullOr(StripeMetadataSchema)),
+  subscription: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
 const StripeWebhookObjectSchema = Schema.Struct({
   amount: Schema.optional(Schema.NullOr(Schema.Finite)),
   amount_due: Schema.optional(Schema.NullOr(Schema.Finite)),
@@ -221,11 +251,26 @@ const StripeWebhookObjectSchema = Schema.Struct({
   currency: Schema.optional(Schema.NullOr(Schema.String)),
   customer: Schema.optional(Schema.NullOr(Schema.String)),
   id: Schema.optional(Schema.NullOr(Schema.String)),
+  items: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        data: Schema.optional(Schema.Array(StripeSubscriptionItemSchema)),
+      }),
+    ),
+  ),
   metadata: Schema.optional(Schema.NullOr(StripeMetadataSchema)),
+  parent: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        subscription_details: Schema.optional(Schema.NullOr(StripeSubscriptionDetailsSchema)),
+      }),
+    ),
+  ),
   payment_status: Schema.optional(Schema.NullOr(Schema.String)),
   reason: Schema.optional(Schema.NullOr(Schema.String)),
   status: Schema.optional(Schema.NullOr(Schema.String)),
   subscription: Schema.optional(Schema.NullOr(Schema.String)),
+  subscription_details: Schema.optional(Schema.NullOr(StripeSubscriptionDetailsSchema)),
 });
 
 type StripeWebhookObject = typeof StripeWebhookObjectSchema.Type;
@@ -268,10 +313,53 @@ const resolvePlanTier = (raw: string | null, fallback: PlanTier = "pro"): PlanTi
 const extractWorkspaceId = (obj: StripeWebhookObject): string | null =>
   nonEmpty(obj.metadata?.workspaceId) ??
   nonEmpty(obj.metadata?.workspace_id) ??
+  nonEmpty(obj.parent?.subscription_details?.metadata?.workspaceId) ??
+  nonEmpty(obj.parent?.subscription_details?.metadata?.workspace_id) ??
+  nonEmpty(obj.subscription_details?.metadata?.workspaceId) ??
+  nonEmpty(obj.subscription_details?.metadata?.workspace_id) ??
   nonEmpty(obj.client_reference_id);
 
-const extractTier = (obj: StripeWebhookObject, fallback: PlanTier = "pro"): PlanTier =>
-  resolvePlanTier(nonEmpty(obj.metadata?.planTier) ?? nonEmpty(obj.metadata?.tier), fallback);
+const extractPriceIdFromObject = (obj: StripeWebhookObject): string | null =>
+  nonEmpty(obj.items?.data?.[0]?.price?.id);
+
+const tierFromPriceId = (
+  priceId: string | null | undefined,
+  config: Pick<ServerConfigValues, "stripePriceAgency" | "stripePricePro" | "stripePriceScale">,
+): PlanTier | null => {
+  const normalized = nonEmpty(priceId);
+  if (normalized === null) {
+    return null;
+  }
+
+  if (Option.isSome(config.stripePricePro) && normalized === config.stripePricePro.value) {
+    return "pro";
+  }
+
+  if (Option.isSome(config.stripePriceAgency) && normalized === config.stripePriceAgency.value) {
+    return "agency";
+  }
+
+  if (Option.isSome(config.stripePriceScale) && normalized === config.stripePriceScale.value) {
+    return "scale";
+  }
+
+  return null;
+};
+
+const extractTier = (
+  obj: StripeWebhookObject,
+  config: Pick<ServerConfigValues, "stripePriceAgency" | "stripePricePro" | "stripePriceScale">,
+  authoritativePriceId: string | null,
+  fallback: PlanTier = "pro",
+): PlanTier =>
+  tierFromPriceId(authoritativePriceId ?? extractPriceIdFromObject(obj), config) ??
+  resolvePlanTier(
+    nonEmpty(obj.metadata?.planTier) ??
+      nonEmpty(obj.metadata?.tier) ??
+      nonEmpty(obj.parent?.subscription_details?.metadata?.planTier) ??
+      nonEmpty(obj.parent?.subscription_details?.metadata?.tier),
+    fallback,
+  );
 
 const isUnpaidOrInactiveSubscriptionStatus = (status: string | null): boolean =>
   status === "canceled" ||
@@ -280,6 +368,9 @@ const isUnpaidOrInactiveSubscriptionStatus = (status: string | null): boolean =>
   status === "incomplete_expired" ||
   status === "paused" ||
   status === "expired";
+
+const isInitialUnpaidStatus = (status: string | null): boolean =>
+  status === "incomplete" || status === "incomplete_expired";
 
 export interface StripeWebhookOutcome {
   readonly deduplicated?: boolean;
@@ -307,6 +398,7 @@ export const processStripeWebhook = (input: {
     const peal = yield* PealApi.Client;
     const store = yield* OperationalStore;
     const maybePostHog = yield* Effect.serviceOption(PostHogService);
+    const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
     const nowMs = yield* Clock.currentTimeMillis;
 
     if (Option.isNone(config.stripeWebhookSecret)) {
@@ -448,14 +540,15 @@ export const processStripeWebhook = (input: {
           }
 
           const headers = yield* auth.internalSystemHeaders("stripe-webhook");
-          const customerIdRaw = nonEmpty(obj.customer);
+          let customerIdRaw = nonEmpty(obj.customer);
           const subscriptionIdRaw =
             nonEmpty(obj.subscription) ??
+            nonEmpty(obj.parent?.subscription_details?.subscription) ??
             (event.type.startsWith("customer.subscription.") ? nonEmpty(obj.id) : null);
-          const stripeCustomerId = customerIdRaw !== null ? StripeId.make(customerIdRaw) : null;
+          let stripeCustomerId = customerIdRaw !== null ? StripeId.make(customerIdRaw) : null;
           const stripeSubscriptionId =
             subscriptionIdRaw !== null ? StripeId.make(subscriptionIdRaw) : null;
-          const cancelAtPeriodEnd = obj.cancel_at_period_end === true;
+          let cancelAtPeriodEnd = obj.cancel_at_period_end === true;
 
           let handled = false;
           let syncedTier: PlanTier | null = null;
@@ -466,7 +559,98 @@ export const processStripeWebhook = (input: {
             event.type === "customer.subscription.created" ||
             event.type === "customer.subscription.updated"
           ) {
-            const status = nonEmpty(obj.status);
+            // Ignore updates for superseded subscriptions (just as `deleted` already does) so a
+            // stale renewal or status update from an older subscription never overwrites the active plan.
+            if (
+              event.type === "customer.subscription.updated" &&
+              existingBilling !== null &&
+              existingBilling.stripeSubscriptionId !== null &&
+              existingBilling.stripeSubscriptionId.length > 0 &&
+              subscriptionIdRaw !== null &&
+              existingBilling.stripeSubscriptionId !== subscriptionIdRaw
+            ) {
+              return {
+                eventId: event.id,
+                eventType: event.type,
+                handled: false,
+                workspaceId,
+              };
+            }
+
+            let status = nonEmpty(obj.status);
+            let authoritativePriceId: string | null = null;
+
+            // Fetch authoritative subscription state from Stripe when API credentials and HTTP are
+            // available so out-of-order / same-second webhook deliveries (e.g. updated(active)
+            // followed by late created(incomplete) in the same second) reflect live Stripe state.
+            if (
+              (event.type === "customer.subscription.created" ||
+                event.type === "customer.subscription.updated") &&
+              subscriptionIdRaw !== null &&
+              Option.isSome(config.stripeApiKey) &&
+              Option.isSome(maybePublicHttp)
+            ) {
+              const stripeCredsLayer = StripeCredentials.credentials({
+                apiKey: config.stripeApiKey.value,
+              });
+              const liveSub = yield* GetSubscription({
+                subscription_exposed_id: subscriptionIdRaw,
+              }).pipe(
+                Effect.provide(stripeCredsLayer),
+                Effect.provideService(HttpClient.HttpClient, maybePublicHttp.value.client),
+                Effect.catchIf(isStripeAlreadyGoneError, () => Effect.succeed(null)),
+                Effect.catch((err) =>
+                  failStripeWebhook(
+                    500,
+                    "stripe_fetch",
+                    `Failed to fetch authoritative Stripe subscription ${subscriptionIdRaw}: ${String(err)}`,
+                  ),
+                ),
+              );
+
+              if (liveSub === null) {
+                status = "canceled";
+                cancelAtPeriodEnd = false;
+              } else {
+                status = nonEmpty(liveSub.status) ?? status;
+                cancelAtPeriodEnd = liveSub.cancel_at_period_end === true;
+                authoritativePriceId = nonEmpty(liveSub.items?.data?.[0]?.price?.id);
+                const liveCustomerId = Predicate.isString(liveSub.customer)
+                  ? nonEmpty(liveSub.customer)
+                  : nonEmpty(liveSub.customer?.id);
+                if (liveCustomerId !== null) {
+                  customerIdRaw = liveCustomerId;
+                  stripeCustomerId = StripeId.make(liveCustomerId);
+                }
+              }
+            }
+
+            // Guard against same-second or out-of-order initial creation events (e.g. a late
+            // `created(incomplete)` arriving in the same second as `updated(active)`) downgrading
+            // an already-active paid subscription even when Stripe API fetch is unavailable.
+            const hasExistingPaidSub =
+              existingBilling !== null &&
+              existingBilling.tier !== "free" &&
+              existingBilling.tier !== "selfHosted" &&
+              existingBilling.stripeSubscriptionId !== null &&
+              existingBilling.stripeSubscriptionId === subscriptionIdRaw;
+            const sameSecondAsWatermark =
+              event.created !== undefined &&
+              existingBilling?.lastStripeEventCreated === event.created;
+            if (
+              hasExistingPaidSub &&
+              ((event.type === "customer.subscription.created" &&
+                isUnpaidOrInactiveSubscriptionStatus(status)) ||
+                (sameSecondAsWatermark && isInitialUnpaidStatus(status)))
+            ) {
+              return {
+                eventId: event.id,
+                eventType: event.type,
+                handled: false,
+                workspaceId,
+              };
+            }
+
             const paymentStatus = nonEmpty(obj.payment_status);
             const isCheckoutUnpaid =
               event.type === "checkout.session.completed" && paymentStatus === "unpaid";
@@ -485,7 +669,7 @@ export const processStripeWebhook = (input: {
             const tier =
               isUnpaidOrInactiveSubscriptionStatus(status) || isCheckoutUnpaid
                 ? "free"
-                : extractTier(obj, existingPaidTier);
+                : extractTier(obj, config, authoritativePriceId, existingPaidTier);
             const effectiveHasPaymentMethod =
               tier !== "free" ? true : (currentEntitlements?.hasPaymentMethod ?? false);
 
@@ -588,6 +772,21 @@ export const processStripeWebhook = (input: {
             emittedFunnelEvent = "plan_canceled";
             handled = true;
           } else if (event.type === "invoice.paid") {
+            if (
+              existingBilling !== null &&
+              existingBilling.stripeSubscriptionId !== null &&
+              existingBilling.stripeSubscriptionId.length > 0 &&
+              subscriptionIdRaw !== null &&
+              existingBilling.stripeSubscriptionId !== subscriptionIdRaw
+            ) {
+              return {
+                eventId: event.id,
+                eventType: event.type,
+                handled: false,
+                workspaceId,
+              };
+            }
+
             yield* peal
               .ResetBillingPeriod(new ResetBillingPeriod({ workspaceId }), { headers })
               .pipe(Effect.ignore);

@@ -1,12 +1,15 @@
 import * as Domain from "@alchemy.run/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
 import {
-  entitlementsFor,
+  computeXPostUsageChargeCents,
+  hasUsageMonthAdvanced,
   isXLinkPostBlocked,
   PlanTier,
-  xApiCostCents,
+  utcYearMonth,
   XBillingMode,
 } from "@peal/shared/Pricing";
+import * as Boolean from "effect/Boolean";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
@@ -37,6 +40,7 @@ import {
   SetByoXAppConfigured,
   StripeId,
   SubscriptionCanceled,
+  UsageMonth,
   XGuardrailConfigured,
   XLinkPostBlockedOnCloud,
   XMonthlyCapExceeded,
@@ -53,6 +57,7 @@ export const BillingAccountState = Schema.Union([
     stripeCustomerId: Schema.NullOr(StripeId),
     stripeSubscriptionId: Schema.NullOr(StripeId),
     tier: PlanTier,
+    usageMonth: Schema.optional(UsageMonth),
     xBillingMode: XBillingMode,
     xMonthSpendCents: NonNegativeCents,
     xMonthlyCapCents: NonNegativeCents,
@@ -69,25 +74,12 @@ const activeBilling = (
 ): Effect.Effect<ActiveBilling, BillingNotActive> =>
   state._tag === "Active" ? Effect.succeed(state) : Effect.fail(new BillingNotActive());
 
-// Compute whole-cent pass-through charge for one standard X post under the active guardrail.
-// Uses integer cent ceilings (Math.ceil(1.5) = 2 cents for over-allowance standard posts);
-// Cloud link posts are hard-blocked via `isXLinkPostBlocked` before reaching this calculation.
-const computeXPostChargeCents = (active: ActiveBilling): number => {
-  if (!active.billingEnabled || active.tier === "selfHosted" || active.xBillingMode === "byoApp") {
-    return 0;
-  }
-
-  const allowance = entitlementsFor(
-    active.tier,
-    active.billingEnabled,
-  ).includedMonthlyStandardXPosts;
-
-  if (allowance === null || active.xStandardPostsUsed < allowance) {
-    return 0;
-  }
-
-  return Math.ceil(xApiCostCents.standardPost);
-};
+export {
+  computeXPostUsageChargeCents,
+  effectiveMonthlyXUsage,
+  hasUsageMonthAdvanced,
+  utcYearMonth,
+} from "@peal/shared/Pricing";
 
 export class BillingAccount extends Domain.Aggregate("BillingAccount", {
   commands: [
@@ -222,30 +214,60 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
         return yield* new XLinkPostBlockedOnCloud();
       }
 
-      const chargeCents = computeXPostChargeCents(active);
-      const projectedSpendCents = active.xMonthSpendCents + chargeCents;
-
-      if (chargeCents > 0) {
-        const effectiveCap = active.xBillingMode === "atCostCapped" ? active.xMonthlyCapCents : 0;
-
-        if (projectedSpendCents > effectiveCap) {
-          return yield* new XMonthlyCapExceeded({
-            capCents: effectiveCap,
-            projectedSpendCents,
-          });
-        }
+      const now = yield* DateTime.now;
+      const currentMonth = utcYearMonth(now);
+      const previousMonth = active.usageMonth ?? "";
+      let baseMonthSpendCents = active.xMonthSpendCents;
+      let baseStandardPostsUsed = active.xStandardPostsUsed;
+      if (hasUsageMonthAdvanced(previousMonth, currentMonth)) {
+        baseMonthSpendCents = 0;
+        baseStandardPostsUsed = 0;
       }
 
-      const nextStandardCount = cmd.hasLink
-        ? active.xStandardPostsUsed
-        : active.xStandardPostsUsed + 1;
+      if (cmd.hasLink) {
+        return [
+          new XPostUsageRecorded({
+            billedCents: 0,
+            hasLink: true,
+            monthSpendAfterCents: baseMonthSpendCents,
+            standardPostsUsedAfter: baseStandardPostsUsed,
+            usageMonth: currentMonth,
+            workspaceId: cmd.workspaceId,
+          }),
+        ];
+      }
+
+      const postCount = cmd.postCount ?? 1;
+      const chargeCents = computeXPostUsageChargeCents({
+        billingEnabled: active.billingEnabled,
+        postCount,
+        standardPostsUsed: baseStandardPostsUsed,
+        tier: active.tier,
+        xBillingMode: active.xBillingMode,
+      });
+      const projectedSpendCents = baseMonthSpendCents + chargeCents;
+      const exceedsCap = Boolean.and(
+        chargeCents > 0,
+        Boolean.or(
+          active.xBillingMode !== "atCostCapped",
+          projectedSpendCents > active.xMonthlyCapCents,
+        ),
+      );
+
+      if (exceedsCap) {
+        return yield* new XMonthlyCapExceeded({
+          capCents: active.xBillingMode === "atCostCapped" ? active.xMonthlyCapCents : 0,
+          projectedSpendCents,
+        });
+      }
 
       return [
         new XPostUsageRecorded({
           billedCents: chargeCents,
-          hasLink: cmd.hasLink,
+          hasLink: false,
           monthSpendAfterCents: projectedSpendCents,
-          standardPostsUsedAfter: nextStandardCount,
+          standardPostsUsedAfter: baseStandardPostsUsed + postCount,
+          usageMonth: currentMonth,
           workspaceId: cmd.workspaceId,
         }),
       ];
@@ -275,8 +297,14 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
     ResetBillingPeriod: Effect.fn(function* (state, cmd) {
       yield* requireSystem("reset billing period");
       yield* activeBilling(state);
+      const now = yield* DateTime.now;
 
-      return [new BillingPeriodReset({ workspaceId: cmd.workspaceId })];
+      return [
+        new BillingPeriodReset({
+          usageMonth: utcYearMonth(now),
+          workspaceId: cmd.workspaceId,
+        }),
+      ];
     }),
   },
   evolve: {
@@ -294,8 +322,15 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
       xMonthlyCapCents: 0,
       xStandardPostsUsed: 0,
     }),
-    BillingPeriodReset: (state) =>
-      state._tag === "Active" ? { ...state, xMonthSpendCents: 0, xStandardPostsUsed: 0 } : state,
+    BillingPeriodReset: (state, event) =>
+      state._tag === "Active"
+        ? {
+            ...state,
+            usageMonth: event.usageMonth,
+            xMonthSpendCents: 0,
+            xStandardPostsUsed: 0,
+          }
+        : state,
     ByoXAppStatusUpdated: (state, event) =>
       state._tag === "Active"
         ? {
@@ -339,6 +374,7 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
       state._tag === "Active"
         ? {
             ...state,
+            usageMonth: event.usageMonth,
             xMonthSpendCents: event.monthSpendAfterCents,
             xStandardPostsUsed: event.standardPostsUsedAfter,
           }

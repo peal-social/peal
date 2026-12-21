@@ -7,6 +7,10 @@ import { Session } from "../shared/Session.middleware.ts";
 
 export const StripeId = Schema.NonEmptyString.check(Schema.isMaxLength(128));
 export const NonNegativeCents = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+export const PositivePostCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
+export const UsageMonth = Schema.String.annotate({
+  description: "UTC calendar month in YYYY-MM format",
+});
 
 export class BillingAlreadyInitialized extends Domain.Rejection("BillingAlreadyInitialized") {}
 export class BillingNotActive extends Domain.Rejection("BillingNotActive") {}
@@ -56,10 +60,12 @@ export class XPostUsageRecorded extends Domain.Event("XPostUsageRecorded", {
   hasLink: Schema.Boolean,
   monthSpendAfterCents: NonNegativeCents,
   standardPostsUsedAfter: NonNegativeCents,
+  usageMonth: Schema.optionalKey(UsageMonth),
   workspaceId: WorkspaceId,
 }) {}
 
 export class BillingPeriodReset extends Domain.Event("BillingPeriodReset", {
+  usageMonth: Schema.optionalKey(UsageMonth),
   workspaceId: WorkspaceId,
 }) {}
 
@@ -132,6 +138,7 @@ export class RecordXPostUsage extends Domain.Command("RecordXPostUsage", {
   events: [XPostUsageRecorded],
   input: {
     hasLink: Schema.Boolean,
+    postCount: Schema.optionalKey(PositivePostCount),
     workspaceId: WorkspaceId,
   },
   middleware: [Session],

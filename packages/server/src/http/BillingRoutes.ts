@@ -1,12 +1,20 @@
 import * as StripeCredentials from "@distilled.cloud/stripe/Credentials";
-import { CreateBillingPortalSession, CreateCheckoutSession } from "@distilled.cloud/stripe/stripe";
+import type { CreateBillingPortalSessionRequestFlowData } from "@distilled.cloud/stripe/stripe";
+import {
+  CreateBillingPortalSession,
+  CreateCheckoutSession,
+  GetSubscription,
+} from "@distilled.cloud/stripe/stripe";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import type * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
+import { isStripeAlreadyGoneError } from "../billing/StripePaymentProvider.ts";
+import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
@@ -18,6 +26,7 @@ import {
 } from "./HttpHelpers.ts";
 
 const PaidPlanTierSchema = Schema.Literals(["pro", "agency", "scale"]);
+type PaidPlanTier = typeof PaidPlanTierSchema.Type;
 
 const CheckoutRequestSchema = Schema.Struct({
   cancelUrl: Schema.optional(Schema.String),
@@ -28,6 +37,139 @@ const CheckoutRequestSchema = Schema.Struct({
 const PortalRequestSchema = Schema.Struct({
   returnUrl: Schema.optional(Schema.String),
 });
+
+const isTerminalSubscriptionStatus = (status: string | undefined): boolean =>
+  status === "canceled" || status === "incomplete_expired";
+
+const nonEmptyOrNull = (value: string | null | undefined): string | null =>
+  value !== undefined && value !== null && value.length > 0 ? value : null;
+
+const resolveStripePriceId = (
+  config: ServerConfigValues,
+  tier: PaidPlanTier,
+): Option.Option<string> => {
+  if (tier === "pro") {
+    return config.stripePricePro;
+  }
+
+  if (tier === "agency") {
+    return config.stripePriceAgency;
+  }
+
+  return config.stripePriceScale;
+};
+
+const loadWorkspaceBillingOr500 = (store: OperationalStore["Service"], workspaceId: string) =>
+  store
+    .getWorkspaceBilling(workspaceId)
+    .pipe(
+      Effect.mapError((err) =>
+        HttpServerResponse.jsonUnsafe(
+          { error: `Failed to read workspace billing state: ${err.reason}` },
+          { status: 500 },
+        ),
+      ),
+    );
+
+const tryStartPlanSwitchPortalSession = (input: {
+  readonly cancelUrl: string;
+  readonly config: ServerConfigValues;
+  readonly existingCustomerId: string;
+  readonly existingSubscriptionId: string;
+  readonly ownerUserId: string;
+  readonly publicHttp: PublicHttp["Service"];
+  readonly store: OperationalStore["Service"];
+  readonly stripeCredsLayer: Layer.Layer<StripeCredentials.Credentials>;
+  readonly successUrl: string;
+  readonly targetPriceId: string;
+  readonly tier: PaidPlanTier;
+  readonly workspaceId: string;
+}): Effect.Effect<
+  { readonly sessionId: string; readonly url: string } | null,
+  HttpServerResponse.HttpServerResponse
+> =>
+  Effect.gen(function* () {
+    const existingSub = yield* GetSubscription({
+      subscription_exposed_id: input.existingSubscriptionId,
+    }).pipe(
+      Effect.provide(input.stripeCredsLayer),
+      Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
+      Effect.catchIf(isStripeAlreadyGoneError, () => Effect.succeed(null)),
+      Effect.mapError((err) =>
+        HttpServerResponse.jsonUnsafe(
+          { error: `Failed to verify existing Stripe subscription: ${String(err)}` },
+          { status: 502 },
+        ),
+      ),
+    );
+
+    if (existingSub === null || isTerminalSubscriptionStatus(existingSub.status)) {
+      return null;
+    }
+
+    const firstItem = existingSub.items?.data?.[0];
+    const flowData: CreateBillingPortalSessionRequestFlowData =
+      firstItem !== undefined && firstItem.price?.id !== input.targetPriceId
+        ? {
+            after_completion: {
+              redirect: { return_url: input.successUrl },
+              type: "redirect",
+            },
+            subscription_update_confirm: {
+              items: [{ id: firstItem.id, price: input.targetPriceId, quantity: 1 }],
+              subscription: input.existingSubscriptionId,
+            },
+            type: "subscription_update_confirm",
+          }
+        : {
+            after_completion: {
+              redirect: { return_url: input.successUrl },
+              type: "redirect",
+            },
+            subscription_update: {
+              subscription: input.existingSubscriptionId,
+            },
+            type: "subscription_update",
+          };
+
+    const portalSession = yield* CreateBillingPortalSession({
+      ...(Option.isSome(input.config.stripeBillingPortalConfiguration)
+        ? { configuration: input.config.stripeBillingPortalConfiguration.value }
+        : {}),
+      customer: input.existingCustomerId,
+      flow_data: flowData,
+      return_url: input.cancelUrl,
+    }).pipe(
+      Effect.provide(input.stripeCredsLayer),
+      Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
+      Effect.mapError((err) =>
+        HttpServerResponse.jsonUnsafe(
+          { error: `Stripe Billing Portal plan switch failed: ${String(err)}` },
+          { status: 502 },
+        ),
+      ),
+    );
+
+    yield* recordOwnerAudit({
+      action: "billing.plan_switch_started",
+      category: "workspace",
+      metadata: {
+        flow: flowData.type,
+        sessionId: portalSession.id,
+        subscriptionId: input.existingSubscriptionId,
+        tier: input.tier,
+      },
+      store: input.store,
+      targetId: input.workspaceId,
+      userId: input.ownerUserId,
+      workspaceId: input.workspaceId,
+    });
+
+    return {
+      sessionId: portalSession.id,
+      url: portalSession.url,
+    };
+  });
 
 /**
  * Stripe Checkout & Customer Billing Portal endpoints for Peal Cloud self-serve upgrades and card management.
@@ -75,12 +217,7 @@ export const BillingRoutes = HttpRouter.use(
         }
 
         const body = yield* readBoundedJsonBody(request, CheckoutRequestSchema);
-        let priceIdOpt = config.stripePriceScale;
-        if (body.tier === "pro") {
-          priceIdOpt = config.stripePricePro;
-        } else if (body.tier === "agency") {
-          priceIdOpt = config.stripePriceAgency;
-        }
+        const priceIdOpt = resolveStripePriceId(config, body.tier);
 
         if (Option.isNone(priceIdOpt)) {
           return HttpServerResponse.jsonUnsafe(
@@ -107,16 +244,38 @@ export const BillingRoutes = HttpRouter.use(
           );
         }
 
-        const billing = yield* store
-          .getWorkspaceBilling(workspaceId)
-          .pipe(Effect.orElseSucceed(() => null));
+        const billing = yield* loadWorkspaceBillingOr500(store, workspaceId);
+        const existingCustomerId = nonEmptyOrNull(billing?.stripeCustomerId);
+        const existingSubscriptionId = nonEmptyOrNull(billing?.stripeSubscriptionId);
+
+        // When a workspace already has a non-terminal Stripe subscription, NEVER create a second
+        // Checkout subscription (which would double-bill). Open a Stripe-hosted Billing Portal
+        // confirmation flow (`subscription_update_confirm` or `subscription_update`) instead.
+        if (existingCustomerId !== null && existingSubscriptionId !== null) {
+          const planSwitch = yield* tryStartPlanSwitchPortalSession({
+            cancelUrl,
+            config,
+            existingCustomerId,
+            existingSubscriptionId,
+            ownerUserId: owner.userId,
+            publicHttp,
+            store,
+            stripeCredsLayer,
+            successUrl,
+            targetPriceId: priceIdOpt.value,
+            tier: body.tier,
+            workspaceId,
+          });
+
+          if (planSwitch !== null) {
+            return HttpServerResponse.jsonUnsafe(planSwitch);
+          }
+        }
 
         const session = yield* CreateCheckoutSession({
           cancel_url: cancelUrl,
           client_reference_id: workspaceId,
-          ...(billing?.stripeCustomerId !== null && billing?.stripeCustomerId !== undefined
-            ? { customer: billing.stripeCustomerId }
-            : {}),
+          ...(existingCustomerId !== null ? { customer: existingCustomerId } : {}),
           line_items: [{ price: priceIdOpt.value, quantity: 1 }],
           metadata: {
             planTier: body.tier,
@@ -198,9 +357,7 @@ export const BillingRoutes = HttpRouter.use(
           );
         }
 
-        const billing = yield* store
-          .getWorkspaceBilling(workspaceId)
-          .pipe(Effect.orElseSucceed(() => null));
+        const billing = yield* loadWorkspaceBillingOr500(store, workspaceId);
 
         if (billing === null || billing.stripeCustomerId === null) {
           return HttpServerResponse.jsonUnsafe(
@@ -210,6 +367,9 @@ export const BillingRoutes = HttpRouter.use(
         }
 
         const portalSession = yield* CreateBillingPortalSession({
+          ...(Option.isSome(config.stripeBillingPortalConfiguration)
+            ? { configuration: config.stripeBillingPortalConfiguration.value }
+            : {}),
           customer: billing.stripeCustomerId,
           return_url: returnUrl,
         }).pipe(

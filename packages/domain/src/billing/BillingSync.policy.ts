@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
-import { retryPolicyDelivery } from "../shared/PolicyRetry.ts";
+import { retryPolicyDeliveryOrDie } from "../shared/PolicyRetry.ts";
 import { BillingAccount } from "./BillingAccount.aggregate.ts";
 import {
   BillingAccountClosed,
@@ -26,7 +26,7 @@ export const BillingSyncLive = BillingSync.toLayer(
           BillingAccountClosed: Effect.fn(function* (closed) {
             const cancelEffect =
               closed.stripeSubscriptionId !== null
-                ? retryPolicyDelivery(
+                ? retryPolicyDeliveryOrDie(
                     "BillingSync.cancelSubscription",
                     {
                       stripeSubscriptionId: closed.stripeSubscriptionId,
@@ -42,7 +42,7 @@ export const BillingSyncLive = BillingSync.toLayer(
 
             const detachEffect =
               closed.stripeCustomerId !== null
-                ? retryPolicyDelivery(
+                ? retryPolicyDeliveryOrDie(
                     "BillingSync.detachPaymentMethods",
                     {
                       stripeCustomerId: closed.stripeCustomerId,
@@ -60,7 +60,7 @@ export const BillingSyncLive = BillingSync.toLayer(
           PaymentMethodRemoved: (removed) =>
             removed.stripeCustomerId === null
               ? Effect.void
-              : retryPolicyDelivery(
+              : retryPolicyDeliveryOrDie(
                   "BillingSync.detachPaymentMethods",
                   {
                     stripeCustomerId: removed.stripeCustomerId,
@@ -74,7 +74,7 @@ export const BillingSyncLive = BillingSync.toLayer(
           SubscriptionCanceled: (canceled) =>
             canceled.stripeSubscriptionId === null
               ? Effect.void
-              : retryPolicyDelivery(
+              : retryPolicyDeliveryOrDie(
                   "BillingSync.cancelSubscription",
                   {
                     stripeSubscriptionId: canceled.stripeSubscriptionId,

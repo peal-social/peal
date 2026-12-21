@@ -1,3 +1,6 @@
+import * as Boolean from "effect/Boolean";
+import * as DateTime from "effect/DateTime";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 /** Flat, transparent USD plan tiers (zero feature meters or per-seat add-ons). */
@@ -110,4 +113,96 @@ export const isXLinkPostBlocked = (input: {
   readonly tier: PlanTier;
   readonly xBillingMode: XBillingMode;
 }): boolean =>
-  input.billingEnabled && input.tier !== "selfHosted" && input.xBillingMode !== "byoApp";
+  Boolean.every([
+    input.billingEnabled,
+    input.tier !== "selfHosted",
+    input.xBillingMode !== "byoApp",
+  ]);
+
+/** Returns the UTC calendar month key (`YYYY-MM`) for a `DateTime.Utc` or epoch millisecond timestamp. */
+export const utcYearMonth = (now: DateTime.Utc | number): string => {
+  const utc = Predicate.isNumber(now) ? DateTime.makeUnsafe(now) : now;
+
+  return DateTime.formatIsoDateUtc(utc).slice(0, 7);
+};
+
+/** Returns `true` when `currentMonth` (`YYYY-MM`) is strictly later than `previousMonth`. */
+export const hasUsageMonthAdvanced = (
+  previousMonth: string | undefined,
+  currentMonth: string,
+): boolean => previousMonth !== undefined && previousMonth !== "" && previousMonth < currentMonth;
+
+export interface EffectiveMonthlyXUsage {
+  readonly currentMonth: string;
+  readonly rolledOver: boolean;
+  readonly xMonthSpendCents: number;
+  readonly xStandardPostsUsed: number;
+}
+
+/**
+ * Returns the effective monthly X post usage and spend for `now`, automatically rolling over to
+ * zero when the UTC calendar month advances past `state.usageMonth`.
+ * Legacy persisted state without `usageMonth` retains its recorded usage for the active month
+ * and adopts the current UTC month on the next usage or reset event.
+ */
+export const effectiveMonthlyXUsage = (
+  state: {
+    readonly usageMonth?: string | undefined;
+    readonly xMonthSpendCents: number;
+    readonly xStandardPostsUsed: number;
+  },
+  now: DateTime.Utc | number,
+): EffectiveMonthlyXUsage => {
+  const currentMonth = utcYearMonth(now);
+  if (hasUsageMonthAdvanced(state.usageMonth, currentMonth)) {
+    return {
+      currentMonth,
+      rolledOver: true,
+      xMonthSpendCents: 0,
+      xStandardPostsUsed: 0,
+    };
+  }
+
+  return {
+    currentMonth,
+    rolledOver: false,
+    xMonthSpendCents: state.xMonthSpendCents,
+    xStandardPostsUsed: state.xStandardPostsUsed,
+  };
+};
+
+/**
+ * Computes the whole-cent pass-through charge for publishing `postCount` standard X posts
+ * (e.g. a single post or multi-part X thread) starting from `standardPostsUsed`.
+ * Uses integer cent ceilings (`Math.ceil(1.5) = 2` cents per over-allowance standard post);
+ * Cloud link posts are hard-blocked via `isXLinkPostBlocked` before reaching this calculation.
+ */
+export const computeXPostUsageChargeCents = (input: {
+  readonly billingEnabled: boolean;
+  readonly postCount: number;
+  readonly standardPostsUsed: number;
+  readonly tier: PlanTier;
+  readonly xBillingMode: XBillingMode;
+}): number => {
+  if (
+    Boolean.some([
+      !input.billingEnabled,
+      input.tier === "selfHosted",
+      input.xBillingMode === "byoApp",
+    ])
+  ) {
+    return 0;
+  }
+
+  const allowance = entitlementsFor(input.tier, input.billingEnabled).includedMonthlyStandardXPosts;
+
+  if (allowance === null) {
+    return 0;
+  }
+
+  const normalizedCount = Math.max(1, Math.trunc(input.postCount));
+  const remainingIncluded = Math.max(0, allowance - input.standardPostsUsed);
+  const overagePosts = Math.max(0, normalizedCount - remainingIncluded);
+
+  return overagePosts * Math.ceil(xApiCostCents.standardPost);
+};

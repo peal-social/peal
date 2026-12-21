@@ -495,6 +495,21 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
                 status: 200,
               };
             }
+            if (req.url.includes("api.stripe.com/v1/subscriptions/sub_hard_1")) {
+              return {
+                body: JSON.stringify({
+                  cancel_at_period_end: true,
+                  customer: "cus_hard_1",
+                  id: "sub_hard_1",
+                  items: {
+                    data: [{ id: "si_hard_1", price: { id: "price_agency_49" } }],
+                  },
+                  object: "subscription",
+                  status: "active",
+                }),
+                status: 200,
+              };
+            }
             // Outbound Standard Webhooks receiver
             if (req.url === "https://hooks.partner.example/peal-events") {
               yield* Ref.update(deliveredWebhooks, (items) => [

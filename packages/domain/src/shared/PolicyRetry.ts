@@ -38,3 +38,32 @@ export const retryPolicyDelivery = <
       ),
     ),
   );
+
+/**
+ * Retries an idempotent external policy delivery with bounded exponential backoff, then
+ * propagates exhaustion as a policy defect (`Effect.orDie`) so the domain runtime redelivers
+ * instead of silently dropping critical external side effects (such as Stripe cancellations).
+ */
+export const retryPolicyDeliveryOrDie = <
+  A,
+  E extends { readonly _tag: string; readonly reason: string },
+  R,
+>(
+  operation: string,
+  annotations: Readonly<Record<string, string>>,
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<void, never, R> =>
+  effect.pipe(
+    Effect.asVoid,
+    Effect.retry(policyRetrySchedule),
+    Effect.tapError((error) =>
+      Effect.logError(`${operation} failed after bounded retries; propagating for redelivery`).pipe(
+        Effect.annotateLogs({
+          ...annotations,
+          errorTag: error._tag,
+          reason: error.reason,
+        }),
+      ),
+    ),
+    Effect.orDie,
+  );
