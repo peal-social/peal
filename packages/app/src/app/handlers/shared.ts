@@ -15,6 +15,7 @@ import type {
 import {
   isLiveBrowserSession,
   LinkedInLoginKind,
+  PublicReviewMediaSchema,
   setActiveBackendWorkspaceId,
 } from "../../api/PealBackendClient.ts";
 import { ComposerDraft, makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
@@ -131,19 +132,26 @@ const OAuthProvidersModelSchema = Schema.Struct({
   }),
 });
 
+const PublicReviewPartSchema = Schema.Struct({
+  mediaIds: Schema.Array(Schema.String),
+  text: Schema.String,
+});
+
+const PublicReviewPostItemSchema = Schema.Struct({
+  id: Schema.String,
+  media: Schema.optional(Schema.Array(PublicReviewMediaSchema)),
+  parts: Schema.optional(Schema.Array(PublicReviewPartSchema)),
+  platforms: Schema.Array(SocialPlatform),
+  scheduledAtLabel: Schema.String,
+  text: Schema.String,
+  title: Schema.String,
+});
+
 const PublicReviewStateSchema = Schema.Struct({
   decisions: Schema.Array(SampleReviewDecision),
   error: Schema.NullOr(Schema.String),
   loading: Schema.Boolean,
-  posts: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      platforms: Schema.Array(SocialPlatform),
-      scheduledAtLabel: Schema.String,
-      text: Schema.String,
-      title: Schema.String,
-    }),
-  ),
+  posts: Schema.Array(PublicReviewPostItemSchema),
   reviewBatchId: Schema.String,
   title: Schema.String,
   token: Schema.String,
@@ -215,7 +223,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedAdAccountMonthlyCeiling: { accountId: Schema.String, dollars: Schema.String },
   ChangedAdsMetric: { metric: Schema.Literals(["spend", "clicks", "conversions"]) },
   ChangedAdsTab: { tab: Schema.Literals(["overview", "queue", "accounts"]) },
-  ChangedAnalyticsMetric: { metric: Schema.Literals(["impressions", "engagements", "clicks"]) },
+  ChangedAnalyticsMetric: { metric: Schema.Literals(["impressions", "engagements", "views"]) },
   ChangedAnalyticsOriginFilter: { filter: Schema.Literals(["all", "peal", "native"]) },
   ChangedAuditCategory: {
     category: Schema.Literals(["all", "ads", "auth", "keys", "connections", "workspace"]),
@@ -401,10 +409,13 @@ export const AppMessage = UiSchema.TaggedEnum({
   MediaFileUploaded: {
     altText: Schema.String,
     byteSize: Schema.Finite,
+    durationMs: Schema.optional(Schema.NullOr(Schema.Finite)),
     filename: Schema.String,
+    height: Schema.optional(Schema.NullOr(Schema.Finite)),
     mediaAssetId: Schema.String,
     mimeType: Schema.String,
     publicUrl: Schema.String,
+    width: Schema.optional(Schema.NullOr(Schema.Finite)),
     workspaceId: Schema.String,
   },
   MovedXLinkToSelfReply: {},
@@ -472,15 +483,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   PublicReviewLoaded: {
     error: Schema.NullOr(Schema.String),
     ok: Schema.Boolean,
-    posts: Schema.Array(
-      Schema.Struct({
-        id: Schema.String,
-        platforms: Schema.Array(SocialPlatform),
-        scheduledAtLabel: Schema.String,
-        text: Schema.String,
-        title: Schema.String,
-      }),
-    ),
+    posts: Schema.Array(PublicReviewPostItemSchema),
     reviewBatchId: Schema.String,
     title: Schema.String,
     token: Schema.String,
@@ -696,7 +699,7 @@ export const AppModel = Schema.Struct({
   adsMetric: Schema.Literals(["spend", "clicks", "conversions"]),
   adsTab: Schema.Literals(["overview", "queue", "accounts"]),
   analyticsCsvOpen: Schema.Boolean,
-  analyticsMetric: Schema.Literals(["impressions", "engagements", "clicks"]),
+  analyticsMetric: Schema.Literals(["impressions", "engagements", "views"]),
   analyticsOriginFilter: Schema.Literals(["all", "peal", "native"]),
   apiKeyPreset: Schema.Literals(["all", "readOnly", "restricted"]),
   apiKeyScopes: Schema.Array(Schema.String),
@@ -1098,6 +1101,9 @@ export const persistTargetWorkspaceIfLive = (
   }
 };
 
+const resolveMergedDimensions = (localDims: string, fallbackDims: string): string =>
+  localDims.length > 0 && localDims !== "Original" ? localDims : fallbackDims;
+
 const mergeSingleMediaAsset = (
   asset: SampleMediaAsset,
   local: SampleMediaAsset | undefined,
@@ -1106,13 +1112,15 @@ const mergeSingleMediaAsset = (
     return asset;
   }
 
+  const altText =
+    local.altText.trim().length > 0 && local.altText !== local.filename
+      ? local.altText
+      : asset.altText;
+
   return {
     ...asset,
-    altText:
-      local.altText.trim().length > 0 && local.altText !== local.filename
-        ? local.altText
-        : asset.altText,
-    dimensions: local.dimensions || asset.dimensions,
+    altText,
+    dimensions: resolveMergedDimensions(local.dimensions, asset.dimensions),
     durationLabel: local.durationLabel ?? asset.durationLabel,
     ...(local.durationMs !== undefined ? { durationMs: local.durationMs } : {}),
     ...(local.height !== undefined ? { height: local.height } : {}),
@@ -1652,16 +1660,35 @@ export const makeHydrateWorkspaceCmd = (
     ),
   );
 
+const mapPublicReviewPostItem = (post: PublicReviewBatchPayload["posts"][number]) => {
+  const normalizedParts =
+    post.parts !== undefined && post.parts.length > 0
+      ? post.parts.map((part) => ({
+          mediaIds: [...part.mediaIds],
+          text: part.text,
+        }))
+      : [{ mediaIds: [] as string[], text: post.previewText }];
+  const primaryText = normalizedParts[0]?.text ?? post.previewText;
+  const media =
+    post.media !== undefined && post.media.length > 0
+      ? { media: post.media.map((item) => ({ ...item })) }
+      : {};
+
+  return {
+    id: post.postId,
+    ...media,
+    parts: normalizedParts,
+    platforms: Array.from(new Set((post.targets ?? []).map((t) => t.platform))),
+    scheduledAtLabel: post.scheduledAt ?? "Unscheduled",
+    text: primaryText,
+    title: primaryText.split("\n")[0]?.slice(0, 64) || post.postId,
+  };
+};
+
 export const mapPublicReviewPayload = (token: string, payload: PublicReviewBatchPayload) => ({
   error: null as string | null,
   ok: true,
-  posts: payload.posts.map((post) => ({
-    id: post.postId,
-    platforms: Array.from(new Set((post.targets ?? []).map((t) => t.platform))),
-    scheduledAtLabel: post.scheduledAt ?? "Unscheduled",
-    text: post.parts?.[0]?.text ?? post.previewText,
-    title: (post.parts?.[0]?.text ?? post.previewText).split("\n")[0]?.slice(0, 64) || post.postId,
-  })),
+  posts: payload.posts.map(mapPublicReviewPostItem),
   reviewBatchId: payload.reviewBatchId,
   title: payload.title,
   token,

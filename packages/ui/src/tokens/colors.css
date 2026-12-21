@@ -88,9 +88,11 @@
   --status-danger-surface: rgb(127 29 29 / 0.32);
 }
 
-/* Reset browser UA [popover] box on top-layer toast stacks so utility positioning and shadows apply cleanly */
+/* Reset browser UA [popover] box on top-layer toast stacks and menus so utility positioning and shadows apply cleanly */
 @layer base {
-  [popover][data-slot="toaster"] {
+  [popover][data-slot="toaster"],
+  [popover][data-slot="menu-positioner"],
+  [popover][data-slot="menu-backdrop"] {
     inset: auto;
     margin: 0;
     border: 0;

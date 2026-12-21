@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import { QueryPersistence } from "effect/ui";
 import { SampleMediaAsset, SampleQueueSlot } from "../state/WorkspaceData.ts";
 
-export const APP_CACHE_VERSION = "2.2.0";
+export const APP_CACHE_VERSION = "2.3.0";
 export const THEME_STORAGE_KEY = "peal:theme";
 export const ONBOARDING_STORAGE_KEY = "peal:onboarding";
 export const DEFAULT_WORKSPACE_STORAGE_KEY = "peal:default-workspace";

@@ -5,6 +5,7 @@ import {
   AdNetwork,
   AdProposalActorKind,
   AttributionWindow,
+  Iso4217Currency,
 } from "@peal/shared/Ads";
 import { MediaType, SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import { PlanTier, XBillingMode } from "@peal/shared/Pricing";
@@ -79,7 +80,7 @@ export const SampleMediaAsset = Schema.Struct({
 export type SampleMediaAsset = typeof SampleMediaAsset.Type;
 
 export const SampleAdAccount = Schema.Struct({
-  currency: Schema.Literal("USD"),
+  currency: Iso4217Currency,
   currentMonthSpendCents: Schema.Finite,
   dailyBudgetCapCents: Schema.Finite,
   id: Schema.String,
@@ -96,14 +97,15 @@ export const SampleAdCampaign = Schema.Struct({
   clicks: Schema.Finite,
   conversionAction: Schema.String,
   conversions: Schema.Finite,
-  dailyBudgetCents: Schema.Finite,
+  currency: Schema.optional(Iso4217Currency),
+  dailyBudgetCents: Schema.optional(Schema.NullOr(Schema.Finite)),
   id: Schema.String,
   impressions: Schema.Finite,
   linkedPostId: Schema.NullOr(Schema.String),
   name: Schema.String,
   network: AdNetwork,
   spendCents: Schema.Finite,
-  status: Schema.Literals(["active", "paused"]),
+  status: Schema.optional(Schema.NullOr(Schema.Literals(["active", "paused"]))),
 });
 export type SampleAdCampaign = typeof SampleAdCampaign.Type;
 
@@ -129,7 +131,6 @@ export const SampleChangeProposal = Schema.Struct({
 export type SampleChangeProposal = typeof SampleChangeProposal.Type;
 
 export const SampleOrganicMetric = Schema.Struct({
-  clicks: Schema.Finite,
   comments: Schema.Finite,
   impressions: Schema.Finite,
   likes: Schema.Finite,
@@ -139,6 +140,7 @@ export const SampleOrganicMetric = Schema.Struct({
   postTitle: Schema.String,
   publishedDate: Schema.String,
   shares: Schema.Finite,
+  views: Schema.Finite,
 });
 export type SampleOrganicMetric = typeof SampleOrganicMetric.Type;
 
@@ -462,6 +464,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           clicks: 1420,
           conversionAction: "demo_booked",
           conversions: 48,
+          currency: "USD",
           dailyBudgetCents: 12_000,
           id: "cmp_meta_launch",
           impressions: 84_300,
@@ -477,6 +480,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           clicks: 890,
           conversionAction: "trial_started",
           conversions: 61,
+          currency: "USD",
           dailyBudgetCents: 9500,
           id: "cmp_google_search",
           impressions: 31_900,
@@ -836,7 +840,6 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
       ],
       organicMetrics: [
         {
-          clicks: 312,
           comments: 29,
           impressions: 18_420,
           likes: 645,
@@ -846,9 +849,9 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           postTitle: "v2.4 Warehouse Autonomy Walkthrough",
           publishedDate: "Dec 12, 2026",
           shares: 84,
+          views: 312,
         },
         {
-          clicks: 198,
           comments: 41,
           impressions: 42_900,
           likes: 1890,
@@ -858,9 +861,9 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           postTitle: "v2.4 Warehouse Autonomy Walkthrough",
           publishedDate: "Dec 12, 2026",
           shares: 215,
+          views: 198,
         },
         {
-          clicks: 94,
           comments: 17,
           impressions: 11_300,
           likes: 410,
@@ -870,9 +873,9 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           postTitle: "Field Calibration Live Q&A (posted natively)",
           publishedDate: "Dec 10, 2026",
           shares: 38,
+          views: 94,
         },
         {
-          clicks: 67,
           comments: 12,
           impressions: 6_250,
           likes: 205,
@@ -882,6 +885,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           postTitle: "v2.4 Warehouse Autonomy Walkthrough",
           publishedDate: "Dec 12, 2026",
           shares: 52,
+          views: 67,
         },
       ],
       planTier: "agency",

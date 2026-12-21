@@ -1,6 +1,7 @@
 import type { PealThemeMode } from "@peal/ui/app";
 import {
   cx,
+  initialsOf,
   PealBadge,
   PealButton,
   PealCallout,
@@ -18,7 +19,50 @@ import type {
   SampleWorkspace,
 } from "../../state/WorkspaceData.ts";
 
-const avatarPresets: readonly string[] = ["AR", "PL", "MC", "NR"];
+const demoAvatarPresets: readonly string[] = ["AR", "PL", "MC", "NR"];
+
+const collectNameInitials = (name: string): readonly string[] => {
+  const parts = name
+    .trim()
+    .split(/\s+/u)
+    .filter((part) => part.length > 0);
+  const first = parts[0];
+  if (first === undefined) {
+    return [];
+  }
+
+  const last = parts.at(-1);
+
+  return [
+    initialsOf(name),
+    first.slice(0, 2),
+    first.slice(0, 1),
+    ...(last !== undefined && last !== first ? [`${first[0] ?? ""}${last[0] ?? ""}`] : []),
+  ];
+};
+
+const deriveAvatarPresets = (
+  name: string,
+  email: string,
+  currentInitials: string,
+  isDemoMode: boolean,
+): readonly string[] => {
+  if (isDemoMode) {
+    return demoAvatarPresets;
+  }
+
+  const emailLocal = (email.trim().split("@")[0] ?? "").slice(0, 2);
+  const raw = [currentInitials, ...collectNameInitials(name), emailLocal];
+  const unique = new Set<string>();
+  for (const item of raw) {
+    const cleaned = item.trim().toUpperCase().slice(0, 2);
+    if (cleaned.length > 0) {
+      unique.add(cleaned);
+    }
+  }
+
+  return unique.size > 0 ? [...unique].slice(0, 4) : ["U"];
+};
 
 const detectBrowserName = (ua: string): string => {
   if (ua.includes("Edg/")) {
@@ -41,16 +85,16 @@ const detectBrowserName = (ua: string): string => {
 };
 
 const detectOsName = (ua: string): string => {
+  if (ua.includes("iPhone") || ua.includes("iPad") || ua.includes("iPod")) {
+    return "iOS";
+  }
+
   if (ua.includes("Macintosh") || ua.includes("Mac OS X")) {
     return "macOS";
   }
 
   if (ua.includes("Windows")) {
     return "Windows";
-  }
-
-  if (ua.includes("iPhone") || ua.includes("iPad")) {
-    return "iOS";
   }
 
   if (ua.includes("Android")) {
@@ -64,7 +108,7 @@ const detectOsName = (ua: string): string => {
   return "";
 };
 
-const formatSessionDeviceLabel = (rawDevice: string): string => {
+export const formatSessionDeviceLabel = (rawDevice: string): string => {
   const trimmed = rawDevice.trim();
   if (!trimmed.startsWith("Mozilla/")) {
     return trimmed;
@@ -117,6 +161,7 @@ interface AccountGeneralViewOptions<M> {
   readonly copiedFieldId: string | null;
   readonly defaultWorkspaceDraft: string;
   readonly emailDraft: string;
+  readonly isDemoMode?: boolean;
   readonly isLiveMode?: boolean;
   readonly nameDraft: string;
   readonly onChangeAvatarDraft: (initials: string) => M;
@@ -146,6 +191,12 @@ export const AccountGeneralSettingsView = <M>(
   const avatarDirty = options.avatarDraft !== account.avatarInitials;
   const identityDirty = nameDirty || emailDirty || avatarDirty;
   const defaultWsDirty = options.defaultWorkspaceDraft !== account.defaultWorkspaceSlug;
+  const avatarPresets = deriveAvatarPresets(
+    options.nameDraft || account.name,
+    options.emailDraft || account.email,
+    options.avatarDraft || account.avatarInitials,
+    options.isDemoMode === true,
+  );
 
   return h.div.class("space-y-6").children(
     PealIdentitySettingsCard(h, {

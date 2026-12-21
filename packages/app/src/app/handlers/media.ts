@@ -4,11 +4,11 @@ import { DeleteMediaAssetCommand, PickAndUploadMediaFileCommand } from "../AppCo
 import {
   activeWorkspaceOf,
   appendToast,
-  dimensionsForMediaType,
   toggleDisplayProp,
   updateActiveWorkspace,
   updateWorkspaceById,
 } from "../AppHelpers.ts";
+import { formatDurationLabel, formatMediaDimensions } from "../MediaProbe.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
   AppMessage,
@@ -111,10 +111,13 @@ export const mediaHandlers = {
               return AppMessage.MediaFileUploaded({
                 altText: res.altText,
                 byteSize: res.byteSize,
+                durationMs: res.durationMs,
                 filename: res.filename,
+                height: res.height,
                 mediaAssetId: res.mediaAssetId,
                 mimeType: res.mimeType,
                 publicUrl: res.publicUrl,
+                width: res.width,
                 workspaceId: workspace.id,
               });
             }),
@@ -150,8 +153,8 @@ export const mediaHandlers = {
             altText: $.model.uploadAltText.trim() || filename,
             byteSize: isVideo ? 18_400_000 : 2_150_000,
             contentType,
-            dimensions: dimensionsForMediaType(contentType),
-            durationLabel: isVideo ? "0:30" : null,
+            dimensions: formatMediaDimensions(null, null),
+            durationLabel: null,
             filename,
             id: `med_upload_${String(seq)}`,
             zeroRecompression: true,
@@ -222,10 +225,13 @@ export const mediaHandlers = {
     {
       altText,
       byteSize,
+      durationMs,
       filename,
+      height,
       mediaAssetId,
       mimeType,
       publicUrl,
+      width,
       workspaceId,
     }: AppMsg<"MediaFileUploaded">,
   ) => {
@@ -237,7 +243,13 @@ export const mediaHandlers = {
 
     const seq = $.model.nextSeq;
     const resolvedType = normalizeMediaTypeValue(mimeType);
-    const isVideo = resolvedType === "video/mp4" || resolvedType === "video/quicktime";
+    const positiveInt = (value: number | null | undefined): number | undefined =>
+      value !== undefined && value !== null && Number.isFinite(value) && value > 0
+        ? Math.round(value)
+        : undefined;
+    const resolvedWidth = positiveInt(width);
+    const resolvedHeight = positiveInt(height);
+    const resolvedDurationMs = positiveInt(durationMs);
     const nextSnap = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
       ...ws,
       mediaAssets: [
@@ -245,11 +257,14 @@ export const mediaHandlers = {
           altText: altText.trim() || filename,
           byteSize,
           contentType: resolvedType,
-          dimensions: dimensionsForMediaType(resolvedType),
-          durationLabel: isVideo ? "0:30" : null,
+          dimensions: formatMediaDimensions(resolvedWidth, resolvedHeight),
+          durationLabel: formatDurationLabel(resolvedDurationMs),
+          ...(resolvedDurationMs !== undefined ? { durationMs: resolvedDurationMs } : {}),
           filename,
+          ...(resolvedHeight !== undefined ? { height: resolvedHeight } : {}),
           id: mediaAssetId,
           ...(publicUrl.length > 0 ? { publicUrl } : {}),
+          ...(resolvedWidth !== undefined ? { width: resolvedWidth } : {}),
           zeroRecompression: true,
         },
         ...ws.mediaAssets,

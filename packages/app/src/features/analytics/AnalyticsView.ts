@@ -19,7 +19,7 @@ import type { SampleOrganicMetric } from "../../state/WorkspaceData.ts";
 
 type AnalyticsOriginFilter = "all" | "peal" | "native";
 type AnalyticsChartRange = "7d" | "14d" | "30d";
-type AnalyticsMetricTab = "impressions" | "engagements" | "clicks";
+type AnalyticsMetricTab = "impressions" | "engagements" | "views";
 
 interface AnalyticsViewOptions<M> {
   readonly activeMetric: AnalyticsMetricTab;
@@ -58,7 +58,7 @@ const escapeCsvField = (value: string): string => {
 
 export const buildOrganicCsv = (rows: readonly SampleOrganicMetric[]): string => {
   const header =
-    "post_id,title,platform,origin,published_date,impressions,likes,comments,shares,clicks";
+    "post_id,title,platform,origin,published_date,impressions,likes,comments,shares,views";
   const lines = rows.map((row) =>
     [
       row.postId,
@@ -70,7 +70,7 @@ export const buildOrganicCsv = (rows: readonly SampleOrganicMetric[]): string =>
       String(row.likes),
       String(row.comments),
       String(row.shares),
-      String(row.clicks),
+      String(row.views),
     ]
       .map(escapeCsvField)
       .join(","),
@@ -84,9 +84,9 @@ const organicTrendWeights: readonly number[] = [
 ];
 
 const chartMetaByMetric = {
-  clicks: { color: "#10b981", title: "Outbound clicks" },
   engagements: { color: "#9278f5", title: "Organic engagements" },
   impressions: { color: "#415eee", title: "Organic impressions" },
+  views: { color: "#10b981", title: "Video views" },
 } as const;
 
 const buildOrganicSeries = (
@@ -111,7 +111,7 @@ const buildOrganicSeries = (
           return sum + r.likes + r.comments + r.shares;
         }
 
-        return sum + r.clicks;
+        return sum + r.views;
       }, 0);
 
   const pealTotal = totalFor("peal");
@@ -142,13 +142,13 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
 
   const totals = filtered.reduce(
     (acc, row) => ({
-      clicks: acc.clicks + row.clicks,
       comments: acc.comments + row.comments,
       impressions: acc.impressions + row.impressions,
       likes: acc.likes + row.likes,
       shares: acc.shares + row.shares,
+      views: acc.views + row.views,
     }),
-    { clicks: 0, comments: 0, impressions: 0, likes: 0, shares: 0 },
+    { comments: 0, impressions: 0, likes: 0, shares: 0, views: 0 },
   );
 
   const engagements = totals.likes + totals.comments + totals.shares;
@@ -156,6 +156,7 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
     totals.impressions > 0 ? `${((engagements / totals.impressions) * 100).toFixed(1)}%` : "0%";
   const csvData = options.csvPreviewOpen ? buildOrganicCsv(filtered) : "";
   const activeMeta = chartMetaFor(options.activeMetric);
+  const isDemoMode = options.isDemoMode === true;
 
   const metricTabs: readonly PealChartMetricTab<M>[] = [
     {
@@ -178,14 +179,14 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
       value: formatCompactCount(engagements),
     },
     {
-      active: options.activeMetric === "clicks",
+      active: options.activeMetric === "views",
       badge: `${formatInteger(totals.shares)} shares`,
       color: "#10b981",
-      detail: "Outbound clicks",
-      id: "clicks",
-      label: "Clicks",
-      onSelect: options.onSelectMetric("clicks"),
-      value: formatCompactCount(totals.clicks),
+      detail: "Video views",
+      id: "views",
+      label: "Views",
+      onSelect: options.onSelectMetric("views"),
+      value: formatCompactCount(totals.views),
     },
     {
       color: "#71717a",
@@ -217,22 +218,20 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
     ),
     PealAreaChart(h, {
       activeRange: options.chartRange,
+      hidePlot: !isDemoMode,
       hoveredIndex: options.hoveredChartIndex,
       idPrefix: `organic-${options.activeMetric}`,
       onHoverPoint: options.onHoverChartPoint,
       onSelectRange: options.onSelectChartRange,
-      points: buildOrganicSeries(
-        filtered,
-        options.activeMetric,
-        options.chartRange,
-        options.isDemoMode === true,
-      ),
+      points: isDemoMode
+        ? buildOrganicSeries(filtered, options.activeMetric, options.chartRange, true)
+        : [],
       primaryColor: activeMeta.color,
       primaryLabel: "Peal",
       secondaryColor: "#a1a1aa",
       secondaryLabel: "Native",
       tabs: metricTabs,
-      title: activeMeta.title,
+      title: isDemoMode ? activeMeta.title : "Organic analytics totals",
     }),
     options.csvPreviewOpen &&
       PealCard(h, {
@@ -333,8 +332,8 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
                   "flex items-center justify-between font-mono text-xs tabular-nums text-foreground md:col-span-1 md:block md:text-right",
                 )
                 .children(
-                  h.span.class("font-sans text-muted-foreground md:hidden").children("Clicks"),
-                  h.span.children(formatInteger(row.clicks)),
+                  h.span.class("font-sans text-muted-foreground md:hidden").children("Views"),
+                  h.span.children(formatInteger(row.views)),
                 ),
             ),
         ),
@@ -345,7 +344,7 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
           { align: "right", className: "md:col-span-1", label: "Impressions" },
           { align: "right", className: "md:col-span-1", label: "Likes" },
           { align: "right", className: "md:col-span-1", label: "Comments" },
-          { align: "right", className: "md:col-span-1", label: "Clicks" },
+          { align: "right", className: "md:col-span-1", label: "Views" },
         ],
         footerText: formatViewingCount(filtered.length, options.metrics.length, "post"),
         headerClassName: "md:grid-cols-12",

@@ -868,9 +868,9 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
               options.onChangeUploadMediaType(isMediaTypeOption(value) ? value : "image/jpeg"),
             )
             .children(
-              h.option.attr("value", "video/mp4").children("Video (video/mp4 · 1080×1920)"),
-              h.option.attr("value", "image/jpeg").children("JPEG Image (image/jpeg · 1080×1350)"),
-              h.option.attr("value", "image/png").children("PNG Image (image/png · 1920×1080)"),
+              h.option.attr("value", "video/mp4").children("Video (video/mp4)"),
+              h.option.attr("value", "image/jpeg").children("JPEG Image (image/jpeg)"),
+              h.option.attr("value", "image/png").children("PNG Image (image/png)"),
               h.option.attr("value", "application/pdf").children("PDF Document (application/pdf)"),
             ),
         ),

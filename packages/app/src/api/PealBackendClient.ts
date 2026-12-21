@@ -317,7 +317,17 @@ const CreateConnectLinkResponseSchema = Schema.Struct({
   token: Schema.String,
 });
 
+export const PublicReviewMediaSchema = Schema.Struct({
+  altText: Schema.optional(Schema.String),
+  contentType: Schema.optional(Schema.String),
+  dimensions: Schema.optional(Schema.String),
+  fileName: Schema.optional(Schema.String),
+  id: Schema.String,
+  publicUrl: Schema.optional(Schema.String),
+});
+
 const PublicReviewPostSchema = Schema.Struct({
+  media: Schema.optional(Schema.Array(PublicReviewMediaSchema)),
   partCount: Schema.Finite,
   parts: Schema.optional(
     Schema.Array(

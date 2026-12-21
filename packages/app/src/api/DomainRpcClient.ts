@@ -70,7 +70,8 @@ import * as RpcClient from "effect/rpc/RpcClient";
 import * as RpcClientError from "effect/rpc/RpcClientError";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Schema from "effect/Schema";
-import { dimensionsForMediaType, mergeEnterpriseStateIntoWorkspace } from "../app/AppHelpers.ts";
+import { mergeEnterpriseStateIntoWorkspace } from "../app/AppHelpers.ts";
+import { formatMediaDimensions } from "../app/MediaProbe.ts";
 import {
   dayOfWeekInZone,
   formatDateTimeInZone,
@@ -703,7 +704,7 @@ const applyAdsViewData = (
   const adAccounts: SampleAdAccount[] = Object.entries(adsData.accounts)
     .filter(([, account]) => account.status !== "disconnected")
     .map(([id, account]) => ({
-      currency: "USD" as const,
+      currency: account.ceiling.currency,
       currentMonthSpendCents: account.currentMonthSpendCents,
       dailyBudgetCapCents: account.ceiling.dailyBudgetCapCents,
       id,
@@ -730,7 +731,6 @@ const applyAnalyticsViewData = (
       const lookupId = row.postId ?? id;
 
       return {
-        clicks: row.views,
         comments: row.comments,
         impressions: row.impressions,
         likes: row.likes,
@@ -740,6 +740,7 @@ const applyAnalyticsViewData = (
         postTitle: postTitleById.get(lookupId) ?? lookupId,
         publishedDate: "Synced",
         shares: row.shares,
+        views: row.views,
       };
     },
   );
@@ -749,19 +750,20 @@ const applyAnalyticsViewData = (
     clicks: row.clicks,
     conversionAction: row.conversionAction,
     conversions: row.conversions,
-    dailyBudgetCents: row.spendCents,
+    currency: row.currency,
+    dailyBudgetCents: null,
     id: row.campaignId,
     impressions: row.impressions,
     linkedPostId: row.linkedPostId,
     name: row.campaignId,
     network: row.network,
     spendCents: row.spendCents,
-    status: "active",
+    status: null,
   }));
 
   return {
     ...workspace,
-    ...(adCampaigns.length > 0 ? { adCampaigns } : {}),
+    adCampaigns,
     organicMetrics,
   };
 };
@@ -787,7 +789,7 @@ const applyRemoteMediaData = (
       altText: item.fileName,
       byteSize: item.byteSize,
       contentType,
-      dimensions: dimensionsForMediaType(contentType),
+      dimensions: formatMediaDimensions(null, null),
       durationLabel: null,
       filename: item.fileName,
       id: item.id,

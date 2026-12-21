@@ -11,6 +11,7 @@ export interface PealInputOptions<M> {
   readonly label: string;
   readonly onInput: (value: string) => M;
   readonly placeholder?: string;
+  readonly step?: string;
   readonly type?: "text" | "email" | "url" | "number" | "search" | "datetime-local" | "password";
   readonly value: string;
 }
@@ -51,6 +52,7 @@ export const PealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
           id: options.id,
           name: options.id,
           placeholder: options.placeholder,
+          step: options.step,
           type: options.type ?? "text",
         })
         .class(

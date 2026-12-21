@@ -156,7 +156,6 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
   it("escapes CSV formula-injection payloads (=, +, -, @, tab, CR) and quotes CR/LF/commas", () => {
     const csv = buildOrganicCsv([
       {
-        clicks: 12,
         comments: 3,
         impressions: 500,
         likes: 40,
@@ -166,9 +165,9 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
         postTitle: '=HYPERLINK("https://evil.example","Click")',
         publishedDate: "Dec 15, 2026",
         shares: 4,
+        views: 12,
       },
       {
-        clicks: 5,
         comments: 1,
         impressions: 200,
         likes: 10,
@@ -178,9 +177,9 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
         postTitle: "+cmd|' /C calc'!A0\r\nsecond line",
         publishedDate: "@2026-12-16",
         shares: 1,
+        views: 5,
       },
       {
-        clicks: 0,
         comments: 0,
         impressions: 100,
         likes: 2,
@@ -190,6 +189,7 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
         postTitle: "-1+1",
         publishedDate: "\tDec 17",
         shares: 0,
+        views: 0,
       },
     ]);
 

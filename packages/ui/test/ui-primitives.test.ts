@@ -24,6 +24,7 @@ import {
   PealMonthlyBars,
   PealSettingsGroup,
   PealSettingsGroupItem,
+  PealSettingsListCard,
   PealShadowBox,
   PealSwitch,
   PealTabs,
@@ -34,7 +35,14 @@ import {
   PealWidgetRow,
 } from "../src/app/index.ts";
 import type { PealNavId, PealSettingsNavId } from "../src/app/index.ts";
-import { cn, cx } from "../src/tokens/index.ts";
+import {
+  cn,
+  cx,
+  formatCompactCount,
+  formatCurrencyMinorTotals,
+  formatMinorCurrency,
+  minorUnitsToInputString,
+} from "../src/tokens/index.ts";
 
 const makePointer = (overrides?: Partial<Html.PointerPayload>): Html.PointerPayload => ({
   alt: false,
@@ -1062,7 +1070,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
         yield* play.click(HtmlLocator.role("button", { name: "Close modal" }));
         assert.isFalse(play.root.model()?.modalBOpen);
 
-        yield* play.keydown(HtmlLocator.role("button", { name: "Item actions" }), "Escape");
+        yield* play.keydown(HtmlLocator.role("menu", { name: "Item actions" }), "Escape");
         assert.isFalse(play.root.model()?.actionMenuOpen);
 
         const filterBackBtn = HtmlLocator.role("button", { name: "Back to filter categories" });
@@ -1205,5 +1213,185 @@ describe("@peal/ui dashboard layout and widget primitives", () => {
       yield* play.click(HtmlLocator.role("button", { name: "Scheduled posts" }));
       assert.equal(play.root.model()?.selectedId, "scheduled");
     }).pipe(Effect.provide(TestHost.layer())),
+  );
+});
+
+describe("@peal/ui currency, compact count, top-layer PealActionMenu, and responsive AppShell SVG IDs", () => {
+  it("formats 0-, 2-, and 3-decimal ISO-4217 currencies, groups mixed totals without summing, preserves fractional inputs, and promotes 999960 to 1M", () => {
+    assert.strictEqual(formatMinorCurrency(5000, "JPY"), "¥5,000");
+    assert.strictEqual(formatMinorCurrency(10_000, "KRW"), "₩10,000");
+    assert.strictEqual(formatMinorCurrency(4950, "USD"), "$49.50");
+    assert.strictEqual(formatMinorCurrency(5000, "USD"), "$50");
+    assert.strictEqual(formatMinorCurrency(45_000, "EUR"), "€450");
+    assert.strictEqual(formatMinorCurrency(1250, "KWD"), "KWD 1.250");
+    assert.strictEqual(formatMinorCurrency(5000, "KWD"), "KWD 5");
+    assert.strictEqual(formatMinorCurrency(4950, "CAD"), "CAD 49.50");
+
+    assert.strictEqual(
+      formatCurrencyMinorTotals([
+        { amount: 112_000, currency: "USD" },
+        { amount: 45_000, currency: "EUR" },
+        { amount: 5000, currency: "JPY" },
+        { amount: 8000, currency: "USD" },
+      ]),
+      "$1,200 · €450 · ¥5,000",
+    );
+
+    assert.strictEqual(minorUnitsToInputString(4950, "USD"), "49.5");
+    assert.strictEqual(minorUnitsToInputString(4995, "USD"), "49.95");
+    assert.strictEqual(minorUnitsToInputString(5000, "USD"), "50");
+    assert.strictEqual(minorUnitsToInputString(5000, "JPY"), "5000");
+    assert.strictEqual(minorUnitsToInputString(1250, "KWD"), "1.25");
+
+    assert.strictEqual(formatCompactCount(999_949), "999.9k");
+    assert.strictEqual(formatCompactCount(999_950), "1M");
+    assert.strictEqual(formatCompactCount(999_960), "1M");
+    assert.strictEqual(formatCompactCount(-999_960), "-1M");
+    assert.strictEqual(formatCompactCount(12_480), "12.5k");
+  });
+
+  it.live(
+    "renders PealActionMenu as a top-layer popover outside container overflow with keyboard arrow navigation and Enter selection",
+    () =>
+      Effect.gen(function* () {
+        const MenuMsg = UiSchema.TaggedEnum({
+          Closed: {},
+          Picked: { id: Schema.String },
+          Toggled: {},
+        });
+        const MenuModel = Schema.Struct({
+          open: Schema.Boolean,
+          picked: Schema.Array(Schema.String),
+        });
+
+        const MenuHarness = Html.component({
+          message: MenuMsg,
+          model: MenuModel,
+          name: "ActionMenuKeyboardHarness",
+        }).make({
+          init: () => ({ open: false, picked: [] }),
+          update: {
+            Closed: ($) => $.evolve({ open: false }),
+
+            Picked: ($, { id }) => $.evolve({ open: false, picked: [...$.model.picked, id] }),
+
+            Toggled: ($) => $.evolve({ open: !$.model.open }),
+          },
+          view: (h, model) =>
+            PealSettingsListCard(h, {
+              children: [
+                h.div.key("row-1").children(
+                  PealActionMenu(h, {
+                    ariaLabel: "Row 1 actions",
+                    items: [
+                      { id: "edit", label: "Edit post", onSelect: MenuMsg.Picked({ id: "edit" }) },
+                      {
+                        id: "duplicate",
+                        label: "Duplicate",
+                        onSelect: MenuMsg.Picked({ id: "duplicate" }),
+                      },
+                      {
+                        danger: true,
+                        id: "delete",
+                        label: "Delete",
+                        onSelect: MenuMsg.Picked({ id: "delete" }),
+                      },
+                    ],
+                    key: "menu-row-1",
+                    onClose: MenuMsg.Closed(),
+                    onToggle: MenuMsg.Toggled(),
+                    open: model.open,
+                  }),
+                ),
+              ],
+            }),
+        });
+
+        const { html } = yield* HtmlServer.renderToHtml(MenuHarness, {});
+        // Top-layer manual popover escapes overflow-hidden card clipping
+        assert.include(html, 'popover="manual"');
+        assert.include(html, 'data-slot="menu-positioner"');
+
+        const play = yield* HtmlPlay.make(MenuHarness, {});
+        const trigger = HtmlLocator.role("button", { name: "Row 1 actions" });
+        const menu = HtmlLocator.role("menu", { name: "Row 1 actions" });
+
+        // ArrowDown on trigger opens the menu on the first item
+        yield* play.keydown(trigger, "ArrowDown");
+        assert.isTrue(play.root.model()?.open);
+        yield* play
+          .expect(HtmlLocator.role("menuitem", { name: "Edit post" }))
+          .toHaveAttribute("data-highlighted", "");
+
+        // ArrowDown moves highlight to Duplicate, Enter on the focused menuitem picks it
+        yield* play.keydown(menu, "ArrowDown");
+        const duplicateItem = HtmlLocator.role("menuitem", { name: "Duplicate" });
+        yield* play.expect(duplicateItem).toHaveAttribute("data-highlighted", "");
+        yield* play.keydown(duplicateItem, "Enter");
+        assert.deepStrictEqual(play.root.model()?.picked, ["duplicate"]);
+        assert.isFalse(play.root.model()?.open);
+      }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it.effect(
+    "assigns distinct SVG clip-path IDs across AppShell desktop sidebar, mobile drawer, and mobile top bar",
+    () =>
+      Effect.gen(function* () {
+        const LogoMsg = UiSchema.TaggedEnum({ Noop: {} });
+        const LogoHarness = Html.component({
+          message: LogoMsg,
+          model: Schema.Null,
+          name: "AppShellLogoHarness",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            AppShell(h, {
+              activeNav: "publish",
+              activeWorkspace: {
+                id: "ws_1",
+                logoColor: "bg-zinc-900",
+                logoInitials: "NS",
+                name: "Northstar",
+                planLabel: "Agency",
+                slug: "northstar",
+              },
+              backToWorkspaceHref: "/northstar/publish",
+              children: [h.p.children("Body")],
+              mobileMenuOpen: true,
+              navItems: [{ href: "/northstar/publish", id: "publish", label: "Publish" }],
+              onBackToWorkspace: LogoMsg.Noop(),
+              onClosePopovers: LogoMsg.Noop(),
+              onCreateWorkspace: LogoMsg.Noop(),
+              onNavigate: () => LogoMsg.Noop(),
+              onNavigateSettings: () => LogoMsg.Noop(),
+              onSelectWorkspace: () => LogoMsg.Noop(),
+              onSignOut: LogoMsg.Noop(),
+              onToggleMobileMenu: LogoMsg.Noop(),
+              onToggleUserMenu: LogoMsg.Noop(),
+              onToggleWorkspaceMenu: LogoMsg.Noop(),
+              pageTitle: "Publish",
+              settingsNavItems: [],
+              sidebarMode: "workspace",
+              user: {
+                avatarInitials: "MC",
+                email: "maya@northstar.example",
+                name: "Maya Chen",
+              },
+              userMenuOpen: false,
+              workspaceMenuOpen: false,
+              workspaces: [],
+            }),
+        });
+
+        const { html } = yield* HtmlServer.renderToHtml(LogoHarness, {});
+        const clipIds = [...html.matchAll(/<clipPath[^>]*id="([^"]+)"/gu)].map((m) => m[1] ?? "");
+
+        assert.isAtLeast(clipIds.length, 9);
+        assert.strictEqual(new Set(clipIds).size, clipIds.length);
+        assert.isTrue(clipIds.some((id) => id.startsWith("shell-desktop-mark-")));
+        assert.isTrue(clipIds.some((id) => id.startsWith("shell-drawer-mark-")));
+        assert.isTrue(clipIds.some((id) => id.startsWith("shell-mobile-mark-")));
+      }),
   );
 });

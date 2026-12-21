@@ -201,6 +201,7 @@ const renderSidebarBrandHeader = <M>(
   h: Html.H<M>,
   options: {
     readonly activeWorkspace: WorkspaceOption;
+    readonly brandIdPrefix: string;
     readonly expiringConnectionsCount?: number | undefined;
     readonly onNavigateHome: M;
     readonly onOpenCommandPalette?: M | undefined;
@@ -222,7 +223,7 @@ const renderSidebarBrandHeader = <M>(
         )
         .on("click", options.onNavigateHome)
         .children(
-          PealMarkSvg(h, { size: 22 }),
+          PealMarkSvg(h, { idPrefix: options.brandIdPrefix, size: 22 }),
           h.span
             .class("text-[15px] font-semibold tracking-[-0.02em] text-gray-950 dark:text-white")
             .children("Peal"),
@@ -800,9 +801,10 @@ export const AppShell = <
     ? "overview"
     : "publish";
 
-  const renderSidebarInner = () => [
+  const renderSidebarInner = (brandIdPrefix: string) => [
     renderSidebarBrandHeader(h, {
       activeWorkspace: options.activeWorkspace,
+      brandIdPrefix,
       expiringConnectionsCount: options.expiringConnectionsCount,
       onNavigateHome: options.onNavigate(homeNavId),
       onOpenCommandPalette: options.onOpenCommandPalette,
@@ -880,7 +882,7 @@ export const AppShell = <
             anyPopoverOpen ? "lg:z-40" : "lg:z-20",
           ),
         )
-        .children(...renderSidebarInner()),
+        .children(...renderSidebarInner("shell-desktop-mark")),
 
       // Tablet & mobile slide-over navigation drawer (< lg)
       options.mobileMenuOpen &&
@@ -911,7 +913,7 @@ export const AppShell = <
                   .attrs({ "aria-hidden": "true" })
                   .class("fixed inset-0 z-40 bg-transparent")
                   .on("click", options.onClosePopovers),
-              ...renderSidebarInner(),
+              ...renderSidebarInner("shell-drawer-mark"),
             ),
         ),
 
@@ -924,7 +926,7 @@ export const AppShell = <
           h.div
             .class("flex items-center gap-2.5")
             .children(
-              PealMarkSvg(h, { size: 22 }),
+              PealMarkSvg(h, { idPrefix: "shell-mobile-mark", size: 22 }),
               h.span
                 .class("text-sm font-semibold text-gray-950 dark:text-white")
                 .children(options.activeWorkspace.name),
