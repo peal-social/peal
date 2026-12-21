@@ -56,12 +56,12 @@
     "@types/node": "26.6.12",
     "effect": "4.2.1",
     "fallow": "3.59.0",
-    "oxlint": "1.96.0",
-    "oxlint-tsgolint": "7.0.2009",
-    "tsrs": "7.1.0-rc.3",
-    "typescript": "7.0.2",
-    "ultracite": "8.3.1",
-    "vite-plus": "1.9.0"
+    "oxlint": "1.98.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "tsrs": "7.1.0",
+    "typescript": "7.1.2",
+    "ultracite": "8.3.2",
+    "vite-plus": "1.11.1"
   },
   "overrides": {
     "@posthog/browser-common": "0.16.6",
