@@ -37,6 +37,7 @@ import {
   AppMessage,
   AppModel,
   extractPendingOAuthQueryFromWindow,
+  isLiveMutating,
   keyboardSubscriptionFor,
   makeSessionHydrateCommand,
   mapPublicConnectPayload,
@@ -349,6 +350,7 @@ export const App = Html.component({
       savingComposerWorkspaceId: null,
       serverBillingEnabled: null,
       sessionEpoch: 0,
+      sessionError: null,
       snapshot: syncedSnapshot,
       submittingModalWorkspaceId: null,
       systemDark: initialSystemDark,
@@ -611,12 +613,16 @@ export const App = Html.component({
         id: "accountAppearance",
         label: "Appearance",
       },
-      {
-        group: "Account",
-        href: AppRoute.AccountSettingsNotifications.href(),
-        id: "accountNotifications",
-        label: "Notifications",
-      },
+      ...(!isLiveMutating(model)
+        ? [
+            {
+              group: "Account",
+              href: AppRoute.AccountSettingsNotifications.href(),
+              id: "accountNotifications",
+              label: "Notifications",
+            } satisfies PealSettingsNavItem,
+          ]
+        : []),
     ];
 
     const showBannerRoute =

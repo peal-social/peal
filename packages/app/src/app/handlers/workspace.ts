@@ -5,6 +5,7 @@ import { makeDefaultComposerDraft } from "../../features/composer/ComposerView.t
 import { defaultMembersDisplayProps } from "../../features/settings/WorkspaceSettingsViews.ts";
 import {
   clearWorkspacePersistence,
+  readDefaultWorkspaceSlug,
   saveDefaultWorkspaceSlug,
   saveOnboardingRole,
   savePersistedSessionScope,
@@ -50,9 +51,132 @@ import {
   isLiveMutating,
   makeHydrateWorkspaceCmd,
   mergeHydratedWorkspace,
+  needsWorkspaceHydration,
   persistWorkspaceLocalMeta,
   syncDraftsForWorkspace,
 } from "./shared.ts";
+
+const CORE_HYDRATION_SECTIONS = new Set(["members", "posts", "connections", "entitlements"]);
+
+const resolveSurvivingDefaultSlug = (
+  remaining: readonly SampleWorkspace[],
+  fallbackSlug: string,
+) => {
+  const savedDefaultSlug = readDefaultWorkspaceSlug(undefined, fallbackSlug);
+  const surviving = remaining.find(
+    (ws) => ws.slug === savedDefaultSlug || ws.id === savedDefaultSlug,
+  );
+  const resolvedDefaultSlug = surviving?.slug ?? remaining[0]?.slug ?? "";
+  if (surviving === undefined) {
+    saveDefaultWorkspaceSlug(resolvedDefaultSlug);
+  }
+
+  return resolvedDefaultSlug;
+};
+
+const postErasureDraftsFor = (nextWs: SampleWorkspace | undefined) =>
+  nextWs !== undefined
+    ? {
+        composerDraft: makeDefaultComposerDraft(nextWs.connections, nextWs.timezone),
+        ...syncDraftsForWorkspace(nextWs),
+      }
+    : {
+        byoXClientIdDraft: "",
+        byoXClientSecretDraft: "",
+        composerDraft: makeDefaultComposerDraft([]),
+        samlCertificateDraft: "",
+        samlDomainDraft: "",
+        samlEntryPointDraft: "",
+        samlIssuerDraft: "",
+        samlMetadataUrlDraft: "",
+        wsLogoColorDraft: "",
+        wsNameDraft: "",
+        wsSlugDraft: "",
+        wsTimezoneDraft: "",
+        xMonthlyCapDraft: "0",
+      };
+
+const buildHydratedWorkspaceDraftPatch = (
+  model: AppUpdate<"WorkspaceHydratedRemote">["model"],
+  merged: SampleWorkspace,
+  syncDrafts: boolean,
+  isTargetActive: boolean,
+  loadedSections: readonly string[] | undefined,
+) => {
+  const shouldSyncDrafts =
+    syncDrafts &&
+    isTargetActive &&
+    (loadedSections === undefined || loadedSections.includes("members"));
+  const shouldInitPlatforms = shouldInitHydratedComposerPlatforms(
+    syncDrafts,
+    isTargetActive,
+    model.composerDraft,
+    merged,
+  );
+
+  return {
+    ...(shouldSyncDrafts ? syncDraftsForWorkspace(merged) : {}),
+    ...(shouldInitPlatforms
+      ? { composerDraft: makeDefaultComposerDraft(merged.connections, merged.timezone) }
+      : {}),
+  };
+};
+
+const buildHydrationFailureToastPatch = (
+  model: AppUpdate<"WorkspaceHydratedRemote">["model"],
+  isTargetActive: boolean,
+  error: string | null | undefined,
+  loadedSections: readonly string[] | undefined,
+  failedSections: readonly string[] | undefined,
+) => {
+  if (!isTargetActive || !hasCoreWorkspaceHydrationFailure(error, loadedSections, failedSections)) {
+    return {};
+  }
+
+  return {
+    nextSeq: model.nextSeq + 1,
+    toasts: appendToast(
+      model.toasts,
+      model.nextSeq,
+      "Could not refresh workspace",
+      "danger",
+      error ?? "Some workspace data could not be loaded. Showing last synced state.",
+    ),
+  };
+};
+
+const hasCoreWorkspaceHydrationFailure = (
+  error: string | null | undefined,
+  loadedSections: readonly string[] | undefined,
+  failedSections: readonly string[] | undefined,
+): boolean => {
+  if (loadedSections !== undefined && loadedSections.length === 0) {
+    return true;
+  }
+  if (error !== undefined && error !== null) {
+    return true;
+  }
+
+  return (
+    failedSections !== undefined &&
+    failedSections.some((section) => CORE_HYDRATION_SECTIONS.has(section))
+  );
+};
+
+const shouldInitHydratedComposerPlatforms = (
+  syncDrafts: boolean,
+  isTargetActive: boolean,
+  draft: AppUpdate<"WorkspaceHydratedRemote">["model"]["composerDraft"],
+  merged: SampleWorkspace,
+): boolean =>
+  syncDrafts &&
+  isTargetActive &&
+  draft.editingPostId === null &&
+  draft.text.length === 0 &&
+  draft.title.length === 0 &&
+  draft.mediaIds.length === 0 &&
+  draft.platforms.length === 0 &&
+  merged.connections.length > 0;
 
 export const workspaceHandlers = {
   CancelledSubscription: ($: AppUpdate<"CancelledSubscription">) => {
@@ -622,13 +746,17 @@ export const workspaceHandlers = {
 
   SavedWorkspaceIdentity: ($: AppUpdate<"SavedWorkspaceIdentity">) => {
     const current = activeWorkspaceOf($.model.snapshot);
+    const liveMutating = isLiveMutating($.model);
     const trimmedName = $.model.wsNameDraft.trim();
     const cleanedSlug = sanitizeSlug($.model.wsSlugDraft);
     const nextName = trimmedName.length > 0 ? trimmedName : current.name;
-    const nextSlug = cleanedSlug.length > 0 ? cleanedSlug : current.slug;
+    let nextSlug = current.slug;
+    if (!liveMutating && cleanedSlug.length > 0) {
+      nextSlug = cleanedSlug;
+    }
     const nextLogoColor = $.model.wsLogoColorDraft;
     const nameChanged = nextName !== current.name;
-    const slugChanged = nextSlug !== current.slug;
+    const slugChanged = !liveMutating && nextSlug !== current.slug;
     const logoChanged = nextLogoColor !== current.logoColor;
 
     if (!nameChanged && !slugChanged && !logoChanged) {
@@ -653,7 +781,7 @@ export const workspaceHandlers = {
       name: nextName,
       slug: nextSlug,
     }));
-    if (isLiveMutating($.model)) {
+    if (liveMutating) {
       persistWorkspaceLocalMeta(nextSnapshot.account.id ?? "", activeWorkspaceOf(nextSnapshot));
     }
 
@@ -675,7 +803,7 @@ export const workspaceHandlers = {
       );
     }
 
-    if (isLiveMutating($.model) && nameChanged) {
+    if (liveMutating && nameChanged) {
       commands.push(
         RenameWorkspaceCommand.make({
           name: nextName,
@@ -852,6 +980,12 @@ export const workspaceHandlers = {
       ...modalClosePatch,
       commandPaletteOpen: false,
       commandQuery: "",
+      ...(workspaceChanged
+        ? {
+            composerDraft: makeDefaultComposerDraft(target.connections, target.timezone),
+            composerPreviewPlatform: null,
+          }
+        : {}),
       composerSavedNotice: null,
       modalSubmitting: false,
       openFilterBarMenu: null,
@@ -981,37 +1115,41 @@ export const workspaceHandlers = {
     if (userId.length > 0) {
       savePersistedSessionScope(userId, nextWs?.id ?? "");
     }
-    saveDefaultWorkspaceSlug(nextWs?.slug ?? "");
+    const resolvedDefaultSlug = resolveSurvivingDefaultSlug(
+      remaining,
+      $.model.snapshot.account.defaultWorkspaceSlug,
+    );
 
     const nextSnap: WorkspaceSnapshot = {
       ...$.model.snapshot,
+      account: {
+        ...$.model.snapshot.account,
+        defaultWorkspaceSlug: resolvedDefaultSlug,
+      },
       activeWorkspaceId: nextWs?.id ?? "",
       workspaces: remaining,
     };
-    const nextDrafts =
-      nextWs !== undefined
-        ? {
-            composerDraft: makeDefaultComposerDraft(nextWs.connections, nextWs.timezone),
-            ...syncDraftsForWorkspace(nextWs),
-          }
-        : {
-            byoXClientIdDraft: "",
-            byoXClientSecretDraft: "",
-            composerDraft: makeDefaultComposerDraft([]),
-            samlCertificateDraft: "",
-            samlDomainDraft: "",
-            samlEntryPointDraft: "",
-            samlIssuerDraft: "",
-            samlMetadataUrlDraft: "",
-            wsLogoColorDraft: "",
-            wsNameDraft: "",
-            wsSlugDraft: "",
-            wsTimezoneDraft: "",
-            xMonthlyCapDraft: "0",
-          };
+    const nextDrafts = postErasureDraftsFor(nextWs);
 
-    return $.evolve({
+    const shouldHydrateNext =
+      isLiveMutating($.model) &&
+      nextWs !== undefined &&
+      nextWs.id.length > 0 &&
+      needsWorkspaceHydration(nextWs, false);
+    const hydration =
+      shouldHydrateNext && nextWs !== undefined
+        ? allocateWorkspaceHydration($.model, nextWs.id)
+        : undefined;
+
+    const navCmd = (
+      nextWs !== undefined
+        ? AppNavigation.Publish.replace({ params: { workspace: nextWs.slug } })
+        : AppNavigation.OnboardingWelcome.replace()
+    ).pipe(Command.asNoop);
+
+    const nextState = $.evolve({
       ...modalClosePatch,
+      acctDefaultWorkspaceDraft: resolvedDefaultSlug,
       adDailyCapDrafts: {},
       adMonthlyCeilingDrafts: {},
       composerPreviewPlatform: null,
@@ -1024,33 +1162,65 @@ export const workspaceHandlers = {
       snapshot: nextSnap,
       submittingModalWorkspaceId: null,
       toasts: appendToast($.model.toasts, seq, "Workspace erased", "warning"),
+      ...(hydration !== undefined
+        ? { workspaceHydrationSeq: hydration.workspaceHydrationSeq }
+        : {}),
       ...nextDrafts,
-    }).run(
-      (nextWs !== undefined
-        ? AppNavigation.Publish.replace({ params: { workspace: nextWs.slug } })
-        : AppNavigation.OnboardingWelcome.replace()
-      ).pipe(Command.asNoop),
-    );
+    });
+
+    if (hydration !== undefined && nextWs !== undefined) {
+      return nextState.run(
+        navCmd,
+        makeHydrateWorkspaceCmd($.model, nextWs, hydration.hydrationSeq, true),
+      );
+    }
+
+    return nextState.run(navCmd);
   },
 
   WorkspaceHydratedRemote: (
     $: AppUpdate<"WorkspaceHydratedRemote">,
-    { hydrationSeq, syncDrafts, workspace }: AppMsg<"WorkspaceHydratedRemote">,
+    {
+      error,
+      failedSections,
+      hydrationSeq,
+      loadedSections,
+      syncDrafts,
+      workspace,
+    }: AppMsg<"WorkspaceHydratedRemote">,
   ) => {
     const expectedSeq = $.model.workspaceHydrationSeq[workspace.id] ?? 0;
     if (hydrationSeq !== expectedSeq || !hasWorkspaceId($.model.snapshot, workspace.id)) {
       return $.model;
     }
 
-    const activeId = activeWorkspaceOf($.model.snapshot).id;
-    const userId = $.model.snapshot.account.id ?? "";
+    const isTargetActive =
+      workspace.id === activeWorkspaceOf($.model.snapshot).id && !$.model.isDemoMode;
     const existing = $.model.snapshot.workspaces.find((ws) => ws.id === workspace.id);
-    const merged = mergeHydratedWorkspace(userId, existing, workspace);
+    const merged = mergeHydratedWorkspace(
+      $.model.snapshot.account.id ?? "",
+      existing,
+      workspace,
+      loadedSections,
+    );
+    const draftPatch = buildHydratedWorkspaceDraftPatch(
+      $.model,
+      merged,
+      syncDrafts,
+      isTargetActive,
+      loadedSections,
+    );
+    const warningPatch = buildHydrationFailureToastPatch(
+      $.model,
+      isTargetActive,
+      error,
+      loadedSections,
+      failedSections,
+    );
 
     return $.evolve({
-      ...(syncDrafts && merged.id === activeId && !$.model.isDemoMode
-        ? syncDraftsForWorkspace(merged)
-        : {}),
+      ...draftPatch,
+      ...warningPatch,
       snapshot: {
         ...$.model.snapshot,
         workspaces: $.model.snapshot.workspaces.map((ws) => (ws.id === merged.id ? merged : ws)),

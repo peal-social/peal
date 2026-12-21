@@ -539,27 +539,35 @@ const renderPostCardFailure = <M>(
   h: Html.H<M>,
   options: PublishViewOptions<M>,
   post: SamplePost,
-) =>
-  post.status === "failed" && post.failureReason !== null
-    ? h.div
-        .class(
-          "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50/70 px-3.5 py-2.5 text-xs sm:ml-11 dark:border-red-900/50 dark:bg-red-950/30",
-        )
+) => {
+  if (post.status !== "failed") {
+    return null;
+  }
+
+  const reasonText =
+    post.failureReason !== null && post.failureReason.trim().length > 0
+      ? post.failureReason
+      : "Publishing failed. Your draft is preserved — retry when ready.";
+
+  return h.div
+    .class(
+      "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50/70 px-3.5 py-2.5 text-xs sm:ml-11 dark:border-red-900/50 dark:bg-red-950/30",
+    )
+    .children(
+      h.div
+        .class("space-y-0.5")
         .children(
-          h.div
-            .class("space-y-0.5")
-            .children(
-              h.p.class("font-medium text-red-800 dark:text-red-300").children("Draft saved"),
-              h.p.class("text-red-700 dark:text-red-300/90").children(post.failureReason),
-            ),
-          PealButton(h, {
-            children: ["Retry"],
-            onPress: options.onRetryFailedPost(post.id),
-            size: "sm",
-            variant: "primary",
-          }),
-        )
-    : null;
+          h.p.class("font-medium text-red-800 dark:text-red-300").children("Draft saved"),
+          h.p.class("text-red-700 dark:text-red-300/90").children(reasonText),
+        ),
+      PealButton(h, {
+        children: ["Retry"],
+        onPress: options.onRetryFailedPost(post.id),
+        size: "sm",
+        variant: "primary",
+      }),
+    );
+};
 
 const renderPostCardRow = <M>(
   h: Html.H<M>,

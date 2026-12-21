@@ -61,14 +61,16 @@ import { initialsOf } from "@peal/ui/app";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as HttpClientError from "effect/http/HttpClientError";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as RpcClient from "effect/rpc/RpcClient";
+import * as RpcClientError from "effect/rpc/RpcClientError";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Schema from "effect/Schema";
-import { dimensionsForMediaType } from "../app/AppHelpers.ts";
+import { dimensionsForMediaType, mergeEnterpriseStateIntoWorkspace } from "../app/AppHelpers.ts";
 import {
   dayOfWeekInZone,
   formatDateTimeInZone,
@@ -89,6 +91,7 @@ import type {
   SamplePost,
   SampleTeamMember,
   SampleWorkspace,
+  WorkspaceHydrationSection,
 } from "../state/WorkspaceData.ts";
 import type { BrowserSessionState, RemoteResult } from "./PealBackendClient.ts";
 import {
@@ -158,6 +161,64 @@ const RpcRejectionSchema = Schema.Struct({
   reason: Schema.optional(Schema.String),
 });
 
+const PostAlreadyExistsSchema = Schema.TaggedStruct("PostAlreadyExists", {});
+const isRpcClientError = Schema.is(RpcClientError.RpcClientError);
+const isPostAlreadyExists = Schema.is(PostAlreadyExistsSchema);
+
+const NETWORK_RPC_ERROR =
+  "Could not reach the Peal API server. Check your network connection and try again.";
+
+interface ClassifiedRpcFailure {
+  readonly error: string;
+  readonly status: number;
+}
+
+const formatHttpTransportFailure = (
+  httpErr: HttpClientError.HttpClientError,
+): ClassifiedRpcFailure => {
+  const status = httpErr.response?.status;
+  if (status !== undefined) {
+    if (status === 401) {
+      return { error: "Your session has expired. Please sign in again.", status };
+    }
+    if (status === 403) {
+      return { error: "You do not have permission to perform this action.", status };
+    }
+    if (status >= 500) {
+      return {
+        error: `Peal API server returned HTTP ${String(status)}. Please try again.`,
+        status,
+      };
+    }
+
+    return { error: `Request failed with HTTP ${String(status)}.`, status };
+  }
+
+  return { error: NETWORK_RPC_ERROR, status: 0 };
+};
+
+const classifyRpcFailure = <E>(err: E): ClassifiedRpcFailure => {
+  if (isRpcClientError(err)) {
+    if (HttpClientError.isHttpClientError(err.reason)) {
+      return formatHttpTransportFailure(err.reason);
+    }
+
+    return { error: NETWORK_RPC_ERROR, status: 0 };
+  }
+
+  if (HttpClientError.isHttpClientError(err)) {
+    return formatHttpTransportFailure(err);
+  }
+
+  const parsed = Schema.decodeUnknownOption(RpcRejectionSchema)(err);
+  const tag = Option.isSome(parsed) ? parsed.value._tag?.trim() : undefined;
+
+  return {
+    error: formatRpcError(parsed),
+    status: statusForRpcTag(tag),
+  };
+};
+
 const formatRpcError = (parsed: Option.Option<typeof RpcRejectionSchema.Type>): string => {
   if (Option.isSome(parsed)) {
     if (parsed.value.reason !== undefined && parsed.value.reason.trim().length > 0) {
@@ -218,13 +279,12 @@ const runRpc = <A, E>(
   const program = effect.pipe(
     Effect.map((data) => ({ data, ok: true as const })),
     Effect.catch((err) => {
-      const parsed = Schema.decodeUnknownOption(RpcRejectionSchema)(err);
-      const tag = Option.isSome(parsed) ? parsed.value._tag?.trim() : undefined;
+      const classified = classifyRpcFailure(err);
 
       return Effect.succeed({
-        error: formatRpcError(parsed),
+        error: classified.error,
         ok: false as const,
-        status: statusForRpcTag(tag),
+        status: classified.status,
       });
     }),
   );
@@ -400,15 +460,22 @@ const mapDomainPostEntry = (
   const schedule = resolvePostSchedule(summary, existing, idx, status, timeZone);
   const xOverrides = resolveXOverrides(targets, existing);
 
+  let fallbackFailureReason: string | null = null;
+  if (summary.status === "partialFailure") {
+    fallbackFailureReason = "Publishing failed on one or more target platforms.";
+  } else if (summary.status === "unconfirmed") {
+    fallbackFailureReason = "Delivery could not be confirmed by the target platform.";
+  }
+
   return {
     dayOfWeek: schedule.dayOfWeek,
     draftPreservedOnFailure: existing?.draftPreservedOnFailure ?? true,
-    failureReason: existing?.failureReason ?? null,
+    failureReason: existing?.failureReason ?? fallbackFailureReason,
     firstComment: existing?.firstComment ?? "",
     id,
     instagramFormat: resolveInstagramFormat(targets, existing),
     linkedAdCampaignId: existing?.linkedAdCampaignId ?? null,
-    liveVerified: existing?.liveVerified ?? summary.status === "published",
+    liveVerified: summary.status === "published" || existing?.liveVerified === true,
     liveVerifiedNote: existing?.liveVerifiedNote ?? null,
     mediaIds: copy.mediaIds,
     platforms: platforms.length > 0 ? platforms : (existing?.platforms ?? []),
@@ -441,13 +508,349 @@ export const mapDomainPostsViewToSamplePosts = (
     );
 };
 
-export const hydrateLiveWorkspace = async (
+interface LiveWorkspaceHydrationResult {
+  readonly error: string | null;
+  readonly failedSections: readonly WorkspaceHydrationSection[];
+  readonly loadedSections: readonly WorkspaceHydrationSection[];
+  readonly workspace: SampleWorkspace;
+}
+
+type CapturedViewRead<A> =
+  | { readonly data: A; readonly ok: true }
+  | { readonly error: string; readonly ok: false };
+
+const captureViewRead = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<CapturedViewRead<A>, never, R> =>
+  effect.pipe(
+    Effect.map((data): CapturedViewRead<A> => ({ data, ok: true })),
+    Effect.catch((err) =>
+      Effect.succeed<CapturedViewRead<A>>({
+        error: classifyRpcFailure(err).error,
+        ok: false,
+      }),
+    ),
+  );
+
+type ViewSuccessOf<E> =
+  E extends Effect.Effect<infer A, infer _Err, infer _Env> ? NonNullable<A> : never;
+
+type MembersViewData = ViewSuccessOf<
+  ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceMembers"]["get"]>
+>;
+type ConnectionsViewData = ViewSuccessOf<
+  ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceConnections"]["get"]>
+>;
+type AdsViewData = ViewSuccessOf<ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceAds"]["get"]>>;
+type AnalyticsViewData = ViewSuccessOf<
+  ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceAnalytics"]["get"]>
+>;
+
+const mapDomainMemberEntry = (
+  userId: string,
+  role: SampleTeamMember["role"],
+  existing: SampleTeamMember | undefined,
+  sessionUser: BrowserSessionState["user"],
+): SampleTeamMember => {
+  if (sessionUser !== null && sessionUser.id === userId) {
+    return {
+      email: sessionUser.email,
+      id: userId,
+      mfaEnabled: sessionUser.twoFactorEnabled,
+      name: sessionUser.name,
+      role,
+    };
+  }
+
+  return {
+    email: existing?.email ?? `${userId}@member.local`,
+    id: userId,
+    mfaEnabled: existing?.mfaEnabled ?? false,
+    name: existing?.name ?? userId,
+    role,
+  };
+};
+
+const applyMembersViewData = (
+  workspace: SampleWorkspace,
+  baseWorkspace: SampleWorkspace,
+  sessionUser: BrowserSessionState["user"],
+  membersData: MembersViewData,
+): SampleWorkspace => {
+  const existingById = new Map(baseWorkspace.members.map((item) => [item.id, item]));
+  const members: SampleTeamMember[] = Object.entries(membersData.members).map(([userId, role]) =>
+    mapDomainMemberEntry(userId, role, existingById.get(userId), sessionUser),
+  );
+  const invitations: SampleInvitation[] = Object.entries(membersData.invitations).map(
+    ([inviteId, inv]) => ({
+      email: inv.email,
+      id: inviteId,
+      role: inv.role,
+      sentAt: "Pending",
+    }),
+  );
+  const hydratedName = membersData.name ?? workspace.name;
+
+  return {
+    ...workspace,
+    invitations,
+    logoInitials: initialsOf(hydratedName) || workspace.logoInitials,
+    members,
+    name: hydratedName,
+    slug: membersData.slug ?? workspace.slug,
+    timezone: membersData.timeZone ?? workspace.timezone,
+  };
+};
+
+const applyConnectionsViewData = (
+  workspace: SampleWorkspace,
+  nowMs: number,
+  connectionsData: ConnectionsViewData,
+): SampleWorkspace => {
+  const connections: SampleConnection[] = Object.entries(connectionsData.connections).map(
+    ([id, conn]) => {
+      const expiresInDays =
+        conn.tokenExpiresAt !== null
+          ? Math.max(
+              0,
+              Math.round((DateTime.toEpochMillis(conn.tokenExpiresAt) - nowMs) / 86_400_000),
+            )
+          : null;
+
+      return {
+        expiresInDays,
+        handle: conn.handle,
+        health: mapConnectionHealth(conn.status),
+        id,
+        ...(conn.loginKind !== undefined ? { loginKind: conn.loginKind } : {}),
+        name: conn.displayName,
+        platform: conn.platform,
+        xAnalyticsOptIn: conn.xAnalyticsOptIn,
+      };
+    },
+  );
+  const connectLinks = Object.entries(connectionsData.connectLinks).map(([id, link]) => ({
+    expiresAtLabel: formatDateTimeInZone(link.expiresAt, workspace.timezone),
+    id,
+    label: link.label,
+    maxUses: link.maxUses,
+    uses: link.uses,
+  }));
+
+  return { ...workspace, connectLinks, connections };
+};
+
+type DomainProposalEntry = AdsViewData["proposals"][string];
+
+const resolveProposalActor = (
+  existing: SampleChangeProposal | undefined,
+  sessionUser: BrowserSessionState["user"],
+) => ({
+  proposedByKind: existing?.proposedByKind ?? ("member" as const),
+  proposedByLabel: existing?.proposedByLabel ?? sessionUser?.name ?? "Workspace member",
+});
+
+const resolveExistingProposalLinks = (existing: SampleChangeProposal | undefined) =>
+  existing === undefined
+    ? { campaignId: null, linkedPostId: null, verificationNote: null }
+    : {
+        campaignId: existing.campaignId,
+        linkedPostId: existing.linkedPostId,
+        verificationNote: existing.verificationNote,
+      };
+
+const resolveProposalOptionalFields = (
+  id: string,
+  prop: DomainProposalEntry,
+  existing: SampleChangeProposal | undefined,
+) => {
+  const links = resolveExistingProposalLinks(existing);
+  return {
+    campaignId: links.campaignId,
+    estimatedDailySpendDeltaCents: prop.estimatedDailySpendDeltaCents ?? 0,
+    linkedPostId: links.linkedPostId,
+    proposedDailyBudgetCents: prop.proposedDailyBudgetCents ?? 0,
+    targetRef: prop.targetRef ?? id,
+    verificationNote: prop.liveVerifiedValue ?? links.verificationNote,
+  };
+};
+
+const mapDomainProposalEntry = (
+  id: string,
+  prop: DomainProposalEntry,
+  existing: SampleChangeProposal | undefined,
+  sessionUser: BrowserSessionState["user"],
+): SampleChangeProposal => ({
+  ...resolveProposalActor(existing, sessionUser),
+  ...resolveProposalOptionalFields(id, prop, existing),
+  adAccountId: prop.adAccountId,
+  currentValue: prop.currentValue,
+  field: prop.field,
+  id,
+  kind: prop.kind,
+  network: prop.network,
+  proposedValue: prop.proposedValue,
+  rationale: prop.rationale,
+  status: prop.status,
+});
+
+const applyAdsViewData = (
+  workspace: SampleWorkspace,
+  baseWorkspace: SampleWorkspace,
+  sessionUser: BrowserSessionState["user"],
+  adsData: AdsViewData,
+): SampleWorkspace => {
+  const adAccounts: SampleAdAccount[] = Object.entries(adsData.accounts)
+    .filter(([, account]) => account.status !== "disconnected")
+    .map(([id, account]) => ({
+      currency: "USD" as const,
+      currentMonthSpendCents: account.currentMonthSpendCents,
+      dailyBudgetCapCents: account.ceiling.dailyBudgetCapCents,
+      id,
+      monthlySpendCeilingCents: account.ceiling.monthlySpendCeilingCents,
+      name: account.displayName,
+      network: account.network,
+      status: account.status,
+    }));
+  const existingPropsById = new Map(baseWorkspace.changeProposals.map((prop) => [prop.id, prop]));
+  const changeProposals: SampleChangeProposal[] = Object.entries(adsData.proposals).map(
+    ([id, prop]) => mapDomainProposalEntry(id, prop, existingPropsById.get(id), sessionUser),
+  );
+
+  return { ...workspace, adAccounts, changeProposals };
+};
+
+const applyAnalyticsViewData = (
+  workspace: SampleWorkspace,
+  analyticsData: AnalyticsViewData,
+): SampleWorkspace => {
+  const postTitleById = new Map(workspace.posts.map((post) => [post.id, post.title]));
+  const organicMetrics: SampleOrganicMetric[] = Object.entries(analyticsData.organicPosts).map(
+    ([id, row]) => {
+      const lookupId = row.postId ?? id;
+
+      return {
+        clicks: row.views,
+        comments: row.comments,
+        impressions: row.impressions,
+        likes: row.likes,
+        origin: row.source,
+        platform: row.platform,
+        postId: lookupId,
+        postTitle: postTitleById.get(lookupId) ?? lookupId,
+        publishedDate: "Synced",
+        shares: row.shares,
+      };
+    },
+  );
+  const adCampaigns: SampleAdCampaign[] = Object.values(analyticsData.paidCampaigns).map((row) => ({
+    adAccountId: row.adAccountId,
+    attributionWindow: row.attributionWindow,
+    clicks: row.clicks,
+    conversionAction: row.conversionAction,
+    conversions: row.conversions,
+    dailyBudgetCents: row.spendCents,
+    id: row.campaignId,
+    impressions: row.impressions,
+    linkedPostId: row.linkedPostId,
+    name: row.campaignId,
+    network: row.network,
+    spendCents: row.spendCents,
+    status: "active",
+  }));
+
+  return {
+    ...workspace,
+    ...(adCampaigns.length > 0 ? { adCampaigns } : {}),
+    organicMetrics,
+  };
+};
+
+type EnterpriseStateValue = NonNullable<Awaited<ReturnType<typeof fetchEnterpriseState>>>;
+
+const applyEnterpriseData = (
+  workspace: SampleWorkspace,
+  enterpriseState: EnterpriseStateValue,
+): SampleWorkspace =>
+  mergeEnterpriseStateIntoWorkspace(workspace, enterpriseState, { authoritative: true });
+
+const applyRemoteMediaData = (
+  workspace: SampleWorkspace,
+  remoteMedia: NonNullable<Awaited<ReturnType<typeof fetchWorkspaceMediaRemote>>>,
+): SampleWorkspace => {
+  const mediaAssets: SampleMediaAsset[] = remoteMedia.map((item) => {
+    const parsedType = Schema.decodeUnknownOption(MediaType)(item.contentType);
+    const contentType: MediaType = Option.isSome(parsedType) ? parsedType.value : "image/jpeg";
+    const resolvedUrl = item.publicUrl.startsWith("/") ? apiUrl(item.publicUrl) : item.publicUrl;
+
+    return {
+      altText: item.fileName,
+      byteSize: item.byteSize,
+      contentType,
+      dimensions: dimensionsForMediaType(contentType),
+      durationLabel: null,
+      filename: item.fileName,
+      id: item.id,
+      publicUrl: resolvedUrl,
+      zeroRecompression: true,
+    };
+  });
+
+  return { ...workspace, mediaAssets, mediaSynced: true };
+};
+
+interface SectionAccum {
+  readonly error: string | null;
+  readonly failedSections: readonly WorkspaceHydrationSection[];
+  readonly loadedSections: readonly WorkspaceHydrationSection[];
+  readonly workspace: SampleWorkspace;
+}
+
+const applyCoreRead = <T>(
+  acc: SectionAccum,
+  section: WorkspaceHydrationSection,
+  read: CapturedViewRead<T | null>,
+  apply: (ws: SampleWorkspace, data: T) => SampleWorkspace,
+): SectionAccum => {
+  if (!read.ok) {
+    return {
+      ...acc,
+      error: acc.error ?? read.error,
+      failedSections: [...acc.failedSections, section],
+    };
+  }
+
+  return {
+    ...acc,
+    loadedSections: [...acc.loadedSections, section],
+    workspace: read.data !== null ? apply(acc.workspace, read.data) : acc.workspace,
+  };
+};
+
+const applyOptionalRead = <T>(
+  acc: SectionAccum,
+  section: WorkspaceHydrationSection,
+  data: T | null,
+  apply: (ws: SampleWorkspace, value: T) => SampleWorkspace,
+): SectionAccum => {
+  if (data === null) {
+    return { ...acc, failedSections: [...acc.failedSections, section] };
+  }
+
+  return {
+    ...acc,
+    loadedSections: [...acc.loadedSections, section],
+    workspace: apply(acc.workspace, data),
+  };
+};
+
+export const hydrateLiveWorkspaceDetailed = async (
   workspaceId: string,
   baseWorkspace: SampleWorkspace,
   sessionUser: BrowserSessionState["user"],
-): Promise<SampleWorkspace> => {
+): Promise<LiveWorkspaceHydrationResult> => {
   if (!isLiveBrowserSession() || workspaceId.length === 0) {
-    return baseWorkspace;
+    return { error: null, failedSections: [], loadedSections: [], workspace: baseWorkspace };
   }
 
   const headers = defaultApiHeaders(workspaceId);
@@ -467,14 +870,14 @@ export const hydrateLiveWorkspace = async (
       entitlementsView,
     ] = yield* Effect.all(
       [
-        client.WorkspaceMembers.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
-        client.WorkspaceKeys.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
-        client.WorkspaceConnections.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
-        client.WorkspacePosts.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
-        client.WorkspaceReviews.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
-        client.WorkspaceAds.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
-        client.WorkspaceAnalytics.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
-        client.WorkspaceEntitlements.get(wsId, { headers }).pipe(Effect.orElseSucceed(() => null)),
+        captureViewRead(client.WorkspaceMembers.get(wsId, { headers })),
+        captureViewRead(client.WorkspaceKeys.get(wsId, { headers })),
+        captureViewRead(client.WorkspaceConnections.get(wsId, { headers })),
+        captureViewRead(client.WorkspacePosts.get(wsId, { headers })),
+        captureViewRead(client.WorkspaceReviews.get(wsId, { headers })),
+        captureViewRead(client.WorkspaceAds.get(wsId, { headers })),
+        captureViewRead(client.WorkspaceAnalytics.get(wsId, { headers })),
+        captureViewRead(client.WorkspaceEntitlements.get(wsId, { headers })),
       ],
       { concurrency: 8 },
     );
@@ -491,125 +894,60 @@ export const hydrateLiveWorkspace = async (
     };
   });
 
+  const failedRead = (error: string): CapturedViewRead<never> => ({ error, ok: false });
   const [views, enterpriseState, byoXApp, remoteMedia] = await Promise.all([
-    getSharedRpcRuntime()
-      .runPromise(viewsProgram)
-      .catch(() => ({
-        adsView: null,
-        analyticsView: null,
-        connectionsView: null,
-        entitlementsView: null,
-        keysView: null,
-        membersView: null,
-        postsView: null,
-        reviewsView: null,
-      })),
+    getSharedRpcRuntime().runPromise(
+      viewsProgram.pipe(
+        Effect.catchDefect((defect) => {
+          const message = classifyRpcFailure(defect).error;
+
+          return Effect.succeed({
+            adsView: failedRead(message),
+            analyticsView: failedRead(message),
+            connectionsView: failedRead(message),
+            entitlementsView: failedRead(message),
+            keysView: failedRead(message),
+            membersView: failedRead(message),
+            postsView: failedRead(message),
+            reviewsView: failedRead(message),
+          });
+        }),
+      ),
+    ),
     fetchEnterpriseState(workspaceId),
     getByoXAppRemote(workspaceId),
     fetchWorkspaceMediaRemote(workspaceId),
   ]);
 
-  let next = { ...baseWorkspace };
+  let acc: SectionAccum = {
+    error: null,
+    failedSections: [],
+    loadedSections: [],
+    workspace: { ...baseWorkspace },
+  };
 
-  if (views.membersView !== null) {
-    const existingById = new Map(baseWorkspace.members.map((item) => [item.id, item]));
-    const members: SampleTeamMember[] = Object.entries(views.membersView.members).map(
-      ([userId, role]) => {
-        const existing = existingById.get(userId);
-        const isCurrentUser = sessionUser !== null && sessionUser.id === userId;
-
-        return {
-          email: isCurrentUser ? sessionUser.email : (existing?.email ?? `${userId}@member.local`),
-          id: userId,
-          mfaEnabled: isCurrentUser
-            ? sessionUser.twoFactorEnabled
-            : (existing?.mfaEnabled ?? false),
-          name: isCurrentUser ? sessionUser.name : (existing?.name ?? userId),
-          role,
-        };
-      },
-    );
-
-    const invitations: SampleInvitation[] = Object.entries(views.membersView.invitations).map(
-      ([inviteId, inv]) => ({
-        email: inv.email,
-        id: inviteId,
-        role: inv.role,
-        sentAt: "Pending",
-      }),
-    );
-
-    const hydratedName = views.membersView.name ?? next.name;
-    const hydratedInitials = initialsOf(hydratedName) || next.logoInitials;
-
-    next = {
-      ...next,
-      invitations,
-      logoInitials: hydratedInitials,
-      members,
-      name: hydratedName,
-      slug: views.membersView.slug ?? next.slug,
-      timezone: views.membersView.timeZone ?? next.timezone,
-    };
-  }
-
-  if (views.connectionsView !== null) {
-    const connections: SampleConnection[] = Object.entries(views.connectionsView.connections).map(
-      ([id, conn]) => {
-        const expiresInDays =
-          conn.tokenExpiresAt !== null
-            ? Math.max(
-                0,
-                Math.round((DateTime.toEpochMillis(conn.tokenExpiresAt) - nowMs) / 86_400_000),
-              )
-            : null;
-
-        return {
-          expiresInDays,
-          handle: conn.handle,
-          health: mapConnectionHealth(conn.status),
-          id,
-          ...(conn.loginKind !== undefined ? { loginKind: conn.loginKind } : {}),
-          name: conn.displayName,
-          platform: conn.platform,
-          xAnalyticsOptIn: conn.xAnalyticsOptIn,
-        };
-      },
-    );
-
-    const connectLinks = Object.entries(views.connectionsView.connectLinks).map(([id, link]) => ({
-      expiresAtLabel: formatDateTimeInZone(link.expiresAt, next.timezone),
-      id,
-      label: link.label,
-      maxUses: link.maxUses,
-      uses: link.uses,
-    }));
-
-    next = {
-      ...next,
-      connectLinks,
-      connections,
-    };
-  }
-
-  if (views.reviewsView !== null) {
-    const reviewBatches = Object.entries(views.reviewsView.batches).map(([id, batch]) => ({
+  acc = applyCoreRead(acc, "members", views.membersView, (ws, data) =>
+    applyMembersViewData(ws, baseWorkspace, sessionUser, data),
+  );
+  acc = applyCoreRead(acc, "connections", views.connectionsView, (ws, data) =>
+    applyConnectionsViewData(ws, nowMs, data),
+  );
+  acc = applyCoreRead(acc, "reviews", views.reviewsView, (ws, data) => ({
+    ...ws,
+    reviewBatches: Object.entries(data.batches).map(([id, batch]) => ({
       decidedCount: batch.decidedCount,
-      expiresAtLabel: formatDateTimeInZone(batch.expiresAt, next.timezone),
+      expiresAtLabel: formatDateTimeInZone(batch.expiresAt, ws.timezone),
       id,
       postCount: batch.postCount,
       status: batch.status,
       title: batch.title,
-    }));
-
-    next = {
-      ...next,
-      reviewBatches,
-    };
-  }
-
-  if (views.keysView !== null && next.apiKeys.length === 0) {
-    const domainKeys = Object.entries(views.keysView.apiKeys).map(([id, key]) => ({
+    })),
+  }));
+  acc = applyCoreRead(acc, "keys", views.keysView, (ws, data) => {
+    if (ws.apiKeys.length > 0) {
+      return ws;
+    }
+    const domainKeys = Object.entries(data.apiKeys).map(([id, key]) => ({
       createdAt: "Synced",
       id,
       lastUsedAt: "Active",
@@ -618,237 +956,57 @@ export const hydrateLiveWorkspace = async (
       scopes: [...key.scopes],
     }));
 
-    if (domainKeys.length > 0) {
-      next = {
-        ...next,
-        apiKeys: domainKeys,
-      };
-    }
-  }
+    return domainKeys.length > 0 ? { ...ws, apiKeys: domainKeys } : ws;
+  });
+  acc = applyCoreRead(acc, "posts", views.postsView, (ws, data) => ({
+    ...ws,
+    posts: mapDomainPostsViewToSamplePosts(data.posts, baseWorkspace.posts, ws.timezone),
+  }));
+  acc = applyCoreRead(acc, "ads", views.adsView, (ws, data) =>
+    applyAdsViewData(ws, baseWorkspace, sessionUser, data),
+  );
+  acc = applyCoreRead(acc, "analytics", views.analyticsView, (ws, data) =>
+    applyAnalyticsViewData(ws, data),
+  );
+  acc = applyCoreRead(acc, "entitlements", views.entitlementsView, (ws, data) => ({
+    ...ws,
+    billingCancelled: data.cancelAtPeriodEnd,
+    byoXAppConfigured: data.byoXAppConfigured ?? ws.byoXAppConfigured,
+    cardOnFile: data.hasPaymentMethod ? (ws.cardOnFile ?? "Card on file") : null,
+    planTier: data.billingEnabled ? data.tier : "selfHosted",
+    xBillingMode: data.xBillingMode,
+    xMonthlyCapCents: data.xMonthlyCapCents,
+    xPostsUsedThisMonth: data.xStandardPostsUsed,
+  }));
+  acc = applyOptionalRead(acc, "byoXApp", byoXApp, (ws, data) => ({
+    ...ws,
+    byoXAppClientId: data.clientId ?? null,
+    byoXAppConfigured: data.configured,
+  }));
+  acc = applyOptionalRead(acc, "enterprise", enterpriseState, applyEnterpriseData);
+  acc = applyOptionalRead(acc, "media", remoteMedia, applyRemoteMediaData);
 
-  if (views.postsView !== null) {
-    next = {
-      ...next,
-      posts: mapDomainPostsViewToSamplePosts(
-        views.postsView.posts,
-        baseWorkspace.posts,
-        next.timezone,
-      ),
-    };
-  }
+  const hasCoreData =
+    acc.loadedSections.includes("members") ||
+    acc.loadedSections.includes("posts") ||
+    acc.loadedSections.includes("connections");
 
-  if (views.adsView !== null) {
-    const adAccounts: SampleAdAccount[] = Object.entries(views.adsView.accounts)
-      .filter(([, account]) => account.status !== "disconnected")
-      .map(([id, account]) => ({
-        currency: "USD" as const,
-        currentMonthSpendCents: account.currentMonthSpendCents,
-        dailyBudgetCapCents: account.ceiling.dailyBudgetCapCents,
-        id,
-        monthlySpendCeilingCents: account.ceiling.monthlySpendCeilingCents,
-        name: account.displayName,
-        network: account.network,
-        status: account.status,
-      }));
+  return {
+    error: acc.error,
+    failedSections: acc.failedSections,
+    loadedSections: acc.loadedSections,
+    workspace: hasCoreData ? { ...acc.workspace, summaryOnly: false } : acc.workspace,
+  };
+};
 
-    const existingPropsById = new Map(baseWorkspace.changeProposals.map((prop) => [prop.id, prop]));
-    const changeProposals: SampleChangeProposal[] = Object.entries(views.adsView.proposals).map(
-      ([id, prop]) => {
-        const existing = existingPropsById.get(id);
+export const hydrateLiveWorkspace = async (
+  workspaceId: string,
+  baseWorkspace: SampleWorkspace,
+  sessionUser: BrowserSessionState["user"],
+): Promise<SampleWorkspace> => {
+  const result = await hydrateLiveWorkspaceDetailed(workspaceId, baseWorkspace, sessionUser);
 
-        return {
-          adAccountId: prop.adAccountId,
-          campaignId: existing?.campaignId ?? null,
-          currentValue: prop.currentValue,
-          estimatedDailySpendDeltaCents: prop.estimatedDailySpendDeltaCents ?? 0,
-          field: prop.field,
-          id,
-          kind: prop.kind,
-          linkedPostId: existing?.linkedPostId ?? null,
-          network: prop.network,
-          proposedByKind: existing?.proposedByKind ?? "member",
-          proposedByLabel: existing?.proposedByLabel ?? sessionUser?.name ?? "Workspace member",
-          proposedDailyBudgetCents: prop.proposedDailyBudgetCents ?? 0,
-          proposedValue: prop.proposedValue,
-          rationale: prop.rationale,
-          status: prop.status,
-          targetRef: prop.targetRef ?? id,
-          verificationNote: prop.liveVerifiedValue ?? existing?.verificationNote ?? null,
-        };
-      },
-    );
-
-    next = {
-      ...next,
-      adAccounts,
-      changeProposals,
-    };
-  }
-
-  if (views.analyticsView !== null) {
-    const postTitleById = new Map(next.posts.map((post) => [post.id, post.title]));
-    const organicMetrics: SampleOrganicMetric[] = Object.entries(
-      views.analyticsView.organicPosts,
-    ).map(([id, row]) => {
-      const lookupId = row.postId ?? id;
-
-      return {
-        clicks: row.views,
-        comments: row.comments,
-        impressions: row.impressions,
-        likes: row.likes,
-        origin: row.source,
-        platform: row.platform,
-        postId: lookupId,
-        postTitle: postTitleById.get(lookupId) ?? lookupId,
-        publishedDate: "Synced",
-        shares: row.shares,
-      };
-    });
-
-    const adCampaigns: SampleAdCampaign[] = Object.values(views.analyticsView.paidCampaigns).map(
-      (row) => ({
-        adAccountId: row.adAccountId,
-        attributionWindow: row.attributionWindow,
-        clicks: row.clicks,
-        conversionAction: row.conversionAction,
-        conversions: row.conversions,
-        dailyBudgetCents: row.spendCents,
-        id: row.campaignId,
-        impressions: row.impressions,
-        linkedPostId: row.linkedPostId,
-        name: row.campaignId,
-        network: row.network,
-        spendCents: row.spendCents,
-        status: "active",
-      }),
-    );
-
-    next = {
-      ...next,
-      ...(adCampaigns.length > 0 ? { adCampaigns } : {}),
-      organicMetrics,
-    };
-  }
-
-  if (views.entitlementsView !== null) {
-    next = {
-      ...next,
-      billingCancelled: views.entitlementsView.cancelAtPeriodEnd,
-      byoXAppConfigured: views.entitlementsView.byoXAppConfigured ?? next.byoXAppConfigured,
-      cardOnFile: views.entitlementsView.hasPaymentMethod
-        ? (next.cardOnFile ?? "Card on file")
-        : null,
-      planTier: views.entitlementsView.billingEnabled ? views.entitlementsView.tier : "selfHosted",
-      xBillingMode: views.entitlementsView.xBillingMode,
-      xMonthlyCapCents: views.entitlementsView.xMonthlyCapCents,
-      xPostsUsedThisMonth: views.entitlementsView.xStandardPostsUsed,
-    };
-  }
-
-  if (byoXApp !== null) {
-    next = {
-      ...next,
-      byoXAppClientId: byoXApp.clientId ?? null,
-      byoXAppConfigured: byoXApp.configured,
-    };
-  }
-
-  if (enterpriseState !== null) {
-    const remoteApiKeys = enterpriseState.apiKeys;
-
-    next = {
-      ...next,
-      apiKeys:
-        remoteApiKeys !== undefined
-          ? remoteApiKeys.map((key) => ({
-              createdAt: key.createdAtIso,
-              id: key.id,
-              lastUsedAt: key.lastUsedAtIso ?? "Never",
-              name: key.name,
-              prefix: key.prefix,
-              scopes: [...key.scopes],
-            }))
-          : next.apiKeys,
-      auditLogs: enterpriseState.auditLogs.map((item) => ({
-        action: item.action,
-        actor: item.actorLabel,
-        actorKind: item.actorKind,
-        category: item.category,
-        id: item.id,
-        ip: item.ipAddress,
-        target: item.targetId,
-        timestamp: item.createdAtIso,
-      })),
-      developerLogs: enterpriseState.developerLogs.map((log) => ({
-        endpoint: log.endpoint,
-        id: log.id,
-        kind: log.kind,
-        latencyMs: log.latencyMs,
-        method: log.method,
-        requestSummary: log.requestSummary,
-        responseSummary: log.responseSummary,
-        statusCode: log.statusCode,
-        timestamp: log.createdAtIso,
-      })),
-      oauthApps: enterpriseState.oauthApps.map((app) => ({
-        clientId: app.clientId,
-        createdAt: app.createdAtIso,
-        id: app.id,
-        name: app.name,
-        redirectUri: app.redirectUri,
-        scopes: [...app.scopes],
-        status: app.status,
-      })),
-      samlSso: {
-        acsUrl: enterpriseState.saml.acsUrl || next.samlSso.acsUrl,
-        certificate: enterpriseState.saml.certificate ?? "",
-        domain: enterpriseState.saml.domain,
-        domainVerified: enterpriseState.saml.domainVerified,
-        enabled: enterpriseState.saml.enabled,
-        entityId: enterpriseState.saml.entityId || next.samlSso.entityId,
-        entryPoint: enterpriseState.saml.entryPoint ?? "",
-        issuer: enterpriseState.saml.issuer ?? "",
-        metadataUrl: enterpriseState.saml.metadataUrl,
-        verificationToken: enterpriseState.saml.verificationToken ?? "",
-      },
-      scim: {
-        enabled: enterpriseState.scim.enabled,
-        endpointUrl: enterpriseState.scim.endpointUrl || next.scim.endpointUrl,
-        lastSyncAt: enterpriseState.scim.lastSyncedAt || next.scim.lastSyncAt,
-        syncedGroups: enterpriseState.scim.syncedMembersCount,
-        tokenPrefix: enterpriseState.scim.tokenPrefix,
-      },
-    };
-  }
-
-  if (remoteMedia !== null) {
-    const mediaAssets: SampleMediaAsset[] = remoteMedia.map((item) => {
-      const parsedType = Schema.decodeUnknownOption(MediaType)(item.contentType);
-      const contentType: MediaType = Option.isSome(parsedType) ? parsedType.value : "image/jpeg";
-      const resolvedUrl = item.publicUrl.startsWith("/") ? apiUrl(item.publicUrl) : item.publicUrl;
-
-      return {
-        altText: item.fileName,
-        byteSize: item.byteSize,
-        contentType,
-        dimensions: dimensionsForMediaType(contentType),
-        durationLabel: null,
-        filename: item.fileName,
-        id: item.id,
-        publicUrl: resolvedUrl,
-        zeroRecompression: true,
-      };
-    });
-
-    next = {
-      ...next,
-      mediaAssets,
-      mediaSynced: true,
-    };
-  }
-
-  return next;
+  return result.workspace;
 };
 
 /**
@@ -860,7 +1018,7 @@ export const hydrateLiveWorkspaceSummary = async (
   baseWorkspace: SampleWorkspace,
 ): Promise<SampleWorkspace> => {
   if (!isLiveBrowserSession() || workspaceId.length === 0) {
-    return baseWorkspace;
+    return { ...baseWorkspace, summaryOnly: true };
   }
 
   const headers = defaultApiHeaders(workspaceId);
@@ -878,7 +1036,7 @@ export const hydrateLiveWorkspaceSummary = async (
     .catch(() => null);
 
   if (membersView === null) {
-    return baseWorkspace;
+    return { ...baseWorkspace, summaryOnly: true };
   }
 
   const hydratedName = membersView.name ?? baseWorkspace.name;
@@ -889,6 +1047,7 @@ export const hydrateLiveWorkspaceSummary = async (
     logoInitials: hydratedInitials,
     name: hydratedName,
     slug: membersView.slug ?? baseWorkspace.slug,
+    summaryOnly: true,
     timezone: membersView.timeZone ?? baseWorkspace.timezone,
   };
 };
@@ -988,6 +1147,7 @@ export const savePostRpc = (input: {
   readonly mediaIds: readonly string[];
   readonly mode: "draft" | "review" | "schedule";
   readonly nowMs?: number;
+  readonly pendingPostId?: string | null | undefined;
   readonly platforms: readonly SocialPlatform[];
   readonly scheduledAt: string | null;
   readonly text: string;
@@ -1025,22 +1185,43 @@ export const savePostRpc = (input: {
     validatedScheduleUtc = validation.utc;
   }
 
-  const postId = PostId.make(input.editingPostId ?? nextOpaqueId("post"));
+  const existingOrPendingId =
+    input.editingPostId ??
+    (input.pendingPostId !== undefined &&
+    input.pendingPostId !== null &&
+    input.pendingPostId.trim().length > 0
+      ? input.pendingPostId.trim()
+      : null);
+  const postId = PostId.make(existingOrPendingId ?? nextOpaqueId("post"));
   const resolvedTz = TimeZone.make(resolvedTzName);
 
   return runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
     Effect.gen(function* () {
       if (input.editingPostId === null) {
-        yield* client.CreatePost(
-          new CreatePost({
-            idempotencyKey: `idem_${postId}`,
-            parts,
-            postId,
-            targets,
-            workspaceId: wsId,
-          }),
-          { headers },
-        );
+        yield* client
+          .CreatePost(
+            new CreatePost({
+              idempotencyKey: `idem_${postId}`,
+              parts,
+              postId,
+              targets,
+              workspaceId: wsId,
+            }),
+            { headers },
+          )
+          .pipe(
+            Effect.catchIf(isPostAlreadyExists, () =>
+              client.UpdatePost(
+                new UpdatePost({
+                  parts,
+                  postId,
+                  targets,
+                  workspaceId: wsId,
+                }),
+                { headers },
+              ),
+            ),
+          );
       } else {
         yield* client.UpdatePost(
           new UpdatePost({

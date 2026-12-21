@@ -47,17 +47,46 @@ import {
 } from "../AppHelpers.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
+  allocateWorkspaceHydration,
   AppMessage,
   assignRelativeRedirectIfSafe,
   currentBrowserRelativePath,
   defaultNotifications,
   isLiveMutating,
   isPublicUnauthRoute,
+  makeHydrateWorkspaceCmd,
   makeSessionHydrateCommand,
   mergeHydratedWorkspace,
+  needsWorkspaceHydration,
   resetSessionStatePatch,
   syncDraftsForWorkspace,
 } from "./shared.ts";
+
+const startLiveSignOut = (
+  $: AppUpdate<"SignedOut"> | AppUpdate<"SwitchedWelcomeAccount">,
+  welcomeSwitch: boolean,
+) => {
+  if ($.model.authSubmitting) {
+    return $.model;
+  }
+
+  return $.evolve({
+    authSubmitting: true,
+    userMenuOpen: false,
+    workspaceMenuOpen: false,
+  }).run(
+    SignOutSessionCommand.make().pipe(
+      Command.map((res) =>
+        AppMessage.SignOutCompleted({
+          error: res.ok ? null : res.error,
+          ok: res.ok,
+          status: res.ok ? 200 : res.status,
+          ...(welcomeSwitch ? { welcomeSwitch: true } : {}),
+        }),
+      ),
+    ),
+  );
+};
 
 const clearSessionPersistenceForAccount = (accountId: string | undefined): void => {
   const seen = new Set<string>();
@@ -73,6 +102,138 @@ const clearSessionPersistenceForAccount = (accountId: string | undefined): void 
   }
 
   clearPersistedSessionScope();
+};
+
+const resolveAuthRouteSearchParams = (route: AppUpdate<"EmailAuthCompleted">["model"]["route"]) => {
+  if (route._tag === "Signup") {
+    return { planParam: route.search.plan, redirectTarget: route.search.redirect };
+  }
+  if (route._tag === "Login") {
+    return { planParam: undefined, redirectTarget: route.search.redirect };
+  }
+
+  return { planParam: undefined, redirectTarget: undefined };
+};
+
+const completeEmailAuthWithoutWorkspace = (
+  $: AppUpdate<"EmailAuthCompleted">,
+  input: {
+    readonly billingEnabled: boolean | null;
+    readonly githubEnabled: boolean;
+    readonly googleEnabled: boolean;
+    readonly nextAvatar: string;
+    readonly oauthProviders: AppMsg<"EmailAuthCompleted">["oauthProviders"];
+    readonly planParam: string | undefined;
+    readonly redirectTarget: string | undefined;
+    readonly resolvedEmail: string;
+    readonly resolvedName: string;
+    readonly resolvedUserId: string;
+    readonly sessions: AppMsg<"EmailAuthCompleted">["sessions"];
+    readonly twoFactorEnabled: boolean;
+  },
+) => {
+  savePersistedSessionScope(input.resolvedUserId, "");
+  const emptySnap: WorkspaceSnapshot = {
+    account: {
+      ...makeEmptyWorkspaceSnapshot({
+        email: input.resolvedEmail,
+        id: input.resolvedUserId,
+        name: input.resolvedName,
+      }).account,
+      mfaEnabled: input.twoFactorEnabled,
+      sessions: [...input.sessions],
+    },
+    activeWorkspaceId: "",
+    workspaces: [],
+  };
+
+  const evolvedNoWs = $.evolve({
+    acctAvatarDraft: input.nextAvatar,
+    acctDefaultWorkspaceDraft: "",
+    acctEmailDraft: input.resolvedEmail,
+    acctNameDraft: input.resolvedName,
+    authError: null,
+    authNotice: null,
+    authPassword: "",
+    authStatus: "authenticated" as const,
+    authSubmitting: false,
+    authTwoFactorCode: "",
+    authTwoFactorRequired: false,
+    githubAuthEnabled: input.githubEnabled,
+    googleAuthEnabled: input.googleEnabled,
+    isDemoMode: false,
+    modalSubmitting: false,
+    oauthProviders: input.oauthProviders,
+    samlVerifyingDomain: false,
+    samlVerifyingDomainWorkspaceId: null,
+    savingComposerWorkspaceId: null,
+    serverBillingEnabled: input.billingEnabled ?? $.model.serverBillingEnabled,
+    sessionEpoch: $.model.sessionEpoch + 1,
+    sessionError: null,
+    snapshot: emptySnap,
+    submittingModalWorkspaceId: null,
+    workspaceHydrationSeq: {},
+  });
+
+  if (assignRelativeRedirectIfSafe(input.redirectTarget)) {
+    return evolvedNoWs;
+  }
+
+  return evolvedNoWs.run(
+    AppNavigation.OnboardingWelcome.replace({
+      search: input.planParam !== undefined ? { plan: input.planParam } : {},
+    }).pipe(Command.asNoop),
+  );
+};
+
+const buildEmailAuthSignedInSnapshot = (input: {
+  readonly activeWorkspace: WorkspaceSnapshot["workspaces"][number];
+  readonly defaultWorkspaceSlug: string;
+  readonly email: string;
+  readonly name: string;
+  readonly nextAvatar: string;
+  readonly sessions: WorkspaceSnapshot["account"]["sessions"];
+  readonly twoFactorEnabled: boolean;
+  readonly userId: string;
+  readonly workspaces: readonly WorkspaceSnapshot["workspaces"][number][];
+}): WorkspaceSnapshot => ({
+  account: {
+    avatarInitials: input.nextAvatar,
+    defaultWorkspaceSlug: input.defaultWorkspaceSlug,
+    email: input.email,
+    githubConnected: false,
+    githubHandle: "",
+    googleConnected: false,
+    googleEmail: "",
+    id: input.userId,
+    mfaEnabled: input.twoFactorEnabled,
+    mfaRecoveryRemaining: input.twoFactorEnabled ? 10 : 0,
+    name: input.name,
+    notifications: defaultNotifications(),
+    sessions: [...input.sessions],
+  },
+  activeWorkspaceId: input.activeWorkspace.id,
+  workspaces: [...input.workspaces],
+});
+
+const selectInitialSignedInWorkspace = (
+  mergedWorkspaces: readonly WorkspaceSnapshot["workspaces"][number][],
+) => {
+  const savedSlug = readDefaultWorkspaceSlug(undefined, "");
+  const validSavedDefault =
+    savedSlug.length > 0
+      ? mergedWorkspaces.find((ws) => ws.slug === savedSlug || ws.id === savedSlug)
+      : undefined;
+  const firstWs = validSavedDefault ?? mergedWorkspaces[0];
+  const firstIndex =
+    firstWs !== undefined ? mergedWorkspaces.findIndex((ws) => ws.id === firstWs.id) : -1;
+  const shouldHydrateFirst =
+    firstWs !== undefined &&
+    isLiveBrowserSession() &&
+    firstWs.id.length > 0 &&
+    needsWorkspaceHydration(firstWs, firstIndex === 0);
+
+  return { firstWs, shouldHydrateFirst, validSavedDefault };
 };
 
 export const authHandlers = {
@@ -160,6 +321,7 @@ export const authHandlers = {
       name,
       oauthProviders,
       sessionEpoch,
+      sessionError,
       sessions,
       twoFactorEnabled,
       userId,
@@ -179,6 +341,36 @@ export const authHandlers = {
       });
     }
 
+    if (sessionError !== undefined && sessionError !== null) {
+      if ($.model.authStatus === "authenticated") {
+        const seq = $.model.nextSeq;
+
+        return $.evolve({
+          githubAuthEnabled: githubEnabled,
+          googleAuthEnabled: googleEnabled,
+          nextSeq: seq + 1,
+          oauthProviders,
+          serverBillingEnabled: billingEnabled,
+          toasts: appendToast(
+            $.model.toasts,
+            seq,
+            "Could not verify session",
+            "danger",
+            sessionError,
+          ),
+        });
+      }
+
+      return $.evolve({
+        authStatus: "error" as const,
+        githubAuthEnabled: githubEnabled,
+        googleAuthEnabled: googleEnabled,
+        oauthProviders,
+        serverBillingEnabled: billingEnabled,
+        sessionError,
+      });
+    }
+
     if (!authenticated || userId === null) {
       clearPersistedSessionScope();
       setActiveBackendWorkspaceId("");
@@ -192,7 +384,7 @@ export const authHandlers = {
 
       const unauthState = $.evolve({
         ...resetSessionStatePatch($.model),
-        ...($.model.authStatus === "checking"
+        ...($.model.authStatus === "checking" || $.model.authStatus === "error"
           ? {
               authEmail: $.model.authEmail,
               authName: $.model.authName,
@@ -208,6 +400,7 @@ export const authHandlers = {
         ...($.model.route._tag === "Connect" ? { publicConnect: $.model.publicConnect } : {}),
         ...($.model.route._tag === "Review" ? { publicReview: $.model.publicReview } : {}),
         serverBillingEnabled: billingEnabled,
+        sessionError: null,
         snapshot: emptySnapshot,
       });
 
@@ -234,11 +427,15 @@ export const authHandlers = {
     );
     const routeSlug = workspaceSlugOfRoute($.model.route);
     const savedSlug = readDefaultWorkspaceSlug(undefined, "");
+    const validSavedDefault =
+      savedSlug.length > 0
+        ? mergedWorkspaces.find((ws) => ws.slug === savedSlug || ws.id === savedSlug)
+        : undefined;
     const matchedWorkspace =
       (routeSlug !== null
         ? mergedWorkspaces.find((ws) => ws.slug === routeSlug || ws.id === routeSlug)
         : undefined) ??
-      mergedWorkspaces.find((ws) => ws.slug === savedSlug || ws.id === savedSlug) ??
+      validSavedDefault ??
       mergedWorkspaces[0];
 
     identifyAppUser(userId, { email: resolvedEmail, name: resolvedName });
@@ -261,6 +458,7 @@ export const authHandlers = {
         googleAuthEnabled: googleEnabled,
         oauthProviders,
         serverBillingEnabled: billingEnabled,
+        sessionError: null,
       }).run(
         ContinueOAuthAuthorizeCommand.make({ oauthQuery: $.model.pendingOAuthQuery }).pipe(
           Command.map((res) =>
@@ -310,6 +508,7 @@ export const authHandlers = {
         googleAuthEnabled: googleEnabled,
         oauthProviders,
         serverBillingEnabled: billingEnabled,
+        sessionError: null,
         snapshot: noWsSnapshot,
       });
 
@@ -336,9 +535,12 @@ export const authHandlers = {
       return state;
     }
 
+    const resolvedDefaultSlug = validSavedDefault?.slug ?? matchedWorkspace.slug;
     setActiveBackendWorkspaceId(matchedWorkspace.id);
     savePersistedSessionScope(userId, matchedWorkspace.id);
-    saveDefaultWorkspaceSlug(matchedWorkspace.slug);
+    if (validSavedDefault === undefined) {
+      saveDefaultWorkspaceSlug(resolvedDefaultSlug);
+    }
     groupAppWorkspace(matchedWorkspace.id, {
       name: matchedWorkspace.name,
       planTier: matchedWorkspace.planTier,
@@ -347,7 +549,7 @@ export const authHandlers = {
     const hydratedSnapshot: WorkspaceSnapshot = {
       account: {
         avatarInitials: nextAvatar,
-        defaultWorkspaceSlug: matchedWorkspace.slug,
+        defaultWorkspaceSlug: resolvedDefaultSlug,
         email: resolvedEmail,
         githubConnected,
         githubHandle: githubConnected ? resolvedName : "",
@@ -378,9 +580,18 @@ export const authHandlers = {
           })()
         : makeDefaultComposerDraft(matchedWorkspace.connections, matchedWorkspace.timezone);
 
+    const matchedIndex = mergedWorkspaces.findIndex((ws) => ws.id === matchedWorkspace.id);
+    const shouldHydrateMatched =
+      isLiveMutating($.model) &&
+      matchedWorkspace.id.length > 0 &&
+      needsWorkspaceHydration(matchedWorkspace, matchedIndex === 0);
+    const hydration = shouldHydrateMatched
+      ? allocateWorkspaceHydration($.model, matchedWorkspace.id)
+      : undefined;
+
     const nextState = $.evolve({
       acctAvatarDraft: nextAvatar,
-      acctDefaultWorkspaceDraft: matchedWorkspace.slug,
+      acctDefaultWorkspaceDraft: resolvedDefaultSlug,
       acctEmailDraft: resolvedEmail,
       acctNameDraft: resolvedName,
       authStatus: "authenticated" as const,
@@ -389,7 +600,11 @@ export const authHandlers = {
       googleAuthEnabled: googleEnabled,
       oauthProviders,
       serverBillingEnabled: billingEnabled,
+      sessionError: null,
       snapshot: hydratedSnapshot,
+      ...(hydration !== undefined
+        ? { workspaceHydrationSeq: hydration.workspaceHydrationSeq }
+        : {}),
       ...syncDraftsForWorkspace(matchedWorkspace),
     });
 
@@ -397,20 +612,32 @@ export const authHandlers = {
       return nextState;
     }
 
+    const commands = [];
     if (
       $.model.route._tag === "Index" ||
       $.model.route._tag === "WorkspaceIndex" ||
       $.model.route._tag === "Login" ||
       $.model.route._tag === "Signup"
     ) {
-      return nextState.run(
+      commands.push(
         AppNavigation.Publish.replace({
           params: { workspace: matchedWorkspace.slug },
         }).pipe(Command.asNoop),
       );
     }
 
-    return nextState;
+    if (hydration !== undefined) {
+      commands.push(
+        makeHydrateWorkspaceCmd(
+          { serverBillingEnabled: billingEnabled, snapshot: hydratedSnapshot },
+          matchedWorkspace,
+          hydration.hydrationSeq,
+          true,
+        ),
+      );
+    }
+
+    return commands.length > 0 ? nextState.run(...commands) : nextState;
   },
 
   CancelledTwoFactor: ($: AppUpdate<"CancelledTwoFactor">) =>
@@ -622,100 +849,58 @@ export const authHandlers = {
         incoming,
       ),
     );
-    const firstWs = mergedWorkspaces[0];
+    const { firstWs, shouldHydrateFirst, validSavedDefault } =
+      selectInitialSignedInWorkspace(mergedWorkspaces);
 
     if (resolvedUserId.length > 0) {
       identifyAppUser(resolvedUserId, { email: resolvedEmail, name: resolvedName });
     }
 
-    const redirectTarget =
-      $.model.route._tag === "Login" || $.model.route._tag === "Signup"
-        ? $.model.route.search.redirect
-        : undefined;
-    const planParam = $.model.route._tag === "Signup" ? $.model.route.search.plan : undefined;
+    const { planParam, redirectTarget } = resolveAuthRouteSearchParams($.model.route);
 
     if (firstWs === undefined) {
-      savePersistedSessionScope(resolvedUserId, "");
-      const emptySnap: WorkspaceSnapshot = {
-        account: {
-          ...makeEmptyWorkspaceSnapshot({
-            email: resolvedEmail,
-            id: resolvedUserId,
-            name: resolvedName,
-          }).account,
-          mfaEnabled: twoFactorEnabled,
-          sessions: [...sessions],
-        },
-        activeWorkspaceId: "",
-        workspaces: [],
-      };
-
-      const evolvedNoWs = $.evolve({
-        acctAvatarDraft: nextAvatar,
-        acctDefaultWorkspaceDraft: "",
-        acctEmailDraft: resolvedEmail,
-        acctNameDraft: resolvedName,
-        authError: null,
-        authNotice: null,
-        authPassword: "",
-        authStatus: "authenticated" as const,
-        authSubmitting: false,
-        authTwoFactorCode: "",
-        authTwoFactorRequired: false,
-        githubAuthEnabled: githubEnabled,
-        googleAuthEnabled: googleEnabled,
-        isDemoMode: false,
-        modalSubmitting: false,
+      return completeEmailAuthWithoutWorkspace($, {
+        billingEnabled,
+        githubEnabled,
+        googleEnabled,
+        nextAvatar,
         oauthProviders,
-        samlVerifyingDomain: false,
-        samlVerifyingDomainWorkspaceId: null,
-        savingComposerWorkspaceId: null,
-        serverBillingEnabled: billingEnabled ?? $.model.serverBillingEnabled,
-        sessionEpoch: $.model.sessionEpoch + 1,
-        snapshot: emptySnap,
-        submittingModalWorkspaceId: null,
-        workspaceHydrationSeq: {},
+        planParam,
+        redirectTarget,
+        resolvedEmail,
+        resolvedName,
+        resolvedUserId,
+        sessions,
+        twoFactorEnabled,
       });
-
-      if (assignRelativeRedirectIfSafe(redirectTarget)) {
-        return evolvedNoWs;
-      }
-
-      return evolvedNoWs.run(
-        AppNavigation.OnboardingWelcome.replace({
-          search: planParam !== undefined ? { plan: planParam } : {},
-        }).pipe(Command.asNoop),
-      );
     }
 
+    const resolvedDefaultSlug = validSavedDefault?.slug ?? firstWs.slug;
     setActiveBackendWorkspaceId(firstWs.id);
     savePersistedSessionScope(resolvedUserId, firstWs.id);
-    saveDefaultWorkspaceSlug(firstWs.slug);
+    if (validSavedDefault === undefined) {
+      saveDefaultWorkspaceSlug(resolvedDefaultSlug);
+    }
     groupAppWorkspace(firstWs.id, { name: firstWs.name, planTier: firstWs.planTier });
 
-    const hydratedSnapshot: WorkspaceSnapshot = {
-      account: {
-        avatarInitials: nextAvatar,
-        defaultWorkspaceSlug: firstWs.slug,
-        email: resolvedEmail,
-        githubConnected: false,
-        githubHandle: "",
-        googleConnected: false,
-        googleEmail: "",
-        id: resolvedUserId,
-        mfaEnabled: twoFactorEnabled,
-        mfaRecoveryRemaining: twoFactorEnabled ? 10 : 0,
-        name: resolvedName,
-        notifications: defaultNotifications(),
-        sessions: [...sessions],
-      },
-      activeWorkspaceId: firstWs.id,
-      workspaces: [...mergedWorkspaces],
-    };
+    const hydratedSnapshot = buildEmailAuthSignedInSnapshot({
+      activeWorkspace: firstWs,
+      defaultWorkspaceSlug: resolvedDefaultSlug,
+      email: resolvedEmail,
+      name: resolvedName,
+      nextAvatar,
+      sessions,
+      twoFactorEnabled,
+      userId: resolvedUserId,
+      workspaces: mergedWorkspaces,
+    });
+
+    const resolvedBillingEnabled = billingEnabled ?? $.model.serverBillingEnabled;
+    const nextHydrationSeq = shouldHydrateFirst ? { [firstWs.id]: 1 } : {};
 
     const evolvedSignedIn = $.evolve({
       acctAvatarDraft: nextAvatar,
-      acctDefaultWorkspaceDraft: firstWs.slug,
+      acctDefaultWorkspaceDraft: resolvedDefaultSlug,
       acctEmailDraft: resolvedEmail,
       acctNameDraft: resolvedName,
       authError: null,
@@ -734,11 +919,12 @@ export const authHandlers = {
       samlVerifyingDomain: false,
       samlVerifyingDomainWorkspaceId: null,
       savingComposerWorkspaceId: null,
-      serverBillingEnabled: billingEnabled ?? $.model.serverBillingEnabled,
+      serverBillingEnabled: resolvedBillingEnabled,
       sessionEpoch: $.model.sessionEpoch + 1,
+      sessionError: null,
       snapshot: hydratedSnapshot,
       submittingModalWorkspaceId: null,
-      workspaceHydrationSeq: {},
+      workspaceHydrationSeq: nextHydrationSeq,
       ...syncDraftsForWorkspace(firstWs),
     });
 
@@ -746,9 +932,22 @@ export const authHandlers = {
       return evolvedSignedIn;
     }
 
-    return evolvedSignedIn.run(
-      AppNavigation.Publish.replace({ params: { workspace: firstWs.slug } }).pipe(Command.asNoop),
+    const navCmd = AppNavigation.Publish.replace({ params: { workspace: firstWs.slug } }).pipe(
+      Command.asNoop,
     );
+    if (shouldHydrateFirst) {
+      return evolvedSignedIn.run(
+        navCmd,
+        makeHydrateWorkspaceCmd(
+          { serverBillingEnabled: resolvedBillingEnabled, snapshot: hydratedSnapshot },
+          firstWs,
+          1,
+          true,
+        ),
+      );
+    }
+
+    return evolvedSignedIn.run(navCmd);
   },
 
   InvitationAccepted: (
@@ -772,7 +971,6 @@ export const authHandlers = {
     }
 
     setActiveBackendWorkspaceId(workspaceId);
-    saveDefaultWorkspaceSlug(workspaceId);
 
     return $.evolve({
       authError: null,
@@ -1042,6 +1240,12 @@ export const authHandlers = {
     });
   },
 
+  RetriedSessionCheck: ($: AppUpdate<"RetriedSessionCheck">) =>
+    $.evolve({
+      authStatus: "checking" as const,
+      sessionError: null,
+    }).run(makeSessionHydrateCommand($.model.sessionEpoch)),
+
   RevokedAllOtherSessions: ($: AppUpdate<"RevokedAllOtherSessions">) => {
     const seq = $.model.nextSeq;
 
@@ -1200,7 +1404,46 @@ export const authHandlers = {
     return next;
   },
 
+  SignOutCompleted: (
+    $: AppUpdate<"SignOutCompleted">,
+    { error, ok, status, welcomeSwitch }: AppMsg<"SignOutCompleted">,
+  ) => {
+    const seq = $.model.nextSeq;
+
+    if (!ok && status !== 401) {
+      return $.evolve({
+        authSubmitting: false,
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "Could not sign out",
+          "danger",
+          error ?? "Sign-out request failed. Your session may still be active — please try again.",
+        ),
+      });
+    }
+
+    clearSessionPersistenceForAccount($.model.snapshot.account.id);
+    setActiveBackendWorkspaceId("");
+    saveOnboardingRole(null);
+    resetPostHogOnSignOut();
+
+    return $.evolve({
+      ...resetSessionStatePatch($.model),
+      authStatus: "unauthenticated" as const,
+      isDemoMode: false,
+      onboardingRole: null,
+      snapshot: makeEmptyWorkspaceSnapshot(),
+      ...(welcomeSwitch === true ? { welcomeSwitchNotice: true } : {}),
+    }).run(AppNavigation.Login.replace().pipe(Command.asNoop));
+  },
+
   SignedOut: ($: AppUpdate<"SignedOut">) => {
+    if (isLiveMutating($.model)) {
+      return startLiveSignOut($, false);
+    }
+
     clearSessionPersistenceForAccount($.model.snapshot.account.id);
     setActiveBackendWorkspaceId("");
     saveOnboardingRole(null);
@@ -1218,9 +1461,7 @@ export const authHandlers = {
       liveBrowser ? AppNavigation.Login.replace() : AppNavigation.OnboardingWelcome.push()
     ).pipe(Command.asNoop);
 
-    return liveBrowser
-      ? next.run(SignOutSessionCommand.make().pipe(Command.asNoop), navCmd)
-      : next.run(navCmd);
+    return next.run(navCmd);
   },
 
   SubmittedEmailAuth: ($: AppUpdate<"SubmittedEmailAuth">) => {
@@ -1345,24 +1586,14 @@ export const authHandlers = {
   },
 
   SwitchedWelcomeAccount: ($: AppUpdate<"SwitchedWelcomeAccount">) => {
+    if (isLiveMutating($.model)) {
+      return startLiveSignOut($, true);
+    }
+
     clearSessionPersistenceForAccount($.model.snapshot.account.id);
     setActiveBackendWorkspaceId("");
     saveOnboardingRole(null);
     resetPostHogOnSignOut();
-
-    if (isLiveMutating($.model)) {
-      return $.evolve({
-        ...resetSessionStatePatch($.model),
-        authStatus: "unauthenticated" as const,
-        isDemoMode: false,
-        onboardingRole: null,
-        snapshot: makeEmptyWorkspaceSnapshot(),
-        welcomeSwitchNotice: true,
-      }).run(
-        SignOutSessionCommand.make().pipe(Command.asNoop),
-        AppNavigation.Login.replace().pipe(Command.asNoop),
-      );
-    }
 
     return $.evolve({
       ...resetSessionStatePatch($.model),
@@ -1426,6 +1657,10 @@ export const authHandlers = {
     $: AppUpdate<"ToggledAccountNotification">,
     { enabled, key }: AppMsg<"ToggledAccountNotification">,
   ) => {
+    if (isLiveMutating($.model)) {
+      return $.model;
+    }
+
     const seq = $.model.nextSeq;
 
     return $.evolve({

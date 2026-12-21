@@ -33,6 +33,7 @@ export const ComposerDraft = Schema.Struct({
   firstComment: Schema.String,
   instagramFormat: Schema.Literals(["feed", "reel", "story"]),
   mediaIds: Schema.Array(Schema.String),
+  pendingPostId: Schema.optional(Schema.NullOr(Schema.String)),
   platforms: Schema.Array(
     Schema.Literals([
       "linkedin",
@@ -90,6 +91,7 @@ export const makeDefaultComposerDraft = (
     firstComment: "",
     instagramFormat: "feed",
     mediaIds: [],
+    pendingPostId: null,
     platforms,
     scheduledAt: defaultSchedule.scheduledAt,
     scheduledAtLabel: defaultSchedule.scheduledAtLabel,
