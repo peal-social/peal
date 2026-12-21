@@ -25,7 +25,7 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import { ServerConfig } from "../config/ServerConfig.ts";
-import type { WorkspaceBillingSnapshot } from "../db/OperationalStore.ts";
+import type { OperationalStoreError, WorkspaceBillingSnapshot } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { isApiScope, timingSafeEqualString } from "../shared/ServerHelpers.ts";
 import { PealBetterAuth } from "./EnterpriseAuth.ts";
@@ -72,7 +72,7 @@ export interface AuthServiceShape {
   readonly registerSession: (record: SessionRecord) => Effect.Effect<void>;
   readonly registerVisitorToken: (record: VisitorTokenRecord) => Effect.Effect<void>;
   readonly resolveHeaders: (headers: Headers.Headers) => Effect.Effect<Actor, NotSignedIn>;
-  readonly revokeApiKey: (apiKeyId: ApiKeyId) => Effect.Effect<void>;
+  readonly revokeApiKey: (apiKeyId: ApiKeyId) => Effect.Effect<void, OperationalStoreError>;
 }
 
 /**
@@ -457,7 +457,7 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
         Effect.gen(function* () {
           apiKeyLastTouchedMs.delete(apiKeyId);
           yield* memory.revokeApiKey(apiKeyId);
-          yield* store.revokeApiKey(apiKeyId).pipe(Effect.ignore);
+          yield* store.revokeApiKey(apiKeyId);
         });
 
       const resolveHeadersUncached: AuthServiceShape["resolveHeaders"] = Effect.fn(
