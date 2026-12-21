@@ -488,8 +488,13 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, byoXApps: next };
         }),
 
-      deleteEncryptedToken: (accountRefId) =>
+      deleteEncryptedToken: (workspaceId, accountRefId) =>
         Ref.update(stateRef, (state) => {
+          const existing = state.tokens.get(accountRefId);
+          if (existing === undefined || existing.workspaceId !== workspaceId) {
+            return state;
+          }
+
           const next = new Map(state.tokens);
           next.delete(accountRefId);
 
@@ -1408,6 +1413,29 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           next.set(membershipKey(record.workspaceId, record.userId), record);
 
           return { ...state, memberships: next };
+        }),
+
+      setByoXAppConfigured: (workspaceId, configured) =>
+        Ref.update(stateRef, (state) => {
+          const existing = state.workspaceBilling.get(workspaceId);
+          const next = new Map(state.workspaceBilling);
+          if (existing !== undefined) {
+            next.set(workspaceId, {
+              ...existing,
+              byoXAppConfigured: configured,
+            });
+          } else {
+            next.set(workspaceId, {
+              billingEnabled: false,
+              byoXAppConfigured: configured,
+              stripeCustomerId: null,
+              stripeSubscriptionId: null,
+              tier: "free",
+              workspaceId,
+            });
+          }
+
+          return { ...state, workspaceBilling: next };
         }),
 
       upsertSamlConfig: (record) =>

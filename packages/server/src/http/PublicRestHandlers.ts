@@ -4,6 +4,7 @@ import {
   ApiConflictError,
   ApiForbiddenError,
   ApiNotFoundError,
+  ApiServiceUnavailableError,
   ApiUnauthorizedError,
   ApproveAdChange,
   ConfigureAdAccountWrites,
@@ -30,6 +31,8 @@ import {
 } from "@peal/shared/Analytics";
 import { AdAccountId, AdChangeProposalId, MediaAssetId, WorkspaceId } from "@peal/shared/Ids";
 import { hasXLink, validatePostPart, validateTikTokDisclosures } from "@peal/shared/PostText";
+import type { ApiScope } from "@peal/shared/Roles";
+import { roleHasCapability } from "@peal/shared/Roles";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -89,22 +92,101 @@ const encodeJson = (value: Schema.Json): Effect.Effect<string> =>
 const actorHasAdsRead = (actor: MemberActor): boolean =>
   actor.via._tag === "Session" || actor.via.scopes.includes("ads:read");
 
-const actorHasAdsPropose = (actor: MemberActor): boolean =>
-  actor.via._tag === "Session" || actor.via.scopes.includes("ads:propose");
+const humanSessionRequiredError = (actionLabel: string): ApiForbiddenError =>
+  new ApiForbiddenError({
+    error: {
+      code: "HUMAN_SESSION_REQUIRED",
+      hint: `Complete "${actionLabel}" in an interactive human browser session.`,
+      message: `${actionLabel} requires an interactive human session; API keys and MCP tokens are forbidden.`,
+      retryable: false,
+    },
+  });
 
-const requireHumanSession = (actor: MemberActor, actionLabel: string) =>
-  actor.via._tag === "Session"
-    ? Effect.succeed(actor)
-    : Effect.fail(
-        new ApiForbiddenError({
-          error: {
-            code: "HUMAN_SESSION_REQUIRED",
-            hint: `Complete "${actionLabel}" in an interactive human browser session.`,
-            message: `${actionLabel} requires an interactive human session; API keys and MCP tokens are forbidden.`,
-            retryable: false,
-          },
-        }),
-      );
+const isUtcSameMonth = (
+  timestamp: DateTime.Utc,
+  nowParts: { readonly month: number; readonly year: number },
+): boolean => {
+  const parts = DateTime.toPartsUtc(timestamp);
+  return parts.year === nowParts.year && parts.month === nowParts.month;
+};
+
+const countPostsPublishedInUtcMonth = (
+  postsView: {
+    readonly posts: Readonly<
+      Record<
+        string,
+        {
+          readonly publishedAt?: DateTime.Utc | null;
+          readonly scheduledAt: DateTime.Utc | null;
+          readonly status: string;
+        }
+      >
+    >;
+  } | null,
+  nowMs: number,
+): number => {
+  if (postsView === null) {
+    return 0;
+  }
+
+  const nowParts = DateTime.toPartsUtc(DateTime.makeUnsafe(nowMs));
+  let count = 0;
+  for (const post of Object.values(postsView.posts)) {
+    if (post.status !== "published" && post.status !== "partialFailure") {
+      continue;
+    }
+    const publishedTs = post.publishedAt ?? post.scheduledAt;
+    if (publishedTs !== null && isUtcSameMonth(publishedTs, nowParts)) {
+      count += 1;
+    }
+  }
+
+  return count;
+};
+
+const mapDisconnectAdAccountError = (
+  connectionId: string,
+  tag: string,
+  forbiddenReason?: string,
+): ApiNotFoundError | ApiForbiddenError | ApiServiceUnavailableError => {
+  if (tag === "AdAccountNotFound") {
+    return new ApiNotFoundError({
+      error: {
+        code: "NOT_FOUND",
+        message: `Ad connection "${connectionId}" was not found in this workspace.`,
+        retryable: false,
+      },
+    });
+  }
+
+  if (tag === "HumanSessionRequired") {
+    return new ApiForbiddenError({
+      error: {
+        code: "HUMAN_SESSION_REQUIRED",
+        message: "Disconnecting paid ad accounts requires an interactive human session.",
+        retryable: false,
+      },
+    });
+  }
+
+  if (tag === "Forbidden") {
+    return new ApiForbiddenError({
+      error: {
+        code: "FORBIDDEN_SCOPE",
+        message: forbiddenReason ?? "Forbidden.",
+        retryable: false,
+      },
+    });
+  }
+
+  return new ApiServiceUnavailableError({
+    error: {
+      code: "UPSTREAM_UNAVAILABLE",
+      message: "Unable to disconnect ad account right now; please retry.",
+      retryable: true,
+    },
+  });
+};
 
 const parseCursorSeq = (raw: string | undefined): number => {
   if (raw === undefined || raw.trim().length === 0) {
@@ -400,7 +482,14 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
         return result;
       });
 
-    const requireWorkspace = (headers: Headers.Headers) =>
+    const requireWorkspace = (
+      headers: Headers.Headers,
+      options: {
+        readonly humanSessionAction?: string;
+        readonly requiredApiScope?: ApiScope;
+        readonly requiredCapability: string;
+      },
+    ) =>
       auth.resolveHeaders(headers).pipe(
         Effect.mapError(
           () =>
@@ -413,21 +502,109 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             }),
         ),
         Effect.flatMap((actor) => {
-          if (actor._tag === "Member") {
-            return Effect.succeed({ actor, workspaceId: actor.workspaceId });
+          if (actor._tag !== "Member") {
+            return Effect.fail(
+              new ApiForbiddenError({
+                error: {
+                  code: "FORBIDDEN_SCOPE",
+                  message: "Workspace-scoped credentials are required for this endpoint.",
+                  retryable: false,
+                },
+              }),
+            );
           }
 
-          return Effect.fail(
-            new ApiForbiddenError({
-              error: {
-                code: "FORBIDDEN_SCOPE",
-                message: "Workspace-scoped credentials are required for this endpoint.",
-                retryable: false,
-              },
-            }),
-          );
+          if (options.humanSessionAction !== undefined && actor.via._tag !== "Session") {
+            return Effect.fail(humanSessionRequiredError(options.humanSessionAction));
+          }
+
+          if (
+            options.requiredApiScope !== undefined &&
+            actor.via._tag !== "Session" &&
+            !actor.via.scopes.includes(options.requiredApiScope)
+          ) {
+            return Effect.fail(
+              new ApiForbiddenError({
+                error: {
+                  code: "FORBIDDEN_SCOPE",
+                  hint: `Grant the \`${options.requiredApiScope}\` scope on your API key or OAuth MCP token.`,
+                  message: `This endpoint requires the \`${options.requiredApiScope}\` scope.`,
+                  retryable: false,
+                },
+              }),
+            );
+          }
+
+          if (!roleHasCapability(actor.role, options.requiredCapability)) {
+            return Effect.fail(
+              new ApiForbiddenError({
+                error: {
+                  code: "FORBIDDEN_SCOPE",
+                  message: `Missing required workspace capability "${options.requiredCapability}".`,
+                  retryable: false,
+                },
+              }),
+            );
+          }
+
+          return Effect.succeed({ actor, workspaceId: actor.workspaceId });
         }),
       );
+
+    const loadApprovalSpendContext = (
+      workspaceId: string,
+      changeSheetId: string,
+      headers: Headers.Headers,
+    ) =>
+      Effect.gen(function* () {
+        const existingSheetOpt = yield* store.getAdChangeSheet(workspaceId, changeSheetId).pipe(
+          Effect.mapError(
+            () =>
+              new ApiServiceUnavailableError({
+                error: {
+                  code: "UPSTREAM_UNAVAILABLE",
+                  message: "Unable to read ad Change Sheet to verify spend ceiling; please retry.",
+                  retryable: true,
+                },
+              }),
+          ),
+        );
+
+        if (Option.isNone(existingSheetOpt)) {
+          return yield* new ApiNotFoundError({
+            error: {
+              code: "NOT_FOUND",
+              message: `Change Sheet "${changeSheetId}" was not found.`,
+              retryable: false,
+            },
+          });
+        }
+
+        const adsView = Option.isSome(maybePealClient)
+          ? yield* maybePealClient.value.WorkspaceAds.get(WorkspaceId.make(workspaceId), {
+              headers,
+            }).pipe(
+              Effect.mapError(
+                () =>
+                  new ApiServiceUnavailableError({
+                    error: {
+                      code: "UPSTREAM_UNAVAILABLE",
+                      message:
+                        "Unable to read live ad account month-to-date spend; refusing approval against spend ceiling.",
+                      retryable: true,
+                    },
+                  }),
+              ),
+            )
+          : null;
+
+        const domainAccount = adsView?.accounts[existingSheetOpt.value.adAccountId];
+
+        return {
+          adsView,
+          currentMonthSpendMinorUnits: domainAccount?.currentMonthSpendCents ?? 0,
+        };
+      });
 
     return handlers
       .handle("getCapabilities", () =>
@@ -441,7 +618,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("listProfiles", ({ query, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:read",
+            requiredCapability: "workspace:read",
+          });
           const rawLimit = query.limit ?? 50;
           const limit = Math.min(100, Math.max(1, Math.trunc(rawLimit)));
           const page = yield* store
@@ -475,7 +655,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("createProfile", ({ payload, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:write",
+            requiredCapability: "workspace:write",
+          });
 
           return yield* withIdempotency(
             {
@@ -538,7 +721,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("getProfile", ({ params, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:read",
+            requiredCapability: "workspace:read",
+          });
           const found = yield* store.getProfile(workspaceId, params.profileId).pipe(
             Effect.mapError(
               (err) =>
@@ -563,7 +749,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("upsertProfileByExternalId", ({ params, payload, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:write",
+            requiredCapability: "workspace:write",
+          });
           const { created, profile } = yield* store
             .upsertProfile({
               displayName: payload.displayName,
@@ -586,7 +775,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("createConnectSession", ({ payload, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:write",
+            requiredCapability: "connections:manage",
+          });
 
           return yield* withIdempotency(
             {
@@ -685,7 +877,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("getConnectSession", ({ params, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:read",
+            requiredCapability: "workspace:read",
+          });
           const found = yield* store.getConnectSession(workspaceId, params.sessionId).pipe(
             Effect.mapError(
               (err) =>
@@ -729,7 +924,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("finalizeConnectSession", ({ params, payload, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:write",
+            requiredCapability: "connections:manage",
+          });
           const result = yield* store
             .finalizeConnectSession({
               selectedAccountIds: payload.selectedAccountIds,
@@ -800,7 +998,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("connectBlueskyAppPassword", ({ payload, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:write",
+            requiredCapability: "connections:manage",
+          });
           const serviceUrl = payload.serviceUrl ?? "https://bsky.social";
           const safeUrl = yield* validateOutboundUrl(serviceUrl).pipe(Effect.option);
           if (Option.isNone(safeUrl)) {
@@ -878,7 +1079,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("initiateMediaUpload", ({ payload, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:write",
+            requiredCapability: "media:write",
+          });
           const mediaId = MediaAssetId.make(`med_${randomTokenHex(10)}`);
           const useMultipart =
             payload.multipart === true || payload.byteSize > MULTIPART_THRESHOLD_BYTES;
@@ -989,7 +1193,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("resignMediaUploadParts", ({ params, payload, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:write",
+            requiredCapability: "media:write",
+          });
           const pendingOpt = yield* store.getUploadSession(workspaceId, params.mediaId).pipe(
             Effect.mapError(
               (err) =>
@@ -1049,7 +1256,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("completeMediaUpload", ({ params, payload, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:write",
+            requiredCapability: "media:write",
+          });
           const claimed = yield* store
             .claimUploadSessionTransition({
               mediaId: params.mediaId,
@@ -1133,7 +1343,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("abortMediaUpload", ({ params, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:write",
+            requiredCapability: "media:write",
+          });
           const claimed = yield* store
             .claimUploadSessionTransition({
               mediaId: params.mediaId,
@@ -1216,7 +1429,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("ingestMediaFromUrl", ({ payload, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:write",
+            requiredCapability: "media:write",
+          });
 
           return yield* withIdempotency(
             {
@@ -1286,7 +1502,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("validatePost", ({ payload, request }) =>
         Effect.gen(function* () {
-          yield* requireWorkspace(request.headers);
+          yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:read",
+            requiredCapability: "workspace:read",
+          });
 
           const issues: PostValidationDiagnostic<(typeof payload.targets)[number]["platform"]>[] =
             [];
@@ -1310,7 +1529,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("retryPostTarget", ({ params, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:publish",
+            requiredCapability: "workspace:publish",
+          });
           if (Option.isSome(maybePealClient)) {
             const postsView = yield* maybePealClient.value.WorkspacePosts.get(
               WorkspaceId.make(workspaceId),
@@ -1362,18 +1584,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("approvePost", ({ params, request }) =>
         Effect.gen(function* () {
-          const { actor } = yield* requireWorkspace(request.headers);
-          if (actor.via._tag !== "Session") {
-            return yield* new ApiForbiddenError({
-              error: {
-                code: "HUMAN_SESSION_REQUIRED",
-                hint: "Approve YouTube or review-gated posts in an interactive human browser session.",
-                message:
-                  "Approving posts via API key or MCP token is forbidden; an interactive human session is required.",
-                retryable: false,
-              },
-            });
-          }
+          const { actor } = yield* requireWorkspace(request.headers, {
+            humanSessionAction: "Approving posts",
+            requiredCapability: "posts:review",
+          });
 
           return {
             data: {
@@ -1386,7 +1600,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("getOrganicPostAnalytics", ({ query, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:read",
+            requiredCapability: "analytics:read",
+          });
           if (query.connectionId !== undefined && query.connectionId.length > 0) {
             const job = yield* store
               .getBackfillJob({
@@ -1449,7 +1666,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("getOrganicAccountAnalytics", ({ query, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:read",
+            requiredCapability: "analytics:read",
+          });
           const limit = Math.min(100, Math.max(1, Math.trunc(query.limit ?? 50)));
           const page = yield* store
             .listAnalyticsSnapshots({
@@ -1490,17 +1710,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("getPaidAdAnalytics", ({ query, request }) =>
         Effect.gen(function* () {
-          const { actor, workspaceId } = yield* requireWorkspace(request.headers);
-          if (!actorHasAdsRead(actor)) {
-            return yield* new ApiForbiddenError({
-              error: {
-                code: "FORBIDDEN_SCOPE",
-                hint: "Grant the `ads:read` scope on your API key or OAuth MCP token to read paid ad metrics.",
-                message: "Paid ads analytics require the `ads:read` scope.",
-                retryable: false,
-              },
-            });
-          }
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "ads:read",
+            requiredCapability: "ads:read",
+          });
 
           const limit = Math.min(100, Math.max(1, Math.trunc(query.limit ?? 50)));
           const page = yield* store
@@ -1542,7 +1755,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("getAnalyticsDelta", ({ query, request }) =>
         Effect.gen(function* () {
-          const { actor, workspaceId } = yield* requireWorkspace(request.headers);
+          const { actor, workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:read",
+            requiredCapability: "analytics:read",
+          });
           const hasAdsRead = actorHasAdsRead(actor);
 
           if (query.adAccountId !== undefined && query.adAccountId.length > 0 && !hasAdsRead) {
@@ -1599,7 +1815,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("getUsage", ({ request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:read",
+            requiredCapability: "workspace:read",
+          });
           const [profilesPage, dlqEntries, socialCreds, endpoints, billing, postsView] =
             yield* Effect.all(
               [
@@ -1631,14 +1850,8 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               { concurrency: 6 },
             );
 
-          let postsPublishedThisMonth = 0;
-          if (postsView !== null) {
-            for (const post of Object.values(postsView.posts)) {
-              if (post.status === "published" || post.status === "partialFailure") {
-                postsPublishedThisMonth += 1;
-              }
-            }
-          }
+          const nowMs = yield* Clock.currentTimeMillis;
+          const postsPublishedThisMonth = countPostsPublishedInUtcMonth(postsView, nowMs);
 
           return {
             data: {
@@ -1655,7 +1868,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("sendTestWebhook", ({ params, payload, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:write",
+            requiredCapability: "workspace:write",
+          });
           const eventType = payload.eventType ?? "post.published";
           const deliveryId = `whd_test_${randomTokenHex(8)}`;
           const nowMs = yield* Clock.currentTimeMillis;
@@ -1717,7 +1933,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("replayWebhookDelivery", ({ params, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers);
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:write",
+            requiredCapability: "workspace:write",
+          });
           const claim = yield* store
             .claimWebhookDlqForReplay(workspaceId, params.endpointId, params.deliveryId)
             .pipe(
@@ -1771,7 +1990,28 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 targetRef: claim.entry.endpointId,
                 workspaceId,
               })
-              .pipe(Effect.ignore);
+              .pipe(
+                Effect.tapError(() =>
+                  store
+                    .releaseWebhookDlqReplayClaim(
+                      workspaceId,
+                      params.endpointId,
+                      params.deliveryId,
+                      claim.replayedAt,
+                    )
+                    .pipe(Effect.ignore),
+                ),
+                Effect.mapError(
+                  () =>
+                    new ApiServiceUnavailableError({
+                      error: {
+                        code: "UPSTREAM_UNAVAILABLE",
+                        message: "Failed to enqueue webhook replay job; please retry.",
+                        retryable: true,
+                      },
+                    }),
+                ),
+              );
           }
 
           return {
@@ -1786,8 +2026,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("createAdConnectSession", ({ payload, request }) =>
         Effect.gen(function* () {
-          const { actor, workspaceId } = yield* requireWorkspace(request.headers);
-          yield* requireHumanSession(actor, "Connecting paid ad accounts");
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            humanSessionAction: "Connecting paid ad accounts",
+            requiredCapability: "connections:manage",
+          });
 
           if (payload.network === "x" && !config.xAdsEnabled) {
             return yield* new ApiForbiddenError({
@@ -1848,12 +2090,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("disconnectAdConnection", ({ params, request }) =>
         Effect.gen(function* () {
-          const { actor, workspaceId } = yield* requireWorkspace(request.headers);
-          yield* requireHumanSession(actor, "Disconnecting paid ad accounts");
-
-          if (Option.isSome(maybeOpStore)) {
-            yield* maybeOpStore.value.deleteEncryptedToken(params.connectionId).pipe(Effect.ignore);
-          }
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            humanSessionAction: "Disconnecting paid ad accounts",
+            requiredCapability: "connections:manage",
+          });
 
           if (Option.isSome(maybePealClient)) {
             yield* maybePealClient.value
@@ -1864,6 +2104,20 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 }),
                 { headers: request.headers },
               )
+              .pipe(
+                Effect.mapError((err) =>
+                  mapDisconnectAdAccountError(
+                    params.connectionId,
+                    err._tag,
+                    err._tag === "Forbidden" ? err.reason : undefined,
+                  ),
+                ),
+              );
+          }
+
+          if (Option.isSome(maybeOpStore)) {
+            yield* maybeOpStore.value
+              .deleteEncryptedToken(workspaceId, params.connectionId)
               .pipe(Effect.ignore);
           }
 
@@ -1877,18 +2131,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("updateAdAccountSafety", ({ params, payload, request }) =>
         Effect.gen(function* () {
-          const { actor, workspaceId } = yield* requireWorkspace(request.headers);
-          yield* requireHumanSession(actor, "Configuring paid ad spend ceilings");
-
-          if (actor.role !== "owner") {
-            return yield* new ApiForbiddenError({
-              error: {
-                code: "FORBIDDEN_SCOPE",
-                message: "Only workspace owners can configure ad account spend ceilings.",
-                retryable: false,
-              },
-            });
-          }
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            humanSessionAction: "Configuring paid ad spend ceilings",
+            requiredCapability: "ads:configureCaps",
+          });
 
           if (payload.dailyBudgetCapMinorUnits > payload.monthlySpendCeilingMinorUnits) {
             return yield* new ApiBadRequestError({
@@ -1945,17 +2191,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("proposeAdChangeSheet", ({ payload, request }) =>
         Effect.gen(function* () {
-          const { actor, workspaceId } = yield* requireWorkspace(request.headers);
-          if (!actorHasAdsPropose(actor)) {
-            return yield* new ApiForbiddenError({
-              error: {
-                code: "FORBIDDEN_SCOPE",
-                hint: "Grant the `ads:propose` scope to propose paid ad Change Sheets.",
-                message: "Proposing ad Change Sheets requires the `ads:propose` scope.",
-                retryable: false,
-              },
-            });
-          }
+          const { actor, workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "ads:propose",
+            requiredCapability: "ads:propose",
+          });
 
           if (payload.network === "x" && !config.xAdsEnabled) {
             return yield* new ApiForbiddenError({
@@ -2078,16 +2317,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("getAdChangeSheet", ({ params, request }) =>
         Effect.gen(function* () {
-          const { actor, workspaceId } = yield* requireWorkspace(request.headers);
-          if (!actorHasAdsRead(actor)) {
-            return yield* new ApiForbiddenError({
-              error: {
-                code: "FORBIDDEN_SCOPE",
-                message: "Reading ad Change Sheets requires the `ads:read` scope.",
-                retryable: false,
-              },
-            });
-          }
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "ads:read",
+            requiredCapability: "ads:read",
+          });
 
           const found = yield* store.getAdChangeSheet(workspaceId, params.changeSheetId).pipe(
             Effect.mapError(
@@ -2112,18 +2345,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("approveAdChangeSheet", ({ params, request }) =>
         Effect.gen(function* () {
-          const { actor, workspaceId } = yield* requireWorkspace(request.headers);
-          yield* requireHumanSession(actor, "Approving paid ad Change Sheets");
-
-          if (actor.role !== "owner") {
-            return yield* new ApiForbiddenError({
-              error: {
-                code: "FORBIDDEN_SCOPE",
-                message: "Only workspace owners can approve paid ad Change Sheets.",
-                retryable: false,
-              },
-            });
-          }
+          const { actor, workspaceId } = yield* requireWorkspace(request.headers, {
+            humanSessionAction: "Approving paid ad Change Sheets",
+            requiredCapability: "ads:approve",
+          });
 
           return yield* withIdempotency(
             {
@@ -2136,23 +2361,11 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             },
             Effect.gen(function* () {
               // Fetch live month-to-date spend from domain WorkspaceAds if this account is connected.
-              let currentMonthSpendMinorUnits = 0;
-              const existingSheetOpt = yield* store
-                .getAdChangeSheet(workspaceId, params.changeSheetId)
-                .pipe(Effect.orElseSucceed(() => Option.none<AdChangeSheetDto>()));
-
-              const adsView = Option.isSome(maybePealClient)
-                ? yield* maybePealClient.value.WorkspaceAds.get(WorkspaceId.make(workspaceId), {
-                    headers: request.headers,
-                  }).pipe(Effect.orElseSucceed(() => null))
-                : null;
-
-              if (Option.isSome(existingSheetOpt) && adsView !== null) {
-                const domainAccount = adsView.accounts[existingSheetOpt.value.adAccountId];
-                if (domainAccount !== undefined) {
-                  currentMonthSpendMinorUnits = domainAccount.currentMonthSpendCents;
-                }
-              }
+              const { adsView, currentMonthSpendMinorUnits } = yield* loadApprovalSpendContext(
+                workspaceId,
+                params.changeSheetId,
+                request.headers,
+              );
 
               const result = yield* store
                 .approveAdChangeSheet({
@@ -2239,8 +2452,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("rejectAdChangeSheet", ({ params, payload, request }) =>
         Effect.gen(function* () {
-          const { actor, workspaceId } = yield* requireWorkspace(request.headers);
-          yield* requireHumanSession(actor, "Rejecting paid ad Change Sheets");
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            humanSessionAction: "Rejecting paid ad Change Sheets",
+            requiredCapability: "ads:approve",
+          });
 
           const result = yield* store
             .rejectAdChangeSheet({
@@ -2294,8 +2509,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("rollbackAdChangeSheet", ({ params, request }) =>
         Effect.gen(function* () {
-          const { actor, workspaceId } = yield* requireWorkspace(request.headers);
-          yield* requireHumanSession(actor, "Rolling back paid ad Change Sheets");
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            humanSessionAction: "Rolling back paid ad Change Sheets",
+            requiredCapability: "ads:approve",
+          });
 
           const result = yield* store
             .rollbackAdChangeSheet({

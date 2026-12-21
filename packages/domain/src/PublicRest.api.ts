@@ -51,12 +51,18 @@ export class ApiConflictError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("ApiConflictError", { error: ApiErrorBody }, { httpApiStatus: 409 }) {}
 
+export class ApiServiceUnavailableError extends Schema.TaggedError<
+  ApiServiceUnavailableError,
+  { readonly brand: unique symbol }
+>()("ApiServiceUnavailableError", { error: ApiErrorBody }, { httpApiStatus: 503 }) {}
+
 const CommonApiErrors = [
   ApiBadRequestError,
   ApiUnauthorizedError,
   ApiForbiddenError,
   ApiNotFoundError,
   ApiConflictError,
+  ApiServiceUnavailableError,
 ] as const;
 
 // --- Capabilities ---

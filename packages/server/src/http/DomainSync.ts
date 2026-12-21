@@ -375,7 +375,7 @@ export const syncDomainCommandPayload = (input: {
           );
           yield* whenPresent(maybeVault, (vault) =>
             vault
-              .deleteCredential(data.socialAccountId)
+              .deleteCredential(data.workspaceId, data.socialAccountId)
               .pipe(Effect.mapError(mapSyncError(commandName, "deleteCredential failed"))),
           );
         }),
@@ -389,7 +389,7 @@ export const syncDomainCommandPayload = (input: {
           );
           yield* whenPresent(maybeVault, (vault) =>
             vault
-              .deleteCredential(data.adAccountId)
+              .deleteCredential(data.workspaceId, data.adAccountId)
               .pipe(Effect.mapError(mapSyncError(commandName, "deleteCredential failed"))),
           );
         }),

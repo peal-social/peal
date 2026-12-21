@@ -199,6 +199,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Configure ad account safety ceilings (human-only)",
@@ -291,6 +301,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
                 }
               }
             }
@@ -388,6 +408,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Get a paid ad Change Sheet",
@@ -479,6 +509,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
                 }
               }
             }
@@ -587,6 +627,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Reject paid ad Change Sheet (human-only)",
@@ -679,6 +729,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
                 }
               }
             }
@@ -794,6 +854,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Disconnect paid ad account (human-only)",
@@ -886,6 +956,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
                 }
               }
             }
@@ -1006,6 +1086,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "List organic account analytics",
@@ -1119,6 +1209,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
                 }
               }
             }
@@ -1247,6 +1347,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Read incremental analytics delta",
@@ -1370,6 +1480,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
                 }
               }
             }
@@ -2096,6 +2216,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Create white-label connect session",
@@ -2187,6 +2317,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
                 }
               }
             }
@@ -2291,6 +2431,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
                 }
               }
             }
@@ -2457,6 +2607,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
                 }
               }
             }
@@ -3629,6 +3789,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Ingest media from public HTTPS URL",
@@ -3723,6 +3893,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Initiate presigned media upload",
@@ -3814,6 +3994,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
                 }
               }
             }
@@ -3918,6 +4108,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
                 }
               }
             }
@@ -4053,6 +4253,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Re-sign multipart upload part URLs",
@@ -4144,6 +4354,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
                 }
               }
             }
@@ -4251,6 +4471,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Retry single failed post target",
@@ -4342,6 +4572,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
                 }
               }
             }
@@ -4461,6 +4701,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "List customer profiles",
@@ -4550,6 +4800,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
                 }
               }
             }
@@ -4644,6 +4904,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
                 }
               }
             }
@@ -4752,6 +5022,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
                 }
               }
             }
@@ -6534,6 +6814,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Get workspace usage summary",
@@ -6634,6 +6924,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
                 }
               }
             }
@@ -6738,6 +7038,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
                 }
               }
             }
@@ -8672,6 +8982,16 @@
                               "previewText": {
                                 "type": "string"
                               },
+                              "publishedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "scheduledAt": {
                                 "anyOf": [
                                   {
@@ -8920,6 +9240,16 @@
                                         },
                                         "previewText": {
                                           "type": "string"
+                                        },
+                                        "publishedAt": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         },
                                         "scheduledAt": {
                                           "anyOf": [
@@ -9385,13 +9715,13 @@
   },
   "components": {
     "schemas": {
-      "ApiConflictErrorEncoded": {
+      "ApiServiceUnavailableErrorEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "ApiConflictError"
+              "ApiServiceUnavailableError"
             ]
           },
           "error": {
@@ -9452,6 +9782,46 @@
           "UPSTREAM_UNAVAILABLE"
         ],
         "description": "Canonical machine-readable Peal API error code."
+      },
+      "ApiConflictErrorEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ApiConflictError"
+            ]
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/ApiErrorCode"
+              },
+              "hint": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              },
+              "retryable": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "retryable"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "_tag",
+          "error"
+        ],
+        "additionalProperties": false
       },
       "ApiNotFoundErrorEncoded": {
         "type": "object",

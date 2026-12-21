@@ -397,6 +397,7 @@ export interface OperationalStoreShape {
     accountKind: "social" | "ad",
   ) => Effect.Effect<number, OperationalStoreError>;
   readonly deleteEncryptedToken: (
+    workspaceId: string,
     accountRefId: string,
   ) => Effect.Effect<void, OperationalStoreError>;
   readonly getEncryptedToken: (
@@ -567,6 +568,10 @@ export interface OperationalStoreShape {
   readonly recordStripeEventIfNew: (
     eventId: string,
   ) => Effect.Effect<boolean, OperationalStoreError>;
+  readonly setByoXAppConfigured: (
+    workspaceId: string,
+    configured: boolean,
+  ) => Effect.Effect<void, OperationalStoreError>;
   readonly upsertWorkspaceBilling: (
     snapshot: WorkspaceBillingSnapshot,
   ) => Effect.Effect<void, OperationalStoreError>;

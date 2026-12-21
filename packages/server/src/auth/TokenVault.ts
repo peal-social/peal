@@ -154,7 +154,10 @@ export interface StoredByoXAppCredentials {
 
 export interface TokenVaultShape {
   readonly deleteByoXAppCredentials: (workspaceId: string) => Effect.Effect<void, TokenVaultError>;
-  readonly deleteCredential: (accountRefId: string) => Effect.Effect<void, TokenVaultError>;
+  readonly deleteCredential: (
+    workspaceId: string,
+    accountRefId: string,
+  ) => Effect.Effect<void, TokenVaultError>;
   readonly getAdCredential: (
     adAccountId: string,
     expected?: { readonly network?: AdNetwork; readonly workspaceId?: string },
@@ -267,9 +270,9 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
             .deleteByoXApp(workspaceId)
             .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason }))),
 
-        deleteCredential: (accountRefId) =>
+        deleteCredential: (workspaceId, accountRefId) =>
           store
-            .deleteEncryptedToken(accountRefId)
+            .deleteEncryptedToken(workspaceId, accountRefId)
             .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason }))),
 
         getAdCredential: Effect.fn(function* (adAccountId, expected) {

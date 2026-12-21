@@ -329,6 +329,12 @@ export interface PlatformStoreShape {
     readonly path: string;
     readonly workspaceId: string;
   }) => Effect.Effect<void, PlatformStoreError>;
+  readonly releaseWebhookDlqReplayClaim: (
+    workspaceId: string,
+    endpointId: string,
+    deliveryId: string,
+    expectedReplayedAt: string,
+  ) => Effect.Effect<void, PlatformStoreError>;
   readonly reserveIdempotencyKey: (input: {
     readonly key: string;
     readonly method: string;
@@ -1444,6 +1450,26 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     },
   );
 
+  const releaseWebhookDlqReplayClaim: PlatformStoreShape["releaseWebhookDlqReplayClaim"] =
+    Effect.fn(function* (workspaceId, endpointId, deliveryId, expectedReplayedAt) {
+      yield* Ref.update(dlqRef, (current) => {
+        const existing = current.get(deliveryId);
+        if (
+          existing === undefined ||
+          existing.workspaceId !== workspaceId ||
+          existing.endpointId !== endpointId ||
+          existing.replayedAt !== expectedReplayedAt
+        ) {
+          return current;
+        }
+
+        const next = new Map(current);
+        next.set(deliveryId, { ...existing, replayedAt: null });
+
+        return next;
+      });
+    });
+
   const createUploadSession: PlatformStoreShape["createUploadSession"] = Effect.fn(
     function* (record) {
       const created: UploadSessionRecord = { ...record, status: "open" };
@@ -1722,6 +1748,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     recordAnalyticsSnapshot,
     rejectAdChangeSheet,
     releaseIdempotencyKey,
+    releaseWebhookDlqReplayClaim,
     reserveIdempotencyKey,
     rollbackAdChangeSheet,
     storeIdempotencyResponse,
@@ -2691,6 +2718,18 @@ export const makePostgresPlatformStore = (
             AND state = 'in_flight'
         `.pipe(Effect.mapError(mapError));
       }),
+      releaseWebhookDlqReplayClaim: Effect.fn(
+        function* (workspaceId, endpointId, deliveryId, expectedReplayedAt) {
+          yield* sql`
+            UPDATE peal_webhook_dlq
+            SET replayed_at = NULL
+            WHERE workspace_id = ${workspaceId}
+              AND endpoint_id = ${endpointId}
+              AND delivery_id = ${deliveryId}
+              AND replayed_at = ${expectedReplayedAt}::timestamptz
+          `.pipe(Effect.asVoid, Effect.mapError(mapError));
+        },
+      ),
       reserveIdempotencyKey: Effect.fn(function* (input) {
         const nowMs = yield* Clock.currentTimeMillis;
         const now = DateTime.formatIso(DateTime.makeUnsafe(nowMs));

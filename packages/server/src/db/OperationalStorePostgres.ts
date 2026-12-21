@@ -1353,11 +1353,11 @@ export const OperationalStorePostgres: Layer.Layer<
           Effect.mapError(mapSqlError),
         ),
 
-      deleteEncryptedToken: (accountRefId) =>
-        sql`DELETE FROM peal_oauth_tokens WHERE account_ref_id = ${accountRefId}`.pipe(
-          Effect.asVoid,
-          Effect.mapError(mapSqlError),
-        ),
+      deleteEncryptedToken: (workspaceId, accountRefId) =>
+        sql`
+          DELETE FROM peal_oauth_tokens
+          WHERE workspace_id = ${workspaceId} AND account_ref_id = ${accountRefId}
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       deleteMembership: (workspaceId, userId) =>
         sql`
@@ -2297,6 +2297,17 @@ export const OperationalStorePostgres: Layer.Layer<
             enabled = excluded.enabled,
             last_synced_at = excluded.last_synced_at,
             synced_members_count = excluded.synced_members_count,
+            updated_at = now()
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
+      setByoXAppConfigured: (workspaceId, configured) =>
+        sql`
+          INSERT INTO peal_workspace_billing (
+            workspace_id, byo_x_app_configured, updated_at
+          )
+          VALUES (${workspaceId}, ${configured}, now())
+          ON CONFLICT (workspace_id) DO UPDATE SET
+            byo_x_app_configured = excluded.byo_x_app_configured,
             updated_at = now()
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 

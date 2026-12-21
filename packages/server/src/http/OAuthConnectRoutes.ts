@@ -1089,7 +1089,9 @@ export const OAuthConnectRoutes = HttpRouter.use(
           .pipe(Effect.result);
 
         if (Result.isFailure(connectOutcome)) {
-          yield* vault.deleteCredential(socialAccountId).pipe(Effect.ignore);
+          yield* vault
+            .deleteCredential(oauthState.workspaceId, socialAccountId)
+            .pipe(Effect.ignore);
           yield* recordOAuthFailure({
             errorCode: "connect_failed",
             kind: "social",
@@ -1255,7 +1257,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           .pipe(Effect.result);
 
         if (Result.isFailure(connectOutcome)) {
-          yield* vault.deleteCredential(socialAccountId).pipe(Effect.ignore);
+          yield* vault.deleteCredential(workspaceId, socialAccountId).pipe(Effect.ignore);
           return HttpServerResponse.jsonUnsafe(
             { error: "Failed to register Bluesky account in workspace" },
             { status: 400 },
@@ -1365,19 +1367,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           )
           .pipe(Effect.ignore);
 
-        const existingBilling = yield* store
-          .getWorkspaceBilling(workspaceId)
-          .pipe(Effect.orElseSucceed(() => null));
-        yield* store
-          .upsertWorkspaceBilling({
-            billingEnabled: existingBilling?.billingEnabled ?? config.billingEnabled,
-            byoXAppConfigured: true,
-            stripeCustomerId: existingBilling?.stripeCustomerId ?? null,
-            stripeSubscriptionId: existingBilling?.stripeSubscriptionId ?? null,
-            tier: existingBilling?.tier ?? "free",
-            workspaceId,
-          })
-          .pipe(Effect.ignore);
+        yield* store.setByoXAppConfigured(workspaceId, true).pipe(Effect.ignore);
 
         yield* recordOwnerAudit({
           action: "connection.x.byo_app_configured",
@@ -1418,17 +1408,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           )
           .pipe(Effect.ignore);
 
-        const existingBilling = yield* store
-          .getWorkspaceBilling(workspaceId)
-          .pipe(Effect.orElseSucceed(() => null));
-        if (existingBilling !== null) {
-          yield* store
-            .upsertWorkspaceBilling({
-              ...existingBilling,
-              byoXAppConfigured: false,
-            })
-            .pipe(Effect.ignore);
-        }
+        yield* store.setByoXAppConfigured(workspaceId, false).pipe(Effect.ignore);
 
         yield* recordOwnerAudit({
           action: "connection.x.byo_app_removed",
@@ -1760,7 +1740,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           .pipe(Effect.result);
 
         if (Result.isFailure(connectOutcome)) {
-          yield* vault.deleteCredential(adAccountId).pipe(Effect.ignore);
+          yield* vault.deleteCredential(oauthState.workspaceId, adAccountId).pipe(Effect.ignore);
           yield* recordOAuthFailure({
             errorCode: "connect_failed",
             kind: "ad",

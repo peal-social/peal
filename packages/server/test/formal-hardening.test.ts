@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   CancelPost,
+  ConnectAdAccount,
   CreatePost,
   RecordTargetOutcome,
   SchedulePost,
@@ -8,6 +9,7 @@ import {
 } from "@peal/domain";
 import { exceedsSpendCeiling } from "@peal/shared/Ads";
 import {
+  AdAccountId,
   ApiKeyId,
   PostId,
   PostTargetId,
@@ -274,11 +276,23 @@ describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () =>
           workspaceId,
         }),
       );
-      const finExpired = await handler(
+      const finForbidden = await handler(
         new Request("http://peal.test/v1/connect-sessions/cs_exp/finalize", {
           body: JSON.stringify({ selectedAccountIds: ["acc_1"] }),
           headers: {
             authorization: "Bearer peal_sk_formal",
+            "content-type": "application/json",
+          },
+          method: "POST",
+        }),
+      );
+      expect(finForbidden.status).toBe(403);
+
+      const finExpired = await handler(
+        new Request("http://peal.test/v1/connect-sessions/cs_exp/finalize", {
+          body: JSON.stringify({ selectedAccountIds: ["acc_1"] }),
+          headers: {
+            authorization: "Bearer sess_owner_formal",
             "content-type": "application/json",
           },
           method: "POST",
@@ -578,7 +592,25 @@ describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () =>
       const storedVisitor = await Effect.runPromise(opStore.findVisitorTokenByHash(adSessHash));
       expect(storedVisitor?.resourceId).toBe(adSessId);
 
-      // 2. disconnectAdConnection deletes stored token from OperationalStore
+      // 2. disconnectAdConnection disconnects the domain ad account and deletes stored token
+      const { PealApi: PealDomainApi } = await import("@peal/domain");
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const peal = yield* PealDomainApi.Client;
+          yield* peal.ConnectAdAccount(
+            new ConnectAdAccount({
+              adAccountId: AdAccountId.make("ad_disc_1"),
+              defaultAttributionWindow: "1d_view_7d_click",
+              displayName: "Acme Ads",
+              externalAccountId: "act_123",
+              network: "meta",
+              vaultRef: `vault:${workspaceId}:ad_disc_1`,
+              workspaceId,
+            }),
+            { headers: { authorization: "Bearer sess_owner_formal" } },
+          );
+        }).pipe(Effect.provide(runtimeWithAuth)),
+      );
       await Effect.runPromise(
         opStore.saveEncryptedToken({
           accessTokenCiphertext: "enc_tok",
