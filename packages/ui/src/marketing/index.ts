@@ -237,7 +237,7 @@ export const marketingPlatformSpecs: readonly MarketingPlatformSpec[] = allSocia
 export const marketingAdNetworks = [
   {
     description:
-      "Read-only by default, explicit attribution windows (1d_view_7d_click), 1-click organic post boost via Change Sheet, and hard USD spend caps.",
+      "Read-only by default, explicit attribution windows (1d_view_7d_click), 1-click organic post boost via Change Sheet, and hard per-account spend caps in the account's native currency.",
     id: "meta" as const,
     label: adNetworkMeta.meta.label,
   },

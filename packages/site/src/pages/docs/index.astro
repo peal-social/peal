@@ -6,6 +6,9 @@ import LinkCard from "../../components/primitives/link-card.astro";
 import IsoMcpBridge from "../../components/visuals/iso-mcp-bridge.astro";
 import IsoSelfHostContainers from "../../components/visuals/iso-self-host-containers.astro";
 import DocsLayout from "../../layouts/docs-layout.astro";
+import { loadOpenApiSummary } from "../../lib/site-content.ts";
+
+const openApi = loadOpenApiSummary();
 
 const headings = [
   { depth: 2, slug: "quickstart-paths", text: "Quickstart Paths" },
@@ -97,7 +100,7 @@ const headings = [
       />
       <LinkCard
         title="HTTP API, CLI & Fern SDKs"
-        description="51 OpenAPI 3.1 endpoints, real-time SSE watches, terminal CLI, and Apache-2.0 TypeScript & Python SDKs."
+        description={`${String(openApi.endpointCount)} OpenAPI 3.1 endpoints across ${String(openApi.namespaces.length)} namespaces, real-time SSE watches, terminal CLI, and Apache-2.0 TypeScript & Python SDKs.`}
         href="/docs/sdk-and-api"
         icon="code"
         badge="OpenAPI 3.1"
@@ -145,8 +148,8 @@ const headings = [
     <Callout tone="ai" title="Structural Ads Safety Invariant">
       Ad accounts connect read-only by default. AI agents are restricted to{" "}
       <code>ProposeAdChange</code>; only authenticated human workspace owners
-      can approve or roll back Change Sheets within hard daily and monthly USD
-      ceilings.
+      can approve or roll back Change Sheets within hard daily and monthly
+      ceilings in each ad account's native ISO-4217 currency.
     </Callout>
   </div>
 

@@ -27,7 +27,7 @@ Peal V2 is licensed under **AGPL-3.0-only** and ships with a root `docker-compos
 ## What Runs Inside the Two Containers
 
 - **`postgres` (`postgres:18`):** Stores durable domain events, projections, scheduled publish jobs, and Better Auth sessions inside a single persistent volume (`peal_postgres_data`).
-- **`peal` (`ghcr.io/peal-social/peal:latest`):** Non-root (`bun`) container serving the Effect 4 API (`/v1`), the Effect UI web application, the CLI RPC endpoint (`/rpc`), the Streamable HTTP Remote MCP server (`/api/mcp`), and the `/healthz` readiness probe on port `3001`.
+- **`peal` (`ghcr.io/peal-social/peal:latest`):** Non-root (`bun`) container serving the Effect 4 API (`/v1`), the Effect UI web application, the CLI RPC endpoint (`/rpc`), the Streamable HTTP Remote MCP server (`/api/mcp`), the `/healthz` liveness probe, and the `/readyz` readiness probe on port `3001`.
 
 <Callout tone="tip" title="Zero paywalled self-hosting gates">
   <code>PEAL_BILLING_ENABLED</code> defaults to <code>false</code> in{" "}
@@ -57,10 +57,11 @@ Peal V2 is licensed under **AGPL-3.0-only** and ships with a root `docker-compos
   </li>
   <li>
     <p>
-      <strong>Verify container health and terminate TLS.</strong> Confirm{" "}
-      <code>http://127.0.0.1:3001/healthz</code> returns HTTP 200, then put
-      Caddy or Cloudflare Tunnel in front of port <code>3001</code> so OAuth
-      callbacks and Remote MCP run over HTTPS.
+      <strong>Verify container readiness and terminate TLS.</strong> Confirm{" "}
+      <code>http://127.0.0.1:3001/readyz</code> returns HTTP 200 (verifying
+      PostgreSQL connectivity and schema readiness; <code>/healthz</code> serves
+      lightweight liveness), then put Caddy or Cloudflare Tunnel in front of
+      port <code>3001</code> so OAuth callbacks and Remote MCP run over HTTPS.
     </p>
   </li>
   <li>
@@ -96,9 +97,9 @@ export PEAL_API_URL="https://peal.yourdomain.com"
 
 docker compose up -d
 
-# Verify readiness
+# Verify readiness (PostgreSQL connectivity & schema readiness; /healthz is lightweight liveness)
 
-curl -sf http://127.0.0.1:3001/healthz`}
+curl -sf http://127.0.0.1:3001/readyz`}
 />
 
 All optional OAuth, S3, and email variables are already forwarded in `docker-compose.yaml` using `${VAR:-}` syntax—pass `--env-file` or export them in your VPS supervisor without editing the Compose file. See the full [Environment Variables reference](/docs/environment-variables) for every accepted key.

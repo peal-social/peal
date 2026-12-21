@@ -6,44 +6,22 @@ order: 20
 badge: 8 + 2
 ---
 
-import {
-  marketingAdNetworks,
-  marketingPlatformSpecs,
-  pealMediaUploadLimits,
-} from "@peal/ui/marketing";
-
 # 8 Social Networks & 2 Paid Ads Networks
 
 Every character counter, aspect-ratio check, media byte cap, and follow-up rule below is sourced directly from `@peal/shared/PostText` so pre-flight validation matches across the web Composer, CLI, HTTP API, and Remote MCP tools.
 
 ## Social Publishing Matrix
 
-<table>
-  <thead>
-    <tr>
-      <th>Platform</th>
-      <th>Text Limit</th>
-      <th>Max Media</th>
-      <th>Follow-Ups</th>
-      <th>Key Capabilities &amp; Guardrails</th>
-    </tr>
-  </thead>
-  <tbody>
-    {marketingPlatformSpecs.map((platform) => (
-      <tr>
-        <td>
-          <strong>{platform.label}</strong>
-        </td>
-        <td>
-          <code>{platform.textLimit}</code>
-        </td>
-        <td>{platform.maxMedia}</td>
-        <td>{platform.followUps}</td>
-        <td>{platform.notes}</td>
-      </tr>
-    ))}
-  </tbody>
-</table>
+| Platform      | Text Limit         | Max Media        | Follow-Ups               | Key Capabilities & Guardrails                                                                                       |
+| ------------- | ------------------ | ---------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| **LinkedIn**  | `3000 codePoints`  | 20               | First comment            | Personal & Company Pages, PDF carousels up to 100 MB, and first comment.                                            |
+| **X**         | `280 weighted`     | 4                | Threads (up to 25 parts) | Threads, polls, standard $0.015 X posts ($0.20 link posts blocked on Peal Cloud; BYO X App or self-host supported). |
+| **Instagram** | `2200 codePoints`  | 20               | First comment            | Feed carousels, Reels, Stories (photo & video), and first comment.                                                  |
+| **Facebook**  | `63206 codePoints` | Platform default | First comment            | Facebook Pages feed, Reels, Stories, and first comment.                                                             |
+| **TikTok**    | `2200 utf16Units`  | 35               | Single post              | Direct Post + Draft/Inbox, 5-min post-publish visibility check, watermark warning.                                  |
+| **YouTube**   | `5000 utf8Bytes`   | 1                | First comment            | Shorts & standard video (up to 1 GB via Peal media upload) plus optional pinned first comment.                      |
+| **Threads**   | `500 emojiBytes`   | 20               | Single post              | Native Threads posts, polls (2–4 choices), and up to 20 mixed media items.                                          |
+| **Bluesky**   | `300 graphemes`    | 4                | Threads (up to 25 parts) | Native AT Protocol threads, 2 MB image check, and alt text.                                                         |
 
 ## High-Impact Platform Guardrails
 
@@ -51,17 +29,17 @@ Every character counter, aspect-ratio check, media byte cap, and follow-up rule 
 - **Instagram Stories (Photo & Video):** Supports feed posts, carousels (up to 20 items), Reels, and Stories (photo JPEG up to 8 MB and video MP4/MOV 3–60 s up to 100 MB) plus scheduled first comments.
 - **TikTok Direct Post & Draft/Inbox:** Supports Direct Post and Draft/Inbox delivery, displays an explicit watermark warning before upload, and schedules a 5-minute post-publish live visibility check so private or blocked posts surface immediately.
 - **YouTube Explicit Human Approval (`HumanSessionRequired`):** Every YouTube video upload, scheduled publish, or edit requires explicit prior human approval in a signed-in Peal browser session. Posts targeting YouTube submitted via API key, OAuth application, or Remote MCP cannot auto-publish unattended, and automated YouTube comment workflows are disabled. Peal requests only `youtube.upload` and `youtube.readonly` (channel details, live publish verification, and basic video view, like, and comment counts — never YouTube Analytics watch-time scopes).
-- **Zero Re-Compression Media Vault:** Assets stream directly from the browser to your S3 or Cloudflare R2 bucket via SigV4 presigned URLs without silent compression, and drafts are always preserved on any upstream failure. Peal's media upload endpoint enforces direct-upload ceilings of **{pealMediaUploadLimits.imageMb} MB for images** (`JPEG`, `PNG`, `WebP`, `GIF`), **{pealMediaUploadLimits.videoGb} GB for videos** (`MP4`, `MOV`), and **{pealMediaUploadLimits.pdfMb} MB for PDFs**; tighter per-network ceilings (such as Bluesky 2 MB images or Instagram Stories 100 MB videos) are validated pre-flight.
+- **Zero Re-Compression Media Vault:** Assets stream directly from the browser to your S3 or Cloudflare R2 bucket via SigV4 presigned URLs without silent compression, and drafts are always preserved on any upstream failure. Peal's media upload endpoint enforces direct-upload ceilings of **50 MB for images** (`JPEG`, `PNG`, `WebP`, `GIF`), **1 GB for videos** (`MP4`, `MOV`), and **100 MB for PDFs**; tighter per-network ceilings (such as Bluesky 2 MB images or Instagram Stories 100 MB videos) are validated pre-flight.
 
 ## Paid Ads Networks (Read-Only by Default)
 
-{marketingAdNetworks.map((network) => (
+### Meta Ads
 
-  <div>
-    <h3>{network.label}</h3>
-    <p>{network.description}</p>
-  </div>
-))}
+Read-only by default, explicit attribution windows (`1d_view_7d_click`), 1-click organic post boost via Change Sheet, and hard per-account spend caps in the account's native currency.
+
+### Google Ads
+
+Google Ads API v26 campaigns, search/Performance Max metrics, negative keyword Change Sheets, live read-back verification, and 1-click rollback.
 
 - **Organic vs. Paid Separation:** Paid campaign spend, clicks, and conversions always render alongside explicit `attributionWindow` and `conversionAction` labels in the Ads tab and are never summed into organic social analytics.
-- **Human-Owner Change Sheets:** AI agents and team editors can propose budget updates, campaign pauses, negative keywords, or 1-click Meta organic post boosts, but execution is blocked unless an authenticated human workspace owner approves within hard daily and monthly USD ceilings. Every executed change is verified via live API read-back and can be reverted in 1 click.
+- **Human-Owner Change Sheets:** AI agents and team editors can propose budget updates, campaign pauses, negative keywords, or 1-click Meta organic post boosts, but execution is blocked unless an authenticated human workspace owner approves within hard daily and monthly ceilings in each ad account's native ISO-4217 currency. Every executed change is verified via live API read-back and can be reverted in 1 click.

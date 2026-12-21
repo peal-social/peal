@@ -28,7 +28,7 @@ minorGroups:
   - label: "Ads Control Plane, AI Agents & Self-Hosting"
     items:
       - "Read-only-by-default Meta Marketing API and Google Ads v26 integrations keeping paid metrics strictly separated from organic analytics with explicit attributionWindow and conversionAction labels."
-      - "Human-owner Ads Change Sheets with hard daily and monthly USD ceilings, live API read-back verification, and 1-click rollback."
+      - "Human-owner Ads Change Sheets with hard daily and monthly spend ceilings (in each ad account's native ISO-4217 currency), live API read-back verification, and 1-click rollback."
       - "First-party Streamable HTTP Remote MCP server at /api/mcp with RFC 9728 OAuth 2.1 discovery, 17 allowlisted tools, and 7 human-only mutations structurally omitted."
       - "Standalone Apache-2.0 TypeScript (@peal-social/sdk) and Python (peal-social) Fern SDKs covering 51 OpenAPI 3.1 endpoints, zero-login mobile agency review links, and 2-container Docker self-hosting (peal + postgres:18)."
 ---
@@ -42,7 +42,7 @@ Peal V2 is a clean-slate, AGPL-3.0-only release built on a single typed **Effect
 
 - **8 Social Networks with Shared Pre-Flight Rules:** Publish across LinkedIn, X, Instagram, Threads, Facebook, TikTok, YouTube, and Bluesky using one character-limit, aspect-ratio, and media-cap validator (`@peal/shared/PostText`).
 - **Peal Cloud X `$0.20` Link-Post Guardrail:** Outbound links in X posts and self-replies are blocked on Peal Cloud (`includedAllowance` and `atCostCapped`) with a 1-click **Remove links for X** override so links remain intact on every other target. Switch to **Bring Your Own X App (`byoApp`)** or self-host to publish X link posts under your own X API billing.
-- **Safety-First Meta & Google Ads Control Plane:** Connected ad accounts start read-only. Team members and AI agents can propose budget edits, campaign pauses, negative keywords, or 1-click Meta organic post boosts through typed **Change Sheets**, while execution requires an authenticated human workspace owner within daily and monthly USD limits.
+- **Safety-First Meta & Google Ads Control Plane:** Connected ad accounts start read-only. Team members and AI agents can propose budget edits, campaign pauses, negative keywords, or 1-click Meta organic post boosts through typed **Change Sheets**, while execution requires an authenticated human workspace owner within daily and monthly limits in each ad account's native currency.
 - **Zero-Login Mobile Agency Review Links:** Share expiring review batches (`/review/:token`) so clients approve or request edits from a phone without creating an account.
 
 <Callout
