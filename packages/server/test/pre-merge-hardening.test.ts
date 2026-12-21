@@ -1506,7 +1506,11 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
     () =>
       Effect.gen(function* () {
         const fakeHttp = PublicHttpFake((request) => {
-          if (request.url.includes("googleads.googleapis.com") && request.url.includes("search")) {
+          const parsedUrl = new URL(request.url);
+          if (
+            parsedUrl.hostname === "googleads.googleapis.com" &&
+            parsedUrl.pathname.includes("search")
+          ) {
             const bodyStr =
               request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
             // Filtered conversion_action query returns 0 matching rows
@@ -1533,10 +1537,12 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             };
           }
           if (
-            request.url.includes("api.linkedin.com") ||
-            request.url.includes("linkedin.com/oauth")
+            parsedUrl.hostname === "api.linkedin.com" ||
+            ((parsedUrl.hostname === "linkedin.com" ||
+              parsedUrl.hostname.endsWith(".linkedin.com")) &&
+              parsedUrl.pathname.startsWith("/oauth"))
           ) {
-            if (request.url.includes("accessToken")) {
+            if (parsedUrl.pathname.includes("accessToken")) {
               return {
                 body: JSON.stringify({ access_token: "li_tok_rev", expires_in: 3600 }),
                 status: 200,
@@ -1547,8 +1553,8 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               status: 200,
             };
           }
-          if (request.url.includes("graph.facebook.com")) {
-            if (request.url.includes("/oauth/access_token")) {
+          if (parsedUrl.hostname === "graph.facebook.com") {
+            if (parsedUrl.pathname.includes("/oauth/access_token")) {
               return {
                 body: JSON.stringify({ access_token: "meta_user_tok", expires_in: 3600 }),
                 status: 200,
@@ -1572,12 +1578,12 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               status: 200,
             };
           }
-          if (request.url.includes("api.x.com/2/tweets")) {
+          if (parsedUrl.hostname === "api.x.com" && parsedUrl.pathname.startsWith("/2/tweets")) {
             return { body: JSON.stringify({ data: { id: "x_tw_1" } }), status: 201 };
           }
           if (
-            request.url.includes("upload.twitter.com") ||
-            request.url.includes("api.x.com/2/media")
+            parsedUrl.hostname === "upload.twitter.com" ||
+            (parsedUrl.hostname === "api.x.com" && parsedUrl.pathname.startsWith("/2/media"))
           ) {
             return {
               body: JSON.stringify({ data: { id: "x_media_1" }, media_id_string: "x_media_1" }),
@@ -3187,19 +3193,20 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
                 }
 
                 // Instagram pull-based media container + publish
+                const parsedUrl = new URL(request.url);
                 if (
-                  request.url.includes("graph.facebook.com") &&
-                  request.url.includes("/media_publish")
+                  parsedUrl.hostname === "graph.facebook.com" &&
+                  parsedUrl.pathname.includes("/media_publish")
                 ) {
                   return { body: JSON.stringify({ id: "ig_pub_priv_1" }), status: 200 };
                 }
 
                 if (
-                  request.url.includes("graph.facebook.com") &&
-                  request.url.includes("/media") &&
+                  parsedUrl.hostname === "graph.facebook.com" &&
+                  parsedUrl.pathname.includes("/media") &&
                   request.method === "POST"
                 ) {
-                  const urlObj = new URL(request.url);
+                  const urlObj = parsedUrl;
                   let imageUrl = urlObj.searchParams.get("image_url");
                   if (imageUrl === null && body.length > 0) {
                     if (body.trim().startsWith("{")) {

@@ -25,6 +25,7 @@ import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
+import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogService.ts";
 import {
   randomBase64Url,
@@ -1153,7 +1154,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
         }
 
         const body = yield* readBoundedJsonBody(request, BlueskyConnectBodySchema);
-        const rawService = (body.serviceUrl ?? "https://bsky.social").trim().replace(/\/+$/u, "");
+        const rawService = stripTrailingSlashes((body.serviceUrl ?? "https://bsky.social").trim());
         const validated = yield* validateOutboundUrl(rawService).pipe(
           Effect.mapError((err) =>
             HttpServerResponse.jsonUnsafe(

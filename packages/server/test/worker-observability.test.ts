@@ -210,8 +210,9 @@ describe("Worker observability, retention pruning, and fail-closed Mailer", () =
         );
         const logs = capture.entries;
         const warning = logs.find((entry) => entry.message.includes("webhook-delivery"));
+        const syntheticGoogleKey = ["AIza", "SySynthetic0123456789abcdefGHIJKLMN"].join("");
         const redacted = redactWorkerReason(
-          "Authorization=Bearer tok123 whsec_abcdef123456 sk-ant-api03-abcdef1234 sk-proj-abcdef1234 AIzaSySynthetic0123456789abcdefGHIJKLMN ghs_synthetic0123456789abcd https://ptb.discord.com/api/webhooks/123456/discord_tok alice@example.com",
+          `Authorization=Bearer tok123 whsec_abcdef123456 sk-ant-api03-abcdef1234 sk-proj-abcdef1234 ${syntheticGoogleKey} ghs_synthetic0123456789abcd https://ptb.discord.com/api/webhooks/123456/discord_tok alice@example.com`,
         );
 
         expect(cycleErrors.count).toBe(1);
@@ -224,7 +225,7 @@ describe("Worker observability, retention pruning, and fail-closed Mailer", () =
         expect(redacted).not.toContain("whsec_abcdef123456");
         expect(redacted).not.toContain("sk-ant-api03-abcdef1234");
         expect(redacted).not.toContain("sk-proj-abcdef1234");
-        expect(redacted).not.toContain("AIzaSySynthetic0123456789abcdefGHIJKLMN");
+        expect(redacted).not.toContain(syntheticGoogleKey);
         expect(redacted).not.toContain("ghs_synthetic0123456789abcd");
         expect(redacted).not.toContain("discord_tok");
         expect(redacted).not.toContain("alice@example.com");

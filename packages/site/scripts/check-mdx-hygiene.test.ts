@@ -197,6 +197,43 @@ describe("check-mdx-hygiene", () => {
     }
   });
 
+  it("masks JSX template literals linearly without backtracking on repeated escaped characters", () => {
+    const withCodeProp = [
+      "---",
+      'title: "Code Prop"',
+      "---",
+      "",
+      "const snippet = `echo \\`<workspace_id>\\``;",
+      "",
+      "Pass <CodeBlock code={`curl https://api.peal.social/<workspace_id> # TODO \\`escaped\\``} /> cleanly.",
+    ].join("\n");
+
+    expect(
+      checkMdxSource({
+        file: "docs/code-prop.mdx",
+        isBlogPost: false,
+        knownAuthors: new Set(["peal-team"]),
+        source: withCodeProp,
+      })
+    ).toStrictEqual([]);
+
+    // Adversarial unclosed template literal that previously triggered exponential ReDoS
+    const adversarial = `---\ntitle: "ReDoS"\n---\n\ncode:\`${"\\_".repeat(20_000)}\n`;
+    const startedAt = performance.now();
+
+    const result = checkMdxSource({
+      file: "docs/redos.mdx",
+      isBlogPost: false,
+      knownAuthors: new Set(["peal-team"]),
+      source: adversarial,
+    });
+
+    const elapsedMs = performance.now() - startedAt;
+
+    expect(result).toStrictEqual([]);
+    expect(elapsedMs).toBeLessThan(1000);
+  });
+
   it("passes cleanly across all real MDX files in packages/site/src/content", async () => {
     const result = await checkMdxHygiene();
 

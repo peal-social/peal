@@ -37,7 +37,7 @@ import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
-import { toMs } from "../shared/ServerHelpers.ts";
+import { stripTrailingSlashes, toMs } from "../shared/ServerHelpers.ts";
 
 const USER_CLEANUP_RETRY_SCHEDULE = Schedule.exponential("100 millis").pipe(
   Schedule.upTo({ times: 3 }),
@@ -1435,10 +1435,9 @@ export const PealBetterAuthLive: Layer.Layer<
         return false;
       }
       try {
-        const pathname = new URL(request.url, config.apiUrl).pathname
-          .replace(/\/+/gu, "/")
-          .replace(/\/+$/u, "")
-          .toLowerCase();
+        const pathname = stripTrailingSlashes(
+          new URL(request.url, config.apiUrl).pathname.replace(/\/+/gu, "/"),
+        ).toLowerCase();
 
         return pathname.endsWith("/delete-user");
       } catch {

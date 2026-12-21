@@ -17,6 +17,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { PublicHttpShape } from "../../outbound/PublicHttp.ts";
+import { stripTrailingSlashes } from "../../shared/ServerHelpers.ts";
 import { fetchMediaBytes } from "./MediaFetch.ts";
 import type { SocialPlatformAdapter } from "./SocialAdapter.ts";
 import { SocialAdapterError, classifyDistilledError } from "./SocialAdapter.ts";
@@ -187,7 +188,7 @@ const matchesVerifiedOrigin = (mediaUrl: string, verifiedOrigin: string): boolea
       return false;
     }
 
-    const normalizedPrefix = verified.pathname.replace(/\/+$/u, "");
+    const normalizedPrefix = stripTrailingSlashes(verified.pathname);
     if (normalizedPrefix.length === 0) {
       return true;
     }

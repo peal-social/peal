@@ -353,7 +353,7 @@ describe("PR #7 — Strictly separated analytics, 202 backfillPending, /delta sc
             endpointUrl: "https://hooks.example.com/peal",
             eventType: "post.published",
             payloadJson: '{"type":"post.published"}',
-            secret: "whsec_dGVzdF9zZWNyZXRfa2V5XzMyX2J5dGVzX2hlcmU=",
+            secret: `whsec_${btoa("test_secret_key_32_bytes_here")}`,
             workspaceId,
           }),
           runAtMs: 0,

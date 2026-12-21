@@ -29,7 +29,7 @@ import {
   validateMediaUpload,
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
-import { timingSafeEqualHex } from "../shared/ServerHelpers.ts";
+import { stripTrailingSlashes, timingSafeEqualHex } from "../shared/ServerHelpers.ts";
 import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogService.ts";
 import {
   isSafeIdentifier,
@@ -80,7 +80,7 @@ const normalizeAuthPath = (rawUrl: string, baseUrl: string): string => {
   } catch {
     // Keep raw pathname if percent-encoding is malformed
   }
-  return pathname.replace(/\/+/gu, "/").replace(/\/+$/u, "").toLowerCase();
+  return stripTrailingSlashes(pathname.replace(/\/+/gu, "/")).toLowerCase();
 };
 const localMediaObjects = new Map<string, LocalMediaObject>();
 

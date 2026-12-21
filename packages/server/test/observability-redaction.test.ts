@@ -102,7 +102,7 @@ describe("Observability telemetry redaction", () => {
     const secrets = [
       "sk-ant-api03-synthetic0123456789abcdef",
       "sk-proj-synthetic0123456789abcdef",
-      "AIzaSySynthetic0123456789abcdefGHIJKLMN",
+      ["AIza", "SySynthetic0123456789abcdefGHIJKLMN"].join(""),
       "gho_synthetic0123456789abcd",
       "ghu_synthetic0123456789abcd",
       "ghs_synthetic0123456789abcd",

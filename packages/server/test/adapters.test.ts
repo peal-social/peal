@@ -33,6 +33,10 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
         const fakePlatformHttp = PublicHttpFake((req) =>
           Effect.gen(function* () {
             yield* Ref.update(requestsRef, (items) => [...items, `${req.method} ${req.url}`]);
+            const parsedUrl = new URL(req.url);
+            const isGoogleApisHost =
+              parsedUrl.hostname === "googleapis.com" ||
+              parsedUrl.hostname.endsWith(".googleapis.com");
 
             // 0. Synthetic zero-recompression media CDN downloads
             if (req.url.startsWith("https://cdn.peal.example/") && req.method === "GET") {
@@ -153,13 +157,16 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             }
 
             // 3. Instagram & Facebook (@distilled.cloud/meta-business)
-            if (req.url.includes("graph.facebook.com") && req.url.includes("/media_publish")) {
+            if (
+              parsedUrl.hostname === "graph.facebook.com" &&
+              parsedUrl.pathname.includes("/media_publish")
+            ) {
               return { body: JSON.stringify({ id: "ig_media_live_1" }), status: 200 };
             }
 
             if (
-              req.url.includes("graph.facebook.com") &&
-              req.url.includes("/media") &&
+              parsedUrl.hostname === "graph.facebook.com" &&
+              parsedUrl.pathname.includes("/media") &&
               req.method === "POST"
             ) {
               igContainerCounter += 1;
@@ -170,7 +177,10 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
               };
             }
 
-            if (req.url.includes("graph.facebook.com") && req.url.includes("/ig_media_live_1")) {
+            if (
+              parsedUrl.hostname === "graph.facebook.com" &&
+              parsedUrl.pathname.includes("/ig_media_live_1")
+            ) {
               return {
                 body: JSON.stringify({
                   id: "ig_media_live_1",
@@ -182,22 +192,25 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             }
 
             if (
-              req.url.includes("graph.facebook.com") &&
-              req.url.includes("/photos") &&
+              parsedUrl.hostname === "graph.facebook.com" &&
+              parsedUrl.pathname.includes("/photos") &&
               req.method === "POST"
             ) {
               return { body: JSON.stringify({ id: "page_100_photo_77" }), status: 200 };
             }
 
             if (
-              req.url.includes("graph.facebook.com") &&
-              req.url.includes("/feed") &&
+              parsedUrl.hostname === "graph.facebook.com" &&
+              parsedUrl.pathname.includes("/feed") &&
               req.method === "POST"
             ) {
               return { body: JSON.stringify({ id: "page_100_post_55" }), status: 200 };
             }
 
-            if (req.url.includes("graph.facebook.com") && req.url.includes("/page_100_post_55")) {
+            if (
+              parsedUrl.hostname === "graph.facebook.com" &&
+              parsedUrl.pathname.includes("/page_100_post_55")
+            ) {
               return {
                 body: JSON.stringify({
                   id: "page_100_post_55",
@@ -208,21 +221,30 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             }
 
             // 4. TikTok Content Posting API v2 (Direct + Draft/Inbox + 5-min quarantine verify)
-            if (req.url.includes("open.tiktokapis.com/v2/post/publish/video/init/")) {
+            if (
+              parsedUrl.hostname === "open.tiktokapis.com" &&
+              parsedUrl.pathname.startsWith("/v2/post/publish/video/init/")
+            ) {
               return {
                 body: JSON.stringify({ data: { publish_id: "tt_pub_direct_1" } }),
                 status: 200,
               };
             }
 
-            if (req.url.includes("open.tiktokapis.com/v2/post/publish/inbox/video/init/")) {
+            if (
+              parsedUrl.hostname === "open.tiktokapis.com" &&
+              parsedUrl.pathname.startsWith("/v2/post/publish/inbox/video/init/")
+            ) {
               return {
                 body: JSON.stringify({ data: { publish_id: "tt_pub_inbox_1" } }),
                 status: 200,
               };
             }
 
-            if (req.url.includes("open.tiktokapis.com/v2/post/publish/status/fetch/")) {
+            if (
+              parsedUrl.hostname === "open.tiktokapis.com" &&
+              parsedUrl.pathname.startsWith("/v2/post/publish/status/fetch/")
+            ) {
               // Simulate TikTok private quarantine: PUBLISH_COMPLETE with empty publicaly_available_post_id!
               return {
                 body: JSON.stringify({
@@ -237,8 +259,8 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
 
             // 5. YouTube (@distilled.cloud/gcp/youtube_v3 — real 2-step resumable upload + channel uploads sync)
             if (
-              req.url.includes("googleapis.com") &&
-              req.url.includes("/channels") &&
+              isGoogleApisHost &&
+              parsedUrl.pathname.includes("/channels") &&
               req.method === "GET"
             ) {
               return {
@@ -257,8 +279,8 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             }
 
             if (
-              req.url.includes("googleapis.com") &&
-              req.url.includes("/playlistItems") &&
+              isGoogleApisHost &&
+              parsedUrl.pathname.includes("/playlistItems") &&
               req.method === "GET"
             ) {
               return {
@@ -270,8 +292,8 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             }
 
             if (
-              req.url.includes("googleapis.com") &&
-              req.url.includes("videos") &&
+              isGoogleApisHost &&
+              parsedUrl.pathname.includes("videos") &&
               req.method === "POST"
             ) {
               return {
@@ -285,18 +307,14 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             }
 
             if (
-              req.url.includes("googleapis.com") &&
-              req.url.includes("upload_id=yt_sess_1") &&
+              isGoogleApisHost &&
+              parsedUrl.searchParams.get("upload_id") === "yt_sess_1" &&
               req.method === "PUT"
             ) {
               return { body: JSON.stringify({ id: "yt_short_42" }), status: 200 };
             }
 
-            if (
-              req.url.includes("googleapis.com") &&
-              req.url.includes("videos") &&
-              req.method === "GET"
-            ) {
+            if (isGoogleApisHost && parsedUrl.pathname.includes("videos") && req.method === "GET") {
               return {
                 body: JSON.stringify({
                   items: [
@@ -313,13 +331,16 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             }
 
             // 6. Threads (@distilled.cloud/meta-threads)
-            if (req.url.includes("graph.threads.net") && req.url.includes("/threads_publish")) {
+            if (
+              parsedUrl.hostname === "graph.threads.net" &&
+              parsedUrl.pathname.includes("/threads_publish")
+            ) {
               return { body: JSON.stringify({ id: "th_post_7" }), status: 200 };
             }
 
             if (
-              req.url.includes("graph.threads.net") &&
-              req.url.includes("/threads") &&
+              parsedUrl.hostname === "graph.threads.net" &&
+              parsedUrl.pathname.includes("/threads") &&
               req.method === "POST"
             ) {
               threadsContainerCounter += 1;
@@ -330,7 +351,10 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
               };
             }
 
-            if (req.url.includes("graph.threads.net") && req.url.includes("/th_post_7")) {
+            if (
+              parsedUrl.hostname === "graph.threads.net" &&
+              parsedUrl.pathname.includes("/th_post_7")
+            ) {
               return {
                 body: JSON.stringify({
                   id: "th_post_7",
@@ -655,8 +679,13 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
         let googleCriterionRemoved = "";
 
         const fakeAdsHttp = PublicHttpFake((req) => {
+          const parsedUrl = new URL(req.url);
+
           // Meta Ads (@distilled.cloud/meta-business)
-          if (req.url.includes("graph.facebook.com") && req.url.includes("/insights")) {
+          if (
+            parsedUrl.hostname === "graph.facebook.com" &&
+            parsedUrl.pathname.includes("/insights")
+          ) {
             return {
               body: JSON.stringify({
                 data: [
@@ -676,38 +705,41 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
           }
 
           if (
-            req.url.includes("graph.facebook.com") &&
-            req.url.includes("/act_555001/campaigns") &&
+            parsedUrl.hostname === "graph.facebook.com" &&
+            parsedUrl.pathname.includes("/act_555001/campaigns") &&
             req.method === "POST"
           ) {
             return { body: JSON.stringify({ id: "meta_created_99" }), status: 200 };
           }
 
           if (
-            req.url.includes("graph.facebook.com") &&
-            req.url.includes("/act_555001/adsets") &&
+            parsedUrl.hostname === "graph.facebook.com" &&
+            parsedUrl.pathname.includes("/act_555001/adsets") &&
             req.method === "POST"
           ) {
             return { body: JSON.stringify({ id: "meta_adset_99" }), status: 200 };
           }
 
           if (
-            req.url.includes("graph.facebook.com") &&
-            req.url.includes("/act_555001/adcreatives") &&
+            parsedUrl.hostname === "graph.facebook.com" &&
+            parsedUrl.pathname.includes("/act_555001/adcreatives") &&
             req.method === "POST"
           ) {
             return { body: JSON.stringify({ id: "meta_creative_99" }), status: 200 };
           }
 
           if (
-            req.url.includes("graph.facebook.com") &&
-            req.url.includes("/act_555001/ads") &&
+            parsedUrl.hostname === "graph.facebook.com" &&
+            parsedUrl.pathname.includes("/act_555001/ads") &&
             req.method === "POST"
           ) {
             return { body: JSON.stringify({ id: "meta_ad_99" }), status: 200 };
           }
 
-          if (req.url.includes("graph.facebook.com") && req.url.includes("/meta_other_acct_camp")) {
+          if (
+            parsedUrl.hostname === "graph.facebook.com" &&
+            parsedUrl.pathname.includes("/meta_other_acct_camp")
+          ) {
             return {
               body: JSON.stringify({
                 account_id: "999999",
@@ -719,7 +751,10 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
             };
           }
 
-          if (req.url.includes("graph.facebook.com") && req.url.includes("/meta_created_99")) {
+          if (
+            parsedUrl.hostname === "graph.facebook.com" &&
+            parsedUrl.pathname.includes("/meta_created_99")
+          ) {
             if (req.method === "POST") {
               metaCreatedDeleted = true;
 
@@ -737,7 +772,10 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
             };
           }
 
-          if (req.url.includes("graph.facebook.com") && req.url.includes("/meta_camp_1")) {
+          if (
+            parsedUrl.hostname === "graph.facebook.com" &&
+            parsedUrl.pathname.includes("/meta_camp_1")
+          ) {
             if (req.method === "POST") {
               metaBudget = req.url.includes("5000") ? "5000" : "7500";
 
@@ -757,8 +795,8 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
 
           // Google Ads v26 (@distilled.cloud/gcp/googleads_v26)
           if (
-            req.url.includes("googleads.googleapis.com") &&
-            req.url.includes("googleAds:search")
+            parsedUrl.hostname === "googleads.googleapis.com" &&
+            parsedUrl.pathname.includes("googleAds:search")
           ) {
             const bodyText =
               req.body._tag === "Uint8Array" ? new TextDecoder().decode(req.body.body) : "";
@@ -808,8 +846,8 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
           }
 
           if (
-            req.url.includes("googleads.googleapis.com") &&
-            req.url.includes("campaignBudgets:mutate")
+            parsedUrl.hostname === "googleads.googleapis.com" &&
+            parsedUrl.pathname.includes("campaignBudgets:mutate")
           ) {
             googleBudgetRollbackTarget = "customers/1234567890/campaignBudgets/445566";
             googleBudgetMicros = googleBudgetMicros === "50000000" ? "75000000" : "50000000";
@@ -823,8 +861,8 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
           }
 
           if (
-            req.url.includes("googleads.googleapis.com") &&
-            req.url.includes("campaignCriteria:mutate")
+            parsedUrl.hostname === "googleads.googleapis.com" &&
+            parsedUrl.pathname.includes("campaignCriteria:mutate")
           ) {
             if (googleCriterionRemoved.length === 0) {
               googleCriterionRemoved = "created";
@@ -841,8 +879,8 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
           }
 
           if (
-            req.url.includes("googleads.googleapis.com") &&
-            req.url.includes("campaigns:mutate")
+            parsedUrl.hostname === "googleads.googleapis.com" &&
+            parsedUrl.pathname.includes("campaigns:mutate")
           ) {
             googleStatus = googleStatus === "ENABLED" ? "PAUSED" : "ENABLED";
 

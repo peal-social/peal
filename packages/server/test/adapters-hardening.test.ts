@@ -1110,6 +1110,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
           let igHasBusinessAccount = false;
 
           const fakeHttp = PublicHttpFake((req) => {
+            const parsedUrl = new URL(req.url);
             if (req.url === "https://www.linkedin.com/oauth/v2/accessToken") {
               return {
                 body: JSON.stringify({ access_token: "li_tok", expires_in: 3600 }),
@@ -1122,13 +1123,19 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
                 status: 200,
               };
             }
-            if (req.url.includes("graph.facebook.com") && req.url.includes("/oauth/access_token")) {
+            if (
+              parsedUrl.hostname === "graph.facebook.com" &&
+              parsedUrl.pathname.includes("/oauth/access_token")
+            ) {
               return {
                 body: JSON.stringify({ access_token: "meta_user_tok", expires_in: 3600 }),
                 status: 200,
               };
             }
-            if (req.url.includes("graph.facebook.com/v27.0/me/accounts")) {
+            if (
+              parsedUrl.hostname === "graph.facebook.com" &&
+              parsedUrl.pathname.startsWith("/v27.0/me/accounts")
+            ) {
               return {
                 body: JSON.stringify({
                   data: igHasBusinessAccount

@@ -3,7 +3,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { checkSiteLinks } from "./check-site-links.ts";
+import {
+  checkSiteLinks,
+  decodeEntities,
+  stripNonMarkup,
+} from "./check-site-links.ts";
 
 const writeFile = (root: string, relPath: string, content: string): void => {
   const fullPath = path.join(root, relPath);
@@ -254,6 +258,36 @@ describe("check-site-links", () => {
     } finally {
       rmSync(tempDir, { force: true, recursive: true });
     }
+  });
+
+  it("decodes HTML entities in a single pass without double-unescaping", () => {
+    expect(decodeEntities("&amp;lt;script&amp;gt;")).toBe("&lt;script&gt;");
+    expect(decodeEntities("&amp;quot;&amp;#39;&amp;amp;")).toBe(
+      "&quot;&#39;&amp;"
+    );
+    expect(decodeEntities("&lt;a href=&quot;/docs&quot;&gt;")).toBe(
+      '<a href="/docs">'
+    );
+  });
+
+  it("strips script/style blocks with whitespace in closing tags and HTML5 comments", () => {
+    const html = [
+      '<a href="/ok">OK</a>',
+      '<script type="module">const a = "<a href=/bad1>x</a>";</script >',
+      "<STYLE>.x::after { content: '<a href=/bad2>y</a>'; }</STYLE\t>",
+      '<!-- <a href="/bad3">comment</a> --!>',
+      '<!-- <a href="/bad4">std</a> -->',
+      '<a href="/after">After</a>',
+    ].join("");
+
+    const cleaned = stripNonMarkup(html);
+
+    expect(cleaned).toContain("/ok");
+    expect(cleaned).toContain("/after");
+    expect(cleaned).not.toContain("/bad1");
+    expect(cleaned).not.toContain("/bad2");
+    expect(cleaned).not.toContain("/bad3");
+    expect(cleaned).not.toContain("/bad4");
   });
 
   it("reports missing-dist when the target directory does not exist", async () => {

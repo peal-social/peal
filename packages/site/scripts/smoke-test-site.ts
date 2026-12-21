@@ -11,6 +11,8 @@ import path from "node:path";
 import { parseStrictFlags, readStringFlag } from "@peal/utils/cli";
 import { Schema } from "effect";
 
+import { stripNonMarkup } from "./check-site-links.ts";
+
 export type SmokeEndpointKind =
   | "html"
   | "text"
@@ -116,16 +118,56 @@ const decodeJsonItems = Schema.decodeUnknownSync(
   Schema.fromJsonString(JsonItemsEnvelopeSchema)
 );
 
-const STRIP_NON_MARKUP_RE =
-  /<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>|<!--[\s\S]*?-->/giu;
-
 const H1_OPEN_RE = /<h1(?:\s[^>]*)?>/giu;
 const TITLE_RE = /<title(?:\s[^>]*)?>(?<text>[\s\S]*?)<\/title>/iu;
 const LINK_TAG_RE = /<link\b[^>]*>/giu;
 const META_TAG_RE = /<meta\b[^>]*>/giu;
 
-const XML_STRIP_IGNORABLE_RE =
-  /<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>/gu;
+const XML_IGNORABLE_DELIMITERS: readonly (readonly [string, string])[] = [
+  ["<![CDATA[", "]]>"],
+  ["<!--", "-->"],
+  ["<?", "?>"],
+];
+
+const matchXmlIgnorableEnd = (xml: string, ltIdx: number): number | null => {
+  for (const [open, close] of XML_IGNORABLE_DELIMITERS) {
+    if (xml.startsWith(open, ltIdx)) {
+      const end = xml.indexOf(close, ltIdx + open.length);
+
+      return end === -1 ? xml.length : end + close.length;
+    }
+  }
+
+  return null;
+};
+
+const stripXmlIgnorable = (xml: string): string => {
+  const chunks: string[] = [];
+  let cursor = 0;
+
+  while (cursor < xml.length) {
+    const ltIdx = xml.indexOf("<", cursor);
+
+    if (ltIdx === -1) {
+      chunks.push(xml.slice(cursor));
+      break;
+    }
+
+    chunks.push(xml.slice(cursor, ltIdx));
+
+    const skipTo = matchXmlIgnorableEnd(xml, ltIdx);
+
+    if (skipTo !== null) {
+      cursor = skipTo;
+      continue;
+    }
+
+    chunks.push("<");
+    cursor = ltIdx + 1;
+  }
+
+  return chunks.join("");
+};
 
 const XML_TAG_RE =
   /<(?<closing>\/)?(?<name>[A-Za-z_][\w:.-]*)(?<attrs>(?:"[^"]*"|'[^']*'|[^>"'])*?)(?<selfClose>\/)?>/gu;
@@ -376,7 +418,7 @@ export const validateHtmlDocument = (
   html: string
 ): readonly SmokeFailure[] => {
   const failures: SmokeFailure[] = [];
-  const cleaned = html.replaceAll(STRIP_NON_MARKUP_RE, "");
+  const cleaned = stripNonMarkup(html);
 
   const h1Count = cleaned.match(H1_OPEN_RE)?.length ?? 0;
 
@@ -471,7 +513,7 @@ export const validateXmlDocument = (
     ];
   }
 
-  const withoutIgnorable = trimmed.replaceAll(XML_STRIP_IGNORABLE_RE, "");
+  const withoutIgnorable = stripXmlIgnorable(trimmed);
   const stack: string[] = [];
   let rootTag: string | null = null;
   let rootClosed = false;

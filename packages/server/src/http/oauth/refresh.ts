@@ -8,6 +8,7 @@ import type { StoredAdCredential, StoredSocialCredential } from "../../auth/Toke
 import { TokenVault } from "../../auth/TokenVault.ts";
 import { ServerConfig } from "../../config/ServerConfig.ts";
 import { PublicHttp, validateOutboundUrl } from "../../outbound/PublicHttp.ts";
+import { stripTrailingSlashes } from "../../shared/ServerHelpers.ts";
 import {
   AD_OAUTH_DESCRIPTORS,
   BLUESKY_DEFAULT_SESSION_TTL_MS,
@@ -345,9 +346,9 @@ const refreshBlueskyAppSession = (
       });
     }
 
-    const rawService = (stored.credentials.serviceUrl ?? "https://bsky.social")
-      .trim()
-      .replace(/\/+$/u, "");
+    const rawService = stripTrailingSlashes(
+      (stored.credentials.serviceUrl ?? "https://bsky.social").trim(),
+    );
     const validated = yield* validateOutboundUrl(rawService).pipe(
       Effect.mapError(
         () =>

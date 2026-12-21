@@ -25,6 +25,17 @@ export const timingSafeEqualString = (left: string, right: string): boolean => {
 
 export const timingSafeEqualHex = timingSafeEqualString;
 
+/**
+ * Strips all trailing `/` characters in linear time without regex backtracking.
+ */
+export const stripTrailingSlashes = (value: string): string => {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return value.slice(0, end);
+};
+
 export const isSocialPlatform = (value: string): value is SocialPlatform =>
   value === "linkedin" ||
   value === "x" ||

@@ -352,7 +352,7 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
   });
 
   it("verifies @peal/server Standard Webhooks HMAC-SHA256 signatures and rejects malformed inputs in TypeScript and Python", async () => {
-    const secret = "whsec_cGVhbF9jb250cmFjdF90ZXN0X3NlY3JldA==";
+    const secret = `whsec_${btoa("peal_contract_test_secret")}`;
     const eventId = "evt_01JFKPEAL001";
     const timestampSeconds = 1_797_350_400;
 

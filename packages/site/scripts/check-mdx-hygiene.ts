@@ -284,19 +284,69 @@ export const maskInlineCodeSpans = (line: string): string => {
   return output;
 };
 
+const JSX_TEMPLATE_LITERAL_PREFIX_RE =
+  /(?:code|snippet|example)\s*[:=]\s*\{?\s*`/gu;
+
+const findClosingBacktick = (source: string, start: number): number => {
+  let scan = start;
+
+  while (scan < source.length) {
+    const ch = source[scan];
+
+    if (ch === "\\" && scan + 1 < source.length) {
+      scan += 2;
+      continue;
+    }
+
+    if (ch === "`") {
+      return scan;
+    }
+
+    scan += 1;
+  }
+
+  return -1;
+};
+
 /**
  * Masks JS template literals inside JSX expression props (e.g. `code={`...`}`)
  * while preserving line count so prose outside code props is still scanned.
+ * Uses a linear scan after matching the prop prefix to avoid regex backtracking.
  */
-const maskJsxTemplateLiterals = (source: string): string =>
-  source.replaceAll(
-    /(?<prefix>(?:code|snippet|example)\s*[:=]\s*\{?\s*)`(?<body>(?:\\[\s\S]|[^`])*)`/gu,
-    (fullMatch: string, prefix: string) => {
-      const rest = fullMatch.slice(prefix.length);
+const maskJsxTemplateLiterals = (source: string): string => {
+  let output = "";
+  let cursor = 0;
 
-      return `${prefix}${maskPreservingNewlines(rest)}`;
+  while (cursor < source.length) {
+    JSX_TEMPLATE_LITERAL_PREFIX_RE.lastIndex = cursor;
+    const match = JSX_TEMPLATE_LITERAL_PREFIX_RE.exec(source);
+
+    if (match === null) {
+      output += source.slice(cursor);
+      break;
     }
-  );
+
+    const openBacktickIndex = match.index + match[0].length - 1;
+
+    const closeBacktickIndex = findClosingBacktick(
+      source,
+      openBacktickIndex + 1
+    );
+
+    if (closeBacktickIndex === -1) {
+      output += source.slice(cursor);
+      break;
+    }
+
+    output += source.slice(cursor, openBacktickIndex);
+    output += maskPreservingNewlines(
+      source.slice(openBacktickIndex, closeBacktickIndex + 1)
+    );
+    cursor = closeBacktickIndex + 1;
+  }
+
+  return output;
+};
 
 /**
  * Returns body lines with fenced code blocks, MDX `{/* ... *\/}` comments,
