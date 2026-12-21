@@ -23,6 +23,20 @@ export class TokenVaultError extends Schema.TaggedError<
   reason: Schema.String,
 }) {}
 
+/**
+ * Distinguishes permanent credential absence/mismatch/corruption errors from transient
+ * backing-store failures (e.g. Postgres connection reset or timeout) so workers retry
+ * store blips instead of falsely disconnecting healthy social accounts.
+ */
+export const isPermanentVaultCredentialError = (error: TokenVaultError): boolean =>
+  error.reason.startsWith("No encrypted social credentials found") ||
+  error.reason.startsWith("No encrypted ad credentials found") ||
+  error.reason.includes("does not belong to workspace") ||
+  error.reason.includes(", expected ") ||
+  error.reason.startsWith("Unknown social platform") ||
+  error.reason.startsWith("Unknown ad network") ||
+  error.reason.startsWith("AES-256-GCM decrypt failed");
+
 const ENVELOPE_PREFIX = "v1:";
 const utf8Encoder = new TextEncoder();
 const utf8Decoder = new TextDecoder();

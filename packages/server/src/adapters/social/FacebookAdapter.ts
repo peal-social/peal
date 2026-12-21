@@ -7,12 +7,13 @@ import {
   listPagePostInsights,
   listPagePublishedPosts,
 } from "@distilled.cloud/meta-business/meta-business";
+import * as MetaRetry from "@distilled.cloud/meta-business/Retry";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { SocialPlatformAdapter } from "./SocialAdapter.ts";
-import { SocialAdapterError, runDistilled } from "./SocialAdapter.ts";
+import { SocialAdapterError, runDistilled, runPrePublishDistilled } from "./SocialAdapter.ts";
 
 /**
  * Facebook Pages adapter powered by `@distilled.cloud/meta-business` (Graph API v27.0):
@@ -100,6 +101,16 @@ export const makeFacebookAdapter = (httpClient: HttpClient.HttpClient): SocialPl
     const imageAssets = input.media.filter((item) => item.mimeType.startsWith("image/"));
     let postId = "";
 
+    const publishFeedPost = (params: Parameters<typeof createPageFeed>[0]) =>
+      runDistilled("facebook", creds, httpClient, createPageFeed(params).pipe(MetaRetry.none)).pipe(
+        Effect.map((created) =>
+          Option.getOrElse(
+            Schema.decodeUnknownOption(Schema.NonEmptyString)(created["id"]),
+            () => "",
+          ),
+        ),
+      );
+
     if (videoAsset !== undefined) {
       const videoTitle =
         input.targetOptions.platform === "facebook"
@@ -115,7 +126,7 @@ export const makeFacebookAdapter = (httpClient: HttpClient.HttpClient): SocialPl
           page_id: pageId,
           published: true,
           ...(videoTitle !== undefined && videoTitle.length > 0 ? { title: videoTitle } : {}),
-        }),
+        }).pipe(MetaRetry.none),
       );
 
       postId = createdVideo.id ?? "";
@@ -123,7 +134,7 @@ export const makeFacebookAdapter = (httpClient: HttpClient.HttpClient): SocialPl
       const stagedPhotoIds = yield* Effect.forEach(
         imageAssets,
         (image) =>
-          runDistilled(
+          runPrePublishDistilled(
             "facebook",
             creds,
             httpClient,
@@ -151,22 +162,12 @@ export const makeFacebookAdapter = (httpClient: HttpClient.HttpClient): SocialPl
         { concurrency: 3 },
       );
 
-      const created = yield* runDistilled(
-        "facebook",
-        creds,
-        httpClient,
-        createPageFeed({
-          attached_media: stagedPhotoIds.map((mediaFbid) => ({ media_fbid: mediaFbid })),
-          message: input.text,
-          page_id: pageId,
-          published: true,
-        }),
-      );
-
-      postId = Option.getOrElse(
-        Schema.decodeUnknownOption(Schema.NonEmptyString)(created["id"]),
-        () => "",
-      );
+      postId = yield* publishFeedPost({
+        attached_media: stagedPhotoIds.map((mediaFbid) => ({ media_fbid: mediaFbid })),
+        message: input.text,
+        page_id: pageId,
+        published: true,
+      });
     } else if (imageAssets.length === 1 && imageAssets[0] !== undefined) {
       const firstPhoto = imageAssets[0];
       const createdPhoto = yield* runDistilled(
@@ -179,28 +180,18 @@ export const makeFacebookAdapter = (httpClient: HttpClient.HttpClient): SocialPl
           page_id: pageId,
           published: true,
           url: firstPhoto.url,
-        }),
+        }).pipe(MetaRetry.none),
       );
 
       postId = createdPhoto.id ?? "";
     } else {
       const linkUrl = input.linkCard?.url;
-      const created = yield* runDistilled(
-        "facebook",
-        creds,
-        httpClient,
-        createPageFeed({
-          ...(linkUrl !== undefined ? { link: linkUrl } : {}),
-          message: input.text,
-          page_id: pageId,
-          published: true,
-        }),
-      );
-
-      postId = Option.getOrElse(
-        Schema.decodeUnknownOption(Schema.NonEmptyString)(created["id"]),
-        () => "",
-      );
+      postId = yield* publishFeedPost({
+        ...(linkUrl !== undefined ? { link: linkUrl } : {}),
+        message: input.text,
+        page_id: pageId,
+        published: true,
+      });
     }
 
     if (postId.length === 0) {

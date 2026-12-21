@@ -8,6 +8,7 @@ import {
   listAdAccountInsights,
   updateCampaign,
 } from "@distilled.cloud/meta-business/meta-business";
+import * as MetaRetry from "@distilled.cloud/meta-business/Retry";
 import { majorDecimalToMinorUnits, minorUnitsToMetaAmount } from "@peal/shared/Ads";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -19,6 +20,7 @@ import {
   classifyAdAdapterError,
   parseProposedDailyBudgetCents,
   recordAdAdapterErrorMetric,
+  runAdDistilled,
 } from "./AdAdapter.ts";
 
 /**
@@ -151,26 +153,26 @@ const attachMetaBoostEntities = (
   cleanupCampaign: () => Effect.Effect<void>,
 ) =>
   Effect.gen(function* () {
-    const adSetRes = yield* createAdAccountAdsets({
-      ad_account_id: input.credentials.externalAccountId,
-      billing_event: "IMPRESSIONS",
-      campaign_id: campaignId,
-      daily_budget: minorUnitsToMetaAmount(
-        boostDailyBudgetCents,
-        input.credentials.currency ?? "USD",
-      ),
-      name: `${input.proposedValue} — Ad Set`,
-      optimization_goal: "POST_ENGAGEMENT",
-      status: "PAUSED",
-      targeting: {
-        geo_locations: { countries: ["US"] },
-      },
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyAdAdapterError("meta", err)),
-      Effect.tapError(cleanupCampaign),
-    );
+    const adSetRes = yield* runAdDistilled(
+      "meta",
+      creds,
+      httpClient,
+      createAdAccountAdsets({
+        ad_account_id: input.credentials.externalAccountId,
+        billing_event: "IMPRESSIONS",
+        campaign_id: campaignId,
+        daily_budget: minorUnitsToMetaAmount(
+          boostDailyBudgetCents,
+          input.credentials.currency ?? "USD",
+        ),
+        name: `${input.proposedValue} — Ad Set`,
+        optimization_goal: "POST_ENGAGEMENT",
+        status: "PAUSED",
+        targeting: {
+          geo_locations: { countries: ["US"] },
+        },
+      }).pipe(MetaRetry.none),
+    ).pipe(Effect.tapError(cleanupCampaign));
 
     const parsedAdSetId = Schema.decodeUnknownOption(Schema.String)(adSetRes["id"]);
     const adSetId = parsedAdSetId._tag === "Some" ? parsedAdSetId.value : undefined;
@@ -184,16 +186,16 @@ const attachMetaBoostEntities = (
       });
     }
 
-    const creativeRes = yield* createAdAccountAdcreatives({
-      ad_account_id: input.credentials.externalAccountId,
-      name: `${input.proposedValue} — Creative`,
-      object_story_id: input.targetRef,
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyAdAdapterError("meta", err)),
-      Effect.tapError(cleanupCampaign),
-    );
+    const creativeRes = yield* runAdDistilled(
+      "meta",
+      creds,
+      httpClient,
+      createAdAccountAdcreatives({
+        ad_account_id: input.credentials.externalAccountId,
+        name: `${input.proposedValue} — Creative`,
+        object_story_id: input.targetRef,
+      }).pipe(MetaRetry.none),
+    ).pipe(Effect.tapError(cleanupCampaign));
 
     const creativeId = creativeRes.id;
     if (creativeId === undefined || creativeId.length === 0) {
@@ -206,18 +208,18 @@ const attachMetaBoostEntities = (
       });
     }
 
-    yield* createAdAccountAds({
-      ad_account_id: input.credentials.externalAccountId,
-      adset_id: adSetId,
-      creative: { id: creativeId, object_story_id: input.targetRef },
-      name: `${input.proposedValue} — Ad`,
-      status: "PAUSED",
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyAdAdapterError("meta", err)),
-      Effect.tapError(cleanupCampaign),
-    );
+    yield* runAdDistilled(
+      "meta",
+      creds,
+      httpClient,
+      createAdAccountAds({
+        ad_account_id: input.credentials.externalAccountId,
+        adset_id: adSetId,
+        creative: { id: creativeId, object_story_id: input.targetRef },
+        name: `${input.proposedValue} — Ad`,
+        status: "PAUSED",
+      }).pipe(MetaRetry.none),
+    ).pipe(Effect.tapError(cleanupCampaign));
   });
 
 const createPausedMetaCampaign = (
@@ -236,16 +238,17 @@ const createPausedMetaCampaign = (
           )
         : undefined;
 
-    const created = yield* createAdAccountCampaigns({
-      ad_account_id: input.credentials.externalAccountId,
-      name: input.proposedValue,
-      objective: "OUTCOME_ENGAGEMENT",
-      special_ad_categories: [],
-      status: "PAUSED",
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyAdAdapterError("meta", err)),
+    const created = yield* runAdDistilled(
+      "meta",
+      creds,
+      httpClient,
+      createAdAccountCampaigns({
+        ad_account_id: input.credentials.externalAccountId,
+        name: input.proposedValue,
+        objective: "OUTCOME_ENGAGEMENT",
+        special_ad_categories: [],
+        status: "PAUSED",
+      }).pipe(MetaRetry.none),
     );
 
     const newId = created.id;
@@ -259,6 +262,7 @@ const createPausedMetaCampaign = (
 
     const cleanupCampaign = () =>
       updateCampaign({ campaign_id: newId, status: "DELETED" }).pipe(
+        MetaRetry.none,
         Effect.provide(creds),
         Effect.provideService(HttpClient.HttpClient, httpClient),
         Effect.ignore,
@@ -275,15 +279,15 @@ const createPausedMetaCampaign = (
       );
     }
 
-    const verified = yield* getCampaign({
-      campaign_id: newId,
-      fields: ["id", "account_id", "status", "name"],
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyAdAdapterError("meta", err)),
-      Effect.tapError(cleanupCampaign),
-    );
+    const verified = yield* runAdDistilled(
+      "meta",
+      creds,
+      httpClient,
+      getCampaign({
+        campaign_id: newId,
+        fields: ["id", "account_id", "status", "name"],
+      }),
+    ).pipe(Effect.tapError(cleanupCampaign));
 
     return {
       liveVerifiedValue: `${verified.id ?? newId}:${verified.status ?? "PAUSED"}`,
@@ -313,13 +317,14 @@ const applyExistingMetaCampaignUpdate = (
       );
       const metaAmount = minorUnitsToMetaAmount(safeCents, input.credentials.currency ?? "USD");
 
-      yield* updateCampaign({
-        campaign_id: input.targetRef,
-        daily_budget: metaAmount,
-      }).pipe(
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyAdAdapterError("meta", err)),
+      yield* runAdDistilled(
+        "meta",
+        creds,
+        httpClient,
+        updateCampaign({
+          campaign_id: input.targetRef,
+          daily_budget: metaAmount,
+        }).pipe(MetaRetry.none),
       );
 
       return {
@@ -348,13 +353,14 @@ const applyExistingMetaCampaignUpdate = (
     }
 
     const nextStatus = input.kind === "pauseCampaign" ? "PAUSED" : "ACTIVE";
-    yield* updateCampaign({
-      campaign_id: input.targetRef,
-      status: nextStatus,
-    }).pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyAdAdapterError("meta", err)),
+    yield* runAdDistilled(
+      "meta",
+      creds,
+      httpClient,
+      updateCampaign({
+        campaign_id: input.targetRef,
+        status: nextStatus,
+      }).pipe(MetaRetry.none),
     );
 
     return {
@@ -523,18 +529,28 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
             createdCampaignId,
           );
 
-          yield* updateCampaign({
-            campaign_id: createdCampaignId,
-            status: "DELETED",
-          }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+          yield* runAdDistilled(
+            "meta",
+            creds,
+            httpClient,
+            updateCampaign({
+              campaign_id: createdCampaignId,
+              status: "DELETED",
+            }).pipe(MetaRetry.none),
+          );
 
           return { reverted: true };
         }
 
-        const existing = yield* getCampaign({
-          campaign_id: input.targetRef,
-          fields: ["id", "account_id"],
-        }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+        const existing = yield* runAdDistilled(
+          "meta",
+          creds,
+          httpClient,
+          getCampaign({
+            campaign_id: input.targetRef,
+            fields: ["id", "account_id"],
+          }),
+        );
 
         yield* verifyMetaCampaignOwnership(
           existing.account_id,
@@ -544,19 +560,29 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
 
         if (/^\d+$/u.test(input.previousValueSnapshot)) {
           const prevCents = Number.parseInt(input.previousValueSnapshot, 10);
-          yield* updateCampaign({
-            campaign_id: input.targetRef,
-            daily_budget: Number.isFinite(prevCents) ? prevCents : 0,
-          }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+          yield* runAdDistilled(
+            "meta",
+            creds,
+            httpClient,
+            updateCampaign({
+              campaign_id: input.targetRef,
+              daily_budget: Number.isFinite(prevCents) ? prevCents : 0,
+            }).pipe(MetaRetry.none),
+          );
 
           return { reverted: true };
         }
 
         if (input.previousValueSnapshot === "ACTIVE" || input.previousValueSnapshot === "PAUSED") {
-          yield* updateCampaign({
-            campaign_id: input.targetRef,
-            status: input.previousValueSnapshot,
-          }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+          yield* runAdDistilled(
+            "meta",
+            creds,
+            httpClient,
+            updateCampaign({
+              campaign_id: input.targetRef,
+              status: input.previousValueSnapshot,
+            }).pipe(MetaRetry.none),
+          );
 
           return { reverted: true };
         }

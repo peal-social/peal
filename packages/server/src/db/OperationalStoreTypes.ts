@@ -462,6 +462,12 @@ export interface OperationalStoreShape {
   readonly getJob: (
     jobId: string,
   ) => Effect.Effect<ScheduledJobRecord | null, OperationalStoreError>;
+  readonly getPublishFingerprint: (
+    fingerprint: string,
+  ) => Effect.Effect<
+    { readonly confirmed: boolean; readonly postId: string } | null,
+    OperationalStoreError
+  >;
   readonly pruneExpiredOAuthStates: (nowMs: number) => Effect.Effect<number, OperationalStoreError>;
   readonly pruneExpiredPublishFingerprints: (
     nowMs: number,
@@ -472,6 +478,10 @@ export interface OperationalStoreShape {
   readonly pruneOldScheduledJobs: (
     olderThanMs: number,
   ) => Effect.Effect<number, OperationalStoreError>;
+  readonly reapExpiredFinalAttemptJobs: (
+    kind: ScheduledJobKind,
+    limit?: number,
+  ) => Effect.Effect<readonly ScheduledJobRecord[], OperationalStoreError>;
   readonly releaseFingerprint: (
     fingerprint: string,
     postId: string,

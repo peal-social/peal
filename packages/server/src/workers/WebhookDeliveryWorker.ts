@@ -15,6 +15,7 @@ import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { WebhookDeliveryPayloadSchema } from "./PostDispatchWorker.ts";
 import {
   catchAndWarnWorkerFailure,
+  isolateWorkerItemDefect,
   orElseWarnWorkerFailure,
   warnWorkerFailure,
 } from "./WorkerMetrics.ts";
@@ -475,7 +476,16 @@ export const runWebhookDeliveryOnce = (
             failed += 1;
             quarantined += 1;
           }
-        }),
+        }).pipe(
+          isolateWorkerItemDefect({
+            entityId: job.id,
+            fallback: () => undefined,
+            message: "Unexpected defect while processing webhookDelivery job",
+            operation: "process_webhook_job",
+            worker: "webhook-delivery",
+            workspaceId: job.workspaceId,
+          }),
+        ),
       { concurrency: 8, discard: true },
     );
 

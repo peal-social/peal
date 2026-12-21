@@ -1,4 +1,5 @@
 import * as XCredentials from "@distilled.cloud/x/Credentials";
+import * as XRetry from "@distilled.cloud/x/Retry";
 import {
   appendMediaUpload,
   createMediaMetadata,
@@ -24,6 +25,7 @@ import {
   classifyDistilledError,
   pollUntilReady,
   runDistilled,
+  runPrePublishDistilled,
 } from "./SocialAdapter.ts";
 
 const X_CHUNK_BYTES = 2 * 1024 * 1024;
@@ -154,7 +156,7 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
         let mediaId: string | undefined;
 
         if (!isVideo && bytes.byteLength <= X_DIRECT_UPLOAD_MAX_BYTES) {
-          const uploaded = yield* runDistilled(
+          const uploaded = yield* runPrePublishDistilled(
             "x",
             creds,
             httpClient,
@@ -166,7 +168,7 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
 
           mediaId = uploaded.data?.id;
         } else {
-          const init = yield* runDistilled(
+          const init = yield* runPrePublishDistilled(
             "x",
             creds,
             httpClient,
@@ -189,7 +191,7 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
           let segmentIndex = 0;
           for (let offset = 0; offset < bytes.byteLength; offset += X_CHUNK_BYTES) {
             const chunk = bytes.subarray(offset, offset + X_CHUNK_BYTES);
-            yield* runDistilled(
+            yield* runPrePublishDistilled(
               "x",
               creds,
               httpClient,
@@ -202,7 +204,7 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
             segmentIndex += 1;
           }
 
-          const finalized = yield* runDistilled(
+          const finalized = yield* runPrePublishDistilled(
             "x",
             creds,
             httpClient,
@@ -222,7 +224,7 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
               poll: (attempt) =>
                 (attempt === 0
                   ? Effect.succeed(finalized.data)
-                  : runDistilled(
+                  : runPrePublishDistilled(
                       "x",
                       creds,
                       httpClient,
@@ -314,7 +316,7 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
             : {}),
           ...(previousId !== undefined ? { reply: { in_reply_to_tweet_id: previousId } } : {}),
           text: segment,
-        }),
+        }).pipe(XRetry.none),
       ).pipe(Effect.result);
 
       if (responseExit._tag === "Failure") {

@@ -6,12 +6,18 @@ import {
   getMediaInsights,
   listProfilePosts,
 } from "@distilled.cloud/meta-threads/meta-threads";
+import * as ThreadsRetry from "@distilled.cloud/meta-threads/Retry";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { PollStepResult, SocialPlatformAdapter } from "./SocialAdapter.ts";
-import { SocialAdapterError, pollUntilReady, runDistilled } from "./SocialAdapter.ts";
+import {
+  SocialAdapterError,
+  pollUntilReady,
+  runDistilled,
+  runPrePublishDistilled,
+} from "./SocialAdapter.ts";
 
 /**
  * Threads adapter powered by `@distilled.cloud/meta-threads`:
@@ -108,10 +114,9 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     const pollContainer = (id: string) =>
       pollUntilReady<undefined>({
         label: `Threads video container ${id}`,
-        maxAttempts: 20,
         platform: "threads",
         poll: () =>
-          runDistilled(
+          runPrePublishDistilled(
             "threads",
             creds,
             httpClient,
@@ -151,7 +156,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         (item) => {
           const isVideo = item.mimeType.startsWith("video/");
 
-          return runDistilled(
+          return runPrePublishDistilled(
             "threads",
             creds,
             httpClient,
@@ -183,7 +188,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         { concurrency: 3 },
       );
 
-      const parent = yield* runDistilled(
+      const parent = yield* runPrePublishDistilled(
         "threads",
         creds,
         httpClient,
@@ -197,7 +202,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
 
       containerId = parent.id;
     } else {
-      const container = yield* runDistilled(
+      const container = yield* runPrePublishDistilled(
         "threads",
         creds,
         httpClient,
@@ -219,7 +224,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
 
     if (containerId === undefined || containerId.length === 0) {
       return yield* new SocialAdapterError({
-        kind: "network_error",
+        kind: "pre_publish_error",
         platform: "threads",
         reason: "Threads createUserThreads returned no container id",
       });
@@ -236,7 +241,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       createUserThreadsPublish({
         creation_id: containerId,
         threads_user_id: threadsUserId,
-      }),
+      }).pipe(ThreadsRetry.none),
     );
 
     const rootId = published.id;
@@ -290,7 +295,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
           createUserThreadsPublish({
             creation_id: replyContainer.id,
             threads_user_id: threadsUserId,
-          }),
+          }).pipe(ThreadsRetry.none),
         ).pipe(Effect.result);
 
         if (replyPubExit._tag === "Failure") {

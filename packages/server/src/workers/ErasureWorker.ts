@@ -26,6 +26,7 @@ import { invalidatePostgresObjectCacheForWorkspace } from "../runtime/PostgresCl
 import { PostHogService } from "../telemetry/PostHogService.ts";
 import {
   catchAndWarnWorkerFailure,
+  isolateWorkerItemDefect,
   orElseWarnWorkerFailure,
   warnWorkerFailure,
 } from "./WorkerMetrics.ts";
@@ -714,7 +715,16 @@ export const runErasureOnce = (
 
           erasedWorkspaces += 1;
           purgedTablesTotal += outcome.success.purgedTables;
-        }),
+        }).pipe(
+          isolateWorkerItemDefect({
+            entityId: job.id,
+            fallback: () => undefined,
+            message: "Unexpected defect while processing erasure job",
+            operation: "process_erasure_job",
+            worker: "erasure",
+            workspaceId: job.workspaceId,
+          }),
+        ),
       { concurrency: 4, discard: true },
     );
 
@@ -829,7 +839,16 @@ export const runUserCleanupOnce = (
           }
 
           cleanedUsers += 1;
-        }),
+        }).pipe(
+          isolateWorkerItemDefect({
+            entityId: job.id,
+            fallback: () => undefined,
+            message: "Unexpected defect while processing userCleanup job",
+            operation: "process_user_cleanup_job",
+            worker: "user-cleanup",
+            workspaceId: job.workspaceId,
+          }),
+        ),
       { concurrency: 4, discard: true },
     );
 

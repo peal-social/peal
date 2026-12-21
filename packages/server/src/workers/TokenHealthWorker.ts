@@ -10,6 +10,7 @@ import type { SocialPlatform } from "@peal/shared/Platforms";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
@@ -22,7 +23,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault, encryptSecret } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
-import type { EncryptedOAuthTokenRecord } from "../db/OperationalStore.ts";
+import type { EncryptedOAuthTokenRecord, OperationalStoreError } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import {
   canAutoRefreshAdToken,
@@ -37,6 +38,7 @@ import { isAdNetwork, isSocialPlatform } from "../shared/ServerHelpers.ts";
 import {
   catchAndWarnWorkerFailure,
   formatTaggedError,
+  isolateWorkerItemDefect,
   orElseWarnWorkerFailure,
   warnWorkerFailure,
 } from "./WorkerMetrics.ts";
@@ -205,18 +207,283 @@ const isRowHealthyAt = (
   refreshLeadMs: number,
 ): boolean => row.expiresAtMs === null || row.expiresAtMs > nowMs + refreshLeadMs;
 
+type EncryptedRowLookup =
+  | { readonly _tag: "found"; readonly row: EncryptedOAuthTokenRecord }
+  | { readonly _tag: "missing" }
+  | { readonly _tag: "store_error"; readonly reason: string };
+
+const SAVE_ROTATED_TOKEN_MAX_ATTEMPTS = 3;
+const SAVE_ROTATED_TOKEN_BACKOFF_MS = [50, 150] as const;
+
+const readCurrentEncryptedRow = (
+  store: OperationalStore["Service"],
+  accountRefId: string,
+): Effect.Effect<EncryptedRowLookup> =>
+  store.getEncryptedToken(accountRefId).pipe(
+    Effect.result,
+    Effect.flatMap((res) => {
+      if (Result.isSuccess(res)) {
+        return Effect.succeed<EncryptedRowLookup>(
+          res.success === null ? { _tag: "missing" } : { _tag: "found", row: res.success },
+        );
+      }
+
+      const formatted = formatTaggedError(res.failure);
+
+      return warnWorkerFailure({
+        entityId: accountRefId,
+        errorTag: formatted.errorTag,
+        message: "Failed to re-read encrypted OAuth token row during token health check",
+        operation: "get_encrypted_token",
+        reason: formatted.reason,
+        worker: "token-health",
+      }).pipe(
+        Effect.as<EncryptedRowLookup>({
+          _tag: "store_error",
+          reason: formatted.reason,
+        }),
+      );
+    }),
+  );
+
+const persistRotatedTokenWithRetry = (
+  store: OperationalStore["Service"],
+  record: EncryptedOAuthTokenRecord,
+): Effect.Effect<Result.Result<void, OperationalStoreError>> =>
+  Effect.gen(function* () {
+    let lastResult: Result.Result<void, OperationalStoreError> = Result.succeed(undefined);
+
+    for (let attempt = 0; attempt < SAVE_ROTATED_TOKEN_MAX_ATTEMPTS; attempt += 1) {
+      lastResult = yield* store.saveEncryptedToken(record).pipe(Effect.result);
+      if (Result.isSuccess(lastResult)) {
+        return lastResult;
+      }
+
+      const delayMs = SAVE_ROTATED_TOKEN_BACKOFF_MS[attempt];
+      if (delayMs !== undefined) {
+        yield* Effect.sleep(Duration.millis(delayMs));
+      }
+    }
+
+    return lastResult;
+  });
+
+interface RotatedTokenPayload {
+  readonly accessToken: Redacted.Redacted<string>;
+  readonly expiresAtMs: number | null;
+  readonly providerUserId?: string | null;
+  readonly refreshToken: Redacted.Redacted<string> | null;
+  readonly scopes?: string;
+}
+
+type GuardedRowCheck =
+  | { readonly _tag: "proceed"; readonly baseRow: EncryptedOAuthTokenRecord }
+  | { readonly _tag: "stop"; readonly outcome: RefreshAttemptOutcome };
+
+const checkRotationRowGuard = (
+  store: OperationalStore["Service"],
+  beforeRow: EncryptedOAuthTokenRecord,
+): Effect.Effect<GuardedRowCheck> =>
+  readCurrentEncryptedRow(store, beforeRow.accountRefId).pipe(
+    Effect.map((lookup): GuardedRowCheck => {
+      if (lookup._tag === "missing") {
+        return { _tag: "stop", outcome: { kind: "disconnected_purged" } };
+      }
+      if (lookup._tag === "found" && !isSameEncryptedCredential(beforeRow, lookup.row)) {
+        return { _tag: "stop", outcome: { kind: "healthy_skip" } };
+      }
+      return {
+        _tag: "proceed",
+        baseRow: lookup._tag === "found" ? lookup.row : beforeRow,
+      };
+    }),
+  );
+
+const encryptRotatedTokenPair = (input: {
+  readonly beforeRow: EncryptedOAuthTokenRecord;
+  readonly encryptOp: string;
+  readonly label: string;
+  readonly masterSecret: string;
+  readonly rotated: RotatedTokenPayload;
+}): Effect.Effect<{
+  readonly accessCiphertext: string;
+  readonly refreshCiphertext: string | null;
+} | null> =>
+  Effect.gen(function* () {
+    const accessRes = yield* encryptSecret(
+      input.masterSecret,
+      Redacted.value(input.rotated.accessToken),
+    ).pipe(Effect.result);
+    if (Result.isFailure(accessRes)) {
+      yield* warnWorkerFailure({
+        entityId: input.beforeRow.accountRefId,
+        errorTag: accessRes.failure._tag,
+        message: `Failed to encrypt rotated ${input.label} access token`,
+        operation: input.encryptOp,
+        reason: accessRes.failure.reason,
+        worker: "token-health",
+        workspaceId: input.beforeRow.workspaceId,
+      });
+      return null;
+    }
+
+    const refreshRes =
+      input.rotated.refreshToken !== null
+        ? yield* encryptSecret(input.masterSecret, Redacted.value(input.rotated.refreshToken)).pipe(
+            Effect.result,
+          )
+        : Result.succeed<string | null>(null);
+    if (Result.isFailure(refreshRes)) {
+      yield* warnWorkerFailure({
+        entityId: input.beforeRow.accountRefId,
+        errorTag: refreshRes.failure._tag,
+        message: `Failed to encrypt rotated ${input.label} refresh token`,
+        operation: input.encryptOp,
+        reason: refreshRes.failure.reason,
+        worker: "token-health",
+        workspaceId: input.beforeRow.workspaceId,
+      });
+      return null;
+    }
+
+    return {
+      accessCiphertext: accessRes.success,
+      refreshCiphertext: refreshRes.success,
+    };
+  });
+
+type UninterruptibleRotationOutcome<T extends RotatedTokenPayload> =
+  | { readonly _tag: "done"; readonly outcome: RefreshAttemptOutcome }
+  | {
+      readonly _tag: "persisted";
+      readonly accessCiphertext: string;
+      readonly rotated: T;
+    };
+
+const handleFailedTokenRefresh = (input: {
+  readonly beforeRow: EncryptedOAuthTokenRecord;
+  readonly code: string;
+  readonly effectiveExpiresAtMs: number;
+  readonly label: string;
+  readonly reason: string;
+  readonly refreshOp: string;
+  readonly store: OperationalStore["Service"];
+}): Effect.Effect<RefreshAttemptOutcome> =>
+  Effect.gen(function* () {
+    yield* warnWorkerFailure({
+      entityId: input.beforeRow.accountRefId,
+      errorTag: input.code,
+      message: `Failed to refresh ${input.label} OAuth token`,
+      operation: input.refreshOp,
+      reason: input.reason,
+      worker: "token-health",
+      workspaceId: input.beforeRow.workspaceId,
+    });
+
+    const failGuard = yield* checkRotationRowGuard(input.store, input.beforeRow);
+    if (failGuard._tag === "stop") {
+      return failGuard.outcome;
+    }
+
+    const kind =
+      input.code === "http_error" || input.code === "invalid_response" ? "failed" : "not_attempted";
+    return { expiresAtMs: input.effectiveExpiresAtMs, kind };
+  });
+
+const executeUninterruptibleTokenRotation = <T extends RotatedTokenPayload, R>(input: {
+  readonly beforeRow: EncryptedOAuthTokenRecord;
+  readonly effectiveExpiresAtMs: number;
+  readonly encryptOp: string;
+  readonly label: string;
+  readonly masterSecret: string;
+  readonly persistOp: string;
+  readonly refreshEffect: Effect.Effect<T, { readonly code: string; readonly reason: string }, R>;
+  readonly refreshOp: string;
+  readonly store: OperationalStore["Service"];
+}): Effect.Effect<UninterruptibleRotationOutcome<T>, never, R> =>
+  Effect.uninterruptible(
+    Effect.gen(function* () {
+      const refreshResult = yield* input.refreshEffect.pipe(Effect.result);
+      if (Result.isFailure(refreshResult)) {
+        const outcome = yield* handleFailedTokenRefresh({
+          beforeRow: input.beforeRow,
+          code: refreshResult.failure.code,
+          effectiveExpiresAtMs: input.effectiveExpiresAtMs,
+          label: input.label,
+          reason: refreshResult.failure.reason,
+          refreshOp: input.refreshOp,
+          store: input.store,
+        });
+        return { _tag: "done" as const, outcome };
+      }
+
+      const rotated = refreshResult.success;
+      const preEncryptGuard = yield* checkRotationRowGuard(input.store, input.beforeRow);
+      if (preEncryptGuard._tag === "stop") {
+        return { _tag: "done" as const, outcome: preEncryptGuard.outcome };
+      }
+
+      const encrypted = yield* encryptRotatedTokenPair({
+        beforeRow: input.beforeRow,
+        encryptOp: input.encryptOp,
+        label: input.label,
+        masterSecret: input.masterSecret,
+        rotated,
+      });
+      if (encrypted === null) {
+        return {
+          _tag: "done" as const,
+          outcome: { expiresAtMs: input.effectiveExpiresAtMs, kind: "failed" as const },
+        };
+      }
+
+      const preWriteGuard = yield* checkRotationRowGuard(input.store, input.beforeRow);
+      if (preWriteGuard._tag === "stop") {
+        return { _tag: "done" as const, outcome: preWriteGuard.outcome };
+      }
+
+      const baseRow = preWriteGuard.baseRow;
+      const persisted = yield* persistRotatedTokenWithRetry(input.store, {
+        ...baseRow,
+        accessTokenCiphertext: encrypted.accessCiphertext,
+        expiresAtMs: rotated.expiresAtMs,
+        providerUserId: rotated.providerUserId ?? baseRow.providerUserId ?? null,
+        refreshTokenCiphertext: encrypted.refreshCiphertext,
+        ...(rotated.scopes !== undefined ? { scopes: rotated.scopes } : {}),
+      });
+
+      if (Result.isFailure(persisted)) {
+        const formatted = formatTaggedError(persisted.failure);
+        yield* warnWorkerFailure({
+          entityId: input.beforeRow.accountRefId,
+          errorTag: formatted.errorTag,
+          message: `Failed to persist rotated ${input.label} OAuth token`,
+          operation: input.persistOp,
+          reason: formatted.reason,
+          worker: "token-health",
+          workspaceId: input.beforeRow.workspaceId,
+        });
+
+        return {
+          _tag: "done" as const,
+          outcome: { expiresAtMs: input.effectiveExpiresAtMs, kind: "failed" as const },
+        };
+      }
+
+      return {
+        _tag: "persisted" as const,
+        accessCiphertext: encrypted.accessCiphertext,
+        rotated,
+      };
+    }),
+  );
+
 const getCurrentEncryptedRow = (
   store: OperationalStore["Service"],
   accountRefId: string,
 ): Effect.Effect<EncryptedOAuthTokenRecord | null> =>
-  store.getEncryptedToken(accountRefId).pipe(
-    orElseWarnWorkerFailure({
-      entityId: accountRefId,
-      fallback: () => null,
-      message: "Failed to re-read encrypted OAuth token row during token health check",
-      operation: "get_encrypted_token",
-      worker: "token-health",
-    }),
+  readCurrentEncryptedRow(store, accountRefId).pipe(
+    Effect.map((lookup) => (lookup._tag === "found" ? lookup.row : null)),
   );
 
 const attemptAdTokenRefresh = (
@@ -301,116 +568,19 @@ const attemptAdTokenRefresh = (
         : { expiresAtMs: effectiveExpiresAtMs, kind: "not_attempted" };
     }
 
-    const refreshResult = yield* refreshAdOAuthToken(stored).pipe(Effect.result);
-    if (Result.isFailure(refreshResult)) {
-      const code = refreshResult.failure.code;
-      yield* warnWorkerFailure({
-        entityId: beforeRow.accountRefId,
-        errorTag: code,
-        message: `Failed to refresh ${network} ad OAuth token`,
-        operation: "refresh_ad_token",
-        reason: refreshResult.failure.reason,
-        worker: "token-health",
-        workspaceId: beforeRow.workspaceId,
-      });
+    const rotationOutcome = yield* executeUninterruptibleTokenRotation({
+      beforeRow,
+      effectiveExpiresAtMs,
+      encryptOp: "encrypt_rotated_ad_token",
+      label: `${network} ad`,
+      masterSecret: Redacted.value(config.encryptionKey),
+      persistOp: "persist_rotated_ad_token",
+      refreshEffect: refreshAdOAuthToken(stored),
+      refreshOp: "refresh_ad_token",
+      store,
+    });
 
-      const afterFailRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
-      if (afterFailRow === null) {
-        return { kind: "disconnected_purged" };
-      }
-      if (!isSameEncryptedCredential(beforeRow, afterFailRow)) {
-        return { kind: "healthy_skip" };
-      }
-
-      return code === "http_error" || code === "invalid_response"
-        ? { expiresAtMs: effectiveExpiresAtMs, kind: "failed" }
-        : { expiresAtMs: effectiveExpiresAtMs, kind: "not_attempted" };
-    }
-
-    const rotated = refreshResult.success;
-    const preEncryptRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
-    if (preEncryptRow === null) {
-      return { kind: "disconnected_purged" };
-    }
-    if (!isSameEncryptedCredential(beforeRow, preEncryptRow)) {
-      return { kind: "healthy_skip" };
-    }
-
-    // Pre-encrypt before the final vault re-check + saveEncryptedToken so async WebCrypto latency
-    // cannot reopen a stale-write/resurrection window and concurrent row metadata is preserved.
-    const masterSecret = Redacted.value(config.encryptionKey);
-    const accessCiphertextRes = yield* encryptSecret(
-      masterSecret,
-      Redacted.value(rotated.accessToken),
-    ).pipe(Effect.result);
-    if (Result.isFailure(accessCiphertextRes)) {
-      yield* warnWorkerFailure({
-        entityId: beforeRow.accountRefId,
-        errorTag: accessCiphertextRes.failure._tag,
-        message: `Failed to encrypt rotated ${network} ad access token`,
-        operation: "encrypt_rotated_ad_token",
-        reason: accessCiphertextRes.failure.reason,
-        worker: "token-health",
-        workspaceId: beforeRow.workspaceId,
-      });
-
-      return { expiresAtMs: effectiveExpiresAtMs, kind: "failed" };
-    }
-
-    const refreshCiphertextRes =
-      rotated.refreshToken !== null
-        ? yield* encryptSecret(masterSecret, Redacted.value(rotated.refreshToken)).pipe(
-            Effect.result,
-          )
-        : Result.succeed<string | null>(null);
-    if (Result.isFailure(refreshCiphertextRes)) {
-      yield* warnWorkerFailure({
-        entityId: beforeRow.accountRefId,
-        errorTag: refreshCiphertextRes.failure._tag,
-        message: `Failed to encrypt rotated ${network} ad refresh token`,
-        operation: "encrypt_rotated_ad_token",
-        reason: refreshCiphertextRes.failure.reason,
-        worker: "token-health",
-        workspaceId: beforeRow.workspaceId,
-      });
-
-      return { expiresAtMs: effectiveExpiresAtMs, kind: "failed" };
-    }
-
-    const preWriteRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
-    if (preWriteRow === null) {
-      return { kind: "disconnected_purged" };
-    }
-    if (!isSameEncryptedCredential(beforeRow, preWriteRow)) {
-      return { kind: "healthy_skip" };
-    }
-
-    const persisted = yield* store
-      .saveEncryptedToken({
-        ...preWriteRow,
-        accessTokenCiphertext: accessCiphertextRes.success,
-        expiresAtMs: rotated.expiresAtMs,
-        providerUserId: rotated.providerUserId ?? preWriteRow.providerUserId ?? null,
-        refreshTokenCiphertext: refreshCiphertextRes.success,
-      })
-      .pipe(Effect.result);
-
-    if (Result.isFailure(persisted)) {
-      const formatted = formatTaggedError(persisted.failure);
-      yield* warnWorkerFailure({
-        entityId: beforeRow.accountRefId,
-        errorTag: formatted.errorTag,
-        message: `Failed to persist rotated ${network} ad OAuth token`,
-        operation: "persist_rotated_ad_token",
-        reason: formatted.reason,
-        worker: "token-health",
-        workspaceId: beforeRow.workspaceId,
-      });
-
-      return { expiresAtMs: effectiveExpiresAtMs, kind: "failed" };
-    }
-
-    return { kind: "refreshed" };
+    return rotationOutcome._tag === "done" ? rotationOutcome.outcome : { kind: "refreshed" };
   });
 
 const attemptSocialTokenRefresh = (
@@ -495,115 +665,23 @@ const attemptSocialTokenRefresh = (
         : { expiresAtMs: effectiveExpiresAtMs, kind: "not_attempted" };
     }
 
-    const refreshResult = yield* refreshSocialOAuthToken(stored).pipe(Effect.result);
-    if (Result.isFailure(refreshResult)) {
-      const code = refreshResult.failure.code;
-      yield* warnWorkerFailure({
-        entityId: beforeRow.accountRefId,
-        errorTag: code,
-        message: `Failed to refresh ${platform} social OAuth token`,
-        operation: "refresh_social_token",
-        reason: refreshResult.failure.reason,
-        worker: "token-health",
-        workspaceId: beforeRow.workspaceId,
-      });
+    const persistOutcome = yield* executeUninterruptibleTokenRotation({
+      beforeRow,
+      effectiveExpiresAtMs,
+      encryptOp: "encrypt_rotated_social_token",
+      label: `${platform} social`,
+      masterSecret: Redacted.value(config.encryptionKey),
+      persistOp: "persist_rotated_social_token",
+      refreshEffect: refreshSocialOAuthToken(stored),
+      refreshOp: "refresh_social_token",
+      store,
+    });
 
-      const afterFailRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
-      if (afterFailRow === null) {
-        return { kind: "disconnected_purged" };
-      }
-      if (!isSameEncryptedCredential(beforeRow, afterFailRow)) {
-        return { kind: "healthy_skip" };
-      }
-
-      return code === "http_error" || code === "invalid_response"
-        ? { expiresAtMs: effectiveExpiresAtMs, kind: "failed" }
-        : { expiresAtMs: effectiveExpiresAtMs, kind: "not_attempted" };
+    if (persistOutcome._tag === "done") {
+      return persistOutcome.outcome;
     }
 
-    const rotated = refreshResult.success;
-    const preEncryptRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
-    if (preEncryptRow === null) {
-      return { kind: "disconnected_purged" };
-    }
-    if (!isSameEncryptedCredential(beforeRow, preEncryptRow)) {
-      return { kind: "healthy_skip" };
-    }
-
-    // Pre-encrypt before the final vault re-check + saveEncryptedToken so async WebCrypto latency
-    // cannot reopen a stale-write/resurrection window and concurrent row metadata is preserved.
-    const masterSecret = Redacted.value(config.encryptionKey);
-    const accessCiphertextRes = yield* encryptSecret(
-      masterSecret,
-      Redacted.value(rotated.accessToken),
-    ).pipe(Effect.result);
-    if (Result.isFailure(accessCiphertextRes)) {
-      yield* warnWorkerFailure({
-        entityId: beforeRow.accountRefId,
-        errorTag: accessCiphertextRes.failure._tag,
-        message: `Failed to encrypt rotated ${platform} social access token`,
-        operation: "encrypt_rotated_social_token",
-        reason: accessCiphertextRes.failure.reason,
-        worker: "token-health",
-        workspaceId: beforeRow.workspaceId,
-      });
-
-      return { expiresAtMs: effectiveExpiresAtMs, kind: "failed" };
-    }
-
-    const refreshCiphertextRes =
-      rotated.refreshToken !== null
-        ? yield* encryptSecret(masterSecret, Redacted.value(rotated.refreshToken)).pipe(
-            Effect.result,
-          )
-        : Result.succeed<string | null>(null);
-    if (Result.isFailure(refreshCiphertextRes)) {
-      yield* warnWorkerFailure({
-        entityId: beforeRow.accountRefId,
-        errorTag: refreshCiphertextRes.failure._tag,
-        message: `Failed to encrypt rotated ${platform} social refresh token`,
-        operation: "encrypt_rotated_social_token",
-        reason: refreshCiphertextRes.failure.reason,
-        worker: "token-health",
-        workspaceId: beforeRow.workspaceId,
-      });
-
-      return { expiresAtMs: effectiveExpiresAtMs, kind: "failed" };
-    }
-
-    const preWriteRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
-    if (preWriteRow === null) {
-      return { kind: "disconnected_purged" };
-    }
-    if (!isSameEncryptedCredential(beforeRow, preWriteRow)) {
-      return { kind: "healthy_skip" };
-    }
-
-    const persisted = yield* store
-      .saveEncryptedToken({
-        ...preWriteRow,
-        accessTokenCiphertext: accessCiphertextRes.success,
-        expiresAtMs: rotated.expiresAtMs,
-        providerUserId: rotated.providerUserId ?? preWriteRow.providerUserId ?? null,
-        refreshTokenCiphertext: refreshCiphertextRes.success,
-        scopes: rotated.scopes ?? preWriteRow.scopes,
-      })
-      .pipe(Effect.result);
-
-    if (Result.isFailure(persisted)) {
-      const formatted = formatTaggedError(persisted.failure);
-      yield* warnWorkerFailure({
-        entityId: beforeRow.accountRefId,
-        errorTag: formatted.errorTag,
-        message: `Failed to persist rotated ${platform} social OAuth token`,
-        operation: "persist_rotated_social_token",
-        reason: formatted.reason,
-        worker: "token-health",
-        workspaceId: beforeRow.workspaceId,
-      });
-
-      return { expiresAtMs: effectiveExpiresAtMs, kind: "failed" };
-    }
+    const { accessCiphertext, rotated } = persistOutcome;
 
     const domainResult = yield* peal
       .RefreshSocialAccountToken(
@@ -622,7 +700,7 @@ const attemptSocialTokenRefresh = (
       const afterDisconnectRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
       if (
         afterDisconnectRow !== null &&
-        afterDisconnectRow.accessTokenCiphertext === accessCiphertextRes.success
+        afterDisconnectRow.accessTokenCiphertext === accessCiphertext
       ) {
         yield* vault.deleteCredential(beforeRow.workspaceId, beforeRow.accountRefId).pipe(
           catchAndWarnWorkerFailure({
@@ -656,7 +734,7 @@ const attemptSocialTokenRefresh = (
     const afterDomainRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
     if (
       afterDomainRow !== null &&
-      afterDomainRow.accessTokenCiphertext !== accessCiphertextRes.success &&
+      afterDomainRow.accessTokenCiphertext !== accessCiphertext &&
       (afterDomainRow.expiresAtMs === null ||
         (rotated.expiresAtMs !== null && afterDomainRow.expiresAtMs > rotated.expiresAtMs))
     ) {
@@ -1178,7 +1256,16 @@ export const runTokenHealthOnce = (
           if (pendingAlert !== null) {
             yield* deliverPendingOwnerAlert(pendingAlert);
           }
-        }),
+        }).pipe(
+          isolateWorkerItemDefect({
+            entityId: token.accountRefId,
+            fallback: () => undefined,
+            message: "Unexpected defect while processing token health item",
+            operation: "process_token_health_item",
+            worker: "token-health",
+            workspaceId: token.workspaceId,
+          }),
+        ),
       { concurrency: 6, discard: true },
     );
 

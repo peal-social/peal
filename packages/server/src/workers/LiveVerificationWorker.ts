@@ -7,13 +7,14 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
-import { TokenVault } from "../auth/TokenVault.ts";
+import { TokenVault, isPermanentVaultCredentialError } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { LiveVerificationPayloadSchema } from "./PostDispatchWorker.ts";
 import {
   catchAndWarnWorkerFailure,
+  isolateWorkerItemDefect,
   orElseWarnWorkerFailure,
   warnWorkerFailure,
 } from "./WorkerMetrics.ts";
@@ -83,11 +84,6 @@ const withLiveVerificationTargetLock = <A, E, R>(
       }),
   );
 };
-
-const isPermanentVaultCredentialError = (reason: string): boolean =>
-  reason.startsWith("No encrypted social credentials found") ||
-  reason.includes("does not belong to workspace") ||
-  reason.includes(", expected ");
 
 const isCancelledOrTargetDropped = (
   postsView: {
@@ -211,7 +207,7 @@ export const runLiveVerificationOnce = (
 
           if (Result.isFailure(storedResult)) {
             const reason = storedResult.failure.reason;
-            if (!isPermanentVaultCredentialError(reason)) {
+            if (!isPermanentVaultCredentialError(storedResult.failure)) {
               if (job.attempts < job.maxAttempts) {
                 const nowMs = yield* Clock.currentTimeMillis;
                 const backoffMs = Math.min(
@@ -363,6 +359,7 @@ export const runLiveVerificationOnce = (
               if (Result.isFailure(outcome)) {
                 const isTransient =
                   outcome.failure.kind === "rate_limited" ||
+                  outcome.failure.kind === "pre_publish_error" ||
                   outcome.failure.kind === "network_error";
                 yield* warnWorkerFailure({
                   entityId: job.id,
@@ -536,7 +533,16 @@ export const runLiveVerificationOnce = (
                 ),
             { concurrency: 4, discard: true },
           );
-        }),
+        }).pipe(
+          isolateWorkerItemDefect({
+            entityId: job.id,
+            fallback: () => undefined,
+            message: "Unexpected defect while processing liveVerification job",
+            operation: "process_live_verification_job",
+            worker: "live-verification",
+            workspaceId: job.workspaceId,
+          }),
+        ),
       { concurrency: 6, discard: true },
     );
 

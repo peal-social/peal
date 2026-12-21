@@ -14,6 +14,7 @@ export const SocialAdapterErrorKind = Schema.Literals([
   "rate_limited",
   "content_rejected",
   "media_rejected",
+  "pre_publish_error",
   "network_error",
   "verification_unconfirmed",
 ]);
@@ -144,9 +145,12 @@ const STATUS_400_OR_422_RE = /\b(?:400|422)\b/u;
 
 export interface DistilledErrorLike {
   readonly _tag?: string;
+  readonly body?: unknown;
+  readonly code?: number | string;
+  readonly detail?: string;
   readonly message?: string;
   readonly reason?: string;
-  readonly status?: number;
+  readonly status?: number | string;
   readonly statusCode?: number;
 }
 
@@ -164,10 +168,34 @@ export type DistilledErrorInput =
 
 const StructuredDistilledErrorSchema = Schema.Struct({
   _tag: Schema.optional(Schema.String),
+  body: Schema.optional(Schema.Unknown),
+  code: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),
+  detail: Schema.optional(Schema.String),
   message: Schema.optional(Schema.String),
   reason: Schema.optional(Schema.String),
-  status: Schema.optional(Schema.Finite),
+  status: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),
   statusCode: Schema.optional(Schema.Finite),
+});
+
+const DistilledBodyDetailsSchema = Schema.Struct({
+  detail: Schema.optional(Schema.String),
+  error: Schema.optional(
+    Schema.Struct({
+      errors: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            domain: Schema.optional(Schema.String),
+            message: Schema.optional(Schema.String),
+            reason: Schema.optional(Schema.String),
+          }),
+        ),
+      ),
+      message: Schema.optional(Schema.String),
+      status: Schema.optional(Schema.String),
+    }),
+  ),
+  message: Schema.optional(Schema.String),
+  title: Schema.optional(Schema.String),
 });
 
 const DISTILLED_TAG_KINDS: ReadonlyMap<string, SocialAdapterErrorKind> = new Map([
@@ -179,18 +207,99 @@ const DISTILLED_TAG_KINDS: ReadonlyMap<string, SocialAdapterErrorKind> = new Map
   ["InternalServerError", "network_error"],
   ["Locked", "network_error"],
   ["NotFound", "content_rejected"],
+  ["PermissionDenied", "auth_expired"],
+  ["ResourceExhausted", "rate_limited"],
   ["ServiceUnavailable", "network_error"],
   ["TooManyRequests", "rate_limited"],
   ["Unauthorized", "auth_expired"],
   ["UnprocessableEntity", "content_rejected"],
 ]);
 
-const classifyByTag = (tag: string): SocialAdapterErrorKind | null =>
-  DISTILLED_TAG_KINDS.get(tag) ?? null;
+const QUOTA_OR_RATE_LIMIT_NEEDLES = [
+  "quotaexceeded",
+  "quota exceeded",
+  "exceeded your quota",
+  "ratelimitexceeded",
+  "userratelimitexceeded",
+  "dailylimitexceeded",
+  "uploadlimitexceeded",
+  "rate limit",
+  "too many requests",
+  "toomanyrequests",
+  "resource_exhausted",
+] as const;
 
-const classifyByStatus = (status: number): SocialAdapterErrorKind | null => {
-  if (status === 401 || status === 403) {
+const FORBIDDEN_CONTENT_REJECTED_NEEDLES = [
+  "duplicate content",
+  "duplicate tweet",
+  "duplicate post",
+  "not allowed to create a tweet",
+  "not allowed to reply",
+  "restricted who can reply",
+  "reply to this conversation is not allowed",
+  "violates our rules",
+  "community guidelines",
+  "content policy",
+  "automated spam",
+] as const;
+
+const collectBodyErrorParts = (
+  parsedBody: typeof DistilledBodyDetailsSchema.Type,
+): readonly string[] => {
+  const nestedErrors = (parsedBody.error?.errors ?? []).flatMap((item) => [
+    item.reason,
+    item.message,
+  ]);
+  return [parsedBody.detail, parsedBody.message, parsedBody.error?.message, ...nestedErrors].filter(
+    (part): part is string => part !== undefined && part.length > 0,
+  );
+};
+
+const extractSemanticErrorText = (
+  reason: string,
+  structured: typeof StructuredDistilledErrorSchema.Type | undefined,
+): string => {
+  const parsedBody =
+    structured?.body !== undefined
+      ? Option.getOrUndefined(
+          Schema.decodeUnknownOption(DistilledBodyDetailsSchema)(structured.body),
+        )
+      : undefined;
+  const parts = [
+    reason,
+    ...(structured?.detail !== undefined ? [structured.detail] : []),
+    ...(parsedBody !== undefined ? collectBodyErrorParts(parsedBody) : []),
+  ];
+  return parts.join(" ").toLowerCase();
+};
+
+const classifyForbiddenSemantics = (semanticLower: string): SocialAdapterErrorKind => {
+  if (QUOTA_OR_RATE_LIMIT_NEEDLES.some((needle) => semanticLower.includes(needle))) {
+    return "rate_limited";
+  }
+  if (FORBIDDEN_CONTENT_REJECTED_NEEDLES.some((needle) => semanticLower.includes(needle))) {
+    return "content_rejected";
+  }
+  return "auth_expired";
+};
+
+const classifyByTag = (tag: string, semanticLower: string): SocialAdapterErrorKind | null => {
+  const mapped = DISTILLED_TAG_KINDS.get(tag) ?? null;
+  if (mapped === null) {
+    return null;
+  }
+  if (tag === "Forbidden" || tag === "PermissionDenied") {
+    return classifyForbiddenSemantics(semanticLower);
+  }
+  return mapped;
+};
+
+const classifyByStatus = (status: number, semanticLower: string): SocialAdapterErrorKind | null => {
+  if (status === 401) {
     return "auth_expired";
+  }
+  if (status === 403) {
+    return classifyForbiddenSemantics(semanticLower);
   }
   if (status === 429) {
     return "rate_limited";
@@ -206,11 +315,16 @@ const classifyByMessage = (message: string): SocialAdapterErrorKind => {
 
   if (
     STATUS_429_RE.test(lower) ||
-    lower.includes("rate limit") ||
-    lower.includes("too many requests") ||
-    lower.includes("toomanyrequests")
+    QUOTA_OR_RATE_LIMIT_NEEDLES.some((needle) => lower.includes(needle))
   ) {
     return "rate_limited";
+  }
+
+  if (
+    (STATUS_401_OR_403_RE.test(lower) || lower.includes("forbidden")) &&
+    FORBIDDEN_CONTENT_REJECTED_NEEDLES.some((needle) => lower.includes(needle))
+  ) {
+    return "content_rejected";
   }
 
   if (
@@ -265,7 +379,7 @@ const formatDistilledReason = (
 
   if (structured !== undefined) {
     const tag = structured._tag;
-    const detail = structured.message ?? structured.reason;
+    const detail = structured.message ?? structured.detail ?? structured.reason;
     if (tag !== undefined && detail !== undefined && detail.length > 0) {
       return `${tag}: ${detail}`;
     }
@@ -296,24 +410,44 @@ export const classifyDistilledError = (
     Schema.decodeUnknownOption(StructuredDistilledErrorSchema)(err),
   );
   const reason = formatDistilledReason(err, structured);
+  const semanticLower = extractSemanticErrorText(reason, structured);
 
-  const tagKind = structured?._tag !== undefined ? classifyByTag(structured._tag) : null;
+  const tagKind =
+    structured?._tag !== undefined ? classifyByTag(structured._tag, semanticLower) : null;
   if (tagKind !== null) {
     return new SocialAdapterError({ kind: tagKind, platform, reason });
   }
 
-  const statusCode = structured?.status ?? structured?.statusCode;
-  const statusKind = statusCode !== undefined ? classifyByStatus(statusCode) : null;
+  const statusCandidates = [structured?.status, structured?.statusCode, structured?.code];
+  const statusCode = statusCandidates.find((value): value is number =>
+    Schema.is(Schema.Finite)(value),
+  );
+  const statusKind = statusCode !== undefined ? classifyByStatus(statusCode, semanticLower) : null;
   if (statusKind !== null) {
     return new SocialAdapterError({ kind: statusKind, platform, reason });
   }
 
   return new SocialAdapterError({
-    kind: classifyByMessage(reason),
+    kind: classifyByMessage(semanticLower),
     platform,
     reason,
   });
 };
+
+/**
+ * Downgrades an ambiguous `network_error` from a pre-publish step (media download, upload init,
+ * container creation, transcoding status poll) into a safely retryable `pre_publish_error` so
+ * `PostDispatchWorker` releases the publish fingerprint and retries instead of settling as
+ * unrecoverable `unconfirmed`.
+ */
+export const asPrePublishError = (err: SocialAdapterError): SocialAdapterError =>
+  err.kind === "network_error"
+    ? new SocialAdapterError({
+        kind: "pre_publish_error",
+        platform: err.platform,
+        reason: err.reason,
+      })
+    : err;
 
 /**
  * Shared runner providing credentials + SSRF-guarded `HttpClient` to a `@distilled.cloud/*`
@@ -336,6 +470,24 @@ export const runDistilled = <
     Effect.mapError((err) => classifyDistilledError(platform, err)),
   );
 
+/**
+ * Shared runner for pre-publish `@distilled.cloud/*` calls (media upload init, container
+ * creation, status polling) that have not committed a public post yet. Maps transient transport
+ * and 5xx failures to `pre_publish_error` instead of ambiguous `network_error`.
+ */
+export const runPrePublishDistilled = <
+  A,
+  E extends DistilledErrorInput,
+  C,
+  CE extends DistilledErrorInput = never,
+>(
+  platform: SocialPlatform,
+  creds: Layer.Layer<C, CE>,
+  httpClient: HttpClient.HttpClient,
+  effect: Effect.Effect<A, E, C | HttpClient.HttpClient>,
+): Effect.Effect<A, SocialAdapterError> =>
+  runDistilled(platform, creds, httpClient, effect).pipe(Effect.mapError(asPrePublishError));
+
 export type PollStepResult<A> =
   | { readonly _tag: "done"; readonly value: A }
   | { readonly _tag: "pending"; readonly delayMs?: number };
@@ -347,16 +499,20 @@ export const defaultPollBackoffMs = (attempt: number): number => {
   if (attempt < 6) {
     return 1000;
   }
-  return 2000;
+  if (attempt < 12) {
+    return 2000;
+  }
+  return 5000;
 };
 
 export const isTransientSocialAdapterError = (err: SocialAdapterError): boolean =>
-  err.kind === "network_error" || err.kind === "rate_limited";
+  err.kind === "network_error" || err.kind === "pre_publish_error" || err.kind === "rate_limited";
 
 /**
- * Polls an asynchronous media container/transcoding job with progressive backoff.
- * Propagates terminal auth/4xx/media errors immediately, retries only transient errors,
- * and fails with a retryable `network_error` if all attempts are exhausted before readiness.
+ * Polls an asynchronous media container/transcoding job with progressive backoff (~2+ min window
+ * at the default 36 attempts). Propagates terminal auth/4xx/media errors immediately, retries only
+ * transient errors, and fails with a safely retryable `pre_publish_error` if all attempts are
+ * exhausted before readiness.
  */
 export const pollUntilReady = <A>(input: {
   readonly label: string;
@@ -365,7 +521,7 @@ export const pollUntilReady = <A>(input: {
   readonly poll: (attempt: number) => Effect.Effect<PollStepResult<A>, SocialAdapterError>;
 }): Effect.Effect<A, SocialAdapterError> =>
   Effect.gen(function* () {
-    const maxAttempts = input.maxAttempts ?? 20;
+    const maxAttempts = input.maxAttempts ?? 36;
     let lastTransientError: SocialAdapterError | undefined;
 
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
@@ -395,7 +551,7 @@ export const pollUntilReady = <A>(input: {
     }
 
     return yield* new SocialAdapterError({
-      kind: "network_error",
+      kind: "pre_publish_error",
       platform: input.platform,
       reason:
         lastTransientError !== undefined

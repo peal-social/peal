@@ -7,12 +7,18 @@ import {
   listIGMediaInsights,
   listIGUserMedia,
 } from "@distilled.cloud/meta-business/meta-business";
+import * as MetaRetry from "@distilled.cloud/meta-business/Retry";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { PollStepResult, SocialPlatformAdapter } from "./SocialAdapter.ts";
-import { SocialAdapterError, pollUntilReady, runDistilled } from "./SocialAdapter.ts";
+import {
+  SocialAdapterError,
+  pollUntilReady,
+  runDistilled,
+  runPrePublishDistilled,
+} from "./SocialAdapter.ts";
 
 const readInsightNumber = (
   metrics: ReadonlyArray<{
@@ -118,10 +124,9 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
     const pollContainer = (containerId: string) =>
       pollUntilReady<undefined>({
         label: `Instagram video container ${containerId}`,
-        maxAttempts: 20,
         platform: "instagram",
         poll: () =>
-          runDistilled(
+          runPrePublishDistilled(
             "instagram",
             creds,
             httpClient,
@@ -159,7 +164,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
 
     if (format === "story") {
       const isVideo = firstMedia.mimeType.startsWith("video/");
-      const container = yield* runDistilled(
+      const container = yield* runPrePublishDistilled(
         "instagram",
         creds,
         httpClient,
@@ -176,7 +181,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
         input.targetOptions.platform === "instagram"
           ? (input.targetOptions.shareToFeed ?? true)
           : true;
-      const container = yield* runDistilled(
+      const container = yield* runPrePublishDistilled(
         "instagram",
         creds,
         httpClient,
@@ -196,7 +201,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
         (item) => {
           const isVideo = item.mimeType.startsWith("video/");
 
-          return runDistilled(
+          return runPrePublishDistilled(
             "instagram",
             creds,
             httpClient,
@@ -227,7 +232,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
         { concurrency: 3 },
       );
 
-      const parent = yield* runDistilled(
+      const parent = yield* runPrePublishDistilled(
         "instagram",
         creds,
         httpClient,
@@ -241,7 +246,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
 
       creationId = parent.id;
     } else {
-      const container = yield* runDistilled(
+      const container = yield* runPrePublishDistilled(
         "instagram",
         creds,
         httpClient,
@@ -277,7 +282,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
       createIGUserMediaPublish({
         creation_id: creationId,
         ig_user_id: igUserId,
-      }),
+      }).pipe(MetaRetry.none),
     );
 
     const mediaId = published.id;
@@ -306,7 +311,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
           createIGMediaComments({
             ig_media_id: mediaId,
             message: trimmedFirstComment,
-          }),
+          }).pipe(MetaRetry.none),
         ).pipe(Effect.result);
 
         if (commentExit._tag === "Success") {

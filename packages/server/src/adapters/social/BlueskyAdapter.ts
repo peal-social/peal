@@ -2,6 +2,7 @@ import { createRecord, getRecord, uploadBlob } from "@distilled.cloud/bluesky/at
 import { getAuthorFeed } from "@distilled.cloud/bluesky/bsky-feed";
 import { getJobStatus, uploadVideo } from "@distilled.cloud/bluesky/bsky-video";
 import * as BlueskyCredentials from "@distilled.cloud/bluesky/Credentials";
+import * as BlueskyRetry from "@distilled.cloud/bluesky/Retry";
 import { extractBlueskyFacets } from "@peal/shared/PostText";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -11,7 +12,12 @@ import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import { fetchMediaBytes } from "./MediaFetch.ts";
 import type { PollStepResult, SocialPlatformAdapter } from "./SocialAdapter.ts";
-import { SocialAdapterError, pollUntilReady, runDistilled } from "./SocialAdapter.ts";
+import {
+  SocialAdapterError,
+  pollUntilReady,
+  runDistilled,
+  runPrePublishDistilled,
+} from "./SocialAdapter.ts";
 
 export { extractBlueskyFacets, type BlueskyFacet } from "@peal/shared/PostText";
 
@@ -136,7 +142,7 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         videoAsset.url,
         input.workspaceId !== undefined ? { expectedWorkspaceId: input.workspaceId } : undefined,
       );
-      const uploadRes = yield* runDistilled(
+      const uploadRes = yield* runPrePublishDistilled(
         "bluesky",
         creds,
         httpClient,
@@ -152,10 +158,9 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       if (blob === undefined && uploadRes.jobId.length > 0) {
         blob = yield* pollUntilReady<NonNullable<typeof uploadRes.blob>>({
           label: `Bluesky video job ${uploadRes.jobId}`,
-          maxAttempts: 20,
           platform: "bluesky",
           poll: () =>
-            runDistilled(
+            runPrePublishDistilled(
               "bluesky",
               creds,
               httpClient,
@@ -194,7 +199,7 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
 
       if (blob === undefined) {
         return yield* new SocialAdapterError({
-          kind: "network_error",
+          kind: "pre_publish_error",
           platform: "bluesky",
           reason: `Bluesky video processing did not produce a ready blob for job ${uploadRes.jobId}`,
         });
@@ -218,7 +223,7 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
                 ? { expectedWorkspaceId: input.workspaceId }
                 : undefined,
             );
-            const blobRes = yield* runDistilled(
+            const blobRes = yield* runPrePublishDistilled(
               "bluesky",
               creds,
               httpClient,
@@ -273,7 +278,7 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
           text: input.text,
         },
         repo: input.credentials.externalAccountId,
-      }),
+      }).pipe(BlueskyRetry.none),
     );
 
     const threadIds: string[] = [rootCreated.uri];
@@ -302,7 +307,7 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
             text: part,
           },
           repo: input.credentials.externalAccountId,
-        }),
+        }).pipe(BlueskyRetry.none),
       ).pipe(Effect.result);
 
       if (replyExit._tag === "Failure") {
