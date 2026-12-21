@@ -107,6 +107,14 @@ const toLinkedInNativePost = (
  */
 export const makeLinkedInAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
   fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
+    // Share on LinkedIn (`urn:li:person:...`) grants publish-only `w_member_social`; reading
+    // author posts via `partnerApiPostsExternal.FINDER-author` requires Community Management
+    // API organization scopes (`urn:li:organization:...`). Skip personal profiles so periodic
+    // metrics sweeps do not emit recurring 403 errors every 30 minutes.
+    if (!credentials.externalAccountId.startsWith("urn:li:organization:")) {
+      return [];
+    }
+
     const creds = LinkedInCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });

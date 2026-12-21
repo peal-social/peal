@@ -357,6 +357,8 @@ export const ComposerStickyFooter = <M>(
         h.div.class("flex flex-wrap items-center justify-end gap-2").children(
           PealButton(h, {
             children: ["Save draft"],
+            disabled: draft.platforms.length === 0,
+            focusableWhenDisabled: true,
             onPress: options.onSaveDraft,
             size: "sm",
             variant: "secondary",

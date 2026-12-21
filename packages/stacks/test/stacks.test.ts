@@ -895,6 +895,12 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
       assert.isTrue(Predicate.isString(serverMonitorApl));
       if (Predicate.isString(serverMonitorApl)) {
         assert.include(serverMonitorApl, `tostring(column_ifexists("status.code", "")) == "ERROR"`);
+        assert.include(
+          serverMonitorApl,
+          `not(tostring(column_ifexists("kind", "")) == "client" and strlen(tostring(column_ifexists("attributes.rpc.method", ""))) > 0)`,
+        );
+        assert.include(serverMonitorApl, `"NotSignedIn"`);
+        assert.include(serverMonitorApl, `"PlanRequired"`);
         assert.notInclude(serverMonitorApl, `['status.code']`);
         assert.notInclude(serverMonitorApl, "== 2");
       }
@@ -1512,6 +1518,9 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
     assert.isTrue(caddy.includes("protocols tls1.3"));
     assert.isTrue(caddy.includes("disable_http_challenge"));
     assert.isTrue(caddy.includes("theme=dark"));
+    assert.isTrue(caddy.includes("Strict-Transport-Security"));
+    assert.isTrue(caddy.includes('X-Content-Type-Options "nosniff"'));
+    assert.isTrue(caddy.includes('Referrer-Policy "strict-origin-when-cross-origin"'));
     assert.isTrue(caddy.includes("status.peal.social"));
     assert.isTrue(caddy.includes("uptime.peal.social"));
   });

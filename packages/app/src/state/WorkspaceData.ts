@@ -309,6 +309,7 @@ export const SampleWorkspace = Schema.Struct({
   logoColor: Schema.String,
   logoInitials: Schema.String,
   mediaAssets: Schema.Array(SampleMediaAsset),
+  mediaSynced: Schema.optional(Schema.Boolean),
   members: Schema.Array(SampleTeamMember),
   name: Schema.String,
   oauthApps: Schema.Array(SampleOAuthApp),

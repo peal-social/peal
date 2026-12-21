@@ -210,6 +210,14 @@ export const normalizeHttpRoute = (pathname: string): string => {
     return "/api/media/local/:workspaceId/:assetId";
   }
 
+  if (clean.startsWith("/api/media/view/")) {
+    return "/api/media/view/:workspaceId/:assetId";
+  }
+
+  if (clean.startsWith("/api/media/")) {
+    return "/api/media/:workspaceId";
+  }
+
   if (clean.startsWith("/api/enterprise/")) {
     const segments = clean.slice("/api/enterprise/".length).split("/");
     const section = segments[1] ?? "";

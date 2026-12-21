@@ -14,6 +14,7 @@ import {
   socialPlatformMeta,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
+import { buildChartDateLabels } from "../../app/AppHelpers.ts";
 import type { SampleOrganicMetric } from "../../state/WorkspaceData.ts";
 
 type AnalyticsOriginFilter = "all" | "peal" | "native";
@@ -26,6 +27,7 @@ interface AnalyticsViewOptions<M> {
   readonly csvCopied: boolean;
   readonly csvPreviewOpen: boolean;
   readonly hoveredChartIndex: number | null;
+  readonly isDemoMode?: boolean;
   readonly metrics: readonly SampleOrganicMetric[];
   readonly onCopyCsv: M;
   readonly onDownloadCsv?: M;
@@ -77,21 +79,6 @@ export const buildOrganicCsv = (rows: readonly SampleOrganicMetric[]): string =>
   return [header, ...lines].join("\n");
 };
 
-const organicDateLabels: readonly string[] = [
-  "Nov 18",
-  "Nov 21",
-  "Nov 24",
-  "Nov 27",
-  "Nov 30",
-  "Dec 02",
-  "Dec 04",
-  "Dec 06",
-  "Dec 08",
-  "Dec 10",
-  "Dec 12",
-  "Dec 14",
-];
-
 const organicTrendWeights: readonly number[] = [
   0.055, 0.062, 0.068, 0.072, 0.079, 0.082, 0.088, 0.092, 0.096, 0.099, 0.102, 0.105,
 ];
@@ -106,17 +93,10 @@ const buildOrganicSeries = (
   rows: readonly SampleOrganicMetric[],
   metric: AnalyticsMetricTab,
   range: AnalyticsChartRange,
+  isDemoMode: boolean,
 ): readonly PealAreaChartPoint[] => {
-  let windowCount = organicDateLabels.length;
-
-  if (range === "7d") {
-    windowCount = 6;
-  } else if (range === "14d") {
-    windowCount = 9;
-  }
-
-  const labels = organicDateLabels.slice(-windowCount);
-  const weights = organicTrendWeights.slice(-windowCount);
+  const labels = buildChartDateLabels(range, isDemoMode);
+  const weights = organicTrendWeights.slice(-labels.length);
   const weightSum = weights.reduce((sum, w) => sum + w, 0) || 1;
 
   const totalFor = (origin: "peal" | "native"): number =>
@@ -241,7 +221,12 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
       idPrefix: `organic-${options.activeMetric}`,
       onHoverPoint: options.onHoverChartPoint,
       onSelectRange: options.onSelectChartRange,
-      points: buildOrganicSeries(filtered, options.activeMetric, options.chartRange),
+      points: buildOrganicSeries(
+        filtered,
+        options.activeMetric,
+        options.chartRange,
+        options.isDemoMode === true,
+      ),
       primaryColor: activeMeta.color,
       primaryLabel: "Peal",
       secondaryColor: "#a1a1aa",

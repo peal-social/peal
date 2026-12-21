@@ -565,10 +565,18 @@ export interface OperationalStoreShape {
   ) => Effect.Effect<void, OperationalStoreError>;
 
   // Uploaded media asset metadata
+  readonly deleteMediaAsset: (
+    workspaceId: string,
+    mediaAssetId: string,
+  ) => Effect.Effect<void, OperationalStoreError>;
   readonly getMediaAsset: (
     workspaceId: string,
     mediaAssetId: string,
   ) => Effect.Effect<MediaAssetRecord | null, OperationalStoreError>;
+  readonly listMediaAssets: (
+    workspaceId: string,
+    limit?: number,
+  ) => Effect.Effect<readonly MediaAssetRecord[], OperationalStoreError>;
   readonly saveMediaAsset: (record: MediaAssetRecord) => Effect.Effect<void, OperationalStoreError>;
 
   // BYO X Developer App credentials & OAuth Connect PKCE states

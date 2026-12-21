@@ -425,6 +425,9 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         return HttpServerResponse.jsonUnsafe({
           authenticated: true,
+          currentSessionId: session.sessionId,
+          currentSessionToken: session.sessionToken,
+          linkedProviders: session.linkedProviders,
           user: {
             email: session.email,
             emailVerified: session.emailVerified,
@@ -629,6 +632,9 @@ export const EnterpriseRoutes = HttpRouter.use(
         const assetId = MediaAssetId.make(body.mediaAssetId ?? `med_${randomTokenHex(8)}`);
         const hasS3Credentials =
           Option.isSome(config.s3AccessKeyId) && Option.isSome(config.s3SecretAccessKey);
+        const apiBase = config.apiUrl.replace(/\/+$/u, "");
+        const buildPrivateMediaViewUrl = (wsId: string, id: string): string =>
+          `${apiBase}/api/media/view/${encodeURIComponent(wsId)}/${encodeURIComponent(id)}`;
 
         if (hasS3Credentials) {
           const presigned = yield* mediaStorage
@@ -645,6 +651,13 @@ export const EnterpriseRoutes = HttpRouter.use(
               ),
             );
 
+          // Private S3/R2 buckets without a configured public CDN reject unsigned GETs with 400.
+          // Route browser previews through the authenticated `/api/media/view/:workspaceId/:assetId`
+          // presigned-GET redirect while keeping `objectKey` intact for `PostDispatchWorker`.
+          const browserPublicUrl = Option.isSome(config.s3PublicBaseUrl)
+            ? presigned.publicUrl
+            : buildPrivateMediaViewUrl(body.workspaceId, assetId);
+
           const nowMs = yield* Clock.currentTimeMillis;
           yield* store
             .saveMediaAsset({
@@ -654,7 +667,7 @@ export const EnterpriseRoutes = HttpRouter.use(
               fileName: body.filename,
               mediaAssetId: assetId,
               objectKey: presigned.objectKey,
-              publicUrl: presigned.publicUrl,
+              publicUrl: browserPublicUrl,
               workspaceId: body.workspaceId,
             })
             .pipe(Effect.ignore);
@@ -662,6 +675,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           return HttpServerResponse.jsonUnsafe({
             mediaAssetId: assetId,
             ...presigned,
+            publicUrl: browserPublicUrl,
           });
         }
 
@@ -849,6 +863,136 @@ export const EnterpriseRoutes = HttpRouter.use(
         return HttpServerResponse.uint8Array(stored.bytes, {
           contentType: stored.contentType,
           status: 200,
+        });
+      }).pipe(
+        Effect.catch((res) => Effect.succeed(res)),
+        withRouteServices,
+      ),
+    );
+
+    const resolveBrowserMediaUrl = (record: {
+      readonly mediaAssetId: string;
+      readonly publicUrl: string;
+      readonly workspaceId: string;
+    }): string => {
+      const hasS3 = Option.isSome(config.s3AccessKeyId) && Option.isSome(config.s3SecretAccessKey);
+      const s3EndpointPrefix = Option.isSome(config.s3Endpoint)
+        ? config.s3Endpoint.value.replace(/\/+$/u, "")
+        : null;
+      const isPrivateS3EndpointUrl =
+        hasS3 &&
+        Option.isNone(config.s3PublicBaseUrl) &&
+        s3EndpointPrefix !== null &&
+        record.publicUrl.startsWith(s3EndpointPrefix);
+
+      if (isPrivateS3EndpointUrl) {
+        const apiBase = config.apiUrl.replace(/\/+$/u, "");
+        return `${apiBase}/api/media/view/${encodeURIComponent(record.workspaceId)}/${encodeURIComponent(record.mediaAssetId)}`;
+      }
+
+      return record.publicUrl;
+    };
+
+    yield* router.add("GET", "/api/media/view/:workspaceId/:assetId", (request) =>
+      Effect.gen(function* () {
+        const params = yield* HttpRouter.params;
+        const workspaceId = params["workspaceId"] ?? "";
+        const assetId = params["assetId"] ?? "";
+
+        if (!isSafeIdentifier(workspaceId) || !isSafeIdentifier(assetId)) {
+          return HttpServerResponse.jsonUnsafe(
+            { error: "Invalid workspace or asset identifier" },
+            { status: 400 },
+          );
+        }
+
+        yield* requireWorkspaceMemberActor(request.headers, workspaceId, {
+          requiredApiScope: "workspace:read",
+          requiredCapability: "workspace:read",
+        });
+
+        const asset = yield* store
+          .getMediaAsset(workspaceId, assetId)
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+            ),
+          );
+
+        if (asset === null) {
+          return HttpServerResponse.jsonUnsafe({ error: "Media asset not found" }, { status: 404 });
+        }
+
+        const hasS3 =
+          Option.isSome(config.s3AccessKeyId) && Option.isSome(config.s3SecretAccessKey);
+        if (hasS3) {
+          const signedUrl = yield* mediaStorage
+            .presignDownload(asset.objectKey, 900)
+            .pipe(
+              Effect.mapError((err) =>
+                HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+              ),
+            );
+
+          return HttpServerResponse.empty({ status: 302 }).pipe(
+            HttpServerResponse.setHeader("location", signedUrl),
+            HttpServerResponse.setHeader("cache-control", "private, max-age=600"),
+          );
+        }
+
+        const stored = localMediaObjects.get(`${workspaceId}/${assetId}`);
+        if (stored === undefined) {
+          return HttpServerResponse.jsonUnsafe(
+            { error: "Media object not found" },
+            { status: 404 },
+          );
+        }
+
+        return HttpServerResponse.uint8Array(stored.bytes, {
+          contentType: stored.contentType,
+          status: 200,
+        }).pipe(HttpServerResponse.setHeader("cache-control", "private, max-age=600"));
+      }).pipe(
+        Effect.catch((res) => Effect.succeed(res)),
+        withRouteServices,
+      ),
+    );
+
+    yield* router.add("GET", "/api/media/:workspaceId", (request) =>
+      Effect.gen(function* () {
+        const params = yield* HttpRouter.params;
+        const workspaceId = params["workspaceId"] ?? "";
+
+        if (!isSafeIdentifier(workspaceId)) {
+          return HttpServerResponse.jsonUnsafe(
+            { error: "Invalid workspace identifier" },
+            { status: 400 },
+          );
+        }
+
+        yield* requireWorkspaceMemberActor(request.headers, workspaceId, {
+          requiredApiScope: "workspace:read",
+          requiredCapability: "workspace:read",
+        });
+
+        const assets = yield* store
+          .listMediaAssets(workspaceId, 200)
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+            ),
+          );
+
+        return HttpServerResponse.jsonUnsafe({
+          mediaAssets: assets.map((record) => ({
+            byteSize: record.byteSize,
+            contentType: record.contentType,
+            createdAtIso: record.createdAtIso,
+            fileName: record.fileName,
+            id: record.mediaAssetId,
+            objectKey: record.objectKey,
+            publicUrl: resolveBrowserMediaUrl(record),
+          })),
         });
       }).pipe(
         Effect.catch((res) => Effect.succeed(res)),

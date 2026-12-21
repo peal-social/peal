@@ -762,9 +762,38 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
       getJob: (jobId) =>
         Ref.get(stateRef).pipe(Effect.map((state) => state.jobs.get(jobId)?.job ?? null)),
 
+      deleteMediaAsset: (workspaceId, mediaAssetId) =>
+        Ref.update(stateRef, (state) => {
+          const key = `${workspaceId}:${mediaAssetId}`;
+          if (!state.mediaAssets.has(key)) {
+            return state;
+          }
+          const next = new Map(state.mediaAssets);
+          next.delete(key);
+
+          return { ...state, mediaAssets: next };
+        }),
+
       getMediaAsset: (workspaceId, mediaAssetId) =>
         Ref.get(stateRef).pipe(
           Effect.map((state) => state.mediaAssets.get(`${workspaceId}:${mediaAssetId}`) ?? null),
+        ),
+
+      listMediaAssets: (workspaceId, limit = 200) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) => {
+            const capped = Math.max(1, Math.min(500, Math.trunc(limit)));
+            const items: MediaAssetRecord[] = [];
+            for (const record of state.mediaAssets.values()) {
+              if (record.workspaceId === workspaceId) {
+                items.push(record);
+              }
+            }
+
+            return items
+              .toSorted((left, right) => right.createdAtIso.localeCompare(left.createdAtIso))
+              .slice(0, capped);
+          }),
         ),
 
       getMembership: (workspaceId, userId) =>

@@ -26,6 +26,7 @@ import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
+import { redactTelemetryText } from "../telemetry/Observability.ts";
 import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogService.ts";
 import {
   randomBase64Url,
@@ -118,8 +119,13 @@ export const recordOAuthFailure = (input: {
   readonly errorCode: string;
   readonly kind: "ad" | "social";
   readonly provider: string;
+  readonly reason?: string;
 }): Effect.Effect<string> => {
   const safeCode = sanitizeOAuthErrorCode(input.errorCode);
+  const redactedReason =
+    input.reason !== undefined && input.reason.trim().length > 0
+      ? redactTelemetryText(input.reason.trim()).slice(0, 300)
+      : undefined;
 
   return Metric.update(
     oauthFailuresCounter.pipe(
@@ -136,6 +142,7 @@ export const recordOAuthFailure = (input: {
           error_code: safeCode,
           kind: input.kind,
           provider: input.provider,
+          ...(redactedReason !== undefined ? { reason: redactedReason } : {}),
         }),
       ),
     ),
@@ -940,6 +947,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
             errorCode: profileOutcome.failure.code,
             kind: "social",
             provider: platform,
+            reason: profileOutcome.failure.reason,
           });
           return respond(
             HttpServerResponse.redirect(
@@ -1647,6 +1655,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
             errorCode: profileOutcome.failure.code,
             kind: "ad",
             provider: network,
+            reason: profileOutcome.failure.reason,
           });
           return respond(
             HttpServerResponse.redirect(
