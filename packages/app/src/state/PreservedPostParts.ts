@@ -11,13 +11,16 @@ export type PreservedPostPart = typeof PreservedPostPart.Type;
 
 /** Server content the composer cannot edit, carried from load to save so an edit never drops it. */
 export const PreservedPostParts = Schema.Struct({
-  /** Whole parts of non-X targets that have their own version, by `platform:accountId`. */
+  /**
+   * Whole parts of targets that have their own version, by `platform:accountId`. X appears here only
+   * when the post targets several X accounts, for those that differ from the composer's X version.
+   */
   overridePartsByTargetKey: Schema.optional(
     Schema.Record(Schema.String, Schema.Array(PreservedPostPart)),
   ),
   /** Shared parts 2 and later, as loaded. The composer edits the text of the first one only. */
   tail: Schema.Array(PreservedPostPart),
-  /** X parts 2 and later. Present only when the X target has its own version. */
+  /** Parts 2 and later of the X version the composer edits. Absent when that is the shared thread. */
   xTail: Schema.optional(Schema.Array(PreservedPostPart)),
 });
 export type PreservedPostParts = typeof PreservedPostParts.Type;
@@ -40,6 +43,70 @@ const needsPreserving = (tail: readonly PreservedPostPart[]): boolean =>
 
 const sameMedia = (left: readonly string[], right: readonly string[]): boolean =>
   left.length === right.length && left.every((id, idx) => id === right[idx]);
+
+const sameAltText = (left: PreservedPostPart, right: PreservedPostPart): boolean => {
+  const leftEntries = Object.entries(left.altTextByMediaId ?? {});
+  const rightAltText = right.altTextByMediaId ?? {};
+
+  return (
+    leftEntries.length === Object.keys(rightAltText).length &&
+    leftEntries.every(([mediaId, altText]) => rightAltText[mediaId] === altText)
+  );
+};
+
+const sameAttachments = (left: PreservedPostPart, right: PreservedPostPart): boolean =>
+  sameMedia(left.mediaIds, right.mediaIds) && sameAltText(left, right);
+
+const sameParts = (
+  left: readonly PreservedPostPart[],
+  right: readonly PreservedPostPart[],
+): boolean =>
+  left.length === right.length &&
+  left.every((part, idx) => {
+    const other = right[idx];
+
+    return other !== undefined && part.text === other.text && sameAttachments(part, other);
+  });
+
+/** True when the composer's X fields and shared media picker rebuild `version` exactly. */
+const composerCanRebuildXVersion = (
+  version: readonly PreservedPostPart[],
+  sharedFirst: PreservedPostPart | undefined,
+): boolean => {
+  const [first, second] = version;
+
+  return (
+    first !== undefined &&
+    sharedFirst !== undefined &&
+    first.text.trim().length > 0 &&
+    sameAttachments(first, sharedFirst) &&
+    (second === undefined || (second.text.length > 0 && second.text === second.text.trim()))
+  );
+};
+
+/**
+ * The X version the composer's X fields edit, or `undefined` when they start from the shared thread.
+ *
+ * With several X accounts, one that uses the shared thread always wins, so the fields never change
+ * an account that has its own version. Every other X version is preserved whole, by account.
+ */
+export const composerXVersion = (
+  source: PreservedSource,
+): readonly PreservedPostPart[] | undefined => {
+  const versions = source.targets.flatMap((target) =>
+    target.platform === "x" ? [target.overrideParts ?? []] : [],
+  );
+  if (versions.length <= 1) {
+    const [only] = versions;
+
+    return only !== undefined && only.length > 0 ? only : undefined;
+  }
+  if (versions.some((version) => version.length === 0)) {
+    return undefined;
+  }
+
+  return versions.find((version) => composerCanRebuildXVersion(version, source.parts[0]));
+};
 
 /**
  * The composer itself saves `[part 1]` on comment platforms to stop the self-reply from becoming a
@@ -68,17 +135,20 @@ export const collectPreservedPostParts = (
   source: PreservedSource,
 ): PreservedPostParts | undefined => {
   const tail = source.parts.slice(1);
+  const xVersion = composerXVersion(source);
+  const xTail = xVersion?.slice(1);
   const overrides: Record<string, readonly PreservedPostPart[]> = {};
-  let xTail: readonly PreservedPostPart[] | undefined;
 
   for (const target of source.targets) {
     const override = target.overrideParts ?? [];
     if (override.length === 0) {
       continue;
     }
-    if (target.platform === "x") {
-      xTail ??= override.slice(1);
-    } else if (!isComposerCommentOverride(target.platform, override, source.parts)) {
+    const editedInComposer =
+      target.platform === "x"
+        ? xVersion !== undefined && sameParts(override, xVersion)
+        : isComposerCommentOverride(target.platform, override, source.parts);
+    if (!editedInComposer) {
       overrides[`${target.platform}:${target.socialAccountId?.trim() ?? ""}`] = override;
     }
   }
@@ -106,15 +176,23 @@ export const rebuildTail = (
   return [...(text.length > 0 ? [{ mediaIds: [], ...second, text }] : []), ...rest];
 };
 
-/** The parts an override platform publishes instead of the composer's text, or `undefined`. */
+/**
+ * The parts this account publishes instead of the composer's content, or `undefined`.
+ *
+ * On a fallback connection (none of the post's accounts is connected any more), the platform's only
+ * version moves to the new account. Not for X: a lone X entry means another X account used the
+ * composer's content.
+ */
 export const overridePartsForTarget = (
   preserved: PreservedPostParts | undefined,
   platform: SocialPlatform,
-  accountId?: string,
+  accountId: string,
+  usedFallbackConnection: boolean,
 ): readonly PreservedPostPart[] | undefined => {
   const byKey = preserved?.overridePartsByTargetKey ?? {};
-  if (accountId !== undefined) {
-    return byKey[`${platform}:${accountId}`];
+  const exact = byKey[`${platform}:${accountId}`];
+  if (exact !== undefined || !usedFallbackConnection || platform === "x") {
+    return exact;
   }
 
   const [only, ...others] = Object.entries(byKey).filter(([key]) => key.startsWith(`${platform}:`));
@@ -130,6 +208,8 @@ interface PlatformOwnVersionEntry {
 interface PlatformVersionSummary {
   /** Every preserved own-version entry published for `platform`. */
   readonly ownVersions: readonly PlatformOwnVersionEntry[];
+  /** Targeted accounts known to publish the composer's content. */
+  readonly sharedAccountIds: readonly string[];
   /** True when at least one targeted account on `platform` still publishes the shared composer content. */
   readonly usesSharedContent: boolean;
 }
@@ -170,18 +250,18 @@ const summarizeTargetedAccounts = (
   byKey: Readonly<Record<string, readonly PreservedPostPart[]>>,
 ): PlatformVersionSummary => {
   const ownVersions: PlatformOwnVersionEntry[] = [];
-  let usesSharedContent = false;
+  const sharedAccountIds: string[] = [];
 
   for (const accountId of targetedIds) {
     const parts = byKey[`${prefix}${accountId}`];
     if (parts !== undefined) {
       ownVersions.push({ accountId, parts });
     } else {
-      usesSharedContent = true;
+      sharedAccountIds.push(accountId);
     }
   }
 
-  return { ownVersions, usesSharedContent };
+  return { ownVersions, sharedAccountIds, usesSharedContent: sharedAccountIds.length > 0 };
 };
 
 /**
@@ -201,13 +281,6 @@ export const platformVersionSummary = (input: {
 }): PlatformVersionSummary => {
   const prefix = `${input.platform}:`;
   const byKey = input.preserved?.overridePartsByTargetKey ?? {};
-  const allOwnVersions: PlatformOwnVersionEntry[] = Object.entries(byKey).flatMap(([key, parts]) =>
-    key.startsWith(prefix) ? [{ accountId: key.slice(prefix.length), parts }] : [],
-  );
-  if (allOwnVersions.length === 0) {
-    return { ownVersions: [], usesSharedContent: true };
-  }
-
   const explicitIds = collectExplicitAccountIds(
     input.platform,
     input.targetIdByKey,
@@ -215,17 +288,30 @@ export const platformVersionSummary = (input: {
   );
 
   if (input.connections !== undefined) {
-    const liveIds = new Set(
-      input.connections.flatMap((conn) => (conn.platform === input.platform ? [conn.id] : [])),
+    const liveIds = input.connections.flatMap((conn) =>
+      conn.platform === input.platform ? [conn.id] : [],
     );
-    const liveTargetedIds = explicitIds.filter((id) => liveIds.has(id));
+    const liveTargetedIds = explicitIds.filter((id) => liveIds.includes(id));
     if (liveTargetedIds.length > 0) {
       return summarizeTargetedAccounts(liveTargetedIds, prefix, byKey);
     }
 
+    // Same account the save path falls back to (`resolveTargetAccountsForPlatform`).
+    const [fallbackId] = liveIds;
+    const accountId = fallbackId ?? "";
+    const parts = overridePartsForTarget(input.preserved, input.platform, accountId, true);
+    if (parts !== undefined) {
+      return {
+        ownVersions: [{ accountId, parts }],
+        sharedAccountIds: [],
+        usesSharedContent: false,
+      };
+    }
+
     return {
-      ownVersions: allOwnVersions.length === 1 ? allOwnVersions : [],
-      usesSharedContent: allOwnVersions.length !== 1,
+      ownVersions: [],
+      sharedAccountIds: fallbackId !== undefined ? [fallbackId] : [],
+      usesSharedContent: true,
     };
   }
 
@@ -233,8 +319,13 @@ export const platformVersionSummary = (input: {
     return summarizeTargetedAccounts(explicitIds, prefix, byKey);
   }
 
+  const ownVersions: PlatformOwnVersionEntry[] = Object.entries(byKey).flatMap(([key, parts]) =>
+    key.startsWith(prefix) ? [{ accountId: key.slice(prefix.length), parts }] : [],
+  );
+
   return {
-    ownVersions: allOwnVersions,
-    usesSharedContent: allOwnVersions.length > 1,
+    ownVersions,
+    sharedAccountIds: [],
+    usesSharedContent: input.platform === "x" || ownVersions.length !== 1,
   };
 };

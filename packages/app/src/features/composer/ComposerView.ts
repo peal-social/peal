@@ -227,23 +227,34 @@ const hasVideoAsset = (assets: readonly SampleMediaAsset[]): boolean =>
     (asset) => asset.contentType === "video/mp4" || asset.contentType === "video/quicktime",
   );
 
+const preservedPartsCopy = (onlyXHasMore: boolean, primaryCount: number) => {
+  const titlePrefix = onlyXHasMore ? "X: " : "";
+  const subject = onlyXHasMore ? "The X version" : "This post";
+  const title =
+    primaryCount === 1
+      ? `${titlePrefix}1 more part is kept`
+      : `${titlePrefix}${String(primaryCount)} more parts are kept`;
+  const body =
+    primaryCount === 1
+      ? `${subject} has more parts than the composer can edit. The 1 part after the self-reply is saved and published unchanged. Edit it through the API or MCP.`
+      : `${subject} has more parts than the composer can edit. The ${String(primaryCount)} parts after the self-reply are saved and published unchanged. Edit them through the API or MCP.`;
+
+  return { body, title };
+};
+
 const formatPreservedPartsNotice = (
   preserved: PreservedPostParts | undefined,
 ): { readonly body: string; readonly title: string } | null => {
   const sharedTrailing = Math.max(0, (preserved?.tail.length ?? 0) - 1);
   const xOwnTrailing =
     preserved?.xTail !== undefined ? Math.max(0, preserved.xTail.length - 1) : undefined;
-  const primaryCount = sharedTrailing > 0 ? sharedTrailing : (xOwnTrailing ?? 0);
+  const onlyXHasMore = sharedTrailing === 0;
+  const primaryCount = onlyXHasMore ? (xOwnTrailing ?? 0) : sharedTrailing;
   if (primaryCount === 0) {
     return null;
   }
 
-  const title =
-    primaryCount === 1 ? "1 more part is kept" : `${String(primaryCount)} more parts are kept`;
-  const baseBody =
-    primaryCount === 1
-      ? "This post has more parts than the composer can edit. The 1 part after the self-reply is saved and published unchanged. Edit it through the API or MCP."
-      : `This post has more parts than the composer can edit. The ${String(primaryCount)} parts after the self-reply are saved and published unchanged. Edit them through the API or MCP.`;
+  const { body: baseBody, title } = preservedPartsCopy(onlyXHasMore, primaryCount);
 
   if (sharedTrailing > 0 && xOwnTrailing !== undefined && xOwnTrailing !== sharedTrailing) {
     const xSuffix =
@@ -257,10 +268,10 @@ const formatPreservedPartsNotice = (
 
 const formatSinglePlatformOwnVersionNotice = (
   label: string,
-  ownCount: number,
-  usesSharedContent: boolean,
+  summary: ReturnType<typeof platformVersionSummary>,
 ): { readonly body: string; readonly title: string } => {
-  if (!usesSharedContent) {
+  const ownCount = summary.ownVersions.length;
+  if (!summary.usesSharedContent) {
     return ownCount === 1
       ? {
           body: "It was set through the API or MCP. Changes to the text or media here do not apply to it.",
@@ -274,7 +285,7 @@ const formatSinglePlatformOwnVersionNotice = (
 
   return ownCount === 1
     ? {
-        body: `It was set through the API or MCP. Changes to the text or media here apply only to your other ${label} account.`,
+        body: `It was set through the API or MCP. Changes to the text or media here apply only to your other ${label} ${summary.sharedAccountIds.length > 1 ? "accounts" : "account"}.`,
         title: `1 ${label} account has its own version`,
       }
     : {
@@ -301,8 +312,7 @@ const formatOwnVersionNotice = (
   if (summaries.length === 1 && first !== undefined) {
     return formatSinglePlatformOwnVersionNotice(
       socialPlatformMeta[first.platform].label,
-      first.summary.ownVersions.length,
-      first.summary.usesSharedContent,
+      first.summary,
     );
   }
 
@@ -324,6 +334,8 @@ const formatOwnVersionNotice = (
 interface PlatformValidationVariant {
   readonly followUp: string;
   readonly hasVideo: boolean;
+  /** True for a version set through the API or MCP, which the composer cannot edit. */
+  readonly isOwnVersion: boolean;
   readonly mediaInputs: ReturnType<typeof toMediaValidationInputs>;
   readonly text: string;
   readonly trailingParts: readonly PreservedPostPart[];
@@ -344,6 +356,7 @@ const buildPlatformValidationVariants = (input: {
     variants.push({
       followUp: sharedFollowUpForPlatform(input.draft, input.platform),
       hasVideo: input.hasSelectedVideo,
+      isOwnVersion: false,
       mediaInputs: input.selectedMediaInputs,
       text: sharedTextForPlatform(input.draft, input.platform),
       trailingParts: sharedTrailingPartsForPlatform(input.draft, input.platform),
@@ -355,6 +368,7 @@ const buildPlatformValidationVariants = (input: {
     variants.push({
       followUp: own.parts[1]?.text ?? "",
       hasVideo: hasVideoAsset(platformMedia),
+      isOwnVersion: true,
       mediaInputs: toMediaValidationInputs(platformMedia, own.parts[0]?.altTextByMediaId),
       text: own.parts[0]?.text ?? "",
       trailingParts: own.parts.slice(2),
@@ -363,6 +377,18 @@ const buildPlatformValidationVariants = (input: {
 
   return variants;
 };
+
+const blockedXLinkIssue = (partNumber: number) => ({
+  code: "trailing_part_x_link",
+  message: `Part ${String(partNumber)} contains a link, and X link posts are blocked on Peal Cloud. Edit it through the API or MCP.`,
+});
+
+const blockedOwnVersionXLinkIssues = (
+  variant: PlatformValidationVariant,
+): readonly { readonly code: string; readonly message: string }[] =>
+  [variant.text, variant.followUp].flatMap((text, index) =>
+    xLinksIn(text).length > 0 ? [blockedXLinkIssue(index + 1)] : [],
+  );
 
 const validateThreadTrailingParts = (input: {
   readonly followText: string;
@@ -393,10 +419,7 @@ const validateThreadTrailingParts = (input: {
       input.xLinkPostsBlockedOnCloud &&
       xLinksIn(part.text).length > 0
     ) {
-      issues.push({
-        code: "trailing_part_x_link",
-        message: `Part ${String(partNumber)} contains a link, and X link posts are blocked on Peal Cloud. Edit it through the API or MCP.`,
-      });
+      issues.push(blockedXLinkIssue(partNumber));
     }
   }
 
@@ -430,6 +453,10 @@ const validatePlatformVariant = (input: {
       code: "instagram_reel_video_required",
       message: "Instagram Reels require at least one MP4 or MOV video attachment.",
     });
+  }
+
+  if (input.platform === "x" && variant.isOwnVersion && input.xLinkPostsBlockedOnCloud) {
+    issues.push(...blockedOwnVersionXLinkIssues(variant));
   }
 
   if (input.isThreadPlatform) {
@@ -626,16 +653,23 @@ export const evaluateComposerDraft = (
   const selectedMediaInputs = toMediaValidationInputs(selectedMedia);
   const hasSelectedVideo = hasVideoAsset(selectedMedia);
   const xSelected = draft.platforms.includes("x");
+  const xSummary = xSelected ? platformSummaryOf(draft, "x", connections) : null;
+  // False when every targeted X account has its own version: the X fields would change nothing.
+  const xUsesComposer = xSummary?.usesSharedContent === true;
   const xEffectiveText = sharedTextForPlatform(draft, "x");
   const xEffectiveFollowUp = sharedFollowUpForPlatform(draft, "x");
-  const xMainLinks = xSelected ? xLinksIn(xEffectiveText) : [];
-  const xReplyLinks = xSelected ? xLinksIn(xEffectiveFollowUp) : [];
-  const xTrailingLinks =
-    xSelected && !xLinkPostsBlockedOnCloud
-      ? sharedTrailingPartsForPlatform(draft, "x").flatMap((part) => xLinksIn(part.text))
-      : [];
+  const xMainLinks = xUsesComposer ? xLinksIn(xEffectiveText) : [];
+  const xReplyLinks = xUsesComposer ? xLinksIn(xEffectiveFollowUp) : [];
+  // On Peal Cloud these are reported per part instead, because the composer cannot remove them.
+  const xReadOnlyParts = xLinkPostsBlockedOnCloud
+    ? []
+    : [
+        ...(xUsesComposer ? sharedTrailingPartsForPlatform(draft, "x") : []),
+        ...(xSummary?.ownVersions.flatMap((own) => own.parts) ?? []),
+      ];
+  const xReadOnlyLinks = xReadOnlyParts.flatMap((part) => xLinksIn(part.text));
   const xMainHasLink = xMainLinks.length > 0;
-  const xDetectedLinks = [...xMainLinks, ...xReplyLinks, ...xTrailingLinks];
+  const xDetectedLinks = [...xMainLinks, ...xReplyLinks, ...xReadOnlyLinks];
   const xHasLink = xDetectedLinks.length > 0;
   const xLinkBlocked = xHasLink && (xLinkPostsBlockedOnCloud || !draft.xLinkCapConfirmed);
   const connectedPlatforms =
@@ -724,6 +758,7 @@ export const evaluateComposerDraft = (
     xLinkBlocked,
     xMainHasLink,
     xSelected,
+    xUsesComposer,
   };
 };
 
@@ -843,6 +878,7 @@ export const ComposerView = <M>(
     xLinkBlocked,
     xMainHasLink,
     xSelected,
+    xUsesComposer,
   } =
     precomputed ??
     evaluateComposerDraft(
@@ -863,18 +899,21 @@ export const ComposerView = <M>(
     options.previewPlatform !== null && draft.platforms.includes(options.previewPlatform)
       ? options.previewPlatform
       : (draft.platforms[0] ?? null);
-  const previewConnection =
-    activePreviewPlatform === null
-      ? undefined
-      : options.connections.find((connection) => connection.platform === activePreviewPlatform);
   const previewSummary =
     activePreviewPlatform === null
       ? null
       : platformSummaryOf(draft, activePreviewPlatform, options.connections);
-  const previewOwnParts =
+  const previewOwnVersion =
     previewSummary !== null && !previewSummary.usesSharedContent
-      ? previewSummary.ownVersions[0]?.parts
+      ? previewSummary.ownVersions[0]
       : undefined;
+  const previewOwnParts = previewOwnVersion?.parts;
+  // The account whose content is shown, not just the first one connected on the platform.
+  const previewAccountId = previewOwnVersion?.accountId ?? previewSummary?.sharedAccountIds[0];
+  const previewConnection = options.connections.find(
+    (connection) =>
+      connection.platform === activePreviewPlatform && connection.id === previewAccountId,
+  );
   let previewText = "";
   let previewFollowUp = "";
   let previewTrailingParts: readonly PreservedPostPart[] = [];
@@ -899,13 +938,7 @@ export const ComposerView = <M>(
   const previewShowsFollowUp = previewIsThreadPlatform && previewHasFollowUp;
   const previewShowsTrailing = previewIsThreadPlatform && previewTrailingParts.length > 0;
   const sharedTrailingCount = Math.max(0, (draft.preservedParts?.tail.length ?? 0) - 1);
-  const xOwnTrailingCount =
-    draft.preservedParts?.xTail !== undefined
-      ? Math.max(0, draft.preservedParts.xTail.length - 1)
-      : undefined;
-  const editorTrailingCount =
-    sharedTrailingCount > 0 ? sharedTrailingCount : (xOwnTrailingCount ?? 0);
-  const selfReplyLabel = `Self-reply (2/${String(2 + editorTrailingCount)})`;
+  const selfReplyLabel = `Self-reply (2/${String(2 + sharedTrailingCount)})`;
   const preservedPartsNotice = formatPreservedPartsNotice(draft.preservedParts);
   const ownVersionNotice = formatOwnVersionNotice(draft, options.connections);
   const {
@@ -1032,7 +1065,7 @@ export const ComposerView = <M>(
                 : {}),
               body: xMainHasLink
                 ? `Outbound link detected (${xDetectedLinks[0]?.url ?? ""}). Move the link to a self-reply to protect main-post reach and confirm your BYO X App / self-hosted API link cost (${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })}).`
-                : `Self-reply includes an external link (${xDetectedLinks[0]?.url ?? ""}). Confirm below to schedule under your own X Developer App or self-hosted instance.`,
+                : `A self-reply or an X account's own version includes an external link (${xDetectedLinks[0]?.url ?? ""}). Confirm below to schedule under your own X Developer App or self-hosted instance.`,
               key: "composer-x-link-byo",
               title: "X link post (BYO App / Self-hosted)",
               tone: "warning",
@@ -1047,7 +1080,7 @@ export const ComposerView = <M>(
                 onToggle: options.onToggleXLinkCapConfirmed,
               }),
             ),
-          xSelected &&
+          xUsesComposer &&
             PealTextarea(h, {
               id: "composer-x-override",
               label: "X override",
@@ -1105,7 +1138,7 @@ export const ComposerView = <M>(
               rows: 2,
               value: draft.threadFollowUp,
             }),
-          xSelected &&
+          xUsesComposer &&
             draft.xThreadFollowUpOverride !== undefined &&
             draft.xThreadFollowUpOverride !== null &&
             h.p

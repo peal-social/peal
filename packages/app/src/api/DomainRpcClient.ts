@@ -85,6 +85,7 @@ import {
 import type { PreservedPostPart, PreservedPostParts } from "../state/PreservedPostParts.ts";
 import {
   collectPreservedPostParts,
+  composerXVersion,
   overridePartsForTarget,
   rebuildTail,
 } from "../state/PreservedPostParts.ts";
@@ -421,14 +422,14 @@ const resolveTiktokDeliveryMode = (
 };
 
 const resolveXOverrides = (
+  parts: NonNullable<DomainPostSummaryEntry["parts"]>,
   targets: NonNullable<DomainPostSummaryEntry["targets"]>,
   existing: SamplePost | undefined,
-  sharedPartCount: number,
 ) => {
-  const xOverrideParts = targets.find((target) => target.platform === "x")?.overrideParts ?? [];
+  const xOverrideParts = composerXVersion({ parts, targets }) ?? [];
   const xOverrideText = xOverrideParts[0]?.text ?? existing?.xOverrideText ?? "";
   // X publishes only its own parts, so a one-part X version of a thread has no self-reply.
-  const droppedSelfReply = xOverrideParts.length === 1 && sharedPartCount > 1 ? "" : undefined;
+  const droppedSelfReply = xOverrideParts.length === 1 && parts.length > 1 ? "" : undefined;
   const xThreadFollowUpOverride =
     xOverrideParts[1]?.text ?? droppedSelfReply ?? existing?.xThreadFollowUpOverride;
   return { xOverrideText, xThreadFollowUpOverride };
@@ -616,7 +617,7 @@ const mapDomainPostEntry = (
   const status = normalizePostStatus(summary.status);
   const copy = resolvePostCopy(summary, existing);
   const schedule = resolvePostSchedule(summary, existing, idx, status, timeZone);
-  const xOverrides = resolveXOverrides(targets, existing, summary.parts?.length ?? 0);
+  const xOverrides = resolveXOverrides(summary.parts ?? [], targets, existing);
   const altTextByMediaId = resolvePostAltTextByMediaId(summary, existing);
   const targetFirstComments = collectTargetFirstComments(summary.targets, existing);
   const targetIdByKey = collectTargetIdByKey(summary.targets, existing);
@@ -1535,17 +1536,18 @@ const resolveTargetOverrideParts = (input: {
   readonly xOverrideText: string;
   readonly xThreadFollowUpOverride: string | null;
 }) => {
-  if (input.platform === "x") {
-    return buildXOverrideParts(input);
-  }
-
   const ownParts = overridePartsForTarget(
     input.preservedParts,
     input.platform,
-    input.usedFallbackConnection ? undefined : input.accountId,
+    input.accountId,
+    input.usedFallbackConnection,
   );
   if (ownParts !== undefined) {
     return ownParts.map(toWirePart);
+  }
+
+  if (input.platform === "x") {
+    return buildXOverrideParts(input);
   }
 
   if (
