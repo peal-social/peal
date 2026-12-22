@@ -22,9 +22,13 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
+import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
+import type { OperationalStoreShape } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { MediaStorage, isSafeMediaObjectKey } from "../media/MediaStorage.ts";
+import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 import { ConnectVisitorMetadataSchema, ReviewVisitorMetadataSchema } from "./DomainSync.ts";
 import {
   randomTokenHex,
@@ -78,6 +82,187 @@ const StartPublicConnectSocialBodySchema = Schema.Struct({
   reconnectAccountId: Schema.optional(Schema.NonEmptyString),
 });
 
+interface ResolvedReviewMediaEntry {
+  readonly contentType: string;
+  readonly fileName: string;
+  readonly id: string;
+  readonly url: string;
+}
+
+interface ReviewPostPartRef {
+  readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
+  readonly mediaIds: readonly string[];
+}
+
+interface ReviewPostSummaryRef {
+  readonly parts?: readonly ReviewPostPartRef[] | undefined;
+  readonly targets?:
+    | readonly { readonly overrideParts?: readonly ReviewPostPartRef[] | undefined }[]
+    | undefined;
+}
+
+const buildPublicReviewMediaItem = (
+  entry: ResolvedReviewMediaEntry,
+  altText: string | undefined,
+) => ({
+  ...(altText !== undefined && altText.length > 0 ? { altText } : {}),
+  contentType: entry.contentType,
+  fileName: entry.fileName,
+  id: entry.id,
+  publicUrl: entry.url,
+  url: entry.url,
+});
+
+const addUniqueId = (list: string[], seen: Set<string>, id: string): void => {
+  if (!seen.has(id)) {
+    seen.add(id);
+    list.push(id);
+  }
+};
+
+const setFirstNonEmptyAlt = (
+  map: Map<string, string>,
+  id: string,
+  rawAlt: string | undefined,
+): void => {
+  const alt = rawAlt?.trim() ?? "";
+  if (alt.length > 0 && !map.has(id)) {
+    map.set(id, alt);
+  }
+};
+
+const collectPostMediaRefs = (
+  summary: ReviewPostSummaryRef | undefined,
+  distinctBatchIds: string[],
+  seenBatchIds: Set<string>,
+  batchAltMap: Map<string, string>,
+) => {
+  const mediaIds: string[] = [];
+  const seenPostIds = new Set<string>();
+  const altTextByMediaId = new Map<string, string>();
+  const allParts = [
+    ...(summary?.parts ?? []),
+    ...(summary?.targets ?? []).flatMap((target) => target.overrideParts ?? []),
+  ];
+
+  for (const part of allParts) {
+    for (const mediaId of part.mediaIds) {
+      addUniqueId(mediaIds, seenPostIds, mediaId);
+      addUniqueId(distinctBatchIds, seenBatchIds, mediaId);
+      const rawAlt = part.altTextByMediaId?.[mediaId];
+      setFirstNonEmptyAlt(altTextByMediaId, mediaId, rawAlt);
+      setFirstNonEmptyAlt(batchAltMap, mediaId, rawAlt);
+    }
+  }
+
+  return { altTextByMediaId, mediaIds };
+};
+
+const collectReviewBatchMediaRefs = (
+  postIds: readonly string[],
+  postsMap: Readonly<Record<string, ReviewPostSummaryRef>> | undefined,
+) => {
+  const distinctMediaIds: string[] = [];
+  const seenBatchMediaIds = new Set<string>();
+  const batchAltTextByMediaId = new Map<string, string>();
+  const postMediaRefs = new Map<
+    string,
+    { readonly altTextByMediaId: Map<string, string>; readonly mediaIds: string[] }
+  >();
+
+  for (const postId of postIds) {
+    postMediaRefs.set(
+      postId,
+      collectPostMediaRefs(
+        postsMap?.[postId],
+        distinctMediaIds,
+        seenBatchMediaIds,
+        batchAltTextByMediaId,
+      ),
+    );
+  }
+
+  return { batchAltTextByMediaId, distinctMediaIds, postMediaRefs };
+};
+
+const hasPrivateS3Presign = (
+  config: ServerConfigValues,
+  maybeMediaStorage: Option.Option<MediaStorage["Service"]>,
+): boolean => {
+  const hasPublicBaseUrl =
+    Option.isSome(config.s3PublicBaseUrl) && config.s3PublicBaseUrl.value.trim().length > 0;
+  return (
+    Option.isSome(config.s3AccessKeyId) &&
+    Option.isSome(config.s3SecretAccessKey) &&
+    !hasPublicBaseUrl &&
+    Option.isSome(maybeMediaStorage)
+  );
+};
+
+const resolvePublicReviewMediaMap = (input: {
+  readonly config: ServerConfigValues;
+  readonly distinctMediaIds: readonly string[];
+  readonly maybeMediaStorage: Option.Option<MediaStorage["Service"]>;
+  readonly store: OperationalStoreShape;
+  readonly workspaceId: string;
+}): Effect.Effect<Map<string, ResolvedReviewMediaEntry>> =>
+  Effect.gen(function* () {
+    const usePresign = hasPrivateS3Presign(input.config, input.maybeMediaStorage);
+    const resolvedEntries = yield* Effect.forEach(
+      input.distinctMediaIds,
+      (mediaId) =>
+        Effect.gen(function* () {
+          const asset = yield* input.store
+            .getMediaAsset(input.workspaceId, mediaId)
+            .pipe(Effect.orElseSucceed(() => null));
+          if (asset === null || !isSafeMediaObjectKey(asset.objectKey, input.workspaceId)) {
+            return null;
+          }
+
+          const resolvedUrl =
+            usePresign && Option.isSome(input.maybeMediaStorage)
+              ? yield* input.maybeMediaStorage.value
+                  .presignDownload(asset.objectKey, 900)
+                  .pipe(Effect.orElseSucceed(() => asset.publicUrl))
+              : asset.publicUrl;
+
+          return {
+            contentType: asset.contentType,
+            fileName: asset.fileName,
+            id: asset.mediaAssetId,
+            url: resolvedUrl,
+          };
+        }),
+      { concurrency: 8 },
+    );
+
+    const byId = new Map<string, ResolvedReviewMediaEntry>();
+    for (const entry of resolvedEntries) {
+      if (entry !== null) {
+        byId.set(entry.id, entry);
+      }
+    }
+
+    return byId;
+  });
+
+const resolveConnectStartRedirect = (input: {
+  readonly appUrl: string;
+  readonly expectedSessionKind: "social_connect_session" | "ad_connect_session";
+  readonly meta: typeof ConnectVisitorMetadataSchema.Type;
+  readonly provider: string;
+  readonly rawToken: string;
+}): { readonly trustedSessionRedirectUrl: string } | { readonly returnTo: string } => {
+  const stored = input.meta.redirectUrl?.trim() ?? "";
+  if (input.meta.sessionKind === input.expectedSessionKind && stored.length > 0) {
+    return { trustedSessionRedirectUrl: stored };
+  }
+
+  return {
+    returnTo: `${stripTrailingSlashes(input.appUrl)}/connect/${encodeURIComponent(input.rawToken)}?connected=${encodeURIComponent(input.provider)}`,
+  };
+};
+
 /**
  * Durable public visitor endpoints (`/api/public/review/:token`, `/api/public/connect/:token`),
  * authenticated creator helpers persisting visitor capability hashes in `peal_visitor_tokens`,
@@ -91,6 +276,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
     const mailer = yield* Mailer;
+    const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
 
     const withServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       effect.pipe(
@@ -404,9 +590,34 @@ export const PublicVisitorRoutes = HttpRouter.use(
             headers: sysHeaders,
           }).pipe(Effect.orElseSucceed(() => null));
 
+          const { batchAltTextByMediaId, distinctMediaIds, postMediaRefs } =
+            collectReviewBatchMediaRefs(meta.postIds, postsView?.posts);
+          const resolvedMediaById = yield* resolvePublicReviewMediaMap({
+            config,
+            distinctMediaIds,
+            maybeMediaStorage,
+            store,
+            workspaceId: record.workspaceId,
+          });
+
+          const pickMediaItems = (
+            ids: readonly string[],
+            altMap: ReadonlyMap<string, string> | undefined,
+          ) =>
+            ids.flatMap((mediaId) => {
+              const entry = resolvedMediaById.get(mediaId);
+              return entry !== undefined
+                ? [buildPublicReviewMediaItem(entry, altMap?.get(mediaId))]
+                : [];
+            });
+
+          const media = pickMediaItems(distinctMediaIds, batchAltTextByMediaId);
+
           const posts = meta.postIds.map((postId) => {
             const summary = postsView?.posts[postId];
+            const refs = postMediaRefs.get(postId);
             return {
+              media: pickMediaItems(refs?.mediaIds ?? [], refs?.altTextByMediaId),
               partCount: summary?.partCount ?? 0,
               parts: summary?.parts ?? [],
               postId,
@@ -420,6 +631,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
 
           return HttpServerResponse.jsonUnsafe({
             expiresAtIso: DateTime.formatIso(DateTime.makeUnsafe(record.expiresAtMs)),
+            media,
             posts,
             reviewBatchId: record.resourceId,
             title: meta.title,
@@ -647,7 +859,13 @@ export const PublicVisitorRoutes = HttpRouter.use(
             connectTokenHash: tokenHash,
             ...(body.loginKind !== undefined ? { loginKind: body.loginKind } : {}),
             platform: platformOpt.value,
-            returnTo: `${config.appUrl.replace(/\/+$/u, "")}/connect/${encodeURIComponent(rawToken)}?connected=${encodeURIComponent(platformOpt.value)}`,
+            ...resolveConnectStartRedirect({
+              appUrl: config.appUrl,
+              expectedSessionKind: "social_connect_session",
+              meta,
+              provider: platformOpt.value,
+              rawToken,
+            }),
             userId: `visitor:${record.resourceId}`,
             workspaceId: record.workspaceId,
           });
@@ -710,7 +928,13 @@ export const PublicVisitorRoutes = HttpRouter.use(
           const started = yield* startAdOAuthFlow({
             connectTokenHash: tokenHash,
             network: networkOpt.value,
-            returnTo: `${config.appUrl.replace(/\/+$/u, "")}/connect/${encodeURIComponent(rawToken)}?connected=${encodeURIComponent(networkOpt.value)}`,
+            ...resolveConnectStartRedirect({
+              appUrl: config.appUrl,
+              expectedSessionKind: "ad_connect_session",
+              meta,
+              provider: networkOpt.value,
+              rawToken,
+            }),
             userId: `visitor:${record.resourceId}`,
             workspaceId: record.workspaceId,
           });

@@ -115,10 +115,10 @@ const makeFaultableStoreLayer = (flags: StoreFaultFlags) =>
           flags.failGetScimConfig
             ? Effect.fail(new OperationalStoreError({ reason: "injected getScimConfig failure" }))
             : inner.getScimConfig(workspaceId),
-        revokeApiKey: (id) =>
+        revokeApiKey: (workspaceId, id) =>
           flags.failRevokeApiKey
             ? Effect.fail(new OperationalStoreError({ reason: "injected revokeApiKey failure" }))
-            : inner.revokeApiKey(id),
+            : inner.revokeApiKey(workspaceId, id),
       };
 
       return wrapped;

@@ -48,7 +48,7 @@ import type { MediaAssetRecord, OperationalStoreShape } from "../db/OperationalS
 import { OperationalStore } from "../db/OperationalStore.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
-import { resolveMediaPublicUrl } from "../media/MediaStorage.ts";
+import { isSafeMediaObjectKey, resolveMediaPublicUrl } from "../media/MediaStorage.ts";
 
 export class DomainSyncError extends Schema.TaggedError<
   DomainSyncError,
@@ -196,7 +196,8 @@ const DOMAIN_SYNC_RETRY_SCHEDULE = Schedule.exponential("25 millis").pipe(
 
 const isNonRetryableSyncError = (err: DomainSyncError): boolean =>
   err.reason.includes("Payload decode failed") ||
-  err.reason.includes("belongs to another workspace");
+  err.reason.includes("belongs to another workspace") ||
+  err.reason.includes("Invalid storageKey");
 
 const retryTransientSync = <A, R>(
   run: () => Effect.Effect<A, DomainSyncError, R>,
@@ -205,6 +206,41 @@ const retryTransientSync = <A, R>(
     Effect.retry({
       schedule: DOMAIN_SYNC_RETRY_SCHEDULE,
       while: (err) => !isNonRetryableSyncError(err),
+    }),
+  );
+
+const deliverBestEffortSyncEmail = (
+  commandName: string,
+  step: string,
+  send: () => Effect.Effect<void, DomainSyncError>,
+): Effect.Effect<void> =>
+  retryTransientSync(send).pipe(
+    Effect.catchCause((cause) => {
+      if (Cause.hasInterruptsOnly(cause)) {
+        return Effect.interrupt;
+      }
+
+      const typedError = Cause.findErrorOption(cause);
+      const err = Option.isSome(typedError)
+        ? typedError.value
+        : new DomainSyncError({
+            commandName,
+            reason: `${step}: Unexpected defect: ${String(Cause.squash(cause))}`,
+          });
+      const defect = Option.isNone(typedError) ? Cause.squash(cause) : undefined;
+
+      return Effect.gen(function* () {
+        yield* Metric.update(
+          Metric.withAttributes(domainSyncErrorsCounter, {
+            command: err.commandName,
+          }),
+          1,
+        );
+        yield* Effect.logError(
+          `Domain sync email side-effect failed for ${err.commandName}: ${err.reason}`,
+          ...(defect !== undefined ? [defect] : []),
+        );
+      });
     }),
   );
 
@@ -370,6 +406,12 @@ const syncCommandCore = (input: {
         ReserveMediaUploadSchemas,
         encoding,
       );
+      if (!isSafeMediaObjectKey(data.storageKey, data.workspaceId)) {
+        return yield* new DomainSyncError({
+          commandName,
+          reason: `Invalid storageKey for workspace "${data.workspaceId}": key belongs to another workspace or contains unsafe path segments`,
+        });
+      }
       yield* syncMediaAsset(data.workspaceId, data.mediaId, (store, existing) => {
         const publicUrl =
           existing?.publicUrl ??
@@ -405,6 +447,15 @@ const syncCommandCore = (input: {
         if (existing === null) {
           return Effect.logWarning(
             `DomainSync MarkMediaReady skipped metadata update: media asset "${data.mediaId}" not found in OperationalStore for workspace "${data.workspaceId}"`,
+          );
+        }
+
+        if (!isSafeMediaObjectKey(existing.objectKey, data.workspaceId)) {
+          return Effect.fail(
+            new DomainSyncError({
+              commandName,
+              reason: `Invalid storageKey for workspace "${data.workspaceId}": key belongs to another workspace or contains unsafe path segments`,
+            }),
           );
         }
 
@@ -502,7 +553,7 @@ const syncCommandCore = (input: {
           );
           yield* whenPresent(maybeMailer, (mailer) => {
             const inviteUrl = `${appBase}/invite/${encodeURIComponent(data.invitationId)}?workspace=${encodeURIComponent(data.workspaceId)}`;
-            return retryTransientSync(() =>
+            return deliverBestEffortSyncEmail(commandName, "workspaceInvitation email failed", () =>
               mailer
                 .send({
                   email: {
@@ -661,7 +712,7 @@ const syncCommandCore = (input: {
           yield* whenPresent(maybeStore, (store) =>
             retryTransientSync(() =>
               store
-                .revokeApiKey(data.apiKeyId)
+                .revokeApiKey(data.workspaceId, data.apiKeyId)
                 .pipe(Effect.mapError(mapSyncError(commandName, "revokeApiKey failed"))),
             ),
           );
@@ -891,27 +942,30 @@ const syncCommandCore = (input: {
               yield* Effect.forEach(
                 owners,
                 (to) =>
-                  retryTransientSync(() =>
-                    mailer
-                      .send({
-                        email: {
-                          currentValue: data.currentValue,
-                          field: data.field,
-                          kind: "adChangePendingApproval",
-                          network: data.network,
-                          proposedValue: data.proposedValue,
-                          rationale: data.rationale,
-                          reviewUrl,
-                          workspaceName: data.workspaceId,
-                        },
-                        idempotencyKey: `ad-proposal-${data.proposalId}-${to}`,
-                        to,
-                      })
-                      .pipe(
-                        Effect.mapError(
-                          mapSyncError(commandName, "adChangePendingApproval email failed"),
+                  deliverBestEffortSyncEmail(
+                    commandName,
+                    "adChangePendingApproval email failed",
+                    () =>
+                      mailer
+                        .send({
+                          email: {
+                            currentValue: data.currentValue,
+                            field: data.field,
+                            kind: "adChangePendingApproval",
+                            network: data.network,
+                            proposedValue: data.proposedValue,
+                            rationale: data.rationale,
+                            reviewUrl,
+                            workspaceName: data.workspaceId,
+                          },
+                          idempotencyKey: `ad-proposal-${data.proposalId}-${to}`,
+                          to,
+                        })
+                        .pipe(
+                          Effect.mapError(
+                            mapSyncError(commandName, "adChangePendingApproval email failed"),
+                          ),
                         ),
-                      ),
                   ),
                 { concurrency: 4 },
               );

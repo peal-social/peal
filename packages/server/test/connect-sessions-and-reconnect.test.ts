@@ -330,11 +330,47 @@ describe("PR-10: Public connect sessions, Bluesky REST connect & account reconne
               { headers: { cookie: extractOAuthCookie(startRes) } },
             );
             expect(cbRes.status).toBe(302);
-            const cbLoc = new URL(cbRes.headers.get("location") ?? "https://app.peal.social");
+            const rawCbLocation = cbRes.headers.get("location") ?? "";
+            expect(rawCbLocation.startsWith("https://customer.example/callback")).toBe(true);
+            const cbLoc = new URL(rawCbLocation);
             const connectedAccountId = cbLoc.searchParams.get("accountId") ?? "";
             expect(connectedAccountId).toMatch(/^soc_instagram_/u);
+            expect(cbLoc.searchParams.get("connected")).toBe("instagram");
             expect(cbLoc.searchParams.get("oauth_error")).toBeNull();
             yield* runtime.control.drain;
+
+            // Provider oauth_error callback on a social connect session redirects to stored redirectUrl
+            const errSessRes = yield* req("/v1/connect-sessions", {
+              body: JSON.stringify({
+                platform: "instagram",
+                profileId: prof.data.id,
+                redirectUrl: "https://customer.example/callback?flow=err",
+              }),
+              headers: apiHeaders,
+              method: "POST",
+            });
+            expect(errSessRes.status).toBe(200);
+            const errSess = yield* readJsonAs(
+              errSessRes,
+              Schema.Struct({ data: ConnectSessionDto }),
+            );
+            const errStartRes = yield* req(
+              `/api/public/connect/${errSess.data.id}/social/instagram/start`,
+              { method: "POST" },
+            );
+            expect(errStartRes.status).toBe(200);
+            const errStarted = yield* readJsonAs(errStartRes, StartRespSchema);
+            const errCbRes = yield* req(
+              `/api/oauth/social/instagram/callback?error=access_denied&state=${encodeURIComponent(errStarted.state)}`,
+              { headers: { cookie: extractOAuthCookie(errStartRes) } },
+            );
+            expect(errCbRes.status).toBe(302);
+            const errLocation = errCbRes.headers.get("location") ?? "";
+            expect(errLocation.startsWith("https://customer.example/callback")).toBe(true);
+            const errLocUrl = new URL(errLocation);
+            expect(errLocUrl.searchParams.get("flow")).toBe("err");
+            expect(errLocUrl.searchParams.get("oauth_error")).toBe("access_denied");
+            expect(errLocUrl.searchParams.get("connected")).toBeNull();
 
             // Single-use visitor token was revoked after successful OAuth
             const replayGetRes = yield* req(`/api/public/connect/${sess.data.id}`);
@@ -413,7 +449,7 @@ describe("PR-10: Public connect sessions, Bluesky REST connect & account reconne
             const adSessRes = yield* req("/v1/ads/connections/sessions", {
               body: JSON.stringify({
                 network: "meta",
-                redirectUrl: "https://app.peal.social/ads/connected",
+                redirectUrl: "https://customer.example/ads-callback",
               }),
               headers: {
                 authorization: "Bearer d7b_owner",
@@ -455,11 +491,49 @@ describe("PR-10: Public connect sessions, Bluesky REST connect & account reconne
               { headers: { cookie: extractOAuthCookie(metaStartRes) } },
             );
             expect(cbRes.status).toBe(302);
-            const cbLoc = new URL(cbRes.headers.get("location") ?? "https://app.peal.social");
+            const rawAdCbLocation = cbRes.headers.get("location") ?? "";
+            expect(rawAdCbLocation.startsWith("https://customer.example/ads-callback")).toBe(true);
+            const cbLoc = new URL(rawAdCbLocation);
             const adAccountId = cbLoc.searchParams.get("accountId") ?? "";
             expect(adAccountId).toMatch(/^ad_meta_/u);
+            expect(cbLoc.searchParams.get("connected")).toBe("meta");
             expect(cbLoc.searchParams.get("oauth_error")).toBeNull();
             yield* runtime.control.drain;
+
+            // Provider oauth_error callback on an ad connect session redirects to stored redirectUrl
+            const adErrSessRes = yield* req("/v1/ads/connections/sessions", {
+              body: JSON.stringify({
+                network: "meta",
+                redirectUrl: "https://customer.example/ads-callback?source=embed",
+              }),
+              headers: {
+                authorization: "Bearer d7b_owner",
+                "content-type": "application/json",
+              },
+              method: "POST",
+            });
+            expect(adErrSessRes.status).toBe(200);
+            const adErrSess = yield* readJsonAs(
+              adErrSessRes,
+              Schema.Struct({ data: AdConnectSessionDto }),
+            );
+            const adErrStartRes = yield* req(
+              `/api/public/connect/${adErrSess.data.id}/ads/meta/start`,
+              { method: "POST" },
+            );
+            expect(adErrStartRes.status).toBe(200);
+            const adErrStarted = yield* readJsonAs(adErrStartRes, StartRespSchema);
+            const adErrCbRes = yield* req(
+              `/api/oauth/ads/meta/callback?error=user_cancelled&state=${encodeURIComponent(adErrStarted.state)}`,
+              { headers: { cookie: extractOAuthCookie(adErrStartRes) } },
+            );
+            expect(adErrCbRes.status).toBe(302);
+            const adErrLocation = adErrCbRes.headers.get("location") ?? "";
+            expect(adErrLocation.startsWith("https://customer.example/ads-callback")).toBe(true);
+            const adErrLocUrl = new URL(adErrLocation);
+            expect(adErrLocUrl.searchParams.get("source")).toBe("embed");
+            expect(adErrLocUrl.searchParams.get("oauth_error")).toBe("user_cancelled");
+            expect(adErrLocUrl.searchParams.get("connected")).toBeNull();
 
             const peal = yield* PealApi.Client;
             const adsView = yield* peal.WorkspaceAds.get(wsId, {

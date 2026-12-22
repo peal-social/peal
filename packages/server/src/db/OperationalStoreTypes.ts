@@ -386,7 +386,10 @@ export interface OperationalStoreShape {
   readonly listApiKeys: (
     workspaceId: string,
   ) => Effect.Effect<readonly PersistedApiKeyRecord[], OperationalStoreError>;
-  readonly revokeApiKey: (id: string) => Effect.Effect<void, OperationalStoreError>;
+  readonly revokeApiKey: (
+    workspaceId: string,
+    id: string,
+  ) => Effect.Effect<void, OperationalStoreError>;
   readonly saveApiKey: (
     record: PersistedApiKeyRecord,
   ) => Effect.Effect<void, OperationalStoreError>;

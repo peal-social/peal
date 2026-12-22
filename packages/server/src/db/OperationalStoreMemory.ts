@@ -1181,11 +1181,11 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           }),
         ),
 
-      revokeApiKey: (id) =>
+      revokeApiKey: (workspaceId, id) =>
         Ref.update(stateRef, (state) => {
           const existing = state.apiKeys.get(id);
 
-          if (existing === undefined) {
+          if (existing === undefined || existing.workspaceId !== workspaceId) {
             return state;
           }
 

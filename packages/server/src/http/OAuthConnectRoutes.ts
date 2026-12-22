@@ -881,6 +881,27 @@ const appendRedirectQuery = (
   }
 };
 
+const LOCAL_DEV_REDIRECT_HOSTS = new Set(["localhost", "127.0.0.1"]);
+
+const resolveTrustedConnectSessionRedirectUrl = (candidate: string | undefined): string | null => {
+  const trimmed = candidate?.trim() ?? "";
+  if (trimmed.length === 0) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    const hasCredentials = parsed.username.length > 0 || parsed.password.length > 0;
+    const isAllowedScheme =
+      parsed.protocol === "https:" ||
+      (parsed.protocol === "http:" && LOCAL_DEV_REDIRECT_HOSTS.has(parsed.hostname));
+
+    return !hasCredentials && isAllowedScheme ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * Shared helper starting a Social OAuth 2.0 / PKCE flow for workspace owners or verified client connect links.
  */
@@ -889,6 +910,7 @@ export const startSocialOAuthFlow = (input: {
   readonly loginKind?: SocialLoginKind | null;
   readonly platform: SocialPlatform;
   readonly returnTo?: string;
+  readonly trustedSessionRedirectUrl?: string;
   readonly userId: string;
   readonly workspaceId: string;
 }): Effect.Effect<
@@ -946,11 +968,14 @@ export const startSocialOAuthFlow = (input: {
       );
     }
 
-    const redirectReturnTo = resolveSafeAppRedirectUrl(
-      input.returnTo,
-      `/${encodeURIComponent(input.workspaceId)}/settings/connections?connected=${encodeURIComponent(input.platform)}`,
-      config.appUrl,
-    );
+    const redirectReturnTo =
+      input.trustedSessionRedirectUrl !== undefined
+        ? resolveTrustedConnectSessionRedirectUrl(input.trustedSessionRedirectUrl)
+        : resolveSafeAppRedirectUrl(
+            input.returnTo,
+            `/${encodeURIComponent(input.workspaceId)}/settings/connections?connected=${encodeURIComponent(input.platform)}`,
+            config.appUrl,
+          );
     if (redirectReturnTo === null) {
       return yield* Effect.fail(
         HttpServerResponse.jsonUnsafe({ error: "Invalid returnTo redirect URL" }, { status: 400 }),
@@ -1018,6 +1043,7 @@ export const startAdOAuthFlow = (input: {
   readonly connectTokenHash?: string | null;
   readonly network: AdNetwork;
   readonly returnTo?: string;
+  readonly trustedSessionRedirectUrl?: string;
   readonly userId: string;
   readonly workspaceId: string;
 }): Effect.Effect<
@@ -1041,11 +1067,14 @@ export const startAdOAuthFlow = (input: {
       );
     }
 
-    const redirectReturnTo = resolveSafeAppRedirectUrl(
-      input.returnTo,
-      `/${encodeURIComponent(input.workspaceId)}/ads?connected=${encodeURIComponent(input.network)}`,
-      config.appUrl,
-    );
+    const redirectReturnTo =
+      input.trustedSessionRedirectUrl !== undefined
+        ? resolveTrustedConnectSessionRedirectUrl(input.trustedSessionRedirectUrl)
+        : resolveSafeAppRedirectUrl(
+            input.returnTo,
+            `/${encodeURIComponent(input.workspaceId)}/ads?connected=${encodeURIComponent(input.network)}`,
+            config.appUrl,
+          );
     if (redirectReturnTo === null) {
       return yield* Effect.fail(
         HttpServerResponse.jsonUnsafe({ error: "Invalid returnTo redirect URL" }, { status: 400 }),
@@ -1690,7 +1719,10 @@ export const OAuthConnectRoutes = HttpRouter.use(
 
         return respond(
           HttpServerResponse.redirect(
-            appendRedirectQuery(oauthState.redirectAfter, { accountId: socialAccountId }),
+            appendRedirectQuery(oauthState.redirectAfter, {
+              accountId: socialAccountId,
+              connected: platform,
+            }),
             { status: 302 },
           ),
         );
@@ -2254,7 +2286,10 @@ export const OAuthConnectRoutes = HttpRouter.use(
 
         return respond(
           HttpServerResponse.redirect(
-            appendRedirectQuery(oauthState.redirectAfter, { accountId: adAccountId }),
+            appendRedirectQuery(oauthState.redirectAfter, {
+              accountId: adAccountId,
+              connected: network,
+            }),
             { status: 302 },
           ),
         );

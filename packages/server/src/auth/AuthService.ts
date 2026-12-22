@@ -25,7 +25,11 @@ import * as Result from "effect/Result";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { WorkspaceBillingSnapshot } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
-import { bindDomainSyncServices, runSessionDomainSync } from "../http/DomainSync.ts";
+import {
+  SYNCED_DOMAIN_COMMANDS,
+  bindDomainSyncServices,
+  runSessionDomainSync,
+} from "../http/DomainSync.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { isApiScope, timingSafeEqualString } from "../shared/ServerHelpers.ts";
 import type {
@@ -158,11 +162,16 @@ export const AuthServiceMemory: Layer.Layer<AuthService> = Layer.effect(
         return { ...state, apiKeys: next };
       });
 
-    const revokeApiKey: AuthServiceShape["revokeApiKey"] = (apiKeyId) =>
+    const revokeApiKey: AuthServiceShape["revokeApiKey"] = (workspaceId, apiKeyId) =>
       Ref.update(stateRef, (state) => {
         const next = new Map<string, ApiKeyRecord>();
         for (const [secret, rec] of state.apiKeys) {
-          next.set(secret, rec.apiKeyId === apiKeyId ? { ...rec, revoked: true } : rec);
+          next.set(
+            secret,
+            rec.apiKeyId === apiKeyId && rec.workspaceId === workspaceId
+              ? { ...rec, revoked: true }
+              : rec,
+          );
         }
 
         return { ...state, apiKeys: next };
@@ -405,11 +414,11 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
             .pipe(Effect.ignore);
         });
 
-      const revokeApiKey: AuthServiceShape["revokeApiKey"] = (apiKeyId) =>
+      const revokeApiKey: AuthServiceShape["revokeApiKey"] = (workspaceId, apiKeyId) =>
         Effect.gen(function* () {
           apiKeyLastTouchedMs.delete(apiKeyId);
-          yield* memory.revokeApiKey(apiKeyId);
-          yield* store.revokeApiKey(apiKeyId);
+          yield* memory.revokeApiKey(workspaceId, apiKeyId);
+          yield* store.revokeApiKey(workspaceId, apiKeyId);
         });
 
       const resolveHeadersUncached: AuthServiceShape["resolveHeaders"] = Effect.fn(
@@ -639,18 +648,28 @@ export const SessionLive: Layer.Layer<Session, never, AuthService> = Layer.effec
     const middleware: Session["Service"] = (effect, options) =>
       Effect.gen(function* () {
         const actor = yield* auth.resolveHeaders(options.headers);
-        const result = yield* Effect.provideService(effect, CurrentActor, actor);
+        const commandName = options.rpc._tag;
 
-        yield* runSessionDomainSync({
-          actor,
-          commandName: options.rpc._tag,
-          headers: options.headers,
-          payload: options.payload,
-          result,
-          session: middleware,
-        }).pipe(Effect.provideService(AuthService, auth));
+        if (!SYNCED_DOMAIN_COMMANDS.has(commandName)) {
+          return yield* Effect.provideService(effect, CurrentActor, actor);
+        }
 
-        return result;
+        return yield* Effect.uninterruptible(
+          Effect.gen(function* () {
+            const result = yield* Effect.provideService(effect, CurrentActor, actor);
+
+            yield* runSessionDomainSync({
+              actor,
+              commandName,
+              headers: options.headers,
+              payload: options.payload,
+              result,
+              session: middleware,
+            }).pipe(Effect.provideService(AuthService, auth));
+
+            return result;
+          }),
+        );
       });
 
     bindDomainSyncServices(middleware, {
