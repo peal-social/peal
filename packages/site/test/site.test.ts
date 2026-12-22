@@ -917,7 +917,10 @@ describe("@peal/site documentation and marketing invariants", () => {
         /workspace-isolated/iu
       );
       expect(normalizedLegalText, legalRelPath).not.toMatch(
-        /\b90[- ]days?\b/iu
+        /backups.{0,60}\b90[- ]days?\b/iu
+      );
+      expect(normalizedLegalText, legalRelPath).not.toMatch(
+        /\b90[- ]days?\b.{0,60}backups/iu
       );
       expect(normalizedLegalText, legalRelPath).not.toMatch(
         /encrypted backups/iu

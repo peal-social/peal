@@ -628,7 +628,7 @@ describe("Accounts model", () => {
     );
   });
 
-  it("decodes legacy WorkspaceConnectionsViewState snapshots without loginKind and preserves loginKind when present", () => {
+  it("decodes legacy WorkspaceConnectionsViewState snapshots without loginKind or profileId and preserves both when present", () => {
     const legacyDecoded = Schema.decodeSync(WorkspaceConnectionsViewState)({
       connectLinks: {},
       connections: {
@@ -644,6 +644,7 @@ describe("Accounts model", () => {
     });
     expect(legacyDecoded.connections["sa_legacy_li"]?.platform).toBe("linkedin");
     expect(legacyDecoded.connections["sa_legacy_li"]?.loginKind).toBeUndefined();
+    expect(legacyDecoded.connections["sa_legacy_li"]?.profileId).toBeUndefined();
 
     const modernDecoded = Schema.decodeSync(WorkspaceConnectionsViewState)({
       connectLinks: {},
@@ -653,6 +654,7 @@ describe("Accounts model", () => {
           handle: "acme-corp",
           loginKind: "linkedinPage",
           platform: "linkedin",
+          profileId: "prf_acme",
           status: "active",
           tokenExpiresAt: null,
           xAnalyticsOptIn: false,
@@ -669,6 +671,8 @@ describe("Accounts model", () => {
       },
     });
     expect(modernDecoded.connections["sa_li_page"]?.loginKind).toBe("linkedinPage");
+    expect(modernDecoded.connections["sa_li_page"]?.profileId).toBe("prf_acme");
     expect(modernDecoded.connections["sa_li_profile"]?.loginKind).toBe("linkedinProfile");
+    expect(modernDecoded.connections["sa_li_profile"]?.profileId).toBeUndefined();
   });
 });

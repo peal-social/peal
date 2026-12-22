@@ -22,10 +22,13 @@ import {
   PealBetterAuthLive,
   PealFullServerRoutes,
   PealRuntimePostgres,
+  PlatformStoreLive,
   PostHogServiceMemory,
   PublicHttpFake,
   PublishDispatcherLive,
   ReconnectAlertsLive,
+  SHORT_ANALYTICS_RETENTION_DAYS,
+  ANALYTICS_RETENTION_DAYS,
   ServerConfigTest,
   SessionLive,
   SocialAdapterRegistryLive,
@@ -34,9 +37,11 @@ import {
   eraseWorkspaceCascade,
   makeAdExecutorMemory,
   makePaymentProviderMemory,
+  makePostgresPlatformStore,
   makePostgresSqlLayer,
   sha256Base64UrlUnpadded,
 } from "@peal/server";
+import type { PlatformStore } from "@peal/server";
 import {
   PostId,
   PostTargetId,
@@ -48,9 +53,11 @@ import {
 import { TimeZone } from "@peal/shared/TimeZone";
 import { LocalTime } from "@peal/shared/WallClock";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Headers from "effect/http/Headers";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
@@ -134,6 +141,211 @@ const seedAndFlushTargetViews = (input: {
 
       yield* Effect.sleep(Duration.millis(25));
     }
+  });
+
+const formatIsoFromMs = (ms: number): string =>
+  DateTime.formatIso(DateTime.makeUnsafe(ms));
+
+const verifyDeterministicAdvisoryLock = (
+  platform: PlatformStore["Service"],
+  suffix: string
+) =>
+  Effect.gen(function* runDeterministicLockCheck() {
+    const sql = yield* SqlClient;
+    const opStore = yield* OperationalStore;
+    const detWsId = `ws_pg_snap_det_${suffix}`;
+    const detIso = new Date().toISOString();
+
+    const seedResult = yield* platform.recordAnalyticsSnapshots(detWsId, [
+      {
+        adAccountId: null,
+        connectionId: "conn_det_seed",
+        entityKey: "det_lock_target",
+        payloadJson: JSON.stringify({
+          likes: 1,
+          platformPostId: "det_lock_target",
+          syncedAt: detIso,
+        }),
+        platformOrNetwork: "instagram",
+        profileId: null,
+        scope: "organic_post" as const,
+        syncedAt: detIso,
+      },
+    ]);
+
+    const seedSeq = seedResult.latestSeq ?? 0;
+    expect(seedSeq).toBeGreaterThan(0);
+
+    const rowLockHeld = yield* Deferred.make<boolean>();
+    const releaseRowLock = yield* Deferred.make<boolean>();
+
+    const holdRowLockFiber = yield* Effect.forkDetach(
+      sql.withTransaction(
+        Effect.gen(function* holdTargetRowLock() {
+          yield* sql`
+            SELECT delta_seq
+            FROM peal_analytics_snapshots
+            WHERE workspace_id = ${detWsId}
+              AND scope = 'organic_post'
+              AND entity_key = 'det_lock_target'
+            FOR UPDATE
+          `;
+          yield* Deferred.succeed(rowLockHeld, true);
+          yield* Deferred.await(releaseRowLock);
+        })
+      )
+    );
+
+    yield* Deferred.await(rowLockHeld);
+
+    // Start Writer A: inserts `det_writer_a` (allocating seq N) then blocks on `det_lock_target`
+    const writerAFiber = yield* Effect.forkDetach(
+      platform.recordAnalyticsSnapshots(detWsId, [
+        {
+          adAccountId: null,
+          connectionId: "conn_det_a",
+          entityKey: "det_writer_a",
+          payloadJson: JSON.stringify({
+            likes: 10,
+            platformPostId: "det_writer_a",
+            syncedAt: detIso,
+          }),
+          platformOrNetwork: "instagram",
+          profileId: null,
+          scope: "organic_post" as const,
+          syncedAt: detIso,
+        },
+        {
+          adAccountId: null,
+          connectionId: "conn_det_seed",
+          entityKey: "det_lock_target",
+          payloadJson: JSON.stringify({
+            likes: 2,
+            platformPostId: "det_lock_target",
+            syncedAt: detIso,
+          }),
+          platformOrNetwork: "instagram",
+          profileId: null,
+          scope: "organic_post" as const,
+          syncedAt: detIso,
+        },
+      ])
+    );
+
+    // Wait until Writer A is actively blocked on the row lock in Postgres
+    let writerABlocked = false;
+
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      const blocked = yield* sql<{ readonly cnt: number }>`
+        SELECT count(*)::int AS cnt
+        FROM pg_locks
+        WHERE locktype = 'transactionid' AND NOT granted
+      `;
+
+      if ((blocked[0]?.cnt ?? 0) > 0) {
+        writerABlocked = true;
+        break;
+      }
+
+      yield* Effect.sleep(Duration.millis(5));
+    }
+
+    expect(writerABlocked).toBe(true);
+
+    // Start Writer B: must block on `pg_advisory_xact_lock` until Writer A commits
+    let writerBCommitted = false;
+
+    const writerBFiber = yield* Effect.forkDetach(
+      platform
+        .recordAnalyticsSnapshots(detWsId, [
+          {
+            adAccountId: null,
+            connectionId: "conn_det_b",
+            entityKey: "det_writer_b",
+            payloadJson: JSON.stringify({
+              likes: 20,
+              platformPostId: "det_writer_b",
+              syncedAt: detIso,
+            }),
+            platformOrNetwork: "instagram",
+            profileId: null,
+            scope: "organic_post" as const,
+            syncedAt: detIso,
+          },
+        ])
+        .pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              writerBCommitted = true;
+            })
+          )
+        )
+    );
+
+    // Wait until Writer B either blocks on the advisory lock OR commits (no-lock failure case)
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      if (writerBCommitted) {
+        break;
+      }
+
+      const advisoryWaiters = yield* sql<{ readonly cnt: number }>`
+        SELECT count(*)::int AS cnt
+        FROM pg_locks
+        WHERE locktype = 'advisory' AND NOT granted
+      `;
+
+      if ((advisoryWaiters[0]?.cnt ?? 0) > 0) {
+        break;
+      }
+
+      yield* Effect.sleep(Duration.millis(5));
+    }
+
+    // Poll delta cursor BEFORE Writer A commits:
+    // - With the advisory lock: Writer B has NOT committed, so cursor stays at seedSeq.
+    // - Without the advisory lock: Writer B committed seq N+1, cursor jumps past seq N!
+    const detSeenKeys = new Set<string>();
+
+    const midPoll = yield* platform.readAnalyticsDelta({
+      includePaidAds: false,
+      limit: 50,
+      sinceSeq: seedSeq,
+      workspaceId: detWsId,
+    });
+
+    for (const item of midPoll.items) {
+      detSeenKeys.add(item.entityKey);
+    }
+
+    let detCursor = midPoll.nextSeq;
+
+    // Release row lock so Writer A commits, then Writer B completes
+    yield* Deferred.succeed(releaseRowLock, true);
+    yield* Fiber.await(holdRowLockFiber);
+    yield* Fiber.await(writerAFiber);
+    yield* Fiber.await(writerBFiber);
+
+    // Final poll from `detCursor`: MUST observe every written row (0 skipped)
+    const finalPoll = yield* platform.readAnalyticsDelta({
+      includePaidAds: false,
+      limit: 50,
+      sinceSeq: detCursor,
+      workspaceId: detWsId,
+    });
+
+    for (const item of finalPoll.items) {
+      detSeenKeys.add(item.entityKey);
+    }
+
+    detCursor = finalPoll.nextSeq;
+
+    expect(detCursor).toBeGreaterThan(seedSeq);
+    expect([...detSeenKeys].toSorted()).toEqual([
+      "det_lock_target",
+      "det_writer_a",
+      "det_writer_b",
+    ]);
+    yield* opStore.deleteWorkspaceData(detWsId);
   });
 
 const ScimRotateResponse = Schema.fromJsonString(
@@ -1426,6 +1638,389 @@ describePostgres(
                 yield* store.deleteWorkspaceData(wsSiblingWild);
               }).pipe(Effect.provide(shared));
             })
+          );
+        }),
+      { timeout: 60_000 }
+    );
+
+    it.live(
+      "serializes concurrent analytics snapshot writers against a polling delta reader (200 rows, zero skipped), migrates uidx_peal_analytics_entity on boot, and enforces Postgres retention + X cleanup",
+      () =>
+        Effect.gen(function* runPgAnalyticsSnapshotPersistence() {
+          if (postgresUrl === undefined || postgresUrl.length === 0) {
+            return;
+          }
+
+          const suffix = `${String(Date.now())}_${Math.random().toString(16).slice(2, 6)}`;
+          const wsId = `ws_pg_snap_${suffix}`;
+          const wsOther = `ws_pg_snap_other_${suffix}`;
+          const sqlLayer = makePostgresSqlLayer(Redacted.make(postgresUrl), 8);
+
+          const storesLayer = Layer.mergeAll(
+            sqlLayer,
+            OperationalStorePostgres.pipe(Layer.provide(sqlLayer)),
+            PlatformStoreLive.pipe(Layer.provide(sqlLayer))
+          );
+
+          yield* Effect.scoped(
+            Effect.gen(function* verifyAnalyticsOnPostgres() {
+              const sql = yield* SqlClient;
+              const opStore = yield* OperationalStore;
+
+              // 1. Boot migration: drop uidx_peal_analytics_entity and verify makePostgresPlatformStore recreates it
+              yield* sql`DROP INDEX IF EXISTS uidx_peal_analytics_entity`;
+
+              const beforeBoot = yield* sql<{ readonly idx: string | null }>`
+                SELECT to_regclass('uidx_peal_analytics_entity')::text AS idx
+              `;
+
+              expect(beforeBoot[0]?.idx ?? null).toBeNull();
+
+              const platform = yield* makePostgresPlatformStore(sql);
+
+              const afterBoot = yield* sql<{ readonly idx: string | null }>`
+                SELECT to_regclass('uidx_peal_analytics_entity')::text AS idx
+              `;
+
+              expect(afterBoot[0]?.idx ?? null).toBe(
+                "uidx_peal_analytics_entity"
+              );
+
+              // 2a. Deterministic advisory-lock proof (100% failure if pg_advisory_xact_lock is removed)
+              yield* verifyDeterministicAdvisoryLock(platform, suffix);
+
+              // 2b. Two concurrent writers + continuous polling reader across 200 rows -> zero skipped
+              const nowIso = new Date().toISOString();
+              const expectedKeys = new Set<string>();
+
+              const writerBatches = (writerId: string) =>
+                Array.from({ length: 20 }, (_batch, batchIdx) =>
+                  Array.from({ length: 5 }, (_item, itemIdx) => {
+                    const postIdx = batchIdx * 5 + itemIdx;
+                    const entityKey = `conn_${writerId}:post_${String(postIdx)}:2026-12-18`;
+                    expectedKeys.add(entityKey);
+
+                    return {
+                      adAccountId: null,
+                      connectionId: `conn_${writerId}`,
+                      entityKey,
+                      payloadJson: JSON.stringify({
+                        likes: postIdx + 1,
+                        platformPostId: `post_${String(postIdx)}`,
+                        syncedAt: nowIso,
+                      }),
+                      platformOrNetwork: "instagram",
+                      profileId: null,
+                      scope: "organic_post" as const,
+                      syncedAt: nowIso,
+                    };
+                  })
+                );
+
+              const batchesA = writerBatches("a");
+              const batchesB = writerBatches("b");
+              expect(expectedKeys.size).toBe(200);
+
+              let writersDone = false;
+              const seenKeys = new Set<string>();
+
+              const pollFiber = yield* Effect.forkDetach(
+                Effect.gen(function* pollDeltaLoop() {
+                  let cursor = 0;
+                  let quietPasses = 0;
+
+                  while (true) {
+                    const page = yield* platform.readAnalyticsDelta({
+                      includePaidAds: false,
+                      limit: 25,
+                      sinceSeq: cursor,
+                      workspaceId: wsId,
+                    });
+
+                    for (const item of page.items) {
+                      seenKeys.add(item.entityKey);
+                    }
+
+                    cursor = page.nextSeq;
+
+                    if (page.items.length === 0) {
+                      if (writersDone) {
+                        quietPasses += 1;
+
+                        if (quietPasses >= 3) {
+                          break;
+                        }
+                      }
+
+                      yield* Effect.sleep(Duration.millis(5));
+                    } else {
+                      quietPasses = 0;
+                    }
+                  }
+                })
+              );
+
+              yield* Effect.all(
+                [
+                  Effect.gen(function* runWriterA() {
+                    for (const batch of batchesA) {
+                      yield* platform.recordAnalyticsSnapshots(wsId, batch);
+                    }
+                  }),
+                  Effect.gen(function* runWriterB() {
+                    for (const batch of batchesB) {
+                      yield* platform.recordAnalyticsSnapshots(wsId, batch);
+                    }
+                  }),
+                ],
+                { concurrency: 2 }
+              );
+              writersDone = true;
+              yield* Fiber.await(pollFiber);
+
+              expect(seenKeys.size).toBe(200);
+
+              for (const key of expectedKeys) {
+                expect(seenKeys.has(key)).toBe(true);
+              }
+
+              // 3. Unchanged batch does not advance deltaSeq; changed updates in place with higher seq
+              const beforeSeqPage = yield* platform.readAnalyticsDelta({
+                includePaidAds: false,
+                limit: 1,
+                sinceSeq: 0,
+                workspaceId: wsId,
+              });
+
+              const [firstRow] = beforeSeqPage.items;
+              expect(firstRow).toBeDefined();
+
+              if (firstRow !== undefined) {
+                const unchangedRes = yield* platform.recordAnalyticsSnapshots(
+                  wsId,
+                  [
+                    {
+                      connectionId: firstRow.connectionId,
+                      entityKey: firstRow.entityKey,
+                      payloadJson: firstRow.payloadJson.replace(
+                        nowIso,
+                        "2026-12-18T23:59:59.000Z"
+                      ),
+                      platformOrNetwork: firstRow.platformOrNetwork,
+                      scope: firstRow.scope,
+                      syncedAt: "2026-12-18T23:59:59.000Z",
+                    },
+                  ]
+                );
+
+                expect(unchangedRes.written).toBe(0);
+                expect(unchangedRes.latestSeq).toBeNull();
+
+                const changedRes = yield* platform.recordAnalyticsSnapshots(
+                  wsId,
+                  [
+                    {
+                      connectionId: firstRow.connectionId,
+                      entityKey: firstRow.entityKey,
+                      payloadJson: JSON.stringify({
+                        likes: 9999,
+                        platformPostId: "post_0",
+                        syncedAt: "2026-12-18T23:59:59.000Z",
+                      }),
+                      platformOrNetwork: firstRow.platformOrNetwork,
+                      scope: firstRow.scope,
+                      syncedAt: "2026-12-18T23:59:59.000Z",
+                    },
+                  ]
+                );
+
+                expect(changedRes.written).toBe(1);
+                expect(changedRes.latestSeq).not.toBeNull();
+                expect((changedRes.latestSeq ?? 0) > firstRow.deltaSeq).toBe(
+                  true
+                );
+              }
+
+              // 4. Postgres deleteAnalyticsSnapshotsNotIn & pruneAnalyticsSnapshots (rules 1, 2, 3)
+              yield* opStore.deleteWorkspaceData(wsId);
+              const baseNowMs = Date.UTC(2026, 11, 20, 12, 0, 0);
+              const dayMs = 24 * 60 * 60 * 1000;
+
+              const shortBoundary =
+                baseNowMs - SHORT_ANALYTICS_RETENTION_DAYS * dayMs;
+
+              const defaultBoundary =
+                baseNowMs - ANALYTICS_RETENTION_DAYS * dayMs;
+
+              for (const token of [
+                {
+                  accountKind: "social" as const,
+                  accountRefId: `conn_yt_${suffix}`,
+                  platform: "youtube",
+                  workspaceId: wsId,
+                  xAnalyticsOptIn: false,
+                },
+                {
+                  accountKind: "social" as const,
+                  accountRefId: `conn_x_in_${suffix}`,
+                  platform: "x",
+                  workspaceId: wsId,
+                  xAnalyticsOptIn: true,
+                },
+                {
+                  accountKind: "social" as const,
+                  accountRefId: `conn_x_out_${suffix}`,
+                  platform: "x",
+                  workspaceId: wsId,
+                  xAnalyticsOptIn: false,
+                },
+                {
+                  accountKind: "social" as const,
+                  accountRefId: `conn_ig_${suffix}`,
+                  platform: "instagram",
+                  workspaceId: wsId,
+                  xAnalyticsOptIn: false,
+                },
+                {
+                  accountKind: "social" as const,
+                  accountRefId: `conn_other_${suffix}`,
+                  platform: "instagram",
+                  workspaceId: wsOther,
+                  xAnalyticsOptIn: false,
+                },
+              ]) {
+                yield* opStore.saveEncryptedToken({
+                  accessTokenCiphertext: "enc",
+                  accountKind: token.accountKind,
+                  accountRefId: token.accountRefId,
+                  expiresAtMs: null,
+                  externalAccountId: `ext_${token.accountRefId}`,
+                  handle: `@${token.accountRefId}`,
+                  loginCustomerId: null,
+                  platform: token.platform,
+                  refreshTokenCiphertext: null,
+                  scopes: "read",
+                  serviceUrl: null,
+                  workspaceId: token.workspaceId,
+                  xAnalyticsOptIn: token.xAnalyticsOptIn,
+                });
+              }
+
+              yield* platform.recordAnalyticsSnapshots(wsId, [
+                {
+                  connectionId: `conn_x_in_${suffix}`,
+                  entityKey: "x_post_1",
+                  payloadJson: JSON.stringify({ platformPostId: "xp_1" }),
+                  platformOrNetwork: "x",
+                  scope: "organic_post",
+                  syncedAt: formatIsoFromMs(shortBoundary + 5000),
+                },
+                {
+                  connectionId: `conn_x_in_${suffix}`,
+                  entityKey: "x_post_2",
+                  payloadJson: JSON.stringify({ platformPostId: "xp_2" }),
+                  platformOrNetwork: "x",
+                  scope: "organic_post",
+                  syncedAt: formatIsoFromMs(shortBoundary + 5000),
+                },
+                {
+                  connectionId: `conn_yt_${suffix}`,
+                  entityKey: "yt_old",
+                  payloadJson: JSON.stringify({ platformPostId: "yt_1" }),
+                  platformOrNetwork: "youtube",
+                  scope: "organic_post",
+                  syncedAt: formatIsoFromMs(shortBoundary - 5000),
+                },
+                {
+                  connectionId: `conn_x_out_${suffix}`,
+                  entityKey: "x_optout",
+                  payloadJson: JSON.stringify({ platformPostId: "xp_3" }),
+                  platformOrNetwork: "x",
+                  scope: "organic_post",
+                  syncedAt: formatIsoFromMs(baseNowMs - 1000),
+                },
+                {
+                  connectionId: `conn_ig_${suffix}`,
+                  entityKey: "ig_keep",
+                  payloadJson: JSON.stringify({ platformPostId: "ig_1" }),
+                  platformOrNetwork: "instagram",
+                  scope: "organic_post",
+                  syncedAt: formatIsoFromMs(defaultBoundary + 5000),
+                },
+                {
+                  connectionId: `conn_ig_${suffix}`,
+                  entityKey: "ig_old",
+                  payloadJson: JSON.stringify({ platformPostId: "ig_2" }),
+                  platformOrNetwork: "instagram",
+                  scope: "organic_post",
+                  syncedAt: formatIsoFromMs(defaultBoundary - 5000),
+                },
+                {
+                  connectionId: `conn_missing_${suffix}`,
+                  entityKey: "disconnected_row",
+                  payloadJson: JSON.stringify({ platformPostId: "ig_3" }),
+                  platformOrNetwork: "instagram",
+                  scope: "organic_post",
+                  syncedAt: formatIsoFromMs(baseNowMs - 1000),
+                },
+              ]);
+              yield* platform.recordAnalyticsSnapshots(wsOther, [
+                {
+                  connectionId: `conn_other_${suffix}`,
+                  entityKey: "other_keep",
+                  payloadJson: JSON.stringify({ platformPostId: "o_1" }),
+                  platformOrNetwork: "instagram",
+                  scope: "organic_post",
+                  syncedAt: formatIsoFromMs(baseNowMs - 1000),
+                },
+              ]);
+
+              // X cleanup: keep only xp_1 -> deletes xp_2
+              const xRemoved = yield* platform.deleteAnalyticsSnapshotsNotIn({
+                connectionId: `conn_x_in_${suffix}`,
+                platformPostIds: ["xp_1"],
+                workspaceId: wsId,
+              });
+
+              expect(xRemoved).toBe(1);
+
+              // Prune enforces 29d, 90d, missing token, and X opt-out on real Postgres
+              const pruned = yield* platform.pruneAnalyticsSnapshots(baseNowMs);
+              expect(pruned).toBeGreaterThanOrEqual(4);
+
+              const keptWs = yield* platform.listAnalyticsSnapshots({
+                limit: 50,
+                scope: "organic_post",
+                workspaceId: wsId,
+              });
+
+              expect(keptWs.items.map((r) => r.entityKey).toSorted()).toEqual([
+                "ig_keep",
+                "x_post_1",
+              ]);
+
+              const keptOther = yield* platform.listAnalyticsSnapshots({
+                limit: 50,
+                scope: "organic_post",
+                workspaceId: wsOther,
+              });
+
+              expect(keptOther.items.map((r) => r.entityKey)).toEqual([
+                "other_keep",
+              ]);
+
+              // Empty X list deletes remaining X row
+              const xCleared = yield* platform.deleteAnalyticsSnapshotsNotIn({
+                connectionId: `conn_x_in_${suffix}`,
+                platformPostIds: [],
+                workspaceId: wsId,
+              });
+
+              expect(xCleared).toBe(1);
+
+              yield* opStore.deleteWorkspaceData(wsId);
+              yield* opStore.deleteWorkspaceData(wsOther);
+            }).pipe(Effect.provide(storesLayer))
           );
         }),
       { timeout: 60_000 }

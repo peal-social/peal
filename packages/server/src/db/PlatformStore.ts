@@ -15,12 +15,21 @@ import { SqlClient } from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { randomTokenHex } from "../http/HttpHelpers.ts";
+import { OperationalStore } from "./OperationalStoreTypes.ts";
+import type { EncryptedOAuthTokenRecord } from "./OperationalStoreTypes.ts";
 import {
   PLATFORM_STORE_TABLE_COUNT,
   PgSafeInt,
   deletePlatformWorkspaceTables,
   ensurePlatformTables,
 } from "./PlatformStoreDdl.ts";
+
+export const ANALYTICS_RETENTION_DAYS = 90; // never above 180: LinkedIn's six-month limit
+export const SHORT_ANALYTICS_RETENTION_DAYS = 29; // YouTube and X
+
+const ANALYTICS_DAY_MS = 24 * 60 * 60 * 1000;
+const ANALYTICS_PRUNE_BATCH_SIZE = 5000;
+const ANALYTICS_PRUNE_MAX_BATCHES = 20;
 
 export interface ProfileRecord {
   readonly createdAt: string;
@@ -90,6 +99,22 @@ export interface AnalyticsSnapshotRecord {
   readonly scope: AnalyticsSnapshotScope;
   readonly syncedAt: string;
   readonly workspaceId: string;
+}
+
+export interface RecordAnalyticsSnapshotInput {
+  readonly adAccountId?: string | null;
+  readonly connectionId?: string | null;
+  readonly entityKey: string;
+  readonly payloadJson: string;
+  readonly platformOrNetwork: string;
+  readonly profileId?: string | null;
+  readonly scope: AnalyticsSnapshotScope;
+  readonly syncedAt: string;
+}
+
+export interface RecordAnalyticsSnapshotsResult {
+  readonly latestSeq: number | null;
+  readonly written: number;
 }
 
 export interface BackfillJobRecord {
@@ -209,6 +234,11 @@ export interface PlatformStoreShape {
   readonly createUploadSession: (
     record: Omit<UploadSessionRecord, "status">,
   ) => Effect.Effect<UploadSessionRecord, PlatformStoreError>;
+  readonly deleteAnalyticsSnapshotsNotIn: (input: {
+    readonly connectionId: string;
+    readonly platformPostIds: readonly string[];
+    readonly workspaceId: string;
+  }) => Effect.Effect<number, PlatformStoreError>;
   readonly deleteWorkspaceData: (
     workspaceId: string,
   ) => Effect.Effect<{ readonly purgedTables: number }, PlatformStoreError>;
@@ -286,6 +316,7 @@ export interface PlatformStoreShape {
     workspaceId: string,
     deliveryId: string,
   ) => Effect.Effect<void, PlatformStoreError>;
+  readonly pruneAnalyticsSnapshots: (nowMs: number) => Effect.Effect<number, PlatformStoreError>;
   readonly pruneExpiredConnectSessions: (
     nowMs: number,
   ) => Effect.Effect<number, PlatformStoreError>;
@@ -331,6 +362,10 @@ export interface PlatformStoreShape {
     readonly syncedAt: string;
     readonly workspaceId: string;
   }) => Effect.Effect<AnalyticsSnapshotRecord, PlatformStoreError>;
+  readonly recordAnalyticsSnapshots: (
+    workspaceId: string,
+    rows: readonly RecordAnalyticsSnapshotInput[],
+  ) => Effect.Effect<RecordAnalyticsSnapshotsResult, PlatformStoreError>;
   readonly rejectAdChangeSheet: (input: {
     readonly changeSheetId: string;
     readonly workspaceId: string;
@@ -402,6 +437,25 @@ export class PlatformStore extends Context.Service<PlatformStore, PlatformStoreS
 
 const StringRecordSchema = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
 const StringArraySchema = Schema.fromJsonString(Schema.Array(Schema.String));
+const JsonFromString = Schema.fromJsonString(Schema.Json);
+const PlatformPostIdPayloadSchema = Schema.fromJsonString(
+  Schema.Struct({
+    platformPostId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  }),
+);
+const AnalyticsSnapshotBatchRowSchema = Schema.Struct({
+  ad_account_id: Schema.NullOr(Schema.String),
+  connection_id: Schema.NullOr(Schema.String),
+  entity_key: Schema.String,
+  payload_json: Schema.String,
+  platform_or_network: Schema.String,
+  profile_id: Schema.NullOr(Schema.String),
+  scope: Schema.Literals(["organic_post", "organic_account", "paid_ad"]),
+  synced_at: Schema.String,
+});
+const AnalyticsSnapshotBatchJson = Schema.fromJsonString(
+  Schema.Array(AnalyticsSnapshotBatchRowSchema),
+);
 const CandidateArraySchema = Schema.fromJsonString(
   Schema.Array(
     Schema.Struct({
@@ -411,6 +465,125 @@ const CandidateArraySchema = Schema.fromJsonString(
     }),
   ),
 );
+
+const isJsonArray = Schema.is(Schema.Array(Schema.Json));
+const isJsonObject = Schema.is(Schema.Record(Schema.String, Schema.Json));
+
+const canonicalizeJson = (value: Schema.Json, stripSyncedAt = false): Schema.Json => {
+  if (isJsonArray(value)) {
+    return value.map((item) => canonicalizeJson(item));
+  }
+  if (isJsonObject(value)) {
+    const sortedKeys = Object.keys(value).toSorted();
+    const normalized: Record<string, Schema.Json> = {};
+    for (const key of sortedKeys) {
+      if (stripSyncedAt && key === "syncedAt") {
+        continue;
+      }
+      const entry = value[key];
+      if (entry !== undefined) {
+        normalized[key] = canonicalizeJson(entry);
+      }
+    }
+
+    return normalized;
+  }
+
+  return value;
+};
+
+const canonicalPayloadWithoutSyncedAt = (rawJson: string): string => {
+  const decoded = Schema.decodeOption(JsonFromString)(rawJson);
+  if (Option.isNone(decoded)) {
+    return rawJson;
+  }
+
+  return Option.getOrElse(
+    Schema.encodeOption(JsonFromString)(canonicalizeJson(decoded.value, true)),
+    () => rawJson,
+  );
+};
+
+const extractPlatformPostId = (rawJson: string): string | null => {
+  const decoded = Schema.decodeOption(PlatformPostIdPayloadSchema)(rawJson);
+
+  return Option.isSome(decoded) ? (decoded.value.platformPostId ?? null) : null;
+};
+
+const deduplicateSnapshotInputs = (
+  rows: readonly RecordAnalyticsSnapshotInput[],
+): readonly RecordAnalyticsSnapshotInput[] => {
+  const byKey = new Map<string, RecordAnalyticsSnapshotInput>();
+  for (const row of rows) {
+    byKey.set(`${row.scope}\0${row.entityKey}`, row);
+  }
+
+  return Array.from(byKey.values());
+};
+
+const buildSnapshotRecordFromInput = (
+  workspaceId: string,
+  input: RecordAnalyticsSnapshotInput,
+  deltaSeq: number,
+): AnalyticsSnapshotRecord => ({
+  adAccountId: input.adAccountId ?? null,
+  connectionId: input.connectionId ?? null,
+  deltaSeq,
+  entityKey: input.entityKey,
+  payloadJson: input.payloadJson,
+  platformOrNetwork: input.platformOrNetwork,
+  profileId: input.profileId ?? null,
+  scope: input.scope,
+  syncedAt: input.syncedAt,
+  workspaceId,
+});
+
+const isSnapshotExpired = (
+  row: AnalyticsSnapshotRecord,
+  cutoffs: { readonly defaultCutoffMs: number; readonly shortCutoffMs: number },
+): boolean => {
+  const syncedMs = DateTime.toEpochMillis(DateTime.makeUnsafe(row.syncedAt));
+  const isShortPlatform = row.platformOrNetwork === "youtube" || row.platformOrNetwork === "x";
+  const cutoffMs = isShortPlatform ? cutoffs.shortCutoffMs : cutoffs.defaultCutoffMs;
+
+  return syncedMs < cutoffMs;
+};
+
+const isSnapshotOrphanedOrOptedOut = (
+  row: AnalyticsSnapshotRecord,
+  tokensByRef: ReadonlyMap<string, EncryptedOAuthTokenRecord | null>,
+): boolean => {
+  const refId = row.connectionId ?? row.adAccountId;
+  if (refId === null) {
+    return true;
+  }
+  if (!tokensByRef.has(refId)) {
+    return false;
+  }
+
+  const token = tokensByRef.get(refId) ?? null;
+  if (token === null || token.workspaceId !== row.workspaceId) {
+    return true;
+  }
+
+  return row.platformOrNetwork === "x" && row.scope !== "paid_ad" && !token.xAnalyticsOptIn;
+};
+
+const shouldPruneMemorySnapshot = (
+  row: AnalyticsSnapshotRecord,
+  cutoffs: { readonly defaultCutoffMs: number; readonly shortCutoffMs: number },
+  tokensByRef: ReadonlyMap<string, EncryptedOAuthTokenRecord | null> | null,
+): boolean =>
+  isSnapshotExpired(row, cutoffs) ||
+  (tokensByRef !== null && isSnapshotOrphanedOrOptedOut(row, tokensByRef));
+
+const isSnapshotPayloadUnchanged = (
+  existing: AnalyticsSnapshotRecord | undefined,
+  input: RecordAnalyticsSnapshotInput,
+): boolean =>
+  existing !== undefined &&
+  canonicalPayloadWithoutSyncedAt(existing.payloadJson) ===
+    canonicalPayloadWithoutSyncedAt(input.payloadJson);
 
 const encodeStringRecord = (value: Readonly<Record<string, string>>): string =>
   Option.getOrElse(Schema.encodeOption(StringRecordSchema)(value), () => "{}");
@@ -789,8 +962,10 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
   const profilesRef = yield* Ref.make<ReadonlyMap<string, ProfileRecord>>(new Map());
   const sessionsRef = yield* Ref.make<ReadonlyMap<string, ConnectSessionRecord>>(new Map());
   const idempotencyRef = yield* Ref.make<ReadonlyMap<string, MemoryIdempotencyEntry>>(new Map());
-  const snapshotsRef = yield* Ref.make<readonly AnalyticsSnapshotRecord[]>([]);
-  const seqRef = yield* Ref.make(0);
+  const analyticsRef = yield* Ref.make<{
+    readonly rows: readonly AnalyticsSnapshotRecord[];
+    readonly seq: number;
+  }>({ rows: [], seq: 0 });
   const backfillsRef = yield* Ref.make<ReadonlyMap<string, BackfillJobRecord>>(new Map());
   const dlqRef = yield* Ref.make<ReadonlyMap<string, WebhookDlqRecord>>(new Map());
   const uploadSessionsRef = yield* Ref.make<ReadonlyMap<string, UploadSessionRecord>>(new Map());
@@ -1098,30 +1273,153 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     },
   );
 
+  const recordAnalyticsSnapshots: PlatformStoreShape["recordAnalyticsSnapshots"] = Effect.fn(
+    function* (workspaceId, rows) {
+      const deduped = deduplicateSnapshotInputs(rows);
+      if (deduped.length === 0) {
+        return { latestSeq: null, written: 0 };
+      }
+
+      return yield* Ref.modify(analyticsRef, (state) => {
+        const byKey = new Map<string, AnalyticsSnapshotRecord>();
+        for (const existing of state.rows) {
+          byKey.set(`${existing.workspaceId}\0${existing.scope}\0${existing.entityKey}`, existing);
+        }
+
+        let seq = state.seq;
+        let written = 0;
+        let latestSeq: number | null = null;
+
+        for (const input of deduped) {
+          const key = `${workspaceId}\0${input.scope}\0${input.entityKey}`;
+          const existing = byKey.get(key);
+          if (isSnapshotPayloadUnchanged(existing, input)) {
+            continue;
+          }
+
+          seq += 1;
+          written += 1;
+          latestSeq = seq;
+          byKey.set(
+            key,
+            buildSnapshotRecordFromInput(
+              workspaceId,
+              {
+                ...input,
+                adAccountId: input.adAccountId ?? existing?.adAccountId ?? null,
+                connectionId: input.connectionId ?? existing?.connectionId ?? null,
+              },
+              seq,
+            ),
+          );
+        }
+
+        if (written === 0) {
+          return [{ latestSeq: null, written: 0 }, state] as const;
+        }
+
+        const nextRows = Array.from(byKey.values()).toSorted((a, b) => a.deltaSeq - b.deltaSeq);
+
+        return [
+          { latestSeq, written },
+          { rows: nextRows, seq },
+        ] as const;
+      });
+    },
+  );
+
   const recordAnalyticsSnapshot: PlatformStoreShape["recordAnalyticsSnapshot"] = Effect.fn(
     function* (input) {
-      const nextSeq = yield* Ref.updateAndGet(seqRef, (n) => n + 1);
-      const record: AnalyticsSnapshotRecord = {
-        adAccountId: input.adAccountId ?? null,
-        connectionId: input.connectionId ?? null,
-        deltaSeq: nextSeq,
-        entityKey: input.entityKey,
-        payloadJson: input.payloadJson,
-        platformOrNetwork: input.platformOrNetwork,
-        profileId: input.profileId ?? null,
-        scope: input.scope,
-        syncedAt: input.syncedAt,
-        workspaceId: input.workspaceId,
-      };
-      yield* Ref.update(snapshotsRef, (rows) => [...rows, record]);
+      const result = yield* recordAnalyticsSnapshots(input.workspaceId, [input]);
+      if (result.latestSeq !== null) {
+        return buildSnapshotRecordFromInput(input.workspaceId, input, result.latestSeq);
+      }
 
-      return record;
+      const state = yield* Ref.get(analyticsRef);
+      const existing = state.rows.find(
+        (row) =>
+          row.workspaceId === input.workspaceId &&
+          row.scope === input.scope &&
+          row.entityKey === input.entityKey,
+      );
+      if (existing !== undefined) {
+        return existing;
+      }
+
+      return yield* new PlatformStoreError({
+        reason: `Analytics snapshot ${input.scope}:${input.entityKey} missing after unchanged upsert`,
+      });
+    },
+  );
+
+  const deleteAnalyticsSnapshotsNotIn: PlatformStoreShape["deleteAnalyticsSnapshotsNotIn"] =
+    Effect.fn(function* (input) {
+      const keepSet = new Set(input.platformPostIds);
+
+      return yield* Ref.modify(analyticsRef, (state) => {
+        const kept: AnalyticsSnapshotRecord[] = [];
+        let deleted = 0;
+
+        for (const row of state.rows) {
+          if (
+            row.workspaceId === input.workspaceId &&
+            row.scope === "organic_post" &&
+            row.connectionId === input.connectionId
+          ) {
+            const platformPostId = extractPlatformPostId(row.payloadJson);
+            if (keepSet.size === 0 || platformPostId === null || !keepSet.has(platformPostId)) {
+              deleted += 1;
+              continue;
+            }
+          }
+          kept.push(row);
+        }
+
+        return [deleted, deleted > 0 ? { ...state, rows: kept } : state] as const;
+      });
+    });
+
+  const pruneAnalyticsSnapshots: PlatformStoreShape["pruneAnalyticsSnapshots"] = Effect.fn(
+    function* (nowMs) {
+      const cutoffs = {
+        defaultCutoffMs: nowMs - ANALYTICS_RETENTION_DAYS * ANALYTICS_DAY_MS,
+        shortCutoffMs: nowMs - SHORT_ANALYTICS_RETENTION_DAYS * ANALYTICS_DAY_MS,
+      };
+      const maybeOpStore = yield* Effect.serviceOption(OperationalStore);
+
+      let tokensByRef: Map<string, EncryptedOAuthTokenRecord | null> | null = null;
+      if (Option.isSome(maybeOpStore)) {
+        tokensByRef = new Map();
+        const current = yield* Ref.get(analyticsRef);
+        const accountRefs = new Set<string>();
+        for (const row of current.rows) {
+          const refId = row.connectionId ?? row.adAccountId;
+          if (refId !== null) {
+            accountRefs.add(refId);
+          }
+        }
+        for (const refId of accountRefs) {
+          const token = yield* maybeOpStore.value
+            .getEncryptedToken(refId)
+            .pipe(Effect.mapError((err) => new PlatformStoreError({ reason: String(err) })));
+          tokensByRef.set(refId, token);
+        }
+      }
+
+      return yield* Ref.modify(analyticsRef, (state) => {
+        const kept = state.rows.filter(
+          (row) => !shouldPruneMemorySnapshot(row, cutoffs, tokensByRef),
+        );
+        const deleted = state.rows.length - kept.length;
+
+        return [deleted, deleted > 0 ? { ...state, rows: kept } : state] as const;
+      });
     },
   );
 
   const listAnalyticsSnapshots: PlatformStoreShape["listAnalyticsSnapshots"] = Effect.fn(
     function* (input) {
-      const all = yield* Ref.get(snapshotsRef);
+      const { rows: all } = yield* Ref.get(analyticsRef);
       const matching = all.filter((row) => {
         if (row.workspaceId !== input.workspaceId || row.scope !== input.scope) {
           return false;
@@ -1158,7 +1456,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
   );
 
   const readAnalyticsDelta: PlatformStoreShape["readAnalyticsDelta"] = Effect.fn(function* (input) {
-    const all = yield* Ref.get(snapshotsRef);
+    const { rows: all } = yield* Ref.get(analyticsRef);
     const matching = all.filter((row) => {
       if (row.workspaceId !== input.workspaceId || row.deltaSeq <= input.sinceSeq) {
         return false;
@@ -1647,9 +1945,10 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
             Array.from(current.entries()).filter(([, rec]) => rec.workspaceId !== workspaceId),
           ),
       );
-      yield* Ref.update(snapshotsRef, (rows) =>
-        rows.filter((row) => row.workspaceId !== workspaceId),
-      );
+      yield* Ref.update(analyticsRef, (state) => ({
+        ...state,
+        rows: state.rows.filter((row) => row.workspaceId !== workspaceId),
+      }));
       yield* Ref.update(
         backfillsRef,
         (current) =>
@@ -1698,6 +1997,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     createAdChangeSheet,
     createConnectSession,
     createUploadSession,
+    deleteAnalyticsSnapshotsNotIn,
     deleteWorkspaceData,
     finalizeConnectSession,
     finalizeUploadSession,
@@ -1713,11 +2013,13 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     listProfiles,
     listWebhookDlq,
     markWebhookDlqReplayed,
+    pruneAnalyticsSnapshots,
     pruneExpiredConnectSessions,
     pruneExpiredIdempotencyKeys,
     quarantineWebhookDelivery,
     readAnalyticsDelta,
     recordAnalyticsSnapshot,
+    recordAnalyticsSnapshots,
     rejectAdChangeSheet,
     releaseIdempotencyKey,
     releaseWebhookDlqReplayClaim,
@@ -1987,32 +2289,174 @@ export const makePostgresPlatformStore = (
       `,
     });
 
-    const insertSnapshotRow = SqlSchema.findOne({
+    const findSnapshotByEntityKey = SqlSchema.findOneOption({
       Request: Schema.Struct({
-        adAccountId: Schema.NullOr(Schema.String),
-        connectionId: Schema.NullOr(Schema.String),
         entityKey: Schema.String,
-        payloadJson: Schema.String,
-        platformOrNetwork: Schema.String,
-        profileId: Schema.NullOr(Schema.String),
         scope: Schema.String,
-        syncedAt: Schema.String,
         workspaceId: Schema.String,
       }),
       Result: AnalyticsSnapshotRowSchema,
       execute: (req) => sql`
-        INSERT INTO peal_analytics_snapshots (
-          workspace_id, scope, profile_id, connection_id, ad_account_id,
-          platform_or_network, entity_key, payload_json, synced_at
-        ) VALUES (
-          ${req.workspaceId}, ${req.scope}, ${req.profileId}, ${req.connectionId},
-          ${req.adAccountId}, ${req.platformOrNetwork}, ${req.entityKey},
-          ${req.payloadJson}, ${req.syncedAt}::timestamptz
-        )
-        RETURNING delta_seq, workspace_id, scope, profile_id, connection_id, ad_account_id,
-                  platform_or_network, entity_key, payload_json, synced_at
+        SELECT delta_seq, workspace_id, scope, profile_id, connection_id, ad_account_id,
+               platform_or_network, entity_key, payload_json, synced_at
+        FROM peal_analytics_snapshots
+        WHERE workspace_id = ${req.workspaceId}
+          AND scope = ${req.scope}
+          AND entity_key = ${req.entityKey}
       `,
     });
+
+    const upsertSnapshotBatch = SqlSchema.findAll({
+      Request: Schema.Struct({
+        rowsJson: Schema.String,
+        workspaceId: Schema.String,
+      }),
+      Result: Schema.Struct({ delta_seq: PgSafeInt }),
+      execute: (req) => sql`
+        INSERT INTO peal_analytics_snapshots AS t (
+          workspace_id, scope, profile_id, connection_id, ad_account_id,
+          platform_or_network, entity_key, payload_json, synced_at
+        )
+        SELECT
+          ${req.workspaceId}, r.scope, r.profile_id, r.connection_id, r.ad_account_id,
+          r.platform_or_network, r.entity_key, r.payload_json, r.synced_at::timestamptz
+        FROM jsonb_to_recordset(${req.rowsJson}::jsonb) AS r(
+          scope TEXT,
+          profile_id TEXT,
+          connection_id TEXT,
+          ad_account_id TEXT,
+          platform_or_network TEXT,
+          entity_key TEXT,
+          payload_json TEXT,
+          synced_at TEXT
+        )
+        WHERE NOT EXISTS (
+          SELECT 1 FROM peal_analytics_snapshots s
+          WHERE s.workspace_id = ${req.workspaceId}
+            AND s.scope = r.scope
+            AND s.entity_key = r.entity_key
+            AND (s.payload_json::jsonb - 'syncedAt') = (r.payload_json::jsonb - 'syncedAt')
+        )
+        ON CONFLICT (workspace_id, scope, entity_key) DO UPDATE SET
+          delta_seq = nextval(pg_get_serial_sequence('peal_analytics_snapshots', 'delta_seq')),
+          payload_json = excluded.payload_json,
+          profile_id = excluded.profile_id,
+          synced_at = excluded.synced_at
+        RETURNING delta_seq
+      `,
+    });
+
+    const deleteAnalyticsSnapshotsNotInQuery = SqlSchema.findOneOption({
+      Request: Schema.Struct({
+        connectionId: Schema.String,
+        keepIdsJson: Schema.String,
+        workspaceId: Schema.String,
+      }),
+      Result: Schema.Struct({ deleted_count: Schema.Finite }),
+      execute: (req) => sql`
+        WITH deleted AS (
+          DELETE FROM peal_analytics_snapshots
+          WHERE workspace_id = ${req.workspaceId}
+            AND scope = 'organic_post'
+            AND connection_id = ${req.connectionId}
+            AND NOT EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements_text(${req.keepIdsJson}::jsonb) AS keep(id)
+              WHERE keep.id = (peal_analytics_snapshots.payload_json::jsonb ->> 'platformPostId')
+            )
+          RETURNING delta_seq
+        )
+        SELECT count(*)::int AS deleted_count FROM deleted
+      `,
+    });
+
+    const pruneAnalyticsSnapshotsBatchQuery = SqlSchema.findOneOption({
+      Request: Schema.Struct({
+        batchSize: Schema.Int,
+        defaultCutoffIso: Schema.String,
+        shortCutoffIso: Schema.String,
+      }),
+      Result: Schema.Struct({ deleted_count: Schema.Finite }),
+      execute: (req) => sql`
+        WITH deleted AS (
+          DELETE FROM peal_analytics_snapshots
+          WHERE delta_seq IN (
+            SELECT s.delta_seq
+            FROM peal_analytics_snapshots s
+            LEFT JOIN peal_oauth_tokens t
+              ON t.workspace_id = s.workspace_id
+              AND t.account_ref_id = COALESCE(s.connection_id, s.ad_account_id)
+            WHERE (
+              s.platform_or_network IN ('youtube', 'x')
+              AND s.synced_at < ${req.shortCutoffIso}::timestamptz
+            )
+            OR (
+              s.platform_or_network NOT IN ('youtube', 'x')
+              AND s.synced_at < ${req.defaultCutoffIso}::timestamptz
+            )
+            OR t.account_ref_id IS NULL
+            OR (
+              s.platform_or_network = 'x'
+              AND s.scope <> 'paid_ad'
+              AND t.x_analytics_opt_in = false
+            )
+            LIMIT ${req.batchSize}
+          )
+          RETURNING delta_seq
+        )
+        SELECT count(*)::int AS deleted_count FROM deleted
+      `,
+    });
+
+    const recordAnalyticsSnapshotsPg: PlatformStoreShape["recordAnalyticsSnapshots"] = Effect.fn(
+      function* (workspaceId, rows) {
+        const deduped = deduplicateSnapshotInputs(rows);
+        if (deduped.length === 0) {
+          return { latestSeq: null, written: 0 };
+        }
+
+        const rowsJson = yield* Schema.encodeEffect(AnalyticsSnapshotBatchJson)(
+          deduped.map((row) => ({
+            ad_account_id: row.adAccountId ?? null,
+            connection_id: row.connectionId ?? null,
+            entity_key: row.entityKey,
+            payload_json: row.payloadJson,
+            platform_or_network: row.platformOrNetwork,
+            profile_id: row.profileId ?? null,
+            scope: row.scope,
+            synced_at: row.syncedAt,
+          })),
+        );
+
+        const lockKey = `peal_analytics_delta:${workspaceId}`;
+
+        return yield* sql.withTransaction(
+          Effect.gen(function* () {
+            yield* sql`
+              SELECT pg_advisory_xact_lock(
+                hashtextextended(${lockKey}, 0)
+              )
+            `;
+            const inserted = yield* upsertSnapshotBatch({
+              rowsJson,
+              workspaceId,
+            });
+            let latestSeq: number | null = null;
+            for (const row of inserted) {
+              if (latestSeq === null || row.delta_seq > latestSeq) {
+                latestSeq = row.delta_seq;
+              }
+            }
+
+            return {
+              latestSeq,
+              written: inserted.length,
+            };
+          }),
+        );
+      },
+      Effect.mapError(mapError),
+    );
 
     const findBackfill = SqlSchema.findOneOption({
       Request: Schema.Struct({
@@ -2418,6 +2862,16 @@ export const makePostgresPlatformStore = (
 
         return { ...record, status: "open" as const };
       }),
+      deleteAnalyticsSnapshotsNotIn: Effect.fn(function* (input) {
+        const keepIdsJson = encodeStringArray(input.platformPostIds);
+        const row = yield* deleteAnalyticsSnapshotsNotInQuery({
+          connectionId: input.connectionId,
+          keepIdsJson,
+          workspaceId: input.workspaceId,
+        }).pipe(Effect.mapError(mapError));
+
+        return Option.isSome(row) ? row.value.deleted_count : 0;
+      }),
       deleteWorkspaceData: Effect.fn(function* (workspaceId) {
         return yield* sql
           .withTransaction(
@@ -2580,6 +3034,30 @@ export const makePostgresPlatformStore = (
           WHERE workspace_id = ${workspaceId} AND delivery_id = ${deliveryId}
         `.pipe(Effect.mapError(mapError));
       }),
+      pruneAnalyticsSnapshots: Effect.fn(function* (nowMs) {
+        const shortCutoffIso = DateTime.formatIso(
+          DateTime.makeUnsafe(nowMs - SHORT_ANALYTICS_RETENTION_DAYS * ANALYTICS_DAY_MS),
+        );
+        const defaultCutoffIso = DateTime.formatIso(
+          DateTime.makeUnsafe(nowMs - ANALYTICS_RETENTION_DAYS * ANALYTICS_DAY_MS),
+        );
+        let totalDeleted = 0;
+
+        for (let batch = 0; batch < ANALYTICS_PRUNE_MAX_BATCHES; batch += 1) {
+          const row = yield* pruneAnalyticsSnapshotsBatchQuery({
+            batchSize: ANALYTICS_PRUNE_BATCH_SIZE,
+            defaultCutoffIso,
+            shortCutoffIso,
+          }).pipe(Effect.mapError(mapError));
+          const deleted = Option.isSome(row) ? row.value.deleted_count : 0;
+          totalDeleted += deleted;
+          if (deleted < ANALYTICS_PRUNE_BATCH_SIZE) {
+            break;
+          }
+        }
+
+        return totalDeleted;
+      }),
       pruneExpiredConnectSessions: Effect.fn(function* (nowMs) {
         const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
         const row = yield* pruneExpiredConnectSessionsQuery(nowIso).pipe(Effect.mapError(mapError));
@@ -2648,20 +3126,25 @@ export const makePostgresPlatformStore = (
         };
       }),
       recordAnalyticsSnapshot: Effect.fn(function* (input) {
-        const inserted = yield* insertSnapshotRow({
-          adAccountId: input.adAccountId ?? null,
-          connectionId: input.connectionId ?? null,
-          entityKey: input.entityKey,
-          payloadJson: input.payloadJson,
-          platformOrNetwork: input.platformOrNetwork,
-          profileId: input.profileId ?? null,
-          scope: input.scope,
-          syncedAt: input.syncedAt,
-          workspaceId: input.workspaceId,
-        }).pipe(Effect.mapError((err) => new PlatformStoreError({ reason: String(err) })));
+        const result = yield* recordAnalyticsSnapshotsPg(input.workspaceId, [input]);
+        if (result.latestSeq !== null) {
+          return buildSnapshotRecordFromInput(input.workspaceId, input, result.latestSeq);
+        }
 
-        return mapAnalyticsSnapshotRow(inserted);
+        const existing = yield* findSnapshotByEntityKey({
+          entityKey: input.entityKey,
+          scope: input.scope,
+          workspaceId: input.workspaceId,
+        }).pipe(Effect.mapError(mapError));
+        if (Option.isSome(existing)) {
+          return mapAnalyticsSnapshotRow(existing.value);
+        }
+
+        return yield* new PlatformStoreError({
+          reason: `Analytics snapshot ${input.scope}:${input.entityKey} missing after unchanged upsert`,
+        });
       }),
+      recordAnalyticsSnapshots: recordAnalyticsSnapshotsPg,
       rejectAdChangeSheet: Effect.fn(function* (input) {
         const now = yield* isoNow;
         const updated = yield* updateAdChangeSheetRejected({

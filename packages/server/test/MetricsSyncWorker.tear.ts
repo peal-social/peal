@@ -40,6 +40,7 @@ import { TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
+import { PlatformStore, PlatformStoreMemory } from "../src/db/PlatformStore.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import {
@@ -55,6 +56,7 @@ import {
   syncWorkspaceMetricsOnce,
   syncWorkspaceMetricsUnserialized,
 } from "../src/workers/MetricsSyncWorker.ts";
+import { runScheduledJobRetentionOnce } from "../src/workers/WorkerSupervisor.ts";
 
 const WS_ID = WorkspaceId.make("ws_tear_sync");
 const OWNER_ID = UserId.make("usr_tear_owner");
@@ -89,7 +91,8 @@ type Act =
   | { readonly account: SocialAccountKind; readonly op: "disconnectSocial" }
   | { readonly account: SocialAccountKind; readonly op: "reconnectSocial" }
   | { readonly op: "disconnectAd" }
-  | { readonly op: "reconnectAd" };
+  | { readonly op: "reconnectAd" }
+  | { readonly op: "pruneSnapshots" };
 
 const ReplySchema = Schema.Union([
   Schema.Struct({
@@ -114,6 +117,7 @@ interface Snap {
   readonly liConnected: boolean;
   readonly liImpressions: number | null;
   readonly liLikes: number | null;
+  readonly liSnapshotCount: number;
   readonly maxConcurrentAdFetches: number;
   readonly maxConcurrentLiFetches: number;
   readonly organicKeys: readonly string[];
@@ -125,6 +129,7 @@ interface Snap {
   readonly xFetchCalls: number;
   readonly xImpressions: number | null;
   readonly xLikes: number | null;
+  readonly xSnapshotCount: number;
   readonly xVaultOptIn: boolean | null;
 }
 
@@ -145,12 +150,15 @@ interface State {
   liImpressionsBeforeStep: number | null;
   liReconnectedInStep: boolean;
   prevXFetchCalls: number;
+  prunedInStep: boolean;
   releasedHeldInStep: boolean;
   syncHeldBeforeStep: boolean;
   xBlockedBeforeStep: boolean;
+  xDisconnectedBeforeStep: boolean;
   xDomainOptInBeforeStep: boolean;
   xEnabledInStep: boolean;
   xImpressionsBeforeStep: number | null;
+  xReconnectedInStep: boolean;
 }
 
 interface ExternalPlatformState {
@@ -175,6 +183,7 @@ interface ExternalPlatformState {
 
 type SyncAppServices =
   | OperationalStore
+  | PlatformStore
   | TokenVault
   | SocialAdapterRegistry
   | AdAdapterRegistry
@@ -200,6 +209,7 @@ const initialSnap = (): Snap => ({
   liConnected: true,
   liImpressions: null,
   liLikes: null,
+  liSnapshotCount: 0,
   maxConcurrentAdFetches: 0,
   maxConcurrentLiFetches: 0,
   organicKeys: [],
@@ -211,6 +221,7 @@ const initialSnap = (): Snap => ({
   xFetchCalls: 0,
   xImpressions: null,
   xLikes: null,
+  xSnapshotCount: 0,
   xVaultOptIn: false,
 });
 
@@ -494,8 +505,9 @@ const refreshSnapshot = (app: SyncApp): Effect.Effect<void, never, SyncAppServic
     yield* app.runtimeControl.drain;
     const peal = yield* PealApi.Client;
     const store = yield* OperationalStore;
+    const platformStore = yield* PlatformStore;
 
-    const [analytics, ads, connections, xVaultRow] = yield* Effect.all(
+    const [analytics, ads, connections, xVaultRow, snapshots] = yield* Effect.all(
       [
         peal.WorkspaceAnalytics.get(WS_ID, { headers: app.ownerHeaders }).pipe(
           Effect.orElseSucceed(() => null),
@@ -507,8 +519,11 @@ const refreshSnapshot = (app: SyncApp): Effect.Effect<void, never, SyncAppServic
           Effect.orElseSucceed(() => null),
         ),
         store.getEncryptedToken(SOC_X_ID).pipe(Effect.orElseSucceed(() => null)),
+        platformStore
+          .listAnalyticsSnapshots({ limit: 100, scope: "organic_post", workspaceId: WS_ID })
+          .pipe(Effect.orElseSucceed(() => ({ items: [], nextCursor: null }))),
       ],
-      { concurrency: 4 },
+      { concurrency: 5 },
     );
 
     const liRow = analytics?.organicPosts[`${SOC_LI_ID}:ext_li_1`];
@@ -517,6 +532,8 @@ const refreshSnapshot = (app: SyncApp): Effect.Effect<void, never, SyncAppServic
     const adAccount = ads?.accounts[AD_META_ID];
     const liConn = connections?.connections[SOC_LI_ID];
     const xConn = connections?.connections[SOC_X_ID];
+    const liSnapshotCount = snapshots.items.filter((row) => row.connectionId === SOC_LI_ID).length;
+    const xSnapshotCount = snapshots.items.filter((row) => row.connectionId === SOC_X_ID).length;
 
     app.snapshot = {
       adFault: app.platform.adFault,
@@ -526,6 +543,7 @@ const refreshSnapshot = (app: SyncApp): Effect.Effect<void, never, SyncAppServic
       liConnected: liConn !== undefined && liConn.status !== "disconnected",
       liImpressions: liRow?.impressions ?? null,
       liLikes: liRow?.likes ?? null,
+      liSnapshotCount,
       maxConcurrentAdFetches: app.platform.maxConcurrentAdFetches,
       maxConcurrentLiFetches: app.platform.maxConcurrentLiFetches,
       organicKeys: Object.keys(analytics?.organicPosts ?? {}).toSorted(),
@@ -537,6 +555,7 @@ const refreshSnapshot = (app: SyncApp): Effect.Effect<void, never, SyncAppServic
       xFetchCalls: app.platform.xFetchCalls,
       xImpressions: xRow?.impressions ?? null,
       xLikes: xRow?.likes ?? null,
+      xSnapshotCount,
       xVaultOptIn: xVaultRow !== null ? xVaultRow.xAnalyticsOptIn : null,
     };
   });
@@ -908,6 +927,18 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
           }),
         ),
       ),
+      Match.when({ op: "pruneSnapshots" }, (a) =>
+        runOnApp(
+          app,
+          "pruneSnapshots",
+          Effect.gen(function* () {
+            yield* runScheduledJobRetentionOnce();
+            yield* refreshSnapshot(app);
+
+            return { kind: "mutated" as const, op: a.op };
+          }),
+        ),
+      ),
       Match.exhaustive,
     ),
   close: async (app) => {
@@ -961,6 +992,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
     const baseInfra = Layer.mergeAll(
       ServerConfigTest(),
       OperationalStoreMemory,
+      PlatformStoreMemory,
       MailerMemory,
       PostHogServiceMemory,
       MediaStorageMemory,
@@ -1147,10 +1179,13 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
       const snap = w.snapshots.sync;
       w.state.lastStep = w.step;
       w.state.prevXFetchCalls = snap.xFetchCalls;
+      w.state.prunedInStep = false;
       w.state.xDomainOptInBeforeStep = snap.xDomainOptIn;
       w.state.xBlockedBeforeStep = !snap.xConnected || !snap.xDomainOptIn;
+      w.state.xDisconnectedBeforeStep = !snap.xConnected;
       w.state.xImpressionsBeforeStep = snap.xImpressions;
       w.state.xEnabledInStep = false;
+      w.state.xReconnectedInStep = false;
       w.state.liDisconnectedBeforeStep = !snap.liConnected;
       w.state.liImpressionsBeforeStep = snap.liImpressions;
       w.state.liReconnectedInStep = false;
@@ -1168,6 +1203,12 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
     }
     if (action.op === "reconnectSocial" && action.account === "soc_li") {
       w.state.liReconnectedInStep = true;
+    }
+    if (action.op === "reconnectSocial" && action.account === "soc_x") {
+      w.state.xReconnectedInStep = true;
+    }
+    if (action.op === "pruneSnapshots") {
+      w.state.prunedInStep = true;
     }
     if (action.op === "reconnectAd") {
       w.state.adReconnectedInStep = true;
@@ -1276,6 +1317,13 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
       expect(snap.liImpressions, "disconnected-li-no-post-disconnect-metrics").toEqual(
         w.state.liImpressionsBeforeStep,
       );
+      if (w.state.prunedInStep) {
+        expect(snap.liSnapshotCount, "disconnected-li-no-snapshots-survive-prune").toEqual(0);
+      }
+    }
+
+    if (w.state.xDisconnectedBeforeStep && !w.state.xReconnectedInStep && w.state.prunedInStep) {
+      expect(snap.xSnapshotCount, "disconnected-x-no-snapshots-survive-prune").toEqual(0);
     }
 
     if (w.state.xBlockedBeforeStep && !w.state.xEnabledInStep) {
@@ -1312,6 +1360,7 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
       choice<Act>({ mode: "ok", op: "setAdFault" }, 2),
       choice<Act>({ mode: "rate_limited", op: "setAdFault" }),
       choice<Act>({ mode: "outage_503", op: "setAdFault" }),
+      choice<Act>({ op: "pruneSnapshots" }, 3),
     ];
 
     if (snap.syncHeld) {
@@ -1432,11 +1481,14 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
     liImpressionsBeforeStep: null,
     liReconnectedInStep: false,
     prevXFetchCalls: 0,
+    prunedInStep: false,
     releasedHeldInStep: false,
     syncHeldBeforeStep: false,
     xBlockedBeforeStep: true,
+    xDisconnectedBeforeStep: false,
     xDomainOptInBeforeStep: false,
     xEnabledInStep: false,
     xImpressionsBeforeStep: null,
+    xReconnectedInStep: false,
   }),
 });
