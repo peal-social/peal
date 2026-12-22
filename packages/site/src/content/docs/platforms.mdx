@@ -46,17 +46,18 @@ Google Ads API v26 campaigns, search/Performance Max metrics, negative keyword C
 
 ## Analytics Snapshot Retention & Delta Cursor Contract
 
-Synced organic post snapshots are stored at one row per post per UTC day (`granularity: "lifetime"`) and pruned hourly to match each platform's storage rules:
+Synced organic post snapshots (one row per post per UTC day, `granularity: "lifetime"`) and daily paid campaign metrics (one row per campaign per ad-account day, `scope: "paid_ad"`) are pruned hourly to match each platform's storage rules:
 
-| Platform                                          | Retention Window | Additional Removal Rules                                                                  |
-| ------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------- |
-| **YouTube**                                       | 29 days          | Purged within 1 hour of disconnect. Raw platform counts only (no derived metrics).        |
-| **X**                                             | 29 days          | Opt-in per account. Posts absent from the latest sync, opt-out, or disconnect are purged. |
-| **LinkedIn** (organization pages only)            | 90 days          | Purged within 1 hour of disconnect.                                                       |
-| **Facebook, Instagram, Threads, TikTok, Bluesky** | 90 days          | Purged within 1 hour of disconnect or platform deletion callback.                         |
+| Platform                                          | Retention Window | Additional Removal Rules                                                                                     |
+| ------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------ |
+| **YouTube**                                       | 29 days          | Purged within 1 hour of disconnect. Raw platform counts only (no derived metrics).                           |
+| **X**                                             | 29 days          | Opt-in per account. Posts absent from the latest sync, opt-out, or disconnect are purged.                    |
+| **LinkedIn** (organization pages only)            | 90 days          | Purged within 1 hour of disconnect.                                                                          |
+| **Facebook, Instagram, Threads, TikTok, Bluesky** | 90 days          | Purged within 1 hour of disconnect or platform deletion callback.                                            |
+| **Meta Ads, Google Ads**                          | 90 days          | Daily paid campaign rows (`scope: "paid_ad"`). Purged within 1 hour of disconnect or Meta deletion callback. |
 
 ### Delta Sync Cursor Rules (`/v1/analytics/delta`)
 
 - **Exclusive, monotonic cursor:** `since` is exclusive (`deltaSeq > since`) and `deltaSeq` increases within a workspace. Sequence gaps are normal.
-- **Same-day updates:** When a post's metrics change during the same UTC day, its row is updated in place and assigned a higher `deltaSeq`, so it reappears in `/v1/analytics/delta`. Consumers should upsert on `(connectionId, platformPostId, snapshotDate)`. Unchanged syncs do not advance `deltaSeq`.
+- **Same-day updates:** When a post's metrics or a campaign day's metrics change on a later sync, its row is updated in place and assigned a higher `deltaSeq`, so it reappears in `/v1/analytics/delta`. Consumers should upsert organic rows on `(connectionId, platformPostId, snapshotDate)` and paid rows on `(adAccountId, campaignId, day)`. Unchanged syncs do not advance `deltaSeq`.
 - **No tombstones:** Rows deleted by retention expiry (29 or 90 days), account disconnect, X opt-out, or X post removal do not emit deletion tombstones.
