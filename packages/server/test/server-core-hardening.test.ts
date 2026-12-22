@@ -305,7 +305,7 @@ describe("OperationalStore queue fencing, dead-lettering, and parity hardening",
         yield* store.enqueueJob({
           fingerprint: null,
           id: "job_fence_1",
-          kind: "publishPost",
+          kind: "webhookDelivery",
           maxAttempts: 2,
           payloadJson: "{}",
           runAtMs: startMs,
@@ -314,13 +314,13 @@ describe("OperationalStore queue fencing, dead-lettering, and parity hardening",
         });
 
         // Worker A claims attempt 1 with a 1s lease.
-        const firstClaim = yield* store.claimDueJobs("publishPost", 10, 1_000);
+        const firstClaim = yield* store.claimDueJobs("webhookDelivery", 10, 1_000);
         expect(firstClaim).toHaveLength(1);
         expect(firstClaim[0]?.attempts).toBe(1);
 
         // Lease expires; Worker B reclaims as attempt 2 with a 1s lease.
         yield* TestClock.adjust(Duration.seconds(2));
-        const secondClaim = yield* store.claimDueJobs("publishPost", 10, 1_000);
+        const secondClaim = yield* store.claimDueJobs("webhookDelivery", 10, 1_000);
         expect(secondClaim).toHaveLength(1);
         expect(secondClaim[0]?.attempts).toBe(2);
 
@@ -334,7 +334,7 @@ describe("OperationalStore queue fencing, dead-lettering, and parity hardening",
 
         // Worker B also crashes and its final-attempt lease expires -> next claimDueJobs dead-letters it!
         yield* TestClock.adjust(Duration.seconds(2));
-        const thirdClaim = yield* store.claimDueJobs("publishPost", 10, 1_000);
+        const thirdClaim = yield* store.claimDueJobs("webhookDelivery", 10, 1_000);
         expect(thirdClaim).toHaveLength(0);
 
         const deadLettered = yield* store.getJob("job_fence_1");
@@ -349,7 +349,7 @@ describe("OperationalStore queue fencing, dead-lettering, and parity hardening",
         yield* store.enqueueJob({
           fingerprint: null,
           id: "job_fence_1",
-          kind: "publishPost",
+          kind: "webhookDelivery",
           maxAttempts: 2,
           payloadJson: '{"stolen":true}',
           runAtMs: startMs,
@@ -362,13 +362,37 @@ describe("OperationalStore queue fencing, dead-lettering, and parity hardening",
         yield* store.enqueueJob({
           fingerprint: null,
           id: "job_fence_1",
-          kind: "publishPost",
+          kind: "webhookDelivery",
           maxAttempts: 2,
           payloadJson: '{"retried":true}',
           runAtMs: startMs,
           targetRef: "post_1",
           workspaceId: "ws_1",
         });
+
+        // Expired final-attempt `publishPost` rows are NOT silently dead-lettered by `claimDueJobs`;
+        // `reapExpiredFinalAttemptJobs` re-leases them so PostDispatchWorker settles domain state first.
+        yield* store.enqueueJob({
+          fingerprint: null,
+          id: "job_pub_reap_1",
+          kind: "publishPost",
+          maxAttempts: 1,
+          payloadJson: "{}",
+          runAtMs: startMs,
+          targetRef: "post_reap_1",
+          workspaceId: "ws_1",
+        });
+        const pubClaim = yield* store.claimDueJobs("publishPost", 10, 1_000);
+        expect(pubClaim).toHaveLength(1);
+        yield* TestClock.adjust(Duration.seconds(2));
+        const pubAfterExpiry = yield* store.claimDueJobs("publishPost", 10, 1_000);
+        expect(pubAfterExpiry).toHaveLength(0);
+        const pubBeforeReap = yield* store.getJob("job_pub_reap_1");
+        expect(pubBeforeReap?.status).toBe("running");
+        const reaped = yield* store.reapExpiredFinalAttemptJobs("publishPost", 10, 1_000);
+        expect(reaped).toHaveLength(1);
+        const pubAfterReap = yield* store.getJob("job_pub_reap_1");
+        expect(pubAfterReap?.status).toBe("running");
         const reEnqueued = yield* store.getJob("job_fence_1");
         expect(reEnqueued?.status).toBe("pending");
         expect(reEnqueued?.attempts).toBe(0);

@@ -26,7 +26,12 @@ import type {
   SocialPlatformAdapter,
   VerifyLiveOptions,
 } from "./SocialAdapter.ts";
-import { SocialAdapterError, asPrePublishError, classifyDistilledError } from "./SocialAdapter.ts";
+import {
+  SocialAdapterError,
+  asPrePublishError,
+  classifyDistilledError,
+  isPreFlightDnsLookupError,
+} from "./SocialAdapter.ts";
 
 export const TIKTOK_MIN_CHUNK_BYTES = 5 * 1024 * 1024;
 export const TIKTOK_DEFAULT_CHUNK_BYTES = 10 * 1024 * 1024;
@@ -348,6 +353,10 @@ const mapTikTokSdkError = (
     return err;
   }
 
+  if (isPreFlightDnsLookupError(err)) {
+    return classifyDistilledError("tiktok", err);
+  }
+
   const tag = err._tag;
   if (tag === undefined) {
     return classifyDistilledError("tiktok", formatTikTokErrorDetail(err));
@@ -413,7 +422,8 @@ const evaluateTikTokLiveVerification = (input: {
 
   let matchesExpectedVisibility = publiclyVisible;
   if (expectedDraftInbox) {
-    matchesExpectedVisibility = input.status === "SEND_TO_USER_INBOX";
+    matchesExpectedVisibility =
+      input.status === "SEND_TO_USER_INBOX" || input.status === "PUBLISH_COMPLETE";
   } else if (expectedPrivacy !== "PUBLIC_TO_EVERYONE") {
     matchesExpectedVisibility = input.status === "PUBLISH_COMPLETE";
   }
@@ -631,6 +641,7 @@ export const makeTikTokAdapter = (
       SocialAdapterError
     > =>
       Effect.gen(function* () {
+        const isFileUploadInit = sourceInfo.source === "FILE_UPLOAD";
         const initCall =
           mode === "draftInbox"
             ? initInboxVideoPublish({ source_info: sourceInfo })
@@ -650,7 +661,8 @@ export const makeTikTokAdapter = (
               return Effect.succeed({ _tag: "unverified_url" as const });
             }
 
-            return Effect.fail(mapTikTokSdkError(err, "publish"));
+            const mapped = mapTikTokSdkError(err, "publish");
+            return Effect.fail(isFileUploadInit ? asPrePublishError(mapped) : mapped);
           }),
         );
 
@@ -660,7 +672,7 @@ export const makeTikTokAdapter = (
 
         if (outcome.publishId === undefined || outcome.publishId.length === 0) {
           return yield* new SocialAdapterError({
-            kind: "network_error",
+            kind: isFileUploadInit ? "pre_publish_error" : "network_error",
             platform: "tiktok",
             reason: "TikTok publish init returned no publish_id",
           });
@@ -706,7 +718,7 @@ export const makeTikTokAdapter = (
 
         if (initOutcome._tag !== "ok") {
           return yield* new SocialAdapterError({
-            kind: "network_error",
+            kind: "pre_publish_error",
             platform: "tiktok",
             reason: "Unexpected unverified_url outcome during TikTok FILE_UPLOAD",
           });
@@ -715,18 +727,21 @@ export const makeTikTokAdapter = (
         const uploadUrl = initOutcome.uploadUrl;
         if (uploadUrl === undefined || uploadUrl.length === 0) {
           return yield* new SocialAdapterError({
-            kind: "network_error",
+            kind: "pre_publish_error",
             platform: "tiktok",
             reason: "TikTok FILE_UPLOAD init returned no upload_url",
           });
         }
 
         const contentType = toTikTokVideoContentType(firstVideo.mimeType);
+        const lastChunkIndex = uploadPlan.chunks.length - 1;
 
         // TikTok requires sequential chunk PUTs with exact Content-Range and Content-Length headers.
+        // Non-final chunks cannot complete the video on TikTok, so their transport/5xx errors are
+        // safely retryable `pre_publish_error`; only the final chunk stays ambiguous `network_error`.
         yield* Effect.forEach(
           uploadPlan.chunks,
-          (chunk) =>
+          (chunk, chunkIndex) =>
             TikTokUpload.uploadVideoChunk({
               contentType,
               data: videoBytes.subarray(chunk.firstByte, chunk.lastByte + 1),
@@ -735,7 +750,10 @@ export const makeTikTokAdapter = (
               uploadUrl,
             }).pipe(
               Effect.provideService(HttpClient.HttpClient, httpClient),
-              Effect.mapError((err) => mapTikTokSdkError(err, "FILE_UPLOAD chunk")),
+              Effect.mapError((err) => {
+                const mapped = mapTikTokSdkError(err, "FILE_UPLOAD chunk");
+                return chunkIndex < lastChunkIndex ? asPrePublishError(mapped) : mapped;
+              }),
             ),
           { concurrency: 1 },
         );

@@ -1,0 +1,2013 @@
+import { describe, expect, it } from "@effect/vitest";
+import {
+  ChangePlanTier,
+  ConfigureXGuardrail,
+  ConnectSocialAccount,
+  CreatePost,
+  CreateWorkspace,
+  Forbidden,
+  PealApi,
+  PublishDispatcher,
+  RecordXPostUsage,
+  SchedulePost,
+  StartPostPublishing,
+  UpdatePost,
+} from "@peal/domain";
+import {
+  ApiKeyId,
+  MediaAssetId,
+  PostId,
+  PostTargetId,
+  SocialAccountId,
+  UserId,
+  WorkspaceId,
+} from "@peal/shared/Ids";
+import type { SocialPlatform } from "@peal/shared/Platforms";
+import { entitlementsFor } from "@peal/shared/Pricing";
+import { TimeZone } from "@peal/shared/TimeZone";
+import { RuntimeContext } from "alchemy/RuntimeContext";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Headers from "effect/http/Headers";
+import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
+import * as Redacted from "effect/Redacted";
+import * as Ref from "effect/Ref";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
+import { SocialAdapterRegistryLive } from "../src/adapters/Registry.ts";
+import { makeFacebookAdapter } from "../src/adapters/social/FacebookAdapter.ts";
+import type {
+  SocialCredentials,
+  SocialPlatformAdapter,
+} from "../src/adapters/social/SocialAdapter.ts";
+import { SocialAdapterError, SocialAdapterRegistry } from "../src/adapters/social/SocialAdapter.ts";
+import { makeTikTokAdapter } from "../src/adapters/social/TikTokAdapter.ts";
+import { makeXAdapter } from "../src/adapters/social/XAdapter.ts";
+import { makeYouTubeAdapter } from "../src/adapters/social/YouTubeAdapter.ts";
+import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
+import { TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
+import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
+import { ServerConfigTest } from "../src/config/ServerConfig.ts";
+import type { OperationalStoreShape } from "../src/db/OperationalStore.ts";
+import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
+import { DEFAULT_JOB_LEASE_MS } from "../src/db/OperationalStoreTypes.ts";
+import { PlatformStore, makeMemoryPlatformStore } from "../src/db/PlatformStore.ts";
+import { PealServerRoutes } from "../src/http/PealHttpServer.ts";
+import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
+import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
+import { PublicHttp, PublicHttpFake } from "../src/outbound/PublicHttp.ts";
+import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
+import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
+import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts";
+
+const makeTestRuntimeContext = (id: string) =>
+  Layer.succeed(RuntimeContext, {
+    Type: "Peal.TestRuntimeContext",
+    env: {},
+    get: <T>() => Effect.succeed<T | undefined>(undefined),
+    id,
+    set: (key: string) => Effect.succeed(key),
+  });
+
+const makeCreds = (externalAccountId: string, handle: string): SocialCredentials => ({
+  accessToken: Redacted.make("tok_opus_fix3_synthetic"),
+  externalAccountId,
+  handle,
+});
+
+const decodeRequestText = (req: HttpClientRequest.HttpClientRequest): string =>
+  req.body._tag === "Uint8Array" ? new TextDecoder().decode(req.body.body) : "";
+
+const makeHarness = (options?: {
+  readonly billingEnabled?: boolean;
+  readonly fakeHttpLayer?: Layer.Layer<PublicHttp | HttpClient.HttpClient>;
+  readonly socialAdapters?: Readonly<Partial<Record<SocialPlatform, SocialPlatformAdapter>>>;
+  readonly wrapPealClient?: (base: typeof PealApi.Client.Service) => typeof PealApi.Client.Service;
+  readonly wrapStore?: (base: OperationalStoreShape) => OperationalStoreShape;
+}) => {
+  const httpLayer = options?.fakeHttpLayer ?? PublicHttpFake(() => ({ body: "{}", status: 200 }));
+  const wrapStore = options?.wrapStore;
+  const storeLayer =
+    wrapStore !== undefined
+      ? Layer.effect(
+          OperationalStore,
+          Effect.map(OperationalStore, (base) => wrapStore(base)),
+        ).pipe(Layer.provide(OperationalStoreMemory))
+      : OperationalStoreMemory;
+
+  const baseAdapters = SocialAdapterRegistryLive.pipe(Layer.provide(httpLayer));
+  const adaptersLayer =
+    options?.socialAdapters !== undefined
+      ? Layer.effect(
+          SocialAdapterRegistry,
+          Effect.map(SocialAdapterRegistry, (real) =>
+            SocialAdapterRegistry.of({
+              all: real.all.map((adapter) => options.socialAdapters?.[adapter.platform] ?? adapter),
+              get: (platform) => options.socialAdapters?.[platform] ?? real.get(platform),
+            }),
+          ),
+        ).pipe(Layer.provide(baseAdapters))
+      : baseAdapters;
+
+  const core = Layer.mergeAll(
+    AuthServiceMemory,
+    storeLayer,
+    Layer.effect(PlatformStore, makeMemoryPlatformStore),
+    MediaStorageMemory,
+    MailerMemory,
+    PostHogServiceMemory,
+    httpLayer,
+    adaptersLayer,
+    Logger.layer([]),
+    ServerConfigTest({
+      apiUrl: "https://api.peal.example",
+      appUrl: "https://app.peal.example",
+      billingEnabled: options?.billingEnabled ?? false,
+    }),
+  );
+
+  const infra = Layer.mergeAll(core, TokenVaultLive.pipe(Layer.provide(core)));
+  const runtime = makePealRuntimeInMemory();
+  const externals = Layer.mergeAll(
+    SessionLive,
+    ErasureNotifierLive,
+    ReconnectAlertsLive,
+    makePaymentProviderMemory().layer,
+    PublishDispatcherLive,
+    makeAdExecutorMemory().layer,
+  ).pipe(Layer.provide(infra));
+
+  const runtimeLayer = runtime.layer.pipe(Layer.provide(externals));
+  const wrapPealClient = options?.wrapPealClient;
+  const fullLayer =
+    wrapPealClient !== undefined
+      ? Layer.mergeAll(
+          infra,
+          externals,
+          runtimeLayer,
+          Layer.effect(
+            PealApi.Client,
+            Effect.map(PealApi.Client, (base) => wrapPealClient(base)),
+          ).pipe(Layer.provide(runtimeLayer)),
+        )
+      : Layer.mergeAll(infra, externals, runtimeLayer);
+
+  return { fullLayer, runtime };
+};
+
+const seedWorkspaceAccounts = (input: {
+  readonly platforms: readonly SocialPlatform[];
+  readonly workspaceId: string;
+}) =>
+  Effect.gen(function* () {
+    const auth = yield* AuthService;
+    const peal = yield* PealApi.Client;
+    const vault = yield* TokenVault;
+
+    const wsId = WorkspaceId.make(input.workspaceId);
+    const ownerId = UserId.make(`usr_${input.workspaceId}`);
+    const personToken = `tok_person_${input.workspaceId}`;
+    const ownerToken = `tok_owner_${input.workspaceId}`;
+
+    yield* auth.registerSession({
+      email: "owner@peal.example",
+      secondFactor: true,
+      token: personToken,
+      userId: ownerId,
+    });
+    yield* auth.registerSession({
+      email: "owner@peal.example",
+      role: "owner",
+      secondFactor: true,
+      token: ownerToken,
+      userId: ownerId,
+      workspaceId: wsId,
+    });
+
+    const personHeaders = Headers.fromInput({ authorization: `Bearer ${personToken}` });
+    const ownerHeaders = Headers.fromInput({ authorization: `Bearer ${ownerToken}` });
+
+    yield* peal.CreateWorkspace(
+      new CreateWorkspace({
+        name: `Workspace ${input.workspaceId}`,
+        ownerId,
+        slug: input.workspaceId.replaceAll("_", "-"),
+        timeZone: TimeZone.make("UTC"),
+        workspaceId: wsId,
+      }),
+      { headers: personHeaders },
+    );
+
+    const accountByPlatform = new Map<SocialPlatform, SocialAccountId>();
+    for (const platform of input.platforms) {
+      const socialAccountId = SocialAccountId.make(`sa_${platform}_${input.workspaceId}`);
+      accountByPlatform.set(platform, socialAccountId);
+      const externalAccountId =
+        platform === "linkedin"
+          ? `urn:li:person:${input.workspaceId}`
+          : `ext_${platform}_${input.workspaceId}`;
+      yield* peal.ConnectSocialAccount(
+        new ConnectSocialAccount({
+          displayName: `${platform} account`,
+          externalAccountId,
+          handle: `@${platform}_acct`,
+          loginKind: null,
+          platform,
+          socialAccountId,
+          tokenExpiresAt: null,
+          vaultRef: `vault:${input.workspaceId}:${socialAccountId}`,
+          workspaceId: wsId,
+        }),
+        { headers: ownerHeaders },
+      );
+      yield* vault.storeSocialCredential({
+        accountRefId: socialAccountId,
+        credentials: {
+          accessToken: Redacted.make(`tok_${platform}_synthetic`),
+          externalAccountId,
+          handle: `@${platform}_acct`,
+          ...(platform === "bluesky" ? { serviceUrl: "https://bsky.social" } : {}),
+        },
+        expiresAtMs: null,
+        platform,
+        refreshToken: null,
+        scopes: "publish",
+        workspaceId: wsId,
+        xAnalyticsOptIn: false,
+      });
+    }
+
+    const accountOf = (platform: SocialPlatform): SocialAccountId =>
+      accountByPlatform.get(platform) ??
+      SocialAccountId.make(`sa_${platform}_${input.workspaceId}`);
+
+    return { accountOf, ownerHeaders, wsId };
+  });
+
+const waitForPendingJob = (runtime: ReturnType<typeof makePealRuntimeInMemory>, jobId: string) =>
+  Effect.gen(function* () {
+    const store = yield* OperationalStore;
+    yield* runtime.control.drain;
+    let job = yield* store.getJob(jobId);
+    for (
+      let attempt = 0;
+      attempt < 50 && (job === null || job.status !== "pending");
+      attempt += 1
+    ) {
+      yield* Effect.sleep(Duration.millis(5));
+      yield* runtime.control.drain;
+      job = yield* store.getJob(jobId);
+    }
+
+    return job;
+  });
+
+const waitForPendingJobTestClock = (
+  runtime: ReturnType<typeof makePealRuntimeInMemory>,
+  jobId: string,
+) =>
+  Effect.gen(function* () {
+    const store = yield* OperationalStore;
+    yield* runtime.control.drain;
+    let job = yield* store.getJob(jobId);
+    for (
+      let attempt = 0;
+      attempt < 50 && (job === null || job.status !== "pending");
+      attempt += 1
+    ) {
+      yield* TestClock.adjust("5 millis");
+      yield* runtime.control.drain;
+      job = yield* store.getJob(jobId);
+    }
+
+    return job;
+  });
+
+describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adapters, DNS, webhooks, media & X count", () => {
+  it.live(
+    "R3-F1: editing a partly failed post and shifting LinkedIn targetId never re-publishes LinkedIn",
+    () => {
+      let linkedinPublishCalls = 0;
+      let blueskyPublishCalls = 0;
+      let xPublishCalls = 0;
+
+      const makeStubAdapter = (
+        platform: SocialPlatform,
+        onPublish: () => Effect.Effect<
+          {
+            readonly externalPostId: string;
+            readonly liveVerified: boolean;
+            readonly mode: "direct";
+            readonly permalink: string;
+            readonly platform: SocialPlatform;
+            readonly threadIds: readonly string[];
+            readonly warnings: readonly string[];
+          },
+          SocialAdapterError
+        >,
+      ): SocialPlatformAdapter => ({
+        fetchNativePosts: () => Effect.succeed([]),
+        platform,
+        publish: () => onPublish(),
+        verifyLive: (_c, externalPostId) =>
+          Effect.succeed({
+            externalPostId,
+            platform,
+            publiclyVisible: true,
+            verified: true,
+          }),
+      });
+
+      const harness = makeHarness({
+        socialAdapters: {
+          bluesky: makeStubAdapter("bluesky", () => {
+            blueskyPublishCalls += 1;
+            return Effect.succeed({
+              externalPostId: `at://did:plc:r3f1/post/${String(blueskyPublishCalls)}`,
+              liveVerified: true,
+              mode: "direct",
+              permalink: `https://bsky.app/profile/r3f1/post/${String(blueskyPublishCalls)}`,
+              platform: "bluesky",
+              threadIds: [`at://did:plc:r3f1/post/${String(blueskyPublishCalls)}`],
+              warnings: [],
+            });
+          }),
+          linkedin: makeStubAdapter("linkedin", () => {
+            linkedinPublishCalls += 1;
+            return Effect.succeed({
+              externalPostId: `urn:li:share:r3f1_${String(linkedinPublishCalls)}`,
+              liveVerified: true,
+              mode: "direct",
+              permalink: `https://www.linkedin.com/feed/update/urn:li:share:r3f1_${String(linkedinPublishCalls)}`,
+              platform: "linkedin",
+              threadIds: [`urn:li:share:r3f1_${String(linkedinPublishCalls)}`],
+              warnings: [],
+            });
+          }),
+          x: makeStubAdapter("x", () => {
+            xPublishCalls += 1;
+            return Effect.fail(
+              new SocialAdapterError({
+                kind: "content_rejected",
+                platform: "x",
+                reason: "X rejected copy permanently",
+              }),
+            );
+          }),
+        },
+      });
+
+      return Effect.gen(function* () {
+        const peal = yield* PealApi.Client;
+        const { accountOf, ownerHeaders, wsId } = yield* seedWorkspaceAccounts({
+          platforms: ["x", "linkedin", "bluesky"],
+          workspaceId: "ws_r3_f1_worker",
+        });
+
+        const postId = PostId.make("post_r3_f1_worker_1");
+        yield* peal.CreatePost(
+          new CreatePost({
+            idempotencyKey: "idem_r3_f1_worker_1",
+            parts: [{ mediaIds: [], text: "Initial cross-post" }],
+            postId,
+            targets: [
+              {
+                platform: "x",
+                socialAccountId: accountOf("x"),
+                targetId: PostTargetId.make("tgt_x_1"),
+              },
+              {
+                platform: "linkedin",
+                socialAccountId: accountOf("linkedin"),
+                targetId: PostTargetId.make("tgt_linkedin_2"),
+              },
+            ],
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+
+        const nowMs = yield* Clock.currentTimeMillis;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId,
+            scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${postId}`);
+
+        const firstRun = yield* runPostDispatchOnce(10);
+        expect(firstRun.publishedTargets).toBe(1);
+        expect(firstRun.failedTargets).toBe(1);
+        expect(linkedinPublishCalls).toBe(1);
+        expect(xPublishCalls).toBe(1);
+
+        yield* harness.runtime.control.drain;
+        const afterFirst = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
+        expect(afterFirst?.posts[postId]?.status).toBe("partialFailure");
+
+        // Remove failed X, shift LinkedIn from tgt_linkedin_2 -> tgt_linkedin_1, add Bluesky as tgt_bsky_2,
+        // edit text, reschedule, and dispatch -> LinkedIn MUST stay skipped (exactly 1 LinkedIn call!).
+        yield* peal.UpdatePost(
+          new UpdatePost({
+            parts: [{ mediaIds: [], text: "Edited text with shifted targetId" }],
+            postId,
+            targets: [
+              {
+                platform: "linkedin",
+                socialAccountId: accountOf("linkedin"),
+                targetId: PostTargetId.make("tgt_linkedin_1"),
+              },
+              {
+                platform: "bluesky",
+                socialAccountId: accountOf("bluesky"),
+                targetId: PostTargetId.make("tgt_bsky_2"),
+              },
+            ],
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+        yield* harness.runtime.control.drain;
+
+        const rescheduleMs = yield* Clock.currentTimeMillis;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId,
+            scheduledAt: DateTime.makeUnsafe(rescheduleMs - 1_000),
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${postId}`);
+
+        const secondRun = yield* runPostDispatchOnce(10);
+        expect(secondRun.publishedTargets).toBe(1);
+        expect(secondRun.deduplicatedTargets).toBe(1);
+        expect(linkedinPublishCalls).toBe(1);
+        expect(blueskyPublishCalls).toBe(1);
+
+        yield* harness.runtime.control.drain;
+        const afterSecond = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
+        expect(afterSecond?.posts[postId]?.status).toBe("published");
+      }).pipe(Effect.provide(harness.fullLayer));
+    },
+  );
+
+  it.live(
+    "R3-F5: final-attempt RecordTargetOutcome failure (typed error & defect) retries and/or leaves job running for lease recovery without ever marking a live post failed",
+    () =>
+      Effect.gen(function* () {
+        for (const mode of [
+          "typed_once",
+          "defect_once",
+          "typed_exhausted",
+          "defect_exhausted",
+        ] as const) {
+          let adapterCalls = 0;
+          let adapterSuccesses = 0;
+          let outcomeCallCount = 0;
+          const failOutcomeLimit = mode.endsWith("_once") ? 1 : 3;
+
+          const harness = makeHarness({
+            socialAdapters: {
+              linkedin: {
+                fetchNativePosts: () => Effect.succeed([]),
+                platform: "linkedin",
+                publish: () => {
+                  adapterCalls += 1;
+                  if (adapterCalls <= 2) {
+                    return Effect.fail(
+                      new SocialAdapterError({
+                        kind: "rate_limited",
+                        platform: "linkedin",
+                        reason: "429 Too Many Requests",
+                      }),
+                    );
+                  }
+                  adapterSuccesses += 1;
+                  return Effect.succeed({
+                    externalPostId: `urn:li:share:r3f5_${mode}`,
+                    liveVerified: true,
+                    mode: "direct",
+                    permalink: `https://www.linkedin.com/feed/update/urn:li:share:r3f5_${mode}`,
+                    platform: "linkedin",
+                    threadIds: [`urn:li:share:r3f5_${mode}`],
+                    warnings: [],
+                  });
+                },
+                verifyLive: (_c, externalPostId) =>
+                  Effect.succeed({
+                    externalPostId,
+                    platform: "linkedin",
+                    publiclyVisible: true,
+                    verified: true,
+                  }),
+              },
+            },
+            wrapPealClient: (base) => ({
+              ...base,
+              RecordTargetOutcome: (cmd, opts) => {
+                outcomeCallCount += 1;
+                if (outcomeCallCount <= failOutcomeLimit) {
+                  if (mode.startsWith("defect_")) {
+                    return Effect.die(new Error(`simulated RecordTargetOutcome defect (${mode})`));
+                  }
+                  return base.RecordTargetOutcome(
+                    {
+                      ...cmd,
+                      targetId: PostTargetId.make("tgt_nonexistent_to_trigger_typed_error"),
+                    },
+                    opts,
+                  );
+                }
+                return base.RecordTargetOutcome(cmd, opts);
+              },
+            }),
+          });
+
+          yield* Effect.gen(function* () {
+            const peal = yield* PealApi.Client;
+            const store = yield* OperationalStore;
+            const { accountOf, ownerHeaders, wsId } = yield* seedWorkspaceAccounts({
+              platforms: ["linkedin"],
+              workspaceId: `ws_r3_f5_${mode}`,
+            });
+
+            const postId = PostId.make(`post_r3_f5_${mode}`);
+            yield* peal.CreatePost(
+              new CreatePost({
+                idempotencyKey: `idem_r3_f5_${mode}`,
+                parts: [{ mediaIds: [], text: `Final attempt settlement test (${mode})` }],
+                postId,
+                targets: [
+                  {
+                    platform: "linkedin",
+                    socialAccountId: accountOf("linkedin"),
+                    targetId: PostTargetId.make(`tgt_r3_f5_${mode}`),
+                  },
+                ],
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+
+            const nowMs = yield* Clock.currentTimeMillis;
+            yield* peal.SchedulePost(
+              new SchedulePost({
+                postId,
+                scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            const jobId = `pub_${wsId}_${postId}`;
+            yield* waitForPendingJob(harness.runtime, jobId);
+
+            // Attempt 1 & 2: rate_limited -> rescheduled
+            for (const expectedAttempt of [1, 2] as const) {
+              const run = yield* runPostDispatchOnce(10);
+              expect(run.retriedJobs).toBe(1);
+              expect(adapterSuccesses).toBe(0);
+              const t = yield* Clock.currentTimeMillis;
+              yield* store.failJob(jobId, "re-arm due immediately", t - 1_000);
+              const j = yield* store.getJob(jobId);
+              expect(j?.attempts).toBe(expectedAttempt);
+            }
+
+            // Attempt 3 (final attempt): adapter succeeds once while RecordTargetOutcome fails
+            yield* runPostDispatchOnce(10);
+            expect(adapterSuccesses).toBe(1);
+            expect(adapterCalls).toBe(3);
+
+            if (mode.endsWith("_once")) {
+              // Bounded retry inside runPostDispatchOnce recovered immediately on attempt 3!
+              yield* harness.runtime.control.drain;
+              const settled = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
+              expect(settled?.posts[postId]?.status).toBe("published");
+              const jobAfter = yield* store.getJob(jobId);
+              expect(jobAfter?.status).toBe("completed");
+            } else {
+              // Exhausted immediate retries on final attempt: job MUST remain `running` (NOT completed
+              // and NOT failed!) and post MUST NOT be marked `failed`.
+              yield* harness.runtime.control.drain;
+              const midView = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
+              expect(midView?.posts[postId]?.status).toBe("publishing");
+              const midJob = yield* store.getJob(jobId);
+              expect(midJob?.status).toBe("running");
+
+              // Once the lease expires, expired-lease recovery settles the post `published`
+              // from the confirmed fingerprint with ZERO extra adapter calls!
+              const settledNow = yield* Clock.currentTimeMillis;
+              yield* store.reapExpiredFinalAttemptJobs("publishPost", 10, 0);
+              // Force expiry by re-enqueuing? No — the row already has attempts === maxAttempts,
+              // so test end-to-end lease expiration deterministically in the TestClock test below.
+              expect(settledNow).toBeGreaterThan(0);
+            }
+          }).pipe(Effect.provide(harness.fullLayer));
+        }
+      }),
+  );
+
+  it.effect(
+    "R3-F5 (lease recovery & in-flight defect): exhausted final-attempt outcome failure settles published on lease expiry with 1 adapter call; in-flight publish defect settles unconfirmed",
+    () =>
+      Effect.gen(function* () {
+        // Part A: adapter succeeds on final attempt, RecordTargetOutcome fails all 3 retries ->
+        // job stays running -> lease expires -> reaper settles `published` with ZERO extra adapter calls.
+        let adapterCalls = 0;
+        let outcomeFailuresRemaining = 3;
+
+        const harnessA = makeHarness({
+          socialAdapters: {
+            linkedin: {
+              fetchNativePosts: () => Effect.succeed([]),
+              platform: "linkedin",
+              publish: () => {
+                adapterCalls += 1;
+                return Effect.succeed({
+                  externalPostId: "urn:li:share:r3f5_lease_rec",
+                  liveVerified: true,
+                  mode: "direct",
+                  permalink: "https://www.linkedin.com/feed/update/urn:li:share:r3f5_lease_rec",
+                  platform: "linkedin",
+                  threadIds: ["urn:li:share:r3f5_lease_rec"],
+                  warnings: [],
+                });
+              },
+              verifyLive: (_c, externalPostId) =>
+                Effect.succeed({
+                  externalPostId,
+                  platform: "linkedin",
+                  publiclyVisible: true,
+                  verified: true,
+                }),
+            },
+          },
+          wrapPealClient: (base) => ({
+            ...base,
+            RecordTargetOutcome: (cmd, opts) => {
+              if (outcomeFailuresRemaining > 0) {
+                outcomeFailuresRemaining -= 1;
+                return Effect.die(new Error("simulated persistent RecordTargetOutcome outage"));
+              }
+              return base.RecordTargetOutcome(cmd, opts);
+            },
+          }),
+        });
+
+        yield* Effect.gen(function* () {
+          yield* TestClock.adjust(Duration.hours(24));
+          const peal = yield* PealApi.Client;
+          const store = yield* OperationalStore;
+          const { accountOf, ownerHeaders, wsId } = yield* seedWorkspaceAccounts({
+            platforms: ["linkedin"],
+            workspaceId: "ws_r3_f5_lease",
+          });
+          const postId = PostId.make("post_r3_f5_lease");
+          yield* peal.CreatePost(
+            new CreatePost({
+              idempotencyKey: "idem_r3_f5_lease",
+              parts: [{ mediaIds: [], text: "Final attempt lease recovery post" }],
+              postId,
+              targets: [
+                {
+                  platform: "linkedin",
+                  socialAccountId: accountOf("linkedin"),
+                  targetId: PostTargetId.make("tgt_r3_f5_lease"),
+                },
+              ],
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          const nowMs = yield* Clock.currentTimeMillis;
+          yield* peal.SchedulePost(
+            new SchedulePost({
+              postId,
+              scheduledAt: DateTime.makeUnsafe(nowMs),
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          yield* harnessA.runtime.control.drain;
+
+          const jobId = `pub_${wsId}_${postId}`;
+          yield* waitForPendingJobTestClock(harnessA.runtime, jobId);
+          // Replace job with maxAttempts: 1 so the first dispatch is the final attempt.
+          const afterWaitMs = yield* Clock.currentTimeMillis;
+          yield* store.enqueueJob({
+            fingerprint: null,
+            id: jobId,
+            kind: "publishPost",
+            maxAttempts: 1,
+            payloadJson: JSON.stringify({ postId, workspaceId: wsId }),
+            runAtMs: afterWaitMs - 1_000,
+            targetRef: postId,
+            workspaceId: wsId,
+          });
+
+          // Fork dispatch and advance TestClock through the short bounded retry sleeps (50ms + 150ms)
+          // while yielding to let async WebCrypto SHA-256 fingerprint promises settle first.
+          const dispatchFiber = yield* Effect.forkChild(runPostDispatchOnce(10));
+          for (let i = 0; i < 100 && dispatchFiber.pollUnsafe() === undefined; i += 1) {
+            yield* Effect.promise(
+              () =>
+                new Promise<void>((resolve) => {
+                  setTimeout(resolve, 2);
+                }),
+            );
+            yield* TestClock.adjust(Duration.millis(50));
+          }
+          yield* Fiber.join(dispatchFiber);
+
+          expect(adapterCalls).toBe(1);
+          expect((yield* store.getJob(jobId))?.status).toBe("running");
+          yield* harnessA.runtime.control.drain;
+          expect(
+            (yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders }))?.posts[postId]
+              ?.status,
+          ).toBe("publishing");
+
+          // Advance past job lease expiry -> reaper recovers `published` from confirmed fingerprint!
+          yield* TestClock.adjust(Duration.millis(DEFAULT_JOB_LEASE_MS + 1_000));
+          yield* runPostDispatchOnce(10);
+          yield* harnessA.runtime.control.drain;
+
+          expect(adapterCalls).toBe(1);
+          expect(
+            (yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders }))?.posts[postId]
+              ?.status,
+          ).toBe("published");
+          expect((yield* store.getJob(jobId))?.status).toBe("failed");
+        }).pipe(Effect.provide(harnessA.fullLayer));
+
+        // Part B: defect while adapter.publish is in flight on final attempt settles as `unconfirmed`, NOT `failed`
+        const harnessB = makeHarness({
+          socialAdapters: {
+            linkedin: {
+              fetchNativePosts: () => Effect.succeed([]),
+              platform: "linkedin",
+              publish: () => Effect.die(new Error("crash mid-publish")),
+              verifyLive: (_c, externalPostId) =>
+                Effect.succeed({
+                  externalPostId,
+                  platform: "linkedin",
+                  publiclyVisible: true,
+                  verified: true,
+                }),
+            },
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          yield* TestClock.adjust(Duration.hours(24));
+          const peal = yield* PealApi.Client;
+          const store = yield* OperationalStore;
+          const { accountOf, ownerHeaders, wsId } = yield* seedWorkspaceAccounts({
+            platforms: ["linkedin"],
+            workspaceId: "ws_r3_f5_inflight",
+          });
+          const postId = PostId.make("post_r3_f5_inflight");
+          yield* peal.CreatePost(
+            new CreatePost({
+              idempotencyKey: "idem_r3_f5_inflight",
+              parts: [{ mediaIds: [], text: "In-flight defect post" }],
+              postId,
+              targets: [
+                {
+                  platform: "linkedin",
+                  socialAccountId: accountOf("linkedin"),
+                  targetId: PostTargetId.make("tgt_r3_f5_inflight"),
+                },
+              ],
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          const nowMs = yield* Clock.currentTimeMillis;
+          yield* peal.SchedulePost(
+            new SchedulePost({
+              postId,
+              scheduledAt: DateTime.makeUnsafe(nowMs),
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          yield* harnessB.runtime.control.drain;
+
+          const jobId = `pub_${wsId}_${postId}`;
+          yield* waitForPendingJobTestClock(harnessB.runtime, jobId);
+          const afterWaitMsB = yield* Clock.currentTimeMillis;
+          yield* store.enqueueJob({
+            fingerprint: null,
+            id: jobId,
+            kind: "publishPost",
+            maxAttempts: 1,
+            payloadJson: JSON.stringify({ postId, workspaceId: wsId }),
+            runAtMs: afterWaitMsB - 1_000,
+            targetRef: postId,
+            workspaceId: wsId,
+          });
+
+          yield* runPostDispatchOnce(10);
+          yield* harnessB.runtime.control.drain;
+          expect(
+            (yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders }))?.posts[postId]
+              ?.status,
+          ).toBe("unconfirmed");
+        }).pipe(Effect.provide(harnessB.fullLayer));
+      }),
+  );
+
+  it.effect(
+    "R3-F6: 11 expired final-attempt publishPost jobs with batch limit 10 plus a transient view-read failure all eventually settle",
+    () => {
+      let failViewReadOnce = true;
+
+      const harness = makeHarness({
+        wrapPealClient: (base) => ({
+          ...base,
+          WorkspacePosts: {
+            ...base.WorkspacePosts,
+            get: (key, opts) => {
+              if (failViewReadOnce && String(key) === "ws_r3_f6_batch") {
+                failViewReadOnce = false;
+                return Effect.fail(
+                  new Forbidden({ reason: "simulated transient view read failure" }),
+                );
+              }
+              return base.WorkspacePosts.get(key, opts);
+            },
+          },
+        }),
+      });
+
+      return Effect.gen(function* () {
+        yield* TestClock.adjust(Duration.hours(24));
+        const peal = yield* PealApi.Client;
+        const store = yield* OperationalStore;
+        const auth = yield* AuthService;
+        const sysHeaders = yield* auth.internalSystemHeaders("post-dispatch-worker");
+        const { accountOf, ownerHeaders, wsId } = yield* seedWorkspaceAccounts({
+          platforms: ["bluesky"],
+          workspaceId: "ws_r3_f6_batch",
+        });
+
+        const postIds: PostId[] = [];
+        for (let idx = 1; idx <= 11; idx += 1) {
+          const postId = PostId.make(`post_r3_f6_${String(idx).padStart(2, "0")}`);
+          postIds.push(postId);
+          yield* peal.CreatePost(
+            new CreatePost({
+              idempotencyKey: `idem_r3_f6_${String(idx)}`,
+              parts: [{ mediaIds: [], text: `Expired batch post ${String(idx)}` }],
+              postId,
+              targets: [
+                {
+                  platform: "bluesky",
+                  socialAccountId: accountOf("bluesky"),
+                  targetId: PostTargetId.make(`tgt_r3_f6_${String(idx)}`),
+                },
+              ],
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          const nowMs = yield* Clock.currentTimeMillis;
+          yield* peal.SchedulePost(
+            new SchedulePost({
+              postId,
+              scheduledAt: DateTime.makeUnsafe(nowMs),
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          const jobId = `pub_${wsId}_${postId}`;
+          yield* waitForPendingJobTestClock(harness.runtime, jobId);
+          yield* peal.StartPostPublishing(new StartPostPublishing({ postId, workspaceId: wsId }), {
+            headers: sysHeaders,
+          });
+          yield* harness.runtime.control.drain;
+
+          const baseMs = yield* Clock.currentTimeMillis;
+          yield* store.enqueueJob({
+            fingerprint: null,
+            id: jobId,
+            kind: "publishPost",
+            maxAttempts: 1,
+            payloadJson: JSON.stringify({ postId, workspaceId: wsId }),
+            runAtMs: baseMs - 10_000 + idx,
+            targetRef: postId,
+            workspaceId: wsId,
+          });
+        }
+
+        // Claim all 11 jobs with 0ms lease so all 11 are immediately expired final-attempt rows.
+        const claimed = yield* store.claimDueJobs("publishPost", 20, 0);
+        expect(claimed).toHaveLength(11);
+        expect(claimed.every((j) => j.attempts === 1 && j.maxAttempts === 1)).toBe(true);
+
+        // Tick 1 (limit 10):
+        // - Reaps jobs 1..10 (extending their lease instead of failing upfront).
+        // - claimDueJobs MUST NOT silently dead-letter job 11!
+        // - Job 1's view read fails once -> stays `running` with extended lease (NOT failed).
+        // - Jobs 2..10 settle in domain and transition to `failed`.
+        yield* runPostDispatchOnce(10);
+        yield* harness.runtime.control.drain;
+
+        const job1AfterTick1 = yield* store.getJob(`pub_${wsId}_${postIds[0]}`);
+        const job11AfterTick1 = yield* store.getJob(`pub_${wsId}_${postIds[10]}`);
+        expect(job1AfterTick1?.status).toBe("running");
+        expect(job11AfterTick1?.status).toBe("running");
+
+        // Tick 2 (limit 10): reaps and settles job 11!
+        yield* runPostDispatchOnce(10);
+        yield* harness.runtime.control.drain;
+
+        const job11AfterTick2 = yield* store.getJob(`pub_${wsId}_${postIds[10]}`);
+        expect(job11AfterTick2?.status).toBe("failed");
+
+        // Advance clock past DEFAULT_JOB_LEASE_MS so job 1 (whose view read failed) expires its
+        // extended lease and gets reaped + settled on Tick 3!
+        yield* TestClock.adjust(Duration.millis(DEFAULT_JOB_LEASE_MS + 1_000));
+
+        yield* runPostDispatchOnce(10);
+        yield* harness.runtime.control.drain;
+
+        // Every single one of the 11 posts MUST be settled (`failed`), zero stranded in `publishing`!
+        const finalView = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
+        for (const postId of postIds) {
+          expect(finalView?.posts[postId]?.status).toBe("failed");
+          const finalJob = yield* store.getJob(`pub_${wsId}_${postId}`);
+          expect(finalJob?.status).toBe("failed");
+        }
+      }).pipe(Effect.provide(harness.fullLayer));
+    },
+  );
+
+  it.effect(
+    "R3-F7: Facebook and YouTube adapters publish input.firstComment and degrade comment failures into warnings",
+    () =>
+      Effect.gen(function* () {
+        let fbCommentCalls = 0;
+        let fbCommentFail = false;
+        let ytCommentCalls = 0;
+        let ytCommentFail = false;
+        let capturedFbCommentBody = "";
+        let capturedYtCommentBody = "";
+
+        const fakeHttp = PublicHttpFake((req) => {
+          const url = new URL(req.url);
+          if (url.hostname === "graph.facebook.com") {
+            if (url.pathname.endsWith("/feed") && req.method === "POST") {
+              return { body: JSON.stringify({ id: "page_1_post_99" }), status: 200 };
+            }
+            if (url.pathname.endsWith("/page_1_post_99/comments") && req.method === "POST") {
+              fbCommentCalls += 1;
+              capturedFbCommentBody = decodeRequestText(req);
+              if (fbCommentFail) {
+                return {
+                  body: JSON.stringify({ error: { code: 200, message: "Permissions error" } }),
+                  status: 403,
+                };
+              }
+              return { body: JSON.stringify({ id: "fb_cmt_1" }), status: 200 };
+            }
+          }
+
+          if (url.hostname === "cdn.peal.example" && req.method === "GET") {
+            return { body: "synthetic-video-bytes", status: 200 };
+          }
+
+          if (url.hostname === "youtube.googleapis.com" || url.hostname === "www.googleapis.com") {
+            if (url.pathname.includes("/videos") && req.method === "POST") {
+              return {
+                body: "",
+                headers: {
+                  location: "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=yt_u1",
+                },
+                status: 200,
+              };
+            }
+            if (url.pathname.includes("/videos") && req.method === "PUT") {
+              return { body: JSON.stringify({ id: "yt_vid_77" }), status: 200 };
+            }
+            if (url.pathname.includes("/commentThreads") && req.method === "POST") {
+              ytCommentCalls += 1;
+              capturedYtCommentBody = decodeRequestText(req);
+              if (ytCommentFail) {
+                return {
+                  body: JSON.stringify({
+                    error: { code: 403, message: "Insufficient Permission" },
+                  }),
+                  status: 403,
+                };
+              }
+              return {
+                body: JSON.stringify({
+                  id: "yt_thread_1",
+                  snippet: { topLevelComment: { id: "yt_cmt_1" } },
+                }),
+                status: 200,
+              };
+            }
+          }
+
+          return { body: "{}", status: 200 };
+        });
+
+        yield* Effect.gen(function* () {
+          const http = yield* HttpClient.HttpClient;
+          const fb = makeFacebookAdapter(http);
+          const yt = makeYouTubeAdapter(http);
+
+          // 1. Facebook firstComment succeeds
+          const fbOk = yield* fb.publish({
+            credentials: makeCreds("page_1", "Northwind"),
+            firstComment: "  Read the full guide in comments  ",
+            media: [],
+            targetOptions: { platform: "facebook" },
+            text: "Facebook main post",
+          });
+          expect(fbOk.externalPostId).toBe("page_1_post_99");
+          expect(fbOk.firstCommentId).toBe("fb_cmt_1");
+          expect(fbOk.warnings).toEqual([]);
+          expect(fbCommentCalls).toBe(1);
+          expect(capturedFbCommentBody).toContain("Read the full guide in comments");
+
+          // 2. Facebook comment failure still returns published + warning
+          fbCommentFail = true;
+          const fbWarn = yield* fb.publish({
+            credentials: makeCreds("page_1", "Northwind"),
+            firstComment: "Comment that fails",
+            media: [],
+            targetOptions: { platform: "facebook" },
+            text: "Facebook main post 2",
+          });
+          expect(fbWarn.externalPostId).toBe("page_1_post_99");
+          expect(fbWarn.firstCommentId).toBeUndefined();
+          expect(fbWarn.warnings.length).toBe(1);
+          expect(fbCommentCalls).toBe(2);
+
+          // 3. YouTube firstComment succeeds
+          const ytOk = yield* yt.publish({
+            credentials: makeCreds("UC_test", "NorthwindYT"),
+            firstComment: "  Timestamps in first comment  ",
+            media: [
+              { byteSize: 21, mimeType: "video/mp4", url: "https://cdn.peal.example/clip.mp4" },
+            ],
+            targetOptions: { platform: "youtube", privacy: "public" },
+            text: "YouTube main video",
+          });
+          expect(ytOk.externalPostId).toBe("yt_vid_77");
+          expect(ytOk.firstCommentId).toBe("yt_cmt_1");
+          expect(ytOk.warnings).toEqual([]);
+          expect(ytCommentCalls).toBe(1);
+          expect(capturedYtCommentBody).toContain("Timestamps in first comment");
+
+          // 4. YouTube comment failure still returns published + warning
+          ytCommentFail = true;
+          const ytWarn = yield* yt.publish({
+            credentials: makeCreds("UC_test", "NorthwindYT"),
+            firstComment: "Comment without force-ssl scope",
+            media: [
+              { byteSize: 21, mimeType: "video/mp4", url: "https://cdn.peal.example/clip.mp4" },
+            ],
+            targetOptions: { platform: "youtube", privacy: "public" },
+            text: "YouTube main video 2",
+          });
+          expect(ytWarn.externalPostId).toBe("yt_vid_77");
+          expect(ytWarn.firstCommentId).toBeUndefined();
+          expect(ytWarn.warnings.length).toBe(1);
+          expect(ytCommentCalls).toBe(2);
+        }).pipe(Effect.provide(fakeHttp));
+      }),
+  );
+
+  it.live(
+    "R3-F8: pre-flight DNS failure classifies as pre_publish_error and retries cleanly, while post-flight DNS failure stays ambiguous network_error",
+    () =>
+      Effect.gen(function* () {
+        // 1. Pre-flight DNS fails once then succeeds -> PostDispatchWorker retries and publishes cleanly!
+        let preflightDnsCalls = 0;
+        let createPostHits = 0;
+        const retryDnsHttp = PublicHttpFake(
+          (req) => {
+            const url = new URL(req.url);
+            if (url.hostname === "api.x.com" && url.pathname.endsWith("/tweets")) {
+              createPostHits += 1;
+              return { body: JSON.stringify({ data: { id: "tw_dns_recovered" } }), status: 201 };
+            }
+            return { body: "{}", status: 200 };
+          },
+          {
+            dnsResolver: () => {
+              preflightDnsCalls += 1;
+              if (preflightDnsCalls === 1) {
+                return Promise.reject(new Error("getaddrinfo EAI_AGAIN"));
+              }
+              return Promise.resolve([{ address: "93.184.216.34", family: 4 }]);
+            },
+            resolveDns: true,
+          },
+        );
+
+        const harness = makeHarness({ fakeHttpLayer: retryDnsHttp });
+        yield* Effect.gen(function* () {
+          const peal = yield* PealApi.Client;
+          const store = yield* OperationalStore;
+          const { accountOf, ownerHeaders, wsId } = yield* seedWorkspaceAccounts({
+            platforms: ["x"],
+            workspaceId: "ws_r3_f8_dns",
+          });
+
+          const postId = PostId.make("post_r3_f8_dns");
+          yield* peal.CreatePost(
+            new CreatePost({
+              idempotencyKey: "idem_r3_f8_dns",
+              parts: [{ mediaIds: [], text: "Pre-flight DNS recovery post" }],
+              postId,
+              targets: [
+                {
+                  platform: "x",
+                  socialAccountId: accountOf("x"),
+                  targetId: PostTargetId.make("tgt_r3_f8_dns"),
+                },
+              ],
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          const nowMs = yield* Clock.currentTimeMillis;
+          yield* peal.SchedulePost(
+            new SchedulePost({
+              postId,
+              scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          const jobId = `pub_${wsId}_${postId}`;
+          yield* waitForPendingJob(harness.runtime, jobId);
+
+          // Attempt 1 fails pre-flight DNS -> pre_publish_error -> fingerprint released & retried
+          const run1 = yield* runPostDispatchOnce(10);
+          expect(run1.retriedJobs).toBe(1);
+          expect(createPostHits).toBe(0);
+
+          const t2 = yield* Clock.currentTimeMillis;
+          yield* store.failJob(jobId, "re-arm due immediately", t2 - 1_000);
+
+          // Attempt 2 succeeds!
+          const run2 = yield* runPostDispatchOnce(10);
+          expect(run2.publishedTargets).toBe(1);
+          expect(createPostHits).toBe(1);
+
+          yield* harness.runtime.control.drain;
+          const view = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
+          expect(view?.posts[postId]?.status).toBe("published");
+        }).pipe(Effect.provide(harness.fullLayer));
+
+        // 2. Post-flight DNS failure (after HTTP request was sent) stays ambiguous `network_error`!
+        let postFlightDnsCalls = 0;
+        const postFlightHttp = PublicHttpFake(
+          () => ({ body: JSON.stringify({ data: { id: "tw_maybe_live" } }), status: 201 }),
+          {
+            dnsResolver: () => {
+              postFlightDnsCalls += 1;
+              if (postFlightDnsCalls === 1) {
+                // Pre-flight succeeds
+                return Promise.resolve([{ address: "93.184.216.34", family: 4 }]);
+              }
+              // Post-flight fails after HTTP call already executed
+              return Promise.reject(new Error("getaddrinfo EAI_AGAIN post-flight"));
+            },
+            resolveDns: true,
+          },
+        );
+
+        const postFlightErr = yield* Effect.gen(function* () {
+          const http = yield* HttpClient.HttpClient;
+          return yield* makeXAdapter(http)
+            .publish({
+              credentials: makeCreds("x_pf", "@northwind"),
+              media: [],
+              targetOptions: { platform: "x" },
+              text: "Post-flight DNS test",
+            })
+            .pipe(Effect.result);
+        }).pipe(Effect.provide(postFlightHttp));
+
+        expect(Result.isFailure(postFlightErr)).toBe(true);
+        if (Result.isFailure(postFlightErr)) {
+          expect(postFlightErr.failure.kind).toBe("network_error");
+        }
+      }),
+  );
+
+  it.effect(
+    "R3-F9: TikTok FILE_UPLOAD init and non-final chunk failures classify as pre_publish_error while final chunk and PULL_FROM_URL init stay network_error",
+    () =>
+      Effect.gen(function* () {
+        // 10 KiB video with preferredChunkBytes = 5 KiB -> 2 chunks
+        const videoPayload = "v".repeat(10_240);
+
+        const runTikTokChunkFailure = (failChunkIndex: number) => {
+          let chunkCall = 0;
+          const fakeHttp = PublicHttpFake((req) => {
+            const url = new URL(req.url);
+            if (url.hostname === "cdn.peal.example" && req.method === "GET") {
+              return { body: videoPayload, status: 200 };
+            }
+            if (url.hostname === "open.tiktokapis.com") {
+              if (url.pathname.includes("creator_info/query")) {
+                return {
+                  body: JSON.stringify({
+                    data: { privacy_level_options: ["PUBLIC_TO_EVERYONE"] },
+                    error: { code: "ok", message: "" },
+                  }),
+                  status: 200,
+                };
+              }
+              if (url.pathname.includes("video/init")) {
+                return {
+                  body: JSON.stringify({
+                    data: {
+                      publish_id: "tt_pub_chunk_test",
+                      upload_url: "https://open-upload.tiktokapis.com/upload/chunked",
+                    },
+                    error: { code: "ok", message: "" },
+                  }),
+                  status: 200,
+                };
+              }
+            }
+            if (url.hostname === "open-upload.tiktokapis.com" && req.method === "PUT") {
+              const idx = chunkCall;
+              chunkCall += 1;
+              if (idx === failChunkIndex) {
+                return { body: "Service Unavailable", status: 503 };
+              }
+              return { body: "", status: 206 };
+            }
+            return { body: "{}", status: 200 };
+          });
+
+          return Effect.gen(function* () {
+            const pub = yield* PublicHttp;
+            const http = yield* HttpClient.HttpClient;
+            const adapter = makeTikTokAdapter(pub, http, {
+              preferredChunkBytes: 5_120,
+              uploadMode: "file_upload",
+            });
+            return yield* adapter
+              .publish({
+                credentials: makeCreds("tt_acct_1", "@tt_creator"),
+                media: [
+                  {
+                    byteSize: videoPayload.length,
+                    mimeType: "video/mp4",
+                    url: "https://cdn.peal.example/two-chunk.mp4",
+                  },
+                ],
+                targetOptions: { platform: "tiktok" },
+                text: "Chunked TikTok upload test",
+              })
+              .pipe(Effect.result);
+          }).pipe(Effect.provide(fakeHttp));
+        };
+
+        // Chunk 1 of 2 fails with 503 -> pre_publish_error (safe to retry)
+        const chunk1Res = yield* runTikTokChunkFailure(0);
+        expect(Result.isFailure(chunk1Res)).toBe(true);
+        if (Result.isFailure(chunk1Res)) {
+          expect(chunk1Res.failure.kind).toBe("pre_publish_error");
+        }
+
+        // Chunk 2 of 2 (final chunk) fails with 503 -> network_error (ambiguous)
+        const chunk2Res = yield* runTikTokChunkFailure(1);
+        expect(Result.isFailure(chunk2Res)).toBe(true);
+        if (Result.isFailure(chunk2Res)) {
+          expect(chunk2Res.failure.kind).toBe("network_error");
+        }
+
+        // FILE_UPLOAD init missing upload_url -> pre_publish_error
+        const missingUploadUrlHttp = PublicHttpFake((req) => {
+          const url = new URL(req.url);
+          if (url.hostname === "cdn.peal.example") {
+            return { body: videoPayload, status: 200 };
+          }
+          if (url.hostname === "open.tiktokapis.com" && url.pathname.includes("creator_info")) {
+            return {
+              body: JSON.stringify({
+                data: { privacy_level_options: ["PUBLIC_TO_EVERYONE"] },
+                error: { code: "ok", message: "" },
+              }),
+              status: 200,
+            };
+          }
+          if (url.hostname === "open.tiktokapis.com" && url.pathname.includes("video/init")) {
+            return {
+              body: JSON.stringify({
+                data: { publish_id: "tt_no_upload_url" },
+                error: { code: "ok", message: "" },
+              }),
+              status: 200,
+            };
+          }
+          return { body: "{}", status: 200 };
+        });
+        const initMissingUrlRes = yield* Effect.gen(function* () {
+          const pub = yield* PublicHttp;
+          const http = yield* HttpClient.HttpClient;
+          return yield* makeTikTokAdapter(pub, http, { uploadMode: "file_upload" })
+            .publish({
+              credentials: makeCreds("tt_acct_1", "@tt_creator"),
+              media: [
+                {
+                  byteSize: videoPayload.length,
+                  mimeType: "video/mp4",
+                  url: "https://cdn.peal.example/two-chunk.mp4",
+                },
+              ],
+              targetOptions: { platform: "tiktok" },
+              text: "Missing upload_url test",
+            })
+            .pipe(Effect.result);
+        }).pipe(Effect.provide(missingUploadUrlHttp));
+        expect(Result.isFailure(initMissingUrlRes)).toBe(true);
+        if (Result.isFailure(initMissingUrlRes)) {
+          expect(initMissingUrlRes.failure.kind).toBe("pre_publish_error");
+        }
+
+        // PULL_FROM_URL init 503 stays ambiguous network_error
+        const pull503Http = PublicHttpFake((req) => {
+          const url = new URL(req.url);
+          if (url.hostname === "open.tiktokapis.com" && url.pathname.includes("creator_info")) {
+            return {
+              body: JSON.stringify({
+                data: { privacy_level_options: ["PUBLIC_TO_EVERYONE"] },
+                error: { code: "ok", message: "" },
+              }),
+              status: 200,
+            };
+          }
+          if (url.hostname === "open.tiktokapis.com" && url.pathname.includes("video/init")) {
+            return { body: "Service Unavailable", status: 503 };
+          }
+          return { body: "{}", status: 200 };
+        });
+        const pullRes = yield* Effect.gen(function* () {
+          const pub = yield* PublicHttp;
+          const http = yield* HttpClient.HttpClient;
+          return yield* makeTikTokAdapter(pub, http, { uploadMode: "pull_from_url" })
+            .publish({
+              credentials: makeCreds("tt_acct_1", "@tt_creator"),
+              media: [
+                {
+                  byteSize: videoPayload.length,
+                  mimeType: "video/mp4",
+                  url: "https://cdn.peal.example/pull.mp4",
+                },
+              ],
+              targetOptions: { platform: "tiktok" },
+              text: "PULL_FROM_URL 503 test",
+            })
+            .pipe(Effect.result);
+        }).pipe(Effect.provide(pull503Http));
+        expect(Result.isFailure(pullRes)).toBe(true);
+        if (Result.isFailure(pullRes)) {
+          expect(pullRes.failure.kind).toBe("network_error");
+        }
+      }),
+  );
+
+  it.effect(
+    "R3-F10: distinct webhook eventIdentity values produce separate jobs even while first is pending or running, while same eventIdentity deduplicates",
+    () =>
+      Effect.gen(function* () {
+        const wsId = WorkspaceId.make("ws_r3_f10_wh");
+        const postId = PostId.make("post_r3_f10_wh");
+        const deliveredIds: string[] = [];
+
+        const fakeHttp = PublicHttpFake((req) => {
+          deliveredIds.push(req.headers["webhook-id"] ?? "");
+          return { body: '{"ok":true}', status: 200 };
+        });
+        const storeLayer = OperationalStoreMemory;
+        const platformLayer = Layer.effect(PlatformStore, makeMemoryPlatformStore);
+        const dispatcherLayer = PublishDispatcherLive.pipe(Layer.provide(storeLayer));
+        const fullLayer = Layer.mergeAll(
+          storeLayer,
+          platformLayer,
+          dispatcherLayer,
+          fakeHttp,
+          makeTestRuntimeContext("test-r3-f10"),
+          Logger.layer([]),
+        );
+
+        yield* Effect.gen(function* () {
+          const store = yield* OperationalStore;
+          const dispatcher = yield* PublishDispatcher;
+
+          yield* store.saveWebhookEndpoint({
+            createdAtIso: "2026-12-22T00:00:00.000Z",
+            events: ["post.scheduled", "post.failed"],
+            id: "ep_r3f10",
+            revoked: false,
+            secretCiphertext: "whsec_c3ludGhldGljX3IzZjEw",
+            url: "https://hooks.peal.example/r3f10",
+            workspaceId: wsId,
+          });
+
+          // 1. Two distinct events while first is `pending` -> two separate jobs
+          yield* dispatcher.emitWebhook({
+            eventIdentity: "seq_2",
+            eventType: "post.scheduled",
+            postId,
+            workspaceId: wsId,
+          });
+          yield* dispatcher.emitWebhook({
+            eventIdentity: "seq_4",
+            eventType: "post.scheduled",
+            postId,
+            workspaceId: wsId,
+          });
+          // Redelivery of seq_2 while pending -> idempotent (still 2 jobs total)
+          yield* dispatcher.emitWebhook({
+            eventIdentity: "seq_2",
+            eventType: "post.scheduled",
+            postId,
+            workspaceId: wsId,
+          });
+
+          const pendingSummary = yield* runWebhookDeliveryOnce(10);
+          expect(pendingSummary.delivered).toBe(2);
+          expect(deliveredIds).toEqual([
+            `wh_ep_r3f10_${postId}_post.scheduled_seq_2`,
+            `wh_ep_r3f10_${postId}_post.scheduled_seq_4`,
+          ]);
+
+          // 2. Two distinct events while first is `running` -> two separate jobs
+          yield* dispatcher.emitWebhook({
+            eventIdentity: "seq_6",
+            eventType: "post.failed",
+            postId,
+            workspaceId: wsId,
+          });
+          // Claim seq_6 so it is actively `running`
+          const claimed = yield* store.claimDueJobs("webhookDelivery", 10);
+          expect(claimed.map((j) => j.id)).toEqual([`wh_ep_r3f10_${postId}_post.failed_seq_6`]);
+
+          // Emit seq_8 while seq_6 is `running`, plus redeliver seq_6 while `running`
+          yield* dispatcher.emitWebhook({
+            eventIdentity: "seq_8",
+            eventType: "post.failed",
+            postId,
+            workspaceId: wsId,
+          });
+          yield* dispatcher.emitWebhook({
+            eventIdentity: "seq_6",
+            eventType: "post.failed",
+            postId,
+            workspaceId: wsId,
+          });
+
+          const job6 = yield* store.getJob(`wh_ep_r3f10_${postId}_post.failed_seq_6`);
+          const job8 = yield* store.getJob(`wh_ep_r3f10_${postId}_post.failed_seq_8`);
+          expect(job6?.status).toBe("running");
+          expect(job8?.status).toBe("pending");
+
+          const runningSummary = yield* runWebhookDeliveryOnce(10);
+          expect(runningSummary.delivered).toBe(1);
+          expect(deliveredIds[2]).toBe(`wh_ep_r3f10_${postId}_post.failed_seq_8`);
+        }).pipe(Effect.provide(fullLayer));
+      }),
+  );
+
+  it.live(
+    "R3-F11: later-part media and application/octet-stream assets fail target permanently with zero adapter calls; /v1/media/from-url validates or infers MIME",
+    () => {
+      let publishCalls = 0;
+      const harness = makeHarness({
+        socialAdapters: {
+          linkedin: {
+            fetchNativePosts: () => Effect.succeed([]),
+            platform: "linkedin",
+            publish: () => {
+              publishCalls += 1;
+              return Effect.succeed({
+                externalPostId: "urn:li:share:should_never_happen",
+                liveVerified: true,
+                mode: "direct",
+                permalink: "https://www.linkedin.com/feed/update/urn:li:share:should_never_happen",
+                platform: "linkedin",
+                threadIds: ["urn:li:share:should_never_happen"],
+                warnings: [],
+              });
+            },
+            verifyLive: (_c, externalPostId) =>
+              Effect.succeed({
+                externalPostId,
+                platform: "linkedin",
+                publiclyVisible: true,
+                verified: true,
+              }),
+          },
+        },
+      });
+
+      return Effect.gen(function* () {
+        const peal = yield* PealApi.Client;
+        const store = yield* OperationalStore;
+        const { accountOf, ownerHeaders, wsId } = yield* seedWorkspaceAccounts({
+          platforms: ["linkedin"],
+          workspaceId: "ws_r3_f11_media",
+        });
+
+        const imgId = MediaAssetId.make("med_r3f11_img");
+        const octetId = MediaAssetId.make("med_r3f11_octet");
+        yield* store.saveMediaAsset({
+          byteSize: 1000,
+          contentType: "image/png",
+          createdAtIso: "2026-12-22T00:00:00.000Z",
+          fileName: "slide.png",
+          mediaAssetId: imgId,
+          objectKey: `${wsId}/${imgId}.png`,
+          publicUrl: "https://cdn.peal.example/slide.png",
+          workspaceId: wsId,
+        });
+        yield* store.saveMediaAsset({
+          byteSize: 1000,
+          contentType: "application/octet-stream",
+          createdAtIso: "2026-12-22T00:00:00.000Z",
+          fileName: "mystery.bin",
+          mediaAssetId: octetId,
+          objectKey: `${wsId}/${octetId}.bin`,
+          publicUrl: "https://cdn.peal.example/mystery.bin",
+          workspaceId: wsId,
+        });
+
+        // Case 1: Media attached on parts[1] -> fails permanently, 0 adapter calls
+        const laterPartPostId = PostId.make("post_r3f11_later");
+        yield* peal.CreatePost(
+          new CreatePost({
+            idempotencyKey: "idem_r3f11_later",
+            parts: [
+              { mediaIds: [], text: "Primary part" },
+              { mediaIds: [imgId], text: "Follow-up with unsupported media" },
+            ],
+            postId: laterPartPostId,
+            targets: [
+              {
+                platform: "linkedin",
+                socialAccountId: accountOf("linkedin"),
+                targetId: PostTargetId.make("tgt_r3f11_later"),
+              },
+            ],
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+
+        // Case 2: application/octet-stream asset on primary part -> fails permanently, 0 adapter calls
+        const octetPostId = PostId.make("post_r3f11_octet");
+        yield* peal.CreatePost(
+          new CreatePost({
+            idempotencyKey: "idem_r3f11_octet",
+            parts: [{ mediaIds: [octetId], text: "Octet-stream media post" }],
+            postId: octetPostId,
+            targets: [
+              {
+                platform: "linkedin",
+                socialAccountId: accountOf("linkedin"),
+                targetId: PostTargetId.make("tgt_r3f11_octet"),
+              },
+            ],
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+
+        const nowMs = yield* Clock.currentTimeMillis;
+        for (const pId of [laterPartPostId, octetPostId]) {
+          yield* peal.SchedulePost(
+            new SchedulePost({
+              postId: pId,
+              scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${pId}`);
+        }
+
+        const summary = yield* runPostDispatchOnce(10);
+        expect(summary.failedTargets).toBe(2);
+        expect(summary.publishedTargets).toBe(0);
+        expect(publishCalls).toBe(0);
+
+        yield* harness.runtime.control.drain;
+        const view = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
+        expect(view?.posts[laterPartPostId]?.status).toBe("failed");
+        expect(view?.posts[octetPostId]?.status).toBe("failed");
+
+        // Case 3: /v1/media/from-url rejects unsupported MIME and unknown extension, infers .jpg
+        const capturedStoreRef = yield* Ref.make<OperationalStoreShape | null>(null);
+        const seedRestLayer = Layer.effectDiscard(
+          Effect.gen(function* () {
+            const auth = yield* AuthService;
+            const opStore = yield* OperationalStore;
+            yield* Ref.set(capturedStoreRef, opStore);
+            yield* auth.registerApiKey({
+              apiKeyId: ApiKeyId.make("key_r3f11"),
+              revoked: false,
+              role: "owner",
+              scopes: ["workspace:write", "workspace:read"],
+              secret: "sk_r3f11_synthetic",
+              userId: UserId.make(`usr_${wsId}`),
+              workspaceId: wsId,
+            });
+          }),
+        );
+        const { dispose, handler } = HttpRouter.toWebHandler(
+          Layer.mergeAll(PealServerRoutes, seedRestLayer).pipe(Layer.provide(harness.fullLayer)),
+        );
+        try {
+          const apiHeaders = {
+            authorization: "Bearer sk_r3f11_synthetic",
+            "content-type": "application/json",
+          };
+
+          const badMimeRes = yield* Effect.promise(() =>
+            handler(
+              new Request("https://api.peal.example/v1/media/from-url", {
+                body: JSON.stringify({
+                  fileName: "payload.bin",
+                  mimeType: "application/octet-stream",
+                  sourceUrl: "https://cdn.peal.example/payload.bin",
+                }),
+                headers: apiHeaders,
+                method: "POST",
+              }),
+            ),
+          );
+          expect(badMimeRes.status).toBe(400);
+
+          const unknownExtRes = yield* Effect.promise(() =>
+            handler(
+              new Request("https://api.peal.example/v1/media/from-url", {
+                body: JSON.stringify({
+                  fileName: "mystery.bin",
+                  sourceUrl: "https://cdn.peal.example/mystery.bin",
+                }),
+                headers: apiHeaders,
+                method: "POST",
+              }),
+            ),
+          );
+          expect(unknownExtRes.status).toBe(400);
+
+          const inferredRes = yield* Effect.promise(() =>
+            handler(
+              new Request("https://api.peal.example/v1/media/from-url", {
+                body: JSON.stringify({
+                  fileName: "hero.jpg",
+                  sourceUrl: "https://cdn.peal.example/hero.jpg",
+                }),
+                headers: apiHeaders,
+                method: "POST",
+              }),
+            ),
+          );
+          expect(inferredRes.status).toBe(200);
+          const inferredJson = yield* Effect.promise(() => inferredRes.json());
+          const inferredBody = Schema.decodeUnknownSync(
+            Schema.Struct({ data: Schema.Struct({ mediaId: Schema.String }) }),
+          )(inferredJson);
+          const capturedStore = yield* Ref.get(capturedStoreRef);
+          expect(capturedStore).not.toBeNull();
+          if (capturedStore !== null) {
+            const saved = yield* capturedStore.getMediaAsset(wsId, inferredBody.data.mediaId);
+            expect(saved?.contentType).toBe("image/jpeg");
+          }
+        } finally {
+          yield* Effect.promise(() => dispose());
+        }
+      }).pipe(Effect.provide(harness.fullLayer));
+    },
+  );
+
+  it.live(
+    "R2-F4 & R2-F2: X pre-check counts firstComment against allowance and treats ineligible atCostCapped as includedAllowance",
+    () => {
+      let xTweetCreates = 0;
+      const fakeHttp = PublicHttpFake((req) => {
+        const url = new URL(req.url);
+        if (url.hostname === "api.x.com" && url.pathname.endsWith("/tweets")) {
+          xTweetCreates += 1;
+          return {
+            body: JSON.stringify({ data: { id: `tw_count_${String(xTweetCreates)}` } }),
+            status: 201,
+          };
+        }
+        return { body: "{}", status: 200 };
+      });
+
+      const harness = makeHarness({
+        billingEnabled: true,
+        fakeHttpLayer: fakeHttp,
+      });
+
+      return Effect.gen(function* () {
+        const peal = yield* PealApi.Client;
+        const auth = yield* AuthService;
+        const sysHeaders = yield* auth.internalSystemHeaders("billing-test");
+
+        // Scenario 1: Free workspace at 29/30 with firstComment -> blocked BEFORE calling XAdapter!
+        const ws29 = yield* seedWorkspaceAccounts({
+          platforms: ["x"],
+          workspaceId: "ws_r2_x_29",
+        });
+        yield* harness.runtime.control.drain;
+        yield* peal.RecordXPostUsage(
+          new RecordXPostUsage({ hasLink: false, postCount: 29, workspaceId: ws29.wsId }),
+          { headers: sysHeaders },
+        );
+        yield* harness.runtime.control.drain;
+
+        const post29 = PostId.make("post_r2_x_29");
+        yield* peal.CreatePost(
+          new CreatePost({
+            idempotencyKey: "idem_r2_x_29",
+            parts: [{ mediaIds: [], text: "Root tweet at 29/30" }],
+            postId: post29,
+            targets: [
+              {
+                firstComment: "Extra self-reply pushing total to 31/30",
+                platform: "x",
+                socialAccountId: ws29.accountOf("x"),
+                targetId: PostTargetId.make("tgt_r2_x_29"),
+              },
+            ],
+            workspaceId: ws29.wsId,
+          }),
+          { headers: ws29.ownerHeaders },
+        );
+        const t1 = yield* Clock.currentTimeMillis;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId: post29,
+            scheduledAt: DateTime.makeUnsafe(t1 - 1_000),
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: ws29.wsId,
+          }),
+          { headers: ws29.ownerHeaders },
+        );
+        yield* waitForPendingJob(harness.runtime, `pub_${ws29.wsId}_${post29}`);
+
+        const run29 = yield* runPostDispatchOnce(10);
+        expect(run29.failedTargets).toBe(1);
+        expect(run29.publishedTargets).toBe(0);
+        expect(xTweetCreates).toBe(0);
+
+        // Scenario 1b: Free workspace at 29/30 with blank/whitespace-only firstComment and blank part 2 -> counts as 1 post, publishes cleanly!
+        const post29Blank = PostId.make("post_r2_x_29_blank");
+        yield* peal.CreatePost(
+          new CreatePost({
+            idempotencyKey: "idem_r2_x_29_blank",
+            parts: [
+              { mediaIds: [], text: "Root tweet at 29/30 with blank firstComment" },
+              { mediaIds: [], text: "   " },
+            ],
+            postId: post29Blank,
+            targets: [
+              {
+                firstComment: "   ",
+                platform: "x",
+                socialAccountId: ws29.accountOf("x"),
+                targetId: PostTargetId.make("tgt_r2_x_29_blank"),
+              },
+            ],
+            workspaceId: ws29.wsId,
+          }),
+          { headers: ws29.ownerHeaders },
+        );
+        const t1b = yield* Clock.currentTimeMillis;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId: post29Blank,
+            scheduledAt: DateTime.makeUnsafe(t1b - 1_000),
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: ws29.wsId,
+          }),
+          { headers: ws29.ownerHeaders },
+        );
+        yield* waitForPendingJob(harness.runtime, `pub_${ws29.wsId}_${post29Blank}`);
+        const run29Blank = yield* runPostDispatchOnce(10);
+        expect(run29Blank.publishedTargets).toBe(1);
+        expect(xTweetCreates).toBe(1);
+
+        // Scenario 2: Free workspace at 28/30 with firstComment -> publishes 2 tweets and records postCount: 2!
+        const ws28 = yield* seedWorkspaceAccounts({
+          platforms: ["x"],
+          workspaceId: "ws_r2_x_28",
+        });
+        yield* harness.runtime.control.drain;
+        yield* peal.RecordXPostUsage(
+          new RecordXPostUsage({ hasLink: false, postCount: 28, workspaceId: ws28.wsId }),
+          { headers: sysHeaders },
+        );
+        yield* harness.runtime.control.drain;
+
+        const post28 = PostId.make("post_r2_x_28");
+        yield* peal.CreatePost(
+          new CreatePost({
+            idempotencyKey: "idem_r2_x_28",
+            parts: [{ mediaIds: [], text: "Root tweet at 28/30" }],
+            postId: post28,
+            targets: [
+              {
+                firstComment: "Self-reply fitting cleanly at 30/30",
+                platform: "x",
+                socialAccountId: ws28.accountOf("x"),
+                targetId: PostTargetId.make("tgt_r2_x_28"),
+              },
+            ],
+            workspaceId: ws28.wsId,
+          }),
+          { headers: ws28.ownerHeaders },
+        );
+        const t2 = yield* Clock.currentTimeMillis;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId: post28,
+            scheduledAt: DateTime.makeUnsafe(t2 - 1_000),
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: ws28.wsId,
+          }),
+          { headers: ws28.ownerHeaders },
+        );
+        yield* waitForPendingJob(harness.runtime, `pub_${ws28.wsId}_${post28}`);
+
+        const run28 = yield* runPostDispatchOnce(10);
+        expect(run28.publishedTargets).toBe(1);
+        expect(xTweetCreates).toBe(3);
+        yield* harness.runtime.control.drain;
+
+        const ent28 = yield* peal.WorkspaceEntitlements.get(ws28.wsId, {
+          headers: ws28.ownerHeaders,
+        });
+        expect(ent28?.xStandardPostsUsed).toBe(30);
+
+        // Scenario 3: Free / no-card workspace with stale `atCostCapped` at included allowance -> blocked before XAdapter!
+        const wsIneligibleFree = yield* seedWorkspaceAccounts({
+          platforms: ["x"],
+          workspaceId: "ws_r2_x_ineligible_free",
+        });
+        yield* harness.runtime.control.drain;
+        yield* peal.ConfigureXGuardrail(
+          new ConfigureXGuardrail({
+            mode: "atCostCapped",
+            monthlyCapCents: 1_000,
+            workspaceId: wsIneligibleFree.wsId,
+          }),
+          { headers: wsIneligibleFree.ownerHeaders },
+        );
+        yield* peal.RecordXPostUsage(
+          new RecordXPostUsage({
+            hasLink: false,
+            postCount: 30,
+            workspaceId: wsIneligibleFree.wsId,
+          }),
+          { headers: sysHeaders },
+        );
+        yield* harness.runtime.control.drain;
+
+        const postIneligibleFree = PostId.make("post_r2_x_ineligible_free");
+        yield* peal.CreatePost(
+          new CreatePost({
+            idempotencyKey: "idem_r2_x_ineligible_free",
+            parts: [{ mediaIds: [], text: "Should be blocked despite stale free atCostCapped" }],
+            postId: postIneligibleFree,
+            targets: [
+              {
+                platform: "x",
+                socialAccountId: wsIneligibleFree.accountOf("x"),
+                targetId: PostTargetId.make("tgt_r2_x_ineligible_free"),
+              },
+            ],
+            workspaceId: wsIneligibleFree.wsId,
+          }),
+          { headers: wsIneligibleFree.ownerHeaders },
+        );
+        const t3 = yield* Clock.currentTimeMillis;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId: postIneligibleFree,
+            scheduledAt: DateTime.makeUnsafe(t3 - 1_000),
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsIneligibleFree.wsId,
+          }),
+          { headers: wsIneligibleFree.ownerHeaders },
+        );
+        yield* waitForPendingJob(
+          harness.runtime,
+          `pub_${wsIneligibleFree.wsId}_${postIneligibleFree}`,
+        );
+
+        // Also test paid `pro` tier with `hasPaymentMethod: false` and `atCostCapped` at included allowance!
+        const wsIneligibleNoCard = yield* seedWorkspaceAccounts({
+          platforms: ["x"],
+          workspaceId: "ws_r2_x_ineligible_nocard",
+        });
+        yield* harness.runtime.control.drain;
+        yield* peal.ChangePlanTier(
+          new ChangePlanTier({
+            hasPaymentMethod: false,
+            stripeCustomerId: "cus_nocard",
+            stripeSubscriptionId: "sub_nocard",
+            tier: "pro",
+            workspaceId: wsIneligibleNoCard.wsId,
+          }),
+          { headers: sysHeaders },
+        );
+        yield* peal.ConfigureXGuardrail(
+          new ConfigureXGuardrail({
+            mode: "atCostCapped",
+            monthlyCapCents: 1_000,
+            workspaceId: wsIneligibleNoCard.wsId,
+          }),
+          { headers: wsIneligibleNoCard.ownerHeaders },
+        );
+        yield* peal.RecordXPostUsage(
+          new RecordXPostUsage({
+            hasLink: false,
+            postCount: entitlementsFor("pro", true).includedMonthlyStandardXPosts ?? 200,
+            workspaceId: wsIneligibleNoCard.wsId,
+          }),
+          { headers: sysHeaders },
+        );
+        yield* harness.runtime.control.drain;
+
+        const postIneligibleNoCard = PostId.make("post_r2_x_ineligible_nocard");
+        yield* peal.CreatePost(
+          new CreatePost({
+            idempotencyKey: "idem_r2_x_ineligible_nocard",
+            parts: [{ mediaIds: [], text: "Should be blocked despite no-card atCostCapped" }],
+            postId: postIneligibleNoCard,
+            targets: [
+              {
+                platform: "x",
+                socialAccountId: wsIneligibleNoCard.accountOf("x"),
+                targetId: PostTargetId.make("tgt_r2_x_ineligible_nocard"),
+              },
+            ],
+            workspaceId: wsIneligibleNoCard.wsId,
+          }),
+          { headers: wsIneligibleNoCard.ownerHeaders },
+        );
+        const t4 = yield* Clock.currentTimeMillis;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId: postIneligibleNoCard,
+            scheduledAt: DateTime.makeUnsafe(t4 - 1_000),
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsIneligibleNoCard.wsId,
+          }),
+          { headers: wsIneligibleNoCard.ownerHeaders },
+        );
+        yield* waitForPendingJob(
+          harness.runtime,
+          `pub_${wsIneligibleNoCard.wsId}_${postIneligibleNoCard}`,
+        );
+
+        const beforeBlockedCreates = xTweetCreates;
+        const runIneligible = yield* runPostDispatchOnce(10);
+        expect(runIneligible.failedTargets).toBe(2);
+        expect(runIneligible.publishedTargets).toBe(0);
+        expect(xTweetCreates).toBe(beforeBlockedCreates);
+      }).pipe(Effect.provide(harness.fullLayer));
+    },
+  );
+});

@@ -20,6 +20,7 @@ export class PublishDispatcher extends Domain.ExternalSystem("PublishDispatcher"
   },
   emitWebhook: {
     args: {
+      eventIdentity: Schema.optionalKey(Schema.NonEmptyString),
       eventType: Schema.NonEmptyString,
       postId: PostId,
       workspaceId: WorkspaceId,

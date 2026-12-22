@@ -107,15 +107,103 @@ export const buildTargetMap = (
     ]),
   );
 
+const targetAccountKey = (platform: string, socialAccountId: string): string =>
+  `${platform}:${socialAccountId}`;
+
+/**
+ * Matches incoming `UpdatePost` targets against existing published targets first by exact
+ * `(targetId, platform, socialAccountId)` and then by `(platform, socialAccountId)` fallback
+ * (consuming each existing published target at most once) so reordering or removing failed
+ * sibling targets never resets an already-published target back to `pending`.
+ */
+export const matchPublishedTargetsOnPostUpdate = <T>(
+  existingTargets: readonly T[],
+  incomingSpecs: readonly PostTargetSpec[],
+  readMeta: (item: T) => {
+    readonly platform: string;
+    readonly socialAccountId: string;
+    readonly status: TargetOutcomeStatus | undefined;
+    readonly targetId: string;
+  },
+): ReadonlyArray<readonly [PostTargetSpec, T | undefined]> => {
+  const publishedExisting: Array<{
+    readonly accountKey: string;
+    readonly index: number;
+    readonly item: T;
+    readonly targetId: string;
+  }> = [];
+
+  for (const [index, item] of existingTargets.entries()) {
+    const meta = readMeta(item);
+    if (meta.status === "published") {
+      publishedExisting.push({
+        accountKey: targetAccountKey(meta.platform, meta.socialAccountId),
+        index,
+        item,
+        targetId: meta.targetId,
+      });
+    }
+  }
+
+  const byTargetId = new Map<string, (typeof publishedExisting)[number]>();
+  for (const entry of publishedExisting) {
+    byTargetId.set(entry.targetId, entry);
+  }
+
+  const consumedIndices = new Set<number>();
+  const exactMatches: Array<T | undefined> = incomingSpecs.map((spec) => {
+    const incomingAccountKey = targetAccountKey(spec.platform, spec.socialAccountId);
+    const exact = byTargetId.get(spec.targetId);
+    if (
+      exact !== undefined &&
+      exact.accountKey === incomingAccountKey &&
+      !consumedIndices.has(exact.index)
+    ) {
+      consumedIndices.add(exact.index);
+      return exact.item;
+    }
+
+    return undefined;
+  });
+
+  return incomingSpecs.map((spec, idx) => {
+    const exact = exactMatches[idx];
+    if (exact !== undefined) {
+      return [spec, exact] as const;
+    }
+
+    const incomingAccountKey = targetAccountKey(spec.platform, spec.socialAccountId);
+    const byAccount = publishedExisting.find(
+      (entry) => !consumedIndices.has(entry.index) && entry.accountKey === incomingAccountKey,
+    );
+    if (byAccount !== undefined) {
+      consumedIndices.add(byAccount.index);
+      return [spec, byAccount.item] as const;
+    }
+
+    return [spec, undefined] as const;
+  });
+};
+
 export const mergeTargetsOnPostUpdate = (
   existingTargets: Readonly<Record<string, TargetDeliveryState>>,
   specs: readonly PostTargetSpec[],
 ): Readonly<Record<string, TargetDeliveryState>> =>
   Object.fromEntries(
-    specs.map((spec) => {
-      const existing = existingTargets[spec.targetId];
-      if (existing !== undefined && existing.status === "published") {
-        return [spec.targetId, existing];
+    matchPublishedTargetsOnPostUpdate(Object.values(existingTargets), specs, (item) => ({
+      platform: item.spec.platform,
+      socialAccountId: item.spec.socialAccountId,
+      status: item.status,
+      targetId: item.spec.targetId,
+    })).map(([spec, matched]) => {
+      if (matched !== undefined) {
+        return [
+          spec.targetId,
+          {
+            ...matched,
+            spec: { ...matched.spec, targetId: spec.targetId },
+          },
+        ];
       }
 
       return [

@@ -10,7 +10,11 @@ import { retryPolicyDelivery } from "../shared/PolicyRetry.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 import { MediaAsset } from "./MediaAsset.aggregate.ts";
-import { Post, resetStatusOnPostUpdate } from "./Post.aggregate.ts";
+import {
+  Post,
+  matchPublishedTargetsOnPostUpdate,
+  resetStatusOnPostUpdate,
+} from "./Post.aggregate.ts";
 import {
   PostCancelled,
   PostPart,
@@ -35,7 +39,9 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
   Effect.gen(function* () {
     const dispatcher = yield* PublishDispatcher;
 
-    return Effect.fn(function* ({ event }) {
+    return Effect.fn(function* ({ envelope, event }) {
+      const eventIdentity = `seq_${String(envelope.seq)}`;
+
       yield* Match.value(event).pipe(
         Match.tagsExhaustive({
           PostCancelled: (cancelled) =>
@@ -61,6 +67,7 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
             // here on partial failure can duplicate already-enqueued webhook deliveries.
             const webhookEffect = dispatcher
               .emitWebhook({
+                eventIdentity,
                 eventType: "post.scheduled",
                 postId: scheduled.postId,
                 workspaceId: scheduled.workspaceId,
@@ -111,6 +118,7 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
               webhookEventType !== null
                 ? dispatcher
                     .emitWebhook({
+                      eventIdentity,
                       eventType: webhookEventType,
                       postId: outcome.postId,
                       workspaceId: outcome.workspaceId,
@@ -286,15 +294,20 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
         return view;
       }
 
-      const existingTargetsById = new Map(
-        (existing.targets ?? []).map((target) => [target.targetId, target] as const),
+      const nextTargets: PostSummaryTarget[] = matchPublishedTargetsOnPostUpdate(
+        existing.targets ?? [],
+        event.targets,
+        (target) => ({
+          platform: target.platform,
+          socialAccountId: target.socialAccountId,
+          status: target.status,
+          targetId: target.targetId,
+        }),
+      ).map(([target, matched]) =>
+        matched !== undefined
+          ? { ...matched, targetId: target.targetId }
+          : { ...target, status: "pending" as const },
       );
-      const nextTargets: PostSummaryTarget[] = event.targets.map((target) => {
-        const previous = existingTargetsById.get(target.targetId);
-        return previous?.status === "published"
-          ? previous
-          : { ...target, status: "pending" as const };
-      });
       const allPublished =
         nextTargets.length > 0 && nextTargets.every((target) => target.status === "published");
       const nextBase = allPublished

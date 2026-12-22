@@ -487,6 +487,7 @@ export interface OperationalStoreShape {
   readonly reapExpiredFinalAttemptJobs: (
     kind: ScheduledJobKind,
     limit?: number,
+    leaseMs?: number,
   ) => Effect.Effect<readonly ScheduledJobRecord[], OperationalStoreError>;
   readonly releaseFingerprint: (
     fingerprint: string,
