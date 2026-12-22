@@ -1,15 +1,10 @@
 ---
-import { getCollection, render } from "astro:content";
+import { getCollection } from "astro:content";
 
-import AgentSetupPicker from "../../components/docs/agent-setup-picker.astro";
-import ApiEndpoint from "../../components/docs/api-endpoint.astro";
-import EnvVarFilter from "../../components/docs/env-var-filter.astro";
-import SecretGenerator from "../../components/docs/secret-generator.astro";
-import DocsLayout from "../../layouts/docs-layout.astro";
-import { buildFeaturedApiEndpoints } from "../../lib/site-content.ts";
+import DocContent from "../../components/docs/doc-content.astro";
 
 export const getStaticPaths = async () => {
-  const entries = await getCollection("docs");
+  const entries = await getCollection("docs", (entry) => entry.id !== "index");
 
   return entries.map((entry) => ({
     params: { slug: entry.id },
@@ -18,82 +13,6 @@ export const getStaticPaths = async () => {
 };
 
 const { entry } = Astro.props;
-const { Content, headings } = await render(entry);
-const slug = entry.id;
-
-const featuredEndpoints =
-  slug === "sdk-and-api" ? buildFeaturedApiEndpoints() : [];
-
-const editUrl = `https://github.com/peal-social/peal/blob/main/packages/site/src/content/docs/${slug}.mdx`;
 ---
 
-<DocsLayout
-  title={entry.data.title}
-  description={entry.data.description}
-  section={entry.data.section}
-  slug={slug}
-  headings={headings}
-  markdownUrl={`/docs/${slug}.md`}
-  editUrl={editUrl}
->
-  {slug === "mcp" && (
-    <div class="not-prose mb-7">
-      <AgentSetupPicker />
-    </div>
-  )}
-
-  {slug === "environment-variables" ? (
-    <EnvVarFilter>
-      <Content />
-    </EnvVarFilter>
-  ) : (
-    <Content />
-  )}
-
-  {slug === "self-hosting" && (
-    <div class="not-prose mt-8 border-t border-border pt-6">
-      <SecretGenerator />
-    </div>
-  )}
-
-  {slug === "sdk-and-api" && featuredEndpoints.length > 0 && (
-    <section
-      aria-labelledby="featured-endpoints"
-      class="not-prose mt-10 space-y-5 border-t border-border pt-8"
-    >
-      <div class="space-y-3">
-        <span class="border-border bg-surface-subtle text-foreground-soft inline-flex items-center rounded-full border px-3 py-1 text-xs leading-none font-medium">
-          OpenAPI 3.1 reference
-        </span>
-        <h2
-          id="featured-endpoints"
-          class="text-foreground text-[24px] leading-[1.2] font-medium tracking-[-0.02em]"
-        >
-          Key Control Plane Endpoints
-        </h2>
-        <p class="text-muted-foreground text-sm leading-relaxed">
-          Derived directly from <code>packages/sdk/fern/openapi/openapi.json</code> — showing
-          strong consistency receipts, Change Sheet proposals, human-only
-          approval isolation, and live SSE streams.
-        </p>
-      </div>
-
-      <div class="space-y-5">
-        {featuredEndpoints.map((endpoint) => (
-          <ApiEndpoint
-            method={endpoint.method}
-            path={endpoint.path}
-            summary={endpoint.summary}
-            description={endpoint.description}
-            scopes={endpoint.scopes}
-            humanOnly={endpoint.humanOnly}
-            params={endpoint.params}
-            requestTabs={endpoint.requestTabs}
-            responseCode={endpoint.responseCode}
-            responseStatus={endpoint.responseStatus}
-          />
-        ))}
-      </div>
-    </section>
-  )}
-</DocsLayout>
+<DocContent entry={entry} />

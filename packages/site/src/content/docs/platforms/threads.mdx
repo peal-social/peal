@@ -1,0 +1,31 @@
+---
+title: Threads
+description: Publish text, images, video, and reply chains to Threads.
+---
+
+## Limits
+
+{/* generated:limits:threads */}
+
+|                 | Limit                                 |
+| --------------- | ------------------------------------- |
+| Text            | 500 characters                        |
+| Files per post  | 20                                    |
+| Text-only posts | Yes                                   |
+| Images          | JPEG, PNG: up to 8 MB                 |
+| Video           | MP4, MOV: up to 1 GB, up to 5 minutes |
+| Alt text        | 1,000 characters                      |
+| Links           | Up to 5                               |
+| Follow-up       | Reply chain                           |
+
+{/* end generated:limits:threads */}
+
+A plain character counts as one. An emoji counts for more, because Threads measures it in bytes.
+
+## Reply chains
+
+Send several `parts` through the API and Peal posts them as a chain of replies. Images and video go on the first one; the rest is text.
+
+## Good to know
+
+You can mix images and video in one post, up to 20 items.

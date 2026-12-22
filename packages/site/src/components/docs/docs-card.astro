@@ -1,0 +1,56 @@
+---
+import type { PealIconName } from "@peal/ui/tokens";
+import { cn } from "@peal/ui/tokens";
+
+import Icon from "../primitives/icon.astro";
+
+export interface Props {
+  href: string;
+  icon?: PealIconName;
+  title: string;
+}
+
+const { href, icon, title } = Astro.props;
+---
+
+<a
+  href={href}
+  class={cn(
+    "peal-docs-card group bg-background hover:bg-surface-subtle flex items-start gap-3 p-4 transition-colors duration-150",
+    "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none focus-visible:ring-inset dark:focus-visible:ring-[#6c83f3]"
+  )}
+>
+  {icon !== undefined && (
+    <Icon
+      name={icon}
+      size={16}
+      class="text-muted-foreground group-hover:text-foreground mt-1 shrink-0 transition-colors duration-150"
+    />
+  )}
+  <span class="min-w-0">
+    <span class="text-foreground block text-sm leading-relaxed font-medium">
+      {title}
+    </span>
+    <span class="text-muted-foreground block text-sm leading-relaxed">
+      <slot />
+    </span>
+  </span>
+</a>
+
+<style>
+  a.peal-docs-card {
+    text-decoration: none;
+  }
+
+  a.peal-docs-card:hover {
+    opacity: 1;
+  }
+
+  /* MDX wraps the description in a paragraph when it sits on its own line. */
+  a.peal-docs-card :global(p) {
+    display: inline;
+    margin: 0;
+    font-size: inherit;
+    color: inherit;
+  }
+</style>

@@ -1,0 +1,59 @@
+---
+title: How Peal works
+description: The terms you'll meet across the app, the API, and the agent tools, and how they fit together.
+---
+
+## Workspace
+
+A workspace holds one brand's or client's accounts, posts, media, and teammates. Plans, limits, and API keys belong to a workspace too. You can be in several and switch between them from the sidebar.
+
+## Connection
+
+A connection is one social account you've linked, such as a LinkedIn page or an Instagram profile. Peal stores its access token encrypted and renews it when the network allows.
+
+Tokens can still expire, for example when you change your password on the network. The connection then shows **Reconnect required**, and Peal emails the workspace owners.
+
+## Post, part, and target
+
+These three describe everything you publish:
+
+- **Post:** what you're saying, and when.
+- **Part:** one piece of the post. Most posts have one. A thread has several.
+- **Target:** one connection the post goes to. Each target can have its own text, first comment, and platform options.
+
+A post to LinkedIn, X, and Threads is one post with three targets. Each target succeeds or fails separately, so a problem on X never holds back LinkedIn.
+
+## Post status
+
+| Status           | What it means                                                                                   |
+| ---------------- | ----------------------------------------------------------------------------------------------- |
+| `draft`          | Being written. Nothing will publish.                                                            |
+| `inReview`       | Waiting for an owner or approver.                                                               |
+| `approved`       | Approved, but without a time yet.                                                               |
+| `scheduled`      | Will publish at the set time.                                                                   |
+| `publishing`     | Being sent to the networks now.                                                                 |
+| `published`      | Live on every target.                                                                           |
+| `partialFailure` | Live on some targets, failed on others. You can retry the failed ones.                          |
+| `failed`         | Failed on every target. Your draft is kept.                                                     |
+| `unconfirmed`    | The network didn't confirm either way. Check there before you post again, to avoid a duplicate. |
+| `cancelled`      | Cancelled before it was published.                                                              |
+
+Editing a scheduled or approved post turns it back into a draft. That way nobody publishes a version that wasn't approved.
+
+## Review batch
+
+A review batch is a set of posts shared through one private link. A client opens it without an account and approves each post or asks for changes. [Review and approval](/docs/guides/review-and-approval)
+
+## Change Sheet
+
+A Change Sheet is a proposed change to an ad campaign. It shows the current value, the proposed value, and the reason. Nothing changes on Meta or Google until a workspace owner approves it. [Manage ads](/docs/guides/ads)
+
+## Who can act
+
+Three kinds of callers use Peal, and each has its own limits:
+
+- **People** sign in with a [role](/docs/guides/team-and-roles): owner, editor, or approver.
+- **API keys and agents** get [scopes](/docs/developers/authentication#scopes) that an owner picks.
+- **Visitors** open a review or connect link, and can do only what that link is for.
+
+Approving ad spend, billing, and deleting a workspace always need a signed-in owner.

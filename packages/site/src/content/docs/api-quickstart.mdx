@@ -1,0 +1,206 @@
+---
+title: Make your first API call
+description: Create an API key, find a connected account, and schedule a post from your code.
+---
+
+By the end of this page you'll have scheduled a real post from TypeScript, Python, or the command line. You need a workspace with at least one [connected account](/docs/guides/connect-accounts).
+
+<StepList>
+
+### Create an API key
+
+A workspace owner opens **Settings > API Keys** and selects **Create API key**. For this guide, choose **Restricted** and tick `workspace:read`, `workspace:write`, and `workspace:publish`.
+
+Copy the key right away, because Peal shows it once. Then put it in your environment along with your workspace ID, which you'll find in **Settings > General**:
+
+```bash
+export PEAL_API_KEY="peal_sk_..."
+export PEAL_WORKSPACE_ID="ws_..."
+```
+
+### Install an SDK
+
+Skip this if you're using cURL.
+
+```bash
+npm install @peal-social/sdk   # TypeScript
+pip install peal-social        # Python
+```
+
+### Find the account to post to
+
+List your connections and note the ID of the one you want. IDs are the keys of the `connections` object.
+
+<CodeGroup>
+
+```ts
+import { PealClient } from "@peal-social/sdk";
+
+const peal = new PealClient(); // reads PEAL_API_KEY
+const workspaceId = process.env.PEAL_WORKSPACE_ID ?? "";
+
+const view = await peal.connections.get(workspaceId);
+
+console.log(view?.connections);
+```
+
+```python
+import os
+
+from peal_social import Peal
+
+client = Peal()  # reads PEAL_API_KEY
+workspace_id = os.environ["PEAL_WORKSPACE_ID"]
+
+view = client.connections.get(workspace_id)
+print(view.connections)
+```
+
+```bash
+curl "https://api.peal.social/v1/WorkspaceConnections/$PEAL_WORKSPACE_ID" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</CodeGroup>
+
+### Create a draft
+
+You choose the post's ID. Reusing it later is safe: Peal refuses to create the same post twice.
+
+<CodeGroup>
+
+```ts
+await peal.posts.create({
+  input: {
+    workspaceId,
+    postId: "post_hello_world",
+    idempotencyKey: "hello_world",
+    parts: [{ text: "Hello from the Peal API.", mediaIds: [] }],
+    targets: [
+      {
+        targetId: "tgt_linkedin",
+        platform: "linkedin",
+        socialAccountId: "conn_...",
+      },
+    ],
+  },
+});
+```
+
+```python
+client.posts.create(
+    input={
+        "workspace_id": workspace_id,
+        "post_id": "post_hello_world",
+        "idempotency_key": "hello_world",
+        "parts": [{"text": "Hello from the Peal API.", "media_ids": []}],
+        "targets": [
+            {
+                "target_id": "tgt_linkedin",
+                "platform": "linkedin",
+                "social_account_id": "conn_...",
+            }
+        ],
+    }
+)
+```
+
+```bash
+curl -X POST "https://api.peal.social/v1/CreatePost" \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d "{
+    \"input\": {
+      \"workspaceId\": \"$PEAL_WORKSPACE_ID\",
+      \"postId\": \"post_hello_world\",
+      \"idempotencyKey\": \"hello_world\",
+      \"parts\": [{ \"text\": \"Hello from the Peal API.\", \"mediaIds\": [] }],
+      \"targets\": [{
+        \"targetId\": \"tgt_linkedin\",
+        \"platform\": \"linkedin\",
+        \"socialAccountId\": \"conn_...\"
+      }]
+    }
+  }"
+```
+
+</CodeGroup>
+
+Open **Publish** in the app and you'll see the draft.
+
+### Schedule it
+
+Send the time in UTC. `timeZone` tells Peal which timezone you planned it in.
+
+<CodeGroup>
+
+```ts
+await peal.posts.schedule({
+  input: {
+    workspaceId,
+    postId: "post_hello_world",
+    scheduledAt: "2027-01-12T09:00:00.000Z",
+    timeZone: "Europe/Paris",
+  },
+});
+```
+
+```python
+client.posts.schedule(
+    input={
+        "workspace_id": workspace_id,
+        "post_id": "post_hello_world",
+        "scheduled_at": "2027-01-12T09:00:00.000Z",
+        "time_zone": "Europe/Paris",
+    }
+)
+```
+
+```bash
+curl -X POST "https://api.peal.social/v1/SchedulePost" \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d "{
+    \"input\": {
+      \"workspaceId\": \"$PEAL_WORKSPACE_ID\",
+      \"postId\": \"post_hello_world\",
+      \"scheduledAt\": \"2027-01-12T09:00:00.000Z\",
+      \"timeZone\": \"Europe/Paris\"
+    }
+  }"
+```
+
+</CodeGroup>
+
+</StepList>
+
+If you were only testing, cancel the post in the app or with [`posts.cancel`](/docs/api-reference/posts/cancel).
+
+## Next steps
+
+<Cards>
+  <Card
+    title="Publish to several networks"
+    href="/docs/developers/publish-posts"
+    icon="calendar"
+  >
+    Overrides, checks, and retries.
+  </Card>
+  <Card
+    title="Attach images and video"
+    href="/docs/developers/upload-media"
+    icon="upload"
+  >
+    Upload from your server or a URL.
+  </Card>
+  <Card title="Handle errors" href="/docs/developers/errors" icon="circleAlert">
+    What each code means and what to do.
+  </Card>
+  <Card
+    title="Browse every endpoint"
+    href="/docs/api-reference"
+    icon="bookOpen"
+  >
+    Parameters, scopes, and examples.
+  </Card>
+</Cards>

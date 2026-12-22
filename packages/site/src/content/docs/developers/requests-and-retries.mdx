@@ -1,0 +1,100 @@
+---
+title: Requests and retries
+description: Retry safely, read back what you just wrote, and page through long lists.
+---
+
+## IDs are yours to choose
+
+When you create a post, you pick its ID. IDs can use letters, digits, `_`, and `-`, up to 128 characters. Use something unique that you can find again, such as `post_` followed by the ID from your own database.
+
+Because you chose it, a second create with the same ID fails with `PostAlreadyExists` instead of making a duplicate.
+
+## Retry without doing it twice
+
+If a request times out, you can't tell whether it worked. Give it a key and you can send it again safely.
+
+For actions such as `CreatePost` and `SchedulePost`, add a `commandId`:
+
+```ts
+await peal.posts.schedule({
+  commandId: "schedule_post_42_v1",
+  input: {
+    workspaceId: "ws_northstar",
+    postId: "post_42",
+    scheduledAt: "2027-01-12T09:00:00.000Z",
+    timeZone: "Europe/Paris",
+  },
+});
+```
+
+Send the same `commandId` with the same input and Peal applies it once. Use a new one when the input changes, or you'll get `CommandIdReused`.
+
+These endpoints use an `Idempotency-Key` header instead:
+
+- `POST /v1/profiles`
+- `POST /v1/connect-sessions`
+- `POST /v1/media/from-url`
+- `POST /v1/ads/change-sheets`
+
+Peal remembers the key for 24 hours and returns the first response again. The same key with a different body returns `409 IDEMPOTENCY_KEY_CONFLICT`.
+
+## Read your own writes
+
+A write returns before every list has caught up. Usually the gap is too short to notice. When it matters, use the receipt you got back:
+
+<CodeGroup>
+
+```ts
+const receipt = await peal.posts.create({ input });
+
+const view = await peal.posts.get("ws_northstar", {
+  stream: receipt.stream,
+  version: receipt.version,
+});
+```
+
+```python
+receipt = client.posts.create(input=post_input)
+
+view = client.posts.get(
+    "ws_northstar",
+    stream=receipt.stream,
+    version=receipt.version,
+)
+```
+
+```bash
+curl "https://api.peal.social/v1/WorkspacePosts/ws_northstar?stream=$STREAM&version=$VERSION" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</CodeGroup>
+
+Peal waits until the list includes your change, then answers. You can also send `"consistency": "strong"` with the write, and it returns once the lists are up to date.
+
+## Page through a list
+
+Lists such as [`profiles.list`](/docs/api-reference/profiles/list) return up to 50 items, or up to 100 if you set `limit`. Pass `nextCursor` back as `cursor` until `hasMore` is `false`:
+
+```ts
+let cursor: string | undefined;
+
+do {
+  const page = await peal.profiles.list({ cursor, limit: 100 });
+
+  for (const profile of page.data) {
+    console.log(profile.displayName);
+  }
+
+  cursor = page.pagination.nextCursor ?? undefined;
+} while (cursor !== undefined);
+```
+
+Views such as `WorkspacePosts` return everything in one response.
+
+## Dates and sizes
+
+- Times are ISO 8601 in UTC, such as `2027-01-12T09:00:00.000Z`.
+- Timezones are IANA names, such as `Europe/Paris`.
+- Money is a whole number in the currency's smallest unit. `12000` is $120.00, but ¥12,000 in yen, which has no cents.
+- A request body can be up to 2 MB. Upload files [separately](/docs/developers/upload-media).

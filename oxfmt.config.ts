@@ -13,8 +13,6 @@ export const generated = [
   "LICENSE",
   "packages/sdk/fern/openapi/openapi.json",
   "packages/site/src/content/docs/environment-variables.mdx",
-  "packages/site/src/content/docs/mcp.mdx",
-  "packages/site/src/content/docs/sdk-and-api.mdx",
   "packages/skills/skills/peal/SKILL.md",
   "packages/shared/LICENSE",
   "packages/skills/LICENSE",

@@ -1,0 +1,61 @@
+---
+title: Agent tools
+description: Every tool the Peal MCP server gives your agent, and the scope each one needs.
+---
+
+You don't have to name these when you talk to your agent. Ask for what you want and it picks the tool. The list helps when you're writing instructions for an agent, or deciding which scopes to give it.
+
+{/* generated:mcp-tools */}
+
+## Read
+
+| Tool                             | What it does                                        | Scope            |
+| -------------------------------- | --------------------------------------------------- | ---------------- |
+| `Peal_WorkspaceMembers_get`      | Lists teammates and their roles                     | `workspace:read` |
+| `Peal_WorkspaceConnections_get`  | Lists connected social accounts                     | `workspace:read` |
+| `Peal_WorkspaceEntitlements_get` | Reads the plan's limits and what's been used        | `workspace:read` |
+| `Peal_WorkspacePosts_get`        | Lists posts with their status                       | `workspace:read` |
+| `Peal_WorkspaceReviews_get`      | Lists review batches and how many posts are decided | `workspace:read` |
+| `Peal_WorkspaceAnalytics_get`    | Reads post and ad results                           | `workspace:read` |
+| `Peal_WorkspaceAds_get`          | Reads ad accounts, campaigns, and proposals         | `ads:read`       |
+
+## Write
+
+| Tool                            | What it does                              | Scope               |
+| ------------------------------- | ----------------------------------------- | ------------------- |
+| `Peal_ReserveMediaUpload_send`  | Registers a file before it's uploaded     | `workspace:write`   |
+| `Peal_MarkMediaReady_send`      | Confirms that a file has been uploaded    | `workspace:write`   |
+| `Peal_CreatePost_send`          | Saves a new draft                         | `workspace:write`   |
+| `Peal_UpdatePost_send`          | Changes a post's text, media, or targets  | `workspace:write`   |
+| `Peal_SubmitPostForReview_send` | Sends a draft to an owner or approver     | `workspace:write`   |
+| `Peal_SchedulePost_send`        | Schedules a post for a set time           | `workspace:publish` |
+| `Peal_CancelPost_send`          | Cancels a post that hasn't been published | `workspace:write`   |
+| `Peal_ConfigureQueueSlots_send` | Replaces the weekly queue slots           | `workspace:write`   |
+| `Peal_CreateReviewBatch_send`   | Shares posts with a client for review     | `workspace:write`   |
+
+## Ads
+
+| Tool                        | What it does                                  | Scope         |
+| --------------------------- | --------------------------------------------- | ------------- |
+| `Peal_ProposeAdChange_send` | Proposes an ad change for an owner to approve | `ads:propose` |
+
+{/* end generated:mcp-tools */}
+
+Tools take the same input as the matching [API endpoint](/docs/api-reference). When an agent changes something and then reads it back, it always sees its own change.
+
+## A typical run
+
+Say you ask for a LinkedIn post about your winter menu. The agent will usually:
+
+1. Call `Peal_WorkspaceConnections_get` to find your LinkedIn account.
+2. Call `Peal_CreatePost_send` to save the draft.
+3. Tell you it's ready, or call `Peal_SchedulePost_send` if you asked for a time.
+
+## When a tool returns an error
+
+| The agent sees         | What it should do                                                       |
+| ---------------------- | ----------------------------------------------------------------------- |
+| `Forbidden`            | Stop and tell you which permission is missing. Trying again won't help. |
+| `HumanSessionRequired` | Ask you to do that step in Peal. There's no way around it.              |
+| `PostAlreadyExists`    | Update that post, or pick a new ID.                                     |
+| `PostNotEditable`      | The post is publishing, published, or cancelled. Create a new one.      |

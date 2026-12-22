@@ -1,6 +1,8 @@
 import type { APIRoute } from "astro";
 import { getCollection } from "astro:content";
 
+import { renderDocBody } from "../lib/docs-markdown.ts";
+import { docsMarkdownHref, sortDocs } from "../lib/docs-nav.ts";
 import {
   cleanRawMarkdown,
   formatIsoDate,
@@ -14,9 +16,7 @@ export const GET: APIRoute = async () => {
     getCollection("changelog"),
   ]);
 
-  const sortedDocs = [...docs].toSorted(
-    (left, right) => left.data.order - right.data.order
-  );
+  const sortedDocs = sortDocs(docs);
 
   const sortedBlog = blog
     .filter((entry) => entry.data.draft !== true)
@@ -31,11 +31,12 @@ export const GET: APIRoute = async () => {
   );
 
   const sections: string[] = [
-    "# Peal V2 — Full Documentation & Editorial Corpus",
+    "# Peal: all documentation",
     "",
     `> Documentation Index: ${SITE_ORIGIN}/llms.txt`,
-    "> Remote MCP: https://api.peal.social/api/mcp · OpenAPI 3.1: https://api.peal.social/openapi.json",
-    "> Ads Safety Invariant: AI agents may only call ProposeAdChange; ApproveAdChange and RollbackAdChange require a human workspace-owner browser session (403 HumanSessionRequired).",
+    "",
+    "Every guide, release note, and blog post. API endpoints aren't included: find them at",
+    `${SITE_ORIGIN}/docs/api-reference/llms.txt or in https://api.peal.social/openapi.json.`,
     "",
   ];
 
@@ -43,12 +44,12 @@ export const GET: APIRoute = async () => {
     sections.push(
       "---",
       "",
-      `<!-- Source: ${SITE_ORIGIN}/docs/${entry.id}.md -->`,
+      `<!-- Source: ${SITE_ORIGIN}${docsMarkdownHref(entry.id)} -->`,
       `# ${entry.data.title}`,
       "",
       `> ${entry.data.description}`,
       "",
-      cleanRawMarkdown(entry.body ?? ""),
+      renderDocBody(entry),
       ""
     );
   }

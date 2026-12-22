@@ -1,0 +1,34 @@
+---
+title: X links and costs
+description: Why Peal Cloud blocks links in X posts, and how to publish them anyway.
+---
+
+X charges for every post sent through its API. A normal post costs $0.015. A post with a link costs $0.20, about 13 times more.
+
+To keep plans at a flat price, Peal Cloud includes a number of normal X posts each month and blocks X posts that contain a link. This covers threads and self-replies too. Links on other networks aren't affected.
+
+## Post without the link
+
+When you add a link to a post that goes to X, select **Remove links for X** in the composer. Peal makes an X version without the link and leaves the other networks as they are.
+
+You can also point people to the link in your X profile.
+
+## Post with the link, using your own X app
+
+If you have an X developer account, Peal can publish through it. X then bills you directly, and Peal stops counting your X posts.
+
+1. Create an app in the [X developer portal](https://developer.x.com) and copy its client ID and secret.
+2. In Peal, go to **Settings > Connections** and save them as **BYO X App**.
+3. In **Settings > Billing**, set X posting to **BYO X App**.
+
+On self-hosted Peal, links work without this setting because you already use your own X app.
+
+## Go past your monthly posts
+
+Your [plan](/docs/plans-and-limits) includes a set number of X posts a month. To keep posting after that, an owner on a paid plan with a saved card can choose **At-cost (capped)** in **Settings > Billing** and set a monthly cap in dollars. Extra posts cost 2 cents each, and Peal stops when it reaches your cap.
+
+Without it, extra X posts fail until the first of the next month, UTC.
+
+## X analytics
+
+X also charges to read a post's stats, at $0.005 per read. Peal leaves X analytics off until an owner turns it on for an account in **Settings > Connections**.

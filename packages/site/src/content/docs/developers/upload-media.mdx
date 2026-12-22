@@ -1,0 +1,103 @@
+---
+title: Upload media
+description: Send images, videos, and PDFs from your server, or give Peal a public URL.
+---
+
+Files go straight to storage, not through the API. You ask for an upload address, send the file there, and tell Peal you're done. Then use the `mediaId` in a post.
+
+## Upload a file
+
+<StepList>
+
+### Ask for an upload address
+
+```ts
+import { readFile } from "node:fs/promises";
+
+const file = await readFile("winter.jpg");
+
+const { data: upload } = await peal.media.initiateUpload({
+  fileName: "winter.jpg",
+  mimeType: "image/jpeg",
+  byteSize: file.byteLength,
+});
+```
+
+### Send the file
+
+Use the address and headers you got back. Don't add your API key to this request. The address works for 15 minutes.
+
+```ts
+await fetch(upload.uploadUrl ?? "", {
+  method: "PUT",
+  headers: upload.headers ?? {},
+  body: file,
+});
+```
+
+### Finish
+
+```ts
+await peal.media.completeUpload(upload.mediaId, {});
+```
+
+The file is ready. Put its ID in a post's `mediaIds`.
+
+</StepList>
+
+## Upload a large file
+
+Above 90 MB, Peal splits the upload into parts and returns `uploadMode: "s3_multipart"`. Set `multipart: true` to get this for a smaller file.
+
+1. Cut the file into pieces of `partSizeBytes`. The last one can be smaller.
+2. `PUT` each piece to its `uploadUrl` from `parts`, and keep the `ETag` header from each response.
+3. Call [`media.completeUpload`](/docs/api-reference/media/complete-upload) with the list:
+
+```json
+{
+  "parts": [
+    { "partNumber": 1, "etag": "9b2cf535f27731c974343645a3985328" },
+    { "partNumber": 2, "etag": "a54357aff0632cce46d942af68356b38" }
+  ]
+}
+```
+
+If an address expires before you use it, get a new one with [`media.resignUploadParts`](/docs/api-reference/media/resign-upload-parts). To give up, call [`media.abortUpload`](/docs/api-reference/media/abort-upload).
+
+## Use a public URL
+
+If the file is already online, skip the upload:
+
+<CodeGroup>
+
+```ts
+const { data: media } = await peal.media.fromUrl({
+  fileName: "winter.jpg",
+  sourceUrl: "https://cdn.example.com/winter.jpg",
+});
+```
+
+```python
+media = client.media.from_url(
+    file_name="winter.jpg",
+    source_url="https://cdn.example.com/winter.jpg",
+).data
+```
+
+```bash
+curl -X POST "https://api.peal.social/v1/media/from-url" \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "fileName": "winter.jpg",
+    "sourceUrl": "https://cdn.example.com/winter.jpg"
+  }'
+```
+
+</CodeGroup>
+
+The address has to be public and use HTTPS. Peal keeps the link and doesn't copy the file, so leave it online until the post is published.
+
+## Limits
+
+Images can be up to 50 MB, videos 1 GB, and PDFs 100 MB. Networks have [their own limits](/docs/platforms), which are often lower. Send the file's details to [`posts.validate`](/docs/developers/publish-posts#check-it-first) to check before you schedule.

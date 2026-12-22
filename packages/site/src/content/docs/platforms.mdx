@@ -1,45 +1,40 @@
 ---
-title: 8 Social & 2 Ads Networks
-description: Complete platform validation rules, Instagram Stories, TikTok 5-minute visibility verification, Peal Cloud X link-post blocking, and Meta/Google Ads specs.
-section: platforms
-order: 20
-badge: 8 + 2
+title: Platform limits
+description: Text, media, and follow-up limits for all eight networks, side by side.
 ---
 
-# 8 Social Networks & 2 Paid Ads Networks
+Peal checks these limits while you write, and again through [`posts.validate`](/docs/api-reference/posts/validate) in the API. Open a network's page for file formats, options, and rules.
 
-Every character counter, aspect-ratio check, media byte cap, and follow-up rule below is sourced directly from `@peal/shared/PostText` so pre-flight validation matches across the web Composer, CLI, HTTP API, and Remote MCP tools.
+{/* generated:platform-matrix */}
 
-## Social Publishing Matrix
+| Network                                | Text              | Files per post     | Needs media | Follow-up              |
+| -------------------------------------- | ----------------- | ------------------ | ----------- | ---------------------- |
+| [LinkedIn](/docs/platforms/linkedin)   | 3,000 characters  | 20                 | No          | First comment          |
+| [X](/docs/platforms/x)                 | 280 characters    | 4                  | No          | Thread, up to 25 posts |
+| [Instagram](/docs/platforms/instagram) | 2,200 characters  | 20                 | Yes         | First comment          |
+| [Facebook](/docs/platforms/facebook)   | 63,206 characters | Set by the network | No          | First comment          |
+| [TikTok](/docs/platforms/tiktok)       | 2,200 characters  | 35                 | Yes         | None                   |
+| [YouTube](/docs/platforms/youtube)     | 5,000 bytes       | 1                  | Yes         | First comment          |
+| [Threads](/docs/platforms/threads)     | 500 characters    | 20                 | No          | Reply chain            |
+| [Bluesky](/docs/platforms/bluesky)     | 300 characters    | 4                  | No          | Thread, up to 25 posts |
 
-| Platform      | Text Limit         | Max Media        | Follow-Ups               | Key Capabilities & Guardrails                                                                                       |
-| ------------- | ------------------ | ---------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| **LinkedIn**  | `3000 codePoints`  | 20               | First comment            | Personal & Company Pages, PDF carousels up to 100 MB, and first comment.                                            |
-| **X**         | `280 weighted`     | 4                | Threads (up to 25 parts) | Threads, polls, standard $0.015 X posts ($0.20 link posts blocked on Peal Cloud; BYO X App or self-host supported). |
-| **Instagram** | `2200 codePoints`  | 20               | First comment            | Feed carousels, Reels, Stories (photo & video), and first comment.                                                  |
-| **Facebook**  | `63206 codePoints` | Platform default | First comment            | Facebook Pages feed, Reels, Stories, and first comment.                                                             |
-| **TikTok**    | `2200 utf16Units`  | 35               | Single post              | Direct Post + Draft/Inbox, 5-min post-publish visibility check, watermark warning.                                  |
-| **YouTube**   | `5000 utf8Bytes`   | 1                | First comment            | Shorts & standard video (up to 100 MB binary upload) plus optional pinned first comment.                            |
-| **Threads**   | `500 emojiBytes`   | 20               | Single post              | Native Threads posts, polls (2–4 choices), and up to 20 mixed media items.                                          |
-| **Bluesky**   | `300 graphemes`    | 4                | Threads (up to 25 parts) | Native AT Protocol threads, 2 MB image check, and alt text.                                                         |
+{/* end generated:platform-matrix */}
 
-## High-Impact Platform Guardrails
+Networks don't count text the same way. An emoji can count as one character on LinkedIn and several on YouTube, and every link on X counts as 23. Peal uses each network's own method, so trust its counter over your text editor's.
 
-- **X `$0.20` Link-Post Block on Peal Cloud:** X charges `$0.20` for API posts or replies containing outbound links versus `$0.015` for standard text/media posts. On Peal Cloud (`includedAllowance` and `atCostCapped`), outbound links in X posts and self-replies are hard-blocked with 1-click **Remove links for X** override stripping so links stay intact on your other networks. To publish X link posts under your own X API billing, switch to **Bring Your Own X App (`byoApp`)** or self-host Peal. X analytics sync is opt-in per account (`$0.005/read`).
-- **Instagram Stories (Photo & Video):** Supports feed posts, carousels (up to 20 items), Reels, and Stories (photo JPEG up to 8 MB and video MP4/MOV 3–60 s up to 100 MB) plus scheduled first comments.
-- **TikTok Direct Post & Draft/Inbox:** Supports Direct Post and Draft/Inbox delivery, displays an explicit watermark warning before upload, and schedules a 5-minute post-publish live visibility check so private or blocked posts surface immediately.
-- **YouTube Explicit Human Approval (`HumanSessionRequired`):** Every YouTube video upload, scheduled publish, or edit requires explicit prior human approval in a signed-in Peal browser session. Posts targeting YouTube submitted via API key, OAuth application, or Remote MCP cannot auto-publish unattended, and automated YouTube comment workflows are disabled. Peal requests only `youtube.upload` and `youtube.readonly` (channel details, live publish verification, and basic video view, like, and comment counts — never YouTube Analytics watch-time scopes).
-- **Zero Re-Compression Media Vault:** Assets stream directly from the browser to your S3 or Cloudflare R2 bucket via SigV4 presigned URLs without silent compression, and drafts are always preserved on any upstream failure. Peal's media upload endpoint enforces direct-upload ceilings of **50 MB for images** (`JPEG`, `PNG`, `WebP`, `GIF`), **1 GB for videos** (`MP4`, `MOV`), and **100 MB for PDFs**; tighter per-network ceilings (such as Bluesky 2 MB images, 100 MB videos for binary-upload networks like YouTube, X, LinkedIn, Bluesky, and TikTok, or Instagram Stories 100 MB videos) are validated pre-flight.
+## Upload limits
 
-## Paid Ads Networks (Read-Only by Default)
+Your media library accepts images up to **50 MB**, videos up to **1 GB**, and PDFs up to **100 MB**. A network's own limit applies when you add the file to a post. Peal sends your original file and doesn't compress it.
 
-### Meta Ads
+## Rules that catch people out
 
-Read-only by default, explicit attribution windows (`1d_view_7d_click`), 1-click organic post boost via Change Sheet, and hard per-account spend caps in the account's native currency.
+- **X posts with links** are blocked on Peal Cloud, because X charges $0.20 for each one. [Your options](/docs/guides/x-links-and-costs)
+- **YouTube posts from an agent or API key** need a person's approval first. [YouTube](/docs/platforms/youtube)
+- **Instagram, TikTok, and YouTube** need media. A text-only post won't go through.
+- **LinkedIn company pages** work only if you're an admin of the page.
 
-### Google Ads
+## Ad networks
 
-Google Ads API v26 campaigns, search/Performance Max metrics, negative keyword Change Sheets, live read-back verification, and 1-click rollback.
+Peal connects to [Meta Ads](/docs/platforms/meta-ads) and [Google Ads](/docs/platforms/google-ads). It reads results on every plan and makes changes only after an owner approves them.
 
-- **Organic vs. Paid Separation:** Paid campaign spend, clicks, and conversions always render alongside explicit `attributionWindow` and `conversionAction` labels in the Ads tab and are never summed into organic social analytics.
-- **Human-Owner Change Sheets:** AI agents and team editors can propose budget updates, campaign pauses, negative keywords, or 1-click Meta organic post boosts, but execution is blocked unless an authenticated human workspace owner approves within hard daily and monthly ceilings in each ad account's native ISO-4217 currency. Every executed change is verified via live API read-back and can be reverted in 1 click.
+To check which networks a Peal server has switched on, call [`capabilities.get`](/docs/api-reference/capabilities/get). It needs no API key.

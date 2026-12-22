@@ -1,9 +1,7 @@
 # Peal
 
-> Open-source social media scheduling and Meta/Google Ads control plane for teams and AI agents.
+> Open-source tool for scheduling social posts and managing ads with human approval, for teams and AI agents.
 
-## Documentation
-
-- [Peal Docs](https://peal.social/docs): Self-hosting, SDKs, MCP server, and platform rules.
-- [API & SDK Reference](https://peal.social/docs/sdk-and-api): OpenAPI HTTP API, TypeScript SDK, and Python SDK.
-- [MCP Integration](https://peal.social/docs/mcp): Streamable HTTP MCP server with OAuth 2.1 and human-in-the-loop Ads safety.
+- [Documentation index](https://peal.social/llms.txt): Start here. Links to every section, with a Markdown version of each page.
+- [Connect an agent with MCP](https://peal.social/docs/mcp.md): Add Peal to Claude, Cursor, Codex, or another AI app.
+- [API quickstart](https://peal.social/docs/api-quickstart.md): Create an API key and schedule a post from code.

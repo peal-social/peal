@@ -1,0 +1,46 @@
+---
+title: Team and roles
+description: Invite teammates and choose what each of them can do.
+---
+
+Seats are unlimited on every plan, so invite everyone who needs access.
+
+## Invite someone
+
+1. Go to **Settings > Members** and select **Invite member**.
+2. Enter their email address and pick a role.
+
+They get an email with a link. Invitations expire after 14 days. You can copy the link or revoke the invitation from the same page.
+
+<Screenshot
+  name="members"
+  height={520}
+  alt="The Members page, with an editor, an approver, and an owner"
+/>
+
+## What each role can do
+
+|                                        | Owner | Editor | Approver |
+| -------------------------------------- | :---: | :----: | :------: |
+| See posts, analytics, and ads          |  Yes  |  Yes   |   Yes    |
+| Write and schedule posts, upload media |  Yes  |  Yes   |    No    |
+| Approve posts                          |  Yes  |   No   |   Yes    |
+| Propose ad changes                     |  Yes  |  Yes   |    No    |
+| Approve ad changes and set ad limits   |  Yes  |   No   |    No    |
+| Connect accounts                       |  Yes  |   No   |    No    |
+| Manage members, API keys, and webhooks |  Yes  |   No   |    No    |
+| Manage billing, delete the workspace   |  Yes  |   No   |    No    |
+
+Editors can schedule without approval. If you want a second pair of eyes, agree as a team to use **Send for review** first.
+
+## Change a role or remove someone
+
+Do both from **Settings > Members**. A workspace always needs at least one owner, so Peal won't let you remove or demote the last one.
+
+## Protect accounts
+
+Each person can turn on two-factor authentication in **Account settings > Security**. In **Settings > Security**, owners can also:
+
+- require sign-in through your company's identity provider (SAML)
+- add and remove people automatically from your directory (SCIM)
+- read the audit log, which records ad approvals, key changes, and token updates

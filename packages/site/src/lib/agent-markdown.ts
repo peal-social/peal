@@ -417,7 +417,7 @@ const htmlToInlineMarkdown = (input: string): string =>
       (_, href: string, label: string) =>
         `[${label.replaceAll(/\s+/gu, " ").trim()}](${href})`
     )
-    .replaceAll(/<\/?(?:div|p|ul|ol|span)[^>]*>/gu, " ")
+    .replaceAll(/<\/?(?:div|p|ul|ol|span)\b[^>]*>/gu, " ")
     .replaceAll(HTML_ENTITY_RE, (entity) => HTML_ENTITIES.get(entity) ?? entity)
     .replaceAll(/\s+/gu, " ")
     .trim();
@@ -511,10 +511,27 @@ const renderCalloutMarkdown = (
   const title = readJsxAttrValue(tagSource, "title");
   const cleaned = htmlToInlineMarkdown(innerBody);
 
-  return title !== null && title.length > 0
-    ? `> **${title}:** ${cleaned}`
-    : `> ${cleaned}`;
+  if (title !== null && title.length > 0) {
+    return `> **${title}:** ${cleaned}`;
+  }
+
+  const tone = readJsxAttrValue(tagSource, "tone") ?? "note";
+
+  return `> **${tone.slice(0, 1).toUpperCase()}${tone.slice(1)}:** ${cleaned}`;
 };
+
+const CARD_RE = /<Card(?=\s)[^>]*>(?<body>[\s\S]*?)<\/Card>/gu;
+
+const renderCardsMarkdown = (innerBody: string): string =>
+  [...innerBody.matchAll(CARD_RE)]
+    .map((match) => {
+      const title = readJsxAttrValue(match[0], "title") ?? "";
+      const href = readJsxAttrValue(match[0], "href") ?? "";
+      const body = htmlToInlineMarkdown(match.groups?.["body"] ?? "");
+
+      return `- [${title}](${href}): ${body}`;
+    })
+    .join("\n");
 
 const extractSlotItems = (
   innerBody: string,
@@ -557,11 +574,19 @@ const renderStepsMarkdown = (innerBody: string): string =>
     .map((item, index) => `${String(index + 1)}. ${item}`)
     .join("\n");
 
+const renderScreenshotMarkdown = (tagSource: string): string => {
+  const name = readJsxAttrValue(tagSource, "name") ?? "";
+  const alt = readJsxAttrValue(tagSource, "alt") ?? "";
+
+  return `![${alt}](/docs/screenshots/${name}-light.webp)`;
+};
+
 const SELF_CLOSING_RENDERERS: ReadonlyMap<string, (openTag: string) => string> =
   new Map([
     ["CodeBlock", renderCodeBlockMarkdown],
     ["CodeTabs", renderCodeTabsMarkdown],
     ["CtaBand", renderCtaBandMarkdown],
+    ["Screenshot", renderScreenshotMarkdown],
   ]);
 
 const PAIRED_RENDERERS: ReadonlyMap<
@@ -570,11 +595,12 @@ const PAIRED_RENDERERS: ReadonlyMap<
 > = new Map([
   ["BeforeAfter", renderBeforeAfterMarkdown],
   ["Callout", renderCalloutMarkdown],
+  ["Cards", (_openTag, innerBody) => renderCardsMarkdown(innerBody)],
   ["Steps", (_openTag, innerBody) => renderStepsMarkdown(innerBody)],
 ]);
 
 const JSX_COMPONENT_RE =
-  /<(?<name>CodeTabs|CodeBlock|CtaBand|Callout|BeforeAfter|Steps)(?=[\s/>])/u;
+  /<(?<name>CodeTabs|CodeBlock|CtaBand|Callout|Cards|BeforeAfter|Screenshot|Steps)(?=[\s/>])/u;
 
 const consumeJsxComponent = (
   prose: string,
@@ -645,6 +671,8 @@ const stripMdxProseScaffolding = (prose: string): string =>
     prose
       .replaceAll(/^import\s+[\s\S]*?from\s+["'][^"']+["'];?\s*$/gmu, "")
       .replaceAll(/\{\/\*[\s\S]*?\*\/\}/gu, "")
+      // Wrappers whose Markdown children already read well on their own.
+      .replaceAll(/^[ \t]*<\/?(?:CodeGroup|StepList)>[ \t]*$/gmu, "")
   ).replaceAll(/\n{3,}/gu, "\n\n");
 
 /**
@@ -653,7 +681,7 @@ const stripMdxProseScaffolding = (prose: string): string =>
  * - Preserves everything inside fenced code blocks verbatim (including SDK imports).
  * - Strips top-level MDX ESM imports and comments outside fences.
  * - Renders MDX UI components (`CodeTabs`, `CodeBlock`, `Callout`, `BeforeAfter`,
- *   `Steps`, `CtaBand`) as standard Markdown.
+ *   `Steps`, `CtaBand`, `Cards`) as standard Markdown.
  */
 export const cleanRawMarkdown = (body: string): string => {
   const parts: string[] = [];
@@ -676,3 +704,29 @@ export const cleanRawMarkdown = (body: string): string => {
 
   return parts.join("\n\n").trim();
 };
+
+const absoluteDocsUrl = (origin: string, href: string): string => {
+  const hashIndex = href.indexOf("#");
+  const pathname = hashIndex === -1 ? href : href.slice(0, hashIndex);
+  const fragment = hashIndex === -1 ? "" : href.slice(hashIndex);
+  const isDocsPage = pathname === "/docs" || pathname.startsWith("/docs/");
+  const hasExtension = /\.[a-z]+$/u.test(pathname);
+
+  return `${origin}${pathname}${isDocsPage && !hasExtension ? ".md" : ""}${fragment}`;
+};
+
+/**
+ * Points site-relative links at absolute URLs, and docs links at their `.md` version, so an
+ * agent that fetched one page can follow its links without parsing HTML. Code is left alone.
+ */
+export const absolutizeDocsLinks = (markdown: string, origin: string): string =>
+  splitByCodeFences(markdown)
+    .map((segment) =>
+      segment.kind === "code"
+        ? segment.text
+        : segment.text.replaceAll(
+            /\]\((?<href>\/[^)\s]*)\)/gu,
+            (_match, href: string) => `](${absoluteDocsUrl(origin, href)})`
+          )
+    )
+    .join("\n");

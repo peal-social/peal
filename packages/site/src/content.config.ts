@@ -13,11 +13,9 @@ const editorialVisualSchema = z.enum([
 
 const docs = defineCollection({
   loader: glob({ base: "./src/content/docs", pattern: "**/*.{md,mdx}" }),
+  // Order and grouping live in `src/lib/docs-nav.ts`.
   schema: z.object({
-    badge: z.string().optional(),
     description: z.string(),
-    order: z.number().int().nonnegative(),
-    section: z.enum(["guides", "platforms", "ai-mcp", "api-sdk", "self-host"]),
     title: z.string(),
   }),
 });

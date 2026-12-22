@@ -727,6 +727,19 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
   margin-bottom: 1rem;
 }
 
+.docs-prose .peal-docs-lead {
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: var(--muted-foreground);
+  margin-bottom: 2rem;
+}
+
+.docs-prose .peal-docs-eyebrow {
+  margin-bottom: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
 .docs-prose h2 {
   font-size: 1.5rem;
   font-weight: 500;

@@ -1,0 +1,44 @@
+---
+title: Skill and docs for agents
+description: Install the Peal skill, and point any agent at a version of these docs made for it.
+---
+
+## Install the skill
+
+A skill is a short file of instructions your agent reads before it starts. Peal's covers the tools, the safety rules, and each network's quirks, so you explain less.
+
+In Claude Code:
+
+```bash
+mkdir -p ~/.claude/skills/peal
+curl -fsSL https://peal.social/SKILL.md -o ~/.claude/skills/peal/SKILL.md
+```
+
+Other agents read skills from their own folder:
+
+| Agent    | Folder                   |
+| -------- | ------------------------ |
+| Cursor   | `.cursor/skills/peal/`   |
+| Codex    | `~/.codex/skills/peal/`  |
+| OpenCode | `.opencode/skills/peal/` |
+| VS Code  | `.github/skills/peal/`   |
+
+The skill is licensed under Apache-2.0, so you can adapt it.
+
+## Read these docs as Markdown
+
+Add `.md` to any page's address to get plain text without navigation. This page is at [/docs/agents/skill.md](https://peal.social/docs/agents/skill.md). Links inside point to other `.md` pages, so an agent can keep following them.
+
+You can also use the menu at the top of each page to copy it or open it in an AI app.
+
+## Find the right page
+
+| File                                                                           | What's in it                                       |
+| ------------------------------------------------------------------------------ | -------------------------------------------------- |
+| [llms.txt](https://peal.social/llms.txt)                                       | Where to start, and a link to each section's index |
+| [docs/developers/llms.txt](https://peal.social/docs/developers/llms.txt)       | The pages in one section. Swap in any section.     |
+| [docs/api-reference/llms.txt](https://peal.social/docs/api-reference/llms.txt) | Every endpoint                                     |
+| [llms-full.txt](https://peal.social/llms-full.txt)                             | All guides in one file                             |
+| [openapi.json](https://api.peal.social/openapi.json)                           | The API in OpenAPI 3.1                             |
+
+Start agents on `llms.txt`. The full file is large, and most tasks need two or three pages.

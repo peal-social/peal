@@ -1,0 +1,57 @@
+---
+import type { CollectionEntry } from "astro:content";
+import { render } from "astro:content";
+
+import DocsLayout from "../../layouts/docs-layout.astro";
+import { docsMarkdownHref, sectionOfPage } from "../../lib/docs-nav.ts";
+import Callout from "../primitives/callout.astro";
+import CodeGroup from "./code-group.astro";
+import DocsCard from "./docs-card.astro";
+import DocsCards from "./docs-cards.astro";
+import DocsPre from "./docs-pre.astro";
+import EnvVarFilter from "./env-var-filter.astro";
+import Screenshot from "./screenshot.astro";
+import SecretGenerator from "./secret-generator.astro";
+import StepList from "./step-list.astro";
+
+export interface Props {
+  entry: CollectionEntry<"docs">;
+}
+
+const { entry } = Astro.props;
+const { Content, headings } = await render(entry);
+
+const components = {
+  Callout,
+  Card: DocsCard,
+  Cards: DocsCards,
+  CodeGroup,
+  Screenshot,
+  StepList,
+  pre: DocsPre,
+};
+---
+
+<DocsLayout
+  artId={entry.id}
+  title={entry.data.title}
+  description={entry.data.description}
+  tab={sectionOfPage(entry.id)?.id ?? "get-started"}
+  headings={headings}
+  markdownUrl={docsMarkdownHref(entry.id)}
+  editUrl={`https://github.com/peal-social/peal/blob/main/packages/site/src/content/docs/${entry.id}.mdx`}
+>
+  {entry.id === "environment-variables" ? (
+    <EnvVarFilter>
+      <Content components={components} />
+    </EnvVarFilter>
+  ) : (
+    <Content components={components} />
+  )}
+
+  {entry.id === "self-hosting" && (
+    <div class="not-prose border-border mt-8 border-t pt-6">
+      <SecretGenerator />
+    </div>
+  )}
+</DocsLayout>

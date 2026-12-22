@@ -1,0 +1,37 @@
+---
+title: X
+description: Post text, images, video, and threads to X, and understand its link pricing.
+---
+
+## Limits
+
+{/* generated:limits:x */}
+
+|                 | Limit                                         |
+| --------------- | --------------------------------------------- |
+| Text            | 280 characters                                |
+| Files per post  | 4, or 1 video                                 |
+| Text-only posts | Yes                                           |
+| Images          | JPEG, PNG, WebP: up to 5 MB; GIF: up to 15 MB |
+| Video           | MP4, MOV: up to 100 MB, up to 140 seconds     |
+| Alt text        | 1,000 characters                              |
+| Follow-up       | Thread, up to 25 posts                        |
+
+{/* end generated:limits:x */}
+
+X counts every link as 23 characters, however long it is. Peal's counter does the same.
+
+## Links
+
+On Peal Cloud, an X post or reply that contains a link is blocked, because X charges $0.20 for each one. Remove the link for X only, or connect your own X app. [X links and costs](/docs/guides/x-links-and-costs)
+
+## Threads
+
+Add a self-reply in the composer, or send several `parts` through the API. Peal posts them in order, each as a reply to the one before. Images and video go on the first post of the thread; the rest is text.
+
+Each post in a thread counts toward your plan's monthly X posts.
+
+## Good to know
+
+- An animated GIF has to be the only file in the post.
+- X stats are off by default, because X charges for each read. [Turn them on](/docs/guides/x-links-and-costs#x-analytics)

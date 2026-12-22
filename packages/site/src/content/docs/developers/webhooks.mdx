@@ -1,0 +1,130 @@
+---
+title: Webhooks
+description: Get a request on your server when a post is scheduled, published, or fails.
+---
+
+A webhook saves you from asking Peal over and over whether a post is live. Peal sends a signed `POST` request to your server when it happens.
+
+## Add an endpoint
+
+Webhooks can only be added by a workspace owner in the app:
+
+1. Go to **Settings > Webhooks** and select **Create webhook**.
+2. Enter an HTTPS address on your server.
+3. Choose the events you want.
+4. Copy the signing secret and store it as `PEAL_WEBHOOK_SECRET`.
+
+## Events
+
+| Event              | Sent when                                                   |
+| ------------------ | ----------------------------------------------------------- |
+| `post.scheduled`   | A post gets a publishing time                               |
+| `post.published`   | A post is live on every target                              |
+| `post.failed`      | Publishing finished and at least one target failed          |
+| `post.unconfirmed` | A network didn't confirm. Check there before posting again. |
+
+<Callout tone="note">
+  The app and the API let you choose other events, for reviews, accounts, and
+  ads. Peal doesn't send those yet.
+</Callout>
+
+The body tells you which post changed. Read the post for details:
+
+```json
+{
+  "type": "post.published",
+  "event_id": "evt_whe_prod_post_winter_menu_post.published_seq_14",
+  "timestamp": 1799744400,
+  "data": {
+    "postId": "post_winter_menu",
+    "workspaceId": "ws_northstar"
+  }
+}
+```
+
+`timestamp` is in seconds. For `post.failed`, call [`posts.get`](/docs/api-reference/posts/get) to see which targets failed, since others may be live.
+
+## Verify the signature
+
+Anyone can send a request to your address, so check that it came from Peal. The SDKs do it in one call. Pass the raw body, before any JSON parsing:
+
+<CodeGroup>
+
+```ts
+import { PealClient } from "@peal-social/sdk";
+
+const peal = new PealClient();
+
+export async function POST(request: Request) {
+  const rawBody = await request.text();
+
+  const event = await peal.webhooks.constructEvent(
+    rawBody,
+    request.headers,
+    process.env.PEAL_WEBHOOK_SECRET ?? ""
+  );
+
+  if (event.type === "post.failed") {
+    // Look up the post and tell someone
+  }
+
+  return new Response(null, { status: 204 });
+}
+```
+
+```python
+import os
+
+from flask import Flask, request
+from peal_social import Peal
+
+app = Flask(__name__)
+client = Peal()
+
+
+@app.post("/webhooks/peal")
+def peal_webhook():
+    event = client.webhooks.construct_event(
+        request.get_data(as_text=True),
+        request.headers,
+        os.environ["PEAL_WEBHOOK_SECRET"],
+    )
+
+    if event["type"] == "post.failed":
+        pass  # Look up the post and tell someone
+
+    return "", 204
+```
+
+</CodeGroup>
+
+Both throw an error if the signature is wrong or the request is more than five minutes old. Return a `400` when that happens.
+
+### Without an SDK
+
+Peal follows the [Standard Webhooks](https://www.standardwebhooks.com) spec, so any library for it works. To do it by hand:
+
+1. Join the `webhook-id` header, the `webhook-timestamp` header, and the raw body with dots: `id.timestamp.body`.
+2. Take the part of your secret after `whsec_` and decode it from base64.
+3. Compute an HMAC-SHA256 of the joined text with that key, and encode it in base64.
+4. Compare it with the `webhook-signature` header, which looks like `v1,<signature>`. Use a constant-time comparison.
+
+## Answer quickly
+
+Return any `2xx` status as soon as you've saved the event, then do the slow work afterward.
+
+The same event can arrive more than once. Keep the `webhook-id` of the ones you've handled and skip repeats.
+
+## If your server is down
+
+Peal tries up to nine times: right away, then after 10 seconds, 30 seconds, 2 minutes, 10 minutes, 30 minutes, 1 hour, 4 hours, and 15 hours.
+
+It doesn't retry `400`, `401`, `403`, `404`, `410`, or `422`, since those mean your server refused the request. Return a `5xx` if you want Peal to try again.
+
+Failed deliveries are kept. Find them in **Settings > Logs**, then send one again with [`webhooks.replayDelivery`](/docs/api-reference/webhooks/replay-delivery).
+
+## Test it
+
+Use **Send test event** in the webhook's menu, or call [`webhooks.sendTest`](/docs/api-reference/webhooks/send-test). Your address has to be public, so use a tunnel while you develop.
+
+A test has the same headers and signature, but its body uses `eventId` and `occurredAt` and has `"synthetic": true` in `data`. The SDK's `constructEvent` expects a real event and rejects it. To check a test, verify only the signature with `verifySignature`, or `verify_signature` in Python.

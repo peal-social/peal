@@ -1,0 +1,39 @@
+---
+title: Analytics
+description: See how posts perform across networks, understand missing numbers, and export your data.
+---
+
+**Analytics** shows impressions, engagements, and video views for your connected accounts. Posts you published outside Peal are included, so you'll have history to look at from the start. Switch to **Peal** to see only what you published here.
+
+<Screenshot
+  name="analytics"
+  height={800}
+  alt="The Analytics page, with impressions, engagements, views, a trend chart, and a table of posts"
+/>
+
+## How fresh the numbers are
+
+Peal checks new posts often and slows down as they age:
+
+| Age of the post | Updated about every |
+| --------------- | ------------------- |
+| First 24 hours  | 15 minutes          |
+| Up to 7 days    | 2 hours             |
+| Up to 30 days   | 12 hours            |
+| Older           | No longer updated   |
+
+Story numbers stop after 24 hours, when the story disappears.
+
+## When a number is missing
+
+Networks don't all share the same stats. Bluesky doesn't report views, for instance. Peal leaves those blank instead of showing zero, so a blank means "not available" and `0` means nobody did it.
+
+X stats are off by default because X charges for them. [Turn on X analytics](/docs/guides/x-links-and-costs#x-analytics)
+
+## Paid results stay separate
+
+Ad results live in **Ads**, never in these totals. Adding the two together would count some people twice and make your posts look better than they are.
+
+## Export
+
+Select **CSV export** to download the numbers you're looking at, or to copy them into a spreadsheet. To pull data on a schedule, [sync it through the API](/docs/developers/sync-analytics).

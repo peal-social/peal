@@ -1,0 +1,44 @@
+---
+title: LinkedIn
+description: Post to personal profiles and company pages, with images, video, PDF carousels, and a first comment.
+---
+
+You can connect your personal profile, or a company page you're an admin of. They're separate connections, so add both if you post to both.
+
+## Limits
+
+{/* generated:limits:linkedin */}
+
+|                 | Limit                                      |
+| --------------- | ------------------------------------------ |
+| Text            | 3,000 characters                           |
+| Files per post  | 20, or 1 video                             |
+| Text-only posts | Yes                                        |
+| Images          | JPEG, PNG, GIF: up to 36.2 megapixels      |
+| Video           | MP4: up to 100 MB, 3 seconds to 30 minutes |
+| Documents       | PDF: up to 100 MB                          |
+| Alt text        | 4,086 characters                           |
+| Follow-up       | First comment                              |
+
+{/* end generated:limits:linkedin */}
+
+## PDF carousels
+
+Attach a PDF on its own and LinkedIn shows it as pages people can swipe. Give it a title with the `documentTitle` option. Without one, LinkedIn shows the file's alt text, or "Document".
+
+## First comment
+
+Peal posts it right after your post goes live. If the comment fails, the post stays up.
+
+## Options
+
+| Option           | What it does                                     |
+| ---------------- | ------------------------------------------------ |
+| `visibility`     | `public` (default), `connections`, or `loggedIn` |
+| `disableReshare` | Stops people from resharing the post             |
+| `documentTitle`  | The title shown above a PDF                      |
+
+## Good to know
+
+- Analytics are available for company pages only. LinkedIn doesn't give apps access to a personal profile's stats.
+- One post can't mix images, video, and PDF.

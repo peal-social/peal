@@ -98,14 +98,14 @@ const solutionsSdk: readonly NavCompactItem[] = [
   {
     badge: "Apache-2.0",
     description: "@peal-social/sdk typed client",
-    href: "/docs/sdk-and-api#typescript-sdk-peal-socialsdk",
+    href: "/docs/developers/typescript",
     icon: "fileCode",
     label: "TypeScript",
   },
   {
     badge: "Apache-2.0",
     description: "peal-social typed Python client",
-    href: "/docs/sdk-and-api#python-sdk-peal-social",
+    href: "/docs/developers/python",
     icon: "terminal",
     label: "Python",
   },
@@ -180,7 +180,10 @@ const isProductActive =
   activeHref === "/docs/platforms" ||
   activeHref === "/docs/mcp";
 
-const isSolutionsActive = activeHref === "/docs/self-hosting";
+const isSolutionsActive =
+  activeHref === "/docs/self-hosting" ||
+  activeHref === "/docs/developers/typescript" ||
+  activeHref === "/docs/developers/python";
 
 const isResourcesActive =
   activeHref === "/docs" ||

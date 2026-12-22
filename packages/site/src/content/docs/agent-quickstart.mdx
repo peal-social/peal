@@ -1,0 +1,80 @@
+---
+title: Connect your AI agent
+description: Give Claude, Cursor, Codex, or another agent access to your Peal workspace, then ask it to draft a post.
+---
+
+Your agent connects through Peal's MCP server. MCP is the standard way AI apps talk to other tools. It's included on every plan.
+
+## Let your agent set it up
+
+Paste this into a coding agent such as Claude Code, Cursor, or Codex:
+
+```text
+Connect Peal to this agent. Read https://peal.social/docs/mcp.md and follow the steps for the app you're running in. Then list my connected accounts.
+```
+
+## Or do it yourself
+
+<StepList>
+
+### Add the server
+
+The address is the same for every app:
+
+```text
+https://api.peal.social/api/mcp
+```
+
+In Claude Code, that's one command:
+
+```bash
+claude mcp add --transport http peal https://api.peal.social/api/mcp
+```
+
+For Claude Desktop, Cursor, Codex, OpenCode, and VS Code, copy the setup from [Connect with MCP](/docs/mcp).
+
+### Sign in
+
+The first time your agent uses Peal, a browser window opens. Sign in, check the workspace and the permissions the agent asks for, and approve.
+
+Want an agent that can draft but never publish? Connect it with a [restricted API key](/docs/agents/permissions#choose-what-it-can-do) instead.
+
+### Ask for something
+
+Start with a question that only reads data:
+
+```text
+Which social accounts are connected in Peal, and what's scheduled this week?
+```
+
+Then ask for a draft:
+
+```text
+Draft a LinkedIn post in Peal about our winter menu. Keep it under 600 characters and don't schedule it.
+```
+
+Open **Publish** in Peal and the draft is there, ready to edit.
+
+</StepList>
+
+## What it can't do
+
+An agent can propose a change to your ads, but it can't approve one. It can't cancel your plan, delete your workspace, or connect accounts either. A post that includes YouTube needs a person's approval before an agent can schedule it. [See the full list](/docs/agents/permissions)
+
+## Prompts to try
+
+- "Turn this blog post into a LinkedIn post and a Bluesky thread. Save both as drafts."
+- "Look at last month's posts and tell me which topics got the most comments."
+- "Put next week's drafts in a review batch for Dana."
+- "The retargeting campaign is doing well. Propose raising its daily budget by 15% and explain why."
+
+## Next steps
+
+<Cards>
+  <Card title="See every tool" href="/docs/agents/tools" icon="wrench">
+    What your agent can read and change.
+  </Card>
+  <Card title="Install the skill" href="/docs/agents/skill" icon="sparkles">
+    Teach your agent Peal's rules up front.
+  </Card>
+</Cards>

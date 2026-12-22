@@ -1,7 +1,9 @@
 ---
+import { cn } from "@peal/ui/tokens";
 import { getCollection } from "astro:content";
 
 import CornerNodes from "../components/blocks/corner-nodes.astro";
+import DocsHeader from "../components/docs/docs-header.astro";
 import DocsSidebar from "../components/docs/docs-sidebar.astro";
 import Breadcrumbs from "../components/primitives/breadcrumbs.astro";
 import Icon from "../components/primitives/icon.astro";
@@ -10,7 +12,7 @@ import PaginationLinks from "../components/primitives/pagination-links.astro";
 import PillNav from "../components/primitives/pill-nav.astro";
 import TableOfContents from "../components/primitives/table-of-contents.astro";
 import type { TocHeading } from "../components/primitives/table-of-contents.astro";
-import type { DocsSectionId } from "../lib/site-content.ts";
+import type { DocsSectionId } from "../lib/docs-nav.ts";
 import {
   buildDocsPagination,
   buildDocsSidebarGroups,
@@ -20,39 +22,46 @@ import {
 import BaseLayout from "./base-layout.astro";
 
 interface Props {
-  description?: string;
+  /** Page id whose ASCII artwork to show beside the title. */
+  artId?: string;
+  description: string;
   editUrl?: string;
+  /** Small label above the title, such as the endpoint's group. */
+  eyebrow?: string;
   headings?: readonly TocHeading[];
-  markdownUrl?: string;
-  section?: DocsSectionId;
-  slug?: string;
-  title?: string;
+  markdownUrl: string;
+  /** Set to false when the page body opens with the description itself. */
+  showDescription?: boolean;
+  tab: DocsSectionId;
+  title: string;
+  /** Drops the "On this page" column so two-column pages have room. */
+  wide?: boolean;
 }
 
 const {
-  description = "Peal V2 technical documentation for social scheduling, Meta/Google Ads Change Sheets, Remote MCP, Fern SDKs, and self-hosting.",
+  artId,
+  description,
   editUrl,
+  eyebrow,
   headings = [],
   markdownUrl,
-  section = "guides",
-  slug,
-  title = "Documentation",
+  showDescription = true,
+  tab,
+  title,
+  wide = false,
 } = Astro.props;
 
 const currentPath = Astro.url.pathname.replace(/\/$/u, "") || "/";
 const allDocs = await getCollection("docs");
-const sidebarGroups = buildDocsSidebarGroups(allDocs);
-const topTabs = buildDocsTopTabs(section);
-const pagination = buildDocsPagination(allDocs, slug ?? null);
-
-const resolvedMarkdownUrl =
-  markdownUrl ?? (slug === undefined ? "/llms.txt" : `/docs/${slug}.md`);
+const sidebarGroups = buildDocsSidebarGroups(allDocs, tab, currentPath);
+const topTabs = buildDocsTopTabs(tab);
+const pagination = buildDocsPagination(allDocs, currentPath);
 
 const canonicalUrl = new URL(currentPath, SITE_ORIGIN).href;
 
 const breadcrumbItems =
-  slug === undefined
-    ? [{ href: "/", label: "Home" }, { label: "Documentation" }]
+  currentPath === "/docs"
+    ? [{ href: "/", label: "Home" }, { label: "Docs" }]
     : [
         { href: "/", label: "Home" },
         { href: "/docs", label: "Docs" },
@@ -66,7 +75,7 @@ const breadcrumbItems =
       rel="alternate"
       type="text/markdown"
       title={`${title} (Markdown)`}
-      href={resolvedMarkdownUrl}
+      href={markdownUrl}
     />
   </Fragment>
 
@@ -93,33 +102,44 @@ const breadcrumbItems =
   </div>
 
   <!-- 3-column architectural reading frame inside continuous 1180px vertical rail -->
-  <div class="border-border mx-auto grid max-w-[1180px] grid-cols-1 border-x lg:grid-cols-[264px_minmax(0,1fr)] xl:grid-cols-[264px_minmax(0,1fr)_208px]">
+  <div
+    class={cn(
+      "border-border mx-auto grid max-w-[1180px] grid-cols-1 border-x lg:grid-cols-[264px_minmax(0,1fr)]",
+      !wide && "xl:grid-cols-[264px_minmax(0,1fr)_208px]"
+    )}
+  >
     <aside
       aria-label="Documentation navigation"
-      class="border-border hidden border-r px-4 py-6 lg:sticky lg:top-[72px] lg:block lg:max-h-[calc(100vh-72px)] lg:self-start lg:overflow-y-auto"
+      class="hidden px-4 py-6 lg:sticky lg:top-[72px] lg:block lg:max-h-[calc(100vh-72px)] lg:self-start lg:overflow-y-auto"
     >
       <DocsSidebar groups={sidebarGroups} currentPath={currentPath} />
     </aside>
 
-    <div class="min-w-0 px-6 py-8 sm:px-8 sm:py-10">
-      <div class="mx-auto max-w-[70ch]">
+    <div class="border-border min-w-0 px-6 py-8 sm:px-8 sm:py-10 lg:border-l">
+      <div class={cn("mx-auto", !wide && "max-w-[70ch]")}>
         <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
           <Breadcrumbs items={breadcrumbItems} jsonLd={true} />
           <PageActions
-            markdownUrl={resolvedMarkdownUrl}
+            markdownUrl={markdownUrl}
             canonicalUrl={canonicalUrl}
             mcpUrl="https://api.peal.social/api/mcp"
             editUrl={editUrl}
           />
         </div>
 
-        {headings.length > 0 && (
+        {headings.length > 0 && !wide && (
           <div class="mb-6 xl:hidden">
             <TableOfContents headings={headings} title="On this page" />
           </div>
         )}
 
         <article class="docs-prose min-w-0">
+          <DocsHeader
+            artId={artId}
+            description={showDescription ? description : undefined}
+            eyebrow={eyebrow}
+            title={title}
+          />
           <slot />
         </article>
 
@@ -131,12 +151,13 @@ const breadcrumbItems =
       </div>
     </div>
 
+    {!wide && (
     <aside class="border-border hidden border-l p-6 xl:block">
       {headings.length > 0 && (
         <TableOfContents headings={headings} title="On this page">
           <div slot="footer" class="space-y-2 text-xs">
             <a
-              href={resolvedMarkdownUrl}
+              href={markdownUrl}
               class="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 transition-colors duration-150"
             >
               <Icon name="fileText" size={14} />
@@ -146,6 +167,7 @@ const breadcrumbItems =
         </TableOfContents>
       )}
     </aside>
+    )}
   </div>
 
   <!-- Mobile docs navigation drawer (native <dialog>, static markup) -->

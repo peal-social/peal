@@ -1,0 +1,53 @@
+---
+title: Connect accounts
+description: Link social accounts to your workspace, keep them connected, and disconnect them.
+---
+
+Only workspace owners can connect or disconnect accounts. If the account belongs to a client, send them a [connect link](/docs/guides/client-connect-links) instead of asking for their password.
+
+## Add an account
+
+1. Go to **Settings > Connections** and select **Add connection**.
+2. Choose the network.
+3. Sign in on the network's own page and approve the permissions it lists.
+
+You're sent back to Peal and the account appears in the list. Approve every permission the network asks for. If you untick one, publishing or analytics can fail later.
+
+<Screenshot
+  name="connections"
+  height={760}
+  alt="The Connections page, listing eight accounts with their status and one TikTok account to reconnect"
+/>
+
+### What to choose for each network
+
+| Network   | Connect this                                                          |
+| --------- | --------------------------------------------------------------------- |
+| LinkedIn  | Your personal profile, or a company page you're an admin of           |
+| Instagram | A professional account linked to a Facebook page you manage           |
+| Facebook  | A page. Meta doesn't let apps post to personal profiles.              |
+| Bluesky   | Sign in, or enter your handle with an app password                    |
+| Others    | The account you want to post from. Check that you're signed in to it. |
+
+## Reconnect an account
+
+Peal renews access on its own when it can. When it can't, the connection shows **Expiring soon** or **Reconnect required**, and owners get an email.
+
+Open **Settings > Connections**, find the account, and select **Reconnect OAuth**. Posts already scheduled for that account stay as they are.
+
+<Callout tone="tip">
+  Reconnect before the next scheduled post. A post that's due while access is
+  missing will fail, and you'll have to retry it.
+</Callout>
+
+## Disconnect an account
+
+Open the account's menu in **Settings > Connections** and disconnect it. Peal deletes the stored token. Posts that are already live stay on the network.
+
+You can also remove Peal's access from the network's own settings.
+
+## Something went wrong
+
+- **The network says the app isn't allowed.** You may not be an admin of that page. Ask someone who is to connect it, or send them a connect link.
+- **The wrong account connected.** Your browser was signed in to another account on that network. Sign out there and try again.
+- **A network shows "Not configured on server".** You're on a self-hosted Peal that has no app for that network yet. [Register platform apps](/docs/self-hosting/platform-apps)
