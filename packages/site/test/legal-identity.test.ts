@@ -55,6 +55,9 @@ const normalizeHtmlText = (html: string): string =>
     .replaceAll(/\s+/gu, " ")
     .trim();
 
+const readRepo = (relPath: string): string =>
+  readFileSync(path.join(repoRoot, relPath), "utf-8");
+
 describe("@peal/site legal operator identity", () => {
   it("keeps SIREN, SIRET, VAT number, and entity identity mutually consistent", () => {
     const siren = stripWhitespace(legalEntity.siren);
@@ -187,6 +190,53 @@ describe("@peal/site legal operator identity", () => {
     expect(noticeSource).toContain("European Union jurisdiction");
     expect(euConfigSource).toContain('cloudflareJurisdiction: "eu"');
     expect(siteStackSource).toContain("Cloudflare.Website");
+  });
+
+  it("describes cancellation and withdrawal exactly as the product performs them", () => {
+    const terms = normalizeHtmlText(
+      readRepo("packages/site/src/pages/legal/terms-of-service.astro")
+    );
+
+    const sectionText = (from: string, to: string): string =>
+      terms.slice(terms.lastIndexOf(from), terms.lastIndexOf(to));
+
+    const cancellation = sectionText(
+      "Cancelling a Paid Plan",
+      "14-Day Right of Withdrawal"
+    );
+
+    const withdrawal = sectionText(
+      "14-Day Right of Withdrawal",
+      "Connected Platform Rules"
+    );
+
+    // The button labels quoted to the reader are the ones the app renders.
+    const billingView = readRepo(
+      "packages/app/src/features/settings/WorkspaceSettingsViews.ts"
+    );
+
+    const modals = readRepo("packages/app/src/features/modals/AppModals.ts");
+
+    expect(cancellation).toContain("Cancel plan");
+    expect(billingView).toContain('children: ["Cancel plan"]');
+    expect(cancellation).toContain("Confirm cancellation");
+    expect(modals).toContain('children: ["Confirm cancellation"]');
+
+    // Checkout never collects an express request to start during the 14 days, so
+    // Article L221-25 leaves no amount to keep: the terms must promise a full refund.
+    const billingRoutes = readRepo("packages/server/src/http/BillingRoutes.ts");
+
+    expect(billingRoutes).not.toMatch(/consent_collection|custom_text/u);
+    expect(withdrawal).toContain("refund everything you paid");
+    expect(withdrawal).not.toMatch(/in proportion|pro[- ]rata/iu);
+
+    // No server route performs a withdrawal, so the terms may only offer email and post.
+    expect(billingRoutes).not.toMatch(/withdraw/iu);
+    expect(withdrawal).not.toMatch(
+      /withdraw (?:online|from contract here)|confirm withdrawal/iu
+    );
+    expect(withdrawal).toContain("{legalEntity.email}");
+    expect(withdrawal).toContain("{legalEntity.registeredOffice}");
   });
 
   it("makes the legal notice reachable from the homepage footer, legal hub, sitemap, llms.txt, and search index", () => {

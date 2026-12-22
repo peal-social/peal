@@ -9,9 +9,12 @@ const sections: readonly LegalTocItem[] = [
   { id: "operator", label: "Who We Are" },
   { id: "accounts-and-workspaces", label: "Accounts & Workspaces" },
   { id: "billing-and-plans", label: "Flat USD Billing & Plans" },
+  { id: "cancellation", label: "Cancelling a Paid Plan" },
+  { id: "right-of-withdrawal", label: "14-Day Right of Withdrawal" },
   { id: "platform-compliance", label: "Connected Platform Rules" },
   { id: "ads-safety", label: "Ads Guardrails & Responsibility" },
   { id: "open-source-licensing", label: "Open-Source Licensing" },
+  { id: "governing-law", label: "Governing Law & Disputes" },
   { id: "consumer-mediation", label: "Consumer Mediation" },
   { id: "contact", label: "Contact" },
 ];
@@ -47,10 +50,79 @@ const sections: readonly LegalTocItem[] = [
   <h2 id="billing-and-plans">Flat USD Billing &amp; Plans</h2>
   <p>
     Peal Cloud plans are billed monthly in USD ($0 Free, $29 Pro, $49 Agency,
-    $99 Scale) via Stripe. Prices exclude any applicable tax. You may upgrade,
-    downgrade, or cancel at any time; cancellations take effect at the end of
-    the current billing period.
+    $99 Scale) via Stripe. Prices exclude any applicable tax. A paid
+    plan has no fixed term: it renews each month until you cancel it. You may
+    upgrade, downgrade, or{" "}
+    <a href="#cancellation">cancel</a> at any time.
   </p>
+
+  <h2 id="cancellation">Cancelling a Paid Plan</h2>
+  <p>
+    A workspace owner can cancel online at any time, with no notice period and
+    no fee: in <strong>Settings &gt; Billing</strong>, select{" "}
+    <strong>Cancel plan</strong>, then <strong>Confirm cancellation</strong>.
+    The plan stays active until the end of the billing period you have paid for.
+    The workspace then moves to the Free plan and keeps its posts and drafts.
+  </p>
+  <p>
+    If you cannot sign in, email{" "}
+    <a href={`mailto:${legalEntity.email}`}>{legalEntity.email}</a> from the
+    address on your account and name the workspace. We may ask you to confirm
+    that you own it.
+  </p>
+  <p>
+    Deleting a workspace also cancels its subscription, without waiting for the
+    end of the billing period. We do not refund the unused part of a period
+    after a cancellation or a deletion, unless you are withdrawing within 14
+    days or the law requires it.
+  </p>
+
+  <h2 id="right-of-withdrawal">14-Day Right of Withdrawal</h2>
+  <p>
+    If you are a consumer, you can withdraw from a paid plan within 14 days of
+    the day you subscribe, without giving a reason (French Consumer Code,
+    Article L221-18). Using Peal during those 14 days does not end this right.
+    The exception in Article L221-28 covers services that have been fully
+    performed, and a monthly plan is still running. This right does not apply if
+    you subscribe for business purposes.
+  </p>
+  <p>
+    To withdraw, tell us clearly before the 14 days end. Email{" "}
+    <a href={`mailto:${legalEntity.email}`}>{legalEntity.email}</a> or write to{" "}
+    {legalEntity.name}, {legalEntity.registeredOffice}. You can use the form
+    below, but you do not have to. <strong>Cancel plan</strong> in the app is
+    not a withdrawal: it ends the plan at the end of the billing period and does
+    not refund it.
+  </p>
+  <p>
+    We then end the plan and refund everything you paid for it, at the latest 14
+    days after we hear from you. We use the payment method you paid with, unless
+    you agree to another one, and we charge no fee.
+  </p>
+  <h3>Model withdrawal form</h3>
+  <p>
+    Complete and return this form only if you wish to withdraw from the
+    contract.
+  </p>
+  <blockquote>
+    <p>
+      To {legalEntity.name}, {legalEntity.registeredOffice},{" "}
+      {legalEntity.email}:
+    </p>
+    <p>
+      I/We (*) hereby give notice that I/We (*) withdraw from my/our (*)
+      contract for the provision of the following service: a Peal Cloud paid
+      plan.
+    </p>
+    <p>Ordered on (*)/received on (*):</p>
+    <p>Name of consumer(s):</p>
+    <p>Address of consumer(s):</p>
+    <p>
+      Signature of consumer(s) (only if this form is notified on paper):
+    </p>
+    <p>Date:</p>
+    <p>(*) Delete as appropriate.</p>
+  </blockquote>
 
   <h2 id="platform-compliance">Connected Platform Rules</h2>
   <p>
@@ -105,6 +177,23 @@ const sections: readonly LegalTocItem[] = [
     <code>@peal/shared</code>, <code>@peal/skills</code>, and the external
     TypeScript &amp; Python SDK repositories) are licensed under{" "}
     <strong>Apache-2.0</strong>.
+  </p>
+
+  <h2 id="governing-law">Governing Law &amp; Disputes</h2>
+  <p>
+    These terms are governed by French law. If you are a consumer, you also keep
+    the protection of the mandatory rules of the country where you live, and the
+    legal guarantee of conformity for digital services (French Consumer Code,
+    Articles L224-25-12 and following).
+  </p>
+  <p>
+    If something goes wrong, write to us first at{" "}
+    <a href="mailto:legal@peal.social">legal@peal.social</a> so we can try to
+    settle it. A consumer can then use{" "}
+    <a href="#consumer-mediation">consumer mediation</a> free of charge, or go
+    to any court the law allows, including the courts of the place where they
+    live. A dispute with a business customer goes to the courts that have
+    jurisdiction over our registered office.
   </p>
 
   <h2 id="consumer-mediation">Consumer Mediation</h2>
