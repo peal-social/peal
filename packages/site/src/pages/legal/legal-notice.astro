@@ -1,0 +1,107 @@
+---
+import type { LegalTocItem } from "../../components/blocks/legal-doc-layout.astro";
+import LegalDocLayout from "../../components/blocks/legal-doc-layout.astro";
+import OperatorIdentity from "../../components/blocks/operator-identity.astro";
+import {
+  consumerMediator,
+  hostingProviders,
+  legalEntity,
+} from "../../lib/legal-entity.ts";
+
+const sections: readonly LegalTocItem[] = [
+  { id: "publisher", label: "Publisher" },
+  { id: "hosting", label: "Hosting" },
+  { id: "consumer-mediation", label: "Consumer mediation" },
+  { id: "intellectual-property", label: "Intellectual property" },
+  { id: "personal-data", label: "Personal data" },
+];
+---
+
+<LegalDocLayout
+  title="Legal Notice"
+  description="Who publishes and hosts peal.social and the Peal app, and which consumer mediator handles disputes."
+  effectiveDate="December 22, 2026"
+  lastUpdated="December 22, 2026"
+  sections={sections}
+>
+  <h2 id="publisher">Publisher</h2>
+  <p>
+    French law asks every online service to say who publishes and hosts it
+    (Article 1-1 of law no. 2004-575 of 21 June 2004). This page covers{" "}
+    <code>peal.social</code>, <code>app.peal.social</code> and{" "}
+    <code>api.peal.social</code>.
+  </p>
+  <p>
+    They are published by {legalEntity.name}, a {legalEntity.legalForm} (
+    <em>{legalEntity.legalFormFrench}</em>) with a share capital of{" "}
+    {legalEntity.shareCapital}.
+  </p>
+  <OperatorIdentity variant="full" />
+  <p>
+    The director of publication is {legalEntity.director},{" "}
+    {legalEntity.directorRole}.
+  </p>
+
+  <h2 id="hosting">Hosting</h2>
+  <p>
+    The app, the API and the database (<code>app.peal.social</code>,{" "}
+    <code>api.peal.social</code>) run on servers of{" "}
+    {hostingProviders.scaleway.name}, {hostingProviders.scaleway.address},{" "}
+    {hostingProviders.scaleway.phone}, in Paris.
+  </p>
+  <p>
+    The website (<code>peal.social</code>) is hosted by{" "}
+    {hostingProviders.cloudflare.name}, {hostingProviders.cloudflare.address},{" "}
+    {hostingProviders.cloudflare.phone}. Cloudflare also stores the media files
+    uploaded to Peal, in its European Union jurisdiction.
+  </p>
+  <p>
+    The <a href="/legal/privacy-policy#sub-processors">Privacy Policy</a> lists
+    every provider we use.
+  </p>
+
+  <h2 id="consumer-mediation">Consumer mediation</h2>
+  <p>
+    If you are a consumer, have sent us a written complaint and could not settle
+    the dispute with us, you can refer it to a consumer mediator free of charge.
+    Our mediator is {consumerMediator.name} (membership{" "}
+    {consumerMediator.membership}):
+  </p>
+  <ul>
+    <li>
+      by post: {consumerMediator.name}, {consumerMediator.address}
+    </li>
+    <li>
+      by email:{" "}
+      <a href={`mailto:${consumerMediator.email}`}>{consumerMediator.email}</a>
+    </li>
+    <li>
+      online:{" "}
+      <a
+        href={consumerMediator.url}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        sasmediationsolution-conso.fr
+      </a>
+    </li>
+  </ul>
+
+  <h2 id="intellectual-property">Intellectual property</h2>
+  <p>
+    The Peal name and logo, and the text and pictures of this website, belong to{" "}
+    {legalEntity.name}. The names and logos of the platforms Peal connects to
+    belong to their owners. Peal&apos;s source code is open source under the
+    licences described in{" "}
+    <a href="/legal/security#licensing">Security &amp; Licensing</a>, which
+    grant no right to the Peal name or logo.
+  </p>
+
+  <h2 id="personal-data">Personal data</h2>
+  <p>
+    The <a href="/legal/privacy-policy">Privacy Policy</a> explains how we
+    process personal data and how to use your rights. Write to{" "}
+    <a href={`mailto:${legalEntity.privacyEmail}`}>{legalEntity.privacyEmail}</a>{" "}
+    with any question.
+  </p>
+</LegalDocLayout>

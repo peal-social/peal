@@ -440,6 +440,9 @@ describe("@peal/site documentation and marketing invariants", () => {
     );
     expect(existsSync(path.join(siteRoot, "dist/legal/index.html"))).toBe(true);
     expect(
+      existsSync(path.join(siteRoot, "dist/legal/legal-notice/index.html"))
+    ).toBe(true);
+    expect(
       existsSync(path.join(siteRoot, "dist/legal/privacy-policy/index.html"))
     ).toBe(true);
     expect(
@@ -471,6 +474,8 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(builtRedirects).toContain(
       "/data-deletion/ /legal/data-deletion/ 301"
     );
+    expect(builtRedirects).toContain("/legal-notice /legal/legal-notice/ 301");
+    expect(builtRedirects).toContain("/legal-notice/ /legal/legal-notice/ 301");
     expect(existsSync(path.join(siteRoot, "dist/privacy/index.html"))).toBe(
       false
     );
@@ -479,6 +484,9 @@ describe("@peal/site documentation and marketing invariants", () => {
     );
     expect(
       existsSync(path.join(siteRoot, "dist/data-deletion/index.html"))
+    ).toBe(false);
+    expect(
+      existsSync(path.join(siteRoot, "dist/legal-notice/index.html"))
     ).toBe(false);
 
     // Legal hub & Meta/Threads Data Deletion instructions page invariants
@@ -977,7 +985,10 @@ describe("@peal/site documentation and marketing invariants", () => {
     }
 
     for (const legalRelPath of [
+      "src/pages/legal/legal-notice.astro",
       "src/pages/legal/privacy-policy.astro",
+      "src/pages/legal/terms-of-service.astro",
+      "src/pages/legal/cookie-policy.astro",
       "src/pages/legal/security.astro",
       "src/pages/legal/data-deletion.astro",
     ]) {
@@ -995,7 +1006,7 @@ describe("@peal/site documentation and marketing invariants", () => {
         /\b90[- ]days?\b.{0,60}backups/iu
       );
       expect(normalizedLegalText, legalRelPath).not.toMatch(
-        /encrypted backups/iu
+        /\bencrypted\b.{0,40}\bbackups?\b/iu
       );
     }
 

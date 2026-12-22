@@ -1,0 +1,81 @@
+---
+import { legalEntity } from "../../lib/legal-entity.ts";
+
+export interface Props {
+  variant: "full" | "controller";
+}
+
+const { variant } = Astro.props;
+---
+
+{
+  variant === "full" ? (
+    <ul>
+      <li>
+        <strong>Company:</strong> {legalEntity.name}, a {legalEntity.legalForm}{" "}
+        (<em>{legalEntity.legalFormFrench}</em>) with a share capital of{" "}
+        {legalEntity.shareCapital}.
+      </li>
+      <li>
+        <strong>Registered office:</strong> {legalEntity.registeredOffice}
+      </li>
+      <li>
+        <strong>Trade and Companies Register:</strong> RCS{" "}
+        {legalEntity.registry}, SIREN {legalEntity.siren}
+      </li>
+      <li>
+        <strong>SIRET:</strong> {legalEntity.siret}
+      </li>
+      <li>
+        <strong>VAT number:</strong> {legalEntity.vatNumber}
+      </li>
+      <li>
+        <strong>Activity code (APE):</strong> {legalEntity.activityCode} (
+        {legalEntity.activityLabel})
+      </li>
+      <li>
+        <strong>Telephone:</strong>{" "}
+        <a href={legalEntity.phoneHref}>{legalEntity.phone}</a>
+      </li>
+      <li>
+        <strong>Email:</strong>{" "}
+        <a href={`mailto:${legalEntity.email}`}>{legalEntity.email}</a>
+      </li>
+    </ul>
+  ) : (
+    <ul>
+      <li>
+        <strong>Controller:</strong> {legalEntity.name}, a{" "}
+        {legalEntity.legalForm} (<em>{legalEntity.legalFormFrench}</em>) with a
+        share capital of {legalEntity.shareCapital}
+      </li>
+      <li>
+        <strong>Registered office:</strong> {legalEntity.registeredOffice}
+      </li>
+      <li>
+        <strong>Trade and Companies Register:</strong> RCS{" "}
+        {legalEntity.registry}, SIREN {legalEntity.siren}
+      </li>
+      <li>
+        <strong>SIRET:</strong> {legalEntity.siret}
+      </li>
+      <li>
+        <strong>VAT number:</strong> {legalEntity.vatNumber}
+      </li>
+      <li>
+        <strong>Telephone:</strong>{" "}
+        <a href={legalEntity.phoneHref}>{legalEntity.phone}</a>
+      </li>
+      <li>
+        <strong>Email:</strong>{" "}
+        <a href={`mailto:${legalEntity.email}`}>{legalEntity.email}</a>
+      </li>
+      <li>
+        <strong>Privacy email:</strong>{" "}
+        <a href={`mailto:${legalEntity.privacyEmail}`}>
+          {legalEntity.privacyEmail}
+        </a>
+      </li>
+    </ul>
+  )
+}

@@ -179,7 +179,7 @@ export const GET: APIRoute = async () => {
     },
     {
       description:
-        "Privacy Policy, Terms of Service, Cookie Policy, and Security & Licensing.",
+        "Legal Notice, Privacy Policy, Terms of Service, Cookie Policy, and Security & Licensing.",
       href: "/legal",
       keywords: ["legal", "privacy", "terms", "cookies", "security", "agpl"],
       section: "site",
@@ -192,6 +192,21 @@ export const GET: APIRoute = async () => {
       keywords: ["privacy", "policy", "gdpr", "encryption", "retention"],
       section: "site",
       title: "Privacy Policy",
+    },
+    {
+      description:
+        "Who publishes and hosts peal.social and the Peal app, and which consumer mediator handles disputes.",
+      href: "/legal/legal-notice",
+      keywords: [
+        "legal notice",
+        "mentions légales",
+        "publisher",
+        "hosting",
+        "siret",
+        "mediator",
+      ],
+      section: "site",
+      title: "Legal Notice",
     },
     {
       description:
