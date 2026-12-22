@@ -47,17 +47,20 @@ const CANCELLED_SCHEDULED_VALUE = JSON.stringify("cancelled");
 export const DOMAIN_RECEIPT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 export const DOMAIN_DELIVERY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 export const DOMAIN_CANCELLED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+export const DOMAIN_REWRITE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface DomainRetentionOptions {
   readonly cancelledMs?: number;
   readonly deliveriesMs?: number;
   readonly receiptsMs?: number;
+  readonly rewritesMs?: number;
 }
 
 export interface DomainRetentionSummary {
   readonly cancelledPruned: number;
   readonly deliveriesPruned: number;
   readonly receiptsPruned: number;
+  readonly rewritesPruned: number;
   readonly totalPruned: number;
 }
 
@@ -174,15 +177,21 @@ export const invalidatePostgresObjectCacheForWorkspace = (
     { concurrency: "unbounded", discard: true },
   );
 
+type DomainRetentionMode =
+  | "plain"
+  | "cancelled_scheduled"
+  | "completed_rewrite"
+  | "settled_revision";
+
 interface DomainRetentionKind {
-  readonly bucket: "receipts" | "deliveries" | "cancelled";
-  readonly cancelledOnly: boolean;
+  readonly bucket: "receipts" | "deliveries" | "cancelled" | "rewrites";
+  readonly mode: DomainRetentionMode;
   readonly prefix: string;
   readonly windowMs: number;
 }
 
 const backfillMissingDomainTimestamps = (sql: SqlClient, now: number, kind: DomainRetentionKind) =>
-  kind.cancelledOnly
+  kind.mode === "cancelled_scheduled"
     ? sql`
         UPDATE alchemy_domain_objects
         SET at = ${now}
@@ -209,8 +218,8 @@ const notifyPrunedDomainRows = (rows: readonly DeletedDomainRow[]): void => {
 const sweepDomainRetentionKind = (
   sql: SqlClient,
   deleteBatchQuery: (req: {
-    readonly cancelledOnly: boolean;
     readonly cutoff: number;
+    readonly mode: DomainRetentionMode;
     readonly prefix: string;
   }) => Effect.Effect<readonly DeletedDomainRow[], SqlError.SqlError | Schema.SchemaError>,
   now: number,
@@ -223,8 +232,8 @@ const sweepDomainRetentionKind = (
 
     for (let batch = 0; batch < DOMAIN_RETENTION_MAX_BATCHES_PER_KIND; batch += 1) {
       const deleted = yield* deleteBatchQuery({
-        cancelledOnly: kind.cancelledOnly,
         cutoff,
+        mode: kind.mode,
         prefix: kind.prefix,
       });
       notifyPrunedDomainRows(deleted);
@@ -262,12 +271,14 @@ export const listPostgresWorkspaceAnalyticsIds = (
 };
 
 /**
- * Periodically sweeps expired domain dedupe rows (`receipt:`, `decided:`, `seen:`, and
- * cancelled `scheduled:` markers) from `alchemy_domain_objects` by `at` timestamp.
+ * Periodically sweeps expired domain dedupe rows (`receipt:`, `decided:`, `seen:`,
+ * cancelled `scheduled:`, completed `rw:`, and settled `revised:` markers) from
+ * `alchemy_domain_objects` by `at` timestamp.
  *
  * Replaces per-write KV `aged:*` scans disabled via `{ retention: false }` while keeping
  * retention windows at or above upstream `@alchemy.run/domain/EffectCluster` defaults
- * (30 days for receipts/decisions, 7 days for policy deliveries and cancelled schedules).
+ * (30 days for receipts/decisions, 7 days for policy deliveries, cancelled schedules,
+ * completed rewrite receipts, and settled view revision markers).
  */
 export const prunePostgresDomainRetentionOnce = (
   sql: SqlClient,
@@ -278,50 +289,104 @@ export const prunePostgresDomainRetentionOnce = (
     const receiptsMs = Math.max(0, options.receiptsMs ?? DOMAIN_RECEIPT_RETENTION_MS);
     const deliveriesMs = Math.max(0, options.deliveriesMs ?? DOMAIN_DELIVERY_RETENTION_MS);
     const cancelledMs = Math.max(0, options.cancelledMs ?? DOMAIN_CANCELLED_RETENTION_MS);
+    const rewritesMs = Math.max(0, options.rewritesMs ?? DOMAIN_REWRITE_RETENTION_MS);
 
     const deleteBatchQuery = SqlSchema.findAll({
       Request: Schema.Struct({
-        cancelledOnly: Schema.Boolean,
         cutoff: Schema.Finite,
+        mode: Schema.Literals([
+          "plain",
+          "cancelled_scheduled",
+          "completed_rewrite",
+          "settled_revision",
+        ]),
         prefix: Schema.String,
       }),
       Result: DeletedDomainRowSchema,
-      execute: (req) =>
-        req.cancelledOnly
-          ? sql`
-              DELETE FROM alchemy_domain_objects
-              WHERE (object, key) IN (
-                SELECT object, key FROM alchemy_domain_objects
-                WHERE at < ${req.cutoff}
-                  AND starts_with(key, ${req.prefix})
-                  AND value = ${CANCELLED_SCHEDULED_VALUE}
-                LIMIT ${DOMAIN_RETENTION_BATCH_SIZE}
-              )
-                AND at < ${req.cutoff}
+      execute: (req) => {
+        if (req.mode === "cancelled_scheduled") {
+          return sql`
+            DELETE FROM alchemy_domain_objects
+            WHERE (object, key) IN (
+              SELECT object, key FROM alchemy_domain_objects
+              WHERE at < ${req.cutoff}
+                AND starts_with(key, ${req.prefix})
                 AND value = ${CANCELLED_SCHEDULED_VALUE}
-              RETURNING object, key
-            `
-          : sql`
-              DELETE FROM alchemy_domain_objects
-              WHERE (object, key) IN (
-                SELECT object, key FROM alchemy_domain_objects
-                WHERE at < ${req.cutoff}
-                  AND starts_with(key, ${req.prefix})
-                LIMIT ${DOMAIN_RETENTION_BATCH_SIZE}
-              )
-                AND at < ${req.cutoff}
-              RETURNING object, key
-            `,
+              LIMIT ${DOMAIN_RETENTION_BATCH_SIZE}
+            )
+              AND at < ${req.cutoff}
+              AND value = ${CANCELLED_SCHEDULED_VALUE}
+            RETURNING object, key
+          `;
+        }
+
+        if (req.mode === "completed_rewrite") {
+          return sql`
+            DELETE FROM alchemy_domain_objects
+            WHERE (object, key) IN (
+              SELECT o.object, o.key FROM alchemy_domain_objects AS o
+              WHERE o.at < ${req.cutoff}
+                AND starts_with(o.key, ${req.prefix})
+                AND o.value LIKE '%"done":true%'
+                AND NOT EXISTS (
+                  SELECT 1 FROM alchemy_domain_objects AS j
+                  WHERE j.object = o.object AND j.key = 'rw-job'
+                )
+              LIMIT ${DOMAIN_RETENTION_BATCH_SIZE}
+            )
+              AND at < ${req.cutoff}
+            RETURNING object, key
+          `;
+        }
+
+        if (req.mode === "settled_revision") {
+          return sql`
+            DELETE FROM alchemy_domain_objects
+            WHERE (object, key) IN (
+              SELECT o.object, o.key FROM alchemy_domain_objects AS o
+              WHERE o.at < ${req.cutoff}
+                AND starts_with(o.key, ${req.prefix})
+                AND NOT EXISTS (
+                  SELECT 1 FROM alchemy_domain_objects AS w
+                  WHERE w.object = o.object
+                    AND w.key = 'rev-wait:' || substring(o.key FROM 9)
+                )
+              LIMIT ${DOMAIN_RETENTION_BATCH_SIZE}
+            )
+              AND at < ${req.cutoff}
+            RETURNING object, key
+          `;
+        }
+
+        return sql`
+          DELETE FROM alchemy_domain_objects
+          WHERE (object, key) IN (
+            SELECT object, key FROM alchemy_domain_objects
+            WHERE at < ${req.cutoff}
+              AND starts_with(key, ${req.prefix})
+            LIMIT ${DOMAIN_RETENTION_BATCH_SIZE}
+          )
+            AND at < ${req.cutoff}
+          RETURNING object, key
+        `;
+      },
     });
 
     const kinds: readonly DomainRetentionKind[] = [
-      { bucket: "receipts", cancelledOnly: false, prefix: "receipt:", windowMs: receiptsMs },
-      { bucket: "receipts", cancelledOnly: false, prefix: "decided:", windowMs: receiptsMs },
-      { bucket: "deliveries", cancelledOnly: false, prefix: "seen:", windowMs: deliveriesMs },
-      { bucket: "cancelled", cancelledOnly: true, prefix: "scheduled:", windowMs: cancelledMs },
+      { bucket: "receipts", mode: "plain", prefix: "receipt:", windowMs: receiptsMs },
+      { bucket: "receipts", mode: "plain", prefix: "decided:", windowMs: receiptsMs },
+      { bucket: "deliveries", mode: "plain", prefix: "seen:", windowMs: deliveriesMs },
+      {
+        bucket: "cancelled",
+        mode: "cancelled_scheduled",
+        prefix: "scheduled:",
+        windowMs: cancelledMs,
+      },
+      { bucket: "rewrites", mode: "completed_rewrite", prefix: "rw:", windowMs: rewritesMs },
+      { bucket: "rewrites", mode: "settled_revision", prefix: "revised:", windowMs: rewritesMs },
     ];
 
-    const counts = { cancelled: 0, deliveries: 0, receipts: 0 };
+    const counts = { cancelled: 0, deliveries: 0, receipts: 0, rewrites: 0 };
     for (const kind of kinds) {
       counts[kind.bucket] += yield* sweepDomainRetentionKind(sql, deleteBatchQuery, now, kind);
     }
@@ -330,7 +395,8 @@ export const prunePostgresDomainRetentionOnce = (
       cancelledPruned: counts.cancelled,
       deliveriesPruned: counts.deliveries,
       receiptsPruned: counts.receipts,
-      totalPruned: counts.receipts + counts.deliveries + counts.cancelled,
+      rewritesPruned: counts.rewrites,
+      totalPruned: counts.receipts + counts.deliveries + counts.cancelled + counts.rewrites,
     };
   });
 

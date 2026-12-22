@@ -21,6 +21,7 @@ import {
   AdCredentialStoreVaultLive,
   AuthService,
   AuthServiceLive,
+  DOMAIN_REWRITE_RETENTION_MS,
   ErasureCascadeLive,
   MailerMemory,
   MediaStorageMemory,
@@ -48,6 +49,8 @@ import {
   makePaymentProviderMemory,
   makePostgresPlatformStore,
   makePostgresSqlLayer,
+  pruneDomainOrganicMetricsOnce,
+  prunePostgresDomainRetentionOnce,
   runScheduledJobRetentionOnce,
   sha256Base64UrlUnpadded,
 } from "@peal/server";
@@ -2903,6 +2906,242 @@ describePostgres(
                 yield* opStore.deleteWorkspaceData(ws);
               }
 
+              yield* sql`DELETE FROM alchemy_domain_objects WHERE object LIKE ${`%${escapeLike(suffix)}%`}`;
+            }).pipe(Effect.provide(stackLayer))
+          );
+        }),
+      { timeout: 60_000 }
+    );
+
+    it.live(
+      "PR H (live Postgres 18): trims same-day 29d cutoff crossing on next hourly sweep and prunes expired completed rw:/revised: rows while preserving in-progress guards",
+      () =>
+        Effect.gen(function* runSameDayCutoffAndRewriteCleanupTest() {
+          const databaseUrl = postgresUrl;
+
+          if (databaseUrl === undefined || databaseUrl.length === 0) {
+            return;
+          }
+
+          const suffix = `prh_hr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+          const wsCross = WorkspaceId.make(`ws_hr_${suffix}`);
+          const ytAcct = SocialAccountId.make(`sa_hr_${suffix}`);
+          const extId = `yt_hr_${suffix}`;
+          const crossKey = PostMetricKey.make(`${ytAcct}:${extId}`);
+          const stackLayer = buildPostgresStackLayer(databaseUrl);
+
+          yield* Effect.scoped(
+            Effect.gen(function* verifyHourlyCutoffAndRewritePrune() {
+              const peal = yield* PealApi.Client;
+              const auth = yield* AuthService;
+              const sql = yield* SqlClient;
+              const opStore = yield* OperationalStore;
+              const vault = yield* TokenVault;
+
+              const sysHeaders =
+                yield* auth.internalSystemHeaders("pg-prh-hourly");
+
+              const hourMs = 60 * 60 * 1000;
+              const dayMs = 24 * hourMs;
+              const sweep1Ms = Date.UTC(2026, 11, 22, 10, 0, 0);
+              const sweep2Ms = sweep1Ms + 2 * hourMs;
+              const sweep3Ms = sweep2Ms + hourMs;
+              const publishedAt = DateTime.makeUnsafe(sweep1Ms - 40 * dayMs);
+
+              yield* vault.storeSocialCredential({
+                accountRefId: ytAcct,
+                credentials: {
+                  accessToken: Redacted.make(`tok_hr_${suffix}`),
+                  externalAccountId: `ext_hr_${suffix}`,
+                  handle: `@hr_${suffix}`,
+                },
+                expiresAtMs: null,
+                platform: "youtube",
+                refreshToken: null,
+                scopes: "youtube.readonly",
+                workspaceId: wsCross,
+                xAnalyticsOptIn: false,
+              });
+
+              // Event 1: 28d 23h old at sweep1Ms (not yet expired), 29d 01h old at sweep2Ms (same UTC day!)
+              yield* peal.RecordOrganicPostMetrics(
+                new RecordOrganicPostMetrics({
+                  clicks: 1,
+                  comments: 1,
+                  externalPostId: extId,
+                  impressions: 123,
+                  likes: 4,
+                  metricKey: crossKey,
+                  platform: "youtube",
+                  postId: null,
+                  publishedAt,
+                  saves: 0,
+                  shares: 0,
+                  socialAccountId: ytAcct,
+                  source: "native",
+                  syncedAt: DateTime.makeUnsafe(
+                    sweep1Ms - (28 * dayMs + 23 * hourMs)
+                  ),
+                  views: 123,
+                  workspaceId: wsCross,
+                }),
+                { consistency: "strong", headers: sysHeaders }
+              );
+
+              // Event 2: current synced snapshot (static post; syncedAt does NOT change between sweeps)
+              yield* peal.RecordOrganicPostMetrics(
+                new RecordOrganicPostMetrics({
+                  clicks: 2,
+                  comments: 3,
+                  externalPostId: extId,
+                  impressions: 456,
+                  likes: 9,
+                  metricKey: crossKey,
+                  platform: "youtube",
+                  postId: null,
+                  publishedAt,
+                  saves: 1,
+                  shares: 1,
+                  socialAccountId: ytAcct,
+                  source: "native",
+                  syncedAt: DateTime.makeUnsafe(sweep1Ms - 1000),
+                  views: 456,
+                  workspaceId: wsCross,
+                }),
+                { consistency: "strong", headers: sysHeaders }
+              );
+
+              yield* waitForWorkspaceAnalytics(
+                peal,
+                wsCross,
+                sysHeaders,
+                (posts) => posts[crossKey]?.views === 456
+              );
+
+              // Sweep 1 (10:00Z): event 1 is 28d 23h old -> kept!
+              const res1 = yield* pruneDomainOrganicMetricsOnce(sweep1Ms);
+              expect(res1.eventsTrimmed).toBe(0);
+
+              const aggBeforeSweep2 = yield* sql<{ readonly cnt: number }>`
+                SELECT count(*)::int AS cnt FROM alchemy_domain_objects
+                WHERE object = ${`Peal.PostMetricSnapshotAggregate/${crossKey}`}
+                  AND starts_with(key, 'event:')
+                  AND value LIKE '%"views":123%'
+              `;
+
+              expect(aggBeforeSweep2[0]?.cnt).toBe(1);
+
+              // Sweep 2 (12:00Z, same UTC day): event 1 is 29d 01h old -> trimmed immediately!
+              const res2 = yield* pruneDomainOrganicMetricsOnce(sweep2Ms);
+              expect(res2.eventsTrimmed).toBe(1);
+
+              const agedDropped = yield* waitForSqlCondition(
+                Effect.map(
+                  sql<{ readonly cnt: number }>`
+                    SELECT count(*)::int AS cnt FROM alchemy_domain_objects
+                    WHERE (
+                      object = ${`Peal.PostMetricSnapshotAggregate/${crossKey}`}
+                      OR object = ${`Peal.WorkspaceAnalyticsViewV1/${wsCross}`}
+                    )
+                      AND (starts_with(key, 'event:') OR starts_with(key, 'in:') OR starts_with(key, 'entry:'))
+                      AND value LIKE '%"views":123%'
+                  `,
+                  (rows) => (rows[0]?.cnt ?? 1) === 0
+                )
+              );
+
+              expect(agedDropped).toBe(true);
+
+              const viewAfterTrim = yield* peal.WorkspaceAnalytics.get(
+                wsCross,
+                { headers: sysHeaders }
+              );
+
+              expect(viewAfterTrim?.organicPosts[crossKey]?.views).toBe(456);
+
+              // Sweep 3 (13:00Z, next hour): nothing newly expired -> reports 0 (no inflated cached count!)
+              const res3 = yield* pruneDomainOrganicMetricsOnce(sweep3Ms);
+              expect(res3.eventsTrimmed).toBe(0);
+
+              // Verify real rw: and revised: rows were created by the sweeps above
+              const rwBeforePrune = yield* sql<{ readonly cnt: number }>`
+                SELECT count(*)::int AS cnt FROM alchemy_domain_objects
+                WHERE object = ${`Peal.PostMetricSnapshotAggregate/${crossKey}`}
+                  AND starts_with(key, 'rw:')
+              `;
+
+              const revisedBeforePrune = yield* sql<{ readonly cnt: number }>`
+                SELECT count(*)::int AS cnt FROM alchemy_domain_objects
+                WHERE object = ${`Peal.WorkspaceAnalyticsViewV1/${wsCross}`}
+                  AND starts_with(key, 'revised:')
+              `;
+
+              expect(rwBeforePrune[0]?.cnt ?? 0).toBeGreaterThanOrEqual(3);
+              expect(revisedBeforePrune[0]?.cnt ?? 0).toBeGreaterThanOrEqual(1);
+
+              // Backdate completed rw: and settled revised: rows past DOMAIN_REWRITE_RETENTION_MS
+              const expiredAt =
+                Date.now() - DOMAIN_REWRITE_RETENTION_MS - 60_000;
+
+              const freshAt = Date.now();
+
+              yield* sql`
+                UPDATE alchemy_domain_objects
+                SET at = ${expiredAt}
+                WHERE (
+                  object = ${`Peal.PostMetricSnapshotAggregate/${crossKey}`}
+                  AND starts_with(key, 'rw:')
+                ) OR (
+                  object = ${`Peal.WorkspaceAnalyticsViewV1/${wsCross}`}
+                  AND starts_with(key, 'revised:')
+                )
+              `;
+
+              // Seed an active rw-job guard + an active rev-wait: guard to prove in-progress rewrites are NEVER pruned!
+              const guardAggObj = `Peal.PostMetricSnapshotAggregate/guard_${suffix}`;
+              const guardViewObj = `Peal.WorkspaceAnalyticsViewV1/guard_${suffix}`;
+
+              yield* sql`
+                INSERT INTO alchemy_domain_objects (object, key, value, at)
+                VALUES
+                  (${guardAggObj}, 'rw-job', '{"id":"active"}', ${freshAt}),
+                  (${guardAggObj}, 'rw:old_blocked', '{"result":{"changed":0},"status":{"done":true,"sent":[]}}', ${expiredAt}),
+                  (${guardViewObj}, 'rev-wait:root|src', '{"at":1}', ${freshAt}),
+                  (${guardViewObj}, 'revised:root|src', '{"at":1}', ${expiredAt})
+              `;
+
+              const retention = yield* prunePostgresDomainRetentionOnce(sql);
+              expect(retention.rewritesPruned).toBeGreaterThanOrEqual(4);
+
+              const rwAfterPrune = yield* sql<{ readonly cnt: number }>`
+                SELECT count(*)::int AS cnt FROM alchemy_domain_objects
+                WHERE object = ${`Peal.PostMetricSnapshotAggregate/${crossKey}`}
+                  AND starts_with(key, 'rw:')
+              `;
+
+              const revisedAfterPrune = yield* sql<{ readonly cnt: number }>`
+                SELECT count(*)::int AS cnt FROM alchemy_domain_objects
+                WHERE object = ${`Peal.WorkspaceAnalyticsViewV1/${wsCross}`}
+                  AND starts_with(key, 'revised:')
+              `;
+
+              expect(rwAfterPrune[0]?.cnt).toBe(0);
+              expect(revisedAfterPrune[0]?.cnt).toBe(0);
+
+              const guardedRemaining = yield* sql<{ readonly key: string }>`
+                SELECT key FROM alchemy_domain_objects
+                WHERE (object = ${guardAggObj} AND key = 'rw:old_blocked')
+                   OR (object = ${guardViewObj} AND key = 'revised:root|src')
+                ORDER BY key
+              `;
+
+              expect(guardedRemaining.map((row) => row.key)).toEqual([
+                "revised:root|src",
+                "rw:old_blocked",
+              ]);
+
+              // Clean up synthetic test records from shared dev Postgres
+              yield* opStore.deleteWorkspaceData(wsCross);
               yield* sql`DELETE FROM alchemy_domain_objects WHERE object LIKE ${`%${escapeLike(suffix)}%`}`;
             }).pipe(Effect.provide(stackLayer))
           );

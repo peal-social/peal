@@ -54,6 +54,7 @@ import {
   DOMAIN_CANCELLED_RETENTION_MS,
   DOMAIN_DELIVERY_RETENTION_MS,
   DOMAIN_RECEIPT_RETENTION_MS,
+  DOMAIN_REWRITE_RETENTION_MS,
   prunePostgresDomainRetentionOnce,
 } from "../src/runtime/PostgresClusterRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
@@ -229,6 +230,8 @@ const makeDomainSqlLayer = (
         const cutoff = readParamNumber(params, 0) ?? 0;
         const prefix = readParamString(params, 1);
         const cancelledOnly = upper.includes("AND VALUE =");
+        const completedRewriteOnly = upper.includes('"DONE":TRUE');
+        const settledRevisionOnly = upper.includes("'REV-WAIT:'");
         const expectedValue = cancelledOnly ? readParamString(params, 2) : null;
         const limitParamIndex = cancelledOnly ? 3 : 2;
         const limit = readParamNumber(params, limitParamIndex) ?? 1000;
@@ -239,12 +242,11 @@ const makeDomainSqlLayer = (
             if (deleted.length >= limit) {
               break;
             }
-            if (
-              row.at !== null &&
-              row.at < cutoff &&
-              key.startsWith(prefix) &&
-              (!cancelledOnly || row.value === expectedValue)
-            ) {
+            const matchesGuard =
+              (!cancelledOnly || row.value === expectedValue) &&
+              (!completedRewriteOnly || (row.value.includes('"done":true') && !kv.has("rw-job"))) &&
+              (!settledRevisionOnly || !kv.has(`rev-wait:${key.slice(8)}`));
+            if (row.at !== null && row.at < cutoff && key.startsWith(prefix) && matchesGuard) {
               kv.delete(key);
               deleted.push({ key, object: objectName });
             }
@@ -720,6 +722,12 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         const now = yield* Clock.currentTimeMillis;
         const postObj = ensureObjectRows(rows, "Peal.PostAggregate/post_ret");
         const policyObj = ensureObjectRows(rows, "Peal.PostDispatchPolicy/post_ret");
+        const snapshotObj = ensureObjectRows(rows, "Peal.PostMetricSnapshotAggregate/snap_ret");
+        const activeRewriteObj = ensureObjectRows(
+          rows,
+          "Peal.PostMetricSnapshotAggregate/snap_busy",
+        );
+        const viewObj = ensureObjectRows(rows, "Peal.WorkspaceAnalyticsViewV1/ws_ret");
 
         // Expired rows (past upstream 30d / 7d windows)
         postObj.set("receipt:cmd_old", {
@@ -737,6 +745,14 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         postObj.set("scheduled:cancelled_old", {
           at: now - DOMAIN_CANCELLED_RETENTION_MS - 1_000,
           value: JSON.stringify("cancelled"),
+        });
+        snapshotObj.set("rw:prune_aged:youtube:2026-10-01T10", {
+          at: now - DOMAIN_REWRITE_RETENTION_MS - 1_000,
+          value: '{"result":{"changed":1},"status":{"done":true,"sent":[]}}',
+        });
+        viewObj.set("revised:root_old|src_old", {
+          at: now - DOMAIN_REWRITE_RETENTION_MS - 1_000,
+          value: '{"at":1}',
         });
 
         // Rows that MUST be preserved
@@ -760,6 +776,34 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
           at: null,
           value: '{"ok":true}',
         });
+        snapshotObj.set("rw:prune_aged:youtube:2026-12-20T10", {
+          at: now - DOMAIN_REWRITE_RETENTION_MS + 60_000,
+          value: '{"result":{"changed":0},"status":{"done":true,"sent":[]}}',
+        });
+        snapshotObj.set("rw:incomplete_old", {
+          at: now - DOMAIN_REWRITE_RETENTION_MS - 1_000,
+          value: '{"status":{"done":false}}',
+        });
+        activeRewriteObj.set("rw-job", {
+          at: now,
+          value: '{"id":"in_flight"}',
+        });
+        activeRewriteObj.set("rw:blocked_old", {
+          at: now - DOMAIN_REWRITE_RETENTION_MS - 1_000,
+          value: '{"result":{"changed":0},"status":{"done":true,"sent":[]}}',
+        });
+        viewObj.set("revised:root_recent|src_recent", {
+          at: now - DOMAIN_REWRITE_RETENTION_MS + 60_000,
+          value: '{"at":1}',
+        });
+        viewObj.set("rev-wait:root_busy|src_busy", {
+          at: now,
+          value: '{"at":1}',
+        });
+        viewObj.set("revised:root_busy|src_busy", {
+          at: now - DOMAIN_REWRITE_RETENTION_MS - 1_000,
+          value: '{"at":1}',
+        });
 
         const sqlFake = makeDomainSqlLayer(rows);
         const summary = yield* Effect.gen(function* () {
@@ -771,17 +815,25 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         expect(summary.receiptsPruned).toBe(2);
         expect(summary.deliveriesPruned).toBe(1);
         expect(summary.cancelledPruned).toBe(1);
-        expect(summary.totalPruned).toBe(4);
+        expect(summary.rewritesPruned).toBe(2);
+        expect(summary.totalPruned).toBe(6);
 
         expect(postObj.has("receipt:cmd_old")).toBe(false);
         expect(postObj.has("decided:dec_old")).toBe(false);
         expect(policyObj.has("seen:del_old")).toBe(false);
         expect(postObj.has("scheduled:cancelled_old")).toBe(false);
+        expect(snapshotObj.has("rw:prune_aged:youtube:2026-10-01T10")).toBe(false);
+        expect(viewObj.has("revised:root_old|src_old")).toBe(false);
 
         expect(postObj.has("receipt:cmd_recent")).toBe(true);
         expect(policyObj.has("seen:del_recent")).toBe(true);
         expect(postObj.has("scheduled:active_old")).toBe(true);
         expect(postObj.has("event:000000000001")).toBe(true);
+        expect(snapshotObj.has("rw:prune_aged:youtube:2026-12-20T10")).toBe(true);
+        expect(snapshotObj.has("rw:incomplete_old")).toBe(true);
+        expect(activeRewriteObj.has("rw:blocked_old")).toBe(true);
+        expect(viewObj.has("revised:root_recent|src_recent")).toBe(true);
+        expect(viewObj.has("revised:root_busy|src_busy")).toBe(true);
         // NULL-timestamp row was stamped with `now` rather than deleted prematurely.
         expect(postObj.get("receipt:cmd_null_at")?.at).toBe(now);
       }),

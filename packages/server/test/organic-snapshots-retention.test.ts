@@ -2239,13 +2239,13 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
           expect(okWithoutSnapshots).toBe(true);
           expect(rewriteCalls).toBe(1);
 
-          // pruneAgedActiveOrganicPostEvents returns 0 when PostMetricSnapshot is None or rewrite fails
+          // pruneAgedActiveOrganicPostEvents returns 0 when PostMetricSnapshot is None or rewrite fails,
+          // and keys rewriteId by platform + UTC cutoff hour so same-day cutoff crossings trim on the next hour.
           const trimmedNone = yield* pruneAgedActiveOrganicPostEvents({
             cutoffMs: nowMs - SHORT_ANALYTICS_RETENTION_DAYS * DAY_MS,
             maybeSnapshots: Option.none(),
             metricKey: freshKey,
             platform: "youtube",
-            syncedAtMs: nowMs,
             workspaceId: ws,
           });
           expect(trimmedNone).toBe(0);
@@ -2255,7 +2255,6 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             maybeSnapshots: Option.some(failingPurgeSnapshots),
             metricKey: freshKey,
             platform: "youtube",
-            syncedAtMs: nowMs,
             workspaceId: ws,
           }).pipe(Effect.provide(capture.layer));
           expect(trimmedFailure).toBe(0);
@@ -2264,6 +2263,36 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
               (entry) => entry.annotations["operation"] === "prune_aged_organic_post_metrics",
             ),
           ).toBe(true);
+
+          const seenRewriteIds: Array<string | undefined> = [];
+          const hourSpySnapshots: (typeof PostMetricSnapshot)["Service"] = {
+            ...realSnapshots,
+            rewrite: (target, rewrite, opts) => {
+              seenRewriteIds.push(opts?.rewriteId);
+              return realSnapshots.rewrite(target, rewrite, opts);
+            },
+          };
+
+          const hour1CutoffMs = Date.UTC(2026, 10, 23, 10, 15, 0);
+          const hour2CutoffMs = Date.UTC(2026, 10, 23, 12, 15, 0);
+          yield* pruneAgedActiveOrganicPostEvents({
+            cutoffMs: hour1CutoffMs,
+            maybeSnapshots: Option.some(hourSpySnapshots),
+            metricKey: freshKey,
+            platform: "youtube",
+            workspaceId: ws,
+          });
+          yield* pruneAgedActiveOrganicPostEvents({
+            cutoffMs: hour2CutoffMs,
+            maybeSnapshots: Option.some(hourSpySnapshots),
+            metricKey: freshKey,
+            platform: "youtube",
+            workspaceId: ws,
+          });
+          expect(seenRewriteIds).toEqual([
+            "prune_aged:youtube:2026-11-23T10",
+            "prune_aged:youtube:2026-11-23T12",
+          ]);
 
           // 2. cleanupStaleXDomainMetrics skips non-X platforms without reading WorkspaceAnalytics,
           //    returns 0 when WorkspaceAnalytics is null, and handles legacy X entries without socialAccountId.

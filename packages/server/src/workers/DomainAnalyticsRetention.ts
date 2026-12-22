@@ -143,7 +143,6 @@ export const pruneAgedActiveOrganicPostEvents = (input: {
   readonly maybeSnapshots: Option.Option<(typeof PostMetricSnapshot)["Service"]>;
   readonly metricKey: PostMetricKey;
   readonly platform: string;
-  readonly syncedAtMs: number | undefined;
   readonly workspaceId: WorkspaceId;
 }): Effect.Effect<number> => {
   if (Option.isNone(input.maybeSnapshots)) {
@@ -151,8 +150,8 @@ export const pruneAgedActiveOrganicPostEvents = (input: {
   }
 
   const cutoff = DateTime.makeUnsafe(input.cutoffMs);
-  const cutoffDay = DateTime.formatIso(cutoff).slice(0, 10);
-  const rewriteId = `prune_aged:${input.platform}:${cutoffDay}:${String(input.syncedAtMs ?? "legacy")}`;
+  const cutoffHour = DateTime.formatIso(cutoff).slice(0, 13);
+  const rewriteId = `prune_aged:${input.platform}:${cutoffHour}`;
 
   return input.maybeSnapshots.value
     .rewrite(input.metricKey, new PruneExpiredOrganicPostMetrics({ cutoff }), { rewriteId })
@@ -526,7 +525,6 @@ const pruneWorkspaceDomainOrganicMetrics = (input: {
           maybeSnapshots: input.maybeSnapshots,
           metricKey,
           platform: entry.platform,
-          syncedAtMs: meta.syncedAtMs,
           workspaceId,
         });
       }
