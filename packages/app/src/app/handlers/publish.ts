@@ -18,7 +18,7 @@ import type {
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
 import {
   CancelPostCommand,
-  ConfigureQueueSlotsCommand,
+  ChangeQueueSlotsCommand,
   CreateReviewBatchCommand,
   RetryPostCommand,
   ReviewPostCommand,
@@ -280,6 +280,10 @@ const allocateLivePostDraft = (
 const commitQueueSlots = (
   $: AppUpdate<"AddedQueueSlot"> | AppUpdate<"RemovedQueueSlot">,
   nextSlots: readonly SampleQueueSlot[],
+  change: {
+    readonly add: readonly SampleQueueSlot[];
+    readonly remove: readonly SampleQueueSlot[];
+  },
   toastTitle: string,
   tone: "success" | "info",
 ) => {
@@ -289,7 +293,6 @@ const commitQueueSlots = (
     ...ws,
     queueSlots: [...nextSlots],
   }));
-  persistTargetWorkspaceIfLive($.model, nextSnapshot, workspace.id);
   const next = $.evolve({
     nextSeq: seq + 1,
     snapshot: nextSnapshot,
@@ -298,8 +301,9 @@ const commitQueueSlots = (
 
   return isLiveMutating($.model)
     ? next.run(
-        ConfigureQueueSlotsCommand.make({
-          slots: [...nextSlots],
+        ChangeQueueSlotsCommand.make({
+          add: [...change.add],
+          remove: [...change.remove],
           timeZone: workspace.timezone,
           workspaceId: workspace.id,
         }).pipe(Command.map((res) => mapRemoteAction(res))),
@@ -453,7 +457,13 @@ export const publishHandlers = {
       a.dayOfWeek !== b.dayOfWeek ? a.dayOfWeek - b.dayOfWeek : a.time.localeCompare(b.time),
     );
 
-    return commitQueueSlots($, nextSlots, `Added queue slot (${time})`, "success");
+    return commitQueueSlots(
+      $,
+      nextSlots,
+      { add: [{ dayOfWeek, time }], remove: [] },
+      `Added queue slot (${time})`,
+      "success",
+    );
   },
 
   AttachedMediaToComposer: (
@@ -1683,7 +1693,13 @@ export const publishHandlers = {
       (slot) => !(slot.dayOfWeek === dayOfWeek && slot.time === time),
     );
 
-    return commitQueueSlots($, nextSlots, `Removed queue slot (${time})`, "info");
+    return commitQueueSlots(
+      $,
+      nextSlots,
+      { add: [], remove: [{ dayOfWeek, time }] },
+      `Removed queue slot (${time})`,
+      "info",
+    );
   },
 
   ReviewedPost: ($: AppUpdate<"ReviewedPost">, { decision, postId }: AppMsg<"ReviewedPost">) => {

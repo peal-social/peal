@@ -9,7 +9,7 @@ import { mapDomainPostsViewToSamplePosts } from "../src/api/DomainRpcClient.ts";
 import { resetRuntimeConfig } from "../src/api/PealBackendClient.ts";
 import { hydrateAuthenticatedBundle, mapBetterAuthSessions } from "../src/app/AppCommands.ts";
 import { buildChartDateLabels } from "../src/app/AppHelpers.ts";
-import { mergeHydratedWorkspace, persistWorkspaceLocalMeta } from "../src/app/handlers/shared.ts";
+import { mergeHydratedWorkspace } from "../src/app/handlers/shared.ts";
 import {
   ComposerStickyFooter,
   makeDefaultComposerDraft,
@@ -283,29 +283,51 @@ describe("Production dogfooding UI & session regressions", () => {
         name: "Queue Studio",
         slug: "queue-studio",
       });
-      const addedSlot = {
+      const localSlot = {
         dayOfWeek: 1,
         time: "09:00",
       };
-
-      const withSlot = {
-        ...base,
-        queueSlots: [addedSlot],
+      const serverSlot = {
+        dayOfWeek: 3,
+        time: "14:30",
       };
-      persistWorkspaceLocalMeta("user_queue", withSlot);
 
-      // 1. Re-hydration while in session (incoming server view has empty queueSlots)
-      const afterHydration = mergeHydratedWorkspace("user_queue", withSlot, base);
-      expect(afterHydration.queueSlots).toEqual([addedSlot]);
+      const withLocalSlot = {
+        ...base,
+        queueSlots: [localSlot],
+      };
 
-      // 2. Fresh page reload (existing workspace starts empty, persisted meta restores slot)
-      const afterReload = mergeHydratedWorkspace("user_queue", base, base);
-      expect(afterReload.queueSlots).toEqual([addedSlot]);
+      // 1. Hydration without the queueSlots section keeps the current in-memory list
+      const withoutSection = mergeHydratedWorkspace("user_queue", withLocalSlot, base, ["members"]);
+      expect(withoutSection.queueSlots).toEqual([localSlot]);
 
-      // 3. Clearing last slot updates persisted meta so slots stay empty
-      persistWorkspaceLocalMeta("user_queue", base);
-      const afterClear = mergeHydratedWorkspace("user_queue", base, base);
-      expect(afterClear.queueSlots).toEqual([]);
+      // 2. Server data replaces a stale local list
+      const fromServer = mergeHydratedWorkspace(
+        "user_queue",
+        withLocalSlot,
+        {
+          ...base,
+          queueSlots: [serverSlot],
+          queueSlotsSynced: true,
+        },
+        ["queueSlots"],
+      );
+      expect(fromServer.queueSlots).toEqual([serverSlot]);
+      expect(fromServer.queueSlotsSynced).toBe(true);
+
+      // 3. Authoritative empty server list clears stale local slots
+      const clearedByServer = mergeHydratedWorkspace(
+        "user_queue",
+        fromServer,
+        {
+          ...base,
+          queueSlots: [],
+          queueSlotsSynced: true,
+        },
+        ["queueSlots"],
+      );
+      expect(clearedByServer.queueSlots).toEqual([]);
+      expect(clearedByServer.queueSlotsSynced).toBe(true);
     } finally {
       if (originalStorageDescriptor !== undefined) {
         Object.defineProperty(globalThis, "localStorage", originalStorageDescriptor);

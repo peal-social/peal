@@ -635,7 +635,7 @@ describe("@peal/site documentation and marketing invariants", () => {
     );
 
     // llms.txt and /docs reflect live OpenAPI endpoint & namespace counts (not hardcoded 51/10)
-    expect(llmsTxt).toContain("83 typed endpoints across 13 namespaces");
+    expect(llmsTxt).toContain("85 typed endpoints across 13 namespaces");
     expect(llmsTxt).not.toContain("51 typed endpoints");
 
     const docsHomeHtml = readFileSync(
@@ -643,7 +643,7 @@ describe("@peal/site documentation and marketing invariants", () => {
       "utf-8"
     );
 
-    expect(docsHomeHtml).toContain("83 OpenAPI 3.1 endpoints");
+    expect(docsHomeHtml).toContain("85 OpenAPI 3.1 endpoints");
     expect(docsHomeHtml).not.toContain("51 OpenAPI 3.1 endpoints");
 
     // Agent Markdown preserves SDK imports inside code fences and contains no raw JSX/MDX leaks

@@ -13,8 +13,8 @@ import {
   cancelPostRpc,
   cancelSubscriptionRpc,
   changeMemberRoleRpc,
+  changeQueueSlotsRpc,
   configureAdAccountWritesRpc,
-  configureQueueSlotsRpc,
   configureXGuardrailRpc,
   deleteMediaAssetRpc,
   disconnectAdAccountRpc,
@@ -1790,21 +1790,22 @@ export const ReviewPostCommand = Command.make(
   (args) => Effect.promise(() => reviewPostRpc(args)),
 );
 
-export const ConfigureQueueSlotsCommand = Command.make(
-  "ConfigureQueueSlots",
+const QueueSlotCommandItem = Schema.Struct({
+  dayOfWeek: Schema.Int,
+  time: Schema.String,
+});
+
+export const ChangeQueueSlotsCommand = Command.make(
+  "ChangeQueueSlots",
   {
     args: Schema.Struct({
-      slots: Schema.Array(
-        Schema.Struct({
-          dayOfWeek: Schema.Int,
-          time: Schema.String,
-        }),
-      ),
+      add: Schema.Array(QueueSlotCommandItem),
+      remove: Schema.Array(QueueSlotCommandItem),
       timeZone: Schema.String,
       workspaceId: Schema.String,
     }),
   },
-  (args) => Effect.promise(() => configureQueueSlotsRpc(args)),
+  (args) => Effect.promise(() => changeQueueSlotsRpc(args)),
 );
 
 export const RevokeConnectLinkCommand = Command.make(

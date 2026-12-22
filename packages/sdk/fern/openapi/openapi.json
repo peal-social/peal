@@ -9655,6 +9655,164 @@
         }
       }
     },
+    "/v1/WorkspaceQueueSlots/{key}": {
+      "get": {
+        "tags": [
+          "Queues"
+        ],
+        "operationId": "Peal.WorkspaceQueueSlots.get",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+            },
+            "required": true,
+            "description": "Workspace ID (for example, `ws_northstar`)."
+          },
+          {
+            "name": "stream",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "type": "integer"
+            },
+            "required": false,
+            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "description": "Optional signed consistency token returned by a prior command receipt."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "slots": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "dayOfWeek": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 6
+                              },
+                              "time": {
+                                "type": "object",
+                                "properties": {
+                                  "hour": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 23
+                                  },
+                                  "minute": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 59
+                                  }
+                                },
+                                "required": [
+                                  "hour",
+                                  "minute"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "dayOfWeek",
+                              "time"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "timeZone": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "slots",
+                        "timeZone"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NotSignedIn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotSignedInEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "ConsistencyTimeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get recurring queue slots",
+        "description": "Reads the workspace's weekly publishing slots and the time zone they were saved in. Returns `null` when none were ever configured.",
+        "x-fern-sdk-group-name": "queues",
+        "x-fern-sdk-method-name": "getSlots"
+      }
+    },
     "/v1/WorkspaceReviews/{key}": {
       "get": {
         "tags": [
@@ -9802,6 +9960,141 @@
         "description": "Reads active weekly client `/review/:token` batches and recorded approval/revision decisions.",
         "x-fern-sdk-group-name": "reviews",
         "x-fern-sdk-method-name": "get"
+      }
+    },
+    "/v1/WorkspaceWebhooks/{key}": {
+      "get": {
+        "tags": [
+          "Webhooks"
+        ],
+        "operationId": "Peal.WorkspaceWebhooks.get",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+            },
+            "required": true,
+            "description": "Workspace ID (for example, `ws_northstar`)."
+          },
+          {
+            "name": "stream",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "type": "integer"
+            },
+            "required": false,
+            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "description": "Optional signed consistency token returned by a prior command receipt."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "endpoints": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "createdAt": {
+                                "type": "string"
+                              },
+                              "events": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "createdAt",
+                              "events",
+                              "url"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "endpoints"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NotSignedIn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotSignedInEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "ConsistencyTimeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List webhook endpoints",
+        "description": "Lists active webhook endpoints with their URL, events and creation time. Signing secrets are never returned. Requires an owner; API keys need the `workspace:write` scope.",
+        "x-fern-sdk-group-name": "webhooks",
+        "x-fern-sdk-method-name": "list"
       }
     }
   },

@@ -27,7 +27,6 @@ import { AppRoute } from "../../routes.ts";
 import type {
   SampleMediaAsset,
   SamplePost,
-  SampleWebhookEndpoint,
   SampleWorkspace,
   WorkspaceSnapshotQuery,
 } from "../../state/WorkspaceData.ts";
@@ -1098,15 +1097,7 @@ export const persistWorkspaceLocalMeta = (userId: string, workspace: SampleWorks
     logoColor: workspace.logoColor,
     mediaAssets: [...workspace.mediaAssets],
     postMetaById,
-    queueSlots: [...(workspace.queueSlots ?? [])],
     reviewShareLink: workspace.reviewShareLink,
-    webhooks: workspace.webhooks.map((hook) => ({
-      active: hook.active,
-      events: [...hook.events],
-      id: hook.id,
-      lastDeliveryStatus: hook.lastDeliveryStatus,
-      url: hook.url,
-    })),
   });
 };
 
@@ -1180,19 +1171,16 @@ const mergeHydratedMediaAssets = (
 
 const mergeHydratedQueueSlots = (
   existing: SampleWorkspace | undefined,
-  persisted: ReturnType<typeof readWorkspaceLocalMeta>,
   incoming: SampleWorkspace,
-) => {
-  const incomingSlots = incoming.queueSlots ?? [];
-  if (incomingSlots.length > 0) {
-    return [...incomingSlots];
-  }
-  const existingSlots = existing?.queueSlots ?? [];
-  if (existingSlots.length > 0) {
-    return [...existingSlots];
-  }
-  return [...(persisted?.queueSlots ?? [])];
-};
+) =>
+  incoming.queueSlotsSynced === true
+    ? { queueSlots: [...(incoming.queueSlots ?? [])], queueSlotsSynced: true }
+    : {
+        queueSlots: [...(existing?.queueSlots ?? incoming.queueSlots ?? [])],
+        ...(existing?.queueSlotsSynced !== undefined
+          ? { queueSlotsSynced: existing.queueSlotsSynced }
+          : {}),
+      };
 
 type PersistedPostLocalMeta = NonNullable<
   NonNullable<ReturnType<typeof readWorkspaceLocalMeta>>["postMetaById"]
@@ -1436,36 +1424,45 @@ const mergeLoadedWorkspaceSections = (
       persisted?.clientConnectLink,
     ),
     logoColor: mergedLogoColor,
-    queueSlots: [...mergeHydratedQueueSlots(existing, persisted, incoming)],
+    ...mergeHydratedQueueSlots(existing, incoming),
     reviewShareLink: firstNonEmptyString(
       incoming.reviewShareLink,
       base.reviewShareLink,
       persisted?.reviewShareLink,
     ),
     ...(hasCoreLoaded ? { summaryOnly: false } : {}),
+    ...mergeHydratedWebhooks(existing, incoming),
   };
 };
 
 const mergeHydratedWebhooks = (
   existing: SampleWorkspace | undefined,
-  persisted: ReturnType<typeof readWorkspaceLocalMeta>,
   incoming: SampleWorkspace,
-): readonly SampleWebhookEndpoint[] => {
-  if (incoming.webhooks.length > 0) {
-    return incoming.webhooks;
+) => {
+  if (incoming.webhooksSynced !== true) {
+    return {
+      webhooks: [...(existing?.webhooks ?? incoming.webhooks)],
+      ...(existing?.webhooksSynced !== undefined
+        ? { webhooksSynced: existing.webhooksSynced }
+        : {}),
+    };
   }
-  if (existing !== undefined && existing.webhooks.length > 0) {
-    return existing.webhooks;
-  }
+  const known = new Map((existing?.webhooks ?? []).map((hook) => [hook.id, hook]));
 
-  return (persisted?.webhooks ?? []).map((hook) => ({
-    active: hook.active,
-    events: [...hook.events],
-    id: hook.id,
-    lastDeliveryStatus: hook.lastDeliveryStatus,
-    signingSecret: "",
-    url: hook.url,
-  }));
+  return {
+    webhooks: incoming.webhooks.map((hook) => {
+      const local = known.get(hook.id);
+
+      return local === undefined
+        ? hook
+        : {
+            ...hook,
+            lastDeliveryStatus: local.lastDeliveryStatus,
+            signingSecret: local.signingSecret,
+          };
+    }),
+    webhooksSynced: true,
+  };
 };
 
 export const mergeHydratedWorkspace = (
@@ -1511,13 +1508,13 @@ export const mergeHydratedWorkspace = (
     mediaAssets: [...mergeHydratedMediaAssets(existing, persisted, incoming)],
     posts: mergeHydratedPostsList(existing, persisted, incoming),
     ...(mergedPostsSynced !== undefined ? { postsSynced: mergedPostsSynced } : {}),
-    queueSlots: [...mergeHydratedQueueSlots(existing, persisted, incoming)],
+    ...mergeHydratedQueueSlots(existing, incoming),
     reviewShareLink: firstNonEmptyString(
       incoming.reviewShareLink,
       existing?.reviewShareLink,
       persisted?.reviewShareLink,
     ),
-    webhooks: [...mergeHydratedWebhooks(existing, persisted, incoming)],
+    ...mergeHydratedWebhooks(existing, incoming),
   };
 };
 

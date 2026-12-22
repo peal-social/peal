@@ -38,6 +38,8 @@ export * from "./publishing/Post.command.ts";
 export * from "./publishing/PublishDispatcher.external.ts";
 export * from "./publishing/Publishing.model.ts";
 export * from "./publishing/QueueAndWebhooks.aggregate.ts";
+export * from "./publishing/WorkspaceQueueSlots.view.ts";
+export * from "./publishing/WorkspaceWebhooks.view.ts";
 export * from "./reviews/Reviews.model.ts";
 export * from "./shared/index.ts";
 

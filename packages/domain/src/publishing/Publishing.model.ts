@@ -27,6 +27,8 @@ import {
 } from "./Post.command.ts";
 import { PublishDispatcher } from "./PublishDispatcher.external.ts";
 import { Queue, WebhookEndpoint } from "./QueueAndWebhooks.aggregate.ts";
+import { WorkspaceQueueSlots, WorkspaceQueueSlotsLive } from "./WorkspaceQueueSlots.view.ts";
+import { WorkspaceWebhooks, WorkspaceWebhooksLive } from "./WorkspaceWebhooks.view.ts";
 
 export { PublishDispatcher, PublishDispatchFailed } from "./PublishDispatcher.external.ts";
 
@@ -391,7 +393,12 @@ export const WorkspacePostsLive = WorkspacePosts.toLayer(
 export class Publishing extends Domain.Model("Publishing", {
   aggregates: [MediaAsset, Post, Queue, WebhookEndpoint],
   policies: [PublishNotifications],
-  views: [WorkspacePosts],
+  views: [WorkspacePosts, WorkspaceQueueSlots, WorkspaceWebhooks],
 }) {}
 
-export const PublishingHandlers = Layer.mergeAll(WorkspacePostsLive, PublishNotificationsLive);
+export const PublishingHandlers = Layer.mergeAll(
+  WorkspacePostsLive,
+  WorkspaceQueueSlotsLive,
+  WorkspaceWebhooksLive,
+  PublishNotificationsLive,
+);

@@ -5,8 +5,8 @@ import {
   CancelPost,
   CancelSubscription,
   ChangeMemberRole,
+  ChangeQueueSlots,
   ConfigureAdAccountWrites,
-  ConfigureQueueSlots,
   ConfigureXGuardrail,
   CreatePost,
   DeleteMediaAsset,
@@ -674,6 +674,12 @@ type AnalyticsViewData = ViewSuccessOf<
 type EntitlementsViewData = ViewSuccessOf<
   ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceEntitlements"]["get"]>
 >;
+type QueueSlotsViewData = ViewSuccessOf<
+  ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceQueueSlots"]["get"]>
+>;
+type WebhooksViewData = ViewSuccessOf<
+  ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceWebhooks"]["get"]>
+>;
 
 const mapDomainMemberEntry = (
   userId: string,
@@ -927,6 +933,40 @@ export const applyEntitlementsViewData = (
   };
 };
 
+const pad2 = (value: number): string => String(value).padStart(2, "0");
+
+const applyQueueSlotsViewData = (
+  workspace: SampleWorkspace,
+  data: QueueSlotsViewData | null,
+): SampleWorkspace => ({
+  ...workspace,
+  queueSlots: (data?.slots ?? []).map((slot) => ({
+    dayOfWeek: slot.dayOfWeek,
+    time: `${pad2(slot.time.hour)}:${pad2(slot.time.minute)}`,
+  })),
+  queueSlotsSynced: true,
+});
+
+const applyWebhooksViewData = (
+  workspace: SampleWorkspace,
+  data: WebhooksViewData | null,
+): SampleWorkspace => ({
+  ...workspace,
+  webhooks: Object.entries(data?.endpoints ?? {})
+    .toSorted(
+      ([, a], [, b]) => DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt),
+    )
+    .map(([id, endpoint]) => ({
+      active: true,
+      events: [...endpoint.events],
+      id,
+      lastDeliveryStatus: "",
+      signingSecret: "",
+      url: endpoint.url,
+    })),
+  webhooksSynced: true,
+});
+
 type EnterpriseStateValue = NonNullable<Awaited<ReturnType<typeof fetchEnterpriseState>>>;
 
 const applyEnterpriseData = (
@@ -1009,6 +1049,20 @@ const applyCoreRead = <T>(
   };
 };
 
+const applyQuietRead = <T>(
+  acc: SectionAccum,
+  section: WorkspaceHydrationSection,
+  read: CapturedViewRead<T | null>,
+  apply: (ws: SampleWorkspace, data: T | null) => SampleWorkspace,
+): SectionAccum =>
+  read.ok
+    ? {
+        ...acc,
+        loadedSections: [...acc.loadedSections, section],
+        workspace: apply(acc.workspace, read.data),
+      }
+    : { ...acc, failedSections: [...acc.failedSections, section] };
+
 const applyOptionalRead = <T>(
   acc: SectionAccum,
   section: WorkspaceHydrationSection,
@@ -1050,6 +1104,8 @@ export const hydrateLiveWorkspaceDetailed = async (
       adsView,
       analyticsView,
       entitlementsView,
+      queueSlotsView,
+      webhooksView,
     ] = yield* Effect.all(
       [
         captureViewRead(client.WorkspaceMembers.get(wsId, { headers })),
@@ -1060,8 +1116,10 @@ export const hydrateLiveWorkspaceDetailed = async (
         captureViewRead(client.WorkspaceAds.get(wsId, { headers })),
         captureViewRead(client.WorkspaceAnalytics.get(wsId, { headers })),
         captureViewRead(client.WorkspaceEntitlements.get(wsId, { headers })),
+        captureViewRead(client.WorkspaceQueueSlots.get(wsId, { headers })),
+        captureViewRead(client.WorkspaceWebhooks.get(wsId, { headers })),
       ],
-      { concurrency: 8 },
+      { concurrency: 10 },
     );
 
     return {
@@ -1072,7 +1130,9 @@ export const hydrateLiveWorkspaceDetailed = async (
       keysView,
       membersView,
       postsView,
+      queueSlotsView,
       reviewsView,
+      webhooksView,
     };
   });
 
@@ -1091,7 +1151,9 @@ export const hydrateLiveWorkspaceDetailed = async (
             keysView: failedRead(message),
             membersView: failedRead(message),
             postsView: failedRead(message),
+            queueSlotsView: failedRead(message),
             reviewsView: failedRead(message),
+            webhooksView: failedRead(message),
           });
         }),
       ),
@@ -1154,6 +1216,8 @@ export const hydrateLiveWorkspaceDetailed = async (
   acc = applyCoreRead(acc, "entitlements", views.entitlementsView, (ws, data) =>
     applyEntitlementsViewData(ws, data),
   );
+  acc = applyQuietRead(acc, "queueSlots", views.queueSlotsView, applyQueueSlotsViewData);
+  acc = applyQuietRead(acc, "webhooks", views.webhooksView, applyWebhooksViewData);
   acc = applyOptionalRead(acc, "byoXApp", byoXApp, (ws, data) => ({
     ...ws,
     byoXAppClientId: data.clientId ?? null,
@@ -1941,7 +2005,7 @@ export const registerWebhookEndpointRpc = (input: {
           url: input.url.trim(),
           workspaceId: wsId,
         }),
-        { headers },
+        { consistency: "strong", headers },
       ),
       { endpointId: String(endpointId), secret },
     ),
@@ -1959,7 +2023,7 @@ export const revokeWebhookEndpointRpc = (
           endpointId: WebhookEndpointId.make(endpointId),
           workspaceId: wsId,
         }),
-        { headers },
+        { consistency: "strong", headers },
       ),
     ),
   );
@@ -1983,7 +2047,7 @@ export const rotateWebhookEndpointRpc = (input: {
           url: input.url,
           workspaceId: wsId,
         }),
-        { headers },
+        { consistency: "strong", headers },
       );
       yield* client
         .RevokeWebhookEndpoint(
@@ -1991,7 +2055,7 @@ export const rotateWebhookEndpointRpc = (input: {
             endpointId: WebhookEndpointId.make(input.oldEndpointId),
             workspaceId: wsId,
           }),
-          { headers },
+          { consistency: "strong", headers },
         )
         .pipe(Effect.ignore);
 
@@ -2089,23 +2153,32 @@ export const reviewPostRpc = (input: {
     ),
   );
 
-export const configureQueueSlotsRpc = (input: {
-  readonly slots: readonly { readonly dayOfWeek: number; readonly time: string }[];
+interface QueueSlotInput {
+  readonly dayOfWeek: number;
+  readonly time: string;
+}
+
+const toDomainQueueSlot = (slot: QueueSlotInput) => ({
+  dayOfWeek: Math.min(6, Math.max(0, Math.trunc(slot.dayOfWeek))),
+  time: LocalTime.make(parseClockHourMinute(slot.time)),
+});
+
+export const changeQueueSlotsRpc = (input: {
+  readonly add: readonly QueueSlotInput[];
+  readonly remove: readonly QueueSlotInput[];
   readonly timeZone: string;
   readonly workspaceId: string;
 }): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
     Effect.asVoid(
-      client.ConfigureQueueSlots(
-        new ConfigureQueueSlots({
-          slots: input.slots.map((slot) => ({
-            dayOfWeek: Math.min(6, Math.max(0, Math.trunc(slot.dayOfWeek))),
-            time: LocalTime.make(parseClockHourMinute(slot.time)),
-          })),
+      client.ChangeQueueSlots(
+        new ChangeQueueSlots({
+          add: input.add.map(toDomainQueueSlot),
+          remove: input.remove.map(toDomainQueueSlot),
           timeZone: TimeZone.make(input.timeZone || "UTC"),
           workspaceId: wsId,
         }),
-        { headers },
+        { consistency: "strong", headers },
       ),
     ),
   );

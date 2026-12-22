@@ -1392,7 +1392,7 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
                 title: `Active weekly slots (${String(slots.length)})`,
               }),
             ],
-            description: "Configure your workspace's default weekly cadence for auto-queued posts.",
+            description: "Your workspace's default weekly posting times.",
             key: "queue-schedule-group",
             title: "Weekly Queue Schedule",
           }),

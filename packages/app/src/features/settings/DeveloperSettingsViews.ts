@@ -4,6 +4,7 @@ import {
   PealActionMenu,
   PealBadge,
   PealButton,
+  PealCallout,
   PealCodeBlock,
   PealCopyButton,
   PealEmptyState,
@@ -520,9 +521,20 @@ interface DeveloperWebhooksViewOptions<M> {
 export const DeveloperWebhooksSettingsView = <M>(
   h: Html.H<M>,
   options: DeveloperWebhooksViewOptions<M>,
-) =>
-  h.div.class("space-y-4").children(
+) => {
+  const webhooksUnavailable =
+    options.isLiveMode === true && options.workspace.webhooksSynced !== true;
+
+  return h.div.class("space-y-4").children(
     options.workspace.webhooks.length === 0 &&
+      webhooksUnavailable &&
+      PealCallout(h, {
+        body: "Webhook endpoints could not be loaded. Only workspace owners can view them.",
+        title: "Webhooks unavailable",
+        tone: "info",
+      }),
+    options.workspace.webhooks.length === 0 &&
+      !webhooksUnavailable &&
       PealEmptyState(h, {
         action: [
           PealButton(h, {
@@ -551,27 +563,28 @@ export const DeveloperWebhooksSettingsView = <M>(
                 h.p
                   .class("truncate font-mono text-xs font-medium text-foreground")
                   .children(hook.url),
-                h.p
-                  .class(
-                    (() => {
-                      const lower = hook.lastDeliveryStatus.toLowerCase();
-                      if (
-                        /\b[45]\d\d\b/u.test(lower) ||
-                        lower.includes("fail") ||
-                        lower.includes("error") ||
-                        lower.includes("timeout")
-                      ) {
-                        return "mt-0.5 text-xs text-red-600 dark:text-red-400";
-                      }
+                hook.lastDeliveryStatus.trim().length > 0 &&
+                  h.p
+                    .class(
+                      (() => {
+                        const lower = hook.lastDeliveryStatus.toLowerCase();
+                        if (
+                          /\b[45]\d\d\b/u.test(lower) ||
+                          lower.includes("fail") ||
+                          lower.includes("error") ||
+                          lower.includes("timeout")
+                        ) {
+                          return "mt-0.5 text-xs text-red-600 dark:text-red-400";
+                        }
 
-                      if (lower.includes("pending") || lower.includes("never")) {
-                        return "mt-0.5 text-xs text-muted-foreground";
-                      }
+                        if (lower.includes("pending") || lower.includes("never")) {
+                          return "mt-0.5 text-xs text-muted-foreground";
+                        }
 
-                      return "mt-0.5 text-xs text-emerald-700 dark:text-emerald-400";
-                    })(),
-                  )
-                  .children(hook.lastDeliveryStatus),
+                        return "mt-0.5 text-xs text-emerald-700 dark:text-emerald-400";
+                      })(),
+                    )
+                    .children(hook.lastDeliveryStatus),
               ),
               h.div.class("md:col-span-2").children(
                 PealBadge(h, {
@@ -650,6 +663,7 @@ export const DeveloperWebhooksSettingsView = <M>(
         headerClassName: "md:grid-cols-12",
       }),
   );
+};
 
 interface DeveloperLogsViewOptions<M> {
   readonly activeFilterCategory: string | null;
