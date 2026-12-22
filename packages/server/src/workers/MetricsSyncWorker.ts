@@ -18,6 +18,7 @@ import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type {
@@ -69,6 +70,11 @@ const UpstreamAdRevocationAuditMetadataJson = Schema.fromJsonString(
 const isUpstreamRevocationErrorKind = (kind: string): boolean =>
   kind === "auth_expired" || kind === "permission_denied";
 
+type AdAccountSyncCurrency =
+  | { readonly currency: Iso4217Currency; readonly kind: "resolved" }
+  | { readonly error: AdAdapterError; readonly kind: "fetch_failed" }
+  | { readonly kind: "unknown" };
+
 const resolveAdAccountSyncCurrency = (input: {
   readonly accountRefId: string;
   readonly adapter: AdNetworkAdapter;
@@ -77,7 +83,7 @@ const resolveAdAccountSyncCurrency = (input: {
   readonly network: string;
   readonly vault: TokenVault["Service"];
   readonly workspaceId: string;
-}): Effect.Effect<Iso4217Currency | null> =>
+}): Effect.Effect<AdAccountSyncCurrency> =>
   Effect.gen(function* () {
     let resolvedCurrency =
       normalizeAdCurrency(input.credentials.currency) ?? normalizeAdCurrency(input.domainCurrency);
@@ -87,18 +93,7 @@ const resolveAdAccountSyncCurrency = (input: {
         .fetchAccountCurrency(input.credentials)
         .pipe(Effect.result);
       if (Result.isFailure(fetchedCurrency)) {
-        const formatted = formatTaggedError(fetchedCurrency.failure);
-        yield* warnWorkerFailure({
-          entityId: input.accountRefId,
-          errorTag: formatted.errorTag,
-          message: `Failed to resolve ${input.network} ad account native currency; skipping spend sync`,
-          operation: "fetch_account_currency",
-          reason: formatted.reason,
-          worker: "metrics-sync",
-          workspaceId: input.workspaceId,
-        });
-
-        return null;
+        return { error: fetchedCurrency.failure, kind: "fetch_failed" as const };
       }
       resolvedCurrency = normalizeAdCurrency(fetchedCurrency.success);
     }
@@ -114,7 +109,7 @@ const resolveAdAccountSyncCurrency = (input: {
         workspaceId: input.workspaceId,
       });
 
-      return null;
+      return { kind: "unknown" as const };
     }
 
     if (normalizeAdCurrency(input.credentials.currency) !== resolvedCurrency) {
@@ -131,7 +126,7 @@ const resolveAdAccountSyncCurrency = (input: {
         );
     }
 
-    return resolvedCurrency;
+    return { currency: resolvedCurrency, kind: "resolved" as const };
   });
 
 const recordDomainPaidCampaignSnapshots = (input: {
@@ -212,18 +207,20 @@ const recordDomainPaidCampaignSnapshots = (input: {
 
 /**
  * TikTok Ads tokens do not expire on their own; they fail when the advertiser cancels access.
- * Double-check with `fetchAccountCurrency` (a separate endpoint/permission) before disconnecting
+ * Double-check with `secondOpinion` (a separate endpoint/permission) before disconnecting
  * the account, deleting the token, and recording a `connection.ads.revoked_upstream` audit event.
  * Never runs on Meta or Google (whose tokens expire normally) or on rate limits / outages.
  */
 const handleTikTokUpstreamRevocation = (input: {
   readonly accountRefId: string;
-  readonly adapter: AdNetworkAdapter;
   readonly credentials: AdCredentials;
   readonly headers: Headers.Headers;
   readonly initialError: AdAdapterError;
   readonly maybeOperationalStore: Option.Option<OperationalStore["Service"]>;
   readonly peal: (typeof PealApi.Client)["Service"];
+  readonly secondOpinion:
+    | ((credentials: AdCredentials) => Effect.Effect<unknown, AdAdapterError>)
+    | undefined;
   readonly syncedAtIso: string;
   readonly vault: TokenVault["Service"];
   readonly workspaceId: WorkspaceId;
@@ -231,18 +228,28 @@ const handleTikTokUpstreamRevocation = (input: {
   Effect.gen(function* () {
     if (
       !isUpstreamRevocationErrorKind(input.initialError.kind) ||
-      input.adapter.fetchAccountCurrency === undefined
+      input.secondOpinion === undefined
     ) {
       return false;
     }
 
-    const secondOpinion = yield* input.adapter
-      .fetchAccountCurrency(input.credentials)
-      .pipe(Effect.result);
+    const secondOpinion = yield* input.secondOpinion(input.credentials).pipe(Effect.result);
 
     if (
       Result.isSuccess(secondOpinion) ||
       !isUpstreamRevocationErrorKind(secondOpinion.failure.kind)
+    ) {
+      return false;
+    }
+
+    // A reconnect during this sweep replaces the token. Never disconnect over a stale one.
+    const current = yield* input.vault
+      .getAdCredential(input.accountRefId, { workspaceId: input.workspaceId })
+      .pipe(Effect.option);
+    if (
+      Option.isNone(current) ||
+      Redacted.value(current.value.credentials.accessToken) !==
+        Redacted.value(input.credentials.accessToken)
     ) {
       return false;
     }
@@ -1392,7 +1399,7 @@ export const syncWorkspaceMetricsUnserialized = (
           }
 
           const adapter = adRegistry.get(storedAd.network);
-          const resolvedCurrency = yield* resolveAdAccountSyncCurrency({
+          const currencyOutcome = yield* resolveAdAccountSyncCurrency({
             accountRefId: storedAd.accountRefId,
             adapter,
             credentials: storedAd.credentials,
@@ -1401,9 +1408,40 @@ export const syncWorkspaceMetricsUnserialized = (
             vault,
             workspaceId: input.workspaceId,
           });
-          if (resolvedCurrency === null) {
+          if (currencyOutcome.kind === "fetch_failed") {
+            const revoked =
+              storedAd.network === "tiktok" &&
+              (yield* handleTikTokUpstreamRevocation({
+                accountRefId: storedAd.accountRefId,
+                credentials: storedAd.credentials,
+                headers,
+                initialError: currencyOutcome.error,
+                maybeOperationalStore,
+                peal,
+                secondOpinion: adapter.probeReportAccess,
+                syncedAtIso,
+                vault,
+                workspaceId,
+              }));
+            if (!revoked) {
+              const formatted = formatTaggedError(currencyOutcome.error);
+              yield* warnWorkerFailure({
+                entityId: storedAd.accountRefId,
+                errorTag: formatted.errorTag,
+                message: `Failed to resolve ${storedAd.network} ad account native currency; skipping spend sync`,
+                operation: "fetch_account_currency",
+                reason: formatted.reason,
+                worker: "metrics-sync",
+                workspaceId: input.workspaceId,
+              });
+            }
+
             return;
           }
+          if (currencyOutcome.kind === "unknown") {
+            return;
+          }
+          const resolvedCurrency = currencyOutcome.currency;
 
           const credentialsWithCurrency = {
             ...storedAd.credentials,
@@ -1424,12 +1462,12 @@ export const syncWorkspaceMetricsUnserialized = (
             if (storedAd.network === "tiktok") {
               const revoked = yield* handleTikTokUpstreamRevocation({
                 accountRefId: storedAd.accountRefId,
-                adapter,
                 credentials: credentialsWithCurrency,
                 headers,
                 initialError: rowsResult.failure,
                 maybeOperationalStore,
                 peal,
+                secondOpinion: adapter.fetchAccountCurrency,
                 syncedAtIso,
                 vault,
                 workspaceId,

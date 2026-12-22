@@ -51,12 +51,12 @@ Some networks review your app before it can post publicly or connect accounts ot
 
 ## Ad networks
 
-| Network    | Callback address                 | Settings                                                                         |
-| ---------- | -------------------------------- | -------------------------------------------------------------------------------- |
-| Meta Ads   | `/api/oauth/ads/meta/callback`   | `META_APP_ID`, `META_APP_SECRET`                                                 |
-| Google Ads | `/api/oauth/ads/google/callback` | `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET`, `GOOGLE_ADS_DEVELOPER_TOKEN` |
+| Network    | Callback address                 | Settings                                           |
+| ---------- | -------------------------------- | -------------------------------------------------- |
+| Meta Ads   | `/api/oauth/ads/meta/callback`   | `META_APP_ID`, `META_APP_SECRET`                   |
+| Google Ads | `/api/oauth/ads/google/callback` | `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET` |
 
-You apply for the Google Ads developer token in the API Center of a Google Ads manager account.
+For Google Ads, turn on the Google Ads API in your Google Cloud project and check its access level there. You no longer need a developer token. If you already have one, you can still set `GOOGLE_ADS_DEVELOPER_TOKEN`.
 
 ## Check that it worked
 

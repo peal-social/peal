@@ -524,6 +524,8 @@ export interface AdNetworkAdapter {
     readonly until: string;
   }) => Effect.Effect<readonly DailyAdCampaignMetricRow[], AdAdapterError>;
   readonly network: AdNetwork;
+  /** Reads one report row to prove the token still works, without needing the currency. */
+  readonly probeReportAccess?: (credentials: AdCredentials) => Effect.Effect<void, AdAdapterError>;
   readonly rollbackChange: (
     input: RollbackAdChangeInput,
   ) => Effect.Effect<{ readonly reverted: boolean }, AdAdapterError>;

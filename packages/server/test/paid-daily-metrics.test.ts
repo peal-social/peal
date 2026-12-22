@@ -403,7 +403,7 @@ const makeWorkerHarness = (options: {
 
 const connectTestAdAccount = (input: {
   readonly adAccountId: AdAccountId;
-  readonly currency: "USD" | "JPY" | "KWD";
+  readonly currency?: "USD" | "JPY" | "KWD";
   readonly displayName: string;
   readonly externalAccountId: string;
   readonly network: AdNetwork;
@@ -416,7 +416,7 @@ const connectTestAdAccount = (input: {
     yield* input.peal.ConnectAdAccount(
       new ConnectAdAccount({
         adAccountId: input.adAccountId,
-        currency: input.currency,
+        ...(input.currency !== undefined ? { currency: input.currency } : {}),
         defaultAttributionWindow: "1d_view_7d_click",
         displayName: input.displayName,
         externalAccountId: input.externalAccountId,
@@ -430,7 +430,7 @@ const connectTestAdAccount = (input: {
       accountRefId: input.adAccountId,
       credentials: {
         accessToken: Redacted.make(`tok_${input.adAccountId}`),
-        currency: input.currency,
+        ...(input.currency !== undefined ? { currency: input.currency } : {}),
         externalAccountId: input.externalAccountId,
       },
       expiresAtMs: null,
@@ -2657,6 +2657,362 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           expect(adsView?.accounts[metaAuthFailId]?.status).toBe("connectedReadOnly");
           const metaToken = yield* harness.opStore.getEncryptedToken(metaAuthFailId);
           expect(metaToken).not.toBeNull();
+        }),
+      ),
+  );
+
+  it.effect(
+    "MetricsSyncWorker disconnects TikTok Ads account with unknown currency when both advertiserInfo (40105) and report probe (40105) confirm revocation",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const accountId = AdAccountId.make("ad_tt_unknown_revoked");
+          const reportRequests: URL[] = [];
+          const logCapture = makeLogCapture();
+
+          const httpClient = makeStubHttpClient(({ url }) => {
+            const parsed = new URL(url);
+            if (parsed.pathname.includes("report/integrated/get")) {
+              reportRequests.push(parsed);
+            }
+            return { body: { code: 40_105, data: {}, message: "Access token revoked" } };
+          });
+
+          const harness = yield* makeWorkerHarness({
+            adapters: {
+              tiktok: makeTikTokAdsAdapter(httpClient),
+            },
+          });
+
+          yield* connectTestAdAccount({
+            adAccountId: accountId,
+            displayName: "TikTok Unknown Currency Revoked",
+            externalAccountId: "adv_unknown_revoked",
+            network: "tiktok",
+            ownerHeaders: harness.ownerHeaders,
+            peal: harness.peal,
+            vault: harness.vault,
+            workspaceId: harness.workspaceId,
+          });
+          yield* harness.drain;
+
+          yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
+            TikTokBusinessRetry.none,
+            Effect.provide([harness.sharedLayer, logCapture.layer]),
+          );
+          yield* harness.drain;
+
+          expect(reportRequests).toHaveLength(1);
+          const probe = reportRequests[0];
+          expect(probe?.searchParams.get("advertiser_id")).toBe("adv_unknown_revoked");
+          expect(probe?.searchParams.get("data_level")).toBe("AUCTION_CAMPAIGN");
+          expect(probe?.searchParams.get("report_type")).toBe("BASIC");
+          expect(probe?.searchParams.get("dimensions")).toBe(JSON.stringify(["campaign_id"]));
+          expect(probe?.searchParams.get("metrics")).toBe(JSON.stringify(["spend"]));
+          expect(probe?.searchParams.get("page")).toBe("1");
+          expect(probe?.searchParams.get("page_size")).toBe("1");
+          expect(probe?.searchParams.get("start_date")).toBe("2026-12-18");
+          expect(probe?.searchParams.get("end_date")).toBe("2026-12-18");
+
+          const adsView = yield* harness.peal.WorkspaceAds.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
+          });
+          expect(adsView?.accounts[accountId]?.status).toBe("disconnected");
+          const storedToken = yield* harness.opStore.getEncryptedToken(accountId);
+          expect(storedToken).toBeNull();
+
+          const auditEvents = yield* harness.opStore.listAuditEvents(harness.workspaceId, 50);
+          const revocationEvents = auditEvents.filter(
+            (event) =>
+              event.action === "connection.ads.revoked_upstream" && event.targetId === accountId,
+          );
+          expect(revocationEvents).toHaveLength(1);
+          expect(
+            logCapture.entries.some(
+              (entry) => entry.annotations["operation"] === "fetch_account_currency",
+            ),
+          ).toBe(false);
+        }),
+      ),
+  );
+
+  it.effect(
+    "MetricsSyncWorker keeps TikTok Ads account with unknown currency connected when advertiserInfo fails with 40001 but report probe succeeds (0)",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const accountId = AdAccountId.make("ad_tt_unknown_perm_ok");
+          let reportCalls = 0;
+          const logCapture = makeLogCapture();
+
+          const httpClient = makeStubHttpClient(({ url }) => {
+            const parsed = new URL(url);
+            if (parsed.pathname.includes("report/integrated/get")) {
+              reportCalls += 1;
+              return { body: { code: 0, data: { list: [] }, message: "OK" } };
+            }
+            return { body: { code: 40_001, data: {}, message: "No advertiser info permission" } };
+          });
+
+          const harness = yield* makeWorkerHarness({
+            adapters: {
+              tiktok: makeTikTokAdsAdapter(httpClient),
+            },
+          });
+
+          yield* connectTestAdAccount({
+            adAccountId: accountId,
+            displayName: "TikTok Unknown Currency Report OK",
+            externalAccountId: "adv_unknown_perm_ok",
+            network: "tiktok",
+            ownerHeaders: harness.ownerHeaders,
+            peal: harness.peal,
+            vault: harness.vault,
+            workspaceId: harness.workspaceId,
+          });
+          yield* harness.drain;
+
+          yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
+            TikTokBusinessRetry.none,
+            Effect.provide([harness.sharedLayer, logCapture.layer]),
+          );
+          yield* harness.drain;
+
+          expect(reportCalls).toBe(1);
+          const adsView = yield* harness.peal.WorkspaceAds.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
+          });
+          expect(adsView?.accounts[accountId]?.status).toBe("connectedReadOnly");
+          const storedToken = yield* harness.opStore.getEncryptedToken(accountId);
+          expect(storedToken).not.toBeNull();
+
+          const auditEvents = yield* harness.opStore.listAuditEvents(harness.workspaceId, 50);
+          expect(
+            auditEvents.filter(
+              (event) =>
+                event.action === "connection.ads.revoked_upstream" && event.targetId === accountId,
+            ),
+          ).toHaveLength(0);
+          expect(
+            logCapture.entries.some(
+              (entry) => entry.annotations["operation"] === "fetch_account_currency",
+            ),
+          ).toBe(true);
+        }),
+      ),
+  );
+
+  it.effect(
+    "MetricsSyncWorker keeps TikTok Ads account with unknown currency connected when advertiserInfo fails with 40105 and report probe fails with 50000 outage",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const accountId = AdAccountId.make("ad_tt_unknown_outage");
+          let reportCalls = 0;
+
+          const httpClient = makeStubHttpClient(({ url }) => {
+            const parsed = new URL(url);
+            if (parsed.pathname.includes("report/integrated/get")) {
+              reportCalls += 1;
+              return { body: { code: 50_000, data: {}, message: "Internal error" } };
+            }
+            return { body: { code: 40_105, data: {}, message: "Access token revoked" } };
+          });
+
+          const harness = yield* makeWorkerHarness({
+            adapters: {
+              tiktok: makeTikTokAdsAdapter(httpClient),
+            },
+          });
+
+          yield* connectTestAdAccount({
+            adAccountId: accountId,
+            displayName: "TikTok Unknown Currency Outage",
+            externalAccountId: "adv_unknown_outage",
+            network: "tiktok",
+            ownerHeaders: harness.ownerHeaders,
+            peal: harness.peal,
+            vault: harness.vault,
+            workspaceId: harness.workspaceId,
+          });
+          yield* harness.drain;
+
+          yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
+            TikTokBusinessRetry.none,
+            Effect.provide(harness.sharedLayer),
+          );
+          yield* harness.drain;
+
+          expect(reportCalls).toBe(1);
+          const adsView = yield* harness.peal.WorkspaceAds.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
+          });
+          expect(adsView?.accounts[accountId]?.status).toBe("connectedReadOnly");
+          const storedToken = yield* harness.opStore.getEncryptedToken(accountId);
+          expect(storedToken).not.toBeNull();
+
+          const auditEvents = yield* harness.opStore.listAuditEvents(harness.workspaceId, 50);
+          expect(
+            auditEvents.filter(
+              (event) =>
+                event.action === "connection.ads.revoked_upstream" && event.targetId === accountId,
+            ),
+          ).toHaveLength(0);
+        }),
+      ),
+  );
+
+  it.effect(
+    "MetricsSyncWorker skips report probe and keeps TikTok Ads account with unknown currency connected when advertiserInfo returns 40100 rate limit",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const accountId = AdAccountId.make("ad_tt_unknown_ratelimit");
+          let reportCalls = 0;
+
+          const httpClient = makeStubHttpClient(({ url }) => {
+            const parsed = new URL(url);
+            if (parsed.pathname.includes("report/integrated/get")) {
+              reportCalls += 1;
+              return { body: { code: 40_105, data: {}, message: "Should not be called" } };
+            }
+            return { body: { code: 40_100, data: {}, message: "Rate limited" } };
+          });
+
+          const harness = yield* makeWorkerHarness({
+            adapters: {
+              tiktok: makeTikTokAdsAdapter(httpClient),
+            },
+          });
+
+          yield* connectTestAdAccount({
+            adAccountId: accountId,
+            displayName: "TikTok Unknown Currency Rate Limited",
+            externalAccountId: "adv_unknown_ratelimit",
+            network: "tiktok",
+            ownerHeaders: harness.ownerHeaders,
+            peal: harness.peal,
+            vault: harness.vault,
+            workspaceId: harness.workspaceId,
+          });
+          yield* harness.drain;
+
+          yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
+            TikTokBusinessRetry.none,
+            Effect.provide(harness.sharedLayer),
+          );
+          yield* harness.drain;
+
+          expect(reportCalls).toBe(0);
+          const adsView = yield* harness.peal.WorkspaceAds.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
+          });
+          expect(adsView?.accounts[accountId]?.status).toBe("connectedReadOnly");
+          const storedToken = yield* harness.opStore.getEncryptedToken(accountId);
+          expect(storedToken).not.toBeNull();
+
+          const auditEvents = yield* harness.opStore.listAuditEvents(harness.workspaceId, 50);
+          expect(
+            auditEvents.filter(
+              (event) =>
+                event.action === "connection.ads.revoked_upstream" && event.targetId === accountId,
+            ),
+          ).toHaveLength(0);
+        }),
+      ),
+  );
+
+  it.effect(
+    "MetricsSyncWorker keeps TikTok Ads account connected and preserves the new token when a reconnect replaces the token before 40105/40105 revocation disconnects it",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const accountId = AdAccountId.make("ad_tt_unknown_reconnected");
+          let reportCalls = 0;
+          let onReportProbe: (() => Effect.Effect<void>) | null = null;
+
+          const httpClient = HttpClient.make((request) =>
+            Effect.gen(function* () {
+              const parsed = new URL(request.url);
+              if (parsed.pathname.includes("report/integrated/get")) {
+                reportCalls += 1;
+                if (onReportProbe !== null) {
+                  yield* onReportProbe();
+                }
+              }
+
+              return HttpClientResponse.fromWeb(
+                request,
+                new Response(
+                  JSON.stringify({ code: 40_105, data: {}, message: "Old token revoked" }),
+                  {
+                    headers: { "content-type": "application/json" },
+                    status: 200,
+                  },
+                ),
+              );
+            }),
+          );
+
+          const harness = yield* makeWorkerHarness({
+            adapters: {
+              tiktok: makeTikTokAdsAdapter(httpClient),
+            },
+          });
+
+          yield* connectTestAdAccount({
+            adAccountId: accountId,
+            displayName: "TikTok Unknown Currency Reconnected",
+            externalAccountId: "adv_unknown_reconnected",
+            network: "tiktok",
+            ownerHeaders: harness.ownerHeaders,
+            peal: harness.peal,
+            vault: harness.vault,
+            workspaceId: harness.workspaceId,
+          });
+          yield* harness.drain;
+
+          onReportProbe = () =>
+            harness.vault
+              .storeAdCredential({
+                accountRefId: accountId,
+                credentials: {
+                  accessToken: Redacted.make("tok_ad_tt_unknown_reconnected_new"),
+                  externalAccountId: "adv_unknown_reconnected",
+                },
+                expiresAtMs: null,
+                network: "tiktok",
+                refreshToken: null,
+                workspaceId: harness.workspaceId,
+              })
+              .pipe(Effect.orDie);
+
+          yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
+            TikTokBusinessRetry.none,
+            Effect.provide(harness.sharedLayer),
+          );
+          yield* harness.drain;
+
+          expect(reportCalls).toBe(1);
+          const adsView = yield* harness.peal.WorkspaceAds.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
+          });
+          expect(adsView?.accounts[accountId]?.status).toBe("connectedReadOnly");
+
+          const currentCred = yield* harness.vault.getAdCredential(accountId, {
+            workspaceId: harness.workspaceId,
+          });
+          expect(Redacted.value(currentCred.credentials.accessToken)).toBe(
+            "tok_ad_tt_unknown_reconnected_new",
+          );
+
+          const auditEvents = yield* harness.opStore.listAuditEvents(harness.workspaceId, 50);
+          expect(
+            auditEvents.filter(
+              (event) =>
+                event.action === "connection.ads.revoked_upstream" && event.targetId === accountId,
+            ),
+          ).toHaveLength(0);
         }),
       ),
   );

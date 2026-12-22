@@ -156,7 +156,7 @@ describe("PR #8 — Paid Ads safety containment, Option A native currencies, Tik
     expect(classifyTikTokAdsError(0)).toBe("ok");
     expect(classifyTikTokAdsError(40_100)).toBe("rate_limited");
     expect(classifyTikTokAdsError(40_105)).toBe("auth_expired");
-    expect(classifyTikTokAdsError(40_110)).toBe("budget_rejected");
+    expect(classifyTikTokAdsError(40_110)).toBe("validation_error");
 
     const seenPayloads: string[] = [];
     let currentBudget = 50;

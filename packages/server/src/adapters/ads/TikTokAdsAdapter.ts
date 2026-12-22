@@ -207,12 +207,7 @@ const utcMonthToDateBounds = (nowMs: number) => {
   };
 };
 
-export type TikTokAdsErrorKind =
-  | "ok"
-  | "auth_expired"
-  | "rate_limited"
-  | "budget_rejected"
-  | "validation_error";
+export type TikTokAdsErrorKind = "ok" | "auth_expired" | "rate_limited" | "validation_error";
 
 /**
  * Classifies TikTok Marketing API v1.3 JSON body `code` (TikTok returns HTTP 200 even on errors).
@@ -226,9 +221,6 @@ export const classifyTikTokAdsError = (code: number): TikTokAdsErrorKind => {
   }
   if (code === 40_100) {
     return "rate_limited";
-  }
-  if (code === 40_110) {
-    return "budget_rejected";
   }
   return "validation_error";
 };
@@ -269,7 +261,7 @@ const unwrapTikTokEnvelope = <A>(
  * - Uses Effect-native distilled SDK operations (`createSmartPlusCampaign`, `getSmartPlusCampaign`, `updateSmartPlusCampaign`, `updateSmartPlusCampaignStatus`, `getReportIntegrated`)
  * - Major-unit decimal budget conversion via `minorUnitsToMajorDecimal` / `majorDecimalToMinorUnits`
  * - Paused-by-default (`operation_status: "DISABLE"`) campaign creation
- * - Inspects TikTok's HTTP-200 JSON `code` field (`0` vs `40100/40102/40105/40110`)
+ * - Inspects TikTok's HTTP-200 JSON `code` field (`0` vs `40100/40102/40105`)
  * - Mandatory post-write live read verification via `getSmartPlusCampaign`
  */
 export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetworkAdapter => {
@@ -671,6 +663,26 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
     }, Effect.tapError(recordAdAdapterErrorMetric)),
 
     network: "tiktok",
+
+    probeReportAccess: Effect.fn(function* (credentials) {
+      const nowMs = yield* Clock.currentTimeMillis;
+      const { endDate } = utcMonthToDateBounds(nowMs);
+      const raw = yield* runTikTokDistilled(
+        TikTokBusinessCredentials.fromAccessToken({ accessToken: credentials.accessToken }),
+        getReportIntegrated({
+          advertiser_id: credentials.externalAccountId,
+          data_level: "AUCTION_CAMPAIGN",
+          dimensions: ["campaign_id"],
+          end_date: endDate,
+          metrics: ["spend"],
+          page: 1,
+          page_size: 1,
+          report_type: "BASIC",
+          start_date: endDate,
+        }),
+      );
+      yield* unwrapTikTokEnvelope(raw, Schema.Unknown);
+    }, Effect.tapError(recordAdAdapterErrorMetric)),
 
     rollbackChange: Effect.fn(function* (input) {
       const creds = TikTokBusinessCredentials.fromAccessToken({
