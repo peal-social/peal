@@ -41,18 +41,23 @@ Peal V2 is licensed under **AGPL-3.0-only** and ships with a root `docker-compos
 <Steps>
   <li>
     <p>
-      <strong>Clone the repository and generate unique secrets.</strong> Create
-      fresh 32-byte hex keys for <code>BETTER_AUTH_SECRET</code> and{" "}
-      <code>PEAL_ENCRYPTION_KEY</code>, plus a strong{" "}
-      <code>POSTGRES_PASSWORD</code>.
+      <strong>
+        Clone the repository and persist unique secrets in <code>.env</code>.
+      </strong>{" "}
+      Generate fresh keys for <code>BETTER_AUTH_SECRET</code>,{" "}
+      <code>PEAL_ENCRYPTION_KEY</code>, and <code>POSTGRES_PASSWORD</code>, and
+      save them to a <code>chmod 600 .env</code> file (never committed to Git)
+      so restarts and upgrades preserve encrypted OAuth tokens.
     </p>
   </li>
   <li>
     <p>
-      <strong>Export your public HTTPS origin and boot Compose.</strong> Set{" "}
-      <code>PEAL_APP_URL</code> and <code>PEAL_API_URL</code> to your domain (or
-      keep <code>http://localhost:3001</code> for local testing) and start both
-      services with <code>docker compose up -d</code>.
+      <strong>Configure sign-in and boot Compose.</strong> Set{" "}
+      <code>PEAL_APP_URL</code> and <code>PEAL_API_URL</code> to your HTTPS
+      origin, add <code>RESEND_API_KEY</code> and <code>PEAL_EMAIL_FROM</code>{" "}
+      for production email/password verification (or configure GitHub/Google
+      OAuth sign-in instead), and start both services with{" "}
+      <code>docker compose up -d</code>.
     </p>
   </li>
   <li>
@@ -68,12 +73,12 @@ Peal V2 is licensed under **AGPL-3.0-only** and ships with a root `docker-compos
     <p>
       <strong>Add optional media and alert integrations incrementally.</strong>{" "}
       Text-only scheduling works immediately. When you are ready for
-      original-byte SigV4 media uploads, configure <code>S3_BUCKET</code>,{" "}
+      original-byte SigV4 media uploads, add <code>S3_BUCKET</code>,{" "}
       <code>S3_ENDPOINT</code>, <code>S3_PUBLIC_BASE_URL</code>,{" "}
       <code>S3_ACCESS_KEY_ID</code>, and <code>S3_SECRET_ACCESS_KEY</code> (R2,
-      S3, or MinIO). Add <code>RESEND_API_KEY</code> and{" "}
-      <code>PEAL_EMAIL_FROM</code> for team invites and 7-day / 3-day OAuth
-      token-expiry reminders.
+      S3, or MinIO) to <code>.env</code>. With <code>RESEND_API_KEY</code> and{" "}
+      <code>PEAL_EMAIL_FROM</code> set, team invites and 7-day / 3-day OAuth
+      token-expiry reminders also work out of the box.
     </p>
   </li>
 </Steps>
@@ -85,13 +90,24 @@ Peal V2 is licensed under **AGPL-3.0-only** and ships with a root `docker-compos
   code={`git clone https://github.com/peal-social/peal.git
 cd peal
 
-# Generate unique secrets for production
+# Generate and persist unique secrets in .env (automatically loaded by docker compose)
 
-export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-export BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
-export PEAL_ENCRYPTION_KEY="$(openssl rand -hex 32)"
-export PEAL_APP_URL="https://peal.yourdomain.com"
-export PEAL_API_URL="https://peal.yourdomain.com"
+umask 077
+cat <<EOF > .env
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+BETTER_AUTH_SECRET=$(openssl rand -hex 32)
+PEAL_ENCRYPTION_KEY=$(openssl rand -hex 32)
+PEAL_APP_URL=https://peal.yourdomain.com
+PEAL_API_URL=https://peal.yourdomain.com
+
+# Required for email/password sign-in in production (NODE_ENV=production requires email verification).
+
+# Omit only if you configure GitHub or Google OAuth sign-in in .env instead.
+
+RESEND_API_KEY=<your-resend-api-key>
+PEAL_EMAIL_FROM="Peal <no-reply@yourdomain.com>"
+EOF
+chmod 600 .env
 
 # Start postgres:18 and the unified peal container
 
@@ -102,7 +118,7 @@ docker compose up -d
 curl -sf http://127.0.0.1:3001/readyz`}
 />
 
-All optional OAuth, S3, and email variables are already forwarded in `docker-compose.yaml` using `${VAR:-}` syntax—pass `--env-file` or export them in your VPS supervisor without editing the Compose file. See the full [Environment Variables reference](/docs/environment-variables) for every accepted key.
+The Docker image runs with `NODE_ENV=production`, which requires email verification for email/password sign-in: keep `RESEND_API_KEY` (and `PEAL_EMAIL_FROM`) in `.env` so verification emails send, or configure GitHub/Google OAuth sign-in (`GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` or `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`). All optional OAuth, S3, and email variables are already forwarded in `docker-compose.yaml` using `${VAR:-}` syntax—add them to `.env` or pass `--env-file` without editing the Compose file. See the full [Environment Variables reference](/docs/environment-variables) for every accepted key.
 
 ## Protecting Encrypted Tokens with `PEAL_ENCRYPTION_KEY`
 

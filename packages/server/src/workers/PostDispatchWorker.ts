@@ -12,7 +12,7 @@ import {
 import { PostId, PostTargetId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialPlatform } from "@peal/shared/Platforms";
 import { rulesFor } from "@peal/shared/PostText";
-import { isXLinkPostBlocked, xApiCostCents } from "@peal/shared/Pricing";
+import { canUseAtCostCappedX, isXLinkPostBlocked, xApiCostCents } from "@peal/shared/Pricing";
 import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
 import { xLinksIn } from "@peal/shared/XLinks";
@@ -1497,7 +1497,7 @@ export const runPostDispatchOnce = (
             } else if (
               entitlements.xBillingMode === "atCostCapped" &&
               entitlements.billingEnabled &&
-              (entitlements.tier === "free" || !entitlements.hasPaymentMethod)
+              !canUseAtCostCappedX(entitlements)
             ) {
               effectiveXBillingMode = "includedAllowance";
             } else {

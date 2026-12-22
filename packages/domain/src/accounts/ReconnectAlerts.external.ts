@@ -12,6 +12,7 @@ export class ReconnectAlertFailed extends Schema.TaggedError<
 export class ReconnectAlerts extends Domain.ExternalSystem("ReconnectAlerts", {
   notifyReconnectRequired: {
     args: {
+      eventId: Schema.optionalKey(Schema.String),
       expiresAt: Schema.NullOr(Schema.DateTimeUtc),
       platform: SocialPlatform,
       reason: Schema.String,

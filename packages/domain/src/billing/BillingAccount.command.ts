@@ -60,6 +60,7 @@ export class XPostUsageRecorded extends Domain.Event("XPostUsageRecorded", {
   hasLink: Schema.Boolean,
   monthSpendAfterCents: NonNegativeCents,
   standardPostsUsedAfter: NonNegativeCents,
+  stripeCustomerId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   usageMonth: Schema.optionalKey(UsageMonth),
   workspaceId: WorkspaceId,
 }) {}

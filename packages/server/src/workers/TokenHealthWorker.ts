@@ -1187,10 +1187,10 @@ export const runTokenHealthOnce = (
               }).pipe(Effect.orElseSucceed(() => null));
               const statusBeforeMark =
                 connectionsBeforeMark?.connections[beforeRow.accountRefId]?.status;
-              const willTriggerExpiringSoonPolicy =
-                statusBeforeMark !== "expiringSoon" && statusBeforeMark !== "needsReconnect";
+              const confirmedActiveBeforeMark =
+                connectionsBeforeMark !== null && statusBeforeMark === "active";
 
-              yield* peal
+              const markedExpiringSoon = yield* peal
                 .MarkTokenExpiringSoon(
                   new MarkTokenExpiringSoon({
                     expiresAt: DateTime.makeUnsafe(expiresAtMs),
@@ -1200,14 +1200,18 @@ export const runTokenHealthOnce = (
                   { headers },
                 )
                 .pipe(
-                  catchAndWarnWorkerFailure({
+                  Effect.as(true),
+                  orElseWarnWorkerFailure({
                     entityId: beforeRow.accountRefId,
+                    fallback: () => false,
                     message: "Failed to mark social account as expiringSoon",
                     operation: "mark_token_expiring_soon",
                     worker: "token-health",
                     workspaceId: beforeRow.workspaceId,
                   }),
                 );
+
+              const willTriggerExpiringSoonPolicy = confirmedActiveBeforeMark && markedExpiringSoon;
 
               const supersededAfterMark = yield* healDomainIfSuperseded;
               if (supersededAfterMark) {

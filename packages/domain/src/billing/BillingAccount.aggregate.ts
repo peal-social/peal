@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
 import {
+  canUseAtCostCappedX,
   computeXPostUsageChargeCents,
   hasUsageMonthAdvanced,
   isXLinkPostBlocked,
@@ -75,6 +76,7 @@ const activeBilling = (
   state._tag === "Active" ? Effect.succeed(state) : Effect.fail(new BillingNotActive());
 
 export {
+  canUseAtCostCappedX,
   computeXPostUsageChargeCents,
   effectiveMonthlyXUsage,
   hasUsageMonthAdvanced,
@@ -166,6 +168,12 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
         });
       }
 
+      if (cmd.mode === "atCostCapped" && (active.tier === "free" || !active.hasPaymentMethod)) {
+        return yield* new Forbidden({
+          reason: "At-cost capped X publishing requires a paid plan with a saved payment method.",
+        });
+      }
+
       if (active.xBillingMode === cmd.mode && active.xMonthlyCapCents === cmd.monthlyCapCents) {
         return [];
       }
@@ -216,6 +224,9 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
 
       const now = yield* DateTime.now;
       const currentMonth = utcYearMonth(now);
+      // Coalescing missing `usageMonth` to `""` preserves identical legacy rollover semantics
+      // (`hasUsageMonthAdvanced` treats both `undefined` and `""` as rolled over) while avoiding
+      // an extra optional-union split in `BillingAccount.prove.test.ts`.
       const previousMonth = active.usageMonth ?? "";
       let baseMonthSpendCents = active.xMonthSpendCents;
       let baseStandardPostsUsed = active.xStandardPostsUsed;
@@ -246,17 +257,17 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
         xBillingMode: active.xBillingMode,
       });
       const projectedSpendCents = baseMonthSpendCents + chargeCents;
-      const exceedsCap = Boolean.and(
-        chargeCents > 0,
-        Boolean.or(
-          active.xBillingMode !== "atCostCapped",
-          projectedSpendCents > active.xMonthlyCapCents,
-        ),
-      );
+      const canUseAtCostCapped = canUseAtCostCappedX({
+        hasPaymentMethod: active.hasPaymentMethod,
+        tier: active.tier,
+        xBillingMode: active.xBillingMode,
+      });
+      const capCents = Number(canUseAtCostCapped) * active.xMonthlyCapCents;
+      const exceedsCap = Boolean.and(chargeCents > 0, projectedSpendCents > capCents);
 
       if (exceedsCap) {
         return yield* new XMonthlyCapExceeded({
-          capCents: active.xBillingMode === "atCostCapped" ? active.xMonthlyCapCents : 0,
+          capCents,
           projectedSpendCents,
         });
       }
@@ -267,6 +278,7 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
           hasLink: false,
           monthSpendAfterCents: projectedSpendCents,
           standardPostsUsedAfter: baseStandardPostsUsed + postCount,
+          stripeCustomerId: active.stripeCustomerId ?? "",
           usageMonth: currentMonth,
           workspaceId: cmd.workspaceId,
         }),
@@ -296,12 +308,21 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
     }),
     ResetBillingPeriod: Effect.fn(function* (state, cmd) {
       yield* requireSystem("reset billing period");
-      yield* activeBilling(state);
+      const active = yield* activeBilling(state);
       const now = yield* DateTime.now;
+      const currentMonth = utcYearMonth(now);
+      // Coalescing missing `usageMonth` to `""` preserves identical legacy rollover semantics
+      // (`hasUsageMonthAdvanced` treats both `undefined` and `""` as rolled over) while avoiding
+      // an extra optional-union split in `BillingAccount.prove.test.ts`.
+      const previousMonth = active.usageMonth ?? "";
+
+      if (!hasUsageMonthAdvanced(previousMonth, currentMonth)) {
+        return [];
+      }
 
       return [
         new BillingPeriodReset({
-          usageMonth: utcYearMonth(now),
+          usageMonth: currentMonth,
           workspaceId: cmd.workspaceId,
         }),
       ];

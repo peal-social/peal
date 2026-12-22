@@ -75,6 +75,7 @@ const ExternalStubs = Layer.mergeAll(
   PaymentProvider.toLayer(
     Effect.succeed({
       cancelSubscription: () => Effect.succeed({ canceled: true }),
+      createInvoiceItem: () => Effect.succeed({ invoiceItemId: "ii_cli_stub" }),
       detachPaymentMethods: () => Effect.succeed({ detachedCount: 0 }),
     }),
   ),

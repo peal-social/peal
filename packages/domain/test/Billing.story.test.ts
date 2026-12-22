@@ -12,6 +12,7 @@ import {
 import {
   ActiveSubscriptionBlocksCardRemoval,
   BillingInitialized,
+  BillingPeriodReset,
   ByoXAppStatusUpdated,
   CancelSubscription,
   ChangePlanTier,
@@ -21,6 +22,7 @@ import {
   PlanTierChanged,
   RecordXPostUsage,
   RemovePaymentMethod,
+  ResetBillingPeriod,
   SetByoXAppConfigured,
   SubscriptionCanceled,
   XGuardrailConfigured,
@@ -28,7 +30,7 @@ import {
   XMonthlyCapExceeded,
   XPostUsageRecorded,
 } from "../src/billing/BillingAccount.command.ts";
-import { PaymentProvider } from "../src/billing/PaymentProvider.external.ts";
+import { PaymentProvider, PaymentSyncFailed } from "../src/billing/PaymentProvider.external.ts";
 import {
   WorkspaceEntitlements,
   WorkspaceEntitlementsViewState,
@@ -121,6 +123,7 @@ describe("Billing model", () => {
             hasLink: false,
             monthSpendAfterCents: 0,
             standardPostsUsedAfter: 1,
+            stripeCustomerId: "cus_synthetic_1",
             usageMonth: "2026-12",
             workspaceId: wsId,
           }),
@@ -333,6 +336,7 @@ describe("Billing model", () => {
             hasLink: false,
             monthSpendAfterCents: 0,
             standardPostsUsedAfter: 4,
+            stripeCustomerId: "",
             usageMonth: "2026-12",
             workspaceId: freeWs,
           }),
@@ -346,6 +350,7 @@ describe("Billing model", () => {
             hasLink: false,
             monthSpendAfterCents: 0,
             standardPostsUsedAfter: 28,
+            stripeCustomerId: "",
             usageMonth: "2026-12",
             workspaceId: freeWs,
           }),
@@ -362,6 +367,7 @@ describe("Billing model", () => {
             hasLink: false,
             monthSpendAfterCents: 0,
             standardPostsUsedAfter: 30,
+            stripeCustomerId: "",
             usageMonth: "2026-12",
             workspaceId: freeWs,
           }),
@@ -369,7 +375,7 @@ describe("Billing model", () => {
         // Next post in the same month is rejected
         Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: freeWs })),
         Story.rejected(new XMonthlyCapExceeded({ capCents: 0, projectedSpendCents: 2 })),
-        // Switching to atCostCapped with a 4-cent cap permits spending up to exact cap (4 === 4) and rejects beyond (6 > 4)
+        // Free workspaces without a paid plan/payment method cannot enable atCostCapped
         Story.when(
           new ConfigureXGuardrail({
             mode: "atCostCapped",
@@ -377,28 +383,11 @@ describe("Billing model", () => {
             workspaceId: freeWs,
           }),
         ),
-        Story.then(
-          freeRef,
-          new XGuardrailConfigured({
-            mode: "atCostCapped",
-            monthlyCapCents: 4,
-            workspaceId: freeWs,
+        Story.rejected(
+          new Forbidden({
+            reason: "At-cost capped X publishing requires a paid plan with a saved payment method.",
           }),
         ),
-        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 2, workspaceId: freeWs })),
-        Story.then(
-          freeRef,
-          new XPostUsageRecorded({
-            billedCents: 4,
-            hasLink: false,
-            monthSpendAfterCents: 4,
-            standardPostsUsedAfter: 32,
-            usageMonth: "2026-12",
-            workspaceId: freeWs,
-          }),
-        ),
-        Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: freeWs })),
-        Story.rejected(new XMonthlyCapExceeded({ capCents: 4, projectedSpendCents: 6 })),
         // Advancing to January 2027 automatically rolls over Free allowance with zero invoice.paid events
         Story.clock("2027-01-01T00:05:00Z"),
         Story.when(new RecordXPostUsage({ hasLink: false, postCount: 3, workspaceId: freeWs })),
@@ -409,6 +398,7 @@ describe("Billing model", () => {
             hasLink: false,
             monthSpendAfterCents: 0,
             standardPostsUsedAfter: 3,
+            stripeCustomerId: "",
             usageMonth: "2027-01",
             workspaceId: freeWs,
           }),
@@ -417,6 +407,291 @@ describe("Billing model", () => {
           expect(view.usageMonth).toBe("2027-01");
           expect(view.xStandardPostsUsed).toBe(3);
           expect(view.xMonthSpendCents).toBe(0);
+        }),
+      );
+    },
+  );
+
+  it.effect(
+    "unlocks legacy Free workspaces stuck at 30/30 without usageMonth by rolling over to 1 on the next post",
+    () => {
+      const legacyWs = WorkspaceId.make("ws_legacy_capped");
+      const legacyRef = BillingAccount.ref(legacyWs);
+
+      return story(
+        Story.clock("2026-12-20T12:00:00Z"),
+        Story.given(
+          legacyRef,
+          new BillingInitialized({ billingEnabled: true, tier: "free", workspaceId: legacyWs }),
+          new XPostUsageRecorded({
+            billedCents: 0,
+            hasLink: false,
+            monthSpendAfterCents: 0,
+            standardPostsUsedAfter: 30,
+            workspaceId: legacyWs,
+          }),
+        ),
+        Story.provide(CurrentActor, humanMember(legacyWs, ownerId, "owner")),
+        Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: legacyWs })),
+        Story.then(
+          legacyRef,
+          new XPostUsageRecorded({
+            billedCents: 0,
+            hasLink: false,
+            monthSpendAfterCents: 0,
+            standardPostsUsedAfter: 1,
+            stripeCustomerId: "",
+            usageMonth: "2026-12",
+            workspaceId: legacyWs,
+          }),
+        ),
+      );
+    },
+  );
+
+  it.live(
+    "restricts atCostCapped to paid plans with a saved payment method, bills Stripe invoice items for overages, and enforces includedAllowance after downgrade or card removal",
+    () => {
+      const paidWs = WorkspaceId.make("ws_paid_guardrail");
+      const paidRef = BillingAccount.ref(paidWs);
+
+      return story(
+        Story.clock("2026-12-15T12:00:00Z"),
+        Story.provide(CurrentActor, system("workspace-init")),
+        Story.when(new InitializeBilling({ billingEnabled: true, workspaceId: paidWs })),
+        Story.then(
+          paidRef,
+          new BillingInitialized({ billingEnabled: true, tier: "free", workspaceId: paidWs }),
+        ),
+        // Paid tier WITHOUT a saved payment method must still be rejected for atCostCapped
+        Story.when(
+          new ChangePlanTier({
+            hasPaymentMethod: false,
+            stripeCustomerId: "cus_paid_guardrail",
+            stripeSubscriptionId: "sub_paid_guardrail",
+            tier: "pro",
+            workspaceId: paidWs,
+          }),
+        ),
+        Story.then(
+          paidRef,
+          new PlanTierChanged({
+            hasPaymentMethod: false,
+            stripeCustomerId: "cus_paid_guardrail",
+            stripeSubscriptionId: "sub_paid_guardrail",
+            tier: "pro",
+            workspaceId: paidWs,
+          }),
+        ),
+        Story.provide(CurrentActor, humanMember(paidWs, ownerId, "owner")),
+        Story.when(
+          new ConfigureXGuardrail({
+            mode: "atCostCapped",
+            monthlyCapCents: 4,
+            workspaceId: paidWs,
+          }),
+        ),
+        Story.rejected(
+          new Forbidden({
+            reason: "At-cost capped X publishing requires a paid plan with a saved payment method.",
+          }),
+        ),
+        // Paid tier WITH a saved payment method succeeds
+        Story.provide(CurrentActor, system("stripe-webhook")),
+        Story.when(
+          new ChangePlanTier({
+            hasPaymentMethod: true,
+            stripeCustomerId: "cus_paid_guardrail",
+            stripeSubscriptionId: "sub_paid_guardrail",
+            tier: "pro",
+            workspaceId: paidWs,
+          }),
+        ),
+        Story.then(
+          paidRef,
+          new PlanTierChanged({
+            hasPaymentMethod: true,
+            stripeCustomerId: "cus_paid_guardrail",
+            stripeSubscriptionId: "sub_paid_guardrail",
+            tier: "pro",
+            workspaceId: paidWs,
+          }),
+        ),
+        Story.provide(CurrentActor, humanMember(paidWs, ownerId, "owner")),
+        Story.when(
+          new ConfigureXGuardrail({
+            mode: "atCostCapped",
+            monthlyCapCents: 4,
+            workspaceId: paidWs,
+          }),
+        ),
+        Story.then(
+          paidRef,
+          new XGuardrailConfigured({
+            mode: "atCostCapped",
+            monthlyCapCents: 4,
+            workspaceId: paidWs,
+          }),
+        ),
+        // Consume all 200 included Pro posts (0 billed cents -> no Stripe invoice item)
+        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 200, workspaceId: paidWs })),
+        Story.then(
+          paidRef,
+          new XPostUsageRecorded({
+            billedCents: 0,
+            hasLink: false,
+            monthSpendAfterCents: 0,
+            standardPostsUsedAfter: 200,
+            stripeCustomerId: "cus_paid_guardrail",
+            usageMonth: "2026-12",
+            workspaceId: paidWs,
+          }),
+        ),
+        // 2 overage posts cost 4 cents (exact cap 4 === 4) and create a Stripe invoice item with retry
+        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 2, workspaceId: paidWs })),
+        Story.then(
+          paidRef,
+          new XPostUsageRecorded({
+            billedCents: 4,
+            hasLink: false,
+            monthSpendAfterCents: 4,
+            standardPostsUsedAfter: 202,
+            stripeCustomerId: "cus_paid_guardrail",
+            usageMonth: "2026-12",
+            workspaceId: paidWs,
+          }),
+        ),
+        Story.call(PaymentProvider.createInvoiceItem, {
+          amountCents: 4,
+          stripeCustomerId: "cus_paid_guardrail",
+          usageMonth: "2026-12",
+          workspaceId: paidWs,
+        }),
+        Story.fail(
+          PaymentProvider.createInvoiceItem,
+          new PaymentSyncFailed({ reason: "Stripe 503 transient" }),
+        ),
+        Story.call(PaymentProvider.createInvoiceItem, {
+          amountCents: 4,
+          stripeCustomerId: "cus_paid_guardrail",
+          usageMonth: "2026-12",
+          workspaceId: paidWs,
+        }),
+        Story.succeed(PaymentProvider.createInvoiceItem, { invoiceItemId: "ii_overage_1" }),
+        // Next post exceeds the 4-cent cap (6 > 4)
+        Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: paidWs })),
+        Story.rejected(new XMonthlyCapExceeded({ capCents: 4, projectedSpendCents: 6 })),
+        // Downgrade to Free while atCostCapped is still stored -> next month, exceeding Free's 30-post
+        // included allowance is blocked with capCents: 0 even though xBillingMode remained atCostCapped
+        Story.provide(CurrentActor, system("stripe-webhook")),
+        Story.when(
+          new ChangePlanTier({
+            hasPaymentMethod: true,
+            stripeCustomerId: "cus_paid_guardrail",
+            stripeSubscriptionId: null,
+            tier: "free",
+            workspaceId: paidWs,
+          }),
+        ),
+        Story.then(
+          paidRef,
+          new PlanTierChanged({
+            hasPaymentMethod: true,
+            stripeCustomerId: "cus_paid_guardrail",
+            stripeSubscriptionId: null,
+            tier: "free",
+            workspaceId: paidWs,
+          }),
+        ),
+        Story.clock("2027-01-05T12:00:00Z"),
+        Story.provide(CurrentActor, humanMember(paidWs, ownerId, "owner")),
+        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 30, workspaceId: paidWs })),
+        Story.then(
+          paidRef,
+          new XPostUsageRecorded({
+            billedCents: 0,
+            hasLink: false,
+            monthSpendAfterCents: 0,
+            standardPostsUsedAfter: 30,
+            stripeCustomerId: "cus_paid_guardrail",
+            usageMonth: "2027-01",
+            workspaceId: paidWs,
+          }),
+        ),
+        Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: paidWs })),
+        Story.rejected(new XMonthlyCapExceeded({ capCents: 0, projectedSpendCents: 2 })),
+      );
+    },
+  );
+
+  it.effect(
+    "ignores ResetBillingPeriod within the same UTC month so paid workspaces cannot get 2x allowance",
+    () => {
+      const resetWs = WorkspaceId.make("ws_same_month_reset");
+      const resetRef = BillingAccount.ref(resetWs);
+
+      return story(
+        Story.clock("2026-12-15T12:00:00Z"),
+        Story.provide(CurrentActor, system("workspace-init")),
+        Story.when(new InitializeBilling({ billingEnabled: true, workspaceId: resetWs })),
+        Story.then(
+          resetRef,
+          new BillingInitialized({ billingEnabled: true, tier: "free", workspaceId: resetWs }),
+        ),
+        Story.when(
+          new ChangePlanTier({
+            hasPaymentMethod: true,
+            stripeCustomerId: "cus_reset_1",
+            stripeSubscriptionId: "sub_reset_1",
+            tier: "pro",
+            workspaceId: resetWs,
+          }),
+        ),
+        Story.then(
+          resetRef,
+          new PlanTierChanged({
+            hasPaymentMethod: true,
+            stripeCustomerId: "cus_reset_1",
+            stripeSubscriptionId: "sub_reset_1",
+            tier: "pro",
+            workspaceId: resetWs,
+          }),
+        ),
+        Story.provide(CurrentActor, humanMember(resetWs, ownerId, "owner")),
+        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 15, workspaceId: resetWs })),
+        Story.then(
+          resetRef,
+          new XPostUsageRecorded({
+            billedCents: 0,
+            hasLink: false,
+            monthSpendAfterCents: 0,
+            standardPostsUsedAfter: 15,
+            stripeCustomerId: "cus_reset_1",
+            usageMonth: "2026-12",
+            workspaceId: resetWs,
+          }),
+        ),
+        // Same-month ResetBillingPeriod (e.g. mid-month invoice.paid) must be a no-op
+        Story.clock("2026-12-20T12:00:00Z"),
+        Story.provide(CurrentActor, system("stripe-webhook")),
+        Story.when(new ResetBillingPeriod({ workspaceId: resetWs })),
+        Story.provide(CurrentActor, humanMember(resetWs, ownerId, "owner")),
+        Story.view(WorkspaceEntitlements, resetRef, (view) => {
+          expect(view.usageMonth).toBe("2026-12");
+          expect(view.xStandardPostsUsed).toBe(15);
+        }),
+        // Next-month ResetBillingPeriod resets usage and stamps the new UTC month
+        Story.clock("2027-01-02T12:00:00Z"),
+        Story.provide(CurrentActor, system("stripe-webhook")),
+        Story.when(new ResetBillingPeriod({ workspaceId: resetWs })),
+        Story.then(
+          resetRef,
+          new BillingPeriodReset({ usageMonth: "2027-01", workspaceId: resetWs }),
+        ),
+        Story.provide(CurrentActor, humanMember(resetWs, ownerId, "owner")),
+        Story.view(WorkspaceEntitlements, resetRef, (view) => {
+          expect(view.usageMonth).toBe("2027-01");
+          expect(view.xStandardPostsUsed).toBe(0);
         }),
       );
     },
@@ -440,8 +715,9 @@ describe("Billing model", () => {
     if (legacyAccount._tag === "Active") {
       expect(legacyAccount.usageMonth).toBeUndefined();
       const usage = effectiveMonthlyXUsage(legacyAccount, Date.UTC(2026, 11, 20));
-      expect(usage.rolledOver).toBe(false);
-      expect(usage.xStandardPostsUsed).toBe(12);
+      expect(usage.rolledOver).toBe(true);
+      expect(usage.xStandardPostsUsed).toBe(0);
+      expect(usage.xMonthSpendCents).toBe(0);
       expect(usage.currentMonth).toBe("2026-12");
     }
 

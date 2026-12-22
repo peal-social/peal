@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
 import * as Schema from "effect/Schema";
-import { StripeId } from "./BillingAccount.command.ts";
+import { NonNegativeCents, StripeId, UsageMonth } from "./BillingAccount.command.ts";
 
 export class PaymentSyncFailed extends Schema.TaggedError<
   PaymentSyncFailed,
@@ -18,6 +18,18 @@ export class PaymentProvider extends Domain.ExternalSystem("PaymentProvider", {
     },
     error: PaymentSyncFailed,
     success: { canceled: Schema.Boolean },
+  },
+  createInvoiceItem: {
+    args: {
+      amountCents: NonNegativeCents,
+      description: Schema.String,
+      idempotencyKey: Schema.NonEmptyString,
+      stripeCustomerId: StripeId,
+      usageMonth: Schema.optionalKey(UsageMonth),
+      workspaceId: WorkspaceId,
+    },
+    error: PaymentSyncFailed,
+    success: { invoiceItemId: Schema.String },
   },
   detachPaymentMethods: {
     args: {

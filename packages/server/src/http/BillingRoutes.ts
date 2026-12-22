@@ -3,6 +3,7 @@ import type { CreateBillingPortalSessionRequestFlowData } from "@distilled.cloud
 import {
   CreateBillingPortalSession,
   CreateCheckoutSession,
+  DeleteSubscription,
   GetSubscription,
 } from "@distilled.cloud/stripe/stripe";
 import * as Effect from "effect/Effect";
@@ -104,6 +105,24 @@ const tryStartPlanSwitchPortalSession = (input: {
     );
 
     if (existingSub === null || isTerminalSubscriptionStatus(existingSub.status)) {
+      return null;
+    }
+
+    if (existingSub.status === "incomplete") {
+      yield* DeleteSubscription({
+        subscription_exposed_id: input.existingSubscriptionId,
+      }).pipe(
+        Effect.provide(input.stripeCredsLayer),
+        Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
+        Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void),
+        Effect.mapError((err) =>
+          HttpServerResponse.jsonUnsafe(
+            { error: `Failed to cancel incomplete Stripe subscription: ${String(err)}` },
+            { status: 502 },
+          ),
+        ),
+      );
+
       return null;
     }
 

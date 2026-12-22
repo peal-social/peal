@@ -17,7 +17,9 @@ export const TokenExpiryAlertingLive = TokenExpiryAlerting.toLayer(
   Effect.gen(function* () {
     const alerts = yield* ReconnectAlerts;
 
-    return Effect.fn(function* ({ event }) {
+    return Effect.fn(function* ({ envelope, event }) {
+      const eventId = `seq-${String(envelope.seq)}-${String(DateTime.toEpochMillis(envelope.at))}`;
+
       yield* Match.value(event).pipe(
         Match.tagsExhaustive({
           AccountMarkedNeedsReconnect: (marked) =>
@@ -29,6 +31,7 @@ export const TokenExpiryAlertingLive = TokenExpiryAlerting.toLayer(
                 workspaceId: marked.workspaceId,
               },
               alerts.notifyReconnectRequired({
+                eventId,
                 expiresAt: null,
                 platform: marked.platform,
                 reason: marked.reason,
@@ -45,6 +48,7 @@ export const TokenExpiryAlertingLive = TokenExpiryAlerting.toLayer(
                 workspaceId: expiring.workspaceId,
               },
               alerts.notifyReconnectRequired({
+                eventId,
                 expiresAt: expiring.expiresAt,
                 platform: expiring.platform,
                 reason: `OAuth token expires on ${DateTime.formatIso(expiring.expiresAt)}. Reconnect before scheduled posts run.`,
