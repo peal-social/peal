@@ -457,21 +457,37 @@ const resolvePostSchedule = (
   };
 };
 
-const hasCommentSupportingTarget = (
-  targets: NonNullable<DomainPostSummaryEntry["targets"]>,
-): boolean =>
-  targets.some((target) => platformRules[target.platform].followUps?.kind === "comment");
+const collectTargetFirstComments = (
+  summaryTargets: DomainPostSummaryEntry["targets"],
+  existing: SamplePost | undefined,
+): SamplePost["targetFirstComments"] => {
+  if (summaryTargets === undefined) {
+    return existing?.targetFirstComments;
+  }
+
+  const collected = summaryTargets.flatMap((target) => {
+    const trimmed = target.firstComment?.trim() ?? "";
+    return trimmed.length > 0
+      ? [
+          {
+            firstComment: trimmed,
+            platform: target.platform,
+            socialAccountId: target.socialAccountId?.trim() ?? "",
+          },
+        ]
+      : [];
+  });
+
+  return collected.length > 0 ? collected : undefined;
+};
 
 const resolveFirstComment = (
   summaryTargets: DomainPostSummaryEntry["targets"],
+  targetFirstComments: SamplePost["targetFirstComments"],
   existing: SamplePost | undefined,
 ): string => {
-  if (summaryTargets !== undefined && hasCommentSupportingTarget(summaryTargets)) {
-    const fromTarget = summaryTargets.find(
-      (target) => target.firstComment !== undefined && target.firstComment.trim().length > 0,
-    )?.firstComment;
-
-    return fromTarget ?? "";
+  if (summaryTargets !== undefined && summaryTargets.length > 0) {
+    return targetFirstComments?.[0]?.firstComment ?? "";
   }
 
   return existing?.firstComment ?? "";
@@ -560,14 +576,14 @@ const optionalPostSyncFlags = (
   summary: DomainPostSummaryEntry,
   targets: NonNullable<DomainPostSummaryEntry["targets"]>,
   altTextByMediaId: Readonly<Record<string, string>> | undefined,
+  targetFirstComments: SamplePost["targetFirstComments"],
   targetIdByKey: Readonly<Record<string, string>> | undefined,
   xThreadFollowUpOverride: string | undefined,
 ) => ({
   ...(altTextByMediaId !== undefined ? { altTextByMediaId } : {}),
-  ...(summary.targets !== undefined && hasCommentSupportingTarget(targets)
-    ? { firstCommentSynced: true }
-    : {}),
+  ...(summary.targets !== undefined && targets.length > 0 ? { firstCommentSynced: true } : {}),
   ...(summary.parts !== undefined ? { partsSynced: true } : {}),
+  ...(targetFirstComments !== undefined ? { targetFirstComments } : {}),
   ...(targetIdByKey !== undefined ? { targetIdByKey } : {}),
   ...(xThreadFollowUpOverride !== undefined ? { xThreadFollowUpOverride } : {}),
 });
@@ -586,6 +602,7 @@ const mapDomainPostEntry = (
   const schedule = resolvePostSchedule(summary, existing, idx, status, timeZone);
   const xOverrides = resolveXOverrides(targets, existing);
   const altTextByMediaId = resolvePostAltTextByMediaId(summary, existing);
+  const targetFirstComments = collectTargetFirstComments(summary.targets, existing);
   const targetIdByKey = collectTargetIdByKey(summary.targets, existing);
 
   return {
@@ -593,6 +610,7 @@ const mapDomainPostEntry = (
       summary,
       targets,
       altTextByMediaId,
+      targetFirstComments,
       targetIdByKey,
       xOverrides.xThreadFollowUpOverride,
     ),
@@ -600,7 +618,7 @@ const mapDomainPostEntry = (
     dayOfWeek: schedule.dayOfWeek,
     draftPreservedOnFailure: existing?.draftPreservedOnFailure ?? true,
     failureReason: existing?.failureReason ?? fallbackFailureReasonForStatus(summary.status),
-    firstComment: resolveFirstComment(summary.targets, existing),
+    firstComment: resolveFirstComment(summary.targets, targetFirstComments, existing),
     id,
     instagramFormat: resolveInstagramFormat(targets, existing),
     linkedAdCampaignId: existing?.linkedAdCampaignId ?? null,

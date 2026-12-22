@@ -23,6 +23,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Metric from "effect/Metric";
 import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
@@ -776,6 +777,13 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
     "delivers explicit YouTube firstComment when youtube.force-ssl is granted, and publishes without firstComment with warning on legacy Facebook/YouTube tokens",
     () => {
       const harness = makeHarness();
+      const warningMessages: string[] = [];
+      const captureLogger = Logger.make<unknown, void>(({ logLevel, message }) => {
+        if (logLevel === "Warn") {
+          const rendered = Array.isArray(message) ? message.map(String).join(" ") : String(message);
+          warningMessages.push(rendered);
+        }
+      });
 
       return Effect.gen(function* () {
         yield* TestClock.adjust(Duration.hours(24));
@@ -887,6 +895,12 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         const legacySummary = yield* runPostDispatchOnce(10);
         expect(legacySummary.publishedTargets).toBe(2);
         expect((yield* Metric.value(missingScopeMetric)).count).toBe(beforeMissingScopeCount + 2);
+        const reconnectWarnings = warningMessages.filter((msg) =>
+          msg.includes(
+            "First comment not posted. Reconnect this account to allow Peal to post comments.",
+          ),
+        );
+        expect(reconnectWarnings).toHaveLength(2);
 
         const legacyFbCall = harness.calls.find(
           (c) => c.platform === "facebook" && c.text === "Legacy scope post body",
@@ -896,7 +910,12 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         );
         expect(legacyFbCall?.firstComment).toBeUndefined();
         expect(legacyYtCall?.firstComment).toBeUndefined();
-      }).pipe(Effect.provide(harness.fullLayer));
+      }).pipe(
+        Effect.provide([
+          harness.fullLayer,
+          Logger.layer([captureLogger], { mergeWithExisting: false }),
+        ]),
+      );
     },
   );
 });

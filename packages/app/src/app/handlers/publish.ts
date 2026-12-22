@@ -514,11 +514,14 @@ export const publishHandlers = {
   ChangedComposerFirstComment: (
     $: AppUpdate<"ChangedComposerFirstComment">,
     { value }: AppMsg<"ChangedComposerFirstComment">,
-  ) =>
-    $.evolve({
-      composerDraft: { ...$.model.composerDraft, firstComment: value },
+  ) => {
+    const { targetFirstComments: _clearedTargetComments, ...restDraft } = $.model.composerDraft;
+
+    return $.evolve({
+      composerDraft: { ...restDraft, firstComment: value },
       composerSavedNotice: null,
-    }),
+    });
+  },
 
   ChangedComposerInstagramFormat: (
     $: AppUpdate<"ChangedComposerInstagramFormat">,

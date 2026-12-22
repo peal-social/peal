@@ -38,6 +38,13 @@ export const PostStatus = Schema.Literals([
 ]);
 export type PostStatus = typeof PostStatus.Type;
 
+export const TargetFirstComment = Schema.Struct({
+  firstComment: Schema.String,
+  platform: SocialPlatform,
+  socialAccountId: Schema.String,
+});
+export type TargetFirstComment = typeof TargetFirstComment.Type;
+
 export const SamplePost = Schema.Struct({
   altTextByMediaId: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   canRetry: Schema.optional(Schema.Boolean),
@@ -58,6 +65,7 @@ export const SamplePost = Schema.Struct({
   scheduledAtLabel: Schema.String,
   sortOrder: Schema.Finite,
   status: PostStatus,
+  targetFirstComments: Schema.optional(Schema.Array(TargetFirstComment)),
   targetIdByKey: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   text: Schema.String,
   threadFollowUp: Schema.String,

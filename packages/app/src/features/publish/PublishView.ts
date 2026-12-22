@@ -33,6 +33,7 @@ import {
 } from "../../app/ScheduleTime.ts";
 import type {
   PostStatus,
+  SampleConnection,
   SamplePost,
   SampleQueueSlot,
   SampleReviewBatchSummary,
@@ -43,6 +44,7 @@ import {
   ComposerView,
   evaluateComposerDraft,
 } from "../composer/ComposerView.ts";
+import { formatFirstCommentLines } from "./FirstCommentDisplay.ts";
 
 export type PublishViewMode = "list" | "calendar" | "queue";
 type PublishDensity = "cards" | "rows";
@@ -504,17 +506,29 @@ const renderPostCardActions = <M>(
   );
 };
 
-const renderPostCardFirstComment = <M>(h: Html.H<M>, post: SamplePost) => {
-  const trimmedFirstComment = post.firstComment.trim();
-  if (post.status !== "inReview" || trimmedFirstComment.length === 0) {
+const renderPostCardFirstComment = <M>(
+  h: Html.H<M>,
+  post: SamplePost,
+  connections: readonly SampleConnection[],
+) => {
+  if (post.status !== "inReview") {
     return null;
   }
 
-  return h.p
+  const lines = formatFirstCommentLines({
+    connections,
+    firstComment: post.firstComment,
+    targetFirstComments: post.targetFirstComments,
+  });
+  if (lines.length === 0) {
+    return null;
+  }
+
+  return h.div
     .class(
-      "rounded-lg border border-border bg-gray-50 px-3 py-2 text-xs text-gray-700 break-words sm:ml-11 dark:bg-obsidian-800/80 dark:text-obsidian-200",
+      "space-y-1 rounded-lg border border-border bg-gray-50 px-3 py-2 text-xs text-gray-700 break-words sm:ml-11 dark:bg-obsidian-800/80 dark:text-obsidian-200",
     )
-    .children(`First comment: ${trimmedFirstComment}`);
+    .children(lines.map((line) => h.p.key(`fc-${post.id}-${line.key}`).children(line.formatted)));
 };
 
 const renderPostCardFooterMeta = <M>(
@@ -656,7 +670,7 @@ const renderPostCardRow = <M>(
         ),
         renderPostCardActions(h, options, post, flags.showSchedule, flags.buildMenuItems(post)),
       ),
-      renderPostCardFirstComment(h, post),
+      renderPostCardFirstComment(h, post, options.composer.connections),
       renderPostCardFooterMeta(h, post, flags.showPlatforms, flags.showVerification),
       renderPostCardFailure(h, options, post),
     );

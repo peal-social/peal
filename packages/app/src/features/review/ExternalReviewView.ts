@@ -14,6 +14,7 @@ import type {
   SamplePost,
   SampleReviewDecision,
 } from "../../state/WorkspaceData.ts";
+import { formatFirstCommentLines } from "../publish/FirstCommentDisplay.ts";
 
 export interface ExternalReviewPart {
   readonly mediaIds: readonly string[];
@@ -475,12 +476,25 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                               key,
                             ),
                         ),
-                        post.firstComment.length > 0 &&
-                          h.p
+                        (() => {
+                          const commentLines = formatFirstCommentLines({
+                            firstComment: post.firstComment,
+                            targetFirstComments: post.targetFirstComments,
+                          });
+                          if (commentLines.length === 0) {
+                            return null;
+                          }
+
+                          return h.div
                             .class(
-                              "rounded-xl bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-obsidian-800 dark:text-obsidian-300",
+                              "space-y-1 rounded-xl bg-gray-50 px-3 py-2 text-xs text-gray-600 break-words dark:bg-obsidian-800 dark:text-obsidian-300",
                             )
-                            .children(`First comment: ${post.firstComment}`),
+                            .children(
+                              commentLines.map((line) =>
+                                h.p.key(`rev-fc-${post.id}-${line.key}`).children(line.formatted),
+                              ),
+                            );
+                        })(),
                         PealInput(h, {
                           id: `review-note-${post.id}`,
                           label: "Comment",

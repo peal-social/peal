@@ -680,43 +680,27 @@ export const planBadgeLabel = (workspace: SampleWorkspace): string => {
 
 export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft => {
   const parsedScheduled = parseUtcDateTime(post.scheduledAt);
-  if (parsedScheduled !== null) {
-    const isoUtc = DateTime.formatIso(parsedScheduled);
-
-    return {
-      dayOfWeek: dayOfWeekInZone(parsedScheduled, timeZone, post.dayOfWeek),
-      editingPostId: post.id,
-      firstComment: post.firstComment,
-      instagramFormat: post.instagramFormat,
-      mediaIds: [...post.mediaIds],
-      pendingPostId: null,
-      platforms: [...post.platforms],
-      scheduledAt: isoUtc,
-      scheduledAtLabel: formatDateTimeInZone(parsedScheduled, timeZone, post.scheduledAtLabel),
-      scheduledAtLocal: utcToLocalDateTimeInput(parsedScheduled, timeZone),
-      text: post.text,
-      threadFollowUp: post.threadFollowUp,
-      tiktokMode: post.tiktokMode,
-      title: post.title,
-      xLinkCapConfirmed: false,
-      xOverrideText: post.xOverrideText,
-      xThreadFollowUpOverride: post.xThreadFollowUpOverride ?? null,
-    };
-  }
-
-  const fallbackSchedule = defaultFutureScheduleInZone(timeZone);
+  const scheduleFields =
+    parsedScheduled !== null
+      ? {
+          dayOfWeek: dayOfWeekInZone(parsedScheduled, timeZone, post.dayOfWeek),
+          scheduledAt: DateTime.formatIso(parsedScheduled),
+          scheduledAtLabel: formatDateTimeInZone(parsedScheduled, timeZone, post.scheduledAtLabel),
+          scheduledAtLocal: utcToLocalDateTimeInput(parsedScheduled, timeZone),
+        }
+      : defaultFutureScheduleInZone(timeZone);
 
   return {
-    dayOfWeek: fallbackSchedule.dayOfWeek,
+    ...scheduleFields,
     editingPostId: post.id,
     firstComment: post.firstComment,
     instagramFormat: post.instagramFormat,
     mediaIds: [...post.mediaIds],
     pendingPostId: null,
     platforms: [...post.platforms],
-    scheduledAt: fallbackSchedule.scheduledAt,
-    scheduledAtLabel: fallbackSchedule.scheduledAtLabel,
-    scheduledAtLocal: fallbackSchedule.scheduledAtLocal,
+    ...(post.targetFirstComments !== undefined && post.targetFirstComments.length > 0
+      ? { targetFirstComments: [...post.targetFirstComments] }
+      : {}),
     text: post.text,
     threadFollowUp: post.threadFollowUp,
     tiktokMode: post.tiktokMode,

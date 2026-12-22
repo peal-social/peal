@@ -36,6 +36,7 @@ import {
   SampleReviewDecision,
   SampleUserSession,
   SampleWorkspace as SampleWorkspaceSchema,
+  TargetFirstComment,
   WorkspaceHydrationSection,
   WorkspaceSnapshot,
 } from "../../state/WorkspaceData.ts";
@@ -153,6 +154,7 @@ const PublicReviewPostItemSchema = Schema.Struct({
   platforms: Schema.Array(SocialPlatform),
   scheduledAt: Schema.optional(Schema.NullOr(Schema.String)),
   scheduledAtLabel: Schema.String,
+  targetFirstComments: Schema.optional(Schema.Array(TargetFirstComment)),
   text: Schema.String,
   title: Schema.String,
   xOverrideParts: Schema.optional(Schema.Array(PublicReviewPartSchema)),
@@ -1251,12 +1253,17 @@ const mergeHydratedPost = (
     post.partsSynced === true
       ? post.altTextByMediaId
       : (post.altTextByMediaId ?? localPost?.altTextByMediaId);
+  const targetFirstComments =
+    post.firstCommentSynced === true
+      ? post.targetFirstComments
+      : (post.targetFirstComments ?? localPost?.targetFirstComments);
 
   return {
     ...post,
     ...(altTextByMediaId !== undefined ? { altTextByMediaId } : {}),
     ...resolveMergedPostAnnotations(post, localPost, savedMeta),
     sortOrder: resolveMergedPostSortOrder(post, localPost, savedMeta),
+    ...(targetFirstComments !== undefined ? { targetFirstComments } : {}),
     title: resolveMergedPostTitle(post, localPost, savedMeta),
     ...(xFollowUpOverride !== undefined ? { xThreadFollowUpOverride: xFollowUpOverride } : {}),
   };
@@ -1756,9 +1763,19 @@ const extractPublicReviewTargetExtras = (
   targets: NonNullable<PublicReviewBatchPayload["posts"][number]["targets"]>,
   sharedSelfReply: string,
 ) => {
-  const firstComment = targets
-    .find((target) => target.firstComment !== undefined && target.firstComment.trim().length > 0)
-    ?.firstComment?.trim();
+  const targetFirstComments = targets.flatMap((target) => {
+    const trimmed = target.firstComment?.trim() ?? "";
+    return trimmed.length > 0
+      ? [
+          {
+            firstComment: trimmed,
+            platform: target.platform,
+            socialAccountId: target.socialAccountId,
+          },
+        ]
+      : [];
+  });
+  const firstComment = targetFirstComments[0]?.firstComment;
   const xTarget = targets.find((target) => target.platform === "x");
   const xOverrideParts = xTarget?.overrideParts;
   const hasXOverrideParts = xOverrideParts !== undefined && xOverrideParts.length > 0;
@@ -1771,6 +1788,7 @@ const extractPublicReviewTargetExtras = (
 
   return {
     ...(firstComment !== undefined && firstComment.length > 0 ? { firstComment } : {}),
+    ...(targetFirstComments.length > 0 ? { targetFirstComments } : {}),
     ...(hasXOverrideParts
       ? {
           xOverrideParts: xOverrideParts.map((part) => ({
