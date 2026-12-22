@@ -71,6 +71,8 @@ export const SamplePost = Schema.Struct({
   threadFollowUp: Schema.String,
   tiktokMode: Schema.Literals(["directPost", "draftInbox"]),
   title: Schema.String,
+  titleDerived: Schema.optional(Schema.Boolean),
+  titleSynced: Schema.optional(Schema.Boolean),
   xOverrideText: Schema.String,
   xReplyRemoved: Schema.optional(Schema.Boolean),
   xThreadFollowUpOverride: Schema.optional(Schema.String),

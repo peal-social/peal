@@ -1437,6 +1437,7 @@ export const SavePostCommand = Command.make(
       threadFollowUp: Schema.String,
       tiktokMode: Schema.Literals(["directPost", "draftInbox"]),
       timeZone: Schema.String,
+      title: Schema.optional(Schema.String),
       workspaceId: Schema.String,
       xOverrideText: Schema.String,
       xThreadFollowUpOverride: Schema.NullOr(Schema.String),

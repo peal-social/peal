@@ -15,6 +15,14 @@ export const PostPart = Schema.Struct({
 });
 export type PostPart = typeof PostPart.Type;
 
+/** Longest internal post title, in UTF-16 code units. */
+export const maxPostTitleLength = 200;
+
+export const PostTitle = Schema.String.check(Schema.isMaxLength(maxPostTitleLength)).annotate({
+  description:
+    "Internal title shown in Peal and on client review links. Never published to a platform. Omit on update to keep the current title; send an empty string to clear it.",
+});
+
 export const PostTargetSpec = Schema.Struct({
   firstComment: Schema.optionalKey(Schema.String),
   options: Schema.optionalKey(TargetOptionsSchema),
@@ -61,6 +69,7 @@ export class PostCreated extends Domain.Event("PostCreated", {
   parts: Schema.Array(PostPart),
   postId: PostId,
   targets: Schema.Array(PostTargetSpec),
+  title: Schema.optionalKey(PostTitle),
   workspaceId: WorkspaceId,
 }) {}
 
@@ -68,6 +77,7 @@ export class PostUpdated extends Domain.Event("PostUpdated", {
   parts: Schema.Array(PostPart),
   postId: PostId,
   targets: Schema.Array(PostTargetSpec),
+  title: Schema.optionalKey(PostTitle),
   workspaceId: WorkspaceId,
 }) {}
 
@@ -133,6 +143,7 @@ export class CreatePost extends Domain.Command("CreatePost", {
     parts: Schema.Array(PostPart),
     postId: PostId,
     targets: Schema.Array(PostTargetSpec),
+    title: Schema.optionalKey(PostTitle),
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
@@ -146,6 +157,7 @@ export class UpdatePost extends Domain.Command("UpdatePost", {
     parts: Schema.Array(PostPart),
     postId: PostId,
     targets: Schema.Array(PostTargetSpec),
+    title: Schema.optionalKey(PostTitle),
     workspaceId: WorkspaceId,
   },
   middleware: [Session],

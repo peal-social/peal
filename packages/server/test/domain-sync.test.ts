@@ -2337,6 +2337,139 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
   );
 
   it.live(
+    "includes post title on GET /api/public/review/:token when set and omits the title key when missing or cleared",
+    () =>
+      Effect.gen(function* () {
+        const harness = makeFullDomainSyncHarness({
+          strictDomainSync: true,
+        });
+        const { dispose, handler } = HttpRouter.toWebHandler(harness.fullRoutesLayer, {
+          disableLogger: true,
+        });
+        yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+        expect((yield* createSyncWorkspace(handler, "review-title-ws")).status).toBe(200);
+
+        expect(
+          (yield* postV1(handler, "CreatePost", "owner_token", {
+            idempotencyKey: "idem_rev_title_set",
+            parts: [{ mediaIds: [], text: "Post with explicit title" }],
+            postId: "post_rev_title_set",
+            targets: [
+              {
+                platform: "linkedin",
+                socialAccountId: "sa_li_title_1",
+                targetId: "tgt_rev_title_1",
+              },
+            ],
+            title: "  Q4 Launch Brief  ",
+            workspaceId: wsId,
+          })).status,
+        ).toBe(200);
+
+        expect(
+          (yield* postV1(handler, "CreatePost", "owner_token", {
+            idempotencyKey: "idem_rev_title_missing",
+            parts: [{ mediaIds: [], text: "Post without title" }],
+            postId: "post_rev_title_missing",
+            targets: [
+              {
+                platform: "linkedin",
+                socialAccountId: "sa_li_title_1",
+                targetId: "tgt_rev_title_2",
+              },
+            ],
+            workspaceId: wsId,
+          })).status,
+        ).toBe(200);
+
+        expect(
+          (yield* postV1(handler, "CreatePost", "owner_token", {
+            idempotencyKey: "idem_rev_title_cleared",
+            parts: [{ mediaIds: [], text: "Post whose title gets cleared" }],
+            postId: "post_rev_title_cleared",
+            targets: [
+              {
+                platform: "linkedin",
+                socialAccountId: "sa_li_title_1",
+                targetId: "tgt_rev_title_3",
+              },
+            ],
+            title: "Temporary draft title",
+            workspaceId: wsId,
+          })).status,
+        ).toBe(200);
+
+        expect(
+          (yield* postV1(handler, "UpdatePost", "owner_token", {
+            parts: [{ mediaIds: [], text: "Post whose title gets cleared" }],
+            postId: "post_rev_title_cleared",
+            targets: [
+              {
+                platform: "linkedin",
+                socialAccountId: "sa_li_title_1",
+                targetId: "tgt_rev_title_3",
+              },
+            ],
+            title: "   ",
+            workspaceId: wsId,
+          })).status,
+        ).toBe(200);
+
+        const batchRes = yield* Effect.promise(() =>
+          handler(
+            new Request(`https://api.peal.example/api/workspaces/${wsId}/review-batches`, {
+              body: JSON.stringify({
+                postIds: ["post_rev_title_set", "post_rev_title_missing", "post_rev_title_cleared"],
+                title: "Title Review Batch",
+              }),
+              headers: {
+                authorization: "Bearer owner_token",
+                "content-type": "application/json",
+              },
+              method: "POST",
+            }),
+          ),
+        );
+        expect(batchRes.status).toBe(201);
+        const rawBatchBody = yield* Effect.promise(() => batchRes.json());
+        const batchBody = Schema.decodeUnknownSync(Schema.Struct({ token: Schema.String }))(
+          rawBatchBody,
+        );
+
+        const reviewRes = yield* Effect.promise(() =>
+          handler(new Request(`https://api.peal.example/api/public/review/${batchBody.token}`)),
+        );
+        expect(reviewRes.status).toBe(200);
+        const rawReviewBody = yield* Effect.promise(() => reviewRes.json());
+        const reviewBody = Schema.decodeUnknownSync(
+          Schema.Struct({
+            posts: Schema.Array(
+              Schema.Struct({
+                postId: Schema.String,
+                title: Schema.optionalKey(Schema.String),
+              }),
+            ),
+          }),
+        )(rawReviewBody);
+
+        const setPost = reviewBody.posts.find((p) => p.postId === "post_rev_title_set");
+        const missingPost = reviewBody.posts.find((p) => p.postId === "post_rev_title_missing");
+        const clearedPost = reviewBody.posts.find((p) => p.postId === "post_rev_title_cleared");
+
+        expect(setPost?.title).toBe("Q4 Launch Brief");
+        expect(missingPost).toBeDefined();
+        if (missingPost !== undefined) {
+          expect(Object.hasOwn(missingPost, "title")).toBe(false);
+        }
+        expect(clearedPost).toBeDefined();
+        if (clearedPost !== undefined) {
+          expect(Object.hasOwn(clearedPost, "title")).toBe(false);
+        }
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
     "serves WorkspaceWebhooks and WorkspaceQueueSlots without leaking webhook signing secrets on /rpc WorkspaceWebhooks.events",
     () =>
       Effect.gen(function* () {
