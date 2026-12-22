@@ -877,6 +877,159 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
     expect(JSON.parse(pythonOut)).toEqual(signedPayloads.map((p) => p.type));
   });
 
+  it("verifies analytics.synced (organicPost & adCampaign) webhook envelopes in both TypeScript and Python constructEvent", async () => {
+    const secret = `whsec_${btoa("peal_analytics_synced_contract_secret")}`;
+    const timestampSeconds = 1_797_350_400;
+    const instant = DateTime.makeUnsafe(timestampSeconds * 1000);
+    const workspaceId = WorkspaceId.make("ws_analytics_contract");
+    const WebhookDeliveryBodyJson = Schema.fromJsonString(WebhookDeliveryBody);
+
+    const analyticsEvents: readonly {
+      readonly event: ToldWebhookEvent;
+      readonly eventId: string;
+    }[] = [
+      {
+        event: {
+          data: {
+            deltaCursor: "42",
+            kind: "organicPost",
+            scope: "organic",
+            syncedAt: instant,
+          },
+          type: "analytics.synced",
+        },
+        eventId: `evt_ep_1_${workspaceId}_organicPost_analytics.synced_cursor_42`,
+      },
+      {
+        event: {
+          data: {
+            deltaCursor: "57",
+            kind: "adCampaign",
+            scope: "paid",
+            syncedAt: instant,
+            window: {
+              since: "2026-12-11",
+              until: "2026-12-18",
+            },
+          },
+          type: "analytics.synced",
+        },
+        eventId: `evt_ep_1_${workspaceId}_adCampaign_analytics.synced_cursor_57`,
+      },
+    ];
+
+    const signedPayloads = await Promise.all(
+      analyticsEvents.map(async ({ event, eventId }) => {
+        const deliveryBody = toWebhookDeliveryBody(event, {
+          event_id: eventId,
+          timestamp: timestampSeconds,
+          workspaceId,
+        });
+
+        const rawBody = Schema.encodeSync(WebhookDeliveryBodyJson)(
+          deliveryBody
+        );
+
+        const signature = await Effect.runPromise(
+          signStandardWebhook({
+            body: rawBody,
+            eventId,
+            secret,
+            timestampSeconds,
+          })
+        );
+
+        const verified = await constructStandardWebhookEvent(
+          rawBody,
+          {
+            "webhook-id": eventId,
+            "webhook-signature": signature,
+            "webhook-timestamp": String(timestampSeconds),
+          },
+          secret,
+          { nowSeconds: timestampSeconds + 5 }
+        );
+
+        expect(verified.type).toBe("analytics.synced");
+        expect(verified.event_id).toBe(eventId);
+        expect(verified.data["workspaceId"]).toBe(workspaceId);
+        expect(verified.data["backfillJobId"]).toBeUndefined();
+
+        const dataValues: readonly PealWebhookDataValue[] = Object.values(
+          verified.data
+        );
+
+        expect(dataValues.length).toBeGreaterThan(0);
+
+        return {
+          body: rawBody,
+          eventId,
+          kind: event.type === "analytics.synced" ? event.data.kind : "",
+          signature,
+        };
+      })
+    );
+
+    const pythonDir = path.join(sdkDir, "fern/custom/python");
+
+    const pythonOut = execFileSync(
+      "python3",
+      [
+        "-B",
+        "-c",
+        [
+          "import json, sys",
+          "sys.path.insert(0, sys.argv[1])",
+          "from webhooks_custom import construct_standard_webhook_event",
+          "items = json.loads(sys.argv[2])",
+          "ts = sys.argv[3]",
+          "secret = sys.argv[4]",
+          "out = []",
+          "for item in items:",
+          "  evt = construct_standard_webhook_event(",
+          "    item['body'],",
+          "    {'webhook-id': item['eventId'], 'webhook-timestamp': ts, 'webhook-signature': item['signature']},",
+          "    secret,",
+          "    now_seconds=int(ts) + 5,",
+          "  )",
+          "  assert evt['event_id'] == item['eventId']",
+          "  assert evt['type'] == 'analytics.synced'",
+          "  assert 'backfillJobId' not in evt['data']",
+          "  out.append({",
+          "    'kind': evt['data']['kind'],",
+          "    'scope': evt['data']['scope'],",
+          "    'deltaCursor': evt['data']['deltaCursor'],",
+          "    'window': evt['data'].get('window'),",
+          "  })",
+          "print(json.dumps(out))",
+        ].join("\n"),
+        pythonDir,
+        JSON.stringify(signedPayloads),
+        String(timestampSeconds),
+        secret,
+      ],
+      { encoding: "utf-8" }
+    ).trim();
+
+    expect(JSON.parse(pythonOut)).toEqual([
+      {
+        deltaCursor: "42",
+        kind: "organicPost",
+        scope: "organic",
+        window: null,
+      },
+      {
+        deltaCursor: "57",
+        kind: "adCampaign",
+        scope: "paid",
+        window: {
+          since: "2026-12-11",
+          until: "2026-12-18",
+        },
+      },
+    ]);
+  });
+
   it("ensures custom TypeScript and Python SDK client wrappers forward options without conflicting base_url/environment or explicit undefined", () => {
     const tsTemplate = readFileSync(
       path.join(sdkDir, "fern/custom/typescript/PealClient.ts.template"),

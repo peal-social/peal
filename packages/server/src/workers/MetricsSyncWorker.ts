@@ -31,7 +31,11 @@ import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
-import type { RecordAnalyticsSnapshotInput } from "../db/PlatformStore.ts";
+import type {
+  RecordAnalyticsSnapshotInput,
+  RecordAnalyticsSnapshotsResult,
+} from "../db/PlatformStore.ts";
+import { enqueueWorkspaceWebhookEvent } from "./WebhookEmitter.ts";
 import {
   catchAndWarnWorkerFailure,
   formatTaggedError,
@@ -76,6 +80,192 @@ const clampNullableFinite = (value: number | null | undefined): number | null =>
 
 const toDomainCount = (value: number | null): number => clampNullableInt(value) ?? 0;
 
+const EMPTY_SNAPSHOT_WRITE: RecordAnalyticsSnapshotsResult = {
+  latestSeq: null,
+  written: 0,
+};
+
+interface PaidDailySnapshotWriteResult {
+  readonly latestSeq: number;
+  readonly since: string;
+  readonly until: string;
+  readonly written: number;
+}
+
+interface AnalyticsWindow {
+  readonly since: string;
+  readonly until: string;
+}
+
+interface PaidSweepWriteState {
+  readonly latestSeq: number;
+  readonly window: AnalyticsWindow;
+}
+
+const mergeAnalyticsWindow = (
+  current: AnalyticsWindow | null,
+  next: AnalyticsWindow,
+): AnalyticsWindow => {
+  if (current === null) {
+    return next;
+  }
+
+  return {
+    since: next.since < current.since ? next.since : current.since,
+    until: next.until > current.until ? next.until : current.until,
+  };
+};
+
+const mergeOrganicLatestSeq = (
+  current: number | null,
+  write: RecordAnalyticsSnapshotsResult,
+): number | null => {
+  if (write.written === 0 || write.latestSeq === null) {
+    return current;
+  }
+
+  return current === null ? write.latestSeq : Math.max(current, write.latestSeq);
+};
+
+const mergePaidSweepWrite = (
+  current: PaidSweepWriteState | null,
+  write: PaidDailySnapshotWriteResult | null,
+): PaidSweepWriteState | null => {
+  if (write === null) {
+    return current;
+  }
+
+  const nextWindow = mergeAnalyticsWindow(current?.window ?? null, {
+    since: write.since,
+    until: write.until,
+  });
+
+  return {
+    latestSeq: current === null ? write.latestSeq : Math.max(current.latestSeq, write.latestSeq),
+    window: nextWindow,
+  };
+};
+
+const recordSnapshotsSafely = (input: {
+  readonly defectMessage: string;
+  readonly entityId: string;
+  readonly failureMessage: string;
+  readonly operation: string;
+  readonly platformStore: PlatformStore["Service"];
+  readonly rows: readonly RecordAnalyticsSnapshotInput[];
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<RecordAnalyticsSnapshotsResult> => {
+  if (input.rows.length === 0) {
+    return Effect.succeed(EMPTY_SNAPSHOT_WRITE);
+  }
+
+  return Effect.suspend(() =>
+    input.platformStore.recordAnalyticsSnapshots(input.workspaceId, input.rows),
+  ).pipe(
+    orElseWarnWorkerFailure({
+      entityId: input.entityId,
+      fallback: () => EMPTY_SNAPSHOT_WRITE,
+      message: input.failureMessage,
+      operation: input.operation,
+      worker: "metrics-sync",
+      workspaceId: input.workspaceId,
+    }),
+    isolateWorkerItemDefect({
+      entityId: input.entityId,
+      fallback: () => EMPTY_SNAPSHOT_WRITE,
+      message: input.defectMessage,
+      operation: input.operation,
+      worker: "metrics-sync",
+      workspaceId: input.workspaceId,
+    }),
+  );
+};
+
+const emitAnalyticsSyncedWebhook = (input: {
+  readonly deltaSeq: number;
+  readonly kind: "organicPost" | "adCampaign";
+  readonly maybeOperationalStore: Option.Option<OperationalStore["Service"]>;
+  readonly scope: "organic" | "paid";
+  readonly syncedAt: DateTime.Utc;
+  readonly window?: AnalyticsWindow;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<void> => {
+  if (Option.isNone(input.maybeOperationalStore)) {
+    return Effect.void;
+  }
+
+  const operationalStore = input.maybeOperationalStore.value;
+  const deltaCursor = String(input.deltaSeq);
+  const subjectId = `${input.workspaceId}_${input.kind}`;
+
+  return Effect.suspend(() =>
+    enqueueWorkspaceWebhookEvent({
+      event: {
+        data: {
+          deltaCursor,
+          kind: input.kind,
+          scope: input.scope,
+          syncedAt: input.syncedAt,
+          ...(input.window !== undefined ? { window: input.window } : {}),
+        },
+        type: "analytics.synced",
+      },
+      eventIdentity: `cursor_${deltaCursor}`,
+      occurredAt: input.syncedAt,
+      subjectId,
+      workspaceId: input.workspaceId,
+    }).pipe(Effect.provideService(OperationalStore, operationalStore)),
+  ).pipe(
+    catchAndWarnWorkerFailure({
+      entityId: subjectId,
+      message: `Failed to enqueue analytics.synced webhook for ${input.kind}`,
+      operation: "emit_analytics_synced_webhook",
+      worker: "metrics-sync",
+      workspaceId: input.workspaceId,
+    }),
+    isolateWorkerItemDefect({
+      entityId: subjectId,
+      fallback: () => undefined,
+      message: `Unexpected defect while enqueuing analytics.synced webhook for ${input.kind}`,
+      operation: "emit_analytics_synced_webhook",
+      worker: "metrics-sync",
+      workspaceId: input.workspaceId,
+    }),
+  );
+};
+
+const emitSweepAnalyticsWebhooks = (input: {
+  readonly maybeOperationalStore: Option.Option<OperationalStore["Service"]>;
+  readonly organicLatestSeq: number | null;
+  readonly paidSweepWrite: PaidSweepWriteState | null;
+  readonly syncedAt: DateTime.Utc;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    if (input.organicLatestSeq !== null) {
+      yield* emitAnalyticsSyncedWebhook({
+        deltaSeq: input.organicLatestSeq,
+        kind: "organicPost",
+        maybeOperationalStore: input.maybeOperationalStore,
+        scope: "organic",
+        syncedAt: input.syncedAt,
+        workspaceId: input.workspaceId,
+      });
+    }
+
+    if (input.paidSweepWrite !== null) {
+      yield* emitAnalyticsSyncedWebhook({
+        deltaSeq: input.paidSweepWrite.latestSeq,
+        kind: "adCampaign",
+        maybeOperationalStore: input.maybeOperationalStore,
+        scope: "paid",
+        syncedAt: input.syncedAt,
+        window: input.paidSweepWrite.window,
+        workspaceId: input.workspaceId,
+      });
+    }
+  });
+
 const persistDailyPaidSnapshots = (input: {
   readonly accountRefId: string;
   readonly adAccountId: AdAccountId;
@@ -87,7 +277,7 @@ const persistDailyPaidSnapshots = (input: {
   readonly syncedAt: DateTime.Utc;
   readonly syncedAtIso: string;
   readonly workspaceId: WorkspaceId;
-}): Effect.Effect<void> =>
+}): Effect.Effect<RecordAnalyticsSnapshotsResult> =>
   Effect.gen(function* () {
     const snapshotRows: RecordAnalyticsSnapshotInput[] = [];
 
@@ -165,29 +355,15 @@ const persistDailyPaidSnapshots = (input: {
       });
     }
 
-    if (snapshotRows.length === 0) {
-      return;
-    }
-
-    yield* Effect.suspend(() =>
-      input.platformStore.recordAnalyticsSnapshots(input.workspaceId, snapshotRows),
-    ).pipe(
-      catchAndWarnWorkerFailure({
-        entityId: input.accountRefId,
-        message: `Failed to record daily ${input.network} paid analytics snapshots`,
-        operation: "record_paid_analytics_snapshots",
-        worker: "metrics-sync",
-        workspaceId: input.workspaceId,
-      }),
-      isolateWorkerItemDefect({
-        entityId: input.accountRefId,
-        fallback: () => undefined,
-        message: `Unexpected defect while recording daily ${input.network} paid analytics snapshots`,
-        operation: "record_paid_analytics_snapshots",
-        worker: "metrics-sync",
-        workspaceId: input.workspaceId,
-      }),
-    );
+    return yield* recordSnapshotsSafely({
+      defectMessage: `Unexpected defect while recording daily ${input.network} paid analytics snapshots`,
+      entityId: input.accountRefId,
+      failureMessage: `Failed to record daily ${input.network} paid analytics snapshots`,
+      operation: "record_paid_analytics_snapshots",
+      platformStore: input.platformStore,
+      rows: snapshotRows,
+      workspaceId: input.workspaceId,
+    });
   });
 
 const syncAccountDailyPaidSnapshots = (input: {
@@ -204,11 +380,11 @@ const syncAccountDailyPaidSnapshots = (input: {
   readonly syncedAt: DateTime.Utc;
   readonly syncedAtIso: string;
   readonly workspaceId: WorkspaceId;
-}): Effect.Effect<void> =>
+}): Effect.Effect<PaidDailySnapshotWriteResult | null> =>
   Effect.gen(function* () {
     const fetchDaily = input.adapter.fetchDailyCampaignMetrics;
     if (Option.isNone(input.maybePlatformStore) || fetchDaily === undefined) {
-      return;
+      return null;
     }
 
     const platformStore = input.maybePlatformStore.value;
@@ -269,10 +445,10 @@ const syncAccountDailyPaidSnapshots = (input: {
     );
 
     if (dailyRows === null || dailyRows.length === 0) {
-      return;
+      return null;
     }
 
-    yield* persistDailyPaidSnapshots({
+    const writeResult = yield* persistDailyPaidSnapshots({
       accountRefId: input.accountRefId,
       adAccountId: input.adAccountId,
       finalizedCutoffDay: range.finalizedCutoffDay,
@@ -284,6 +460,17 @@ const syncAccountDailyPaidSnapshots = (input: {
       syncedAtIso: input.syncedAtIso,
       workspaceId: input.workspaceId,
     });
+
+    if (writeResult.written === 0 || writeResult.latestSeq === null) {
+      return null;
+    }
+
+    return {
+      latestSeq: writeResult.latestSeq,
+      since: range.since,
+      until: range.until,
+      written: writeResult.written,
+    };
   });
 
 const persistOrganicPostSnapshots = (input: {
@@ -297,7 +484,7 @@ const persistOrganicPostSnapshots = (input: {
   readonly syncedAt: DateTime.Utc;
   readonly syncedAtIso: string;
   readonly workspaceId: WorkspaceId;
-}): Effect.Effect<void> =>
+}): Effect.Effect<RecordAnalyticsSnapshotsResult> =>
   Effect.gen(function* () {
     const snapshotRows: RecordAnalyticsSnapshotInput[] = [];
     for (const post of input.posts) {
@@ -357,29 +544,15 @@ const persistOrganicPostSnapshots = (input: {
       });
     }
 
-    if (snapshotRows.length === 0) {
-      return;
-    }
-
-    yield* Effect.suspend(() =>
-      input.platformStore.recordAnalyticsSnapshots(input.workspaceId, snapshotRows),
-    ).pipe(
-      catchAndWarnWorkerFailure({
-        entityId: input.accountRefId,
-        message: `Failed to record organic ${input.platform} analytics snapshots`,
-        operation: "record_analytics_snapshots",
-        worker: "metrics-sync",
-        workspaceId: input.workspaceId,
-      }),
-      isolateWorkerItemDefect({
-        entityId: input.accountRefId,
-        fallback: () => undefined,
-        message: `Unexpected defect while recording organic ${input.platform} analytics snapshots`,
-        operation: "record_analytics_snapshots",
-        worker: "metrics-sync",
-        workspaceId: input.workspaceId,
-      }),
-    );
+    return yield* recordSnapshotsSafely({
+      defectMessage: `Unexpected defect while recording organic ${input.platform} analytics snapshots`,
+      entityId: input.accountRefId,
+      failureMessage: `Failed to record organic ${input.platform} analytics snapshots`,
+      operation: "record_analytics_snapshots",
+      platformStore: input.platformStore,
+      rows: snapshotRows,
+      workspaceId: input.workspaceId,
+    });
   });
 
 const cleanupStaleXSnapshots = (input: {
@@ -423,14 +596,14 @@ const syncAccountOrganicSnapshots = (input: {
   readonly syncedAt: DateTime.Utc;
   readonly syncedAtIso: string;
   readonly workspaceId: WorkspaceId;
-}): Effect.Effect<void> =>
+}): Effect.Effect<RecordAnalyticsSnapshotsResult> =>
   Effect.gen(function* () {
     if (Option.isNone(input.maybePlatformStore)) {
-      return;
+      return EMPTY_SNAPSHOT_WRITE;
     }
 
     const platformStore = input.maybePlatformStore.value;
-    yield* persistOrganicPostSnapshots({
+    const writeResult = yield* persistOrganicPostSnapshots({
       accountRefId: input.accountRefId,
       nowMs: input.nowMs,
       platform: input.platform,
@@ -451,6 +624,8 @@ const syncAccountOrganicSnapshots = (input: {
         workspaceId: input.workspaceId,
       });
     }
+
+    return writeResult;
   });
 
 const recordDomainOrganicPosts = (input: {
@@ -746,6 +921,7 @@ export const syncWorkspaceMetricsUnserialized = (
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
     const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
+    const maybeOperationalStore = yield* Effect.serviceOption(OperationalStore);
 
     const workspaceId = WorkspaceId.make(input.workspaceId);
     const headers = yield* auth.internalSystemHeaders("metrics-sync-worker");
@@ -760,6 +936,8 @@ export const syncWorkspaceMetricsUnserialized = (
     let xAccountsSkippedOptOut = 0;
     let paidCampaignRowsSynced = 0;
     let adAccountsSpendSynced = 0;
+    let organicLatestSeq: number | null = null;
+    let paidSweepWrite: PaidSweepWriteState | null = null;
 
     // Read authoritative domain views (`WorkspaceConnections` & `WorkspaceAds`) and decrypt
     // workspace social & ad credentials concurrently.
@@ -889,7 +1067,7 @@ export const syncWorkspaceMetricsUnserialized = (
             });
           }
 
-          yield* syncAccountOrganicSnapshots({
+          const organicWrite = yield* syncAccountOrganicSnapshots({
             accountRefId: stored.accountRefId,
             maybePlatformStore,
             nowMs,
@@ -901,6 +1079,8 @@ export const syncWorkspaceMetricsUnserialized = (
             syncedAtIso,
             workspaceId,
           });
+
+          organicLatestSeq = mergeOrganicLatestSeq(organicLatestSeq, organicWrite);
         }),
       { concurrency: 4, discard: true },
     );
@@ -1090,7 +1270,7 @@ export const syncWorkspaceMetricsUnserialized = (
             { concurrency: 8, discard: true },
           );
 
-          yield* syncAccountDailyPaidSnapshots({
+          const paidWrite = yield* syncAccountDailyPaidSnapshots({
             accountRefId: storedAd.accountRefId,
             adAccountId,
             adapter,
@@ -1107,18 +1287,28 @@ export const syncWorkspaceMetricsUnserialized = (
           }).pipe(
             isolateWorkerItemDefect({
               entityId: storedAd.accountRefId,
-              fallback: () => undefined,
+              fallback: () => null,
               message: `Unexpected defect during daily ${storedAd.network} paid analytics snapshot sync`,
               operation: "sync_daily_paid_snapshots",
               worker: "metrics-sync",
               workspaceId: input.workspaceId,
             }),
           );
+
+          paidSweepWrite = mergePaidSweepWrite(paidSweepWrite, paidWrite);
         }),
       { concurrency: 4, discard: true },
     );
 
     yield* Effect.all([syncSocial, syncAds], { concurrency: 2, discard: true });
+
+    yield* emitSweepAnalyticsWebhooks({
+      maybeOperationalStore,
+      organicLatestSeq,
+      paidSweepWrite,
+      syncedAt,
+      workspaceId,
+    });
 
     return {
       adAccountsSpendSynced,
