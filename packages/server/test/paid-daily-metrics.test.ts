@@ -1437,26 +1437,45 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           const disconnectedMetaId = AdAccountId.make("ad_meta_disconnected");
           const logCapture = makeLogCapture();
 
-          let failMode: "typed_error" | "defect" | "store_error" = "typed_error";
+          let failMode: "typed_error" | "defect" | "store_error" | "malformed_campaign_id" =
+            "typed_error";
+          const mtdFetchedFor: string[] = [];
           const dailyFetchedFor: string[] = [];
+          let disconnectMidFetch: (() => Effect.Effect<void>) | null = null;
+          let disconnectedMidFetchOnce = false;
 
           const harness = yield* makeWorkerHarness({
             fetchCampaignSnapshots: (network, creds, attributionWindow, conversionAction) =>
-              Effect.succeed([
-                {
-                  attributionWindow,
-                  campaignName: "MTD Campaign",
-                  clicks: 100,
-                  conversionAction,
-                  conversionValueUsdCents: 20_000,
-                  conversions: 4,
-                  currency: creds.currency ?? "USD",
-                  externalCampaignId: `cmp_${creds.externalAccountId}`,
-                  impressions: 5000,
-                  network,
-                  spendUsdCents: 31_000,
-                },
-              ]),
+              Effect.gen(function* () {
+                mtdFetchedFor.push(creds.externalAccountId);
+
+                // Disconnect mid-fetch so the worker passes the initial `status === "disconnected"`
+                // pre-check and hits `SyncAdAccountMonthSpend` rejection in the `AdAccount` aggregate.
+                if (
+                  creds.externalAccountId === "act_disconnected" &&
+                  !disconnectedMidFetchOnce &&
+                  disconnectMidFetch !== null
+                ) {
+                  disconnectedMidFetchOnce = true;
+                  yield* disconnectMidFetch();
+                }
+
+                return [
+                  {
+                    attributionWindow,
+                    campaignName: "MTD Campaign",
+                    clicks: 100,
+                    conversionAction,
+                    conversionValueUsdCents: 20_000,
+                    conversions: 4,
+                    currency: creds.currency ?? "USD",
+                    externalCampaignId: `cmp_${creds.externalAccountId}`,
+                    impressions: 5000,
+                    network,
+                    spendUsdCents: 31_000,
+                  },
+                ];
+              }),
             fetchDailyCampaignMetrics: (call) => {
               dailyFetchedFor.push(call.credentials.externalAccountId);
               if (call.credentials.externalAccountId === "act_daily_fail") {
@@ -1471,6 +1490,40 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
                 }
                 if (failMode === "defect") {
                   return Effect.die(new Error("boom daily adapter defect"));
+                }
+                if (failMode === "malformed_campaign_id") {
+                  return Effect.succeed([
+                    {
+                      attributionWindow: call.attributionWindow,
+                      campaignName: "Malformed Campaign ID",
+                      clicks: 5,
+                      conversionAction: call.conversionAction,
+                      conversionValueMinorUnits: 1000,
+                      conversions: 1,
+                      currency: "USD",
+                      day: "2026-12-17",
+                      externalCampaignId: "bad id!",
+                      impressions: 200,
+                      network: call.network,
+                      reach: 150,
+                      spendMinorUnits: 500,
+                    },
+                    {
+                      attributionWindow: call.attributionWindow,
+                      campaignName: "Valid Sibling Campaign",
+                      clicks: 15,
+                      conversionAction: call.conversionAction,
+                      conversionValueMinorUnits: 6000,
+                      conversions: 2,
+                      currency: "USD",
+                      day: "2026-12-18",
+                      externalCampaignId: "cmp_valid_sibling",
+                      impressions: 750,
+                      network: call.network,
+                      reach: 600,
+                      spendMinorUnits: 1500,
+                    },
+                  ]);
                 }
               }
 
@@ -1543,18 +1596,23 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           });
           yield* harness.drain;
 
-          // Disconnect the 3rd account in domain while leaving a stale vault credential behind
-          // to verify `SyncAdAccountMonthSpend` blocks daily fetching for disconnected accounts.
-          yield* harness.peal.DisconnectAdAccount(
-            new DisconnectAdAccount({
-              adAccountId: disconnectedMetaId,
-              workspaceId: harness.workspaceId,
-            }),
-            { headers: harness.ownerHeaders },
-          );
-          yield* harness.drain;
+          // Disconnect the 3rd account DURING `fetchCampaignSnapshots` (not before the sweep)
+          // so the worker passes the initial `status === "disconnected"` check and genuinely hits
+          // `SyncAdAccountMonthSpend` rejection before `fetchDailyCampaignMetrics` can run.
+          disconnectMidFetch = () =>
+            harness.peal
+              .DisconnectAdAccount(
+                new DisconnectAdAccount({
+                  adAccountId: disconnectedMetaId,
+                  workspaceId: harness.workspaceId,
+                }),
+                { headers: harness.ownerHeaders },
+              )
+              .pipe(Effect.andThen(harness.drain), Effect.ignore);
 
-          // 1. Typed daily fetch error: MTD spend still synced, healthy Google account still writes daily row, disconnected account skipped
+          // 1. Typed daily fetch error + mid-fetch disconnect: MTD spend still synced for connected accounts,
+          // healthy Google account still writes daily row, and mid-fetch disconnected account rejects at
+          // SyncAdAccountMonthSpend without ever calling fetchDailyCampaignMetrics or writing paid_ad rows.
           const summary1 = yield* syncWorkspaceMetricsOnce({
             workspaceId: harness.workspaceId,
           }).pipe(Effect.provide([harness.sharedLayer, logCapture.layer]));
@@ -1562,7 +1620,15 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
 
           expect(summary1.adAccountsSpendSynced).toBe(2);
           expect(summary1.paidCampaignRowsSynced).toBe(2);
+          expect(mtdFetchedFor).toContain("act_disconnected");
           expect(dailyFetchedFor).not.toContain("act_disconnected");
+          expect(
+            logCapture.entries.some(
+              (e) =>
+                e.annotations["operation"] === "sync_ad_month_spend" &&
+                e.annotations["entityId"] === disconnectedMetaId,
+            ),
+          ).toBe(true);
 
           const adsView = yield* harness.peal.WorkspaceAds.get(harness.workspaceId, {
             headers: harness.ownerHeaders,
@@ -1577,6 +1643,9 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           });
           expect(storedPage.items.length).toBe(1);
           expect(storedPage.items[0]?.adAccountId).toBe(healthyGoogleId);
+          expect(storedPage.items.some((item) => item.adAccountId === disconnectedMetaId)).toBe(
+            false,
+          );
           expect(
             logCapture.entries.some(
               (e) =>
@@ -1613,6 +1682,41 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
                 e.annotations["operation"] === "record_paid_analytics_snapshots" &&
                 e.annotations["entityId"] === failingMetaId,
             ),
+          ).toBe(true);
+
+          // 4. Malformed externalCampaignId ("bad id!"): skipped with warning without crashing sync,
+          // while valid sibling row in the same account and healthy Google account still persist cleanly.
+          failMode = "malformed_campaign_id";
+          logCapture.entries.length = 0;
+          const summary4 = yield* syncWorkspaceMetricsOnce({
+            workspaceId: harness.workspaceId,
+          }).pipe(Effect.provide([harness.sharedLayer, logCapture.layer]));
+          expect(summary4.adAccountsSpendSynced).toBe(2);
+          expect(
+            logCapture.entries.some(
+              (e) =>
+                e.annotations["operation"] === "record_paid_analytics_snapshots" &&
+                e.annotations["entityId"] === failingMetaId,
+            ),
+          ).toBe(true);
+
+          const storedAfterMalformed = yield* harness.platformStore.listAnalyticsSnapshots({
+            limit: 20,
+            scope: "paid_ad",
+            workspaceId: harness.workspaceId,
+          });
+          expect(
+            storedAfterMalformed.items.some((item) => item.entityKey.includes("bad id!")),
+          ).toBe(false);
+          expect(
+            storedAfterMalformed.items.some(
+              (item) =>
+                item.adAccountId === failingMetaId &&
+                item.entityKey === `${failingMetaId}:cmp_valid_sibling:2026-12-18`,
+            ),
+          ).toBe(true);
+          expect(
+            storedAfterMalformed.items.some((item) => item.adAccountId === healthyGoogleId),
           ).toBe(true);
         }),
       ),

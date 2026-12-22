@@ -105,34 +105,39 @@ const persistDailyPaidSnapshots = (input: {
       const roas = computeRoas(conversionValueMinorUnits, spendMinorUnits);
       const currency = normalizeAdCurrency(row.currency) ?? input.resolvedCurrency;
 
-      const encoded = yield* Schema.encodeEffect(PaidAdDailyMetricJson)({
-        adAccountId: input.adAccountId,
-        adId: null,
-        adSetId: null,
-        attributionWindow: row.attributionWindow,
-        campaignId: AdCampaignId.make(row.externalCampaignId),
-        clicks,
-        conversionAction: row.conversionAction,
-        conversionValueMinorUnits,
-        conversions,
-        cpcMinorUnits,
-        cpmMinorUnits,
-        ctr,
-        currency,
-        day: row.day,
-        impressions,
-        isFinalized: row.day <= input.finalizedCutoffDay,
-        linkedPostId: null,
-        nativeBoostPostRef: null,
-        network: row.network,
-        organizationId: input.workspaceId,
-        profileId: null,
-        reach,
-        roas,
-        scope: "paid",
-        spendMinorUnits,
-        syncedAt: input.syncedAt,
-      }).pipe(Effect.result);
+      const encoded = yield* Schema.decodeEffect(AdCampaignId)(row.externalCampaignId).pipe(
+        Effect.flatMap((campaignId) =>
+          Schema.encodeEffect(PaidAdDailyMetricJson)({
+            adAccountId: input.adAccountId,
+            adId: null,
+            adSetId: null,
+            attributionWindow: row.attributionWindow,
+            campaignId,
+            clicks,
+            conversionAction: row.conversionAction,
+            conversionValueMinorUnits,
+            conversions,
+            cpcMinorUnits,
+            cpmMinorUnits,
+            ctr,
+            currency,
+            day: row.day,
+            impressions,
+            isFinalized: row.day <= input.finalizedCutoffDay,
+            linkedPostId: null,
+            nativeBoostPostRef: null,
+            network: row.network,
+            organizationId: input.workspaceId,
+            profileId: null,
+            reach,
+            roas,
+            scope: "paid",
+            spendMinorUnits,
+            syncedAt: input.syncedAt,
+          }),
+        ),
+        Effect.result,
+      );
 
       if (Result.isFailure(encoded)) {
         const formatted = formatTaggedError(encoded.failure);
@@ -1099,7 +1104,16 @@ export const syncWorkspaceMetricsUnserialized = (
             syncedAt,
             syncedAtIso,
             workspaceId,
-          });
+          }).pipe(
+            isolateWorkerItemDefect({
+              entityId: storedAd.accountRefId,
+              fallback: () => undefined,
+              message: `Unexpected defect during daily ${storedAd.network} paid analytics snapshot sync`,
+              operation: "sync_daily_paid_snapshots",
+              worker: "metrics-sync",
+              workspaceId: input.workspaceId,
+            }),
+          );
         }),
       { concurrency: 4, discard: true },
     );
