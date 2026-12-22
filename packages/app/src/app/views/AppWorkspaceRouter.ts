@@ -195,6 +195,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       onOpenFilterCategory: (categoryId) => AppMessage.OpenedFilterCategory({ categoryId }),
       onOpenPost: (postId) => AppMessage.OpenedPostInComposer({ postId }),
       onRemoveQueueSlot: (dayOfWeek, time) => AppMessage.RemovedQueueSlot({ dayOfWeek, time }),
+      onRequestComposerDismiss: AppMessage.RequestedComposerDismiss(),
       onResetDisplay: AppMessage.ResetPublishDisplay(),
       onRetryFailedPost: (postId) => AppMessage.RetriedFailedPost({ postId }),
       onReviewPost: (postId, decision) => AppMessage.ReviewedPost({ decision, postId }),

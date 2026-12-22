@@ -27,6 +27,7 @@ import {
   syncSnapshotWorkspace,
   updateActiveWorkspace,
 } from "../AppHelpers.ts";
+import { dismissComposerOrWarn } from "./publish.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
   activateWorkspaceSideEffects,
@@ -43,10 +44,19 @@ import {
   syncDraftsForWorkspace,
 } from "./shared.ts";
 
+const addStaleWorkspaceId = (
+  staleWorkspaceIds: readonly string[],
+  workspaceId: string,
+): readonly string[] =>
+  workspaceId.length === 0 || staleWorkspaceIds.includes(workspaceId)
+    ? staleWorkspaceIds
+    : [...staleWorkspaceIds, workspaceId];
+
 const maybeHydrateAfterRemoteAction = (
   $: AppUpdate<"RemoteActionCompleted">,
   patch: Partial<AppUpdate<"RemoteActionCompleted">["model"]>,
   workspace: ReturnType<typeof activeWorkspaceOf>,
+  isRollback: boolean,
 ) => {
   const canHydrate =
     isLiveMutating($.model) && workspace.id.length > 0 && $.model.authStatus === "authenticated";
@@ -55,11 +65,15 @@ const maybeHydrateAfterRemoteAction = (
   }
 
   const hydration = allocateWorkspaceHydration($.model, workspace.id);
+  const nextStaleWorkspaceIds = isRollback
+    ? addStaleWorkspaceId($.model.staleWorkspaceIds, workspace.id)
+    : $.model.staleWorkspaceIds;
 
   return $.evolve({
     ...patch,
+    ...(isRollback ? { staleWorkspaceIds: nextStaleWorkspaceIds } : {}),
     workspaceHydrationSeq: hydration.workspaceHydrationSeq,
-  }).run(makeHydrateWorkspaceCmd($.model, workspace, hydration.hydrationSeq, false));
+  }).run(makeHydrateWorkspaceCmd($.model, workspace, hydration.hydrationSeq, false, isRollback));
 };
 
 export const chromeHandlers = {
@@ -70,6 +84,28 @@ export const chromeHandlers = {
     $: AppUpdate<"ChangedCommandQuery">,
     { query }: AppMsg<"ChangedCommandQuery">,
   ) => $.evolve({ commandQuery: query }),
+
+  ChangedConnectivity: (
+    $: AppUpdate<"ChangedConnectivity">,
+    { online }: AppMsg<"ChangedConnectivity">,
+  ) => {
+    const recoveredOnline = online && !$.model.browserOnline;
+    if (!recoveredOnline || !isLiveMutating($.model) || $.model.authStatus !== "authenticated") {
+      return $.model.browserOnline === online ? $.model : $.evolve({ browserOnline: online });
+    }
+
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    if (workspace.id.length === 0 || !$.model.staleWorkspaceIds.includes(workspace.id)) {
+      return $.evolve({ browserOnline: online });
+    }
+
+    const hydration = allocateWorkspaceHydration($.model, workspace.id);
+
+    return $.evolve({
+      browserOnline: online,
+      workspaceHydrationSeq: hydration.workspaceHydrationSeq,
+    }).run(makeHydrateWorkspaceCmd($.model, workspace, hydration.hydrationSeq, false, true));
+  },
 
   ChangedFilterPopoverQuery: (
     $: AppUpdate<"ChangedFilterPopoverQuery">,
@@ -196,14 +232,24 @@ export const chromeHandlers = {
       workspace.id.length > 0 &&
       workspace.summaryOnly === true &&
       ($.model.workspaceHydrationSeq[workspace.id] ?? 0) === 0;
+    const needsStaleReload =
+      !nextIsDemo && workspace.id.length > 0 && $.model.staleWorkspaceIds.includes(workspace.id);
     const hydration =
-      (activeWorkspaceChanged || needsInitialHydration) &&
+      (activeWorkspaceChanged || needsInitialHydration || needsStaleReload) &&
       liveBrowser &&
       $.model.authStatus === "authenticated"
         ? allocateWorkspaceHydration($.model, workspace.id)
         : undefined;
     if (hydration !== undefined) {
-      commands.push(makeHydrateWorkspaceCmd($.model, workspace, hydration.hydrationSeq, true));
+      commands.push(
+        makeHydrateWorkspaceCmd(
+          $.model,
+          workspace,
+          hydration.hydrationSeq,
+          activeWorkspaceChanged || needsInitialHydration,
+          needsStaleReload,
+        ),
+      );
     }
 
     if (liveBrowser && !nextIsDemo && route._tag === "Review") {
@@ -251,8 +297,15 @@ export const chromeHandlers = {
 
     const composerRoutePatch = (() => {
       if (matchedPost !== undefined) {
+        if (!activeWorkspaceChanged && $.model.composerDraft.editingPostId === matchedPost.id) {
+          return {};
+        }
+
+        const nextDraft = postToDraft(matchedPost, workspace.timezone);
+
         return {
-          composerDraft: postToDraft(matchedPost, workspace.timezone),
+          composerBaselineDraft: nextDraft,
+          composerDraft: nextDraft,
           composerPreviewPlatform: matchedPost.platforms[0] ?? null,
           composerSavedNotice: null,
         };
@@ -262,8 +315,11 @@ export const chromeHandlers = {
         activeWorkspaceChanged ||
         ($.model.route._tag === "PublishPost" && route._tag !== "PublishPost")
       ) {
+        const freshDraft = makeDefaultComposerDraft(workspace.connections, workspace.timezone);
+
         return {
-          composerDraft: makeDefaultComposerDraft(workspace.connections, workspace.timezone),
+          composerBaselineDraft: freshDraft,
+          composerDraft: freshDraft,
           composerPreviewPlatform: null,
           composerSavedNotice: null,
         };
@@ -272,11 +328,17 @@ export const chromeHandlers = {
       return {};
     })();
 
+    const resetComposerDraft =
+      sessionReset !== undefined
+        ? makeDefaultComposerDraft(workspace.connections, workspace.timezone)
+        : undefined;
+
     const nextState = $.evolve({
-      ...(sessionReset !== undefined
+      ...(sessionReset !== undefined && resetComposerDraft !== undefined
         ? {
             ...sessionReset,
-            composerDraft: makeDefaultComposerDraft(workspace.connections, workspace.timezone),
+            composerBaselineDraft: resetComposerDraft,
+            composerDraft: resetComposerDraft,
             pendingOAuthQuery: $.model.pendingOAuthQuery,
           }
         : {}),
@@ -391,18 +453,7 @@ export const chromeHandlers = {
     const inComposer = $.model.route._tag === "PublishNew" || $.model.route._tag === "PublishPost";
 
     if (inComposer) {
-      const workspace = activeWorkspaceOf($.model.snapshot);
-
-      return $.evolve({
-        composerDraft: makeDefaultComposerDraft(workspace.connections, workspace.timezone),
-        composerPreviewPlatform: null,
-        composerSavedNotice: null,
-      }).run(
-        AppNavigation.Publish.push({
-          params: { workspace: workspace.slug },
-          search: { view: $.model.publishViewMode },
-        }).pipe(Command.asNoop),
-      );
+      return dismissComposerOrWarn($);
     }
 
     if (isSettingsRoute($.model.route)) {
@@ -454,14 +505,17 @@ export const chromeHandlers = {
   EnteredDemoMode: ($: AppUpdate<"EnteredDemoMode">) => {
     const demoSnapshot = makeDemoWorkspaceSnapshot();
     const demoWs = activeWorkspaceOf(demoSnapshot);
+    const demoDraft = makeDefaultComposerDraft(demoWs.connections, demoWs.timezone);
     setActiveBackendWorkspaceId("");
 
     return $.evolve({
       authError: null,
       authStatus: "authenticated" as const,
-      composerDraft: makeDefaultComposerDraft(demoWs.connections, demoWs.timezone),
+      composerBaselineDraft: demoDraft,
+      composerDraft: demoDraft,
       isDemoMode: true,
       snapshot: demoSnapshot,
+      staleWorkspaceIds: [],
       ...syncDraftsForWorkspace(demoWs),
     }).run(AppNavigation.Demo.push().pipe(Command.asNoop));
   },
@@ -578,18 +632,7 @@ export const chromeHandlers = {
     const inComposer = $.model.route._tag === "PublishNew" || $.model.route._tag === "PublishPost";
 
     if (inComposer) {
-      const workspace = activeWorkspaceOf($.model.snapshot);
-
-      return $.evolve({
-        composerDraft: makeDefaultComposerDraft(workspace.connections, workspace.timezone),
-        composerPreviewPlatform: null,
-        composerSavedNotice: null,
-      }).run(
-        AppNavigation.Publish.push({
-          params: { workspace: workspace.slug },
-          search: { view: $.model.publishViewMode },
-        }).pipe(Command.asNoop),
-      );
+      return dismissComposerOrWarn($);
     }
 
     if (isSettingsRoute($.model.route)) {
@@ -634,6 +677,7 @@ export const chromeHandlers = {
           ),
         },
         workspace,
+        true,
       );
     }
 
@@ -653,7 +697,7 @@ export const chromeHandlers = {
       return $.evolve(basePatch).run(makeSessionHydrateCommand($.model.sessionEpoch));
     }
 
-    return maybeHydrateAfterRemoteAction($, basePatch, workspace);
+    return maybeHydrateAfterRemoteAction($, basePatch, workspace, false);
   },
 
   SelectedIdentityMediaFile: (

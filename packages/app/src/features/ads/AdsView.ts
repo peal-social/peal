@@ -1,5 +1,5 @@
 import type { AdNetwork } from "@peal/shared/Ads";
-import { currencyOffset, exceedsSpendCeiling } from "@peal/shared/Ads";
+import { currencyOffset, exceedsSpendCeiling, majorDecimalToMinorUnits } from "@peal/shared/Ads";
 import type { PealAreaChartPoint, PealBadgeTone, PealChartMetricTab } from "@peal/ui/app";
 import {
   adNetworkMeta,
@@ -182,6 +182,11 @@ interface ProposalBlocker {
   readonly title: string;
 }
 
+const UNKNOWN_CURRENCY_MESSAGE = "Currency unknown — reconnect this account";
+
+const defaultBoostDailyMinorUnits = (currency: string): number =>
+  majorDecimalToMinorUnits(currencyOffset(currency) === 1 ? 5000 : 50, currency);
+
 const resolveProposalBlocker = (
   proposal: SampleChangeProposal,
   account: SampleAdAccount | undefined,
@@ -191,6 +196,13 @@ const resolveProposalBlocker = (
     return {
       body: "Connect the target ad account and configure spend caps under Accounts before approving.",
       title: "Ad account not connected",
+    };
+  }
+
+  if (account.currency === null) {
+    return {
+      body: UNKNOWN_CURRENCY_MESSAGE,
+      title: "Account currency unknown",
     };
   }
 
@@ -223,6 +235,24 @@ const resolveProposalBlocker = (
   }
 
   return null;
+};
+
+const renderProposalSpendMeter = <M>(
+  h: Html.H<M>,
+  proposalId: string,
+  account: SampleAdAccount | undefined,
+) => {
+  if (account === undefined || account.currency === null) {
+    return false;
+  }
+
+  return PealMeter(h, {
+    key: `cap-${proposalId}`,
+    label: `Monthly spend ceiling (${account.name})`,
+    max: account.monthlySpendCeilingCents,
+    value: account.currentMonthSpendCents,
+    valueText: `${formatMinorCurrency(account.currentMonthSpendCents, account.currency)} / ${formatMinorCurrency(account.monthlySpendCeilingCents, account.currency)}`,
+  });
 };
 
 const renderProposalCard = <M>(
@@ -260,14 +290,7 @@ const renderProposalCard = <M>(
         h.p
           .class("text-[13px] leading-relaxed text-gray-700 dark:text-obsidian-300")
           .children(proposal.rationale),
-        account !== undefined &&
-          PealMeter(h, {
-            key: `cap-${proposal.id}`,
-            label: `Monthly spend ceiling (${account.name})`,
-            max: account.monthlySpendCeilingCents,
-            value: account.currentMonthSpendCents,
-            valueText: `${formatMinorCurrency(account.currentMonthSpendCents, account.currency)} / ${formatMinorCurrency(account.monthlySpendCeilingCents, account.currency)}`,
-          }),
+        renderProposalSpendMeter(h, proposal.id, account),
         blocker !== null &&
           isPending &&
           PealCallout(h, {
@@ -342,24 +365,47 @@ const renderConnectAdNetworkButtons = <M>(
 const renderBoostCallout = <M>(
   h: Html.H<M>,
   boostPost: { readonly id: string; readonly title: string },
-  hasMetaAccount: boolean,
+  metaAccount: SampleAdAccount | undefined,
   options: AdsViewOptions<M>,
 ) => {
   const primaryBoostAction = [];
-  if (hasMetaAccount) {
+  let calloutBody: string;
+  let calloutTone: "info" | "warning" = "warning";
+
+  if (metaAccount === undefined) {
+    calloutBody = `Connect a Meta Ads account under Accounts before proposing a boost for "${boostPost.title}".`;
+    if (options.onConnectAdNetwork !== undefined) {
+      primaryBoostAction.push(
+        PealButton(h, {
+          children: ["Connect Meta Ads"],
+          onPress: options.onConnectAdNetwork("meta"),
+          size: "sm",
+          variant: "primary",
+        }),
+      );
+    }
+  } else if (metaAccount.currency === null) {
+    calloutBody = `${UNKNOWN_CURRENCY_MESSAGE} before proposing a boost for "${boostPost.title}".`;
     primaryBoostAction.push(
       PealButton(h, {
-        children: ["Propose $50/day boost"],
+        children: ["Propose boost"],
+        disabled: true,
+        focusableWhenDisabled: true,
         onPress: options.onCreateBoostProposal(boostPost.id),
         size: "sm",
         variant: "primary",
       }),
     );
-  } else if (options.onConnectAdNetwork !== undefined) {
+  } else {
+    const dailyMinor = defaultBoostDailyMinorUnits(metaAccount.currency);
+    const dailyLabel = formatMinorCurrency(dailyMinor, metaAccount.currency);
+    const totalLabel = formatMinorCurrency(dailyMinor * 5, metaAccount.currency);
+    calloutBody = `Boost "${boostPost.title}" at ${dailyLabel}/day for 5 days (${totalLabel} cap). Requires approval.`;
+    calloutTone = "info";
     primaryBoostAction.push(
       PealButton(h, {
-        children: ["Connect Meta Ads"],
-        onPress: options.onConnectAdNetwork("meta"),
+        children: [`Propose ${dailyLabel}/day boost`],
+        onPress: options.onCreateBoostProposal(boostPost.id),
         size: "sm",
         variant: "primary",
       }),
@@ -376,11 +422,9 @@ const renderBoostCallout = <M>(
         variant: "ghost",
       }),
     ],
-    body: hasMetaAccount
-      ? `Boost "${boostPost.title}" at $50/day for 5 days ($250 cap). Requires approval.`
-      : `Connect a Meta Ads account under Accounts before proposing a boost for "${boostPost.title}".`,
+    body: calloutBody,
     title: "Boost post",
-    tone: hasMetaAccount ? "info" : "warning",
+    tone: calloutTone,
   });
 };
 
@@ -466,23 +510,101 @@ const renderCampaignCard = <M>(
   });
 };
 
+const renderAdAccountSpendOverview = <M>(h: Html.H<M>, account: SampleAdAccount) => {
+  const accountCurrency = account.currency;
+  if (accountCurrency === null) {
+    return PealCallout(h, {
+      body: UNKNOWN_CURRENCY_MESSAGE,
+      title: "Currency unknown",
+      tone: "warning",
+    });
+  }
+
+  return h.div.class("space-y-4").children(
+    PealMeter(h, {
+      key: `acct-month-${account.id}`,
+      label: "Monthly ceiling",
+      max: Math.max(1, account.monthlySpendCeilingCents),
+      value: account.currentMonthSpendCents,
+      valueText: `${formatMinorCurrency(account.currentMonthSpendCents, accountCurrency)} / ${formatMinorCurrency(account.monthlySpendCeilingCents, accountCurrency)}`,
+    }),
+    h.p
+      .class("text-xs text-muted-foreground")
+      .children(
+        `Daily cap: ${formatMinorCurrency(account.dailyBudgetCapCents, accountCurrency)}/day · ${accountCurrency}`,
+      ),
+  );
+};
+
+const resolveAdAccountCapFieldState = <M>(account: SampleAdAccount, options: AdsViewOptions<M>) => {
+  const currency = account.currency;
+  if (currency === null) {
+    return {
+      capStep: "1",
+      currencyUnknown: true,
+      dailyLabel: "Daily cap",
+      dailyVal: "",
+      monthlyLabel: "Monthly ceiling",
+      monthlyVal: "",
+    };
+  }
+
+  return {
+    capStep: currencyInputStep(currency),
+    currencyUnknown: false,
+    dailyLabel: `Daily cap (${currency})`,
+    dailyVal:
+      options.dailyCapDrafts?.[account.id] ??
+      minorUnitsToInputString(account.dailyBudgetCapCents, currency),
+    monthlyLabel: `Monthly ceiling (${currency})`,
+    monthlyVal:
+      options.monthlyCeilingDrafts?.[account.id] ??
+      minorUnitsToInputString(account.monthlySpendCeilingCents, currency),
+  };
+};
+
+const renderAdAccountCapInputs = <M>(
+  h: Html.H<M>,
+  account: SampleAdAccount,
+  options: AdsViewOptions<M>,
+) => {
+  const onDaily = options.onChangeAccountDailyCap;
+  const onMonthly = options.onChangeAccountMonthlyCeiling;
+  if (onDaily === undefined || onMonthly === undefined || options.onSaveAccountCaps === undefined) {
+    return false;
+  }
+
+  const fields = resolveAdAccountCapFieldState(account, options);
+
+  return h.div.class("grid grid-cols-2 gap-2.5").children(
+    PealInput(h, {
+      disabled: fields.currencyUnknown,
+      id: `ad-daily-cap-${account.id}`,
+      label: fields.dailyLabel,
+      onInput: (val) => onDaily(account.id, val),
+      step: fields.capStep,
+      type: "number",
+      value: fields.dailyVal,
+    }),
+    PealInput(h, {
+      disabled: fields.currencyUnknown,
+      id: `ad-monthly-cap-${account.id}`,
+      label: fields.monthlyLabel,
+      onInput: (val) => onMonthly(account.id, val),
+      step: fields.capStep,
+      type: "number",
+      value: fields.monthlyVal,
+    }),
+  );
+};
+
 const renderAdAccountCard = <M>(
   h: Html.H<M>,
   account: SampleAdAccount,
   options: AdsViewOptions<M>,
 ) => {
   const writesEnabled = account.status === "writesApproved";
-  const dailyVal =
-    options.dailyCapDrafts?.[account.id] ??
-    minorUnitsToInputString(account.dailyBudgetCapCents, account.currency);
-  const monthlyVal =
-    options.monthlyCeilingDrafts?.[account.id] ??
-    minorUnitsToInputString(account.monthlySpendCeilingCents, account.currency);
-  const capStep = currencyInputStep(account.currency);
-  const showCapInputs =
-    options.onChangeAccountDailyCap !== undefined &&
-    options.onChangeAccountMonthlyCeiling !== undefined &&
-    options.onSaveAccountCaps !== undefined;
+  const currencyUnknown = account.currency === null;
   const showFooterActions =
     options.onSaveAccountCaps !== undefined || options.onDisconnectAdAccount !== undefined;
 
@@ -499,45 +621,13 @@ const renderAdAccountCard = <M>(
     ],
     children: [
       h.div.class("space-y-4").children(
-        PealMeter(h, {
-          key: `acct-month-${account.id}`,
-          label: "Monthly ceiling",
-          max: Math.max(1, account.monthlySpendCeilingCents),
-          value: account.currentMonthSpendCents,
-          valueText: `${formatMinorCurrency(account.currentMonthSpendCents, account.currency)} / ${formatMinorCurrency(account.monthlySpendCeilingCents, account.currency)}`,
-        }),
-        h.p
-          .class("text-xs text-muted-foreground")
-          .children(
-            `Daily cap: ${formatMinorCurrency(account.dailyBudgetCapCents, account.currency)}/day · ${account.currency}`,
-          ),
-        showCapInputs &&
-          h.div.class("grid grid-cols-2 gap-2.5").children(
-            PealInput(h, {
-              id: `ad-daily-cap-${account.id}`,
-              label: `Daily cap (${account.currency})`,
-              onInput: (val) =>
-                options.onChangeAccountDailyCap?.(account.id, val) ??
-                options.onToggleAccountWrites(account.id, writesEnabled),
-              step: capStep,
-              type: "number",
-              value: dailyVal,
-            }),
-            PealInput(h, {
-              id: `ad-monthly-cap-${account.id}`,
-              label: `Monthly ceiling (${account.currency})`,
-              onInput: (val) =>
-                options.onChangeAccountMonthlyCeiling?.(account.id, val) ??
-                options.onToggleAccountWrites(account.id, writesEnabled),
-              step: capStep,
-              type: "number",
-              value: monthlyVal,
-            }),
-          ),
+        renderAdAccountSpendOverview(h, account),
+        renderAdAccountCapInputs(h, account, options),
         PealSwitch(h, {
           align: "right",
           checked: writesEnabled,
           description: "Owners can approve ad proposals within caps. Agents stay propose-only.",
+          disabled: currencyUnknown,
           label: "Allow approved writes",
           name: `writes-${account.id}`,
           onToggle: (checked) => options.onToggleAccountWrites(account.id, checked),
@@ -556,6 +646,7 @@ const renderAdAccountCard = <M>(
               options.onSaveAccountCaps !== undefined &&
                 PealButton(h, {
                   children: ["Save caps"],
+                  disabled: currencyUnknown,
                   onPress: options.onSaveAccountCaps(account.id),
                   size: "sm",
                   variant: "secondary",
@@ -664,12 +755,14 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
   } else if (distinctNetworks.length > 0) {
     spendDetailLabel = distinctNetworks.map((network) => adNetworkShortName[network]).join(" + ");
   }
+  const firstKnownCurrency =
+    options.accounts.find((acct) => acct.currency !== null)?.currency ?? "USD";
   const formattedTotalSpend = formatCurrencyMinorTotals(spendEntries, {
-    emptyCurrency: options.accounts[0]?.currency ?? "USD",
+    emptyCurrency: firstKnownCurrency,
   });
   const totalClicks = options.campaigns.reduce((sum, c) => sum + c.clicks, 0);
   const totalConversions = options.campaigns.reduce((sum, c) => sum + c.conversions, 0);
-  const hasMetaAccount = options.accounts.some(
+  const metaAccount = options.accounts.find(
     (acct) => acct.network === "meta" && acct.status !== "disconnected",
   );
   const remainingDays = remainingDaysInCurrentUtcMonth();
@@ -677,7 +770,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
   const singleCurrency =
     distinctCurrencies.length === 1 && distinctCurrencies[0] !== undefined
       ? distinctCurrencies[0]
-      : (options.accounts[0]?.currency ?? "USD");
+      : firstKnownCurrency;
 
   const overviewTabs: readonly PealChartMetricTab<M>[] = [
     {
@@ -718,7 +811,7 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
   ];
 
   return h.div.class("space-y-5").children(
-    options.boostPost !== null && renderBoostCallout(h, options.boostPost, hasMetaAccount, options),
+    options.boostPost !== null && renderBoostCallout(h, options.boostPost, metaAccount, options),
     h.div.class("flex flex-wrap items-center justify-between gap-3").children(
       PealTabs(h, {
         active: options.activeTab,

@@ -595,6 +595,7 @@ export const authHandlers = {
       acctEmailDraft: resolvedEmail,
       acctNameDraft: resolvedName,
       authStatus: "authenticated" as const,
+      composerBaselineDraft: hydratedComposerDraft,
       composerDraft: hydratedComposerDraft,
       githubAuthEnabled: githubEnabled,
       googleAuthEnabled: googleEnabled,
@@ -898,6 +899,7 @@ export const authHandlers = {
     const resolvedBillingEnabled = billingEnabled ?? $.model.serverBillingEnabled;
     const nextHydrationSeq = shouldHydrateFirst ? { [firstWs.id]: 1 } : {};
 
+    const initialSignedInDraft = makeDefaultComposerDraft(firstWs.connections, firstWs.timezone);
     const evolvedSignedIn = $.evolve({
       acctAvatarDraft: nextAvatar,
       acctDefaultWorkspaceDraft: resolvedDefaultSlug,
@@ -910,7 +912,8 @@ export const authHandlers = {
       authSubmitting: false,
       authTwoFactorCode: "",
       authTwoFactorRequired: false,
-      composerDraft: makeDefaultComposerDraft(firstWs.connections, firstWs.timezone),
+      composerBaselineDraft: initialSignedInDraft,
+      composerDraft: initialSignedInDraft,
       githubAuthEnabled: githubEnabled,
       googleAuthEnabled: googleEnabled,
       isDemoMode: false,
@@ -1246,8 +1249,70 @@ export const authHandlers = {
       sessionError: null,
     }).run(makeSessionHydrateCommand($.model.sessionEpoch)),
 
+  AccountIdentitySavedRemote: (
+    $: AppUpdate<"AccountIdentitySavedRemote">,
+    { error, ok, previousEmail, previousName }: AppMsg<"AccountIdentitySavedRemote">,
+  ) => {
+    if (ok) {
+      return $.model;
+    }
+
+    const seq = $.model.nextSeq;
+
+    return $.evolve({
+      acctEmailDraft: previousEmail,
+      acctNameDraft: previousName,
+      nextSeq: seq + 1,
+      snapshot: {
+        ...$.model.snapshot,
+        account: {
+          ...$.model.snapshot.account,
+          email: previousEmail,
+          name: previousName,
+        },
+      },
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        "Could not update account",
+        "danger",
+        error ?? "The server rejected this request.",
+      ),
+    });
+  },
+
+  AccountSessionsRevokeCompleted: (
+    $: AppUpdate<"AccountSessionsRevokeCompleted">,
+    { error, ok, previousSessions }: AppMsg<"AccountSessionsRevokeCompleted">,
+  ) => {
+    if (ok) {
+      return $.model;
+    }
+
+    const seq = $.model.nextSeq;
+
+    return $.evolve({
+      nextSeq: seq + 1,
+      snapshot: {
+        ...$.model.snapshot,
+        account: {
+          ...$.model.snapshot.account,
+          sessions: [...previousSessions],
+        },
+      },
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        "Could not revoke session",
+        "danger",
+        error ?? "The server rejected this request.",
+      ),
+    });
+  },
+
   RevokedAllOtherSessions: ($: AppUpdate<"RevokedAllOtherSessions">) => {
     const seq = $.model.nextSeq;
+    const previousSessions = [...$.model.snapshot.account.sessions];
 
     const next = $.evolve({
       nextSeq: seq + 1,
@@ -1265,10 +1330,10 @@ export const authHandlers = {
       return next.run(
         RevokeOtherAccountSessionsCommand.make({}).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
+            AppMessage.AccountSessionsRevokeCompleted({
               error: res.ok ? null : res.error,
               ok: res.ok,
-              successMessage: null,
+              previousSessions,
             }),
           ),
         ),
@@ -1280,6 +1345,7 @@ export const authHandlers = {
 
   RevokedSession: ($: AppUpdate<"RevokedSession">, { sessionId }: AppMsg<"RevokedSession">) => {
     const seq = $.model.nextSeq;
+    const previousSessions = [...$.model.snapshot.account.sessions];
 
     const next = $.evolve({
       nextSeq: seq + 1,
@@ -1299,10 +1365,10 @@ export const authHandlers = {
       return next.run(
         RevokeAccountSessionCommand.make({ token: sessionId }).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
+            AppMessage.AccountSessionsRevokeCompleted({
               error: res.ok ? null : res.error,
               ok: res.ok,
-              successMessage: null,
+              previousSessions,
             }),
           ),
         ),
@@ -1391,10 +1457,11 @@ export const authHandlers = {
           newEmail: nextEmail,
         }).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
+            AppMessage.AccountIdentitySavedRemote({
               error: res.ok ? null : res.error,
               ok: res.ok,
-              successMessage: null,
+              previousEmail: current.email,
+              previousName: current.name,
             }),
           ),
         ),

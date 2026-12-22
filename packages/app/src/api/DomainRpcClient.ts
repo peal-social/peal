@@ -54,6 +54,7 @@ import type { SocialPlatform } from "@peal/shared/Platforms";
 import { MediaType } from "@peal/shared/Platforms";
 import { platformRules } from "@peal/shared/PostText";
 import type { XBillingMode } from "@peal/shared/Pricing";
+import { effectiveMonthlyXUsage } from "@peal/shared/Pricing";
 import type { WorkspaceRole } from "@peal/shared/Roles";
 import { TimeZone } from "@peal/shared/TimeZone";
 import { LocalTime } from "@peal/shared/WallClock";
@@ -371,6 +372,9 @@ type DomainPostSummaryEntry = {
       readonly text: string;
     }>;
     readonly platform: SamplePost["platforms"][number];
+    readonly socialAccountId?: string;
+    readonly status?: string;
+    readonly targetId?: string;
   }>;
 };
 
@@ -453,15 +457,50 @@ const resolvePostSchedule = (
   };
 };
 
-const resolveFirstComment = (
+const hasCommentSupportingTarget = (
   targets: NonNullable<DomainPostSummaryEntry["targets"]>,
+): boolean =>
+  targets.some((target) => platformRules[target.platform].followUps?.kind === "comment");
+
+const resolveFirstComment = (
+  summaryTargets: DomainPostSummaryEntry["targets"],
   existing: SamplePost | undefined,
 ): string => {
-  const fromTarget = targets.find(
-    (target) => target.firstComment !== undefined && target.firstComment.trim().length > 0,
-  )?.firstComment;
+  if (summaryTargets !== undefined && hasCommentSupportingTarget(summaryTargets)) {
+    const fromTarget = summaryTargets.find(
+      (target) => target.firstComment !== undefined && target.firstComment.trim().length > 0,
+    )?.firstComment;
 
-  return fromTarget ?? existing?.firstComment ?? "";
+    return fromTarget ?? "";
+  }
+
+  return existing?.firstComment ?? "";
+};
+
+const collectTargetIdByKey = (
+  summaryTargets: DomainPostSummaryEntry["targets"],
+  existing: SamplePost | undefined,
+): Readonly<Record<string, string>> | undefined => {
+  if (summaryTargets === undefined) {
+    return existing?.targetIdByKey;
+  }
+
+  const mapped: Record<string, string> = {};
+  for (const target of summaryTargets) {
+    const targetId = target.targetId?.trim();
+    if (targetId === undefined || targetId.length === 0) {
+      continue;
+    }
+
+    const socialAccountId = target.socialAccountId?.trim();
+    if (socialAccountId !== undefined && socialAccountId.length > 0) {
+      mapped[`${target.platform}:${socialAccountId}`] = targetId;
+    } else {
+      mapped[target.platform] = targetId;
+    }
+  }
+
+  return Object.keys(mapped).length > 0 ? mapped : undefined;
 };
 
 const collectAltTextMapFromParts = (
@@ -498,8 +537,40 @@ const resolvePostAltTextByMediaId = (
     collectAltTextMapFromParts(target.overrideParts, merged);
   }
 
+  if (summary.parts !== undefined || summary.targets !== undefined) {
+    return Object.keys(merged).length > 0 ? merged : undefined;
+  }
+
   return Object.keys(merged).length > 0 ? merged : existing?.altTextByMediaId;
 };
+
+const fallbackFailureReasonForStatus = (status: string): string | null => {
+  if (status === "partialFailure") {
+    return "Publishing failed on one or more target platforms.";
+  }
+
+  if (status === "unconfirmed") {
+    return "Delivery could not be confirmed by the target platform. Check the platform before reposting to avoid duplicates.";
+  }
+
+  return null;
+};
+
+const optionalPostSyncFlags = (
+  summary: DomainPostSummaryEntry,
+  targets: NonNullable<DomainPostSummaryEntry["targets"]>,
+  altTextByMediaId: Readonly<Record<string, string>> | undefined,
+  targetIdByKey: Readonly<Record<string, string>> | undefined,
+  xThreadFollowUpOverride: string | undefined,
+) => ({
+  ...(altTextByMediaId !== undefined ? { altTextByMediaId } : {}),
+  ...(summary.targets !== undefined && hasCommentSupportingTarget(targets)
+    ? { firstCommentSynced: true }
+    : {}),
+  ...(summary.parts !== undefined ? { partsSynced: true } : {}),
+  ...(targetIdByKey !== undefined ? { targetIdByKey } : {}),
+  ...(xThreadFollowUpOverride !== undefined ? { xThreadFollowUpOverride } : {}),
+});
 
 const mapDomainPostEntry = (
   id: string,
@@ -515,20 +586,21 @@ const mapDomainPostEntry = (
   const schedule = resolvePostSchedule(summary, existing, idx, status, timeZone);
   const xOverrides = resolveXOverrides(targets, existing);
   const altTextByMediaId = resolvePostAltTextByMediaId(summary, existing);
-
-  let fallbackFailureReason: string | null = null;
-  if (summary.status === "partialFailure") {
-    fallbackFailureReason = "Publishing failed on one or more target platforms.";
-  } else if (summary.status === "unconfirmed") {
-    fallbackFailureReason = "Delivery could not be confirmed by the target platform.";
-  }
+  const targetIdByKey = collectTargetIdByKey(summary.targets, existing);
 
   return {
-    ...(altTextByMediaId !== undefined ? { altTextByMediaId } : {}),
+    ...optionalPostSyncFlags(
+      summary,
+      targets,
+      altTextByMediaId,
+      targetIdByKey,
+      xOverrides.xThreadFollowUpOverride,
+    ),
+    canRetry: summary.status !== "unconfirmed",
     dayOfWeek: schedule.dayOfWeek,
     draftPreservedOnFailure: existing?.draftPreservedOnFailure ?? true,
-    failureReason: existing?.failureReason ?? fallbackFailureReason,
-    firstComment: resolveFirstComment(targets, existing),
+    failureReason: existing?.failureReason ?? fallbackFailureReasonForStatus(summary.status),
+    firstComment: resolveFirstComment(summary.targets, existing),
     id,
     instagramFormat: resolveInstagramFormat(targets, existing),
     linkedAdCampaignId: existing?.linkedAdCampaignId ?? null,
@@ -545,9 +617,6 @@ const mapDomainPostEntry = (
     tiktokMode: resolveTiktokDeliveryMode(targets, existing),
     title: copy.derivedTitle,
     xOverrideText: xOverrides.xOverrideText,
-    ...(xOverrides.xThreadFollowUpOverride !== undefined
-      ? { xThreadFollowUpOverride: xOverrides.xThreadFollowUpOverride }
-      : {}),
   };
 };
 
@@ -601,6 +670,9 @@ type ConnectionsViewData = ViewSuccessOf<
 type AdsViewData = ViewSuccessOf<ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceAds"]["get"]>>;
 type AnalyticsViewData = ViewSuccessOf<
   ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceAnalytics"]["get"]>
+>;
+type EntitlementsViewData = ViewSuccessOf<
+  ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceEntitlements"]["get"]>
 >;
 
 const mapDomainMemberEntry = (
@@ -760,7 +832,7 @@ const applyAdsViewData = (
   const adAccounts: SampleAdAccount[] = Object.entries(adsData.accounts)
     .filter(([, account]) => account.status !== "disconnected")
     .map(([id, account]) => ({
-      currency: account.ceiling.currency,
+      currency: account.currency ?? null,
       currentMonthSpendCents: account.currentMonthSpendCents,
       dailyBudgetCapCents: account.ceiling.dailyBudgetCapCents,
       id,
@@ -821,6 +893,37 @@ const applyAnalyticsViewData = (
     ...workspace,
     adCampaigns,
     organicMetrics,
+  };
+};
+
+export const applyEntitlementsViewData = (
+  workspace: SampleWorkspace,
+  data: Pick<
+    EntitlementsViewData,
+    | "billingEnabled"
+    | "byoXAppConfigured"
+    | "cancelAtPeriodEnd"
+    | "hasPaymentMethod"
+    | "tier"
+    | "usageMonth"
+    | "xBillingMode"
+    | "xMonthSpendCents"
+    | "xMonthlyCapCents"
+    | "xStandardPostsUsed"
+  >,
+  nowMs: number = Effect.runSync(Clock.currentTimeMillis),
+): SampleWorkspace => {
+  const effectiveUsage = effectiveMonthlyXUsage(data, nowMs);
+
+  return {
+    ...workspace,
+    billingCancelled: data.cancelAtPeriodEnd,
+    byoXAppConfigured: data.byoXAppConfigured ?? workspace.byoXAppConfigured,
+    cardOnFile: data.hasPaymentMethod ? (workspace.cardOnFile ?? "Card on file") : null,
+    planTier: data.billingEnabled ? data.tier : "selfHosted",
+    xBillingMode: data.xBillingMode,
+    xMonthlyCapCents: data.xMonthlyCapCents,
+    xPostsUsedThisMonth: effectiveUsage.xStandardPostsUsed,
   };
 };
 
@@ -1040,6 +1143,7 @@ export const hydrateLiveWorkspaceDetailed = async (
   acc = applyCoreRead(acc, "posts", views.postsView, (ws, data) => ({
     ...ws,
     posts: mapDomainPostsViewToSamplePosts(data.posts, baseWorkspace.posts, ws.timezone),
+    postsSynced: true,
   }));
   acc = applyCoreRead(acc, "ads", views.adsView, (ws, data) =>
     applyAdsViewData(ws, baseWorkspace, sessionUser, data),
@@ -1047,16 +1151,9 @@ export const hydrateLiveWorkspaceDetailed = async (
   acc = applyCoreRead(acc, "analytics", views.analyticsView, (ws, data) =>
     applyAnalyticsViewData(ws, data),
   );
-  acc = applyCoreRead(acc, "entitlements", views.entitlementsView, (ws, data) => ({
-    ...ws,
-    billingCancelled: data.cancelAtPeriodEnd,
-    byoXAppConfigured: data.byoXAppConfigured ?? ws.byoXAppConfigured,
-    cardOnFile: data.hasPaymentMethod ? (ws.cardOnFile ?? "Card on file") : null,
-    planTier: data.billingEnabled ? data.tier : "selfHosted",
-    xBillingMode: data.xBillingMode,
-    xMonthlyCapCents: data.xMonthlyCapCents,
-    xPostsUsedThisMonth: data.xStandardPostsUsed,
-  }));
+  acc = applyCoreRead(acc, "entitlements", views.entitlementsView, (ws, data) =>
+    applyEntitlementsViewData(ws, data),
+  );
   acc = applyOptionalRead(acc, "byoXApp", byoXApp, (ws, data) => ({
     ...ws,
     byoXAppClientId: data.clientId ?? null,
@@ -1212,9 +1309,57 @@ const resolveTargetFirstComment = (
     ? trimmedFirstComment
     : undefined;
 
+const resolveStablePostTargetId = (
+  platform: SocialPlatform,
+  connectionId: string,
+  existingTargetIdByKey: Readonly<Record<string, string>> | undefined,
+): PostTargetId => {
+  const existingTargetId =
+    existingTargetIdByKey?.[`${platform}:${connectionId}`] ?? existingTargetIdByKey?.[platform];
+  if (existingTargetId !== undefined && existingTargetId.trim().length > 0) {
+    return PostTargetId.make(existingTargetId.trim());
+  }
+
+  const safeConnectionId = connectionId.replaceAll(/[^A-Za-z0-9_-]/gu, "_");
+
+  return PostTargetId.make(`tgt_${platform}_${safeConnectionId}`.slice(0, 128));
+};
+
+const resolveTargetOverrideParts = (input: {
+  readonly altTextField: { readonly altTextByMediaId?: Readonly<Record<string, string>> };
+  readonly hasSelfReply: boolean;
+  readonly platform: SocialPlatform;
+  readonly primaryPart: {
+    readonly altTextByMediaId?: Readonly<Record<string, string>>;
+    readonly mediaIds: readonly MediaAssetId[];
+    readonly text: string;
+  };
+  readonly safeMediaIds: readonly MediaAssetId[];
+  readonly targetFirstComment: string | undefined;
+  readonly text: string;
+  readonly threadFollowUp: string;
+  readonly xOverrideText: string;
+  readonly xThreadFollowUpOverride: string | null;
+}) => {
+  if (input.platform === "x") {
+    return buildXOverrideParts(input);
+  }
+
+  if (
+    platformRules[input.platform].followUps?.kind === "comment" &&
+    input.hasSelfReply &&
+    input.targetFirstComment === undefined
+  ) {
+    return [input.primaryPart];
+  }
+
+  return undefined;
+};
+
 const buildPostPartsAndTargets = (input: {
   readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
   readonly connections: readonly SampleConnection[];
+  readonly existingTargetIdByKey?: Readonly<Record<string, string>> | undefined;
   readonly firstComment?: string | undefined;
   readonly instagramFormat: "feed" | "reel" | "story";
   readonly mediaIds: readonly string[];
@@ -1229,12 +1374,13 @@ const buildPostPartsAndTargets = (input: {
   const altTextField = buildAttachedAltTextField(safeMediaIds, input.altTextByMediaId);
   const trimmedFirstComment = input.firstComment?.trim() ?? "";
 
+  const primaryPart = {
+    ...altTextField,
+    mediaIds: safeMediaIds,
+    text: input.text,
+  };
   const parts = [
-    {
-      ...altTextField,
-      mediaIds: safeMediaIds,
-      text: input.text,
-    },
+    primaryPart,
     ...(input.threadFollowUp.trim().length > 0
       ? [
           {
@@ -1245,16 +1391,28 @@ const buildPostPartsAndTargets = (input: {
       : []),
   ];
 
-  const targets = input.platforms.flatMap((platform, idx) => {
+  const targets = input.platforms.flatMap((platform) => {
     const connection = input.connections.find((item) => item.platform === platform);
     if (connection === undefined) {
       return [];
     }
 
-    const overrideParts =
-      platform === "x" ? buildXOverrideParts({ ...input, altTextField, safeMediaIds }) : undefined;
     const options = buildTargetPlatformOptions(platform, input.instagramFormat, input.tiktokMode);
     const targetFirstComment = resolveTargetFirstComment(platform, trimmedFirstComment);
+    const overrideParts = resolveTargetOverrideParts({
+      ...input,
+      altTextField,
+      hasSelfReply: parts.length > 1,
+      platform,
+      primaryPart,
+      safeMediaIds,
+      targetFirstComment,
+    });
+    const targetId = resolveStablePostTargetId(
+      platform,
+      connection.id,
+      input.existingTargetIdByKey,
+    );
 
     return [
       {
@@ -1263,7 +1421,7 @@ const buildPostPartsAndTargets = (input: {
         ...(overrideParts !== undefined ? { overrideParts } : {}),
         platform,
         socialAccountId: SocialAccountId.make(connection.id),
-        targetId: PostTargetId.make(`tgt_${platform}_${String(idx + 1)}`),
+        targetId,
       },
     ];
   });
@@ -1275,6 +1433,7 @@ export const savePostRpc = (input: {
   readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
   readonly connections: readonly SampleConnection[];
   readonly editingPostId: string | null;
+  readonly existingTargetIdByKey?: Readonly<Record<string, string>> | undefined;
   readonly firstComment?: string | undefined;
   readonly instagramFormat: "feed" | "reel" | "story";
   readonly mediaIds: readonly string[];

@@ -1,8 +1,8 @@
-import { exceedsSpendCeiling, majorDecimalToMinorUnits } from "@peal/shared/Ads";
+import { currencyOffset, exceedsSpendCeiling, majorDecimalToMinorUnits } from "@peal/shared/Ads";
 import { formatMinorCurrency, formatUsdCents } from "@peal/ui/app";
 import { Command } from "effect/ui";
 import { buildOrganicCsv } from "../../features/analytics/AnalyticsView.ts";
-import type { SampleChangeProposal } from "../../state/WorkspaceData.ts";
+import type { SampleChangeProposal, SampleWorkspace } from "../../state/WorkspaceData.ts";
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
 import {
   ApproveAdChangeCommand,
@@ -23,6 +23,59 @@ import {
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import { AppMessage, isLiveMutating, triggerCsvBlobDownload } from "./shared.ts";
 
+const defaultBoostDailyMinorUnits = (currency: string): number =>
+  majorDecimalToMinorUnits(currencyOffset(currency) === 1 ? 5000 : 50, currency);
+
+const resolveApprovalBlockerToast = (
+  account: SampleWorkspace["adAccounts"][number] | undefined,
+  target: SampleChangeProposal,
+): { readonly description: string; readonly title: string } | null => {
+  if (account === undefined) {
+    return {
+      description: "Connect the target ad account under Accounts before approving ad proposals.",
+      title: "Ad account not connected",
+    };
+  }
+
+  if (account.currency === null) {
+    return {
+      description:
+        "Reconnect the target ad account to sync its currency before approving ad proposals.",
+      title: "Currency unknown — reconnect this account",
+    };
+  }
+
+  if (account.status !== "writesApproved") {
+    return {
+      description: "Enable writes under Accounts before approving ad proposals.",
+      title: "Account is read-only",
+    };
+  }
+
+  const isNonSpending = target.kind === "pauseCampaign" || target.kind === "addNegativeKeyword";
+  const remainingDays = remainingDaysInCurrentUtcMonth();
+  if (
+    !isNonSpending &&
+    exceedsSpendCeiling(
+      {
+        currency: account.currency,
+        dailyBudgetCapCents: account.dailyBudgetCapCents,
+        monthlySpendCeilingCents: account.monthlySpendCeilingCents,
+      },
+      target.proposedDailyBudgetCents,
+      account.currentMonthSpendCents,
+      remainingDays,
+    )
+  ) {
+    return {
+      description: `${formatMinorCurrency(target.proposedDailyBudgetCents, account.currency)}/day exceeds ${account.name} limits.`,
+      title: "Blocked by hard spend ceiling",
+    };
+  }
+
+  return null;
+};
+
 export const adsHandlers = {
   ApprovedAdProposal: (
     $: AppUpdate<"ApprovedAdProposal">,
@@ -37,57 +90,17 @@ export const adsHandlers = {
 
     const account = workspace.adAccounts.find((item) => item.id === target.adAccountId);
     const seq = $.model.nextSeq;
+    const blocker = resolveApprovalBlockerToast(account, target);
 
-    if (account === undefined) {
+    if (blocker !== null || account === undefined) {
       return $.evolve({
         nextSeq: seq + 1,
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "Ad account not connected",
+          blocker?.title ?? "Ad account not connected",
           "warning",
-          "Connect the target ad account under Accounts before approving ad proposals.",
-        ),
-      });
-    }
-
-    if (account.status !== "writesApproved") {
-      return $.evolve({
-        nextSeq: seq + 1,
-        toasts: appendToast(
-          $.model.toasts,
-          seq,
-          "Account is read-only",
-          "warning",
-          "Enable writes under Accounts before approving ad proposals.",
-        ),
-      });
-    }
-
-    const isNonSpending = target.kind === "pauseCampaign" || target.kind === "addNegativeKeyword";
-    const remainingDays = remainingDaysInCurrentUtcMonth();
-
-    if (
-      !isNonSpending &&
-      exceedsSpendCeiling(
-        {
-          currency: account.currency,
-          dailyBudgetCapCents: account.dailyBudgetCapCents,
-          monthlySpendCeilingCents: account.monthlySpendCeilingCents,
-        },
-        target.proposedDailyBudgetCents,
-        account.currentMonthSpendCents,
-        remainingDays,
-      )
-    ) {
-      return $.evolve({
-        nextSeq: seq + 1,
-        toasts: appendToast(
-          $.model.toasts,
-          seq,
-          "Blocked by hard spend ceiling",
-          "warning",
-          `${formatMinorCurrency(target.proposedDailyBudgetCents, account.currency)}/day exceeds ${account.name} limits.`,
+          blocker?.description,
         ),
       });
     }
@@ -295,6 +308,30 @@ export const adsHandlers = {
       });
     }
 
+    if (metaAccount.currency === null) {
+      return $.evolve({
+        adsTab: "accounts" as const,
+        boostPostId: null,
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "Currency unknown — reconnect this account",
+          "warning",
+          "Reconnect your Meta Ads account under Accounts before proposing a boost.",
+        ),
+      });
+    }
+
+    const boostCurrency = metaAccount.currency;
+    const boostDailyMinor = defaultBoostDailyMinorUnits(boostCurrency);
+    const boostTotalMinor = boostDailyMinor * 5;
+    const zeroBudgetLabel = `${formatMinorCurrency(0, boostCurrency)}/day`;
+    const dailyBudgetLabel = `${formatMinorCurrency(boostDailyMinor, boostCurrency)}/day`;
+    const totalBudgetLabel = formatMinorCurrency(boostTotalMinor, boostCurrency);
+    const proposedValueLabel = `${dailyBudgetLabel} · 5 days`;
+    const rationaleText = `Boost organic post "${post.title}" for 5 days at ${dailyBudgetLabel} (${totalBudgetLabel} cap) within workspace Meta Ads spend ceilings.`;
+
     captureAppEvent("ad_change_proposed", { kind: "boostPost" });
 
     if (isLiveMutating($.model)) {
@@ -302,15 +339,15 @@ export const adsHandlers = {
         ProposeAdChangeCommand.make({
           adAccountId: metaAccount.id,
           campaignId: null,
-          currentValue: "$0/day",
-          estimatedDailySpendDeltaCents: 5000,
+          currentValue: zeroBudgetLabel,
+          estimatedDailySpendDeltaCents: boostDailyMinor,
           field: "boostDailyBudgetUsd",
           kind: "boostOrganicPost",
           linkedPostId: post.id,
           network: "meta",
-          proposedDailyBudgetCents: 5000,
-          proposedValue: "$50/day · 5 days",
-          rationale: `Boost organic post "${post.title}" for 5 days at $50/day ($250 cap) within workspace Meta Ads spend ceilings.`,
+          proposedDailyBudgetCents: boostDailyMinor,
+          proposedValue: proposedValueLabel,
+          rationale: rationaleText,
           targetRef: `adset_boost_${post.id}`,
           workspaceId: workspace.id,
         }).pipe(
@@ -328,8 +365,8 @@ export const adsHandlers = {
     const proposal: SampleChangeProposal = {
       adAccountId: metaAccount.id,
       campaignId: null,
-      currentValue: "$0/day",
-      estimatedDailySpendDeltaCents: 5000,
+      currentValue: zeroBudgetLabel,
+      estimatedDailySpendDeltaCents: boostDailyMinor,
       field: "boostDailyBudgetUsd",
       id: `prop_boost_${String(seq)}`,
       kind: "boostOrganicPost",
@@ -337,9 +374,9 @@ export const adsHandlers = {
       network: "meta",
       proposedByKind: "member",
       proposedByLabel: `${$.model.snapshot.account.name} (Owner)`,
-      proposedDailyBudgetCents: 5000,
-      proposedValue: "$50/day · 5 days",
-      rationale: `Boost organic post "${post.title}" for 5 days at $50/day ($250 cap) within workspace Meta Ads spend ceilings.`,
+      proposedDailyBudgetCents: boostDailyMinor,
+      proposedValue: proposedValueLabel,
+      rationale: rationaleText,
       status: "pendingApproval",
       targetRef: `adset_boost_${post.id}`,
       verificationNote: null,
@@ -522,6 +559,21 @@ export const adsHandlers = {
       return $.model;
     }
 
+    const seq = $.model.nextSeq;
+    if (account.currency === null) {
+      return $.evolve({
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "Currency unknown — reconnect this account",
+          "warning",
+          "Reconnect this ad account before configuring spend caps.",
+        ),
+      });
+    }
+
+    const accountCurrency = account.currency;
     const resolveCapMinorUnits = (
       draft: string | undefined,
       existingMinorUnits: number,
@@ -532,11 +584,10 @@ export const adsHandlers = {
       const parsed = Number(draft.trim());
 
       return Number.isFinite(parsed) && parsed >= 0
-        ? majorDecimalToMinorUnits(parsed, account.currency)
+        ? majorDecimalToMinorUnits(parsed, accountCurrency)
         : 0;
     };
 
-    const seq = $.model.nextSeq;
     const dailyBudgetCapCents = resolveCapMinorUnits(
       $.model.adDailyCapDrafts[accountId],
       account.dailyBudgetCapCents,
@@ -599,6 +650,30 @@ export const adsHandlers = {
     const seq = $.model.nextSeq;
     const workspace = activeWorkspaceOf($.model.snapshot);
     const account = workspace.adAccounts.find((item) => item.id === accountId);
+    if (account?.currency === null) {
+      return $.evolve({
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "Currency unknown — reconnect this account",
+          "warning",
+          "Reconnect this ad account before changing write permissions.",
+        ),
+      });
+    }
+    if (account?.currency === null) {
+      return $.evolve({
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "Currency unknown — reconnect this account",
+          "warning",
+          "Reconnect this ad account before changing write permissions.",
+        ),
+      });
+    }
 
     const next = $.evolve({
       nextSeq: seq + 1,

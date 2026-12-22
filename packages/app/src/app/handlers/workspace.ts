@@ -31,6 +31,7 @@ import {
   AppNavigation,
   findWorkspaceBySlug,
   modalClosePatch,
+  postToDraft,
   sanitizeSlug,
   toggleDisplayProp,
   updateActiveWorkspace,
@@ -48,6 +49,7 @@ import {
   AppMessage,
   clearModalSubmittingForWorkspace,
   hasWorkspaceId,
+  isComposerDraftDirty,
   isLiveMutating,
   makeHydrateWorkspaceCmd,
   mergeHydratedWorkspace,
@@ -74,27 +76,74 @@ const resolveSurvivingDefaultSlug = (
   return resolvedDefaultSlug;
 };
 
-const postErasureDraftsFor = (nextWs: SampleWorkspace | undefined) =>
-  nextWs !== undefined
-    ? {
-        composerDraft: makeDefaultComposerDraft(nextWs.connections, nextWs.timezone),
-        ...syncDraftsForWorkspace(nextWs),
-      }
-    : {
-        byoXClientIdDraft: "",
-        byoXClientSecretDraft: "",
-        composerDraft: makeDefaultComposerDraft([]),
-        samlCertificateDraft: "",
-        samlDomainDraft: "",
-        samlEntryPointDraft: "",
-        samlIssuerDraft: "",
-        samlMetadataUrlDraft: "",
-        wsLogoColorDraft: "",
-        wsNameDraft: "",
-        wsSlugDraft: "",
-        wsTimezoneDraft: "",
-        xMonthlyCapDraft: "0",
-      };
+const postErasureDraftsFor = (nextWs: SampleWorkspace | undefined) => {
+  if (nextWs !== undefined) {
+    const nextDraft = makeDefaultComposerDraft(nextWs.connections, nextWs.timezone);
+
+    return {
+      composerBaselineDraft: nextDraft,
+      composerDraft: nextDraft,
+      ...syncDraftsForWorkspace(nextWs),
+    };
+  }
+
+  const emptyDraft = makeDefaultComposerDraft([]);
+
+  return {
+    byoXClientIdDraft: "",
+    byoXClientSecretDraft: "",
+    composerBaselineDraft: emptyDraft,
+    composerDraft: emptyDraft,
+    samlCertificateDraft: "",
+    samlDomainDraft: "",
+    samlEntryPointDraft: "",
+    samlIssuerDraft: "",
+    samlMetadataUrlDraft: "",
+    wsLogoColorDraft: "",
+    wsNameDraft: "",
+    wsSlugDraft: "",
+    wsTimezoneDraft: "",
+    xMonthlyCapDraft: "0",
+  };
+};
+
+const isUntouchedNewComposerDraft = (
+  model: AppUpdate<"WorkspaceHydratedRemote">["model"],
+): boolean =>
+  model.composerDraft.editingPostId === null &&
+  !isComposerDraftDirty(model.composerDraft, model.composerBaselineDraft) &&
+  model.composerDraft.text.length === 0 &&
+  model.composerDraft.title.length === 0 &&
+  model.composerDraft.mediaIds.length === 0;
+
+const resolveDirectLinkHydratedDraft = (
+  model: AppUpdate<"WorkspaceHydratedRemote">["model"],
+  merged: SampleWorkspace,
+  isTargetActive: boolean,
+) => {
+  const currentRoute = model.route;
+  if (
+    !isTargetActive ||
+    currentRoute._tag !== "PublishPost" ||
+    !isUntouchedNewComposerDraft(model)
+  ) {
+    return undefined;
+  }
+
+  const targetPost = merged.posts.find((post) => post.id === currentRoute.params.postId);
+  if (targetPost === undefined) {
+    return undefined;
+  }
+
+  const hydratedDraft = postToDraft(targetPost, merged.timezone);
+
+  return {
+    composerBaselineDraft: hydratedDraft,
+    composerDraft: hydratedDraft,
+    composerPreviewPlatform: targetPost.platforms[0] ?? null,
+    composerSavedNotice: null,
+  };
+};
 
 const buildHydratedWorkspaceDraftPatch = (
   model: AppUpdate<"WorkspaceHydratedRemote">["model"],
@@ -107,19 +156,51 @@ const buildHydratedWorkspaceDraftPatch = (
     syncDrafts &&
     isTargetActive &&
     (loadedSections === undefined || loadedSections.includes("members"));
+
+  const directLinkDraftPatch = resolveDirectLinkHydratedDraft(model, merged, isTargetActive);
+  if (directLinkDraftPatch !== undefined) {
+    return {
+      ...(shouldSyncDrafts ? syncDraftsForWorkspace(merged) : {}),
+      ...directLinkDraftPatch,
+    };
+  }
+
   const shouldInitPlatforms = shouldInitHydratedComposerPlatforms(
     syncDrafts,
     isTargetActive,
     model.composerDraft,
     merged,
   );
+  const initializedDraft = shouldInitPlatforms
+    ? makeDefaultComposerDraft(merged.connections, merged.timezone)
+    : undefined;
 
   return {
     ...(shouldSyncDrafts ? syncDraftsForWorkspace(merged) : {}),
-    ...(shouldInitPlatforms
-      ? { composerDraft: makeDefaultComposerDraft(merged.connections, merged.timezone) }
+    ...(initializedDraft !== undefined
+      ? {
+          composerBaselineDraft: initializedDraft,
+          composerDraft: initializedDraft,
+        }
       : {}),
   };
+};
+
+const nextStaleWorkspaceIdsAfterHydration = (
+  current: readonly string[],
+  workspaceId: string,
+  hasFailure: boolean,
+  wasRollback: boolean,
+): readonly string[] => {
+  if (!hasFailure) {
+    return current.filter((id) => id !== workspaceId);
+  }
+
+  if (wasRollback && !current.includes(workspaceId)) {
+    return [...current, workspaceId];
+  }
+
+  return current;
 };
 
 const buildHydrationFailureToastPatch = (
@@ -128,9 +209,25 @@ const buildHydrationFailureToastPatch = (
   error: string | null | undefined,
   loadedSections: readonly string[] | undefined,
   failedSections: readonly string[] | undefined,
+  wasRollback: boolean,
 ) => {
   if (!isTargetActive || !hasCoreWorkspaceHydrationFailure(error, loadedSections, failedSections)) {
     return {};
+  }
+
+  if (wasRollback) {
+    return {
+      nextSeq: model.nextSeq + 1,
+      toasts: appendToast(
+        model.toasts,
+        model.nextSeq,
+        "Changes may not be saved",
+        "danger",
+        error !== undefined && error !== null
+          ? `Changes may not be saved (${error}). Reconnect and navigate or refresh to sync.`
+          : "Changes may not be saved. Reconnect and navigate or refresh to sync.",
+      ),
+    };
   }
 
   return {
@@ -606,10 +703,13 @@ export const workspaceHandlers = {
     }
     groupAppWorkspace(workspace.id, { name: workspace.name, planTier: workspace.planTier });
 
+    const createdDraft = makeDefaultComposerDraft(workspace.connections, workspace.timezone);
+
     return $.evolve({
       acctDefaultWorkspaceDraft: workspace.slug,
       activeModal: "none" as const,
-      composerDraft: makeDefaultComposerDraft(workspace.connections, workspace.timezone),
+      composerBaselineDraft: createdDraft,
+      composerDraft: createdDraft,
       modalSubmitting: false,
       newWorkspaceName: "",
       newWorkspaceSlug: "",
@@ -976,13 +1076,17 @@ export const workspaceHandlers = {
     }).pipe(Command.asNoop);
     const shouldHydrate = isLiveMutating($.model) && workspaceChanged && target.id.length > 0;
     const hydration = shouldHydrate ? allocateWorkspaceHydration($.model, target.id) : undefined;
+    const switchedDraft = workspaceChanged
+      ? makeDefaultComposerDraft(target.connections, target.timezone)
+      : undefined;
     const next = $.evolve({
       ...modalClosePatch,
       commandPaletteOpen: false,
       commandQuery: "",
-      ...(workspaceChanged
+      ...(switchedDraft !== undefined
         ? {
-            composerDraft: makeDefaultComposerDraft(target.connections, target.timezone),
+            composerBaselineDraft: switchedDraft,
+            composerDraft: switchedDraft,
             composerPreviewPlatform: null,
           }
         : {}),
@@ -1184,6 +1288,7 @@ export const workspaceHandlers = {
       error,
       failedSections,
       hydrationSeq,
+      isRollback,
       loadedSections,
       syncDrafts,
       workspace,
@@ -1203,6 +1308,15 @@ export const workspaceHandlers = {
       workspace,
       loadedSections,
     );
+    const hasFailure = hasCoreWorkspaceHydrationFailure(error, loadedSections, failedSections);
+    const wasRollback = isRollback === true || $.model.staleWorkspaceIds.includes(workspace.id);
+    const nextStaleWorkspaceIds = nextStaleWorkspaceIdsAfterHydration(
+      $.model.staleWorkspaceIds,
+      workspace.id,
+      hasFailure,
+      wasRollback,
+    );
+
     const draftPatch = buildHydratedWorkspaceDraftPatch(
       $.model,
       merged,
@@ -1216,6 +1330,7 @@ export const workspaceHandlers = {
       error,
       loadedSections,
       failedSections,
+      wasRollback,
     );
 
     return $.evolve({
@@ -1225,6 +1340,7 @@ export const workspaceHandlers = {
         ...$.model.snapshot,
         workspaces: $.model.snapshot.workspaces.map((ws) => (ws.id === merged.id ? merged : ws)),
       },
+      staleWorkspaceIds: nextStaleWorkspaceIds,
     });
   },
 };

@@ -276,6 +276,7 @@ interface PublishViewOptions<M> {
   readonly onOpenFilterCategory: (categoryId: string) => M;
   readonly onOpenPost: (postId: string) => M;
   readonly onRemoveQueueSlot?: (dayOfWeek: number, time: string) => M;
+  readonly onRequestComposerDismiss?: M;
   readonly onResetDisplay: M;
   readonly onRetryFailedPost: (postId: string) => M;
   readonly onReviewPost?: (postId: string, decision: "approved" | "changesRequested") => M;
@@ -536,6 +537,8 @@ const renderPostCardFooterMeta = <M>(
   );
 };
 
+const UNCONFIRMED_RETRY_NOTICE = "Check the platform before reposting to avoid duplicates.";
+
 const renderPostCardFailure = <M>(
   h: Html.H<M>,
   options: PublishViewOptions<M>,
@@ -545,10 +548,18 @@ const renderPostCardFailure = <M>(
     return null;
   }
 
-  const reasonText =
-    post.failureReason !== null && post.failureReason.trim().length > 0
-      ? post.failureReason
-      : "Publishing failed. Your draft is preserved — retry when ready.";
+  const canRetry = post.canRetry !== false;
+  let reasonText: string;
+  if (post.failureReason !== null && post.failureReason.trim().length > 0) {
+    reasonText =
+      !canRetry && !post.failureReason.toLowerCase().includes("before reposting")
+        ? `${post.failureReason} ${UNCONFIRMED_RETRY_NOTICE}`
+        : post.failureReason;
+  } else {
+    reasonText = canRetry
+      ? "Publishing failed. Your draft is preserved — retry when ready."
+      : `Delivery could not be confirmed by the target platform. ${UNCONFIRMED_RETRY_NOTICE}`;
+  }
 
   return h.div
     .class(
@@ -558,15 +569,18 @@ const renderPostCardFailure = <M>(
       h.div
         .class("space-y-0.5")
         .children(
-          h.p.class("font-medium text-red-800 dark:text-red-300").children("Draft saved"),
+          h.p
+            .class("font-medium text-red-800 dark:text-red-300")
+            .children(canRetry ? "Draft saved" : "Delivery unconfirmed"),
           h.p.class("text-red-700 dark:text-red-300/90").children(reasonText),
         ),
-      PealButton(h, {
-        children: ["Retry"],
-        onPress: options.onRetryFailedPost(post.id),
-        size: "sm",
-        variant: "primary",
-      }),
+      canRetry &&
+        PealButton(h, {
+          children: ["Retry"],
+          onPress: options.onRetryFailedPost(post.id),
+          size: "sm",
+          variant: "primary",
+        }),
     );
 };
 
@@ -992,12 +1006,18 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
                       variant: "brand",
                     }),
                   post.status === "failed" &&
+                    post.canRetry !== false &&
                     PealButton(h, {
                       children: ["Retry"],
                       onPress: options.onRetryFailedPost(post.id),
                       size: "sm",
                       variant: "primary",
                     }),
+                  post.status === "failed" &&
+                    post.canRetry === false &&
+                    h.span
+                      .class("text-xs text-red-700 dark:text-red-300")
+                      .children(UNCONFIRMED_RETRY_NOTICE),
                   canBoost &&
                     PealButton(h, {
                       children: ["Boost"],
@@ -1444,7 +1464,9 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
       key: "publish-composer-drawer",
       onEmit: {
         RequestedClose: ({ reason }) =>
-          reason === "close-press" ? undefined : options.onCloseComposer,
+          reason === "close-press"
+            ? undefined
+            : (options.onRequestComposerDismiss ?? options.onCloseComposer),
         RequestedOpen: () => undefined,
         Settled: () => undefined,
       },
