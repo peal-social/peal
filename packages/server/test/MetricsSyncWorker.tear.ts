@@ -135,6 +135,7 @@ interface Snap {
 
 interface State {
   adDisconnectedBeforeStep: boolean;
+  adDisconnectedInStep: boolean;
   adFaultBeforeStep: AdFaultMode;
   adReconnectedInStep: boolean;
   adSetOkInStep: boolean;
@@ -1190,6 +1191,7 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
       w.state.liImpressionsBeforeStep = snap.liImpressions;
       w.state.liReconnectedInStep = false;
       w.state.adDisconnectedBeforeStep = snap.adStatus === "disconnected";
+      w.state.adDisconnectedInStep = false;
       w.state.camp1SpendBeforeStep = snap.camp1SpendCents;
       w.state.adReconnectedInStep = false;
       w.state.adFaultBeforeStep = snap.adFault;
@@ -1209,6 +1211,9 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
     }
     if (action.op === "pruneSnapshots") {
       w.state.prunedInStep = true;
+    }
+    if (action.op === "disconnectAd") {
+      w.state.adDisconnectedInStep = true;
     }
     if (action.op === "reconnectAd") {
       w.state.adReconnectedInStep = true;
@@ -1340,9 +1345,16 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
     }
 
     if (w.state.adDisconnectedBeforeStep && !w.state.adReconnectedInStep) {
-      expect(snap.camp1SpendCents, "disconnected-ad-no-post-disconnect-campaign-write").toEqual(
-        w.state.camp1SpendBeforeStep,
-      );
+      if (w.state.prunedInStep) {
+        expect(snap.camp1SpendCents, "disconnected-ad-no-campaign-metrics-survive-prune").toEqual(
+          null,
+        );
+        expect(snap.adMonthSpendCents, "disconnected-ad-month-spend-scrubbed-on-prune").toEqual(0);
+      } else {
+        expect(snap.camp1SpendCents, "disconnected-ad-no-post-disconnect-campaign-write").toEqual(
+          w.state.camp1SpendBeforeStep,
+        );
+      }
     }
 
     assert(
@@ -1439,6 +1451,14 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
     if (snap.camp1SpendCents !== null && snap.camp1SpendCents > w.state.highCamp1SpendCents) {
       w.state.highCamp1SpendCents = snap.camp1SpendCents;
     }
+    if (
+      sent.action.op === "pruneSnapshots" &&
+      (w.state.adDisconnectedBeforeStep || w.state.adDisconnectedInStep) &&
+      snap.adMonthSpendCents === 0
+    ) {
+      w.state.highMonthSpendCents = 0;
+    }
+
     if (snap.adMonthSpendCents !== null && snap.adMonthSpendCents > w.state.highMonthSpendCents) {
       w.state.highMonthSpendCents = snap.adMonthSpendCents;
     }
@@ -1473,6 +1493,7 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
   },
   state: () => ({
     adDisconnectedBeforeStep: false,
+    adDisconnectedInStep: false,
     adFaultBeforeStep: "ok",
     adReconnectedInStep: false,
     adSetOkInStep: false,

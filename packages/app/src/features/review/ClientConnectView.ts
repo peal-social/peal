@@ -93,7 +93,7 @@ const buildPlatformOptions = (
 export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOptions<M>) => {
   const platforms = options.allowedPlatforms ?? allSocialPlatforms;
   const platformOptions = buildPlatformOptions(platforms, options.oauthProviders);
-  const adNetworks = options.allowedAdNetworks ?? [];
+  const adNetworks = (options.allowedAdNetworks ?? []).filter((network) => network !== "tiktok");
   const connectedAds = options.connectedAdNetworks ?? [];
   const isLoading = options.loading === true;
   const hasError = options.error !== undefined && options.error !== null;

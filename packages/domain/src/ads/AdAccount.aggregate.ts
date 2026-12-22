@@ -531,3 +531,28 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
   },
   state: AdAccountState,
 }) {}
+
+/**
+ * Removes what the ad network told Peal about a disconnected ad account: every synced spend
+ * total, its name, and its external ID. The connection record itself stays, so past Change
+ * Sheets keep a valid reference. Only run it on an account whose status is `disconnected`.
+ */
+export class ScrubDisconnectedAdAccount extends Domain.Rewrite("ScrubDisconnectedAdAccount", {
+  events: {
+    AdAccountConnected: (event) =>
+      event.displayName === "Disconnected ad account" && event.externalAccountId === "removed"
+        ? event
+        : new AdAccountConnected({
+            adAccountId: event.adAccountId,
+            ...(event.currency !== undefined ? { currency: event.currency } : {}),
+            defaultAttributionWindow: event.defaultAttributionWindow,
+            displayName: "Disconnected ad account",
+            externalAccountId: "removed",
+            network: event.network,
+            vaultRef: event.vaultRef,
+            workspaceId: event.workspaceId,
+          }),
+    AdAccountMonthSpendSynced: () => null,
+  },
+  of: AdAccount,
+}) {}

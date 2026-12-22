@@ -362,6 +362,12 @@ export class AdCampaignSnapshot extends Domain.Aggregate("AdCampaignSnapshot", {
   state: AdCampaignSnapshotState,
 }) {}
 
+/** Removes one ad campaign's stored results, and its row in `WorkspaceAnalytics.paidCampaigns`. */
+export class PurgeAdCampaignSnapshot extends Domain.Rewrite("PurgeAdCampaignSnapshot", {
+  delete: true,
+  of: AdCampaignSnapshot,
+}) {}
+
 const OrganicSummaryRow = Schema.Struct({
   comments: NonNegativeInt,
   impressions: NonNegativeInt,
@@ -439,7 +445,7 @@ export const WorkspaceAnalyticsLive = WorkspaceAnalytics.toLayer(
 export class Analytics extends Domain.Model("Analytics", {
   aggregates: [PostMetricSnapshot, AdCampaignSnapshot],
   compactions: [CompactPostMetricSnapshot],
-  rewrites: [PurgePostMetricSnapshot, PruneExpiredOrganicPostMetrics],
+  rewrites: [PurgePostMetricSnapshot, PruneExpiredOrganicPostMetrics, PurgeAdCampaignSnapshot],
   views: [WorkspaceAnalytics],
 }) {}
 

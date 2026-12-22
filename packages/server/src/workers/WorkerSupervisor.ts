@@ -23,6 +23,7 @@ import type { PublicHttp } from "../outbound/PublicHttp.ts";
 import { prunePostgresDomainRetentionOnce } from "../runtime/PostgresClusterRuntime.ts";
 import type { PostHogService } from "../telemetry/PostHogService.ts";
 import { pruneDomainOrganicMetricsOnce } from "./DomainAnalyticsRetention.ts";
+import { pruneDomainPaidDataOnce } from "./DomainPaidRetention.ts";
 import { runErasureOnce, runUserCleanupOnce } from "./ErasureWorker.ts";
 import { runLiveVerificationOnce } from "./LiveVerificationWorker.ts";
 import { runMetricsSyncAllWorkspacesOnce } from "./MetricsSyncWorker.ts";
@@ -68,10 +69,13 @@ export interface ScheduledJobRetentionSummary {
   readonly analyticsSnapshotsPruned: number;
   readonly connectSessionsPruned: number;
   readonly developerLogsPruned: number;
+  readonly disconnectedAdAccountsScrubbed: number;
   readonly domainDedupeRowsPruned: number;
   readonly domainOrganicEventsTrimmed: number;
   readonly domainOrganicMetricsForgotten: number;
+  readonly domainPaidCampaignsPurged: number;
   readonly idempotencyKeysPruned: number;
+  readonly leftoverAdTokensDeleted: number;
   readonly oauthStatesPruned: number;
   readonly prunedCount: number;
   readonly publishFingerprintsPruned: number;
@@ -149,6 +153,13 @@ export const runScheduledJobRetentionOnce = (
       }),
     );
 
+    // Run domain paid retention BEFORE `pruneAnalyticsSnapshots` so leftover tokens for
+    // disconnected ad accounts are deleted first and their `paid_ad` snapshot rows go in the same run.
+    const domainPaidRetention = yield* pruneDomainPaidDataOnce(nowMs);
+    const domainPaidCampaignsPurged = domainPaidRetention.domainPaidCampaignsPurged;
+    const disconnectedAdAccountsScrubbed = domainPaidRetention.disconnectedAdAccountsScrubbed;
+    const leftoverAdTokensDeleted = domainPaidRetention.leftoverAdTokensDeleted;
+
     let idempotencyKeysPruned = 0;
     let connectSessionsPruned = 0;
     let analyticsSnapshotsPruned = 0;
@@ -218,10 +229,13 @@ export const runScheduledJobRetentionOnce = (
       analyticsSnapshotsPruned,
       connectSessionsPruned,
       developerLogsPruned,
+      disconnectedAdAccountsScrubbed,
       domainDedupeRowsPruned,
       domainOrganicEventsTrimmed,
       domainOrganicMetricsForgotten,
+      domainPaidCampaignsPurged,
       idempotencyKeysPruned,
+      leftoverAdTokensDeleted,
       oauthStatesPruned,
       prunedCount,
       publishFingerprintsPruned,
@@ -500,10 +514,13 @@ export const makePealWorkersLive = (
               analyticsSnapshotsPruned: summary.analyticsSnapshotsPruned,
               connectSessionsPruned: summary.connectSessionsPruned,
               developerLogsPruned: summary.developerLogsPruned,
+              disconnectedAdAccountsScrubbed: summary.disconnectedAdAccountsScrubbed,
               domainDedupeRowsPruned: summary.domainDedupeRowsPruned,
               domainOrganicEventsTrimmed: summary.domainOrganicEventsTrimmed,
               domainOrganicMetricsForgotten: summary.domainOrganicMetricsForgotten,
+              domainPaidCampaignsPurged: summary.domainPaidCampaignsPurged,
               idempotencyKeysPruned: summary.idempotencyKeysPruned,
+              leftoverAdTokensDeleted: summary.leftoverAdTokensDeleted,
               oauthStatesPruned: summary.oauthStatesPruned,
               prunedCount: summary.prunedCount,
               publishFingerprintsPruned: summary.publishFingerprintsPruned,
@@ -520,7 +537,10 @@ export const makePealWorkersLive = (
               summary.analyticsSnapshotsPruned +
               summary.domainDedupeRowsPruned +
               summary.domainOrganicMetricsForgotten +
-              summary.domainOrganicEventsTrimmed,
+              summary.domainOrganicEventsTrimmed +
+              summary.domainPaidCampaignsPurged +
+              summary.disconnectedAdAccountsScrubbed +
+              summary.leftoverAdTokensDeleted,
             retried: 0,
           }),
         );

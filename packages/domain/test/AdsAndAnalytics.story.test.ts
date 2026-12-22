@@ -18,12 +18,15 @@ import {
   AdAccountCommittedSpendUpdated,
   AdAccountConnected,
   AdAccountCurrencyUnknown,
+  AdAccountDisconnected,
   AdAccountMonthSpendSynced,
   AdAccountState,
   AdAccountWritesConfigured,
   ConfigureAdAccountWrites,
   ConnectAdAccount,
+  DisconnectAdAccount,
   InvalidSpendCeiling,
+  ScrubDisconnectedAdAccount,
   SyncAdAccountMonthSpend,
 } from "../src/ads/AdAccount.aggregate.ts";
 import {
@@ -64,6 +67,7 @@ import {
   PostMetricKey,
   PostMetricSnapshot,
   PruneExpiredOrganicPostMetrics,
+  PurgeAdCampaignSnapshot,
   PurgePostMetricSnapshot,
   RecordOrganicPostMetrics,
   RecordPaidCampaignSnapshot,
@@ -3310,6 +3314,265 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.provide(CurrentActor, humanMember(ws, owner, "owner")),
         Story.view(WorkspaceAds, ws, (view) => {
           expect(view.proposals[twoPhaseProposalId]?.status).toBe("rolledBack");
+        }),
+      );
+    },
+  );
+
+  it.effect(
+    "purges a paid campaign snapshot via PurgeAdCampaignSnapshot and allows re-recording the same campaign afterward",
+    () => {
+      const adAccountId = AdAccountId.make("ad_tt_purge_1");
+      const keepAccountId = AdAccountId.make("ad_meta_keep_1");
+      const campaignId = AdCampaignId.make("camp_purge_1");
+      const keepCampaignId = AdCampaignId.make("camp_keep_1");
+      const firstSyncedAt = DateTime.makeUnsafe("2026-12-10T10:00:00Z");
+      const secondSyncedAt = DateTime.makeUnsafe("2026-12-20T12:00:00Z");
+
+      const firstRow = {
+        adAccountId,
+        attributionWindow: "7d_click" as const,
+        campaignId,
+        clicks: 120,
+        conversionAction: "purchase",
+        conversions: 8,
+        currency: "USD" as const,
+        impressions: 9000,
+        linkedPostId: null,
+        network: "tiktok" as const,
+        spendCents: 14_500,
+      };
+      const keepRow = {
+        adAccountId: keepAccountId,
+        attributionWindow: "1d_view_7d_click" as const,
+        campaignId: keepCampaignId,
+        clicks: 50,
+        conversionAction: "purchase",
+        conversions: 3,
+        currency: "USD" as const,
+        impressions: 4000,
+        linkedPostId: null,
+        network: "meta" as const,
+        spendCents: 5000,
+      };
+      const rerecordedRow = {
+        ...firstRow,
+        clicks: 42,
+        conversions: 2,
+        impressions: 2100,
+        spendCents: 3200,
+      };
+
+      const targetRef = AdCampaignSnapshot.ref(
+        adCampaignSnapshotKey(wsId, adAccountId, campaignId),
+      );
+      const keepRef = AdCampaignSnapshot.ref(
+        adCampaignSnapshotKey(wsId, keepAccountId, keepCampaignId),
+      );
+
+      return analyticsStory(
+        Story.provide(CurrentActor, system("analytics-sync")),
+        Story.when(
+          new RecordPaidCampaignSnapshot({
+            row: firstRow,
+            syncedAt: firstSyncedAt,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          targetRef,
+          new PaidCampaignSnapshotRecorded({
+            row: firstRow,
+            syncedAt: firstSyncedAt,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.when(
+          new RecordPaidCampaignSnapshot({
+            row: keepRow,
+            syncedAt: firstSyncedAt,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          keepRef,
+          new PaidCampaignSnapshotRecorded({
+            row: keepRow,
+            syncedAt: firstSyncedAt,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.view(WorkspaceAnalytics, wsId, (view) => {
+          expect(
+            view.paidCampaigns[workspacePaidCampaignKey(adAccountId, campaignId)]?.spendCents,
+          ).toBe(14_500);
+          expect(
+            view.paidCampaigns[workspacePaidCampaignKey(keepAccountId, keepCampaignId)]?.spendCents,
+          ).toBe(5000);
+        }),
+        // Purge the disconnected campaign snapshot -> removes its row from WorkspaceAnalytics while sibling stays
+        Story.rewrite(targetRef, new PurgeAdCampaignSnapshot()),
+        Story.view(WorkspaceAnalytics, wsId, (view) => {
+          expect(
+            view.paidCampaigns[workspacePaidCampaignKey(adAccountId, campaignId)],
+          ).toBeUndefined();
+          expect(
+            view.paidCampaigns[workspacePaidCampaignKey(keepAccountId, keepCampaignId)]?.spendCents,
+          ).toBe(5000);
+        }),
+        // Re-record the SAME campaign after purge without seq-1 collision
+        Story.provide(CurrentActor, system("analytics-sync")),
+        Story.when(
+          new RecordPaidCampaignSnapshot({
+            row: rerecordedRow,
+            syncedAt: secondSyncedAt,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          targetRef,
+          new PaidCampaignSnapshotRecorded({
+            row: rerecordedRow,
+            syncedAt: secondSyncedAt,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.view(WorkspaceAnalytics, wsId, (view) => {
+          const rerecorded = view.paidCampaigns[workspacePaidCampaignKey(adAccountId, campaignId)];
+          expect(rerecorded?.spendCents).toBe(3200);
+          expect(rerecorded?.clicks).toBe(42);
+          expect(
+            view.paidCampaigns[workspacePaidCampaignKey(keepAccountId, keepCampaignId)]?.spendCents,
+          ).toBe(5000);
+        }),
+      );
+    },
+  );
+
+  it.effect(
+    "scrubs disconnected ad account spend, displayName, and externalAccountId via ScrubDisconnectedAdAccount while keeping Change Sheets intact",
+    () => {
+      const adAccountId = AdAccountId.make("ad_scrub_story_1");
+      const campaignId = AdCampaignId.make("camp_scrub_1");
+      const proposalId = AdChangeProposalId.make("prop_scrub_1");
+      const adAccountRef = AdAccount.ref(adAccountId);
+      const proposalRef = AdChangeProposal.ref(proposalId);
+
+      return adsStory(
+        Story.clock("2026-12-22T12:00:00Z"),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new ConnectAdAccount({
+            adAccountId,
+            currency: "USD",
+            defaultAttributionWindow: "7d_click",
+            displayName: "Northstar Secret TikTok Account",
+            externalAccountId: "tt_adv_99887766",
+            network: "tiktok",
+            vaultRef: "vault:tiktok:ads:1",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          adAccountRef,
+          new AdAccountConnected({
+            adAccountId,
+            currency: "USD",
+            defaultAttributionWindow: "7d_click",
+            displayName: "Northstar Secret TikTok Account",
+            externalAccountId: "tt_adv_99887766",
+            network: "tiktok",
+            vaultRef: "vault:tiktok:ads:1",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ adAccountId }),
+        Story.provide(CurrentActor, system("metrics-sync")),
+        Story.when(
+          new SyncAdAccountMonthSpend({
+            adAccountId,
+            currency: "USD",
+            currentMonthSpendCents: 87_650,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          adAccountRef,
+          new AdAccountMonthSpendSynced({
+            adAccountId,
+            currency: "USD",
+            currentMonthSpendCents: 87_650,
+            workspaceId: wsId,
+          }),
+        ),
+        // Propose a Change Sheet so we prove it stays valid after scrubbing the disconnected account
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new ProposeAdChange({
+            adAccountId,
+            campaignId,
+            currentValue: "$50.00/day",
+            estimatedDailySpendDeltaCents: 1000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            linkedPostId: null,
+            network: "tiktok",
+            proposalId,
+            proposedDailyBudgetCents: 6000,
+            proposedValue: "$60.00/day",
+            rationale: "Keep Change Sheet history after disconnect",
+            targetRef: "camp_scrub_1",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          proposalRef,
+          new AdChangeProposed({
+            adAccountId,
+            campaignId,
+            currentValue: "$50.00/day",
+            estimatedDailySpendDeltaCents: 1000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            linkedPostId: null,
+            network: "tiktok",
+            proposalId,
+            proposedByKind: "member",
+            proposedDailyBudgetCents: 6000,
+            proposedValue: "$60.00/day",
+            rationale: "Keep Change Sheet history after disconnect",
+            targetRef: "camp_scrub_1",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ proposalId }),
+        ...expectAdWebhooks(proposalId, 1),
+        // Disconnect the ad account
+        Story.when(new DisconnectAdAccount({ adAccountId, workspaceId: wsId })),
+        Story.then(adAccountRef, new AdAccountDisconnected({ adAccountId, workspaceId: wsId })),
+        // Before scrub: spend and displayName are still present in WorkspaceAds
+        Story.view(WorkspaceAds, wsId, (view) => {
+          expect(view.accounts[adAccountId]?.status).toBe("disconnected");
+          expect(view.accounts[adAccountId]?.currentMonthSpendCents).toBe(87_650);
+          expect(view.accounts[adAccountId]?.displayName).toBe("Northstar Secret TikTok Account");
+        }),
+        // ScrubDisconnectedAdAccount removes month spend and replaces displayName & externalAccountId
+        Story.rewrite(adAccountRef, new ScrubDisconnectedAdAccount()),
+        Story.view(WorkspaceAds, wsId, (view) => {
+          expect(view.accounts[adAccountId]?.status).toBe("disconnected");
+          expect(view.accounts[adAccountId]?.currentMonthSpendCents).toBe(0);
+          expect(view.accounts[adAccountId]?.displayName).toBe("Disconnected ad account");
+          // Change Sheet stays intact and still points to the ad account
+          expect(view.proposals[proposalId]?.adAccountId).toBe(adAccountId);
+          expect(view.proposals[proposalId]?.status).toBe("pendingApproval");
+        }),
+        // Second scrub is an idempotent no-op
+        Story.rewrite(adAccountRef, new ScrubDisconnectedAdAccount()),
+        Story.view(WorkspaceAds, wsId, (view) => {
+          expect(view.accounts[adAccountId]?.displayName).toBe("Disconnected ad account");
+          expect(view.accounts[adAccountId]?.currentMonthSpendCents).toBe(0);
         }),
       );
     },

@@ -1,4 +1,5 @@
 import {
+  DisconnectAdAccount,
   PealApi,
   PostMetricKey,
   RecordOrganicPostMetrics,
@@ -20,6 +21,7 @@ import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type {
+  AdAdapterError,
   AdCredentials,
   AdNetworkAdapter,
   DailyAdCampaignMetricRow,
@@ -35,6 +37,7 @@ import type {
   RecordAnalyticsSnapshotInput,
   RecordAnalyticsSnapshotsResult,
 } from "../db/PlatformStore.ts";
+import { randomTokenHex } from "../http/HttpHelpers.ts";
 import { cleanupStaleXDomainMetrics } from "./DomainAnalyticsRetention.ts";
 import { enqueueWorkspaceWebhookEvent } from "./WebhookEmitter.ts";
 import {
@@ -54,6 +57,281 @@ const PAID_DAILY_BACKFILL_OFFSET_DAYS = 29;
 
 const OrganicPostSnapshotJson = Schema.fromJsonString(OrganicPostMetricSnapshot);
 const PaidAdDailyMetricJson = Schema.fromJsonString(PaidAdDailyMetric);
+
+const UpstreamAdRevocationAuditMetadataJson = Schema.fromJsonString(
+  Schema.Struct({
+    initialErrorKind: Schema.String,
+    network: Schema.String,
+    secondOpinionErrorKind: Schema.String,
+  }),
+);
+
+const isUpstreamRevocationErrorKind = (kind: string): boolean =>
+  kind === "auth_expired" || kind === "permission_denied";
+
+const resolveAdAccountSyncCurrency = (input: {
+  readonly accountRefId: string;
+  readonly adapter: AdNetworkAdapter;
+  readonly credentials: AdCredentials;
+  readonly domainCurrency: string | undefined;
+  readonly network: string;
+  readonly vault: TokenVault["Service"];
+  readonly workspaceId: string;
+}): Effect.Effect<Iso4217Currency | null> =>
+  Effect.gen(function* () {
+    let resolvedCurrency =
+      normalizeAdCurrency(input.credentials.currency) ?? normalizeAdCurrency(input.domainCurrency);
+
+    if (resolvedCurrency === undefined && input.adapter.fetchAccountCurrency !== undefined) {
+      const fetchedCurrency = yield* input.adapter
+        .fetchAccountCurrency(input.credentials)
+        .pipe(Effect.result);
+      if (Result.isFailure(fetchedCurrency)) {
+        const formatted = formatTaggedError(fetchedCurrency.failure);
+        yield* warnWorkerFailure({
+          entityId: input.accountRefId,
+          errorTag: formatted.errorTag,
+          message: `Failed to resolve ${input.network} ad account native currency; skipping spend sync`,
+          operation: "fetch_account_currency",
+          reason: formatted.reason,
+          worker: "metrics-sync",
+          workspaceId: input.workspaceId,
+        });
+
+        return null;
+      }
+      resolvedCurrency = normalizeAdCurrency(fetchedCurrency.success);
+    }
+
+    if (resolvedCurrency === undefined) {
+      yield* warnWorkerFailure({
+        entityId: input.accountRefId,
+        errorTag: "AdAccountCurrencyUnknown",
+        message: `Skipping ${input.network} ad spend sync because account native currency is unknown`,
+        operation: "resolve_ad_currency",
+        reason: "Account currency could not be resolved from vault, domain, or upstream API",
+        worker: "metrics-sync",
+        workspaceId: input.workspaceId,
+      });
+
+      return null;
+    }
+
+    if (normalizeAdCurrency(input.credentials.currency) !== resolvedCurrency) {
+      yield* input.vault
+        .updateAdAccountCurrency(input.workspaceId, input.accountRefId, resolvedCurrency)
+        .pipe(
+          catchAndWarnWorkerFailure({
+            entityId: input.accountRefId,
+            message: "Failed to backfill ad account native currency to token vault",
+            operation: "update_ad_account_currency",
+            worker: "metrics-sync",
+            workspaceId: input.workspaceId,
+          }),
+        );
+    }
+
+    return resolvedCurrency;
+  });
+
+const recordDomainPaidCampaignSnapshots = (input: {
+  readonly accountRefId: string;
+  readonly adAccountId: AdAccountId;
+  readonly headers: Headers.Headers;
+  readonly peal: (typeof PealApi.Client)["Service"];
+  readonly resolvedCurrency: Iso4217Currency;
+  readonly rows: readonly {
+    readonly attributionWindow: AttributionWindow;
+    readonly clicks: number;
+    readonly conversionAction: string;
+    readonly conversions: number;
+    readonly currency?: string;
+    readonly externalCampaignId: string;
+    readonly impressions: number;
+    readonly network: "meta" | "google" | "tiktok" | "x";
+    readonly spendUsdCents: number;
+  }[];
+  readonly syncedAt: DateTime.Utc;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<number> =>
+  Effect.gen(function* () {
+    let syncedCount = 0;
+
+    yield* Effect.forEach(
+      input.rows,
+      (row) =>
+        Schema.decodeEffect(AdCampaignId)(row.externalCampaignId).pipe(
+          Effect.flatMap((campaignId) =>
+            input.peal.RecordPaidCampaignSnapshot(
+              new RecordPaidCampaignSnapshot({
+                row: {
+                  adAccountId: input.adAccountId,
+                  attributionWindow: row.attributionWindow,
+                  campaignId,
+                  clicks: clampNonNegInt(row.clicks),
+                  conversionAction: row.conversionAction,
+                  conversions: clampNullableFinite(row.conversions) ?? 0,
+                  currency: normalizeAdCurrency(row.currency) ?? input.resolvedCurrency,
+                  impressions: clampNonNegInt(row.impressions),
+                  linkedPostId: null,
+                  network: row.network,
+                  spendCents: clampNonNegInt(row.spendUsdCents),
+                },
+                syncedAt: input.syncedAt,
+                workspaceId: input.workspaceId,
+              }),
+              { headers: input.headers },
+            ),
+          ),
+          Effect.result,
+          Effect.flatMap((recorded) => {
+            if (Result.isFailure(recorded)) {
+              const formatted = formatTaggedError(recorded.failure);
+
+              return warnWorkerFailure({
+                entityId: input.accountRefId,
+                errorTag: formatted.errorTag,
+                message: `Failed to record ${row.network} paid campaign snapshot`,
+                operation: "record_paid_snapshot",
+                reason: formatted.reason,
+                worker: "metrics-sync",
+                workspaceId: input.workspaceId,
+              });
+            }
+
+            syncedCount += 1;
+
+            return Effect.void;
+          }),
+        ),
+      { concurrency: 8, discard: true },
+    );
+
+    return syncedCount;
+  });
+
+/**
+ * TikTok Ads tokens do not expire on their own; they fail when the advertiser cancels access.
+ * Double-check with `fetchAccountCurrency` (a separate endpoint/permission) before disconnecting
+ * the account, deleting the token, and recording a `connection.ads.revoked_upstream` audit event.
+ * Never runs on Meta or Google (whose tokens expire normally) or on rate limits / outages.
+ */
+const handleTikTokUpstreamRevocation = (input: {
+  readonly accountRefId: string;
+  readonly adapter: AdNetworkAdapter;
+  readonly credentials: AdCredentials;
+  readonly headers: Headers.Headers;
+  readonly initialError: AdAdapterError;
+  readonly maybeOperationalStore: Option.Option<OperationalStore["Service"]>;
+  readonly peal: (typeof PealApi.Client)["Service"];
+  readonly syncedAtIso: string;
+  readonly vault: TokenVault["Service"];
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<boolean> =>
+  Effect.gen(function* () {
+    if (
+      !isUpstreamRevocationErrorKind(input.initialError.kind) ||
+      input.adapter.fetchAccountCurrency === undefined
+    ) {
+      return false;
+    }
+
+    const secondOpinion = yield* input.adapter
+      .fetchAccountCurrency(input.credentials)
+      .pipe(Effect.result);
+
+    if (
+      Result.isSuccess(secondOpinion) ||
+      !isUpstreamRevocationErrorKind(secondOpinion.failure.kind)
+    ) {
+      return false;
+    }
+
+    const disconnected = yield* input.peal
+      .DisconnectAdAccount(
+        new DisconnectAdAccount({
+          adAccountId: AdAccountId.make(input.accountRefId),
+          workspaceId: input.workspaceId,
+        }),
+        { headers: input.headers },
+      )
+      .pipe(Effect.result);
+
+    if (Result.isFailure(disconnected)) {
+      const formatted = formatTaggedError(disconnected.failure);
+      if (formatted.errorTag !== "AdAccountNotFound") {
+        yield* warnWorkerFailure({
+          entityId: input.accountRefId,
+          errorTag: formatted.errorTag,
+          message:
+            "Failed to disconnect TikTok ad account after upstream revocation; keeping token to retry on next sync",
+          operation: "disconnect_revoked_tiktok_ad_account",
+          reason: formatted.reason,
+          worker: "metrics-sync",
+          workspaceId: input.workspaceId,
+        });
+
+        return false;
+      }
+    }
+
+    yield* input.vault.deleteCredential(input.workspaceId, input.accountRefId).pipe(
+      catchAndWarnWorkerFailure({
+        entityId: input.accountRefId,
+        message: "Failed to delete TikTok ad credential after upstream revocation",
+        operation: "delete_revoked_tiktok_ad_credential",
+        worker: "metrics-sync",
+        workspaceId: input.workspaceId,
+      }),
+    );
+
+    if (Option.isSome(input.maybeOperationalStore)) {
+      const metadataJson = yield* Schema.encodeEffect(UpstreamAdRevocationAuditMetadataJson)({
+        initialErrorKind: input.initialError.kind,
+        network: "tiktok",
+        secondOpinionErrorKind: secondOpinion.failure.kind,
+      }).pipe(Effect.orElseSucceed(() => "{}"));
+
+      yield* input.maybeOperationalStore.value
+        .recordAuditEvent({
+          action: "connection.ads.revoked_upstream",
+          actorId: "system:metrics-sync-worker",
+          actorKind: "system",
+          actorLabel: "Metrics Sync Worker",
+          category: "connections",
+          createdAtIso: input.syncedAtIso,
+          id: `aud_tiktok_revoked_${randomTokenHex(8)}`,
+          ipAddress: "metrics-sync-worker",
+          metadataJson,
+          targetId: input.accountRefId,
+          workspaceId: input.workspaceId,
+        })
+        .pipe(
+          catchAndWarnWorkerFailure({
+            entityId: input.accountRefId,
+            message: "Failed to record upstream TikTok ad revocation audit event",
+            operation: "record_tiktok_revocation_audit_event",
+            worker: "metrics-sync",
+            workspaceId: input.workspaceId,
+          }),
+        );
+    }
+
+    yield* Effect.logInfo(
+      "Disconnected TikTok ad account after confirmed upstream revocation",
+    ).pipe(
+      Effect.annotateLogs({
+        entityId: input.accountRefId,
+        initialErrorKind: input.initialError.kind,
+        network: "tiktok",
+        secondOpinionErrorKind: secondOpinion.failure.kind,
+        worker: "metrics-sync",
+        workspaceId: input.workspaceId,
+      }),
+    );
+
+    return true;
+  });
 
 const formatUtcDay = (epochMs: number): string =>
   DateTime.formatIso(DateTime.makeUnsafe(epochMs)).slice(0, 10);
@@ -1114,57 +1392,17 @@ export const syncWorkspaceMetricsUnserialized = (
           }
 
           const adapter = adRegistry.get(storedAd.network);
-          let resolvedCurrency =
-            normalizeAdCurrency(storedAd.credentials.currency) ??
-            normalizeAdCurrency(domainAd?.currency);
-
-          if (resolvedCurrency === undefined && adapter.fetchAccountCurrency !== undefined) {
-            const fetchedCurrency = yield* adapter
-              .fetchAccountCurrency(storedAd.credentials)
-              .pipe(Effect.result);
-            if (Result.isFailure(fetchedCurrency)) {
-              const formatted = formatTaggedError(fetchedCurrency.failure);
-              yield* warnWorkerFailure({
-                entityId: storedAd.accountRefId,
-                errorTag: formatted.errorTag,
-                message: `Failed to resolve ${storedAd.network} ad account native currency; skipping spend sync`,
-                operation: "fetch_account_currency",
-                reason: formatted.reason,
-                worker: "metrics-sync",
-                workspaceId: input.workspaceId,
-              });
-
-              return;
-            }
-            resolvedCurrency = normalizeAdCurrency(fetchedCurrency.success);
-          }
-
-          if (resolvedCurrency === undefined) {
-            yield* warnWorkerFailure({
-              entityId: storedAd.accountRefId,
-              errorTag: "AdAccountCurrencyUnknown",
-              message: `Skipping ${storedAd.network} ad spend sync because account native currency is unknown`,
-              operation: "resolve_ad_currency",
-              reason: "Account currency could not be resolved from vault, domain, or upstream API",
-              worker: "metrics-sync",
-              workspaceId: input.workspaceId,
-            });
-
+          const resolvedCurrency = yield* resolveAdAccountSyncCurrency({
+            accountRefId: storedAd.accountRefId,
+            adapter,
+            credentials: storedAd.credentials,
+            domainCurrency: domainAd?.currency,
+            network: storedAd.network,
+            vault,
+            workspaceId: input.workspaceId,
+          });
+          if (resolvedCurrency === null) {
             return;
-          }
-
-          if (normalizeAdCurrency(storedAd.credentials.currency) !== resolvedCurrency) {
-            yield* vault
-              .updateAdAccountCurrency(input.workspaceId, storedAd.accountRefId, resolvedCurrency)
-              .pipe(
-                catchAndWarnWorkerFailure({
-                  entityId: storedAd.accountRefId,
-                  message: "Failed to backfill ad account native currency to token vault",
-                  operation: "update_ad_account_currency",
-                  worker: "metrics-sync",
-                  workspaceId: input.workspaceId,
-                }),
-              );
           }
 
           const credentialsWithCurrency = {
@@ -1183,6 +1421,24 @@ export const syncWorkspaceMetricsUnserialized = (
           // Never wipe authoritative monthly spend to $0 when the ad network API fails or rate-limits,
           // otherwise monthly spend cap guardrails would be bypassed on subsequent change sheets.
           if (Result.isFailure(rowsResult)) {
+            if (storedAd.network === "tiktok") {
+              const revoked = yield* handleTikTokUpstreamRevocation({
+                accountRefId: storedAd.accountRefId,
+                adapter,
+                credentials: credentialsWithCurrency,
+                headers,
+                initialError: rowsResult.failure,
+                maybeOperationalStore,
+                peal,
+                syncedAtIso,
+                vault,
+                workspaceId,
+              });
+              if (revoked) {
+                return;
+              }
+            }
+
             const formatted = formatTaggedError(rowsResult.failure);
             yield* warnWorkerFailure({
               entityId: storedAd.accountRefId,
@@ -1237,55 +1493,16 @@ export const syncWorkspaceMetricsUnserialized = (
 
           adAccountsSpendSynced += 1;
 
-          yield* Effect.forEach(
+          paidCampaignRowsSynced += yield* recordDomainPaidCampaignSnapshots({
+            accountRefId: storedAd.accountRefId,
+            adAccountId,
+            headers,
+            peal,
+            resolvedCurrency,
             rows,
-            (row) =>
-              Schema.decodeEffect(AdCampaignId)(row.externalCampaignId).pipe(
-                Effect.flatMap((campaignId) =>
-                  peal.RecordPaidCampaignSnapshot(
-                    new RecordPaidCampaignSnapshot({
-                      row: {
-                        adAccountId,
-                        attributionWindow: row.attributionWindow,
-                        campaignId,
-                        clicks: clampNonNegInt(row.clicks),
-                        conversionAction: row.conversionAction,
-                        conversions: clampNullableFinite(row.conversions) ?? 0,
-                        currency: normalizeAdCurrency(row.currency) ?? resolvedCurrency,
-                        impressions: clampNonNegInt(row.impressions),
-                        linkedPostId: null,
-                        network: row.network,
-                        spendCents: clampNonNegInt(row.spendUsdCents),
-                      },
-                      syncedAt,
-                      workspaceId,
-                    }),
-                    { headers },
-                  ),
-                ),
-                Effect.result,
-                Effect.flatMap((recorded) => {
-                  if (Result.isFailure(recorded)) {
-                    const formatted = formatTaggedError(recorded.failure);
-
-                    return warnWorkerFailure({
-                      entityId: storedAd.accountRefId,
-                      errorTag: formatted.errorTag,
-                      message: `Failed to record ${row.network} paid campaign snapshot`,
-                      operation: "record_paid_snapshot",
-                      reason: formatted.reason,
-                      worker: "metrics-sync",
-                      workspaceId: input.workspaceId,
-                    });
-                  }
-
-                  paidCampaignRowsSynced += 1;
-
-                  return Effect.void;
-                }),
-              ),
-            { concurrency: 8, discard: true },
-          );
+            syncedAt,
+            workspaceId,
+          });
 
           const paidWrite = yield* syncAccountDailyPaidSnapshots({
             accountRefId: storedAd.accountRefId,
@@ -1350,7 +1567,7 @@ export const syncWorkspaceMetricsUnserialized = (
  *   (returns an empty summary) so sweeps never stampede upstream quotas or overwrite newer
  *   snapshots / month-to-date spend with stale in-flight fetches
  * - Syncs native organic posts into `OrganicPostMetric` (respecting authoritative X `xAnalyticsOptIn` from domain `WorkspaceConnections`)
- * - Syncs Meta & Google Ads campaign snapshots with explicit attribution windows into workspace-scoped `AdCampaignSnapshot`
+ * - Syncs connected ad accounts (Meta, Google & TikTok Ads) campaign snapshots with explicit attribution windows into workspace-scoped `AdCampaignSnapshot`
  * - Sums month-to-date spend per ad account and updates authoritative `AdAccount.currentMonthSpendCents`
  */
 export const syncWorkspaceMetricsOnce = (

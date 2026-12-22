@@ -248,8 +248,8 @@ const sweepDomainRetentionKind = (
   });
 
 /**
- * Lists distinct workspace IDs that have persisted `WorkspaceAnalytics` view rows in
- * `alchemy_domain_objects`, including workspaces whose last social token was already deleted.
+ * Lists distinct workspace IDs that have persisted `WorkspaceAnalytics` or `WorkspaceAds` view
+ * rows in `alchemy_domain_objects`, including workspaces whose last token was already deleted.
  */
 export const listPostgresWorkspaceAnalyticsIds = (
   sql: SqlClient,
@@ -260,7 +260,10 @@ export const listPostgresWorkspaceAnalyticsIds = (
     execute: () => sql`
       SELECT DISTINCT split_part(object, '/', 2) AS workspace_id
       FROM alchemy_domain_objects
-      WHERE starts_with(object, 'Peal.WorkspaceAnalyticsView')
+      WHERE (
+        starts_with(object, 'Peal.WorkspaceAnalyticsView')
+        OR starts_with(object, 'Peal.WorkspaceAdsView')
+      )
         AND position('/' IN object) > 0
     `,
   });

@@ -21,6 +21,7 @@ import {
 } from "../src/features/composer/ComposerView.ts";
 import { OverviewView } from "../src/features/overview/OverviewView.ts";
 import { PublishView } from "../src/features/publish/PublishView.ts";
+import { ClientConnectView } from "../src/features/review/ClientConnectView.ts";
 import { ExternalReviewView } from "../src/features/review/ExternalReviewView.ts";
 import {
   AccountGeneralSettingsView,
@@ -924,6 +925,68 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
         assert.notInclude(html, ">PL<");
         assert.notInclude(html, ">MC<");
         assert.notInclude(html, ">NR<");
+      }),
+  );
+
+  it.effect(
+    "hides the non-functional Connect TikTok Ads button in AdsView and ClientConnectView while keeping Meta Ads and Google Ads",
+    () =>
+      Effect.gen(function* () {
+        const ConnectAdButtonsProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "ConnectAdButtonsProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: {
+            ClosedComposer: ($) => $.model,
+
+            Noop: ($) => $.model,
+          },
+          view: (h) =>
+            h.div.children(
+              AdsView(h, {
+                accounts: [],
+                activeMetric: "spend",
+                activeTab: "accounts",
+                boostPost: null,
+                campaigns: [],
+                chartRange: "14d",
+                hoveredChartIndex: null,
+                isDemoMode: false,
+                onApproveProposal: () => ProbeMessage.Noop(),
+                onConnectAdNetwork: () => ProbeMessage.Noop(),
+                onCreateBoostProposal: () => ProbeMessage.Noop(),
+                onDismissBoostPrompt: ProbeMessage.Noop(),
+                onHoverChartPoint: () => ProbeMessage.Noop(),
+                onRejectProposal: () => ProbeMessage.Noop(),
+                onRollbackProposal: () => ProbeMessage.Noop(),
+                onSelectChartRange: () => ProbeMessage.Noop(),
+                onSelectMetric: () => ProbeMessage.Noop(),
+                onSelectTab: () => ProbeMessage.Noop(),
+                onToggleAccountWrites: () => ProbeMessage.Noop(),
+                proposals: [],
+              }),
+              ClientConnectView(h, {
+                allowedAdNetworks: ["meta", "google", "tiktok"],
+                allowedPlatforms: [],
+                connectedAdNetworks: [],
+                connectedPlatforms: [],
+                onConnectAdNetwork: () => ProbeMessage.Noop(),
+                onConnectPlatform: () => ProbeMessage.Noop(),
+                token: "tok_client_connect",
+                workspaceName: "Northstar",
+              }),
+            ),
+        });
+
+        const html = (yield* HtmlServer.renderToHtml(ConnectAdButtonsProbe, {})).html;
+        assert.include(html, "Connect Meta Ads");
+        assert.include(html, "Connect Google Ads");
+        assert.notInclude(html, "Connect TikTok Ads");
+        assert.include(html, "Meta Ads");
+        assert.include(html, "Google Ads");
+        assert.notInclude(html, "TikTok Ads");
       }),
   );
 });

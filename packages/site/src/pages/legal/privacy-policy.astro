@@ -207,9 +207,10 @@ const sections: readonly LegalTocItem[] = [
     <li>
       <code>https://www.googleapis.com/auth/adwords</code>: Used to list
       accessible Google Ads customer accounts, display month-to-date campaign
-      metrics (read-only by default), and execute explicitly human-approved Ads
-      Change Sheets (budget updates, campaign pauses, negative keywords, and
-      1-click rollbacks) with live read-back verification.
+      metrics, store daily campaign results for up to 90 days (read-only by
+      default), and execute explicitly human-approved Ads Change Sheets (budget
+      updates, campaign pauses, negative keywords, and 1-click rollbacks) with
+      live read-back verification.
     </li>
   </ul>
 
@@ -231,10 +232,10 @@ const sections: readonly LegalTocItem[] = [
   <p>
     You can disconnect your YouTube channel or Google Ads account at any time in
     Peal workspace settings, which deletes the stored OAuth tokens immediately,
-    stops publishing and syncing, and purges synced YouTube post metrics within
-    an hour. Saved posts remain in the workspace until you delete the workspace
-    or ask us to remove them. You can also revoke Peal&apos;s access directly in
-    your{" "}
+    stops publishing and syncing, and purges synced YouTube post metrics and
+    Google Ads campaign results within an hour. Saved posts remain in the
+    workspace until you delete the workspace or ask us to remove them. You can
+    also revoke Peal&apos;s access directly in your{" "}
     <a
       href="https://myaccount.google.com/permissions"
       target="_blank"
@@ -371,6 +372,14 @@ const sections: readonly LegalTocItem[] = [
     post analytics within an hour; the account stays connected for publishing.
     Saved posts remain in the workspace until you delete the workspace or ask us
     to remove them.
+  </p>
+  <p>
+    Daily results from connected ad accounts are kept for up to 90 days.
+    Campaign and monthly spend totals are kept while the ad account stays
+    connected. When you disconnect an ad account, or Meta sends us a deletion
+    request for it, Peal deletes its stored tokens, campaign results and spend
+    totals within an hour. Change Sheets and their approval history stay in the
+    workspace until you delete it.
   </p>
   <p>
     To remove one account&apos;s data, email{" "}
