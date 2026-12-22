@@ -1272,11 +1272,17 @@ const mergeHydratedPost = (
   savedMeta: PersistedPostLocalMeta | undefined,
 ): SamplePost => {
   const xFollowUpOverride =
-    localPost?.xThreadFollowUpOverride ?? savedMeta?.xThreadFollowUpOverride;
+    post.partsSynced === true
+      ? post.xThreadFollowUpOverride
+      : (localPost?.xThreadFollowUpOverride ?? savedMeta?.xThreadFollowUpOverride);
   const altTextByMediaId =
     post.partsSynced === true
       ? post.altTextByMediaId
       : (post.altTextByMediaId ?? localPost?.altTextByMediaId);
+  const preservedParts =
+    post.partsSynced === true
+      ? post.preservedParts
+      : (post.preservedParts ?? localPost?.preservedParts);
   const targetFirstComments =
     post.firstCommentSynced === true
       ? post.targetFirstComments
@@ -1285,6 +1291,7 @@ const mergeHydratedPost = (
   return {
     ...post,
     ...(altTextByMediaId !== undefined ? { altTextByMediaId } : {}),
+    ...(preservedParts !== undefined ? { preservedParts } : {}),
     ...resolveMergedPostAnnotations(post, localPost, savedMeta),
     sortOrder: resolveMergedPostSortOrder(post, localPost, savedMeta),
     ...(targetFirstComments !== undefined ? { targetFirstComments } : {}),

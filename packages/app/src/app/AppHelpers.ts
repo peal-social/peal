@@ -745,6 +745,7 @@ export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft =
     mediaIds: [...post.mediaIds],
     pendingPostId: null,
     platforms: [...post.platforms],
+    ...(post.preservedParts !== undefined ? { preservedParts: post.preservedParts } : {}),
     ...(preservePerTargetMode ? { targetFirstComments: rawTargetFirstComments } : {}),
     ...(post.targetIdByKey !== undefined ? { targetIdByKey: { ...post.targetIdByKey } } : {}),
     text: post.text,

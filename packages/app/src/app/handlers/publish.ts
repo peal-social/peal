@@ -1,4 +1,5 @@
 import { maxPostTitleLength } from "@peal/domain";
+import { platformRules } from "@peal/shared/PostText";
 import { isXLinkPostBlocked } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -222,6 +223,16 @@ const collectPostAltTextByMediaId = (
   return Object.keys(result).length > 0 ? result : undefined;
 };
 
+const hasOwnXFollowUp = (draft: ComposerDraft): boolean =>
+  draft.xThreadFollowUpOverride !== undefined && draft.xThreadFollowUpOverride !== null;
+
+const hasOtherThreadPlatform = (draft: ComposerDraft): boolean =>
+  draft.platforms.some(
+    (platform) =>
+      platform !== "x" &&
+      (platformRules[platform].followUps?.kind === "thread" || platform === "threads"),
+  );
+
 const buildSavePostCommandArgs = (input: {
   readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
   readonly connections: readonly SampleWorkspace["connections"][number][];
@@ -233,6 +244,7 @@ const buildSavePostCommandArgs = (input: {
   readonly mode: "draft" | "review" | "schedule";
   readonly pendingPostId?: string | null | undefined;
   readonly platforms: readonly SamplePost["platforms"][number][];
+  readonly preservedParts?: SamplePost["preservedParts"];
   readonly scheduledAt: string | null;
   readonly targetFirstComments?: SamplePost["targetFirstComments"] | undefined;
   readonly text: string;
@@ -265,6 +277,7 @@ const buildSavePostCommandArgs = (input: {
       ? { pendingPostId: input.pendingPostId }
       : {}),
     platforms: [...input.platforms],
+    ...(input.preservedParts !== undefined ? { preservedParts: input.preservedParts } : {}),
     scheduledAt: input.scheduledAt,
     ...(activeTargetFirstComments !== undefined
       ? { targetFirstComments: [...activeTargetFirstComments] }
@@ -463,6 +476,7 @@ const buildSavedPostRecord = (input: {
     liveVerifiedNote: existingPost?.liveVerifiedNote ?? null,
     mediaIds: [...draft.mediaIds],
     platforms: [...draft.platforms],
+    ...(draft.preservedParts !== undefined ? { preservedParts: draft.preservedParts } : {}),
     status,
     text: draft.text,
     threadFollowUp: draft.threadFollowUp,
@@ -884,6 +898,7 @@ export const publishHandlers = {
             mediaIds: copy.mediaIds,
             mode: "draft",
             platforms: copy.platforms,
+            preservedParts: copy.preservedParts,
             scheduledAt: null,
             targetFirstComments: copy.targetFirstComments,
             text: copy.text,
@@ -893,7 +908,7 @@ export const publishHandlers = {
             title: copy.title,
             workspaceId: workspace.id,
             xOverrideText: copy.xOverrideText,
-            xThreadFollowUpOverride: null,
+            xThreadFollowUpOverride: copy.xThreadFollowUpOverride ?? null,
           }),
         ).pipe(
           Command.map((res) =>
@@ -911,15 +926,18 @@ export const publishHandlers = {
   },
 
   MovedXLinkToSelfReply: ($: AppUpdate<"MovedXLinkToSelfReply">) => {
-    const moved = stripXLinksToReply($.model.composerDraft);
+    const draft = $.model.composerDraft;
+    const moved = stripXLinksToReply(draft);
+    const keepSharedFollowUp = hasOwnXFollowUp(draft) || hasOtherThreadPlatform(draft);
 
     return $.evolve({
       composerDraft: {
-        ...$.model.composerDraft,
-        threadFollowUp: moved.replyText,
+        ...draft,
+        ...(keepSharedFollowUp
+          ? { xThreadFollowUpOverride: moved.replyText }
+          : { threadFollowUp: moved.replyText, xThreadFollowUpOverride: null }),
         xLinkCapConfirmed: false,
         xOverrideText: moved.cleanedText,
-        xThreadFollowUpOverride: null,
       },
     });
   },
@@ -1343,15 +1361,16 @@ export const publishHandlers = {
   },
 
   RemovedXLinksForCloud: ($: AppUpdate<"RemovedXLinksForCloud">) => {
-    const stripped = stripXLinksForCloud($.model.composerDraft);
+    const draft = $.model.composerDraft;
+    const stripped = stripXLinksForCloud(draft);
     const seq = $.model.nextSeq;
-    const hasBluesky = $.model.composerDraft.platforms.includes("bluesky");
+    const keepSharedFollowUp = hasOwnXFollowUp(draft) || hasOtherThreadPlatform(draft);
 
     return $.evolve({
       composerDraft: {
-        ...$.model.composerDraft,
-        // Preserve shared threadFollowUp intact for Bluesky by placing X-stripped follow-up in xThreadFollowUpOverride!
-        ...(hasBluesky
+        ...draft,
+        // Preserve shared threadFollowUp when X already has its own reply override or another thread platform is selected.
+        ...(keepSharedFollowUp
           ? { xThreadFollowUpOverride: stripped.replyText }
           : { threadFollowUp: stripped.replyText, xThreadFollowUpOverride: null }),
         xLinkCapConfirmed: false,
@@ -1619,6 +1638,7 @@ export const publishHandlers = {
             mode: rpcMode,
             pendingPostId,
             platforms: draftWithPendingId.platforms,
+            preservedParts: draftWithPendingId.preservedParts,
             scheduledAt: status === "scheduled" ? validatedScheduleIso : null,
             targetFirstComments: draftWithPendingId.targetFirstComments,
             text: draftWithPendingId.text,
@@ -1679,6 +1699,9 @@ export const publishHandlers = {
       liveVerifiedNote: existingPost?.liveVerifiedNote ?? null,
       mediaIds: [...normalizedDraft.mediaIds],
       platforms: [...normalizedDraft.platforms],
+      ...(normalizedDraft.preservedParts !== undefined
+        ? { preservedParts: normalizedDraft.preservedParts }
+        : {}),
       scheduledAt: nextScheduledAt,
       scheduledAtLabel:
         nextScheduledAt !== null

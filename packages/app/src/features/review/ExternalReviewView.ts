@@ -71,9 +71,13 @@ const resolveReviewParts = (
     return explicitParts;
   }
 
+  const [second, ...trailing] = post.preservedParts?.tail ?? [];
   const parts: ExternalReviewPart[] = [{ mediaIds: [...post.mediaIds], text: post.text }];
   if (post.threadFollowUp.trim().length > 0) {
-    parts.push({ mediaIds: [], text: post.threadFollowUp });
+    parts.push({ mediaIds: [...(second?.mediaIds ?? [])], text: post.threadFollowUp });
+  }
+  for (const part of trailing) {
+    parts.push({ mediaIds: [...part.mediaIds], text: part.text });
   }
 
   return parts;

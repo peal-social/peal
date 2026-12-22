@@ -102,6 +102,7 @@ import {
   verifyTwoFactorBackupCodeRemote,
   verifyTwoFactorTotpRemote,
 } from "../api/PealBackendClient.ts";
+import { PreservedPostParts } from "../state/PreservedPostParts.ts";
 import type {
   SampleUserSession,
   SampleWorkspace,
@@ -1431,6 +1432,7 @@ export const SavePostCommand = Command.make(
       mode: Schema.Literals(["draft", "review", "schedule"]),
       pendingPostId: Schema.optional(Schema.NullOr(Schema.String)),
       platforms: Schema.Array(SocialPlatform),
+      preservedParts: Schema.optional(PreservedPostParts),
       scheduledAt: Schema.NullOr(Schema.String),
       targetFirstComments: Schema.optional(Schema.Array(TargetFirstComment)),
       text: Schema.String,
