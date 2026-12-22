@@ -3,6 +3,7 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { Command } from "effect/ui";
+import { resolveTargetAccountsForPlatform } from "../../api/DomainRpcClient.ts";
 import type { ComposerDraft } from "../../features/composer/ComposerView.ts";
 import {
   evaluateComposerDraft,
@@ -169,43 +170,6 @@ const filterTargetFirstCommentsForPlatforms = (
   return filtered.length > 0 ? filtered : undefined;
 };
 
-const collectPlatformAccountIdsForSavedPost = (
-  platform: SamplePost["platforms"][number],
-  connections: readonly SampleWorkspace["connections"][number][],
-  existing: Readonly<Record<string, string>> | undefined,
-  targetFirstComments: SamplePost["targetFirstComments"],
-): readonly string[] => {
-  const ids: string[] = [];
-  const addUnique = (id: string) => {
-    const trimmed = id.trim();
-    if (trimmed.length > 0 && !ids.includes(trimmed)) {
-      ids.push(trimmed);
-    }
-  };
-
-  if (existing !== undefined) {
-    const prefix = `${platform}:`;
-    for (const key of Object.keys(existing)) {
-      if (key.startsWith(prefix)) {
-        addUnique(key.slice(prefix.length));
-      }
-    }
-  }
-
-  for (const entry of targetFirstComments ?? []) {
-    if (entry.platform === platform) {
-      addUnique(entry.socialAccountId);
-    }
-  }
-
-  if (ids.length > 0) {
-    return ids;
-  }
-
-  const connection = connections.find((item) => item.platform === platform);
-  return connection !== undefined ? [connection.id] : [];
-};
-
 const collectTargetIdByKeyForSavedPost = (
   platforms: readonly SamplePost["platforms"][number][],
   connections: readonly SampleWorkspace["connections"][number][],
@@ -214,7 +178,7 @@ const collectTargetIdByKeyForSavedPost = (
 ): Readonly<Record<string, string>> | undefined => {
   const result: Record<string, string> = {};
   for (const platform of platforms) {
-    const accountIds = collectPlatformAccountIdsForSavedPost(
+    const { accountIds } = resolveTargetAccountsForPlatform(
       platform,
       connections,
       existing,

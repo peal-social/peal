@@ -155,6 +155,7 @@ const PublicReviewPostItemSchema = Schema.Struct({
   scheduledAt: Schema.optional(Schema.NullOr(Schema.String)),
   scheduledAtLabel: Schema.String,
   targetFirstComments: Schema.optional(Schema.Array(TargetFirstComment)),
+  targetIdByKey: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   text: Schema.String,
   title: Schema.String,
   xOverrideParts: Schema.optional(Schema.Array(PublicReviewPartSchema)),
@@ -1780,11 +1781,10 @@ const normalizePublicReviewMediaItem = (
   return result;
 };
 
-const extractPublicReviewTargetExtras = (
+const collectPublicReviewTargetFirstComments = (
   targets: NonNullable<PublicReviewBatchPayload["posts"][number]["targets"]>,
-  sharedSelfReply: string,
-) => {
-  const targetFirstComments = targets.flatMap((target) => {
+) =>
+  targets.flatMap((target) => {
     const trimmed = target.firstComment?.trim() ?? "";
     return trimmed.length > 0
       ? [
@@ -1796,7 +1796,29 @@ const extractPublicReviewTargetExtras = (
         ]
       : [];
   });
+
+const collectPublicReviewTargetIdByKey = (
+  targets: NonNullable<PublicReviewBatchPayload["posts"][number]["targets"]>,
+): Readonly<Record<string, string>> | undefined => {
+  const mapped: Record<string, string> = {};
+  for (const target of targets) {
+    const accountId = target.socialAccountId.trim();
+    const targetId = target.targetId.trim();
+    if (accountId.length > 0 && targetId.length > 0) {
+      mapped[`${target.platform}:${accountId}`] = targetId;
+    }
+  }
+
+  return Object.keys(mapped).length > 0 ? mapped : undefined;
+};
+
+const extractPublicReviewTargetExtras = (
+  targets: NonNullable<PublicReviewBatchPayload["posts"][number]["targets"]>,
+  sharedSelfReply: string,
+) => {
+  const targetFirstComments = collectPublicReviewTargetFirstComments(targets);
   const firstComment = targetFirstComments[0]?.firstComment;
+  const targetIdByKey = collectPublicReviewTargetIdByKey(targets);
   const xTarget = targets.find((target) => target.platform === "x");
   const xOverrideParts = xTarget?.overrideParts;
   const hasXOverrideParts = xOverrideParts !== undefined && xOverrideParts.length > 0;
@@ -1810,6 +1832,7 @@ const extractPublicReviewTargetExtras = (
   return {
     ...(firstComment !== undefined && firstComment.length > 0 ? { firstComment } : {}),
     ...(targetFirstComments.length > 0 ? { targetFirstComments } : {}),
+    ...(targetIdByKey !== undefined ? { targetIdByKey } : {}),
     ...(hasXOverrideParts
       ? {
           xOverrideParts: xOverrideParts.map((part) => ({

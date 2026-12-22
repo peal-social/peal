@@ -481,6 +481,7 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                             firstComment: post.firstComment,
                             platforms: post.platforms,
                             targetFirstComments: post.targetFirstComments,
+                            targetIdByKey: post.targetIdByKey,
                           });
                           if (commentLines.length === 0) {
                             return null;

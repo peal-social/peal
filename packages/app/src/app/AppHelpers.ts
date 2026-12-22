@@ -690,26 +690,32 @@ export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft =
           scheduledAtLocal: utcToLocalDateTimeInput(parsedScheduled, timeZone),
         }
       : defaultFutureScheduleInZone(timeZone);
-  const targetFirstComments =
+  const rawTargetFirstComments =
     post.targetFirstComments !== undefined && post.targetFirstComments.length > 0
       ? [...post.targetFirstComments]
       : undefined;
-  const preservePerTargetInput =
-    targetFirstComments !== undefined &&
-    hasDistinctOrSubsetTargetComments({
+  const hasCommentCapablePlatform = post.platforms.some(
+    (p) => p === "linkedin" || p === "instagram" || p === "facebook" || p === "youtube",
+  );
+  const preservePerTargetMode =
+    rawTargetFirstComments !== undefined &&
+    (hasDistinctOrSubsetTargetComments({
       platforms: post.platforms,
-      targetFirstComments,
-    });
+      targetFirstComments: rawTargetFirstComments,
+      targetIdByKey: post.targetIdByKey,
+    }) ||
+      !hasCommentCapablePlatform);
 
   return {
     ...scheduleFields,
     editingPostId: post.id,
-    firstComment: preservePerTargetInput ? "" : post.firstComment,
+    firstComment: preservePerTargetMode ? "" : post.firstComment,
     instagramFormat: post.instagramFormat,
     mediaIds: [...post.mediaIds],
     pendingPostId: null,
     platforms: [...post.platforms],
-    ...(targetFirstComments !== undefined ? { targetFirstComments } : {}),
+    ...(preservePerTargetMode ? { targetFirstComments: rawTargetFirstComments } : {}),
+    ...(post.targetIdByKey !== undefined ? { targetIdByKey: { ...post.targetIdByKey } } : {}),
     text: post.text,
     threadFollowUp: post.threadFollowUp,
     tiktokMode: post.tiktokMode,

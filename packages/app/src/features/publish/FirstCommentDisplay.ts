@@ -20,6 +20,25 @@ const normalizeTargetComments = (
     }))
     .filter((entry) => entry.firstComment.length > 0);
 
+const countTargetAccountsByPlatform = (
+  targetIdByKey: Readonly<Record<string, string>> | undefined,
+): ReadonlyMap<string, number> => {
+  const counts = new Map<string, number>();
+  if (targetIdByKey === undefined) {
+    return counts;
+  }
+
+  for (const key of Object.keys(targetIdByKey)) {
+    const colonIdx = key.indexOf(":");
+    if (colonIdx > 0) {
+      const platform = key.slice(0, colonIdx);
+      counts.set(platform, (counts.get(platform) ?? 0) + 1);
+    }
+  }
+
+  return counts;
+};
+
 const resolveAccountDisambiguator = (
   entry: TargetFirstComment,
   connections: readonly SampleConnection[] | undefined,
@@ -46,10 +65,14 @@ const resolveAccountDisambiguator = (
 const formatDistinctTargetLines = (
   entries: readonly TargetFirstComment[],
   connections: readonly SampleConnection[] | undefined,
+  targetAccountCounts: ReadonlyMap<string, number>,
 ): readonly FormattedFirstCommentLine[] => {
-  const countByPlatform = new Map<SocialPlatform, number>();
+  const commentCountByPlatform = new Map<SocialPlatform, number>();
   for (const entry of entries) {
-    countByPlatform.set(entry.platform, (countByPlatform.get(entry.platform) ?? 0) + 1);
+    commentCountByPlatform.set(
+      entry.platform,
+      (commentCountByPlatform.get(entry.platform) ?? 0) + 1,
+    );
   }
 
   const seenLines = new Set<string>();
@@ -57,8 +80,10 @@ const formatDistinctTargetLines = (
 
   for (const [idx, entry] of entries.entries()) {
     const platformLabel = socialPlatformMeta[entry.platform].label;
-    const duplicatePlatform = (countByPlatform.get(entry.platform) ?? 0) > 1;
-    const label = duplicatePlatform
+    const multipleOnPlatform =
+      (commentCountByPlatform.get(entry.platform) ?? 0) > 1 ||
+      (targetAccountCounts.get(entry.platform) ?? 0) > 1;
+    const label = multipleOnPlatform
       ? `First comment (${platformLabel} · ${resolveAccountDisambiguator(entry, connections, idx)})`
       : `First comment (${platformLabel})`;
     const formatted = `${label}: ${entry.firstComment}`;
@@ -80,11 +105,12 @@ const formatDistinctTargetLines = (
 
 /**
  * Returns true when `targetFirstComments` carries differing comments across targets
- * or applies only to a subset of the post's target platforms.
+ * or applies only to a subset of the post's target platforms or accounts.
  */
 export const hasDistinctOrSubsetTargetComments = (input: {
   readonly platforms?: readonly SocialPlatform[] | undefined;
   readonly targetFirstComments?: readonly TargetFirstComment[] | undefined;
+  readonly targetIdByKey?: Readonly<Record<string, string>> | undefined;
 }): boolean => {
   const entries = normalizeTargetComments(input.targetFirstComments);
   if (entries.length === 0) {
@@ -96,8 +122,27 @@ export const hasDistinctOrSubsetTargetComments = (input: {
     return true;
   }
 
-  const commentPlatforms = new Set(entries.map((entry) => entry.platform));
-  return (input.platforms ?? []).some((platform) => !commentPlatforms.has(platform));
+  const commentCountByPlatform = new Map<string, number>();
+  for (const entry of entries) {
+    commentCountByPlatform.set(
+      entry.platform,
+      (commentCountByPlatform.get(entry.platform) ?? 0) + 1,
+    );
+  }
+
+  if ((input.platforms ?? []).some((platform) => !commentCountByPlatform.has(platform))) {
+    return true;
+  }
+
+  const targetAccountCounts = countTargetAccountsByPlatform(input.targetIdByKey);
+  for (const [platform, totalAccounts] of targetAccountCounts) {
+    const commentedAccounts = commentCountByPlatform.get(platform) ?? 0;
+    if (totalAccounts > commentedAccounts) {
+      return true;
+    }
+  }
+
+  return false;
 };
 
 /**
@@ -110,6 +155,7 @@ export const formatFirstCommentLines = (input: {
   readonly firstComment: string;
   readonly platforms?: readonly SocialPlatform[] | undefined;
   readonly targetFirstComments?: readonly TargetFirstComment[] | undefined;
+  readonly targetIdByKey?: Readonly<Record<string, string>> | undefined;
 }): readonly FormattedFirstCommentLine[] => {
   const entries = normalizeTargetComments(input.targetFirstComments);
 
@@ -128,7 +174,11 @@ export const formatFirstCommentLines = (input: {
   }
 
   if (hasDistinctOrSubsetTargetComments(input)) {
-    return formatDistinctTargetLines(entries, input.connections);
+    return formatDistinctTargetLines(
+      entries,
+      input.connections,
+      countTargetAccountsByPlatform(input.targetIdByKey),
+    );
   }
 
   const shared = entries[0]?.firstComment ?? "";

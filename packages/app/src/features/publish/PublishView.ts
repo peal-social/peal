@@ -520,6 +520,7 @@ const renderPostCardFirstComment = <M>(
     firstComment: post.firstComment,
     platforms: post.platforms,
     targetFirstComments: post.targetFirstComments,
+    targetIdByKey: post.targetIdByKey,
   });
   if (lines.length === 0) {
     return null;

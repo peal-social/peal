@@ -55,6 +55,7 @@ export const ComposerDraft = Schema.Struct({
   scheduledAtLabel: Schema.String,
   scheduledAtLocal: Schema.optional(Schema.String),
   targetFirstComments: Schema.optional(Schema.Array(TargetFirstComment)),
+  targetIdByKey: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   text: Schema.String,
   threadFollowUp: Schema.String,
   tiktokMode: Schema.Literals(["directPost", "draftInbox"]),
@@ -456,11 +457,13 @@ export const ComposerView = <M>(
     firstComment: draft.firstComment,
     platforms: draft.platforms,
     targetFirstComments: draft.targetFirstComments,
+    targetIdByKey: draft.targetIdByKey,
   });
   const hasPerTargetFirstComments =
     hasDistinctOrSubsetTargetComments({
       platforms: draft.platforms,
       targetFirstComments: draft.targetFirstComments,
+      targetIdByKey: draft.targetIdByKey,
     }) ||
     (!supportsFirstComment && firstCommentLines.length > 0);
   const previewShowsFirstComment =

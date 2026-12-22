@@ -1799,6 +1799,609 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         scene.expect(Locator.text("First comment (Facebook): FB comment")).toExist();
         scene.expect(Locator.text("Editing this field replaces per-target comments.")).toExist();
         scene.expect(HtmlLocator.role("textbox", { name: "First comment" })).toHaveValue("");
+
+        // Same-platform multi-account subset: two YouTube accounts where only YT A has a comment
+        const ytConnections: readonly SampleConnection[] = [
+          {
+            expiresInDays: 30,
+            handle: "@northstar_main",
+            health: "connected",
+            id: "sa_yt_a",
+            name: "Northstar Main YT",
+            platform: "youtube",
+            xAnalyticsOptIn: false,
+          },
+          {
+            expiresInDays: 30,
+            handle: "@northstar_clips",
+            health: "connected",
+            id: "sa_yt_b",
+            name: "Northstar Clips YT",
+            platform: "youtube",
+            xAnalyticsOptIn: false,
+          },
+        ];
+
+        const [ytSubsetPost] = mapDomainPostsViewToSamplePosts(
+          {
+            post_yt_subset: {
+              parts: [{ mediaIds: [], text: "Two YT channels, one comment" }],
+              previewText: "Two YT channels, one comment",
+              scheduledAt: null,
+              status: "inReview",
+              targets: [
+                {
+                  firstComment: "YT A comment",
+                  platform: "youtube",
+                  socialAccountId: "sa_yt_a",
+                  targetId: "tgt_yt_sub_a",
+                },
+                {
+                  platform: "youtube",
+                  socialAccountId: "sa_yt_b",
+                  targetId: "tgt_yt_sub_b",
+                },
+              ],
+            },
+          },
+          [],
+          "UTC",
+        );
+        assert.isDefined(ytSubsetPost);
+
+        const ytSubsetDraft = postToDraft(ytSubsetPost, "UTC");
+        assert.equal(ytSubsetDraft.firstComment, "");
+        const ytSubsetEval = evaluateComposerDraft(ytSubsetDraft, [], true, ytConnections);
+        const YtSubsetComposerProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "YtSubsetFirstCommentComposerProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            ComposerView(
+              h,
+              {
+                connections: ytConnections,
+                draft: ytSubsetDraft,
+                mediaAssets: [],
+                onChangeFirstComment: () => ProbeMessage.Noop(),
+                onChangeInstagramFormat: () => ProbeMessage.Noop(),
+                onChangeScheduledAt: () => ProbeMessage.Noop(),
+                onChangeText: () => ProbeMessage.Noop(),
+                onChangeThreadFollowUp: () => ProbeMessage.Noop(),
+                onChangeTiktokMode: () => ProbeMessage.Noop(),
+                onChangeTitle: () => ProbeMessage.Noop(),
+                onChangeXOverride: () => ProbeMessage.Noop(),
+                onMoveXLinkToReply: ProbeMessage.Noop(),
+                onRemoveXLinksForCloud: ProbeMessage.Noop(),
+                onSaveDraft: ProbeMessage.Noop(),
+                onSchedulePost: ProbeMessage.Noop(),
+                onSelectPreviewPlatform: () => ProbeMessage.Noop(),
+                onSubmitForReview: ProbeMessage.Noop(),
+                onToggleMedia: () => ProbeMessage.Noop(),
+                onTogglePlatform: () => ProbeMessage.Noop(),
+                onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
+                previewPlatform: "youtube",
+                savedNotice: null,
+                timeZone: "UTC",
+                xLinkPostsBlockedOnCloud: true,
+              },
+              ytSubsetEval,
+            ),
+        });
+
+        const ytSubsetScene = yield* HtmlScene.make(YtSubsetComposerProbe, {});
+        ytSubsetScene
+          .expect(Locator.text("First comment (YouTube · @northstar_main): YT A comment"))
+          .toExist();
+        ytSubsetScene
+          .expect(Locator.text("Editing this field replaces per-target comments."))
+          .toExist();
+        ytSubsetScene
+          .expect(HtmlLocator.role("textbox", { name: "First comment" }))
+          .toHaveValue("");
+      }).pipe(Effect.scoped),
+  );
+
+  it("recovers reconnected accounts on save, fails when no account is connected, and applies shared comments to newly added platforms", async () => {
+    const capturedCalls: CapturedRpcCall[] = [];
+    const rpcHandler: typeof fetch = async (_input, init) => {
+      const requests = await parseRpcRequests(init?.body);
+      const responses = requests.map((req) => {
+        const payloadJson = JSON.stringify(req.payload ?? {});
+        capturedCalls.push({ payloadJson, tag: req.tag });
+        return JSON.stringify({
+          _tag: "Exit",
+          exit: {
+            _tag: "Success",
+            value: {
+              commandId: "cmd_ok",
+              commits: [{ stream: "post", version: 2 }],
+              reply: null,
+              stream: "post",
+              version: 2,
+            },
+          },
+          requestId: req.id,
+        });
+      });
+
+      return new Response(`${responses.join("\n")}\n`, {
+        headers: { "content-type": "application/ndjson" },
+        status: 200,
+      });
+    };
+
+    // (a) Post targeted fb_old, only fb_new is connected -> save switches target to fb_new
+    const [reconnectedPost] = mapDomainPostsViewToSamplePosts(
+      {
+        post_reconnect_fb: {
+          parts: [{ mediaIds: [], text: "Reconnected Facebook post" }],
+          previewText: "Reconnected Facebook post",
+          scheduledAt: null,
+          status: "inReview",
+          targets: [
+            {
+              firstComment: "FB comment",
+              platform: "facebook",
+              socialAccountId: "fb_old",
+              targetId: "tgt_fb_old",
+            },
+          ],
+        },
+      },
+      [],
+      "UTC",
+    );
+    assert.isDefined(reconnectedPost);
+
+    const fbNewConn: readonly SampleConnection[] = [
+      {
+        expiresInDays: 30,
+        handle: "@northstar_fb_new",
+        health: "connected",
+        id: "fb_new",
+        name: "Northstar FB New",
+        platform: "facebook",
+        xAnalyticsOptIn: false,
+      },
+    ];
+
+    capturedCalls.length = 0;
+    const reconnectRes = await withMockLiveFetch(rpcHandler, () =>
+      savePostRpc({
+        connections: fbNewConn,
+        editingPostId: reconnectedPost.id,
+        existingTargetIdByKey: reconnectedPost.targetIdByKey,
+        firstComment: reconnectedPost.firstComment,
+        instagramFormat: "feed",
+        mediaIds: [],
+        mode: "draft",
+        platforms: ["facebook"],
+        scheduledAt: null,
+        targetFirstComments: reconnectedPost.targetFirstComments,
+        text: reconnectedPost.text,
+        threadFollowUp: "",
+        tiktokMode: "directPost",
+        timeZone: "UTC",
+        workspaceId: "ws_northstar",
+        xOverrideText: "",
+        xThreadFollowUpOverride: null,
+      }),
+    );
+    assert.isTrue(reconnectRes.ok);
+    const reconnectUpdate = capturedCalls.find((c) => c.tag.includes("UpdatePost"));
+    assert.isDefined(reconnectUpdate);
+    const reconnectPayload = decodeWirePostPayload(reconnectUpdate.payloadJson);
+    assert.deepStrictEqual(
+      reconnectPayload.targets.map((t) => ({
+        firstComment: t.firstComment,
+        platform: t.platform,
+        socialAccountId: t.socialAccountId,
+      })),
+      [{ firstComment: "FB comment", platform: "facebook", socialAccountId: "fb_new" }],
+    );
+
+    // (b) Post targeted fb_old, NO Facebook account connected -> save fails closed
+    const disconnectedRes = await withMockLiveFetch(rpcHandler, () =>
+      savePostRpc({
+        connections: [],
+        editingPostId: reconnectedPost.id,
+        existingTargetIdByKey: reconnectedPost.targetIdByKey,
+        firstComment: reconnectedPost.firstComment,
+        instagramFormat: "feed",
+        mediaIds: [],
+        mode: "draft",
+        platforms: ["facebook"],
+        scheduledAt: null,
+        targetFirstComments: reconnectedPost.targetFirstComments,
+        text: reconnectedPost.text,
+        threadFollowUp: "",
+        tiktokMode: "directPost",
+        timeZone: "UTC",
+        workspaceId: "ws_northstar",
+        xOverrideText: "",
+        xThreadFollowUpOverride: null,
+      }),
+    );
+    assert.isFalse(disconnectedRes.ok);
+    assert.include(disconnectedRes.error, "Connect at least one selected platform");
+
+    // (c) Adding a platform to a single-shared-comment post applies draft.firstComment to the newly added platform
+    const [sharedPost] = mapDomainPostsViewToSamplePosts(
+      {
+        post_shared_li: {
+          parts: [{ mediaIds: [], text: "Shared comment launch post" }],
+          previewText: "Shared comment launch post",
+          scheduledAt: null,
+          status: "draft",
+          targets: [
+            {
+              firstComment: "Shared comment",
+              platform: "linkedin",
+              socialAccountId: "conn_li",
+              targetId: "tgt_li_shared",
+            },
+          ],
+        },
+      },
+      [],
+      "UTC",
+    );
+    assert.isDefined(sharedPost);
+    const sharedDraft = postToDraft(sharedPost, "UTC");
+    assert.equal(sharedDraft.firstComment, "Shared comment");
+    assert.isUndefined(sharedDraft.targetFirstComments);
+
+    capturedCalls.length = 0;
+    const addedPlatformRes = await withMockLiveFetch(rpcHandler, () =>
+      savePostRpc({
+        connections: testConnections,
+        editingPostId: sharedDraft.editingPostId,
+        existingTargetIdByKey: sharedPost.targetIdByKey,
+        firstComment: sharedDraft.firstComment,
+        instagramFormat: sharedDraft.instagramFormat,
+        mediaIds: [],
+        mode: "draft",
+        platforms: ["linkedin", "instagram"],
+        scheduledAt: null,
+        targetFirstComments: sharedDraft.targetFirstComments,
+        text: sharedDraft.text,
+        threadFollowUp: "",
+        tiktokMode: "directPost",
+        timeZone: "UTC",
+        workspaceId: "ws_northstar",
+        xOverrideText: "",
+        xThreadFollowUpOverride: null,
+      }),
+    );
+    assert.isTrue(addedPlatformRes.ok);
+    const addedPlatformUpdate = capturedCalls.find((c) => c.tag.includes("UpdatePost"));
+    assert.isDefined(addedPlatformUpdate);
+    const addedPlatformPayload = decodeWirePostPayload(addedPlatformUpdate.payloadJson);
+    assert.equal(
+      addedPlatformPayload.targets.find((t) => t.platform === "linkedin")?.firstComment,
+      "Shared comment",
+    );
+    assert.equal(
+      addedPlatformPayload.targets.find((t) => t.platform === "instagram")?.firstComment,
+      "Shared comment",
+    );
+  });
+
+  it.effect(
+    "drives App Story handlers for live save, single-comment replacement, DuplicatedPost, and non-live/demo save with per-target firstComments",
+    () =>
+      Effect.gen(function* () {
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const baseWs = snapshot.workspaces[0];
+        assert.isDefined(baseWs);
+
+        const perTargetPost: SamplePost = {
+          dayOfWeek: "Fri",
+          draftPreservedOnFailure: false,
+          failureReason: null,
+          firstComment: "FB comment",
+          firstCommentSynced: true,
+          id: "post_story_per_target",
+          instagramFormat: "feed",
+          linkedAdCampaignId: null,
+          liveVerified: false,
+          liveVerifiedNote: null,
+          mediaIds: [],
+          platforms: ["facebook", "youtube"],
+          scheduledAt: null,
+          scheduledAtLabel: "Draft",
+          sortOrder: 1_797_650_000_000,
+          status: "inReview",
+          targetFirstComments: [
+            { firstComment: "FB comment", platform: "facebook", socialAccountId: "conn_fb" },
+            { firstComment: "YT comment", platform: "youtube", socialAccountId: "conn_yt" },
+          ],
+          targetIdByKey: {
+            "facebook:conn_fb": "tgt_story_fb",
+            "youtube:conn_yt": "tgt_story_yt",
+          },
+          text: "Story per-target launch post",
+          threadFollowUp: "",
+          tiktokMode: "directPost",
+          title: "Story Per-Target Post",
+          xOverrideText: "",
+        };
+
+        const storyConnections: readonly SampleConnection[] = [
+          {
+            expiresInDays: 30,
+            handle: "@northstar_fb",
+            health: "connected",
+            id: "conn_fb",
+            name: "Northstar FB",
+            platform: "facebook",
+            xAnalyticsOptIn: false,
+          },
+          {
+            expiresInDays: 30,
+            handle: "@northstar_yt",
+            health: "connected",
+            id: "conn_yt",
+            name: "Northstar YT",
+            platform: "youtube",
+            xAnalyticsOptIn: false,
+          },
+        ];
+
+        const customWs = {
+          ...baseWs,
+          connections: [...storyConnections],
+          posts: [perTargetPost],
+        };
+
+        // 1. Live mode: OpenedPostInComposer -> SavedComposerPost preserves targetFirstComments,
+        //    DuplicatedPost preserves targetFirstComments, and ChangedComposerFirstComment clears them & marks dirty.
+        const liveStory = yield* Story.make(App, {
+          route: AppRoute.Publish({ params: { workspace: customWs.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${customWs.slug}/publish`)));
+        liveStory.loaded("persistedWorkspace", snapshot);
+
+        withMockLiveBrowser(() => {
+          liveStory.send(
+            AppMessage.BrowserSessionHydrated({
+              authenticated: true,
+              billingEnabled: false,
+              email: "maya@northstar.example",
+              githubEnabled: false,
+              googleEnabled: false,
+              name: "Maya Chen",
+              oauthProviders: null,
+              sessionEpoch: liveStory.model.sessionEpoch,
+              sessions: [],
+              twoFactorEnabled: true,
+              userId: "usr_maya",
+              workspaces: [customWs],
+            }),
+          );
+          liveStory.loaded("persistedWorkspace", liveStory.model.snapshot);
+
+          liveStory.send(AppMessage.OpenedPostInComposer({ postId: perTargetPost.id }));
+          liveStory.resolve(
+            AppNavigation.PublishPost.push({
+              params: { postId: perTargetPost.id, workspace: customWs.slug },
+            }),
+            "navigated",
+          );
+
+          assert.equal(liveStory.model.composerDraft.firstComment, "");
+          assert.deepStrictEqual(
+            liveStory.model.composerDraft.targetFirstComments,
+            perTargetPost.targetFirstComments,
+          );
+          assert.isFalse(
+            isComposerDraftDirty(
+              liveStory.model.composerDraft,
+              liveStory.model.composerBaselineDraft,
+            ),
+          );
+
+          // Save without editing First comment -> SavePostCommand preserves targetFirstComments
+          liveStory.send(AppMessage.SavedComposerPost({ status: "draft" }));
+          liveStory.resolve(
+            SavePostCommand.make({
+              connections: [...storyConnections],
+              editingPostId: perTargetPost.id,
+              existingTargetIdByKey: perTargetPost.targetIdByKey,
+              instagramFormat: "feed",
+              mediaIds: [],
+              mode: "draft",
+              platforms: ["facebook", "youtube"],
+              scheduledAt: null,
+              targetFirstComments: [
+                { firstComment: "FB comment", platform: "facebook", socialAccountId: "conn_fb" },
+                { firstComment: "YT comment", platform: "youtube", socialAccountId: "conn_yt" },
+              ],
+              text: "Story per-target launch post",
+              threadFollowUp: "",
+              tiktokMode: "directPost",
+              timeZone: customWs.timezone,
+              workspaceId: customWs.id,
+              xOverrideText: "",
+              xThreadFollowUpOverride: null,
+            }),
+            { data: { postId: perTargetPost.id }, ok: true },
+          );
+          liveStory.resolve(
+            HydrateWorkspaceCommand.make({
+              billingEnabled: false,
+              userEmail: "maya@northstar.example",
+              userId: "usr_maya",
+              userName: "Maya Chen",
+              userTwoFactorEnabled: true,
+              workspaceId: customWs.id,
+              workspaceName: customWs.name,
+              workspaceSlug: customWs.slug,
+            }),
+            {
+              error: null,
+              failedSections: [],
+              loadedSections: ["posts"],
+              workspace: liveStory.model.snapshot.workspaces[0] ?? customWs,
+            },
+          );
+
+          const savedAfterLive = liveStory.model.snapshot.workspaces[0]?.posts.find(
+            (p) => p.id === perTargetPost.id,
+          );
+          assert.deepStrictEqual(
+            savedAfterLive?.targetFirstComments,
+            perTargetPost.targetFirstComments,
+          );
+
+          // DuplicatedPost preserves targetFirstComments on both local copy and SavePostCommand
+          liveStory.send(AppMessage.DuplicatedPost({ postId: perTargetPost.id }));
+          liveStory.resolve(
+            SavePostCommand.make({
+              connections: [...storyConnections],
+              editingPostId: null,
+              firstComment: "FB comment",
+              instagramFormat: "feed",
+              mediaIds: [],
+              mode: "draft",
+              platforms: ["facebook", "youtube"],
+              scheduledAt: null,
+              targetFirstComments: [
+                { firstComment: "FB comment", platform: "facebook", socialAccountId: "conn_fb" },
+                { firstComment: "YT comment", platform: "youtube", socialAccountId: "conn_yt" },
+              ],
+              text: "Story per-target launch post",
+              threadFollowUp: "",
+              tiktokMode: "directPost",
+              timeZone: customWs.timezone,
+              workspaceId: customWs.id,
+              xOverrideText: "",
+              xThreadFollowUpOverride: null,
+            }),
+            { data: { postId: "post_copy_remote" }, ok: true },
+          );
+
+          const duplicatedCopy = liveStory.model.snapshot.workspaces[0]?.posts.find((p) =>
+            p.title.endsWith("(Copy)"),
+          );
+          assert.isDefined(duplicatedCopy);
+          assert.deepStrictEqual(
+            duplicatedCopy.targetFirstComments,
+            perTargetPost.targetFirstComments,
+          );
+
+          liveStory.resolve(
+            HydrateWorkspaceCommand.make({
+              billingEnabled: false,
+              userEmail: "maya@northstar.example",
+              userId: "usr_maya",
+              userName: "Maya Chen",
+              userTwoFactorEnabled: true,
+              workspaceId: customWs.id,
+              workspaceName: customWs.name,
+              workspaceSlug: customWs.slug,
+            }),
+            {
+              error: null,
+              failedSections: [],
+              loadedSections: ["posts"],
+              workspace: liveStory.model.snapshot.workspaces[0] ?? customWs,
+            },
+          );
+
+          // Editing single First comment clears targetFirstComments and marks draft dirty
+          liveStory.send(AppMessage.ChangedComposerFirstComment({ value: "Unified replacement" }));
+          assert.isUndefined(liveStory.model.composerDraft.targetFirstComments);
+          assert.isTrue(
+            isComposerDraftDirty(
+              liveStory.model.composerDraft,
+              liveStory.model.composerBaselineDraft,
+            ),
+          );
+
+          liveStory.send(AppMessage.SavedComposerPost({ status: "draft" }));
+          liveStory.resolve(
+            SavePostCommand.make({
+              connections: [...storyConnections],
+              editingPostId: perTargetPost.id,
+              existingTargetIdByKey: perTargetPost.targetIdByKey,
+              firstComment: "Unified replacement",
+              instagramFormat: "feed",
+              mediaIds: [],
+              mode: "draft",
+              platforms: ["facebook", "youtube"],
+              scheduledAt: null,
+              text: "Story per-target launch post",
+              threadFollowUp: "",
+              tiktokMode: "directPost",
+              timeZone: customWs.timezone,
+              workspaceId: customWs.id,
+              xOverrideText: "",
+              xThreadFollowUpOverride: null,
+            }),
+            { data: { postId: perTargetPost.id }, ok: true },
+          );
+          liveStory.resolve(
+            HydrateWorkspaceCommand.make({
+              billingEnabled: false,
+              userEmail: "maya@northstar.example",
+              userId: "usr_maya",
+              userName: "Maya Chen",
+              userTwoFactorEnabled: true,
+              workspaceId: customWs.id,
+              workspaceName: customWs.name,
+              workspaceSlug: customWs.slug,
+            }),
+            {
+              error: null,
+              failedSections: [],
+              loadedSections: ["posts"],
+              workspace: liveStory.model.snapshot.workspaces[0] ?? customWs,
+            },
+          );
+        }, `/${customWs.slug}/publish`);
+
+        // 2. Non-live / demo mode SavedComposerPost preserves targetFirstComments locally
+        const demoStory = yield* Story.make(App, {
+          route: AppRoute.Publish({ params: { workspace: customWs.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${customWs.slug}/publish`)));
+        demoStory.loaded("persistedWorkspace", snapshot);
+        demoStory.send(
+          AppMessage.BrowserSessionHydrated({
+            authenticated: true,
+            billingEnabled: false,
+            email: "maya@northstar.example",
+            githubEnabled: false,
+            googleEnabled: false,
+            name: "Maya Chen",
+            oauthProviders: null,
+            sessionEpoch: demoStory.model.sessionEpoch,
+            sessions: [],
+            twoFactorEnabled: true,
+            userId: "usr_maya",
+            workspaces: [customWs],
+          }),
+        );
+        demoStory.loaded("persistedWorkspace", demoStory.model.snapshot);
+
+        demoStory.send(AppMessage.OpenedPostInComposer({ postId: perTargetPost.id }));
+        demoStory.resolve(
+          AppNavigation.PublishPost.push({
+            params: { postId: perTargetPost.id, workspace: customWs.slug },
+          }),
+          "navigated",
+        );
+        demoStory.send(AppMessage.SavedComposerPost({ status: "draft" }));
+
+        const savedInDemo = demoStory.model.snapshot.workspaces[0]?.posts.find(
+          (p) => p.id === perTargetPost.id,
+        );
+        assert.isDefined(savedInDemo);
+        assert.deepStrictEqual(savedInDemo.targetFirstComments, perTargetPost.targetFirstComments);
+        assert.equal(savedInDemo.firstComment, "FB comment");
       }).pipe(Effect.scoped),
   );
 });

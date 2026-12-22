@@ -1389,6 +1389,7 @@ const resolveTargetFirstComment = (
   socialAccountId: string,
   trimmedFirstComment: string,
   targetFirstComments: readonly TargetFirstComment[] | undefined,
+  usedFallbackConnection: boolean,
 ): string | undefined => {
   if (targetFirstComments !== undefined && targetFirstComments.length > 0) {
     const matched =
@@ -1398,9 +1399,24 @@ const resolveTargetFirstComment = (
       targetFirstComments.find(
         (entry) => entry.platform === platform && entry.socialAccountId.trim().length === 0,
       );
-    const trimmed = matched?.firstComment.trim() ?? "";
+    if (matched !== undefined) {
+      const trimmed = matched.firstComment.trim();
+      return trimmed.length > 0 ? trimmed : undefined;
+    }
 
-    return trimmed.length > 0 ? trimmed : undefined;
+    if (usedFallbackConnection) {
+      const platformEntries = targetFirstComments.filter(
+        (entry) => entry.platform === platform && entry.firstComment.trim().length > 0,
+      );
+      const distinctPlatformComments = new Set(
+        platformEntries.map((entry) => entry.firstComment.trim()),
+      );
+      if (distinctPlatformComments.size === 1) {
+        return platformEntries[0]?.firstComment.trim();
+      }
+    }
+
+    return undefined;
   }
 
   return trimmedFirstComment.length > 0 && platformRules[platform].followUps?.kind === "comment"
@@ -1408,16 +1424,19 @@ const resolveTargetFirstComment = (
     : undefined;
 };
 
-const resolveTargetAccountsForPlatform = (
+export const resolveTargetAccountsForPlatform = (
   platform: SocialPlatform,
   connections: readonly SampleConnection[],
   existingTargetIdByKey: Readonly<Record<string, string>> | undefined,
   targetFirstComments: readonly TargetFirstComment[] | undefined,
-): readonly string[] => {
+) => {
+  const liveAccountIds = new Set(
+    connections.flatMap((item) => (item.platform === platform ? [item.id] : [])),
+  );
   const preservedIds: string[] = [];
-  const addUnique = (id: string) => {
+  const addIfLive = (id: string) => {
     const trimmed = id.trim();
-    if (trimmed.length > 0 && !preservedIds.includes(trimmed)) {
+    if (trimmed.length > 0 && liveAccountIds.has(trimmed) && !preservedIds.includes(trimmed)) {
       preservedIds.push(trimmed);
     }
   };
@@ -1426,23 +1445,26 @@ const resolveTargetAccountsForPlatform = (
     const prefix = `${platform}:`;
     for (const key of Object.keys(existingTargetIdByKey)) {
       if (key.startsWith(prefix)) {
-        addUnique(key.slice(prefix.length));
+        addIfLive(key.slice(prefix.length));
       }
     }
   }
 
   for (const entry of targetFirstComments ?? []) {
     if (entry.platform === platform) {
-      addUnique(entry.socialAccountId);
+      addIfLive(entry.socialAccountId);
     }
   }
 
   if (preservedIds.length > 0) {
-    return preservedIds;
+    return { accountIds: preservedIds, usedFallbackConnection: false };
   }
 
   const fallbackConnection = connections.find((item) => item.platform === platform);
-  return fallbackConnection !== undefined ? [fallbackConnection.id] : [];
+  return {
+    accountIds: fallbackConnection !== undefined ? [fallbackConnection.id] : [],
+    usedFallbackConnection: fallbackConnection !== undefined,
+  };
 };
 
 const resolveStablePostTargetId = (
@@ -1529,7 +1551,7 @@ const buildPostPartsAndTargets = (input: {
   ];
 
   const targets = input.platforms.flatMap((platform) => {
-    const accountIds = resolveTargetAccountsForPlatform(
+    const { accountIds, usedFallbackConnection } = resolveTargetAccountsForPlatform(
       platform,
       input.connections,
       input.existingTargetIdByKey,
@@ -1543,6 +1565,7 @@ const buildPostPartsAndTargets = (input: {
         accountId,
         trimmedFirstComment,
         input.targetFirstComments,
+        usedFallbackConnection,
       );
       const overrideParts = resolveTargetOverrideParts({
         ...input,
