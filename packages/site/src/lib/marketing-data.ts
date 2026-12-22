@@ -148,6 +148,12 @@ export const marketingFaqItems: readonly FaqEntry[] = [
 
 export const legalHubItems: readonly LegalHubItem[] = [
   {
+    href: "/legal/legal-notice",
+    icon: "building2",
+    meta: "Publisher, hosting & mediation",
+    title: "Legal Notice",
+  },
+  {
     href: "/legal/privacy-policy",
     icon: "shieldCheck",
     meta: "Last Updated: December 22, 2026",

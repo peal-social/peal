@@ -1,6 +1,7 @@
 ---
 import type { LegalTocItem } from "../../components/blocks/legal-doc-layout.astro";
 import LegalDocLayout from "../../components/blocks/legal-doc-layout.astro";
+import OperatorIdentity from "../../components/blocks/operator-identity.astro";
 
 const sections: readonly LegalTocItem[] = [
   { id: "overview", label: "Overview" },
@@ -214,6 +215,8 @@ const sections: readonly LegalTocItem[] = [
     <a href="/legal/privacy-policy">Privacy Policy</a> for full details on how
     Peal handles connected platform data.
   </p>
+  <p>The controller of your data is:</p>
+  <OperatorIdentity variant="controller" />
 </LegalDocLayout>
 
 <script>

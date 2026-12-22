@@ -63,6 +63,7 @@ export const SMOKE_ROUTES: readonly SmokeRouteSpec[] = [
   { expectedStatus: 200, kind: "html", path: "/changelog" },
   { expectedStatus: 200, kind: "html", path: "/blog" },
   { expectedStatus: 200, kind: "html", path: "/legal" },
+  { expectedStatus: 200, kind: "html", path: "/legal/legal-notice" },
   { expectedStatus: 200, kind: "html", path: "/legal/privacy-policy" },
   { expectedStatus: 200, kind: "html", path: "/legal/terms-of-service" },
   { expectedStatus: 200, kind: "html", path: "/legal/data-deletion" },

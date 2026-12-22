@@ -1,0 +1,221 @@
+import { describe, expect, it } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+import {
+  consumerMediator,
+  hostingProviders,
+  legalEntity,
+} from "../src/lib/legal-entity.ts";
+
+const siteRoot = path.resolve(import.meta.dirname, "..");
+const repoRoot = path.resolve(siteRoot, "../..");
+
+const stripWhitespace = (value: string): string =>
+  value.replaceAll(/\s+/gu, "");
+
+const passesLuhn = (digits: string): boolean => {
+  if (!/^\d+$/u.test(digits)) {
+    return false;
+  }
+
+  let sum = 0;
+
+  for (let offset = 0; offset < digits.length; offset += 1) {
+    const rawDigit = Number(digits.at(digits.length - 1 - offset));
+    const doubled = offset % 2 === 1 ? rawDigit * 2 : rawDigit;
+
+    sum += doubled > 9 ? doubled - 9 : doubled;
+  }
+
+  return sum % 10 === 0;
+};
+
+const normalizeHtmlText = (html: string): string =>
+  html
+    .replaceAll(/<script\b[\s\S]*?<\/script>/giu, " ")
+    .replaceAll(/<style\b[\s\S]*?<\/style>/giu, " ")
+    .replaceAll(/<[^>]+>/gu, " ")
+    .replaceAll("&amp;", "&")
+    .replaceAll("&apos;", "'")
+    .replaceAll("&#39;", "'")
+    .replaceAll("&#x27;", "'")
+    .replaceAll("&nbsp;", " ")
+    .replaceAll(/\s+/gu, " ")
+    .trim();
+
+describe("@peal/site legal operator identity", () => {
+  it("keeps SIREN, SIRET, VAT number, and entity identity mutually consistent", () => {
+    const siren = stripWhitespace(legalEntity.siren);
+    const siret = stripWhitespace(legalEntity.siret);
+    const vat = stripWhitespace(legalEntity.vatNumber);
+
+    expect(legalEntity.name).toBe("Peal");
+    expect(`tel:${stripWhitespace(legalEntity.phone)}`).toBe(
+      legalEntity.phoneHref
+    );
+
+    expect(siren).toMatch(/^\d{9}$/u);
+    expect(passesLuhn(siren)).toBe(true);
+    expect(
+      passesLuhn(
+        `${siren.slice(0, -1)}${String((Number(siren.at(-1)) + 1) % 10)}`
+      )
+    ).toBe(false);
+
+    expect(siret).toMatch(/^\d{14}$/u);
+    expect(siret.startsWith(siren)).toBe(true);
+    expect(passesLuhn(siret)).toBe(true);
+
+    const vatMatch = /^FR(?<key>\d{2})(?<siren>\d{9})$/u.exec(vat);
+
+    expect(vatMatch).not.toBeNull();
+    expect(vatMatch?.groups?.["siren"]).toBe(siren);
+
+    const expectedVatKey = (12 + 3 * (Number(siren) % 97)) % 97;
+
+    expect(Number(vatMatch?.groups?.["key"])).toBe(expectedVatKey);
+  });
+
+  it("names the operator on every legal page that requires it", () => {
+    if (!existsSync(path.join(siteRoot, "dist/index.html"))) {
+      return;
+    }
+
+    const pages = [
+      "dist/legal/legal-notice/index.html",
+      "dist/legal/privacy-policy/index.html",
+      "dist/legal/terms-of-service/index.html",
+      "dist/legal/cookie-policy/index.html",
+      "dist/legal/data-deletion/index.html",
+    ] as const;
+
+    for (const relPath of pages) {
+      const html = readFileSync(path.join(siteRoot, relPath), "utf-8");
+      const text = normalizeHtmlText(html);
+
+      expect(text, relPath).toContain(legalEntity.name);
+      expect(text, relPath).toContain(legalEntity.registeredOffice);
+      expect(text, relPath).toContain(legalEntity.siret);
+      expect(text, relPath).toContain(legalEntity.vatNumber);
+      expect(text, relPath).toContain(legalEntity.phone);
+      expect(text, relPath).not.toMatch(/Peal SAS/iu);
+    }
+  });
+
+  it("covers publisher, hosting, and consumer mediation duties on the legal notice", () => {
+    if (!existsSync(path.join(siteRoot, "dist/index.html"))) {
+      return;
+    }
+
+    const noticeHtml = readFileSync(
+      path.join(siteRoot, "dist/legal/legal-notice/index.html"),
+      "utf-8"
+    );
+
+    const noticeText = normalizeHtmlText(noticeHtml);
+
+    expect(noticeText).toContain("Article 1-1");
+    expect(noticeText).not.toContain("Article 6 III");
+    expect(noticeText).toContain(legalEntity.director);
+    expect(noticeText).toContain(legalEntity.directorRole);
+    expect(noticeText).toContain(legalEntity.shareCapital);
+    expect(noticeText).toContain(legalEntity.siren);
+    expect(noticeText).toContain(legalEntity.registry);
+    expect(noticeText).toContain(legalEntity.activityCode);
+
+    for (const host of [
+      hostingProviders.scaleway,
+      hostingProviders.cloudflare,
+    ]) {
+      expect(noticeText).toContain(host.name);
+      expect(noticeText).toContain(host.address);
+      expect(noticeText).toContain(host.phone);
+    }
+
+    expect(noticeText).toContain(consumerMediator.name);
+    expect(noticeText).toContain(consumerMediator.membership);
+    expect(noticeText).toContain(consumerMediator.address);
+    expect(noticeText).toContain(consumerMediator.email);
+
+    expect(noticeHtml).toContain(`href="${legalEntity.phoneHref}"`);
+    expect(noticeHtml).toContain(`href="mailto:${legalEntity.email}"`);
+    expect(noticeHtml).toContain(`href="mailto:${legalEntity.privacyEmail}"`);
+    expect(noticeHtml).toContain(`href="mailto:${consumerMediator.email}"`);
+    expect(noticeHtml).toContain(`href="${consumerMediator.url}"`);
+
+    const termsHtml = readFileSync(
+      path.join(siteRoot, "dist/legal/terms-of-service/index.html"),
+      "utf-8"
+    );
+
+    const termsText = normalizeHtmlText(termsHtml);
+
+    expect(termsText).toContain(consumerMediator.name);
+    expect(termsText).toContain(consumerMediator.membership);
+    expect(termsText).toContain(consumerMediator.email);
+    expect(termsHtml).toContain(`href="${consumerMediator.url}"`);
+  });
+
+  it("keeps legal notice hosting statements aligned with the Alchemy stacks", () => {
+    const noticeSource = readFileSync(
+      path.join(siteRoot, "src/pages/legal/legal-notice.astro"),
+      "utf-8"
+    );
+
+    const euConfigSource = readFileSync(
+      path.join(repoRoot, "packages/stacks/src/eu-config.ts"),
+      "utf-8"
+    );
+
+    const siteStackSource = readFileSync(
+      path.join(repoRoot, "packages/stacks/src/site.stack.ts"),
+      "utf-8"
+    );
+
+    expect(noticeSource).toContain("European Union jurisdiction");
+    expect(euConfigSource).toContain('cloudflareJurisdiction: "eu"');
+    expect(siteStackSource).toContain("Cloudflare.Website");
+  });
+
+  it("makes the legal notice reachable from the homepage footer, legal hub, sitemap, llms.txt, and search index", () => {
+    if (!existsSync(path.join(siteRoot, "dist/index.html"))) {
+      return;
+    }
+
+    const indexHtml = readFileSync(
+      path.join(siteRoot, "dist/index.html"),
+      "utf-8"
+    );
+
+    const footerMatch = /<footer\b[\s\S]*?<\/footer>/u.exec(indexHtml);
+
+    expect(footerMatch).not.toBeNull();
+    expect(footerMatch?.[0] ?? "").toContain('href="/legal/legal-notice"');
+
+    const legalHubHtml = readFileSync(
+      path.join(siteRoot, "dist/legal/index.html"),
+      "utf-8"
+    );
+
+    expect(legalHubHtml).toContain('href="/legal/legal-notice"');
+
+    const sitemapXml = readFileSync(
+      path.join(siteRoot, "dist/sitemap-0.xml"),
+      "utf-8"
+    );
+
+    expect(sitemapXml).toContain("https://peal.social/legal/legal-notice/");
+
+    const llmsTxt = readFileSync(path.join(siteRoot, "dist/llms.txt"), "utf-8");
+
+    expect(llmsTxt).toContain("https://peal.social/legal/legal-notice");
+
+    const searchIndexRaw = readFileSync(
+      path.join(siteRoot, "dist/search-index.json"),
+      "utf-8"
+    );
+
+    expect(searchIndexRaw).toContain('"/legal/legal-notice"');
+  });
+});

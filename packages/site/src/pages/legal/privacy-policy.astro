@@ -1,9 +1,12 @@
 ---
 import type { LegalTocItem } from "../../components/blocks/legal-doc-layout.astro";
 import LegalDocLayout from "../../components/blocks/legal-doc-layout.astro";
+import OperatorIdentity from "../../components/blocks/operator-identity.astro";
+import { legalEntity } from "../../lib/legal-entity.ts";
 
 const sections: readonly LegalTocItem[] = [
   { id: "introduction", label: "Introduction" },
+  { id: "controller", label: "Who Is Responsible" },
   { id: "information-we-collect", label: "Information We Collect" },
   { id: "how-we-use-your-information", label: "How We Use Your Information" },
   { id: "google-youtube-api-services", label: "Google & YouTube API Services" },
@@ -34,6 +37,26 @@ const sections: readonly LegalTocItem[] = [
     data. This Privacy Policy explains what data we collect on{" "}
     <strong>peal.social</strong> and <strong>app.peal.social</strong>, how we
     use and safeguard it, and the rights available to you.
+  </p>
+
+  <h2 id="controller">Who Is Responsible</h2>
+  <p>
+    {legalEntity.name} is the controller of the personal data this policy
+    describes.
+  </p>
+  <OperatorIdentity variant="controller" />
+  <p>
+    We have not appointed a data protection officer, because the GDPR does not
+    require one for this processing. You can complain to a data protection
+    authority, in France the CNIL (
+    <a href="https://www.cnil.fr" target="_blank" rel="noopener noreferrer">
+      cnil.fr
+    </a>
+    ).
+  </p>
+  <p>
+    If you run Peal on your own servers, you are the controller for your
+    instance.
   </p>
 
   <h2 id="information-we-collect">Information We Collect</h2>
@@ -401,6 +424,9 @@ const sections: readonly LegalTocItem[] = [
     Privacy questions:{" "}
     <a href="mailto:privacy@peal.social">privacy@peal.social</a>. Security
     disclosures:{" "}
-    <a href="mailto:security@peal.social">security@peal.social</a>.
+    <a href="mailto:security@peal.social">security@peal.social</a>. Postal
+    address: {legalEntity.name}, {legalEntity.registeredOffice}. See our{" "}
+    <a href="/legal/legal-notice">Legal Notice</a> for full publisher and
+    hosting details.
   </p>
 </LegalDocLayout>

@@ -1,6 +1,8 @@
 ---
 import type { LegalTocItem } from "../../components/blocks/legal-doc-layout.astro";
 import LegalDocLayout from "../../components/blocks/legal-doc-layout.astro";
+import OperatorIdentity from "../../components/blocks/operator-identity.astro";
+import { legalEntity } from "../../lib/legal-entity.ts";
 
 const sections: readonly LegalTocItem[] = [
   { id: "overview", label: "Overview" },
@@ -10,6 +12,7 @@ const sections: readonly LegalTocItem[] = [
   { id: "analytics", label: "Analytics (PostHog EU)" },
   { id: "no-ad-trackers", label: "No advertising trackers" },
   { id: "managing-preferences", label: "Managing preferences" },
+  { id: "controller", label: "Who is responsible" },
 ];
 ---
 
@@ -234,4 +237,11 @@ const sections: readonly LegalTocItem[] = [
     preference in the app (<code>app.peal.social</code>) and to the default dark
     theme on the website (<code>peal.social</code>).
   </p>
+
+  <h2 id="controller">Who is responsible</h2>
+  <p>
+    {legalEntity.name} sets and reads the cookies and storage described on this
+    page:
+  </p>
+  <OperatorIdentity variant="controller" />
 </LegalDocLayout>
