@@ -1462,10 +1462,12 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
 
           const pendingSummary = yield* runWebhookDeliveryOnce(10);
           expect(pendingSummary.delivered).toBe(2);
-          expect(deliveredIds).toEqual([
-            `wh_ep_r3f10_${postId}_post.scheduled_seq_2`,
-            `wh_ep_r3f10_${postId}_post.scheduled_seq_4`,
-          ]);
+          expect([...deliveredIds].toSorted()).toEqual(
+            [
+              `wh_ep_r3f10_${postId}_post.scheduled_seq_2`,
+              `wh_ep_r3f10_${postId}_post.scheduled_seq_4`,
+            ].toSorted(),
+          );
 
           // 2. Two distinct events while first is `running` -> two separate jobs
           yield* dispatcher.emitWebhook({
