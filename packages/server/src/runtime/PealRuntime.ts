@@ -28,6 +28,7 @@ import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore, REQUIRED_OPERATIONAL_RELATIONS } from "../db/OperationalStore.ts";
 import { bindDomainSyncServices } from "../http/DomainSync.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { annotatePostHogSession } from "../telemetry/PostHogService.ts";
 import {
   PostgresDomainPlatformLayer,
@@ -208,11 +209,13 @@ const BindDomainSyncClientLayer = Layer.effectDiscard(
     const maybeStore = yield* Effect.serviceOption(OperationalStore);
     const maybeVault = yield* Effect.serviceOption(TokenVault);
     const maybeMailer = yield* Effect.serviceOption(Mailer);
+    const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
 
     bindDomainSyncServices(maybeSession.value, {
       config: Option.getOrUndefined(maybeConfig),
       mailer: Option.getOrUndefined(maybeMailer),
       peal,
+      publicHttp: Option.getOrUndefined(maybePublicHttp),
       store: Option.getOrUndefined(maybeStore),
       vault: Option.getOrUndefined(maybeVault),
     });

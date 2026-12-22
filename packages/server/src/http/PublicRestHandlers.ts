@@ -78,6 +78,7 @@ import { WEBHOOK_MAX_ATTEMPTS } from "../workers/WebhookDeliveryWorker.ts";
 import { enqueueWorkspaceWebhookEvent } from "../workers/WebhookEmitter.ts";
 import { ConnectVisitorMetadataSchema } from "./DomainSync.ts";
 import { randomTokenHex } from "./HttpHelpers.ts";
+import { resolveAdAppCredentials } from "./oauth/descriptors.ts";
 import type { BlueskyConnectFlowError } from "./OAuthConnectRoutes.ts";
 import { connectBlueskyAppPasswordAccount } from "./OAuthConnectRoutes.ts";
 
@@ -2914,6 +2915,17 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 code: "FEATURE_DISABLED",
                 hint: "Set X_ADS_ENABLED=true with approved X Ads partner credentials to enable X Ads.",
                 message: "X Ads v12 is disabled on this deployment.",
+                retryable: false,
+              },
+            });
+          }
+
+          if (payload.network === "tiktok" && resolveAdAppCredentials(config, "tiktok") === null) {
+            return yield* new ApiForbiddenError({
+              error: {
+                code: "FEATURE_DISABLED",
+                hint: "Set TIKTOK_ADS_APP_ID and TIKTOK_ADS_APP_SECRET to enable TikTok Ads.",
+                message: "TikTok Ads is not configured on this deployment.",
                 retryable: false,
               },
             });

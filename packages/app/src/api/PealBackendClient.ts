@@ -268,6 +268,8 @@ export const OAuthProvidersResponseSchema = Schema.Struct({
   ads: Schema.Struct({
     google: AdProviderEntrySchema,
     meta: AdProviderEntrySchema,
+    // Absent on servers older than the TikTok Ads release.
+    tiktok: Schema.optionalKey(AdProviderEntrySchema),
   }),
   social: Schema.Struct({
     bluesky: OAuthProviderEntrySchema,
@@ -282,6 +284,10 @@ export const OAuthProvidersResponseSchema = Schema.Struct({
 });
 
 export type OAuthProvidersStatus = typeof OAuthProvidersResponseSchema.Type;
+
+export const isTikTokAdsConfigured = (
+  providers: OAuthProvidersStatus | null | undefined,
+): boolean => providers?.ads.tiktok?.configured === true;
 
 const OAuthStartResponseSchema = Schema.Struct({
   authorizationUrl: Schema.String,

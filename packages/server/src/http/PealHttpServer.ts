@@ -39,6 +39,7 @@ import {
   OAUTH_PROTECTED_RESOURCE_ROOT_PATH,
   PealMcpHttpLayer,
 } from "../mcp/PealMcpServer.ts";
+import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { handleHealthCheck, handleReadinessCheck } from "../runtime/PealRuntime.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 import { BillingRoutes } from "./BillingRoutes.ts";
@@ -460,11 +461,13 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
     const maybeStore = yield* Effect.serviceOption(OperationalStore);
     const maybeVault = yield* Effect.serviceOption(TokenVault);
     const maybeMailer = yield* Effect.serviceOption(Mailer);
+    const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
 
     bindDomainSyncServices(session, {
       config,
       mailer: Option.getOrUndefined(maybeMailer),
       peal,
+      publicHttp: Option.getOrUndefined(maybePublicHttp),
       store: Option.getOrUndefined(maybeStore),
       vault: Option.getOrUndefined(maybeVault),
     });

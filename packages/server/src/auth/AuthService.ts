@@ -31,6 +31,7 @@ import {
   runSessionDomainSync,
 } from "../http/DomainSync.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { isApiScope, timingSafeEqualString } from "../shared/ServerHelpers.ts";
 import type {
   ApiKeyRecord,
@@ -644,6 +645,8 @@ export const SessionLive: Layer.Layer<Session, never, AuthService> = Layer.effec
     const store = Option.getOrUndefined(maybeStore);
     const vault = Option.getOrUndefined(maybeVault);
     const mailer = Option.getOrUndefined(maybeMailer);
+    const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
+    const publicHttp = Option.getOrUndefined(maybePublicHttp);
 
     const middleware: Session["Service"] = (effect, options) =>
       Effect.gen(function* () {
@@ -675,6 +678,7 @@ export const SessionLive: Layer.Layer<Session, never, AuthService> = Layer.effec
     bindDomainSyncServices(middleware, {
       config,
       mailer,
+      publicHttp,
       store,
       vault,
     });

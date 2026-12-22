@@ -12,6 +12,7 @@ import {
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import type { LinkedInLoginKind, OAuthProvidersStatus } from "../../api/PealBackendClient.ts";
+import { isTikTokAdsConfigured } from "../../api/PealBackendClient.ts";
 
 interface ClientConnectViewOptions<M> {
   readonly allowedAdNetworks?: readonly AdNetwork[];
@@ -93,7 +94,9 @@ const buildPlatformOptions = (
 export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOptions<M>) => {
   const platforms = options.allowedPlatforms ?? allSocialPlatforms;
   const platformOptions = buildPlatformOptions(platforms, options.oauthProviders);
-  const adNetworks = (options.allowedAdNetworks ?? []).filter((network) => network !== "tiktok");
+  const adNetworks = (options.allowedAdNetworks ?? []).filter(
+    (network) => network !== "tiktok" || isTikTokAdsConfigured(options.oauthProviders),
+  );
   const connectedAds = options.connectedAdNetworks ?? [];
   const isLoading = options.loading === true;
   const hasError = options.error !== undefined && options.error !== null;

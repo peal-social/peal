@@ -55,8 +55,11 @@ Some networks review your app before it can post publicly or connect accounts ot
 | ---------- | -------------------------------- | -------------------------------------------------- |
 | Meta Ads   | `/api/oauth/ads/meta/callback`   | `META_APP_ID`, `META_APP_SECRET`                   |
 | Google Ads | `/api/oauth/ads/google/callback` | `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET` |
+| TikTok Ads | `/api/oauth/ads/tiktok/callback` | `TIKTOK_ADS_APP_ID`, `TIKTOK_ADS_APP_SECRET`       |
 
 For Google Ads, turn on the Google Ads API in your Google Cloud project and check its access level there. You no longer need a developer token. If you already have one, you can still set `GOOGLE_ADS_DEVELOPER_TOKEN`.
+
+TikTok Ads uses a different app from TikTok posting. Create it in [TikTok API for Business](https://business-api.tiktok.com/portal/apps), add the callback address as an advertiser redirect URL, and request Ad Account Management, Ads Management and Reporting. **Connect TikTok Ads** appears in **Ads > Accounts** once both settings are in place.
 
 ## Check that it worked
 

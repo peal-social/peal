@@ -2,6 +2,7 @@ import { isXLinkPostBlocked, isXPostingUnavailableOnPlan } from "@peal/shared/Pr
 import type { PealFilterBarMenu } from "@peal/ui/app";
 import { PealButton, PealCard, PealIcon, pealIcons } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
+import { isTikTokAdsConfigured } from "../../api/PealBackendClient.ts";
 import { AdsView } from "../../features/ads/AdsView.ts";
 import { AnalyticsView, buildOrganicCsv } from "../../features/analytics/AnalyticsView.ts";
 import { MediaView } from "../../features/media/MediaView.ts";
@@ -292,6 +293,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         onToggleAccountWrites: (accountId, enableWrites) =>
           AppMessage.ToggledAdAccountWrites({ accountId, enableWrites }),
         proposals: workspace.changeProposals,
+        tiktokAdsConfigured: isTikTokAdsConfigured(model.oauthProviders),
       }),
     Analytics: () => {
       const filteredOrganicMetrics =
