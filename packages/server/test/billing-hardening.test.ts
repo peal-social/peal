@@ -39,6 +39,7 @@ import {
   StripePaymentProviderLive,
 } from "../src/billing/StripePaymentProvider.ts";
 import { processStripeWebhook, signStripeWebhookPayload } from "../src/billing/StripeWebhook.ts";
+import type { ServerConfig } from "../src/config/ServerConfig.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import {
   OperationalStore,
@@ -172,6 +173,9 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           billingEnabled: true,
           stripeApiKey: Option.some(Redacted.make("sk_test_synthetic_plan_switch")),
           stripeBillingPortalConfiguration: Option.some("bpc_test_portal_cfg"),
+          stripePortalSwitchAgency: Option.some("bpc_test_switch_agency"),
+          stripePortalSwitchPro: Option.some("bpc_test_switch_pro"),
+          stripePortalSwitchScale: Option.some("bpc_test_switch_scale"),
           stripePriceAgency: Option.some("price_test_agency"),
           stripePricePro: Option.some("price_test_pro"),
           stripePriceScale: Option.some("price_test_scale"),
@@ -258,7 +262,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
               expect(portalCall).toBeDefined();
               const portalParams = new URLSearchParams(portalCall?.body ?? "");
               expect(portalParams.get("customer")).toBe("cus_active_1");
-              expect(portalParams.get("configuration")).toBe("bpc_test_portal_cfg");
+              expect(portalParams.get("configuration")).toBe("bpc_test_switch_agency");
               expect(portalParams.get("flow_data[type]")).toBe("subscription_update_confirm");
               expect(portalParams.get("flow_data[subscription_update_confirm][subscription]")).toBe(
                 "sub_active_pro",
@@ -269,6 +273,72 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
               expect(
                 portalParams.get("flow_data[subscription_update_confirm][items][0][price]"),
               ).toBe("price_test_agency");
+
+              // Switching Pro -> Scale uses the Scale switch configuration
+              yield* Ref.set(stripeCalls, []);
+              const scaleRes = yield* Effect.promise(() =>
+                handler(
+                  new Request(`https://api.peal.example/api/billing/${wsId}/checkout`, {
+                    body: JSON.stringify({ tier: "scale" }),
+                    headers: {
+                      authorization: "Bearer switch_owner_tok",
+                      "content-type": "application/json",
+                    },
+                    method: "POST",
+                  }),
+                ),
+              );
+              expect(scaleRes.status).toBe(200);
+              const scaleCalls = yield* Ref.get(stripeCalls);
+              expect(scaleCalls.some((c) => c.url.includes("/v1/checkout/sessions"))).toBe(false);
+              const scalePortalCall = scaleCalls.find((c) =>
+                c.url.includes("/v1/billing_portal/sessions"),
+              );
+              expect(scalePortalCall).toBeDefined();
+              const scalePortalParams = new URLSearchParams(scalePortalCall?.body ?? "");
+              expect(scalePortalParams.get("configuration")).toBe("bpc_test_switch_scale");
+              expect(scalePortalParams.get("flow_data[type]")).toBe("subscription_update_confirm");
+              expect(
+                scalePortalParams.get("flow_data[subscription_update_confirm][items][0][price]"),
+              ).toBe("price_test_scale");
+
+              // Requesting the current tier (Pro -> Pro) opens the general portal with no flow_data and never Checkout
+              yield* Ref.set(stripeCalls, []);
+              const sameTierRes = yield* Effect.promise(() =>
+                handler(
+                  new Request(`https://api.peal.example/api/billing/${wsId}/checkout`, {
+                    body: JSON.stringify({ tier: "pro" }),
+                    headers: {
+                      authorization: "Bearer switch_owner_tok",
+                      "content-type": "application/json",
+                    },
+                    method: "POST",
+                  }),
+                ),
+              );
+              expect(sameTierRes.status).toBe(200);
+              const sameTierCalls = yield* Ref.get(stripeCalls);
+              expect(sameTierCalls.some((c) => c.url.includes("/v1/checkout/sessions"))).toBe(
+                false,
+              );
+              const sameTierPortalCall = sameTierCalls.find((c) =>
+                c.url.includes("/v1/billing_portal/sessions"),
+              );
+              expect(sameTierPortalCall).toBeDefined();
+              const sameTierPortalParams = new URLSearchParams(sameTierPortalCall?.body ?? "");
+              expect(sameTierPortalParams.get("configuration")).toBe("bpc_test_portal_cfg");
+              expect(sameTierPortalParams.get("flow_data[type]")).toBeNull();
+
+              // Verify audit flows recorded for plan change vs portal homepage
+              const audits = yield* store.listAuditEvents(wsId, 10);
+              const switchAudits = audits.filter((a) => a.action === "billing.plan_switch_started");
+              expect(switchAudits.length).toBeGreaterThanOrEqual(3);
+              const decodeFlow = Schema.decodeUnknownSync(
+                Schema.fromJsonString(Schema.Struct({ flow: Schema.String })),
+              );
+              const flows = switchAudits.map((a) => decodeFlow(a.metadataJson).flow);
+              expect(flows).toContain("subscription_update_confirm");
+              expect(flows).toContain("portal_homepage");
 
               // Store failure during /checkout and /portal MUST fail closed with 500 and never call Stripe
               yield* Ref.set(stripeCalls, []);
@@ -307,6 +377,162 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
             }
           }).pipe(Effect.provide(infra)),
         );
+      }),
+  );
+
+  it.effect(
+    "uses the Pro switch portal for downgrades, falls back to STRIPE_BILLING_PORTAL_CONFIGURATION when no switch portal is configured, and opens portal homepage when subscription has no items",
+    () =>
+      Effect.gen(function* () {
+        const stripeCalls = yield* Ref.make<
+          readonly { readonly body: string; readonly method: string; readonly url: string }[]
+        >([]);
+        let subItems: readonly { readonly id: string; readonly price: { readonly id: string } }[] =
+          [{ id: "si_agency_item_1", price: { id: "price_test_agency" } }];
+
+        const fakeHttp = PublicHttpFake((req) =>
+          Effect.gen(function* () {
+            const body = readRequestBody(req.body);
+            yield* Ref.update(stripeCalls, (items) => [
+              ...items,
+              { body, method: req.method, url: req.url },
+            ]);
+
+            if (req.url.includes("api.stripe.com/v1/subscriptions/sub_active_agency")) {
+              return {
+                body: JSON.stringify({
+                  cancel_at_period_end: false,
+                  customer: "cus_active_2",
+                  id: "sub_active_agency",
+                  items: { data: subItems },
+                  object: "subscription",
+                  status: "active",
+                }),
+                status: 200,
+              };
+            }
+
+            if (req.url.includes("api.stripe.com/v1/billing_portal/sessions")) {
+              return {
+                body: JSON.stringify({
+                  id: "bps_switch_2",
+                  object: "billing_portal.session",
+                  url: "https://billing.stripe.com/p/session/bps_switch_2",
+                }),
+                status: 200,
+              };
+            }
+
+            return { body: "{}", status: 200 };
+          }),
+        );
+
+        const runCheckout = (cfg: Layer.Layer<ServerConfig>, tier: "pro" | "agency" | "scale") =>
+          Effect.scoped(
+            Effect.gen(function* () {
+              const auth = yield* AuthService;
+              const store = yield* OperationalStore;
+              const { dispose, handler } = HttpRouter.toWebHandler(
+                BillingRoutes.pipe(
+                  Layer.provide(
+                    Layer.mergeAll(
+                      cfg,
+                      Layer.succeed(AuthService, auth),
+                      Layer.succeed(OperationalStore, store),
+                      fakeHttp,
+                    ),
+                  ),
+                ),
+              );
+              try {
+                const wsId = WorkspaceId.make("ws_switch_2");
+                const ownerId = UserId.make("usr_switch_owner_2");
+                yield* auth.registerSession({
+                  role: "owner",
+                  secondFactor: true,
+                  token: "switch_owner_tok_2",
+                  userId: ownerId,
+                  workspaceId: wsId,
+                });
+                yield* store.upsertWorkspaceBilling({
+                  billingEnabled: true,
+                  byoXAppConfigured: false,
+                  stripeCustomerId: "cus_active_2",
+                  stripeSubscriptionId: "sub_active_agency",
+                  tier: "agency",
+                  workspaceId: wsId,
+                });
+                yield* Ref.set(stripeCalls, []);
+                const res = yield* Effect.promise(() =>
+                  handler(
+                    new Request(`https://api.peal.example/api/billing/${wsId}/checkout`, {
+                      body: JSON.stringify({ tier }),
+                      headers: {
+                        authorization: "Bearer switch_owner_tok_2",
+                        "content-type": "application/json",
+                      },
+                      method: "POST",
+                    }),
+                  ),
+                );
+                expect(res.status).toBe(200);
+                const calls = yield* Ref.get(stripeCalls);
+                expect(calls.some((c) => c.url.includes("/v1/checkout/sessions"))).toBe(false);
+                const portalCall = calls.find((c) => c.url.includes("/v1/billing_portal/sessions"));
+                expect(portalCall).toBeDefined();
+
+                return new URLSearchParams(portalCall?.body ?? "");
+              } finally {
+                yield* Effect.promise(() => dispose());
+              }
+            }).pipe(Effect.provide([cfg, AuthServiceMemory, OperationalStoreMemory, fakeHttp])),
+          );
+
+        // 1. Agency -> Pro with switch portals set uses bpc_test_switch_pro
+        const withSwitchCfg = ServerConfigTest({
+          apiUrl: "https://api.peal.example",
+          appUrl: "https://app.peal.example",
+          billingEnabled: true,
+          stripeApiKey: Option.some(Redacted.make("sk_test_synthetic_plan_switch")),
+          stripeBillingPortalConfiguration: Option.some("bpc_test_portal_cfg"),
+          stripePortalSwitchAgency: Option.some("bpc_test_switch_agency"),
+          stripePortalSwitchPro: Option.some("bpc_test_switch_pro"),
+          stripePortalSwitchScale: Option.some("bpc_test_switch_scale"),
+          stripePriceAgency: Option.some("price_test_agency"),
+          stripePricePro: Option.some("price_test_pro"),
+          stripePriceScale: Option.some("price_test_scale"),
+        });
+        const downgradeParams = yield* runCheckout(withSwitchCfg, "pro");
+        expect(downgradeParams.get("configuration")).toBe("bpc_test_switch_pro");
+        expect(downgradeParams.get("flow_data[type]")).toBe("subscription_update_confirm");
+        expect(downgradeParams.get("flow_data[subscription_update_confirm][items][0][price]")).toBe(
+          "price_test_pro",
+        );
+
+        // 2. Without STRIPE_PORTAL_SWITCH_* set, all target tiers fall back to STRIPE_BILLING_PORTAL_CONFIGURATION
+        const fallbackCfg = ServerConfigTest({
+          apiUrl: "https://api.peal.example",
+          appUrl: "https://app.peal.example",
+          billingEnabled: true,
+          stripeApiKey: Option.some(Redacted.make("sk_test_synthetic_plan_switch")),
+          stripeBillingPortalConfiguration: Option.some("bpc_test_portal_cfg"),
+          stripePriceAgency: Option.some("price_test_agency"),
+          stripePricePro: Option.some("price_test_pro"),
+          stripePriceScale: Option.some("price_test_scale"),
+        });
+        const fallbackScaleParams = yield* runCheckout(fallbackCfg, "scale");
+        expect(fallbackScaleParams.get("configuration")).toBe("bpc_test_portal_cfg");
+        expect(fallbackScaleParams.get("flow_data[type]")).toBe("subscription_update_confirm");
+
+        const fallbackProParams = yield* runCheckout(fallbackCfg, "pro");
+        expect(fallbackProParams.get("configuration")).toBe("bpc_test_portal_cfg");
+        expect(fallbackProParams.get("flow_data[type]")).toBe("subscription_update_confirm");
+
+        // 3. When subscription has no items, opens general portal homepage with no flow_data
+        subItems = [];
+        const noItemsParams = yield* runCheckout(withSwitchCfg, "scale");
+        expect(noItemsParams.get("configuration")).toBe("bpc_test_portal_cfg");
+        expect(noItemsParams.get("flow_data[type]")).toBeNull();
       }),
   );
 

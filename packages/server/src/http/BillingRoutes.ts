@@ -60,6 +60,30 @@ const resolveStripePriceId = (
   return config.stripePriceScale;
 };
 
+const resolvePlanSwitchPortalConfiguration = (
+  config: ServerConfigValues,
+  tier: PaidPlanTier,
+): Option.Option<string> => {
+  if (tier === "pro") {
+    return Option.orElse(
+      config.stripePortalSwitchPro,
+      () => config.stripeBillingPortalConfiguration,
+    );
+  }
+
+  if (tier === "agency") {
+    return Option.orElse(
+      config.stripePortalSwitchAgency,
+      () => config.stripeBillingPortalConfiguration,
+    );
+  }
+
+  return Option.orElse(
+    config.stripePortalSwitchScale,
+    () => config.stripeBillingPortalConfiguration,
+  );
+};
+
 const loadWorkspaceBillingOr500 = (store: OperationalStore["Service"], workspaceId: string) =>
   store
     .getWorkspaceBilling(workspaceId)
@@ -127,36 +151,29 @@ const tryStartPlanSwitchPortalSession = (input: {
     }
 
     const firstItem = existingSub.items?.data?.[0];
-    const flowData: CreateBillingPortalSessionRequestFlowData =
-      firstItem !== undefined && firstItem.price?.id !== input.targetPriceId
-        ? {
-            after_completion: {
-              redirect: { return_url: input.successUrl },
-              type: "redirect",
-            },
-            subscription_update_confirm: {
-              items: [{ id: firstItem.id, price: input.targetPriceId, quantity: 1 }],
-              subscription: input.existingSubscriptionId,
-            },
-            type: "subscription_update_confirm",
-          }
-        : {
-            after_completion: {
-              redirect: { return_url: input.successUrl },
-              type: "redirect",
-            },
-            subscription_update: {
-              subscription: input.existingSubscriptionId,
-            },
-            type: "subscription_update",
-          };
+    const isPlanChange = firstItem !== undefined && firstItem.price?.id !== input.targetPriceId;
+    const flowData: CreateBillingPortalSessionRequestFlowData | undefined = isPlanChange
+      ? {
+          after_completion: {
+            redirect: { return_url: input.successUrl },
+            type: "redirect",
+          },
+          subscription_update_confirm: {
+            items: [{ id: firstItem.id, price: input.targetPriceId, quantity: 1 }],
+            subscription: input.existingSubscriptionId,
+          },
+          type: "subscription_update_confirm",
+        }
+      : undefined;
+    const portalConfiguration = isPlanChange
+      ? resolvePlanSwitchPortalConfiguration(input.config, input.tier)
+      : input.config.stripeBillingPortalConfiguration;
+    const auditFlow = isPlanChange ? "subscription_update_confirm" : "portal_homepage";
 
     const portalSession = yield* CreateBillingPortalSession({
-      ...(Option.isSome(input.config.stripeBillingPortalConfiguration)
-        ? { configuration: input.config.stripeBillingPortalConfiguration.value }
-        : {}),
+      ...(Option.isSome(portalConfiguration) ? { configuration: portalConfiguration.value } : {}),
       customer: input.existingCustomerId,
-      flow_data: flowData,
+      ...(flowData !== undefined ? { flow_data: flowData } : {}),
       return_url: input.cancelUrl,
     }).pipe(
       Effect.provide(input.stripeCredsLayer),
@@ -173,7 +190,7 @@ const tryStartPlanSwitchPortalSession = (input: {
       action: "billing.plan_switch_started",
       category: "workspace",
       metadata: {
-        flow: flowData.type,
+        flow: auditFlow,
         sessionId: portalSession.id,
         subscriptionId: input.existingSubscriptionId,
         tier: input.tier,
@@ -269,7 +286,8 @@ export const BillingRoutes = HttpRouter.use(
 
         // When a workspace already has a non-terminal Stripe subscription, NEVER create a second
         // Checkout subscription (which would double-bill). Open a Stripe-hosted Billing Portal
-        // confirmation flow (`subscription_update_confirm` or `subscription_update`) instead.
+        // confirmation flow (`subscription_update_confirm`) for plan changes, or the general
+        // portal homepage when already on the target price.
         if (existingCustomerId !== null && existingSubscriptionId !== null) {
           const planSwitch = yield* tryStartPlanSwitchPortalSession({
             cancelUrl,

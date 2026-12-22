@@ -552,26 +552,46 @@ export const appStackProgram = Effect.gen(function* () {
     unitAmount: planRateCard.scale.monthlyPriceUsdCents,
   });
 
-  const billingPortal = yield* Stripe.BillingPortalConfiguration("PealBillingPortal", {
+  // Stripe rejects two prices with the same product, currency and interval in one portal
+  // configuration, so each paid plan gets its own switch configuration offering only that price.
+  const portalDefaults = {
     defaultReturnUrl: `${appUrl}/settings/billing`,
     features: {
       invoiceHistory: { enabled: true },
       paymentMethodUpdate: { enabled: true },
-      subscriptionCancel: { enabled: true, mode: "at_period_end" },
-      subscriptionUpdate: {
-        defaultAllowedUpdates: ["price"],
-        enabled: true,
-        products: [
-          {
-            prices: [proPrice.id, agencyPrice.id, scalePrice.id],
-            product: product.id,
-          },
-        ],
-        prorationBehavior: "create_prorations",
-      },
+      subscriptionCancel: { enabled: true, mode: "at_period_end" as const },
     },
-    name: isProd ? "Peal Cloud Billing Portal" : `Peal Cloud Billing Portal (${stage})`,
+  };
+  const portalName = isProd ? "Peal Cloud Billing Portal" : `Peal Cloud Billing Portal (${stage})`;
+
+  const customerPortal = yield* Stripe.BillingPortalConfiguration("PealCustomerPortal", {
+    ...portalDefaults,
+    features: { ...portalDefaults.features, subscriptionUpdate: { enabled: false } },
+    name: portalName,
   });
+
+  const planSwitchPortal = (logicalId: string, planName: string, price: Stripe.Price) =>
+    Stripe.BillingPortalConfiguration(logicalId, {
+      ...portalDefaults,
+      features: {
+        ...portalDefaults.features,
+        subscriptionUpdate: {
+          defaultAllowedUpdates: ["price"],
+          enabled: true,
+          products: [{ prices: [price.id], product: product.id }],
+          prorationBehavior: "create_prorations",
+        },
+      },
+      name: `${portalName}: switch to ${planName}`,
+    });
+
+  const proSwitchPortal = yield* planSwitchPortal("PealSwitchToProPortal", "Pro", proPrice);
+  const agencySwitchPortal = yield* planSwitchPortal(
+    "PealSwitchToAgencyPortal",
+    "Agency",
+    agencyPrice,
+  );
+  const scaleSwitchPortal = yield* planSwitchPortal("PealSwitchToScalePortal", "Scale", scalePrice);
 
   const webhook = yield* Stripe.WebhookEndpoint("PealStripeWebhook", {
     description: `Peal ${stage} billing lifecycle webhook`,
@@ -698,7 +718,10 @@ export const appStackProgram = Effect.gen(function* () {
     S3_ENDPOINT: s3Endpoint,
     S3_REGION: "auto",
     S3_SECRET_ACCESS_KEY: s3SecretAccessKey,
-    STRIPE_BILLING_PORTAL_CONFIGURATION: billingPortal.id,
+    STRIPE_BILLING_PORTAL_CONFIGURATION: customerPortal.id,
+    STRIPE_PORTAL_SWITCH_AGENCY: agencySwitchPortal.id,
+    STRIPE_PORTAL_SWITCH_PRO: proSwitchPortal.id,
+    STRIPE_PORTAL_SWITCH_SCALE: scaleSwitchPortal.id,
     STRIPE_PRICE_AGENCY: agencyPrice.id,
     STRIPE_PRICE_PRO: proPrice.id,
     STRIPE_PRICE_SCALE: scalePrice.id,
@@ -834,7 +857,7 @@ export const appStackProgram = Effect.gen(function* () {
     serverContainerId: server.id,
     stage,
     ...(taxSettings !== undefined ? { stripeTaxStatus: taxSettings.status } : {}),
-    stripeBillingPortalConfigurationId: billingPortal.id,
+    stripeBillingPortalConfigurationId: customerPortal.id,
     stripeWebhookId: webhook.id,
     tunnelId: tunnel.tunnelId,
   };
