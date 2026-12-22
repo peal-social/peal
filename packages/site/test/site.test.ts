@@ -13,6 +13,7 @@ import {
 import { Schema } from "effect";
 
 import { cleanRawMarkdown } from "../src/lib/agent-markdown.ts";
+import { planComparisonRows } from "../src/lib/marketing-data.ts";
 import {
   classifyDocsSearchSection,
   normalizeSearchSection,
@@ -180,6 +181,30 @@ describe("@peal/site documentation and marketing invariants", () => {
       "$49/mo",
       "$99/mo",
       "$0 forever",
+    ]);
+  });
+
+  it("never presents an empty X allowance as an included one", () => {
+    expect(planRateCard.free.includedMonthlyStandardXPosts).toBe(0);
+
+    const free = marketingPricingCards.find((card) => card.tier === "free");
+
+    expect(free?.highlights).toContain(
+      "X posts with your own X App (none included)"
+    );
+
+    expect(free?.description).toContain("X with your own X app");
+
+    const row = planComparisonRows.find(
+      (item) => item.feature === "Included monthly standard X posts"
+    );
+
+    expect(row?.values).toStrictEqual([
+      "0 (BYO X App)",
+      "200",
+      "500",
+      "1000",
+      "Unlimited (BYO X App)",
     ]);
   });
 

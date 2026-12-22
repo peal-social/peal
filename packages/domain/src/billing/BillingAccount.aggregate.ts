@@ -164,7 +164,7 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
       ) {
         return yield* new Forbidden({
           reason:
-            "Configure and save BYO X Developer App credentials in Connections settings before switching to byoApp mode.",
+            "Save your X app's Client ID and Client Secret in Settings → Billing before switching to BYO X App.",
         });
       }
 

@@ -185,6 +185,25 @@ export const adsHandlers = {
   ) => {
     const seq = $.model.nextSeq;
     const workspace = activeWorkspaceOf($.model.snapshot);
+    const isCloud = $.model.serverBillingEnabled ?? workspace.planTier !== "selfHosted";
+
+    // The server rejects `byoApp` without saved credentials. Saving them turns the mode on.
+    if (
+      mode === "byoApp" &&
+      isLiveMutating($.model) &&
+      isCloud &&
+      workspace.byoXAppConfigured !== true
+    ) {
+      return $.evolve({
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "Save your X app's Client ID and Client Secret first",
+          "info",
+        ),
+      });
+    }
 
     const next = $.evolve({
       nextSeq: seq + 1,

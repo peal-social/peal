@@ -10,6 +10,7 @@ import { Locator, Story } from "effect/ui/testing";
 import { ByoXAppResponseSchema } from "../src/api/PealBackendClient.ts";
 import { App, AppMessage } from "../src/App.ts";
 import {
+  ConfigureXGuardrailCommand,
   DeleteByoXAppCommand,
   HydrateWorkspaceCommand,
   RegisterWebhookCommand,
@@ -599,7 +600,7 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
               userId: "usr_owner",
               workspaces: [
                 { ...wsA, sampleDataActive: false },
-                { ...wsB, sampleDataActive: false },
+                { ...wsB, byoXAppConfigured: true, sampleDataActive: false },
               ],
             }),
           );
@@ -630,6 +631,12 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
           assert.equal(saveToast.tone, "warning");
           assert.include(saveToast.title, "reconnect existing X accounts");
           assert.include(saveToast.description ?? "", "2 existing X accounts");
+          s.resolve(ConfigureXGuardrailCommand, { data: undefined, ok: true });
+          s.resolve(HydrateWorkspaceCommand, {
+            failedSections: [],
+            loadedSections: [],
+            workspace: activeWorkspaceOf(s.model.snapshot),
+          });
 
           // Stale BYO response from background workspace B does not overwrite active workspace A banner.
           s.send(
@@ -676,6 +683,12 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
           );
           assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient ?? 0, 0);
           assert.equal(s.model.toasts.at(-1)?.tone, "success");
+          s.resolve(ConfigureXGuardrailCommand, { data: undefined, ok: true });
+          s.resolve(HydrateWorkspaceCommand, {
+            failedSections: [],
+            loadedSections: [],
+            workspace: activeWorkspaceOf(s.model.snapshot),
+          });
 
           // Workspace switch shows each workspace's own count and sign-out clears the active snapshot.
           s.send(
@@ -717,7 +730,7 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
           );
           assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient ?? 0, 1);
           s.send(AppMessage.SignedOut());
-          s.resolve(SignOutSessionCommand.make({}), { data: {}, ok: true });
+          s.resolve(SignOutSessionCommand.make({}), { data: undefined, ok: true });
           s.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
           s.resolve(AppNavigation.Login.replace(), "navigated");
           assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient ?? 0, 0);
@@ -755,8 +768,18 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
               twoFactorEnabled: false,
               userId: "usr_owner",
               workspaces: [
-                { ...wsA, sampleDataActive: false, summaryOnly: false },
-                { ...wsB, sampleDataActive: false, summaryOnly: false },
+                {
+                  ...wsA,
+                  byoXAppConfigured: true,
+                  sampleDataActive: false,
+                  summaryOnly: false,
+                },
+                {
+                  ...wsB,
+                  byoXAppConfigured: true,
+                  sampleDataActive: false,
+                  summaryOnly: false,
+                },
               ],
             }),
           );
@@ -892,7 +915,14 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
               sessions: [],
               twoFactorEnabled: false,
               userId: "usr_owner",
-              workspaces: [{ ...wsA, sampleDataActive: false, summaryOnly: false }],
+              workspaces: [
+                {
+                  ...wsA,
+                  byoXAppConfigured: true,
+                  sampleDataActive: false,
+                  summaryOnly: false,
+                },
+              ],
             }),
           );
 
@@ -961,6 +991,91 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
           );
           assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 0);
         }, `/${wsA.slug}/settings/billing`);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "lets a Free workspace set up its own X app: the mode waits for credentials, saving turns it on, removing turns it off",
+    () =>
+      Effect.gen(function* () {
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const base = snapshot.workspaces[0];
+        assert.isDefined(base);
+        const free = {
+          ...base,
+          byoXAppConfigured: false,
+          planTier: "free" as const,
+          sampleDataActive: false,
+          xMonthlyCapCents: 0,
+        };
+
+        const s = yield* Story.make(App, {
+          route: AppRoute.SettingsBilling({ params: { workspace: free.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${free.slug}/settings/billing`)));
+        s.loaded("persistedWorkspace", snapshot);
+
+        withMockLiveBrowser(() => {
+          s.send(
+            AppMessage.BrowserSessionHydrated({
+              authenticated: true,
+              billingEnabled: true,
+              email: "owner@acme.example",
+              githubEnabled: false,
+              googleEnabled: false,
+              name: "Owner",
+              oauthProviders: null,
+              sessionEpoch: s.model.sessionEpoch,
+              sessions: [],
+              twoFactorEnabled: false,
+              userId: "usr_owner",
+              workspaces: [free],
+            }),
+          );
+          const mode = () => activeWorkspaceOf(s.model.snapshot).xBillingMode;
+
+          // The server would reject this, so nothing is sent and the mode doesn't move.
+          s.send(AppMessage.ChangedXBillingMode({ mode: "byoApp" }));
+          assert.equal(mode(), "includedAllowance");
+          assert.include(s.model.toasts.at(-1)?.title ?? "", "Client ID and Client Secret first");
+
+          s.send(AppMessage.ChangedByoXClientId({ value: "x_client_free" }));
+          s.send(AppMessage.ChangedByoXClientSecret({ value: "secret_synthetic_value_1234" }));
+          s.send(AppMessage.SavedByoXApp());
+          s.resolve(SaveByoXAppCommand, {
+            data: { clientId: "x_client_free", configured: true, connectionsOnOtherClient: 0 },
+            ok: true,
+          });
+          assert.equal(mode(), "byoApp");
+          s.resolve(
+            ConfigureXGuardrailCommand.make({
+              mode: "byoApp",
+              monthlyCapCents: 0,
+              workspaceId: free.id,
+            }),
+            { data: undefined, ok: true },
+          );
+          s.resolve(HydrateWorkspaceCommand, {
+            failedSections: [],
+            loadedSections: [],
+            workspace: activeWorkspaceOf(s.model.snapshot),
+          });
+
+          // Rotating the secret must not send the mode again.
+          s.send(AppMessage.ChangedByoXClientSecret({ value: "secret_synthetic_value_5678" }));
+          s.send(AppMessage.SavedByoXApp());
+          s.resolve(SaveByoXAppCommand, {
+            data: { clientId: "x_client_free", configured: true, connectionsOnOtherClient: 0 },
+            ok: true,
+          });
+          assert.equal(mode(), "byoApp");
+
+          s.send(AppMessage.RemovedByoXApp());
+          s.resolve(DeleteByoXAppCommand.make({ workspaceId: free.id }), {
+            data: { configured: false },
+            ok: true,
+          });
+          assert.equal(mode(), "includedAllowance");
+        }, `/${free.slug}/settings/billing`);
       }).pipe(Effect.scoped),
   );
 
@@ -1100,7 +1215,7 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
 
           // 4. Sign-out resets both fields.
           s.send(AppMessage.SignedOut());
-          s.resolve(SignOutSessionCommand.make({}), { data: {}, ok: true });
+          s.resolve(SignOutSessionCommand.make({}), { data: undefined, ok: true });
           s.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
           s.resolve(AppNavigation.Login.replace(), "navigated");
           assert.equal(s.model.activeModal, "none");

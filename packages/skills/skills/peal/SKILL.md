@@ -56,7 +56,8 @@ OAuth 2.1 Protected Resource Metadata is published at `https://api.peal.social/.
 2. **Scoped publishing & YouTube human approval:** Scheduling requires the `workspace:publish` scope (`workspace:write` alone drafts and submits for review without scheduling), and scheduling any post targeting YouTube via API key or MCP requires prior explicit human approval (`HumanSessionRequired`).
 3. **Never blend organic and paid metrics:** Organic metrics (`Peal` / `Native`) and paid campaign rows (`attributionWindow`, `conversionAction`) are kept strictly separate.
 4. **X API `$0.20` link-post block on Peal Cloud:** X bills `$0.20` for API posts or replies containing outbound URLs versus `$0.015` for standard posts. On Peal Cloud, outbound links in X posts and self-replies are hard-blocked (strip links into an X override so links stay intact on other networks, or require Bring Your Own X App / self-hosting).
-5. **TikTok delivery:** Prefer Draft / Inbox mode when human sound/caption polish is desired; Direct Posts are verified publicly live 5 minutes after publishing.
+5. **No X posts on the Free plan (Peal Cloud):** `Peal_SchedulePost_send` accepts the post, but it fails when it is due. Before targeting X, read `Peal_WorkspaceEntitlements_get`: if `billingEnabled` is `true`, `tier` is `free`, and `xBillingMode` is not `byoApp`, leave X out and tell the user to upgrade or add their own X app in Settings → Billing.
+6. **TikTok delivery:** Prefer Draft / Inbox mode when human sound/caption polish is desired; Direct Posts are verified publicly live 5 minutes after publishing.
 
 ## CLI (`@peal-social/cli`)
 

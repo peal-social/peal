@@ -10,6 +10,7 @@ import {
   PublishDispatcher,
   RecordXPostUsage,
   SchedulePost,
+  SetByoXAppConfigured,
   StartPostPublishing,
   UpdatePost,
 } from "@peal/domain";
@@ -1785,14 +1786,27 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         const auth = yield* AuthService;
         const sysHeaders = yield* auth.internalSystemHeaders("billing-test");
 
-        // Scenario 1: Free workspace at 29/30 with firstComment -> blocked BEFORE calling XAdapter!
+        const upgradeToPro = (workspaceId: WorkspaceId) =>
+          peal.ChangePlanTier(
+            new ChangePlanTier({
+              hasPaymentMethod: false,
+              stripeCustomerId: `cus_${workspaceId}`,
+              stripeSubscriptionId: `sub_${workspaceId}`,
+              tier: "pro",
+              workspaceId,
+            }),
+            { headers: sysHeaders },
+          );
+
+        // Scenario 1: Pro workspace at 199/200 with firstComment -> blocked BEFORE calling XAdapter!
         const ws29 = yield* seedWorkspaceAccounts({
           platforms: ["x"],
           workspaceId: "ws_r2_x_29",
         });
         yield* harness.runtime.control.drain;
+        yield* upgradeToPro(ws29.wsId);
         yield* peal.RecordXPostUsage(
-          new RecordXPostUsage({ hasLink: false, postCount: 29, workspaceId: ws29.wsId }),
+          new RecordXPostUsage({ hasLink: false, postCount: 199, workspaceId: ws29.wsId }),
           { headers: sysHeaders },
         );
         yield* harness.runtime.control.drain;
@@ -1801,11 +1815,11 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         yield* peal.CreatePost(
           new CreatePost({
             idempotencyKey: "idem_r2_x_29",
-            parts: [{ mediaIds: [], text: "Root tweet at 29/30" }],
+            parts: [{ mediaIds: [], text: "Root tweet at 199/200" }],
             postId: post29,
             targets: [
               {
-                firstComment: "Extra self-reply pushing total to 31/30",
+                firstComment: "Extra self-reply pushing total to 201/200",
                 platform: "x",
                 socialAccountId: ws29.accountOf("x"),
                 targetId: PostTargetId.make("tgt_r2_x_29"),
@@ -1832,13 +1846,13 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         expect(run29.publishedTargets).toBe(0);
         expect(xTweetCreates).toBe(0);
 
-        // Scenario 1b: Free workspace at 29/30 with blank/whitespace-only firstComment and blank part 2 -> counts as 1 post, publishes cleanly!
+        // Scenario 1b: Pro workspace at 199/200 with blank/whitespace-only firstComment and blank part 2 -> counts as 1 post, publishes cleanly!
         const post29Blank = PostId.make("post_r2_x_29_blank");
         yield* peal.CreatePost(
           new CreatePost({
             idempotencyKey: "idem_r2_x_29_blank",
             parts: [
-              { mediaIds: [], text: "Root tweet at 29/30 with blank firstComment" },
+              { mediaIds: [], text: "Root tweet at 199/200 with blank firstComment" },
               { mediaIds: [], text: "   " },
             ],
             postId: post29Blank,
@@ -1869,14 +1883,15 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         expect(run29Blank.publishedTargets).toBe(1);
         expect(xTweetCreates).toBe(1);
 
-        // Scenario 2: Free workspace at 28/30 with firstComment -> publishes 2 tweets and records postCount: 2!
+        // Scenario 2: Pro workspace at 198/200 with firstComment -> publishes 2 tweets and records postCount: 2!
         const ws28 = yield* seedWorkspaceAccounts({
           platforms: ["x"],
           workspaceId: "ws_r2_x_28",
         });
         yield* harness.runtime.control.drain;
+        yield* upgradeToPro(ws28.wsId);
         yield* peal.RecordXPostUsage(
-          new RecordXPostUsage({ hasLink: false, postCount: 28, workspaceId: ws28.wsId }),
+          new RecordXPostUsage({ hasLink: false, postCount: 198, workspaceId: ws28.wsId }),
           { headers: sysHeaders },
         );
         yield* harness.runtime.control.drain;
@@ -1885,11 +1900,11 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         yield* peal.CreatePost(
           new CreatePost({
             idempotencyKey: "idem_r2_x_28",
-            parts: [{ mediaIds: [], text: "Root tweet at 28/30" }],
+            parts: [{ mediaIds: [], text: "Root tweet at 198/200" }],
             postId: post28,
             targets: [
               {
-                firstComment: "Self-reply fitting cleanly at 30/30",
+                firstComment: "Self-reply fitting cleanly at 200/200",
                 platform: "x",
                 socialAccountId: ws28.accountOf("x"),
                 targetId: PostTargetId.make("tgt_r2_x_28"),
@@ -1919,9 +1934,9 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         const ent28 = yield* peal.WorkspaceEntitlements.get(ws28.wsId, {
           headers: ws28.ownerHeaders,
         });
-        expect(ent28?.xStandardPostsUsed).toBe(30);
+        expect(ent28?.xStandardPostsUsed).toBe(200);
 
-        // Scenario 3: Downgraded Free workspace with stale `atCostCapped` at included allowance -> blocked before XAdapter!
+        // Scenario 3: Downgraded Free workspace with stale `atCostCapped` -> blocked before XAdapter!
         const wsIneligibleFree = yield* seedWorkspaceAccounts({
           platforms: ["x"],
           workspaceId: "ws_r2_x_ineligible_free",
@@ -1951,14 +1966,6 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
             stripeCustomerId: "cus_stale_free",
             stripeSubscriptionId: null,
             tier: "free",
-            workspaceId: wsIneligibleFree.wsId,
-          }),
-          { headers: sysHeaders },
-        );
-        yield* peal.RecordXPostUsage(
-          new RecordXPostUsage({
-            hasLink: false,
-            postCount: 30,
             workspaceId: wsIneligibleFree.wsId,
           }),
           { headers: sysHeaders },
@@ -2079,6 +2086,209 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         expect(runIneligible.publishedTargets).toBe(0);
         expect(xTweetCreates).toBe(beforeBlockedCreates);
       }).pipe(Effect.provide(harness.fullLayer));
+    },
+  );
+
+  it.live(
+    "publishes to X from Free only with the workspace's own X app or when self-hosted, and says why otherwise",
+    () => {
+      const xTweets: string[] = [];
+      const fakeHttp = PublicHttpFake((req) => {
+        const url = new URL(req.url);
+        if (url.hostname === "api.x.com" && url.pathname.endsWith("/tweets")) {
+          xTweets.push(decodeRequestText(req));
+          return {
+            body: JSON.stringify({ data: { id: `tw_free_${String(xTweets.length)}` } }),
+            status: 201,
+          };
+        }
+        return { body: "{}", status: 200 };
+      });
+      const blueskyStub: SocialPlatformAdapter = {
+        fetchNativePosts: () => Effect.succeed([]),
+        platform: "bluesky",
+        publish: () =>
+          Effect.succeed({
+            externalPostId: "at://free/1",
+            liveVerified: true,
+            mode: "direct" as const,
+            permalink: "https://bsky.app/free/1",
+            platform: "bluesky" as const,
+            threadIds: ["at://free/1"],
+            warnings: [],
+          }),
+        verifyLive: (_c, externalPostId) =>
+          Effect.succeed({
+            externalPostId,
+            platform: "bluesky" as const,
+            publiclyVisible: true,
+            verified: true,
+          }),
+      };
+
+      const publish = (
+        runtime: ReturnType<typeof makePealRuntimeInMemory>,
+        ws: Effect.Success<ReturnType<typeof seedWorkspaceAccounts>>,
+        input: {
+          readonly id: string;
+          readonly platforms: readonly SocialPlatform[];
+          readonly text: string;
+        },
+      ) =>
+        Effect.gen(function* () {
+          const peal = yield* PealApi.Client;
+          const postId = PostId.make(input.id);
+          yield* peal.CreatePost(
+            new CreatePost({
+              idempotencyKey: `idem_${input.id}`,
+              parts: [{ mediaIds: [], text: input.text }],
+              postId,
+              targets: input.platforms.map((platform) => ({
+                platform,
+                socialAccountId: ws.accountOf(platform),
+                targetId: PostTargetId.make(`tgt_${input.id}_${platform}`),
+              })),
+              workspaceId: ws.wsId,
+            }),
+            { headers: ws.ownerHeaders },
+          );
+          const nowMs = yield* Clock.currentTimeMillis;
+          yield* peal.SchedulePost(
+            new SchedulePost({
+              postId,
+              scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: ws.wsId,
+            }),
+            { headers: ws.ownerHeaders },
+          );
+          yield* waitForPendingJob(runtime, `pub_${ws.wsId}_${postId}`);
+          const run = yield* runPostDispatchOnce(10);
+          yield* runtime.control.drain;
+
+          return { run, xFailure: xFailureReasons.get(input.id) };
+        });
+
+      const xFailureReasons = new Map<string, string | null>();
+      let hideEntitlements = false;
+      const cloud = makeHarness({
+        billingEnabled: true,
+        fakeHttpLayer: fakeHttp,
+        socialAdapters: { bluesky: blueskyStub },
+        wrapPealClient: (base) => ({
+          ...base,
+          RecordTargetOutcome: (cmd, opts) => {
+            xFailureReasons.set(cmd.postId, cmd.failureReason);
+            return base.RecordTargetOutcome(cmd, opts);
+          },
+          WorkspaceEntitlements: {
+            ...base.WorkspaceEntitlements,
+            get: (key, opts) =>
+              hideEntitlements ? Effect.succeed(null) : base.WorkspaceEntitlements.get(key, opts),
+          },
+        }),
+      });
+      const selfHosted = makeHarness({ billingEnabled: false, fakeHttpLayer: fakeHttp });
+
+      return Effect.gen(function* () {
+        yield* Effect.gen(function* () {
+          const auth = yield* AuthService;
+          const peal = yield* PealApi.Client;
+          const vault = yield* TokenVault;
+          const ws = yield* seedWorkspaceAccounts({
+            platforms: ["x", "bluesky"],
+            workspaceId: "ws_free_x",
+          });
+          yield* cloud.runtime.control.drain;
+
+          // Cloud Free: X fails before any X call, the other network still publishes.
+          const blocked = yield* publish(cloud.runtime, ws, {
+            id: "post_free_plain",
+            platforms: ["bluesky", "x"],
+            text: "No X on Free",
+          });
+          expect(blocked.run.publishedTargets).toBe(1);
+          expect(blocked.run.failedTargets).toBe(1);
+          expect(blocked.xFailure).toContain("The Free plan doesn't include X posts");
+
+          // A link must not switch the message to "remove the link": that wouldn't help on Free.
+          const blockedLink = yield* publish(cloud.runtime, ws, {
+            id: "post_free_link",
+            platforms: ["x"],
+            text: "Link https://example.com/free",
+          });
+          expect(blockedLink.xFailure).toContain("The Free plan doesn't include X posts");
+          expect(xTweets).toHaveLength(0);
+
+          // Cloud billing that isn't set up yet must wait, not publish through Peal's X app.
+          hideEntitlements = true;
+          const notReady = yield* publish(cloud.runtime, ws, {
+            id: "post_free_not_ready",
+            platforms: ["x"],
+            text: "Billing not ready",
+          });
+          hideEntitlements = false;
+          expect(notReady.run.publishedTargets).toBe(0);
+          expect(notReady.run.failedTargets).toBe(0);
+          expect(notReady.run.retriedJobs).toBe(1);
+          expect(xTweets).toHaveLength(0);
+
+          // Cloud Free with its own X app: standard and link posts both publish.
+          const sysHeaders = yield* auth.internalSystemHeaders("free-byo-test");
+          yield* vault.storeByoXAppCredentials({
+            clientId: "byo_free_client",
+            clientSecret: Redacted.make("byo_free_secret_synthetic"),
+            workspaceId: ws.wsId,
+          });
+          yield* peal.SetByoXAppConfigured(
+            new SetByoXAppConfigured({ configured: true, workspaceId: ws.wsId }),
+            { headers: sysHeaders },
+          );
+          yield* peal.ConfigureXGuardrail(
+            new ConfigureXGuardrail({
+              mode: "byoApp",
+              monthlyCapCents: 0,
+              workspaceId: ws.wsId,
+            }),
+            { headers: ws.ownerHeaders },
+          );
+          yield* vault.storeSocialCredential({
+            accountRefId: ws.accountOf("x"),
+            credentials: makeCreds("ext_x_ws_free_x", "@x_acct"),
+            expiresAtMs: null,
+            oauthClientId: "byo_free_client",
+            platform: "x",
+            refreshToken: null,
+            scopes: "publish",
+            workspaceId: ws.wsId,
+            xAnalyticsOptIn: false,
+          });
+          yield* cloud.runtime.control.drain;
+          for (const [id, text] of [
+            ["post_free_byo", "Own app"],
+            ["post_free_byo_link", "Own app https://example.com/free"],
+          ] as const) {
+            const allowed = yield* publish(cloud.runtime, ws, { id, platforms: ["x"], text });
+            expect(allowed.run.publishedTargets).toBe(1);
+          }
+          expect(xTweets).toHaveLength(2);
+        }).pipe(Effect.provide(cloud.fullLayer));
+
+        yield* Effect.gen(function* () {
+          const ws = yield* seedWorkspaceAccounts({
+            platforms: ["x"],
+            workspaceId: "ws_self_hosted_x",
+          });
+          yield* selfHosted.runtime.control.drain;
+          const allowed = yield* publish(selfHosted.runtime, ws, {
+            id: "post_self_hosted_x",
+            platforms: ["x"],
+            text: "Self-hosted https://example.com/ok",
+          });
+          expect(allowed.run.publishedTargets).toBe(1);
+          expect(xTweets).toHaveLength(3);
+        }).pipe(Effect.provide(selfHosted.fullLayer));
+      });
     },
   );
 

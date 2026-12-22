@@ -1,4 +1,4 @@
-import { isXLinkPostBlocked } from "@peal/shared/Pricing";
+import { isXLinkPostBlocked, isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
 import type { PealFilterBarMenu } from "@peal/ui/app";
 import { PealButton, PealCard, PealIcon, pealIcons } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
@@ -167,6 +167,11 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         savedNotice: model.composerSavedNotice,
         timeZone: workspace.timezone,
         xLinkPostsBlockedOnCloud: isXLinkPostBlocked({
+          billingEnabled: model.serverBillingEnabled ?? workspace.planTier !== "selfHosted",
+          tier: workspace.planTier,
+          xBillingMode: workspace.xBillingMode,
+        }),
+        xPostsUnavailableOnPlan: isXPostingUnavailableOnPlan({
           billingEnabled: model.serverBillingEnabled ?? workspace.planTier !== "selfHosted",
           tier: workspace.planTier,
           xBillingMode: workspace.xBillingMode,

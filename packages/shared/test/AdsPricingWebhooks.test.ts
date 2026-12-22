@@ -10,6 +10,7 @@ import {
   MediaAssetId,
   WorkspaceId,
 } from "../src/Ids.ts";
+import type { PlanTier, XBillingMode } from "../src/Pricing.ts";
 import {
   canUseAtCostCappedX,
   computeXPostUsageChargeCents,
@@ -17,6 +18,7 @@ import {
   entitlementsFor,
   hasUsageMonthAdvanced,
   isXLinkPostBlocked,
+  isXPostingUnavailableOnPlan,
   planRateCard,
   utcYearMonth,
   xApiCostCents,
@@ -309,17 +311,27 @@ describe("Standard Webhooks catalogue", () => {
       computeXPostUsageChargeCents({
         billingEnabled: true,
         postCount: 2,
-        standardPostsUsed: 28,
-        tier: "free",
+        standardPostsUsed: 198,
+        tier: "pro",
         xBillingMode: "includedAllowance",
       }),
     ).toBe(0);
+    // Free includes no X posts, so the first one is already over.
+    expect(
+      computeXPostUsageChargeCents({
+        billingEnabled: true,
+        postCount: 1,
+        standardPostsUsed: 0,
+        tier: "free",
+        xBillingMode: "includedAllowance",
+      }),
+    ).toBe(2);
     expect(
       computeXPostUsageChargeCents({
         billingEnabled: true,
         postCount: 4,
-        standardPostsUsed: 28,
-        tier: "free",
+        standardPostsUsed: 198,
+        tier: "pro",
         xBillingMode: "atCostCapped",
       }),
     ).toBe(4);
@@ -332,5 +344,24 @@ describe("Standard Webhooks catalogue", () => {
         xBillingMode: "atCostCapped",
       }),
     ).toBe(6);
+  });
+
+  it("blocks X posting only on a Cloud plan with no X posts and no own X app", () => {
+    const blocked = (
+      tier: PlanTier,
+      xBillingMode: XBillingMode = "includedAllowance",
+      billingEnabled = true,
+    ) => isXPostingUnavailableOnPlan({ billingEnabled, tier, xBillingMode });
+
+    expect(planRateCard.free.includedMonthlyStandardXPosts).toBe(0);
+    expect(blocked("free")).toBe(true);
+    // A downgraded workspace can keep a stale `atCostCapped`; it still can't pay for overage.
+    expect(blocked("free", "atCostCapped")).toBe(true);
+    expect(blocked("free", "byoApp")).toBe(false);
+    expect(blocked("free", "includedAllowance", false)).toBe(false);
+    expect(blocked("selfHosted")).toBe(false);
+    for (const tier of ["pro", "agency", "scale"] as const) {
+      expect(blocked(tier)).toBe(false);
+    }
   });
 });

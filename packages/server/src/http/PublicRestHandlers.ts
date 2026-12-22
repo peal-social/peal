@@ -40,6 +40,7 @@ import {
   WorkspaceId,
 } from "@peal/shared/Ids";
 import { hasXLink, validatePostPart, validateTikTokDisclosures } from "@peal/shared/PostText";
+import { isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
 import type { ApiScope } from "@peal/shared/Roles";
 import { roleHasCapability } from "@peal/shared/Roles";
 import { TimeZone } from "@peal/shared/TimeZone";
@@ -1070,6 +1071,20 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           return Effect.succeed({ actor, workspaceId: actor.workspaceId });
         }),
       );
+
+    // Validation still answers when billing can't be read; the publish worker makes the final check.
+    const isXUnavailableForWorkspace = (
+      workspaceId: string,
+      headers: Headers.Headers,
+    ): Effect.Effect<boolean> =>
+      Option.isSome(maybePealClient)
+        ? maybePealClient.value.WorkspaceEntitlements.get(WorkspaceId.make(workspaceId), {
+            headers,
+          }).pipe(
+            Effect.map((view) => view !== null && isXPostingUnavailableOnPlan(view)),
+            Effect.orElseSucceed(() => false),
+          )
+        : Effect.succeed(false);
 
     const MEDIA_MIME_BY_EXTENSION = new Map<string, string>([
       [".gif", "image/gif"],
@@ -2309,7 +2324,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("validatePost", ({ payload, request }) =>
         Effect.gen(function* () {
-          yield* requireWorkspace(request.headers, {
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
             requiredApiScope: "workspace:read",
             requiredCapability: "workspace:read",
           });
@@ -2319,7 +2334,21 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           const warnings: PostValidationDiagnostic<(typeof payload.targets)[number]["platform"]>[] =
             [];
 
+          const xTargetsUnavailable =
+            payload.targets.some((target) => target.platform === "x") &&
+            (yield* isXUnavailableForWorkspace(workspaceId, request.headers));
+
           for (const target of payload.targets) {
+            if (target.platform === "x" && xTargetsUnavailable) {
+              issues.push({
+                code: "X_POSTS_NOT_INCLUDED",
+                message:
+                  "The Free plan doesn't include X posts. Upgrade, or add your own X app in Settings → Billing.",
+                partIndex: 0,
+                platform: target.platform,
+                targetId: target.targetId,
+              });
+            }
             const diag = collectTargetValidationDiagnostics(target, payload.parts);
             issues.push(...diag.issues);
             warnings.push(...diag.warnings);

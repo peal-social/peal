@@ -144,6 +144,8 @@ export interface ComposerViewOptions<M> {
   readonly timeZone: string;
   /** True on Peal Cloud unless the workspace uses BYO X App (`byoApp`) or self-hosted mode. */
   readonly xLinkPostsBlockedOnCloud: boolean;
+  /** True on a Peal Cloud plan with no X posts (Free) when the workspace doesn't use its own X app. */
+  readonly xPostsUnavailableOnPlan?: boolean;
   /** False when the server has not enabled Google's `youtube.force-ssl` comment scope. */
   readonly youtubeFirstCommentEnabled?: boolean;
 }
@@ -648,6 +650,7 @@ export const evaluateComposerDraft = (
   xLinkPostsBlockedOnCloud = true,
   connections?: readonly SampleConnection[],
   youtubeFirstCommentEnabled = true,
+  xPostsUnavailableOnPlan = false,
 ) => {
   const selectedMedia = resolveSelectedMedia(draft.mediaIds, mediaAssets);
   const selectedMediaInputs = toMediaValidationInputs(selectedMedia);
@@ -671,7 +674,10 @@ export const evaluateComposerDraft = (
   const xMainHasLink = xMainLinks.length > 0;
   const xDetectedLinks = [...xMainLinks, ...xReplyLinks, ...xReadOnlyLinks];
   const xHasLink = xDetectedLinks.length > 0;
-  const xLinkBlocked = xHasLink && (xLinkPostsBlockedOnCloud || !draft.xLinkCapConfirmed);
+  const xPlanBlocked = xSelected && xPostsUnavailableOnPlan;
+  // Removing the link can't unblock a plan without X posts, so only the plan notice is shown.
+  const xLinkBlocked =
+    !xPlanBlocked && xHasLink && (xLinkPostsBlockedOnCloud || !draft.xLinkCapConfirmed);
   const connectedPlatforms =
     connections !== undefined ? new Set(connections.map((item) => item.platform)) : null;
   const trimmedFirstComment = draft.firstComment.trim();
@@ -710,6 +716,13 @@ export const evaluateComposerDraft = (
     const allIssues: { readonly code: string; readonly message: string }[] = variantResults.flatMap(
       (item) => item.issues,
     );
+
+    if (platform === "x" && xPlanBlocked) {
+      allIssues.push({
+        code: "x_not_on_plan",
+        message: "The Free plan doesn't include X posts.",
+      });
+    }
 
     if (connectedPlatforms !== null && !connectedPlatforms.has(platform)) {
       allIssues.push({
@@ -757,6 +770,7 @@ export const evaluateComposerDraft = (
     xHasLink,
     xLinkBlocked,
     xMainHasLink,
+    xPlanBlocked,
     xSelected,
     xUsesComposer,
   };
@@ -779,6 +793,7 @@ export const ComposerStickyFooter = <M>(
       options.xLinkPostsBlockedOnCloud,
       options.connections,
       options.youtubeFirstCommentEnabled,
+      options.xPostsUnavailableOnPlan,
     );
   const scheduleInputValue =
     draft.scheduledAtLocal ?? utcToLocalDateTimeInput(draft.scheduledAt, options.timeZone);
@@ -877,6 +892,7 @@ export const ComposerView = <M>(
     xHasLink,
     xLinkBlocked,
     xMainHasLink,
+    xPlanBlocked,
     xSelected,
     xUsesComposer,
   } =
@@ -887,6 +903,7 @@ export const ComposerView = <M>(
       options.xLinkPostsBlockedOnCloud,
       options.connections,
       options.youtubeFirstCommentEnabled,
+      options.xPostsUnavailableOnPlan,
     );
   const checkCount = Math.max(1, issueCount + (xLinkBlocked ? 1 : 0));
   const connectedPlatforms = new Set(options.connections.map((item) => item.platform));
@@ -1032,7 +1049,23 @@ export const ComposerView = <M>(
             rows: 5,
             value: draft.text,
           }),
+          xPlanBlocked &&
+            PealCallout(h, {
+              action: [
+                PealButton(h, {
+                  children: ["Remove X"],
+                  onPress: options.onTogglePlatform("x"),
+                  size: "sm",
+                  variant: "danger",
+                }),
+              ],
+              body: "Remove X to schedule this post to your other networks. To post to X, upgrade or add your own X app in Settings → Billing.",
+              key: "composer-x-not-on-plan",
+              title: "The Free plan doesn't include X posts",
+              tone: "danger",
+            }),
           xHasLink &&
+            !xPlanBlocked &&
             options.xLinkPostsBlockedOnCloud &&
             PealCallout(h, {
               action: [

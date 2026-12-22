@@ -60,7 +60,7 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
   free: {
     adsWriteApprovalEnabled: false,
     clientConnectLinksIncluded: false,
-    includedMonthlyStandardXPosts: 30,
+    includedMonthlyStandardXPosts: 0,
     maxSocialAccounts: 3,
     mcpAndApiIncluded: true,
     monthlyPriceUsdCents: 0,
@@ -118,6 +118,21 @@ export const isXLinkPostBlocked = (input: {
     input.tier !== "selfHosted",
     input.xBillingMode !== "byoApp",
   ]);
+
+/**
+ * Returns `true` when a Peal Cloud plan includes no X posts at all, so nothing can be published to X
+ * until the workspace upgrades or uses its own X Developer App (`byoApp`). This does not depend on
+ * the month or on usage, unlike an allowance that has run out.
+ */
+export const isXPostingUnavailableOnPlan = (input: {
+  readonly billingEnabled: boolean;
+  readonly tier: PlanTier;
+  readonly xBillingMode: XBillingMode;
+}): boolean =>
+  Boolean.and(
+    isXLinkPostBlocked(input),
+    entitlementsFor(input.tier, input.billingEnabled).includedMonthlyStandardXPosts === 0,
+  );
 
 /**
  * Returns `true` when a workspace is eligible to bill X overages under `atCostCapped`:

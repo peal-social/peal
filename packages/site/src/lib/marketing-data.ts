@@ -29,6 +29,11 @@ export const planComparisonColumns = [
   "Self-Hosted",
 ] as const;
 
+const xPostsCell = (included: number | null): string =>
+  included === 0
+    ? "0 (BYO X App)"
+    : String(included ?? "Unlimited (BYO X App)");
+
 export const planComparisonRows: readonly ComparisonRow[] = [
   {
     category: "workspace",
@@ -61,11 +66,11 @@ export const planComparisonRows: readonly ComparisonRow[] = [
     category: "publishing",
     feature: "Included monthly standard X posts",
     values: [
-      String(planRateCard.free.includedMonthlyStandardXPosts ?? 0),
-      String(planRateCard.pro.includedMonthlyStandardXPosts ?? 0),
-      String(planRateCard.agency.includedMonthlyStandardXPosts ?? 0),
-      String(planRateCard.scale.includedMonthlyStandardXPosts ?? 0),
-      "Unlimited (BYO X App)",
+      xPostsCell(planRateCard.free.includedMonthlyStandardXPosts),
+      xPostsCell(planRateCard.pro.includedMonthlyStandardXPosts),
+      xPostsCell(planRateCard.agency.includedMonthlyStandardXPosts),
+      xPostsCell(planRateCard.scale.includedMonthlyStandardXPosts),
+      xPostsCell(planRateCard.selfHosted.includedMonthlyStandardXPosts),
     ],
   },
   {
@@ -141,7 +146,7 @@ export const marketingFaqItems: readonly FaqEntry[] = [
   },
   {
     answer:
-      "On Peal Cloud, standard X posts ($0.015) are included in your plan allowance while $0.20 external-link posts are flagged and blocked during pre-flight validation with 1-click link stripping. Bring your own X App or self-host to lift that guardrail.",
+      "X charges for every API post: $0.015 for a standard post and $0.20 for one with a link. Paid Peal Cloud plans include a monthly number of standard X posts and block links, which you can remove for X in one click. The Free plan includes no X posts. On any plan, you can bring your own X App or self-host to post to X with links.",
     question: "Why does Peal pre-flight warn on X links?",
   },
 ];

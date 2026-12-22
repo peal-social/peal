@@ -1,6 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import * as PgClient from "@effect/sql-pg/PgClient";
-import { ApprovePostResponseDto, ValidatePostResponseDto } from "@peal/domain";
+import {
+  ApprovePostResponseDto,
+  InitializeBilling,
+  PealApi,
+  ValidatePostResponseDto,
+} from "@peal/domain";
 import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -31,7 +36,7 @@ const ownerId = UserId.make("usr_preflight_owner");
 const ValidateEnvelope = Schema.Struct({ data: ValidatePostResponseDto });
 const ApproveEnvelope = Schema.Struct({ data: ApprovePostResponseDto });
 
-const makeServerLayer = () => {
+const makeServerLayer = (billingEnabled?: boolean) => {
   const payments = makePaymentProviderMemory();
   const dispatcher = makePublishDispatcherMemory();
   const executor = makeAdExecutorMemory();
@@ -62,6 +67,14 @@ const makeServerLayer = () => {
   const seed = Layer.effectDiscard(
     Effect.gen(function* () {
       const auth = yield* AuthService;
+      if (billingEnabled !== undefined) {
+        const peal = yield* PealApi.Client;
+        yield* peal.InitializeBilling(
+          new InitializeBilling({ billingEnabled, workspaceId: wsId }),
+          { headers: yield* auth.internalSystemHeaders("preflight-seed") },
+        );
+        yield* runtime.control.drain;
+      }
       yield* auth.registerApiKey({
         apiKeyId: ApiKeyId.make("key_pf_1"),
         revoked: false,
@@ -192,6 +205,35 @@ describe("PR #5 Pre-flight validation, HumanSession YouTube approval & rotating-
 
     expect(result.completed).toBe(10);
     expect(result.maxActive).toBe(1);
+  });
+
+  it("reports X targets as not included for a Free Cloud workspace, and not when self-hosted", async () => {
+    const xIssueCodes = async (billingEnabled: boolean) => {
+      const { dispose, handler } = HttpRouter.toWebHandler(makeServerLayer(billingEnabled));
+      try {
+        const res = await handler(
+          new Request("https://api.peal.example/v1/posts/validate", {
+            body: JSON.stringify({
+              parts: [{ text: "No link here" }],
+              targets: [
+                { platform: "x", targetId: "tgt_x" },
+                { platform: "bluesky", targetId: "tgt_bsky" },
+              ],
+            }),
+            headers: { authorization: "Bearer sk_pf_1", "content-type": "application/json" },
+            method: "POST",
+          }),
+        );
+        expect(res.status).toBe(200);
+        const { data } = Schema.decodeUnknownSync(ValidateEnvelope)(await res.json());
+        return data.issues.map((issue) => `${issue.targetId}:${issue.code}`);
+      } finally {
+        await dispose();
+      }
+    };
+
+    expect(await xIssueCodes(true)).toEqual(["tgt_x:X_POSTS_NOT_INCLUDED"]);
+    expect(await xIssueCodes(false)).toEqual([]);
   });
 
   it("validates TikTok disclosures, X link cost warnings, YouTube HumanSession approval, and CORS Idempotency-Key", async () => {
