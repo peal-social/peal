@@ -16,6 +16,7 @@ import {
   InvitationId,
   InviteMember,
   MarkMediaReady,
+  maxPostTitleLength,
   PealApi,
   ProposeAdChange,
   RegisterWebhookEndpoint,
@@ -72,7 +73,7 @@ import * as RpcClient from "effect/rpc/RpcClient";
 import * as RpcClientError from "effect/rpc/RpcClientError";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Schema from "effect/Schema";
-import { mergeEnterpriseStateIntoWorkspace } from "../app/AppHelpers.ts";
+import { derivePostTitle, mergeEnterpriseStateIntoWorkspace } from "../app/AppHelpers.ts";
 import { formatMediaDimensions } from "../app/MediaProbe.ts";
 import {
   dayOfWeekInZone,
@@ -377,6 +378,7 @@ type DomainPostSummaryEntry = {
     readonly status?: string;
     readonly targetId?: string;
   }>;
+  readonly title?: string;
 };
 
 type DomainPostsViewRecord = Readonly<Record<string, DomainPostSummaryEntry>>;
@@ -427,11 +429,14 @@ const resolvePostCopy = (summary: DomainPostSummaryEntry, existing: SamplePost |
   const firstPart = parts[0];
   const followPart = parts[1];
   const text = firstPart?.text ?? summary.previewText;
-  const derivedTitle =
-    existing?.title ?? (text.split("\n")[0]?.slice(0, 64).trim() || "Untitled post");
+  const serverTitle = summary.title?.trim() ?? "";
+  const hasServerTitle = serverTitle.length > 0;
+  const title = hasServerTitle ? serverTitle : derivePostTitle(text);
+  const titleDerived = !hasServerTitle;
+  const titleSynced = summary.title !== undefined;
   const mediaIds = firstPart !== undefined ? [...firstPart.mediaIds] : (existing?.mediaIds ?? []);
   const threadFollowUp = followPart?.text ?? existing?.threadFollowUp ?? "";
-  return { derivedTitle, mediaIds, text, threadFollowUp };
+  return { mediaIds, text, threadFollowUp, title, titleDerived, titleSynced };
 };
 
 const resolvePostSchedule = (
@@ -634,7 +639,9 @@ const mapDomainPostEntry = (
     text: copy.text,
     threadFollowUp: copy.threadFollowUp,
     tiktokMode: resolveTiktokDeliveryMode(targets, existing),
-    title: copy.derivedTitle,
+    title: copy.title,
+    titleDerived: copy.titleDerived,
+    titleSynced: copy.titleSynced,
     xOverrideText: xOverrides.xOverrideText,
   };
 };
@@ -1610,6 +1617,7 @@ export const savePostRpc = (input: {
   readonly threadFollowUp: string;
   readonly tiktokMode: "directPost" | "draftInbox";
   readonly timeZone: string;
+  readonly title?: string | undefined;
   readonly workspaceId: string;
   readonly xOverrideText: string;
   readonly xThreadFollowUpOverride: string | null;
@@ -1650,6 +1658,8 @@ export const savePostRpc = (input: {
       : null);
   const postId = PostId.make(existingOrPendingId ?? nextOpaqueId("post"));
   const resolvedTz = TimeZone.make(resolvedTzName);
+  const titleField =
+    input.title !== undefined ? { title: input.title.trim().slice(0, maxPostTitleLength) } : {};
 
   return runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
     Effect.gen(function* () {
@@ -1661,6 +1671,7 @@ export const savePostRpc = (input: {
               parts,
               postId,
               targets,
+              ...titleField,
               workspaceId: wsId,
             }),
             { headers },
@@ -1672,6 +1683,7 @@ export const savePostRpc = (input: {
                   parts,
                   postId,
                   targets,
+                  ...titleField,
                   workspaceId: wsId,
                 }),
                 { headers },
@@ -1684,6 +1696,7 @@ export const savePostRpc = (input: {
             parts,
             postId,
             targets,
+            ...titleField,
             workspaceId: wsId,
           }),
           { headers },

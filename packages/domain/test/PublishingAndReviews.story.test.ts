@@ -35,6 +35,7 @@ import { mergeTargetsOnPostUpdate, Post, PostState } from "../src/publishing/Pos
 import {
   CancelPost,
   CreatePost,
+  maxPostTitleLength,
   PostCancelled,
   PostCannotSchedule,
   PostCreated,
@@ -44,6 +45,7 @@ import {
   PostScheduled,
   PostSubmittedForReview,
   PostTargetSpec,
+  PostTitle,
   PostUpdated,
   RecordTargetLiveVerification,
   RecordTargetOutcome,
@@ -2307,7 +2309,7 @@ describe("Publishing & Reviews models", () => {
     },
   );
 
-  it("decodes legacy PostPart, PostTargetSpec, PostSummaryTarget, and PostState payloads omitting firstComment and altTextByMediaId", () => {
+  it("decodes legacy PostPart, PostTargetSpec, PostSummaryTarget, PostCreated, PostUpdated, and PostState payloads omitting firstComment, altTextByMediaId, and title", () => {
     const legacyPart = Schema.decodeSync(PostPart)({
       mediaIds: ["med_legacy_1"],
       text: "Legacy post body",
@@ -2328,6 +2330,39 @@ describe("Publishing & Reviews models", () => {
       targetId: "tgt_legacy_2",
     });
     expect(legacySummaryTarget.firstComment).toBeUndefined();
+
+    const legacyCreated = Schema.decodeSync(PostCreated)({
+      _tag: "PostCreated",
+      idempotencyKey: "idem_legacy_1",
+      parts: [{ mediaIds: ["med_legacy_1"], text: "Legacy post body" }],
+      postId: "post_legacy_1",
+      targets: [
+        {
+          platform: "linkedin",
+          socialAccountId: "sa_legacy_1",
+          targetId: "tgt_legacy_1",
+        },
+      ],
+      workspaceId: "ws_pub",
+    });
+    expect(legacyCreated.title).toBeUndefined();
+    expect(Object.hasOwn(legacyCreated, "title")).toBe(false);
+
+    const legacyUpdated = Schema.decodeSync(PostUpdated)({
+      _tag: "PostUpdated",
+      parts: [{ mediaIds: ["med_legacy_1"], text: "Updated legacy post body" }],
+      postId: "post_legacy_1",
+      targets: [
+        {
+          platform: "linkedin",
+          socialAccountId: "sa_legacy_1",
+          targetId: "tgt_legacy_1",
+        },
+      ],
+      workspaceId: "ws_pub",
+    });
+    expect(legacyUpdated.title).toBeUndefined();
+    expect(Object.hasOwn(legacyUpdated, "title")).toBe(false);
 
     const legacyState = Schema.decodeSync(PostState)({
       _tag: "Existing",
@@ -2359,8 +2394,414 @@ describe("Publishing & Reviews models", () => {
     if (legacyState._tag === "Existing") {
       expect(legacyState.parts[0]?.altTextByMediaId).toBeUndefined();
       expect(legacyState.targets["tgt_legacy_1"]?.spec.firstComment).toBeUndefined();
+      expect(legacyState.title).toBeUndefined();
+      expect(Object.hasOwn(legacyState, "title")).toBe(false);
     }
   });
+
+  it("enforces maxPostTitleLength (200 chars pass, 201 fail) on PostTitle", () => {
+    const exactMax = "a".repeat(maxPostTitleLength);
+    expect(Schema.decodeSync(PostTitle)(exactMax)).toBe(exactMax);
+    expect(Schema.decodeSync(PostTitle)("")).toBe("");
+    expect(() => Schema.decodeSync(PostTitle)("a".repeat(maxPostTitleLength + 1))).toThrow();
+  });
+
+  it.effect(
+    "syncs optional post title across create, omitted-title update, explicit replace/clear, and full publish/retry lifecycle",
+    () => {
+      const titledPostId = PostId.make("post_title_lifecycle_1");
+      const titledPostRef = Post.ref(titledPostId);
+      const untitledPostId = PostId.make("post_title_absent_1");
+      const untitledPostRef = Post.ref(untitledPostId);
+      const clearedPostId = PostId.make("post_title_cleared_1");
+      const clearedPostRef = Post.ref(clearedPostId);
+      const targetId = PostTargetId.make("tgt_title_li_1");
+      const socialAccountId = SocialAccountId.make("sa_title_li_1");
+      const targets = [{ platform: "linkedin" as const, socialAccountId, targetId }];
+      const scheduledAt = DateTime.makeUnsafe("2026-12-26T14:00:00Z");
+
+      return publishingStory(
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        // 1. Create without title -> key absent in WorkspacePosts view (not undefined)
+        Story.when(
+          new CreatePost({
+            idempotencyKey: "idem_title_absent",
+            parts: [{ mediaIds: [], text: "Untitled body" }],
+            postId: untitledPostId,
+            targets,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          untitledPostRef,
+          new PostCreated({
+            idempotencyKey: "idem_title_absent",
+            parts: [{ mediaIds: [], text: "Untitled body" }],
+            postId: untitledPostId,
+            targets,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ postId: untitledPostId }),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          const summary = view.posts[untitledPostId];
+          expect(summary).toBeDefined();
+          if (summary !== undefined) {
+            expect(Object.hasOwn(summary, "title")).toBe(false);
+          }
+        }),
+        // 2. Create with title (padded with spaces) -> view trims it; UpdatePost without title keeps it
+        Story.when(
+          new CreatePost({
+            idempotencyKey: "idem_title_lifecycle",
+            parts: [{ mediaIds: [], text: "Initial body" }],
+            postId: titledPostId,
+            targets,
+            title: "  Q4 Launch Brief  ",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          titledPostRef,
+          new PostCreated({
+            idempotencyKey: "idem_title_lifecycle",
+            parts: [{ mediaIds: [], text: "Initial body" }],
+            postId: titledPostId,
+            targets,
+            title: "  Q4 Launch Brief  ",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ postId: titledPostId }),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          expect(view.posts[titledPostId]?.title).toBe("Q4 Launch Brief");
+        }),
+        Story.when(
+          new UpdatePost({
+            parts: [{ mediaIds: [], text: "Edited body without title" }],
+            postId: titledPostId,
+            targets,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          titledPostRef,
+          new PostUpdated({
+            parts: [{ mediaIds: [], text: "Edited body without title" }],
+            postId: titledPostId,
+            targets,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.cancelScheduledPublish, {
+          postId: titledPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.cancelScheduledPublish, { cancelled: true }),
+        Story.state(titledPostRef, (state) => {
+          expect(state._tag).toBe("Existing");
+          if (state._tag === "Existing") {
+            expect(state.title).toBe("  Q4 Launch Brief  ");
+          }
+        }),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          expect(view.posts[titledPostId]?.title).toBe("Q4 Launch Brief");
+        }),
+        // 3. UpdatePost with new title replaces it
+        Story.when(
+          new UpdatePost({
+            parts: [{ mediaIds: [], text: "Final body" }],
+            postId: titledPostId,
+            targets,
+            title: "  Q4 Launch Final  ",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          titledPostRef,
+          new PostUpdated({
+            parts: [{ mediaIds: [], text: "Final body" }],
+            postId: titledPostId,
+            targets,
+            title: "  Q4 Launch Final  ",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.cancelScheduledPublish, {
+          postId: titledPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.cancelScheduledPublish, { cancelled: true }),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          expect(view.posts[titledPostId]?.title).toBe("Q4 Launch Final");
+        }),
+        // 4. Title survives submit -> review -> schedule -> publish -> fail -> retry -> publish
+        Story.when(new SubmitPostForReview({ postId: titledPostId, workspaceId: wsId })),
+        Story.then(
+          titledPostRef,
+          new PostSubmittedForReview({ postId: titledPostId, workspaceId: wsId }),
+        ),
+        Story.when(
+          new ReviewPost({
+            comment: "Looks great",
+            decision: "approved",
+            postId: titledPostId,
+            reviewerName: "Alex",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          titledPostRef,
+          new PostReviewed({
+            comment: "Looks great",
+            decision: "approved",
+            postId: titledPostId,
+            reviewerName: "Alex",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.when(
+          new SchedulePost({
+            postId: titledPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          titledPostRef,
+          new PostScheduled({
+            approvedByHuman: true,
+            postId: titledPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.enqueueScheduledPublish, {
+          postId: titledPostId,
+          scheduledAt,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.enqueueScheduledPublish, { queued: true }),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventIdentity: "seq_6",
+          eventType: "post.scheduled",
+          postId: titledPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        Story.when(new StartPostPublishing({ postId: titledPostId, workspaceId: wsId })),
+        Story.then(
+          titledPostRef,
+          new PostPublishingStarted({ postId: titledPostId, round: 1, workspaceId: wsId }),
+        ),
+        Story.provide(CurrentActor, system("publish-worker")),
+        Story.when(
+          new RecordTargetOutcome({
+            failureReason: "Transient upstream error",
+            liveVerification: "pending",
+            permalink: null,
+            platformPostId: null,
+            postId: titledPostId,
+            status: "failed",
+            targetId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          titledPostRef,
+          new TargetOutcomeRecorded({
+            failureReason: "Transient upstream error",
+            liveVerification: "pending",
+            nextPostStatus: "failed",
+            permalink: null,
+            platform: "linkedin",
+            platformPostId: null,
+            postId: titledPostId,
+            round: 1,
+            settledTargets: [
+              {
+                failureReason: "Transient upstream error",
+                liveVerification: "pending",
+                permalink: null,
+                platform: "linkedin",
+                socialAccountId,
+                status: "failed",
+                targetId,
+              },
+            ],
+            socialAccountId,
+            status: "failed",
+            targetId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventIdentity: "seq_8",
+          eventType: "post.failed",
+          postId: titledPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        ...expectStubbedWorkspaceWebhook(titledPostId),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(new StartPostPublishing({ postId: titledPostId, workspaceId: wsId })),
+        Story.then(
+          titledPostRef,
+          new PostPublishingStarted({ postId: titledPostId, round: 2, workspaceId: wsId }),
+        ),
+        Story.provide(CurrentActor, system("publish-worker")),
+        Story.when(
+          new RecordTargetOutcome({
+            failureReason: null,
+            liveVerification: "verifiedPublic",
+            permalink: "https://linkedin.example/posts/title-final",
+            platformPostId: "li_title_final",
+            postId: titledPostId,
+            status: "published",
+            targetId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          titledPostRef,
+          new TargetOutcomeRecorded({
+            failureReason: null,
+            liveVerification: "verifiedPublic",
+            nextPostStatus: "published",
+            permalink: "https://linkedin.example/posts/title-final",
+            platform: "linkedin",
+            platformPostId: "li_title_final",
+            postId: titledPostId,
+            round: 2,
+            settledTargets: [
+              {
+                failureReason: null,
+                liveVerification: "verifiedPublic",
+                permalink: "https://linkedin.example/posts/title-final",
+                platform: "linkedin",
+                socialAccountId,
+                status: "published",
+                targetId,
+              },
+            ],
+            socialAccountId,
+            status: "published",
+            targetId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventIdentity: "seq_10",
+          eventType: "post.published",
+          postId: titledPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        ...expectStubbedWorkspaceWebhook(titledPostId),
+        Story.state(titledPostRef, (state) => {
+          expect(state._tag).toBe("Existing");
+          if (state._tag === "Existing") {
+            expect(state.status).toBe("published");
+            expect(state.title).toBe("  Q4 Launch Final  ");
+          }
+        }),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          expect(view.posts[titledPostId]?.status).toBe("published");
+          expect(view.posts[titledPostId]?.title).toBe("Q4 Launch Final");
+        }),
+        // 5. Clearing title with "" and "   " stores "" in the view (with key present)
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new CreatePost({
+            idempotencyKey: "idem_title_clear",
+            parts: [{ mediaIds: [], text: "Clearable post" }],
+            postId: clearedPostId,
+            targets,
+            title: "Initial title",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          clearedPostRef,
+          new PostCreated({
+            idempotencyKey: "idem_title_clear",
+            parts: [{ mediaIds: [], text: "Clearable post" }],
+            postId: clearedPostId,
+            targets,
+            title: "Initial title",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ postId: clearedPostId }),
+        Story.when(
+          new UpdatePost({
+            parts: [{ mediaIds: [], text: "Clearable post" }],
+            postId: clearedPostId,
+            targets,
+            title: "   ",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          clearedPostRef,
+          new PostUpdated({
+            parts: [{ mediaIds: [], text: "Clearable post" }],
+            postId: clearedPostId,
+            targets,
+            title: "   ",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.cancelScheduledPublish, {
+          postId: clearedPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.cancelScheduledPublish, { cancelled: true }),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          const summary = view.posts[clearedPostId];
+          expect(summary).toBeDefined();
+          if (summary !== undefined) {
+            expect(Object.hasOwn(summary, "title")).toBe(true);
+            expect(summary.title).toBe("");
+          }
+        }),
+        Story.when(
+          new UpdatePost({
+            parts: [{ mediaIds: [], text: "Clearable post v2" }],
+            postId: clearedPostId,
+            targets,
+            title: "",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          clearedPostRef,
+          new PostUpdated({
+            parts: [{ mediaIds: [], text: "Clearable post v2" }],
+            postId: clearedPostId,
+            targets,
+            title: "",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.cancelScheduledPublish, {
+          postId: clearedPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.cancelScheduledPublish, { cancelled: true }),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          const summary = view.posts[clearedPostId];
+          expect(summary).toBeDefined();
+          if (summary !== undefined) {
+            expect(Object.hasOwn(summary, "title")).toBe(true);
+            expect(summary.title).toBe("");
+          }
+        }),
+      );
+    },
+  );
 
   it.effect(
     "preserves already-published target outcomes across UpdatePost when targetId shifts after removing or reordering failed targets (R3-F1)",

@@ -411,6 +411,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
               targetId: "tgt_bsky_01",
             },
           ],
+          title: "Peal V2 Launch Announcement",
           workspaceId: "ws_northstar",
         },
       },

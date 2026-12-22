@@ -31,6 +31,7 @@ import {
   PostStatus,
   PostSubmittedForReview,
   PostTargetSpec,
+  PostTitle,
   PostUpdated,
   RecordTargetLiveVerification,
   RecordTargetOutcome,
@@ -67,6 +68,7 @@ export const PostState = Schema.Union([
     status: PostStatus,
     targets: Schema.Record(Schema.String, TargetDeliveryState),
     timeZone: Schema.NullOr(TimeZone),
+    title: Schema.optionalKey(PostTitle),
     workspaceId: WorkspaceId,
   }),
 ]);
@@ -431,6 +433,7 @@ export class Post extends Domain.Aggregate("Post", {
           parts: cmd.parts,
           postId: cmd.postId,
           targets: cmd.targets,
+          ...(cmd.title !== undefined ? { title: cmd.title } : {}),
           workspaceId: cmd.workspaceId,
         }),
       ];
@@ -667,6 +670,7 @@ export class Post extends Domain.Aggregate("Post", {
           parts: cmd.parts,
           postId: cmd.postId,
           targets: cmd.targets,
+          ...(cmd.title !== undefined ? { title: cmd.title } : {}),
           workspaceId: cmd.workspaceId,
         }),
       ];
@@ -692,6 +696,7 @@ export class Post extends Domain.Aggregate("Post", {
       status: "draft" as const,
       targets: buildTargetMap(event.targets),
       timeZone: null,
+      ...(event.title !== undefined ? { title: event.title } : {}),
       workspaceId: event.workspaceId,
     }),
     PostPublishingStarted: (state, event) =>
@@ -743,6 +748,7 @@ export class Post extends Domain.Aggregate("Post", {
               approvedByHuman: false,
               parts: event.parts,
               targets: nextTargets,
+              ...(event.title !== undefined ? { title: event.title } : {}),
             };
           })()
         : state,

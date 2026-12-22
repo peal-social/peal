@@ -679,6 +679,9 @@ export const planBadgeLabel = (workspace: SampleWorkspace): string => {
   return `${planShortName[workspace.planTier]} · ${formatUsdCents(entitlement.monthlyPriceUsdCents)}/mo`;
 };
 
+export const derivePostTitle = (text: string, fallback = "Untitled post"): string =>
+  text.split("\n")[0]?.slice(0, 64).trim() || fallback;
+
 const isCommentCapablePlatform = (platform: string): boolean =>
   platform === "linkedin" ||
   platform === "instagram" ||
@@ -706,6 +709,7 @@ const filterCommentCapableTargetIds = (
 
 export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft => {
   const parsedScheduled = parseUtcDateTime(post.scheduledAt);
+  const draftTitle = post.titleDerived === true ? "" : post.title;
   const scheduleFields =
     parsedScheduled !== null
       ? {
@@ -743,7 +747,7 @@ export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft =
     text: post.text,
     threadFollowUp: post.threadFollowUp,
     tiktokMode: post.tiktokMode,
-    title: post.title,
+    title: draftTitle,
     xLinkCapConfirmed: false,
     xOverrideText: post.xOverrideText,
     xThreadFollowUpOverride: post.xThreadFollowUpOverride ?? null,

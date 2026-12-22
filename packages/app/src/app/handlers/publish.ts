@@ -1,3 +1,4 @@
+import { maxPostTitleLength } from "@peal/domain";
 import { isXLinkPostBlocked } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -33,6 +34,7 @@ import {
   appendToast,
   AppNavigation,
   copyTextSafely,
+  derivePostTitle,
   formatTodayUtcLabel,
   postToDraft,
   reviewTokenOf,
@@ -237,6 +239,7 @@ const buildSavePostCommandArgs = (input: {
   readonly threadFollowUp: string;
   readonly tiktokMode: "directPost" | "draftInbox";
   readonly timeZone: string;
+  readonly title?: string | undefined;
   readonly workspaceId: string;
   readonly xOverrideText: string;
   readonly xThreadFollowUpOverride: string | null;
@@ -270,6 +273,7 @@ const buildSavePostCommandArgs = (input: {
     threadFollowUp: input.threadFollowUp,
     tiktokMode: input.tiktokMode,
     timeZone: input.timeZone,
+    ...(input.title !== undefined ? { title: input.title } : {}),
     workspaceId: input.workspaceId,
     xOverrideText: input.xOverrideText,
     xThreadFollowUpOverride: input.xThreadFollowUpOverride,
@@ -377,6 +381,42 @@ const optionalSavedPostFields = (
     : {}),
 });
 
+const resolveSaveCommandTitle = (
+  draft: { readonly editingPostId: string | null; readonly title: string },
+  editingPost: SamplePost | undefined,
+): string | undefined => {
+  const trimmedTitle = draft.title.trim();
+  if (
+    draft.editingPostId === null ||
+    trimmedTitle.length > 0 ||
+    editingPost?.titleSynced === true
+  ) {
+    return trimmedTitle;
+  }
+
+  return undefined;
+};
+
+const resolveSavedPostTitleFields = (
+  draft: { readonly editingPostId: string | null; readonly text: string; readonly title: string },
+  existingPost: SamplePost | undefined,
+  includeSyncedFlag: boolean,
+) => {
+  const trimmedTitle = draft.title.trim();
+  const hasExplicitTitle = trimmedTitle.length > 0;
+  const titleSynced =
+    includeSyncedFlag &&
+    (draft.editingPostId === null || hasExplicitTitle || existingPost?.titleSynced === true);
+
+  return {
+    title: hasExplicitTitle
+      ? trimmedTitle.slice(0, maxPostTitleLength)
+      : derivePostTitle(draft.text),
+    titleDerived: !hasExplicitTitle,
+    ...(titleSynced ? { titleSynced: true } : {}),
+  };
+};
+
 const buildSavedPostRecord = (input: {
   readonly draft: AppMsg<"PostSavedRemote">["draft"];
   readonly existingPost: SamplePost | undefined;
@@ -403,7 +443,6 @@ const buildSavedPostRecord = (input: {
     targetFirstComments,
   );
   const schedule = resolveSavedPostSchedule(status, draft, existingPost, targetTimeZone, seq);
-  const trimmedTitle = draft.title.trim();
 
   return {
     ...optionalSavedPostFields(
@@ -428,7 +467,7 @@ const buildSavedPostRecord = (input: {
     text: draft.text,
     threadFollowUp: draft.threadFollowUp,
     tiktokMode: draft.tiktokMode,
-    title: trimmedTitle.length > 0 ? trimmedTitle : "Untitled post",
+    ...resolveSavedPostTitleFields(draft, existingPost, true),
     xOverrideText: draft.xOverrideText,
   };
 };
@@ -798,8 +837,11 @@ export const publishHandlers = {
       firstCommentSynced: _firstCommentSynced,
       partsSynced: _partsSynced,
       targetIdByKey: _targetIdByKey,
+      titleDerived: _titleDerived,
+      titleSynced: _titleSynced,
       ...sourceRest
     } = source;
+    const copyTitle = `${source.title.slice(0, maxPostTitleLength - 7)} (Copy)`;
     const copy: SamplePost = {
       ...sourceRest,
       failureReason: null,
@@ -811,7 +853,7 @@ export const publishHandlers = {
       scheduledAtLabel: "Draft",
       sortOrder: source.sortOrder + 1,
       status: "draft",
-      title: `${source.title} (Copy)`,
+      title: copyTitle,
     };
 
     const next = $.evolve({
@@ -848,6 +890,7 @@ export const publishHandlers = {
             threadFollowUp: copy.threadFollowUp,
             tiktokMode: copy.tiktokMode,
             timeZone: workspace.timezone,
+            title: copy.title,
             workspaceId: workspace.id,
             xOverrideText: copy.xOverrideText,
             xThreadFollowUpOverride: null,
@@ -1556,6 +1599,7 @@ export const publishHandlers = {
         workspace.mediaAssets,
         editingPost?.altTextByMediaId,
       );
+      const title = resolveSaveCommandTitle(draftWithPendingId, editingPost);
 
       return $.evolve({
         composerDraft: draftWithPendingId,
@@ -1581,6 +1625,7 @@ export const publishHandlers = {
             threadFollowUp: draftWithPendingId.threadFollowUp,
             tiktokMode: draftWithPendingId.tiktokMode,
             timeZone: workspace.timezone,
+            title,
             workspaceId: workspace.id,
             xOverrideText: draftWithPendingId.xOverrideText,
             xThreadFollowUpOverride: draftWithPendingId.xThreadFollowUpOverride ?? null,
@@ -1647,8 +1692,7 @@ export const publishHandlers = {
       text: normalizedDraft.text,
       threadFollowUp: normalizedDraft.threadFollowUp,
       tiktokMode: normalizedDraft.tiktokMode,
-      title:
-        normalizedDraft.title.trim().length > 0 ? normalizedDraft.title.trim() : "Untitled post",
+      ...resolveSavedPostTitleFields(normalizedDraft, existingPost, false),
       xOverrideText: normalizedDraft.xOverrideText,
       ...(normalizedDraft.xThreadFollowUpOverride !== undefined &&
       normalizedDraft.xThreadFollowUpOverride !== null

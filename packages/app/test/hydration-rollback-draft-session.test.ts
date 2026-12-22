@@ -647,6 +647,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
             threadFollowUp: s.model.composerDraft.threadFollowUp,
             tiktokMode: s.model.composerDraft.tiktokMode,
             timeZone: wsA.timezone,
+            title: "Launch Post",
             workspaceId: wsA.id,
             xOverrideText: s.model.composerDraft.xOverrideText,
             xThreadFollowUpOverride: null,
