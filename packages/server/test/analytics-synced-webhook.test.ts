@@ -1362,4 +1362,63 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
         }),
       ),
   );
+
+  it.effect(
+    "counts a non-finite campaign spend as 0 instead of dropping the whole ad account",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const adAccountId = AdAccountId.make("ad_nan_spend");
+          let dailySyncRan = false;
+          const harness = yield* makeHarness({
+            fetchPaidDaily: () => {
+              dailySyncRan = true;
+
+              return Effect.succeed([]);
+            },
+            fetchPaidMtd: ({ network }) =>
+              Effect.succeed(
+                [Number.NaN, 700, Number.POSITIVE_INFINITY, -50, 12.9].map((spend, idx) => ({
+                  attributionWindow: "1d_view_7d_click" as const,
+                  campaignName: `Campaign ${String(idx)}`,
+                  clicks: 1,
+                  conversionAction: "purchase",
+                  conversionValueUsdCents: 0,
+                  conversions: 0,
+                  currency: "USD",
+                  externalCampaignId: `cmp_${String(idx)}`,
+                  impressions: 10,
+                  network,
+                  spendUsdCents: spend,
+                })),
+              ),
+          });
+
+          yield* connectAd({
+            adAccountId,
+            externalAccountId: "act_nan_spend",
+            network: "meta",
+            ownerHeaders: harness.ownerHeaders,
+            peal: harness.peal,
+            vault: harness.vault,
+            workspaceId: harness.workspaceId,
+          });
+          yield* harness.drain;
+
+          const summary = yield* syncWorkspaceMetricsOnce({
+            workspaceId: harness.workspaceId,
+          }).pipe(Effect.provide(harness.sharedLayer));
+          yield* harness.drain;
+
+          expect(summary.adAccountsSpendSynced).toBe(1);
+          expect(summary.paidCampaignRowsSynced).toBe(5);
+          expect(dailySyncRan).toBe(true);
+
+          const adsView = yield* harness.peal.WorkspaceAds.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
+          });
+          expect(adsView?.accounts[adAccountId]?.currentMonthSpendCents).toBe(712);
+        }),
+      ),
+  );
 });

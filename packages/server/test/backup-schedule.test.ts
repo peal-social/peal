@@ -2,6 +2,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -326,6 +327,10 @@ describe("Backup schedule, pruning, failure safety, and documented SQL parity (T
         expect(Exit.isFailure(cycleExit)).toBe(true);
         if (Exit.isFailure(cycleExit)) {
           expect(String(cycleExit.cause)).toContain("postgres unreachable");
+          // The reason stays a plain sentence: no nested `Cause([Fail(...)])` in the scheduler log.
+          const failure = Cause.squash(cycleExit.cause);
+          expect(failure).toBeInstanceOf(BackupError);
+          expect(String(failure)).not.toContain("Cause(");
         }
 
         // ...AND still pruned the expired backup while keeping the non-expired backup!
@@ -336,6 +341,50 @@ describe("Backup schedule, pruning, failure safety, and documented SQL parity (T
       }
     }).pipe(Effect.provide(BackupPlatformLayer)),
   );
+
+  it("prints an expected CLI failure once, without a stack trace, and exits 1", async () => {
+    const secrets = ["synthetic-db-password", "synthetic-backup-key-0123456789abcdef"];
+    const runCli = async (args: readonly string[]) => {
+      const proc = Bun.spawn(
+        [process.execPath, path.resolve(import.meta.dirname, "../src/backup/main.ts"), ...args],
+        {
+          env: {
+            DATABASE_URL: `postgres://peal:${secrets[0] ?? ""}@127.0.0.1:1/peal`,
+            PATH: process.env["PATH"] ?? "",
+            PEAL_BACKUP_ENCRYPTION_KEY: secrets[1] ?? "",
+            S3_ACCESS_KEY_ID: "synthetic-access-key",
+            S3_BUCKET: "synthetic-bucket",
+            S3_ENDPOINT: "http://127.0.0.1:1",
+            S3_SECRET_ACCESS_KEY: "synthetic-secret-key",
+          },
+          stderr: "pipe",
+          stdout: "pipe",
+        },
+      );
+      const [stdout, stderr, exitCode] = await Promise.all([
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+        proc.exited,
+      ]);
+
+      return { exitCode, stderr, stdout };
+    };
+
+    // One failure before the logging layer exists, one inside a running command.
+    const [badCommand, unreachableStore] = await Promise.all([runCli(["bogus"]), runCli(["list"])]);
+
+    for (const result of [badCommand, unreachableStore]) {
+      expect(result.exitCode).toBe(1);
+      expect(result.stdout).toBe("");
+      expect(result.stderr.trim().split("\n")).toHaveLength(1);
+      expect(result.stderr.startsWith("peal-backup: ")).toBe(true);
+      for (const secret of secrets) {
+        expect(result.stderr).not.toContain(secret);
+      }
+    }
+    expect(badCommand.stderr).toContain('Unknown command "bogus"');
+    expect(unreachableStore.stderr).toContain("BackupStore.list failed");
+  }, 20_000);
 
   it("keeps documented SQL exclusion predicates in SELF_HOST.md and operate.mdx identical to EXCLUDED_DOMAIN_OBJECTS_SQL", () => {
     const repoRoot = path.resolve(import.meta.dirname, "../../..");

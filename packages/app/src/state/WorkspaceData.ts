@@ -1258,7 +1258,6 @@ export const makeEmptyWorkspaceRecord = (input?: {
     auditLogs: [],
     billingCancelled: false,
     byoXAppClientId: null,
-    byoXAppConfigured: false,
     cardOnFile: null,
     changeProposals: [],
     clientConnectLink: "",

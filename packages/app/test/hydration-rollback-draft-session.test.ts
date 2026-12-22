@@ -1592,4 +1592,87 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         }, "/alpha/publish");
       }).pipe(Effect.scoped),
   );
+
+  it.effect("keeps the BYO X app state when only GET byo-app answers 503", () =>
+    Effect.gen(function* () {
+      const wsA = samplePrimaryWorkspace();
+      const s = yield* Story.make(App, {
+        route: AppRoute.SettingsBilling({ params: { workspace: wsA.slug } }),
+      }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/settings/billing`)));
+      s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+      s.send(
+        AppMessage.ByoXAppUpdatedRemote({
+          clientId: "x_client_kept",
+          configured: true,
+          connectionsOnOtherClient: 2,
+          error: null,
+          ok: true,
+          workspaceId: wsA.id,
+        }),
+      );
+      const toastCount = s.model.toasts.length;
+
+      const hydrated = yield* Effect.promise(() =>
+        withMockLiveFetch(
+          Object.assign(
+            async (input: string | URL | Request, init?: RequestInit) => {
+              const url = input instanceof Request ? input.url : String(input);
+              if (url.includes("/byo-app")) {
+                return Response.json(
+                  { error: "Could not load the X app settings. Try again in a moment." },
+                  { status: 503 },
+                );
+              }
+              if (!url.includes("/rpc")) {
+                return Response.json({}, { status: 404 });
+              }
+              const requests = await parseRpcRequests(init?.body);
+
+              return new Response(
+                requests
+                  .map(
+                    (req) =>
+                      `${JSON.stringify({ _tag: "Exit", exit: { _tag: "Success", value: null }, requestId: req.id })}\n`,
+                  )
+                  .join(""),
+                { headers: { "content-type": "application/ndjson" }, status: 200 },
+              );
+            },
+            { preconnect: () => undefined },
+          ),
+          () =>
+            hydrateLiveWorkspaceDetailed(
+              wsA.id,
+              makeEmptyWorkspaceRecord({ id: wsA.id, name: wsA.name, slug: wsA.slug }),
+              {
+                email: "maya@northstar.example",
+                id: "user_maya",
+                name: "Maya Chen",
+                twoFactorEnabled: false,
+              },
+            ),
+        ),
+      );
+      assert.isNull(hydrated.error);
+      assert.include(hydrated.failedSections, "byoXApp");
+      assert.include(hydrated.loadedSections, "members");
+
+      s.send(
+        AppMessage.WorkspaceHydratedRemote({
+          error: hydrated.error,
+          failedSections: [...hydrated.failedSections],
+          hydrationSeq: s.model.workspaceHydrationSeq[wsA.id] ?? 0,
+          loadedSections: ["members", "entitlements"],
+          syncDrafts: false,
+          workspace: hydrated.workspace,
+        }),
+      );
+
+      const after = s.model.snapshot.workspaces[0];
+      assert.equal(after?.byoXAppClientId, "x_client_kept");
+      assert.isTrue(after?.byoXAppConfigured);
+      assert.equal(after?.byoXConnectionsOnOtherClient, 2);
+      assert.equal(s.model.toasts.length, toastCount);
+    }).pipe(Effect.scoped),
+  );
 });

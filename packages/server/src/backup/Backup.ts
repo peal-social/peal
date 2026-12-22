@@ -1,5 +1,6 @@
 import { BunChildProcessSpawner, BunFileSystem } from "@effect/platform-bun";
 import { PgClient } from "@effect/sql-pg";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -12,6 +13,7 @@ import * as Path from "effect/Path";
 import { ChildProcess } from "effect/process";
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as Redacted from "effect/Redacted";
+import * as Runtime from "effect/Runtime";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import type * as SqlConnection from "effect/sql/SqlConnection";
@@ -57,6 +59,9 @@ export class BackupError extends Schema.TaggedError<
 >()("BackupError", {
   reason: Schema.String,
 }) {
+  /** The CLI prints the reason itself, so `runMain` must not add a stack trace. */
+  override readonly [Runtime.errorReported] = false;
+
   override get message(): string {
     return redactTelemetryText(this.reason);
   }
@@ -1236,10 +1241,11 @@ export const runScheduledCycle = (input: {
       }).pipe(Effect.exit);
 
       if (Exit.isFailure(backupExit)) {
+        const failure = Cause.squash(backupExit.cause);
         backupError = Option.some(
-          new BackupError({
-            reason: redactTelemetryText(String(backupExit.cause)),
-          }),
+          Schema.is(BackupError)(failure)
+            ? failure
+            : new BackupError({ reason: redactTelemetryText(String(failure)) }),
         );
       }
     }

@@ -1458,7 +1458,7 @@ export const syncWorkspaceMetricsUnserialized = (
           const adAccountId = AdAccountId.make(storedAd.accountRefId);
 
           for (const row of rows) {
-            monthSpendCents += Math.max(0, Math.trunc(row.spendUsdCents));
+            monthSpendCents += clampNonNegInt(row.spendUsdCents);
           }
 
           // `SyncAdAccountMonthSpend` runs FIRST: the `AdAccount` aggregate rejects it for a
