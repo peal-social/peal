@@ -4,56 +4,239 @@ import LegalDocLayout from "../../components/blocks/legal-doc-layout.astro";
 
 const sections: readonly LegalTocItem[] = [
   { id: "overview", label: "Overview" },
-  { id: "strictly-necessary", label: "Strictly Necessary Cookies" },
-  { id: "local-preferences", label: "Local Storage Preferences" },
-  { id: "no-ad-trackers", label: "Zero Third-Party Ad Trackers" },
-  { id: "managing-preferences", label: "Managing Preferences" },
+  { id: "peal-cookies", label: "Cookies set by Peal" },
+  { id: "app-storage", label: "Browser storage in the app" },
+  { id: "site-storage", label: "Browser storage on the website" },
+  { id: "analytics", label: "Analytics (PostHog EU)" },
+  { id: "no-ad-trackers", label: "No advertising trackers" },
+  { id: "managing-preferences", label: "Managing preferences" },
 ];
 ---
 
 <LegalDocLayout
   title="Cookie Policy"
-  description="How Peal uses strictly necessary cookies and local UI storage across peal.social and app.peal.social."
+  description="Cookies, browser storage, and analytics used across peal.social, app.peal.social, and api.peal.social."
   effectiveDate="December 15, 2026"
-  lastUpdated="December 18, 2026"
+  lastUpdated="December 22, 2026"
   sections={sections}
 >
   <h2 id="overview">Overview</h2>
   <p>
-    Peal minimizes browser storage to what is strictly necessary to authenticate
-    sessions safely and preserve your developer UI preferences.
+    The website (<code>peal.social</code>) sets no cookies. It saves a few
+    display preferences in your browser. The app (<code>app.peal.social</code>)
+    and its API (<code>api.peal.social</code>) use cookies to sign you in and
+    connect accounts, and the app uses PostHog for analytics.
   </p>
 
-  <h2 id="strictly-necessary">Strictly Necessary Cookies</h2>
+  <h2 id="peal-cookies">Cookies set by Peal on <code>api.peal.social</code></h2>
+  <div class="docs-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Purpose</th>
+          <th>Lifetime</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>__Secure-better-auth.session_token</code></td>
+          <td>Keeps you signed in</td>
+          <td>7 days, renewed while you use Peal</td>
+        </tr>
+        <tr>
+          <td><code>__Secure-better-auth.state</code></td>
+          <td>Protects Google and GitHub sign-in</td>
+          <td>5 minutes</td>
+        </tr>
+        <tr>
+          <td><code>__Secure-better-auth.relay_state</code></td>
+          <td>Protects SAML single sign-on</td>
+          <td>5 minutes</td>
+        </tr>
+        <tr>
+          <td><code>__Secure-better-auth.two_factor</code></td>
+          <td>Holds a sign-in while you enter your second factor</td>
+          <td>10 minutes</td>
+        </tr>
+        <tr>
+          <td><code>__Secure-better-auth.trust_device</code></td>
+          <td>Remembers a device that passed two-factor sign-in</td>
+          <td>30 days</td>
+        </tr>
+        <tr>
+          <td><code>__Secure-better-auth.session_token.oauth_logout_confirmation</code></td>
+          <td>Confirms a sign-out requested by a connected app</td>
+          <td>5 minutes</td>
+        </tr>
+        <tr>
+          <td><code>peal_oauth_state</code></td>
+          <td>Protects the connection of a social or ad account</td>
+          <td>15 minutes</td>
+        </tr>
+        <tr>
+          <td><code>better-auth.last_used_login_method</code></td>
+          <td>Remembers which sign-in method you last used</td>
+          <td>30 days</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
   <p>
-    On <code>app.peal.social</code>, Better Auth sets HTTP-only, Secure,
-    SameSite session cookies required for login, CSRF defense, and{" "}
-    <code>HumanSessionRequired</code> Ads Change Sheet approvals.
+    All of these cookies are <code>Secure</code> and <code>SameSite=Lax</code>.
+    All are <code>HttpOnly</code> except{" "}
+    <code>better-auth.last_used_login_method</code>, which is a sign-in
+    convenience preference rather than a strictly necessary cookie. Self-hosted
+    HTTP installs omit the <code>__Secure-</code> prefix, and deployments where
+    the app and API sit on different sites use <code>SameSite=None</code>.
+    Cloudflare may also set a security cookie if a challenge page is presented.
   </p>
 
-  <h2 id="local-preferences">Local Storage Preferences</h2>
-  <ul>
-    <li>
-      <code>peal:theme</code> — remembers your Dark, Light, or System preference
-      across page loads with zero flash.
-    </li>
-    <li>
-      <code>peal:tabs:*</code> and <code>peal:agent-client</code> — remembers
-      your selected SDK language (TypeScript, Python, CLI, MCP) and AI client in
-      documentation.
-    </li>
-  </ul>
+  <h2 id="app-storage">Browser storage in the app (<code>app.peal.social</code>)</h2>
+  <div class="docs-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Storage</th>
+          <th>Purpose</th>
+          <th>Lifetime</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>peal:theme</code></td>
+          <td>local</td>
+          <td>Light, dark or system theme</td>
+          <td>Until cleared</td>
+        </tr>
+        <tr>
+          <td><code>peal:onboarding</code></td>
+          <td>local</td>
+          <td>Creator or agency choice</td>
+          <td>Until cleared</td>
+        </tr>
+        <tr>
+          <td><code>peal:default-workspace</code></td>
+          <td>local</td>
+          <td>Workspace opened first</td>
+          <td>Until cleared</td>
+        </tr>
+        <tr>
+          <td><code>peal:last-login-method</code></td>
+          <td>local</td>
+          <td>Last sign-in method</td>
+          <td>Until cleared</td>
+        </tr>
+        <tr>
+          <td><code>peal:&lt;user&gt;:&lt;workspace&gt;:*</code></td>
+          <td>local</td>
+          <td>Copy of workspace data so pages open faster</td>
+          <td>Cached reads: 7 days. All removed at sign-out</td>
+        </tr>
+        <tr>
+          <td><code>peal:&lt;user&gt;:&lt;workspace&gt;:meta</code></td>
+          <td>local</td>
+          <td>Media references, post notes, queue slots, review and connect links, webhook addresses without their secrets</td>
+          <td>Removed at sign-out</td>
+        </tr>
+        <tr>
+          <td><code>peal:session:userId</code>, <code>peal:session:workspaceId</code></td>
+          <td>session</td>
+          <td>Select the right local copy</td>
+          <td>Until the tab closes or you sign out</td>
+        </tr>
+        <tr>
+          <td><code>peal.v2.authCookieActive</code></td>
+          <td>session</td>
+          <td>Records that a sign-in cookie is in use</td>
+          <td>Until the tab closes or you sign out</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 
-  <h2 id="no-ad-trackers">Zero Third-Party Ad Trackers</h2>
+  <h2 id="site-storage">Browser storage on the website (<code>peal.social</code>)</h2>
+  <div class="docs-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Purpose</th>
+          <th>Lifetime</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>peal:theme</code></td>
+          <td>Theme</td>
+          <td>Until cleared</td>
+        </tr>
+        <tr>
+          <td><code>peal:tabs:sdk</code></td>
+          <td>Last code language chosen</td>
+          <td>Until cleared</td>
+        </tr>
+        <tr>
+          <td><code>peal:agent-client</code></td>
+          <td>Last AI client chosen in the docs</td>
+          <td>Until cleared</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="analytics">Analytics (PostHog EU), app only</h2>
   <p>
-    <code>peal.social</code> does not load third-party ad-retargeting pixels or
-    cross-site behavioral tracking cookies.
+    The app uses PostHog, hosted in the EU, to understand how Peal is used and
+    to find errors. It records page views, clicks, errors and screen recordings.
+    Text you type into fields is masked in recordings; other text on the screen
+    is not. When you are signed in, events are linked to your user ID, name,
+    email address and workspace. To object, email{" "}
+    <a href="mailto:privacy@peal.social">privacy@peal.social</a>.
+  </p>
+  <div class="docs-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Storage</th>
+          <th>Purpose</th>
+          <th>Lifetime</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>ph_&lt;project key&gt;_posthog</code></td>
+          <td>cookie on <code>.peal.social</code>, and local storage</td>
+          <td>Identifies the browser and the signed-in user</td>
+          <td>Cookie: 365 days</td>
+        </tr>
+        <tr>
+          <td>
+            <code>ph_&lt;project key&gt;_posthog</code>,{" "}
+            <code>ph_&lt;project key&gt;_window_id</code>,{" "}
+            <code>ph_&lt;project key&gt;_primary_window_exists</code>
+          </td>
+          <td>session</td>
+          <td>Groups activity in one tab</td>
+          <td>Until the tab closes</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="no-ad-trackers">No advertising trackers</h2>
+  <p>
+    <code>peal.social</code> and <code>app.peal.social</code> do not load
+    third-party ad-retargeting pixels or cross-site behavioral tracking cookies.
   </p>
 
-  <h2 id="managing-preferences">Managing Preferences</h2>
+  <h2 id="managing-preferences">Managing preferences</h2>
   <p>
-    You can clear cookies or local storage at any time via your browser
-    settings. Clearing <code>peal:theme</code> reverts <code>peal.social</code>{" "}
-    to its default obsidian dark theme.
+    You can clear cookies or browser storage at any time via your browser
+    settings. Clearing <code>peal:theme</code> returns the theme to your system
+    preference in the app (<code>app.peal.social</code>) and to the default dark
+    theme on the website (<code>peal.social</code>).
   </p>
 </LegalDocLayout>

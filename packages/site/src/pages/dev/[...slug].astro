@@ -25,7 +25,6 @@ import SectionFrame from "../../components/blocks/section-frame.astro";
 import SectionHeader from "../../components/blocks/section-header.astro";
 import StatsGrid from "../../components/blocks/stats-grid.astro";
 import StepsGrid from "../../components/blocks/steps-grid.astro";
-import TestimonialsBand from "../../components/blocks/testimonials-band.astro";
 import Accordion from "../../components/primitives/accordion.astro";
 import Badge from "../../components/primitives/badge.astro";
 import BeforeAfter from "../../components/primitives/before-after.astro";
@@ -189,7 +188,7 @@ const samplePlatformIcons = new Map<string, PealIconName>([
   ) : (
     <>
       <PageHero
-        eyebrow="Dev Workbench · 22 Plug-Anywhere Blocks"
+        eyebrow="Dev Workbench · 21 Plug-Anywhere Blocks"
         title="Reusable Marketing Blocks"
         subtitle="Every Monitor-pattern architectural block ready to drop into any Peal page with clean TypeScript props."
       >
@@ -335,21 +334,6 @@ const samplePlatformIcons = new Map<string, PealIconName>([
       />
 
       <LegalHubGrid items={legalHubItems} />
-
-      <TestimonialsBand
-        eyebrow="Block: testimonials-band.astro"
-        title="Featured + 3-col quotes"
-        featured={{
-          author: "Elena Vance",
-          quote: "Zero-password client review links and human-approved Ads Change Sheets in one control plane.",
-          role: "Growth Director",
-        }}
-        items={[
-          { author: "Marcus Reid", quote: "Pre-flight validation catches X link costs immediately.", role: "Ops Lead" },
-          { author: "Priya Nair", quote: "One Remote MCP server and typed SDK across the stack.", role: "Platform Engineer" },
-          { author: "Tomas Lindholm", quote: "Two Docker containers, zero per-seat fees.", role: "Founder" },
-        ]}
-      />
 
       <FaqSplit items={marketingFaqItems} emitJsonLd={false} />
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import {
@@ -35,6 +35,90 @@ const decodeSearchIndex = Schema.decodeUnknownSync(
 
 const siteRoot = path.resolve(import.meta.dirname, "..");
 const repoRoot = path.resolve(siteRoot, "../..");
+
+const extractRegexKeys = (source: string, pattern: RegExp): string[] =>
+  [...source.matchAll(pattern)].flatMap((match) => {
+    const key = match.groups?.["key"] ?? "";
+
+    return key.length > 0 ? [key] : [];
+  });
+
+const collectProductionSyncKeys = (
+  dir: string,
+  devPagesDir: string
+): string[] => {
+  const found: string[] = [];
+
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+
+    if (entry.isDirectory()) {
+      if (fullPath === devPagesDir) {
+        continue;
+      }
+
+      found.push(...collectProductionSyncKeys(fullPath, devPagesDir));
+    } else if (entry.name.endsWith(".astro") || entry.name.endsWith(".mdx")) {
+      const content = readFileSync(fullPath, "utf-8");
+
+      for (const match of content.matchAll(/\bsyncKey="(?<key>[^"]+)"/gu)) {
+        const syncKey = match.groups?.["key"] ?? "";
+
+        if (syncKey.length > 0) {
+          found.push(`peal:tabs:${syncKey}`);
+        }
+      }
+    }
+  }
+
+  return found;
+};
+
+const normalizeMarkupText = (source: string): string =>
+  source
+    .replaceAll(/\{\s*" "\s*\}/gu, " ")
+    .replaceAll("&nbsp;", " ")
+    .replaceAll(/<[^>]+>/gu, " ")
+    .replaceAll(/\s+/gu, " ")
+    .trim();
+
+const STORAGE_ACCESS_RE =
+  /(?:localStorage|sessionStorage)\??\.(?:getItem|setItem|removeItem|clear)|globalThis\.(?:localStorage|sessionStorage)/u;
+
+const collectUnexpectedStorageFiles = (
+  dir: string,
+  allowedFiles: ReadonlySet<string>,
+  ignoredDirs: ReadonlySet<string>
+): string[] => {
+  const unexpected: string[] = [];
+
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+
+    if (entry.isDirectory()) {
+      if (ignoredDirs.has(fullPath)) {
+        continue;
+      }
+
+      unexpected.push(
+        ...collectUnexpectedStorageFiles(fullPath, allowedFiles, ignoredDirs)
+      );
+    } else if (
+      (entry.name.endsWith(".ts") ||
+        entry.name.endsWith(".tsx") ||
+        entry.name.endsWith(".astro")) &&
+      !allowedFiles.has(fullPath)
+    ) {
+      const content = readFileSync(fullPath, "utf-8");
+
+      if (STORAGE_ACCESS_RE.test(content)) {
+        unexpected.push(path.relative(repoRoot, fullPath));
+      }
+    }
+  }
+
+  return unexpected;
+};
 
 describe("@peal/site documentation and marketing invariants", () => {
   it("documents every environment variable declared in ServerConfig.ts", () => {
@@ -311,6 +395,17 @@ describe("@peal/site documentation and marketing invariants", () => {
       "utf-8"
     );
 
+    for (const forbidden of [
+      "Elena Vance",
+      "Marcus Reid",
+      "Priya Nair",
+      "Tomas Lindholm",
+      "Northstar Studio",
+      "99.4%",
+    ]) {
+      expect(builtIndexHtml).not.toContain(forbidden);
+    }
+
     expect(builtIndexHtml).toContain('role="tablist"');
     expect(builtIndexHtml).toContain('tabindex="0"');
     expect(builtIndexHtml).toContain('tabindex="-1"');
@@ -410,6 +505,18 @@ describe("@peal/site documentation and marketing invariants", () => {
       "utf-8"
     );
 
+    const pricingHtml = readFileSync(
+      path.join(siteRoot, "dist/pricing/index.html"),
+      "utf-8"
+    );
+
+    expect(normalizeMarkupText(pricingHtml)).toContain(
+      "Prices exclude any applicable tax"
+    );
+    expect(normalizeMarkupText(termsHtml)).toContain(
+      "Prices exclude any applicable tax"
+    );
+
     const requiredGoogleUrls = [
       "https://developers.google.com/terms/api-services-user-data-policy",
       "https://www.googleapis.com/auth/youtube.upload",
@@ -444,6 +551,7 @@ describe("@peal/site documentation and marketing invariants", () => {
       "dist/docs/environment-variables/index.html",
       "dist/docs/platforms/index.html",
       "dist/docs/sdk-and-api/index.html",
+      "dist/legal/cookie-policy/index.html",
     ]) {
       const html = readFileSync(path.join(siteRoot, relHtml), "utf-8");
       const tables = html.match(/<table\b/gu)?.length ?? 0;
@@ -777,5 +885,199 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(selfHostBlog).not.toContain(
       "# Verify readiness\n\ncurl -sf http://127.0.0.1:3001/healthz"
     );
+  });
+
+  it("keeps homepage, legal policies, pricing, and platform specs free of invented testimonials, false encryption/backup claims, and unsupported features", () => {
+    const indexSource = readFileSync(
+      path.join(siteRoot, "src/pages/index.astro"),
+      "utf-8"
+    );
+
+    for (const forbidden of [
+      "Elena Vance",
+      "Marcus Reid",
+      "Priya Nair",
+      "Tomas Lindholm",
+      "Northstar Studio",
+      "99.4%",
+    ]) {
+      expect(indexSource).not.toContain(forbidden);
+    }
+
+    for (const legalRelPath of [
+      "src/pages/legal/privacy-policy.astro",
+      "src/pages/legal/security.astro",
+      "src/pages/legal/data-deletion.astro",
+    ]) {
+      const normalizedLegalText = normalizeMarkupText(
+        readFileSync(path.join(siteRoot, legalRelPath), "utf-8")
+      );
+
+      expect(normalizedLegalText, legalRelPath).not.toMatch(
+        /workspace-isolated/iu
+      );
+      expect(normalizedLegalText, legalRelPath).not.toMatch(
+        /\b90[- ]days?\b/iu
+      );
+      expect(normalizedLegalText, legalRelPath).not.toMatch(
+        /encrypted backups/iu
+      );
+    }
+
+    const normalizedTermsText = normalizeMarkupText(
+      readFileSync(
+        path.join(siteRoot, "src/pages/legal/terms-of-service.astro"),
+        "utf-8"
+      )
+    );
+
+    const normalizedPricingSource = readFileSync(
+      path.join(siteRoot, "src/pages/pricing.astro"),
+      "utf-8"
+    ).replaceAll(/\s+/gu, " ");
+
+    expect(normalizedTermsText).not.toMatch(/USD caps/iu);
+    expect(normalizedTermsText).toContain("Prices exclude any applicable tax");
+    expect(normalizedPricingSource).toContain(
+      "Prices exclude any applicable tax"
+    );
+
+    for (const spec of marketingPlatformSpecs) {
+      expect(spec.notes, spec.id).not.toContain("pinned");
+
+      if (spec.id === "x" || spec.id === "threads") {
+        expect(spec.notes, spec.id).not.toContain("polls");
+      }
+    }
+  });
+
+  it("documents every app, server, and site browser storage and cookie key in cookie-policy.astro", () => {
+    const cookiePolicySource = readFileSync(
+      path.join(siteRoot, "src/pages/legal/cookie-policy.astro"),
+      "utf-8"
+    );
+
+    const appPersistenceSource = readFileSync(
+      path.join(repoRoot, "packages/app/src/persistence/AppPersistence.ts"),
+      "utf-8"
+    );
+
+    const appPersistenceKeys = extractRegexKeys(
+      appPersistenceSource,
+      /\bconst\s+[A-Z0-9_]+_(?:STORAGE_KEY|COOKIE_NAME)\s*=\s*"(?<key>[^"]+)"/gu
+    );
+
+    expect(appPersistenceKeys.length).toBeGreaterThanOrEqual(7);
+
+    const backendClientSource = readFileSync(
+      path.join(repoRoot, "packages/app/src/api/PealBackendClient.ts"),
+      "utf-8"
+    );
+
+    const backendClientKeys = extractRegexKeys(
+      backendClientSource,
+      /\bconst\s+[A-Z0-9_]+_(?:SESSION_KEY|STORAGE_KEY|COOKIE_NAME)\s*=\s*"(?<key>[^"]+)"/gu
+    );
+
+    expect(backendClientKeys.length).toBeGreaterThanOrEqual(1);
+
+    const oauthConnectSource = readFileSync(
+      path.join(repoRoot, "packages/server/src/http/OAuthConnectRoutes.ts"),
+      "utf-8"
+    );
+
+    const oauthCookieKeys = extractRegexKeys(
+      oauthConnectSource,
+      /\bconst\s+[A-Z0-9_]+_COOKIE_NAME\s*=\s*"(?<key>[^"]+)"/gu
+    );
+
+    expect(oauthCookieKeys.length).toBeGreaterThanOrEqual(1);
+
+    const themeToggleKeys = extractRegexKeys(
+      readFileSync(
+        path.join(siteRoot, "src/components/primitives/theme-toggle.astro"),
+        "utf-8"
+      ),
+      /\bconst\s+[A-Z0-9_]*STORAGE_KEY\s*=\s*"(?<key>[^"]+)"/gu
+    );
+
+    const agentPickerKeys = extractRegexKeys(
+      readFileSync(
+        path.join(siteRoot, "src/components/docs/agent-setup-picker.astro"),
+        "utf-8"
+      ),
+      /\bconst\s+[A-Z0-9_]*STORAGE_KEY\s*=\s*"(?<key>[^"]+)"/gu
+    );
+
+    const baseLayoutKeys = extractRegexKeys(
+      readFileSync(
+        path.join(siteRoot, "src/layouts/base-layout.astro"),
+        "utf-8"
+      ),
+      /localStorage\.getItem\("(?<key>[^"]+)"\)/gu
+    );
+
+    const siteTabKeys = collectProductionSyncKeys(
+      path.join(siteRoot, "src"),
+      path.join(siteRoot, "src/pages/dev")
+    );
+
+    expect(themeToggleKeys.length).toBeGreaterThanOrEqual(1);
+    expect(agentPickerKeys.length).toBeGreaterThanOrEqual(1);
+    expect(baseLayoutKeys.length).toBeGreaterThanOrEqual(1);
+    expect(siteTabKeys.length).toBeGreaterThanOrEqual(1);
+
+    const allDiscoveredKeys = [
+      ...new Set([
+        ...appPersistenceKeys,
+        ...backendClientKeys,
+        ...oauthCookieKeys,
+        ...themeToggleKeys,
+        ...agentPickerKeys,
+        ...baseLayoutKeys,
+        ...siteTabKeys,
+      ]),
+    ];
+
+    const undocumented = allDiscoveredKeys.filter(
+      (key) => !cookiePolicySource.includes(`<code>${key}</code>`)
+    );
+
+    expect(undocumented).toStrictEqual([]);
+    expect(cookiePolicySource).toContain(
+      "<code>__Secure-better-auth.relay_state</code>"
+    );
+    expect(cookiePolicySource).toContain(
+      "<code>peal:&lt;user&gt;:&lt;workspace&gt;:*</code>"
+    );
+    expect(cookiePolicySource).toContain(
+      "<code>peal:&lt;user&gt;:&lt;workspace&gt;:meta</code>"
+    );
+
+    const auditedBrowserStorageFiles = new Set([
+      path.join(repoRoot, "packages/app/src/persistence/AppPersistence.ts"),
+      path.join(repoRoot, "packages/app/src/api/PealBackendClient.ts"),
+      path.join(siteRoot, "src/components/docs/agent-setup-picker.astro"),
+      path.join(siteRoot, "src/components/primitives/code-tabs.astro"),
+      path.join(siteRoot, "src/components/primitives/theme-toggle.astro"),
+      path.join(siteRoot, "src/layouts/base-layout.astro"),
+    ]);
+
+    const ignoredDirs = new Set([path.join(siteRoot, "src/pages/dev")]);
+
+    const unexpectedStorageFiles = [
+      ...collectUnexpectedStorageFiles(
+        path.join(repoRoot, "packages/app/src"),
+        auditedBrowserStorageFiles,
+        ignoredDirs
+      ),
+      ...collectUnexpectedStorageFiles(
+        path.join(siteRoot, "src"),
+        auditedBrowserStorageFiles,
+        ignoredDirs
+      ),
+    ];
+
+    expect(unexpectedStorageFiles).toStrictEqual([]);
   });
 });

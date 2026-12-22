@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { pealHttpExpose, pealMcpExpose } from "@peal/domain";
+import { pealMcpExpose } from "@peal/domain";
 import { allSocialPlatforms } from "@peal/shared/Platforms";
 import { planRateCard, xApiCostCents } from "@peal/shared/Pricing";
 import { allApiScopes } from "@peal/shared/Roles";
@@ -1275,8 +1275,41 @@ AI agents can inspect live performance and draft fully reasoned **Change Sheet p
 `;
 };
 
+const readOpenApiSummary = (rootDir: string) => {
+  const openApiRaw = readFileSync(
+    path.join(rootDir, "packages/sdk/fern/openapi/openapi.json"),
+    "utf-8"
+  );
+
+  const spec = Schema.decodeSync(OpenApiSummarySchema)(openApiRaw);
+  const grouped = new Map<string, string[]>();
+  const streamPaths: string[] = [];
+  let endpointCount = 0;
+
+  for (const [routePath, item] of Object.entries(spec.paths)) {
+    for (const op of [item.get, item.post, item.put, item.patch, item.delete]) {
+      if (op !== undefined) {
+        endpointCount += 1;
+        const group = op["x-fern-sdk-group-name"] ?? "other";
+        const method = op["x-fern-sdk-method-name"] ?? routePath;
+        const list = grouped.get(group) ?? [];
+
+        list.push(method);
+        grouped.set(group, list);
+
+        if (op["x-fern-streaming"] !== undefined) {
+          streamPaths.push(`\`${group}.${method}()\` (\`${routePath}\`)`);
+        }
+      }
+    }
+  }
+
+  return { endpointCount, grouped, streamPaths };
+};
+
 const buildSkillMd = (rootDir: string): string => {
   const { adsTools, publishingTools, reads, total } = formatMcpGroups();
+  const { endpointCount } = readOpenApiSummary(rootDir);
   const linkCost = (xApiCostCents.linkPost / 100).toFixed(2);
   const platformCount = allSocialPlatforms.length;
 
@@ -1311,7 +1344,7 @@ metadata:
 
 # Peal Agent Skill
 
-Peal is an open-source social media scheduling (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) and Meta/Google Ads control plane. Its HTTP API (${String(pealHttpExpose.length)} endpoints), CLI, and Remote MCP server (${String(total)} tools) are all derived directly from the Peal domain model.
+Peal is an open-source social media scheduling (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) and Meta/Google Ads control plane. Its OpenAPI 3.1 HTTP API (${String(endpointCount)} endpoints), CLI, and Remote MCP server (${String(total)} tools) expose Peal's domain commands, views, and operational REST routes.
 
 ## Remote MCP Endpoint (Streamable HTTP)
 
@@ -1369,33 +1402,7 @@ peal workspace-ads get --key ws_northstar
 };
 
 const buildSdkAndApiMdx = (rootDir: string): string => {
-  const openApiRaw = readFileSync(
-    path.join(rootDir, "packages/sdk/fern/openapi/openapi.json"),
-    "utf-8"
-  );
-
-  const spec = Schema.decodeSync(OpenApiSummarySchema)(openApiRaw);
-  const grouped = new Map<string, string[]>();
-  const streamPaths: string[] = [];
-  let endpointCount = 0;
-
-  for (const [routePath, item] of Object.entries(spec.paths)) {
-    for (const op of [item.get, item.post, item.put, item.patch, item.delete]) {
-      if (op !== undefined) {
-        endpointCount += 1;
-        const group = op["x-fern-sdk-group-name"] ?? "other";
-        const method = op["x-fern-sdk-method-name"] ?? routePath;
-        const list = grouped.get(group) ?? [];
-
-        list.push(method);
-        grouped.set(group, list);
-
-        if (op["x-fern-streaming"] !== undefined) {
-          streamPaths.push(`\`${group}.${method}()\` (\`${routePath}\`)`);
-        }
-      }
-    }
-  }
+  const { endpointCount, grouped, streamPaths } = readOpenApiSummary(rootDir);
 
   const namespaceRows = [...grouped.entries()]
     .toSorted(([left], [right]) => left.localeCompare(right))
