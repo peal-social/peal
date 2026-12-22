@@ -8,7 +8,7 @@ privately, never in a public issue or pull request:
 - through GitHub's
   [private vulnerability reporting](https://github.com/peal-social/peal/security/advisories/new),
   or
-- by email to `security[@]peal.social`.
+- by email to [security@peal.social](mailto:security@peal.social).
 
 Please include as much information as possible in your report to better help
 us understand and resolve the issue:

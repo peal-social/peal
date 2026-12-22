@@ -1,0 +1,28 @@
+# BuildKit Dockerfile-specific ignore list for .oss-scanner/Dockerfile.
+# Unlike the root .dockerignore (which trims the production runtime image),
+# the security scanner needs .github, packages/sdk/fern, and workspace docs/guides
+# in /src so all unit and repository-invariant tests pass offline.
+
+**/node_modules
+**/dist
+**/build
+**/.astro
+**/out
+**/coverage
+**/*.tsbuildinfo
+.cache
+.fallow
+.vp
+**/.venv
+.e2e
+.local
+.repos
+.trail
+**/.env*
+**/*.pem
+**/*.key
+**/*.p12
+.idea
+.vscode
+**/.DS_Store
+**/*.log
