@@ -76,10 +76,22 @@ const resolveLinkedInLoginKind = (
 const linkedInDisplayLabel = (loginKind: LinkedInLoginKind): string =>
   loginKind === "linkedinPage" ? "LinkedIn Company Page" : "LinkedIn Profile";
 
+const byoXReconnectToastDescription = (count: number): string =>
+  count === 1
+    ? "1 existing X account is connected with a different X app. Reconnect it in Settings → Connections to publish through your BYO X App."
+    : `${String(count)} existing X accounts are connected with a different X app. Reconnect them in Settings → Connections to publish through your BYO X App.`;
+
 export const connectionsHandlers = {
   ByoXAppUpdatedRemote: (
     $: AppUpdate<"ByoXAppUpdatedRemote">,
-    { clientId, configured, error, ok, workspaceId }: AppMsg<"ByoXAppUpdatedRemote">,
+    {
+      clientId,
+      configured,
+      connectionsOnOtherClient,
+      error,
+      ok,
+      workspaceId,
+    }: AppMsg<"ByoXAppUpdatedRemote">,
   ) => {
     if (!hasWorkspaceId($.model.snapshot, workspaceId)) {
       return $.model;
@@ -104,24 +116,45 @@ export const connectionsHandlers = {
       });
     }
 
+    const otherClientCount = configured ? Math.max(0, connectionsOnOtherClient ?? 0) : 0;
     const nextSnapshot = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
       ...ws,
       byoXAppClientId: clientId,
       byoXAppConfigured: configured,
     }));
 
+    const toast = (() => {
+      if (!configured) {
+        return appendToast(
+          $.model.toasts,
+          seq,
+          "BYO X App credentials removed",
+          "info",
+          "Reconnect any X accounts that were connected with that app in Settings → Connections to keep publishing.",
+        );
+      }
+
+      if (otherClientCount > 0) {
+        return appendToast(
+          $.model.toasts,
+          seq,
+          "BYO X App saved — reconnect existing X accounts",
+          "warning",
+          byoXReconnectToastDescription(otherClientCount),
+        );
+      }
+
+      return appendToast($.model.toasts, seq, "BYO X App credentials saved", "success");
+    })();
+
     return $.evolve({
       ...(isTargetActive
         ? {
             byoXClientIdDraft: clientId ?? "",
             byoXClientSecretDraft: "",
+            byoXConnectionsOnOtherClient: otherClientCount,
             nextSeq: seq + 1,
-            toasts: appendToast(
-              $.model.toasts,
-              seq,
-              configured ? "BYO X App credentials saved" : "BYO X App credentials removed",
-              "success",
-            ),
+            toasts: toast,
           }
         : {}),
       snapshot: nextSnapshot,
@@ -600,13 +633,20 @@ export const connectionsHandlers = {
     return $.evolve({
       byoXClientIdDraft: "",
       byoXClientSecretDraft: "",
+      byoXConnectionsOnOtherClient: 0,
       nextSeq: seq + 1,
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
         ...ws,
         byoXAppClientId: null,
         byoXAppConfigured: false,
       })),
-      toasts: appendToast($.model.toasts, seq, "BYO X App removed", "info"),
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        "BYO X App removed",
+        "info",
+        "Reconnect any X accounts that were connected with that app in Settings → Connections to keep publishing.",
+      ),
     });
   },
 
@@ -690,6 +730,9 @@ export const connectionsHandlers = {
             AppMessage.ByoXAppUpdatedRemote({
               clientId: res.ok ? (res.data.clientId ?? clientId) : null,
               configured: res.ok ? res.data.configured : false,
+              ...(res.ok && res.data.connectionsOnOtherClient !== undefined
+                ? { connectionsOnOtherClient: res.data.connectionsOnOtherClient }
+                : {}),
               error: res.ok ? null : res.error,
               ok: res.ok,
               workspaceId: workspace.id,
@@ -700,16 +743,31 @@ export const connectionsHandlers = {
     }
 
     const seq = $.model.nextSeq;
+    const isRotatingSameClient =
+      workspace.byoXAppConfigured === true && workspace.byoXAppClientId === clientId;
+    const otherClientCount = isRotatingSameClient
+      ? 0
+      : workspace.connections.filter((conn) => conn.platform === "x").length;
 
     return $.evolve({
       byoXClientSecretDraft: "",
+      byoXConnectionsOnOtherClient: otherClientCount,
       nextSeq: seq + 1,
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
         ...ws,
         byoXAppClientId: clientId,
         byoXAppConfigured: true,
       })),
-      toasts: appendToast($.model.toasts, seq, "BYO X App credentials saved", "success"),
+      toasts:
+        otherClientCount > 0
+          ? appendToast(
+              $.model.toasts,
+              seq,
+              "BYO X App saved — reconnect existing X accounts",
+              "warning",
+              byoXReconnectToastDescription(otherClientCount),
+            )
+          : appendToast($.model.toasts, seq, "BYO X App credentials saved", "success"),
     });
   },
 

@@ -139,6 +139,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
       WorkspaceBillingSettingsView(h, {
         byoXClientIdDraft: model.byoXClientIdDraft,
         byoXClientSecretDraft: model.byoXClientSecretDraft,
+        byoXConnectionsOnOtherClient: model.byoXConnectionsOnOtherClient,
         onChangeByoXClientId: (value) => AppMessage.ChangedByoXClientId({ value }),
         onChangeByoXClientSecret: (value) => AppMessage.ChangedByoXClientSecret({ value }),
         onChangePlanTier: (tier) => AppMessage.ChangedPlanTier({ tier }),
@@ -147,6 +148,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         onCommitXMonthlyCap: AppMessage.CommittedXMonthlyCap(),
         onOpenBillingPortal: AppMessage.OpenedBillingPortal(),
         onOpenCancelPlanModal: AppMessage.OpenedModal({ modal: "cancelPlan" }),
+        onOpenConnectionsSettings: AppMessage.NavigatedToSettings({ page: "connections" }),
         onRemoveByoXApp: AppMessage.RemovedByoXApp(),
         onRemovePaymentMethod: AppMessage.RemovedPaymentMethod(),
         onSaveByoXApp: AppMessage.SavedByoXApp(),

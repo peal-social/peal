@@ -239,6 +239,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ByoXAppUpdatedRemote: {
     clientId: Schema.NullOr(Schema.String),
     configured: Schema.Boolean,
+    connectionsOnOtherClient: Schema.optional(Schema.Finite),
     error: Schema.NullOr(Schema.String),
     ok: Schema.Boolean,
     workspaceId: Schema.String,
@@ -758,6 +759,7 @@ export const AppModel = Schema.Struct({
   browserOnline: Schema.Boolean,
   byoXClientIdDraft: Schema.String,
   byoXClientSecretDraft: Schema.String,
+  byoXConnectionsOnOtherClient: Schema.Finite,
   calendarPeriodOffset: Schema.Finite,
   calendarRange: Schema.Literals(["week", "month"]),
   chartRange: Schema.Literals(["7d", "14d", "30d"]),
@@ -1558,6 +1560,7 @@ export const needsWorkspaceHydration = (
 export const syncDraftsForWorkspace = (workspace: SampleWorkspace) => ({
   byoXClientIdDraft: workspace.byoXAppClientId ?? "",
   byoXClientSecretDraft: "",
+  byoXConnectionsOnOtherClient: 0,
   samlCertificateDraft: workspace.samlSso.certificate ?? "",
   samlDomainDraft: workspace.samlSso.domain,
   samlEntryPointDraft: workspace.samlSso.entryPoint ?? "",
@@ -1601,6 +1604,7 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   boostPostId: null,
   byoXClientIdDraft: "",
   byoXClientSecretDraft: "",
+  byoXConnectionsOnOtherClient: 0,
   composerBaselineDraft: makeDefaultComposerDraft([]),
   composerDraft: makeDefaultComposerDraft([]),
   composerPreviewPlatform: null,
