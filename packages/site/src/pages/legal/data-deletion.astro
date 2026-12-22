@@ -87,21 +87,30 @@ const sections: readonly LegalTocItem[] = [
     </li>
   </ol>
 
-  <h3>Delete your entire Peal workspace or account</h3>
+  <h3>Delete your entire Peal workspace</h3>
   <ol>
     <li>
       Sign in to <strong>app.peal.social</strong> in a human browser session as
       a workspace owner.
     </li>
     <li>
-      Navigate to <strong>Settings &rarr; General &rarr; Delete Workspace</strong>{" "}
-      (or choose <strong>Delete Account</strong> in account settings).
+      Navigate to <strong>Settings &rarr; General &rarr; Delete Workspace</strong>.
     </li>
     <li>
-      Confirm the deletion prompt. All stored tokens are deleted and the
-      workspace is erased by a deletion job.
+      Confirm the deletion prompt. All stored tokens for that workspace are
+      deleted and the workspace is erased by a deletion job.
     </li>
   </ol>
+
+  <h3>Delete your personal Peal account</h3>
+  <p>
+    To delete your personal account, choose <strong>Delete Account</strong> in
+    account settings. Deleting your account removes your user profile, workspace
+    memberships, API keys, and sign-in data; it does not queue a workspace
+    erasure job or delete stored social/ad tokens for a workspace. If you own a
+    workspace and want its tokens, posts, media, and analytics erased, delete
+    the workspace first using the steps above.
+  </p>
 
   <h2 id="revoke-on-meta">Revoke on Facebook, Instagram &amp; Threads</h2>
   <p>

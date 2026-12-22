@@ -66,13 +66,15 @@ const sections: readonly LegalTocItem[] = [
       status codes, API/MCP tool audit logs, and redacted error diagnostics).
     </li>
     <li>
-      In the Peal Cloud app (<code>app.peal.social</code>) only, PostHog EU
-      product analytics relayed via <code>/pulse/site/e/</code>, recording page
-      views, clicks, scrubbed client runtime errors, and screen recordings. Text
-      you type into fields is masked in recordings; other text on the screen is
-      not. When you are signed in, events are linked to your user ID, name,
-      email address, and workspace, and Peal forwards the visitor&apos;s IP
-      address to PostHog. To object, email{" "}
+      On Peal Cloud, PostHog EU product analytics across the app (
+      <code>app.peal.social</code>, relayed via <code>/pulse/site/e/</code>) and
+      Peal servers. In the app, PostHog records page views, clicks, scrubbed
+      client runtime errors, and screen recordings (text you type into fields is
+      masked in recordings; other text on the screen is not). When you are
+      signed in, events are linked to your user ID, name, email address, and
+      workspace, and Peal forwards the visitor&apos;s IP address to PostHog. Our
+      servers also send sign-up, account-connection, and billing events linked
+      to your user or workspace ID. To object, email{" "}
       <a href="mailto:privacy@peal.social">privacy@peal.social</a>.
     </li>
     <li>
@@ -251,12 +253,14 @@ const sections: readonly LegalTocItem[] = [
     <li>
       <strong>PostHog EU</strong> (<code>eu.i.posthog.com</code> /{" "}
       <code>eu.posthog.com</code>): First-party relayed (
-      <code>/pulse/site/e/</code>) product analytics in the app, recording page
-      views, clicks, scrubbed client error metadata, and screen recordings. Text
-      you type into fields is masked in recordings; other text on the screen is
-      not. When you are signed in, events are linked to your user ID, name,
-      email address, and workspace, and Peal forwards the visitor&apos;s IP
-      address to PostHog. To object, email{" "}
+      <code>/pulse/site/e/</code>) product analytics in the app (page views,
+      clicks, scrubbed client error metadata, and screen recordings where text
+      you type into fields is masked; other text on the screen is not) plus
+      server-side product events. When you are signed in, app events are linked
+      to your user ID, name, email address, and workspace, and Peal forwards the
+      visitor&apos;s IP address to PostHog. Our servers also send sign-up,
+      account-connection, and billing events linked to your user or workspace
+      ID. To object, email{" "}
       <a href="mailto:privacy@peal.social">privacy@peal.social</a>.
     </li>
     <li>

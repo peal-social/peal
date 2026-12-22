@@ -1344,7 +1344,7 @@ metadata:
 
 # Peal Agent Skill
 
-Peal is an open-source social media scheduling (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) and Meta/Google Ads control plane. Its HTTP API (${String(endpointCount)} endpoints), CLI, and Remote MCP server (${String(total)} tools) are all derived directly from the Peal domain model.
+Peal is an open-source social media scheduling (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) and Meta/Google Ads control plane. Its OpenAPI 3.1 HTTP API (${String(endpointCount)} endpoints), CLI, and Remote MCP server (${String(total)} tools) expose Peal's domain commands, views, and operational REST routes.
 
 ## Remote MCP Endpoint (Streamable HTTP)
 

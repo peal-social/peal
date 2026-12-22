@@ -74,6 +74,50 @@ const collectProductionSyncKeys = (
   return found;
 };
 
+const normalizeMarkupText = (source: string): string =>
+  source
+    .replaceAll(/<[^>]+>/gu, " ")
+    .replaceAll(/\s+/gu, " ")
+    .trim();
+
+const STORAGE_ACCESS_RE =
+  /(?:localStorage|sessionStorage)\??\.(?:getItem|setItem|removeItem|clear)|globalThis\.(?:localStorage|sessionStorage)/u;
+
+const collectUnexpectedStorageFiles = (
+  dir: string,
+  allowedFiles: ReadonlySet<string>,
+  ignoredDirs: ReadonlySet<string>
+): string[] => {
+  const unexpected: string[] = [];
+
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+
+    if (entry.isDirectory()) {
+      if (ignoredDirs.has(fullPath)) {
+        continue;
+      }
+
+      unexpected.push(
+        ...collectUnexpectedStorageFiles(fullPath, allowedFiles, ignoredDirs)
+      );
+    } else if (
+      (entry.name.endsWith(".ts") ||
+        entry.name.endsWith(".tsx") ||
+        entry.name.endsWith(".astro")) &&
+      !allowedFiles.has(fullPath)
+    ) {
+      const content = readFileSync(fullPath, "utf-8");
+
+      if (STORAGE_ACCESS_RE.test(content)) {
+        unexpected.push(path.relative(repoRoot, fullPath));
+      }
+    }
+  }
+
+  return unexpected;
+};
+
 describe("@peal/site documentation and marketing invariants", () => {
   it("documents every environment variable declared in ServerConfig.ts", () => {
     const serverConfigSource = readFileSync(
@@ -457,6 +501,18 @@ describe("@peal/site documentation and marketing invariants", () => {
     const termsHtml = readFileSync(
       path.join(siteRoot, "dist/legal/terms-of-service/index.html"),
       "utf-8"
+    );
+
+    const pricingHtml = readFileSync(
+      path.join(siteRoot, "dist/pricing/index.html"),
+      "utf-8"
+    );
+
+    expect(normalizeMarkupText(pricingHtml)).toContain(
+      "Prices exclude any applicable tax"
+    );
+    expect(normalizeMarkupText(termsHtml)).toContain(
+      "Prices exclude any applicable tax"
     );
 
     const requiredGoogleUrls = [
@@ -851,28 +907,38 @@ describe("@peal/site documentation and marketing invariants", () => {
       "src/pages/legal/security.astro",
       "src/pages/legal/data-deletion.astro",
     ]) {
-      const legalSource = readFileSync(
-        path.join(siteRoot, legalRelPath),
-        "utf-8"
+      const normalizedLegalText = normalizeMarkupText(
+        readFileSync(path.join(siteRoot, legalRelPath), "utf-8")
       );
 
-      expect(legalSource, legalRelPath).not.toContain("workspace-isolated");
-      expect(legalSource, legalRelPath).not.toContain("within 90 days");
+      expect(normalizedLegalText, legalRelPath).not.toMatch(
+        /workspace-isolated/iu
+      );
+      expect(normalizedLegalText, legalRelPath).not.toMatch(
+        /\b90[- ]days?\b/iu
+      );
+      expect(normalizedLegalText, legalRelPath).not.toMatch(
+        /encrypted backups/iu
+      );
     }
 
-    const termsSource = readFileSync(
-      path.join(siteRoot, "src/pages/legal/terms-of-service.astro"),
-      "utf-8"
+    const normalizedTermsText = normalizeMarkupText(
+      readFileSync(
+        path.join(siteRoot, "src/pages/legal/terms-of-service.astro"),
+        "utf-8"
+      )
     );
 
-    const pricingSource = readFileSync(
+    const normalizedPricingSource = readFileSync(
       path.join(siteRoot, "src/pages/pricing.astro"),
       "utf-8"
-    );
+    ).replaceAll(/\s+/gu, " ");
 
-    expect(termsSource).not.toContain("USD caps");
-    expect(termsSource).toContain("Prices exclude any applicable tax");
-    expect(pricingSource).toContain("Prices exclude any applicable tax");
+    expect(normalizedTermsText).not.toMatch(/USD caps/iu);
+    expect(normalizedTermsText).toContain("Prices exclude any applicable tax");
+    expect(normalizedPricingSource).toContain(
+      "Prices exclude any applicable tax"
+    );
 
     for (const spec of marketingPlatformSpecs) {
       expect(spec.notes, spec.id).not.toContain("pinned");
@@ -977,10 +1043,39 @@ describe("@peal/site documentation and marketing invariants", () => {
 
     expect(undocumented).toStrictEqual([]);
     expect(cookiePolicySource).toContain(
+      "<code>__Secure-better-auth.relay_state</code>"
+    );
+    expect(cookiePolicySource).toContain(
       "<code>peal:&lt;user&gt;:&lt;workspace&gt;:*</code>"
     );
     expect(cookiePolicySource).toContain(
       "<code>peal:&lt;user&gt;:&lt;workspace&gt;:meta</code>"
     );
+
+    const auditedBrowserStorageFiles = new Set([
+      path.join(repoRoot, "packages/app/src/persistence/AppPersistence.ts"),
+      path.join(repoRoot, "packages/app/src/api/PealBackendClient.ts"),
+      path.join(siteRoot, "src/components/docs/agent-setup-picker.astro"),
+      path.join(siteRoot, "src/components/primitives/code-tabs.astro"),
+      path.join(siteRoot, "src/components/primitives/theme-toggle.astro"),
+      path.join(siteRoot, "src/layouts/base-layout.astro"),
+    ]);
+
+    const ignoredDirs = new Set([path.join(siteRoot, "src/pages/dev")]);
+
+    const unexpectedStorageFiles = [
+      ...collectUnexpectedStorageFiles(
+        path.join(repoRoot, "packages/app/src"),
+        auditedBrowserStorageFiles,
+        ignoredDirs
+      ),
+      ...collectUnexpectedStorageFiles(
+        path.join(siteRoot, "src"),
+        auditedBrowserStorageFiles,
+        ignoredDirs
+      ),
+    ];
+
+    expect(unexpectedStorageFiles).toStrictEqual([]);
   });
 });
