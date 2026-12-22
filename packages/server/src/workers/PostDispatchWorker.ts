@@ -38,6 +38,7 @@ import {
   OperationalStore,
   sha256Hex,
 } from "../db/OperationalStore.ts";
+import { canPostFirstComment } from "../http/oauth/descriptors.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { MediaStorage, isSafeMediaObjectKey } from "../media/MediaStorage.ts";
 import { WEBHOOK_MAX_ATTEMPTS, WebhookDeliveryPayloadSchema } from "./WebhookDeliveryWorker.ts";
@@ -628,6 +629,10 @@ const resolveTargetFollowUp = (
       extraParts: isCommentFollowUpPlatform ? undefined : rawExtraParts,
       firstComment: explicitFirstComment,
     };
+  }
+
+  if (spec.platform === "youtube") {
+    return { extraParts: undefined, firstComment: undefined };
   }
 
   if (isCommentFollowUpPlatform) {
@@ -2143,13 +2148,36 @@ export const runPostDispatchOnce = (
                   target.targetOptions.platform === target.platform
                     ? target.targetOptions
                     : defaultTargetOptions(target.platform);
+                const hasExplicitFirstComment =
+                  target.firstComment !== undefined && target.firstComment.trim().length > 0;
+                const shouldSkipFirstComment =
+                  hasExplicitFirstComment &&
+                  !canPostFirstComment(target.platform, storedCred.scopes);
+                const effectiveFirstComment = shouldSkipFirstComment
+                  ? undefined
+                  : target.firstComment;
+
+                if (shouldSkipFirstComment) {
+                  yield* warnWorkerFailure({
+                    entityId: target.targetId,
+                    errorTag: "MissingFirstCommentScope",
+                    message:
+                      "First comment not posted. Reconnect this account to allow Peal to post comments.",
+                    operation: "first_comment_scope_missing",
+                    reason:
+                      "First comment not posted. Reconnect this account to allow Peal to post comments.",
+                    worker: "post-dispatch",
+                    workspaceId: parsed.workspaceId,
+                  });
+                }
+
                 targetPublishPhase = "in_flight";
                 const publishResult = yield* adapter
                   .publish({
                     ...(target.platform === "x" ? { blockXLinkPosts } : {}),
                     credentials: storedCred.credentials,
-                    ...(target.firstComment !== undefined
-                      ? { firstComment: target.firstComment }
+                    ...(effectiveFirstComment !== undefined
+                      ? { firstComment: effectiveFirstComment }
                       : {}),
                     media: target.media.map((m) => ({
                       ...(m.altText !== undefined ? { altText: m.altText } : {}),

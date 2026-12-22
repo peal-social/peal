@@ -4,8 +4,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
-import { Router } from "effect/ui";
-import { Story } from "effect/ui/testing";
+import { Router, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator, Story } from "effect/ui/testing";
 import {
   hydrateLiveWorkspaceDetailed,
   mapDomainPostsViewToSamplePosts,
@@ -16,6 +18,7 @@ import { App, AppMessage } from "../src/App.ts";
 import { HydrateWorkspaceCommand, SavePostCommand } from "../src/app/AppCommands.ts";
 import { AppNavigation } from "../src/app/AppHelpers.ts";
 import { mergeHydratedWorkspace } from "../src/app/handlers/shared.ts";
+import { OverviewView } from "../src/features/overview/OverviewView.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import type { SampleConnection, SamplePost } from "../src/state/WorkspaceData.ts";
@@ -803,6 +806,162 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
             },
           );
         }, `/${ws.slug}/publish/new`);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "shows First comment on in-review Publish cards (even when preview is hidden) and replaces quick Approve with Review for YouTube posts on Overview",
+    () =>
+      Effect.gen(function* () {
+        const baseSnapshot = makeInitialWorkspaceSnapshot();
+        const baseWs = baseSnapshot.workspaces[0];
+        assert.isDefined(baseWs);
+
+        // 1. Publish view in full App shows "First comment: ..." on in-review cards alongside Approve even if preview is toggled off
+        const publishScene = yield* HtmlScene.make(App, {
+          route: AppRoute.Publish({ params: { workspace: baseWs.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${baseWs.slug}/publish`)));
+
+        publishScene.loaded("persistedWorkspace", baseSnapshot);
+        publishScene
+          .expect(
+            Locator.text(
+              "First comment: Shot on site in Ohio — original 4K bytes uploaded with zero re-compression.",
+            ),
+          )
+          .toExist();
+        publishScene
+          .expect(
+            Locator.text(
+              "First comment: Full benchmark PDF & methodology notes in the comments below.",
+            ),
+          )
+          .toBeAbsent();
+
+        publishScene.click(HtmlLocator.role("button", { name: "Display" }));
+        publishScene.click(HtmlLocator.role("button", { name: "Preview" }));
+        publishScene
+          .expect(
+            Locator.text(
+              "Behind the scenes: 60 seconds with the overnight pallet fleet running autonomously.",
+            ),
+          )
+          .toBeAbsent();
+        publishScene
+          .expect(
+            Locator.text(
+              "First comment: Shot on site in Ohio — original 4K bytes uploaded with zero re-compression.",
+            ),
+          )
+          .toExist();
+
+        // 2. OverviewView replaces quick Approve with Review for YouTube posts so the reviewer opens the post first
+        const ytInReview: SamplePost = {
+          dayOfWeek: "Fri",
+          draftPreservedOnFailure: false,
+          failureReason: null,
+          firstComment: "Chapters: 00:00 Overview, 02:15 Demo",
+          id: "post_yt_in_review",
+          instagramFormat: "feed",
+          linkedAdCampaignId: null,
+          liveVerified: false,
+          liveVerifiedNote: null,
+          mediaIds: ["med_reel_01"],
+          platforms: ["youtube"],
+          scheduledAt: null,
+          scheduledAtLabel: "Draft",
+          sortOrder: 1_797_600_000_000,
+          status: "inReview",
+          text: "Agent-drafted YouTube launch walkthrough",
+          threadFollowUp: "",
+          tiktokMode: "directPost",
+          title: "Agent YouTube Launch",
+          xOverrideText: "",
+        };
+        const liInReview: SamplePost = {
+          dayOfWeek: "Fri",
+          draftPreservedOnFailure: false,
+          failureReason: null,
+          firstComment: "",
+          id: "post_li_in_review",
+          instagramFormat: "feed",
+          linkedAdCampaignId: null,
+          liveVerified: false,
+          liveVerifiedNote: null,
+          mediaIds: [],
+          platforms: ["linkedin"],
+          scheduledAt: null,
+          scheduledAtLabel: "Draft",
+          sortOrder: 1_797_610_000_000,
+          status: "inReview",
+          text: "LinkedIn Q4 engineering summary",
+          threadFollowUp: "",
+          tiktokMode: "directPost",
+          title: "LinkedIn Q4 Update",
+          xOverrideText: "",
+        };
+
+        const overviewWorkspace = {
+          ...baseWs,
+          posts: [ytInReview, liInReview],
+        };
+
+        const OverviewProbeMessage = UiSchema.TaggedEnum({
+          Approved: { postId: Schema.String },
+          Noop: {},
+          Opened: { postId: Schema.String },
+        });
+
+        const OverviewProbe = Html.component({
+          message: OverviewProbeMessage,
+          model: Schema.Struct({
+            approved: Schema.Array(Schema.String),
+            opened: Schema.Array(Schema.String),
+          }),
+          name: "OverviewYouTubeReviewProbe",
+        }).make({
+          init: ($) => $.set({ approved: [], opened: [] }),
+          update: {
+            Approved: ($, { postId }) => $.evolve({ approved: (items) => [...items, postId] }),
+
+            Noop: ($) => $.model,
+
+            Opened: ($, { postId }) => $.evolve({ opened: (items) => [...items, postId] }),
+          },
+          view: (h, model) =>
+            h.div.children(
+              OverviewView(h, {
+                onApprovePost: (postId) => OverviewProbeMessage.Approved({ postId }),
+                onOpenAds: OverviewProbeMessage.Noop(),
+                onOpenAnalytics: OverviewProbeMessage.Noop(),
+                onOpenConnections: OverviewProbeMessage.Noop(),
+                onOpenNewPost: OverviewProbeMessage.Noop(),
+                onOpenPost: (postId) => OverviewProbeMessage.Opened({ postId }),
+                onOpenPublish: OverviewProbeMessage.Noop(),
+                onOpenPublishQueue: OverviewProbeMessage.Noop(),
+                onOpenReviewBatch: OverviewProbeMessage.Noop(),
+                onOpenSecurity: OverviewProbeMessage.Noop(),
+                onRevokeReviewBatch: () => OverviewProbeMessage.Noop(),
+                planLabel: "Agency",
+                workspace: overviewWorkspace,
+              }),
+              h.p.children(`opened:${model.opened.join(",")}`),
+              h.p.children(`approved:${model.approved.join(",")}`),
+            ),
+        });
+
+        const overviewScene = yield* HtmlScene.make(OverviewProbe, {});
+        overviewScene.expect(HtmlLocator.role("button", { name: "Review" })).toExist();
+        overviewScene.expect(HtmlLocator.role("button", { name: "Approve" })).toExist();
+
+        // Clicking Review opens the YouTube post without approving it
+        overviewScene.click(HtmlLocator.role("button", { name: "Review" }));
+        overviewScene.expect(Locator.text("opened:post_yt_in_review")).toExist();
+        overviewScene.expect(Locator.text("approved:")).toExist();
+
+        // Clicking Approve directly approves the non-YouTube LinkedIn post
+        overviewScene.click(HtmlLocator.role("button", { name: "Approve" }));
+        overviewScene.expect(Locator.text("approved:post_li_in_review")).toExist();
       }).pipe(Effect.scoped),
   );
 });

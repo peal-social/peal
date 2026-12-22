@@ -36,7 +36,8 @@ export const SOCIAL_OAUTH_DESCRIPTORS: Readonly<Record<SocialPlatform, SocialOAu
   },
   facebook: {
     authUrl: `https://www.facebook.com/${META_GRAPH_API_VERSION}/dialog/oauth`,
-    defaultScopes: "pages_show_list,pages_read_engagement,pages_manage_posts",
+    defaultScopes:
+      "pages_show_list,pages_read_engagement,pages_manage_posts,pages_manage_engagement,pages_read_user_content",
     mode: "oauth2",
     tokenUrl: `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token`,
   },
@@ -74,7 +75,7 @@ export const SOCIAL_OAUTH_DESCRIPTORS: Readonly<Record<SocialPlatform, SocialOAu
   youtube: {
     authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
     defaultScopes:
-      "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
+      "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.force-ssl",
     mode: "oauth2",
     tokenUrl: "https://oauth2.googleapis.com/token",
   },
@@ -117,6 +118,19 @@ export const resolveSocialOAuthScopes = (
   }
 
   return SOCIAL_OAUTH_DESCRIPTORS[platform].defaultScopes;
+};
+
+export const canPostFirstComment = (platform: SocialPlatform, scopes: string): boolean => {
+  if (platform !== "facebook" && platform !== "youtube") {
+    return true;
+  }
+
+  const scopeTokens = new Set(scopes.split(/[\s,]+/u).filter((token) => token.length > 0));
+  if (platform === "facebook") {
+    return scopeTokens.has("pages_manage_engagement");
+  }
+
+  return scopeTokens.has("https://www.googleapis.com/auth/youtube.force-ssl");
 };
 
 export const inferLinkedInLoginKind = (input: {

@@ -504,6 +504,19 @@ const renderPostCardActions = <M>(
   );
 };
 
+const renderPostCardFirstComment = <M>(h: Html.H<M>, post: SamplePost) => {
+  const trimmedFirstComment = post.firstComment.trim();
+  if (post.status !== "inReview" || trimmedFirstComment.length === 0) {
+    return null;
+  }
+
+  return h.p
+    .class(
+      "rounded-lg border border-border bg-gray-50 px-3 py-2 text-xs text-gray-700 break-words sm:ml-11 dark:bg-obsidian-800/80 dark:text-obsidian-200",
+    )
+    .children(`First comment: ${trimmedFirstComment}`);
+};
+
 const renderPostCardFooterMeta = <M>(
   h: Html.H<M>,
   post: SamplePost,
@@ -643,6 +656,7 @@ const renderPostCardRow = <M>(
         ),
         renderPostCardActions(h, options, post, flags.showSchedule, flags.buildMenuItems(post)),
       ),
+      renderPostCardFirstComment(h, post),
       renderPostCardFooterMeta(h, post, flags.showPlatforms, flags.showVerification),
       renderPostCardFailure(h, options, post),
     );
