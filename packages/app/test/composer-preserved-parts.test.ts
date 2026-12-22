@@ -24,6 +24,7 @@ import { ExternalReviewView } from "../src/features/review/ExternalReviewView.ts
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import type { PreservedPostPart } from "../src/state/PreservedPostParts.ts";
+import { platformVersionSummary } from "../src/state/PreservedPostParts.ts";
 import type { SampleConnection, SampleMediaAsset, SamplePost } from "../src/state/WorkspaceData.ts";
 import {
   makeEmptyWorkspaceRecord,
@@ -544,6 +545,100 @@ const makePartsGen = (prefix: string) =>
         };
       }),
     );
+
+const xConnection = (id: string, name: string): SampleConnection => ({
+  expiresInDays: 30,
+  handle: `@${id}`,
+  health: "connected",
+  id,
+  name,
+  platform: "x",
+  xAnalyticsOptIn: false,
+});
+
+const xAccounts = [
+  xConnection("x1", "North X"),
+  xConnection("x2", "South X"),
+  xConnection("x3", "West X"),
+] as const;
+
+const textPart = (text: string): PreservedPostPart => ({ mediaIds: [], text });
+
+const mapXPost = (
+  parts: readonly PreservedPostPart[],
+  versions: ReadonlyArray<readonly PreservedPostPart[] | null | undefined>,
+) => {
+  const [post] = mapDomainPostsViewToSamplePosts(
+    {
+      post_multi_x: {
+        parts,
+        previewText: parts[0]?.text ?? "",
+        scheduledAt: null,
+        status: "draft",
+        targets: versions.map((version, idx) => ({
+          ...(version !== null && version !== undefined ? { overrideParts: version } : {}),
+          platform: "x" as const,
+          socialAccountId: `x${String(idx + 1)}`,
+          targetId: `tgt_x${String(idx + 1)}`,
+        })),
+        title: "Multi X",
+      },
+    },
+    [],
+    "UTC",
+  );
+  assert.isDefined(post);
+
+  return post;
+};
+
+const saveDraftParts = async (
+  post: SamplePost,
+  connections: readonly SampleConnection[],
+  edit: Partial<ComposerDraft> = {},
+) => {
+  const draft = { ...postToDraft(post, "UTC"), ...edit };
+  const calls: CapturedRpcCall[] = [];
+  const res = await withMockLiveFetch(makeRpcCaptureFetch(calls), () =>
+    savePostRpc({
+      altTextByMediaId: post.altTextByMediaId,
+      connections,
+      editingPostId: draft.editingPostId,
+      existingTargetIdByKey: post.targetIdByKey,
+      firstComment: draft.firstComment,
+      instagramFormat: draft.instagramFormat,
+      mediaIds: draft.mediaIds,
+      mode: "draft",
+      platforms: draft.platforms,
+      preservedParts: draft.preservedParts,
+      scheduledAt: null,
+      targetFirstComments: draft.targetFirstComments,
+      text: draft.text,
+      threadFollowUp: draft.threadFollowUp,
+      tiktokMode: draft.tiktokMode,
+      timeZone: "UTC",
+      title: draft.title,
+      workspaceId: "ws_northstar",
+      xOverrideText: draft.xOverrideText,
+      xThreadFollowUpOverride: draft.xThreadFollowUpOverride ?? null,
+    }),
+  );
+  assert.isTrue(res.ok);
+  const updateCall = calls.find((call) => call.tag.includes("UpdatePost"));
+  assert.isDefined(updateCall);
+  const saved = decodeWirePostPayload(updateCall.payloadJson);
+
+  return {
+    draft,
+    effectiveByAccount: Object.fromEntries(
+      saved.targets.map((target) => [
+        target.socialAccountId ?? "",
+        (target.overrideParts ?? saved.parts).map(normalizePart),
+      ]),
+    ),
+    saved,
+  };
+};
 
 describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
   // 1. Property test with @anomaly/tear/pbt
@@ -1963,4 +2058,248 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
           .toExist();
       }),
   );
+
+  // 9. Several X accounts: each keeps the exact parts it was loaded with.
+  propTest(
+    "keeps each X account's exact parts when a post with 2 or 3 X accounts is saved without edits",
+    property(
+      gen.record({
+        sharedParts: makePartsGen("shared"),
+        x3Targeted: gen.bool(),
+        x2SameAsX1: gen.bool(),
+        x1Override: gen.option(makePartsGen("x1")),
+        x2Override: gen.option(makePartsGen("x2")),
+        x3Override: gen.option(makePartsGen("x3")),
+      }),
+      async ({ sharedParts, x1Override, x2Override, x2SameAsX1, x3Override, x3Targeted }) => {
+        const versions = [
+          x1Override,
+          x2SameAsX1 ? x1Override : x2Override,
+          ...(x3Targeted ? [x3Override] : []),
+        ];
+        const post = mapXPost(sharedParts, versions);
+        const { effectiveByAccount } = await saveDraftParts(post, xAccounts);
+
+        assert.deepStrictEqual(
+          effectiveByAccount,
+          Object.fromEntries(
+            versions.map((version, idx) => [
+              `x${String(idx + 1)}`,
+              (version ?? sharedParts).map(normalizePart),
+            ]),
+          ),
+        );
+      },
+    ),
+  );
+
+  it("does not leak O3 to the X account that uses the shared thread", async () => {
+    const shared = [textPart("S1"), textPart("S2")];
+    const own = [textPart("O1"), textPart("O2"), textPart("O3")];
+
+    for (const versions of [
+      [null, own],
+      [own, null],
+    ]) {
+      const { draft, effectiveByAccount, saved } = await saveDraftParts(
+        mapXPost(shared, versions),
+        xAccounts,
+      );
+      assert.equal(draft.xOverrideText, "");
+      assert.deepStrictEqual(effectiveByAccount, {
+        x1: [...(versions[0] ?? shared)],
+        x2: [...(versions[1] ?? shared)],
+      });
+      assert.deepStrictEqual(saved.parts.map(normalizePart), shared);
+      const sharedTarget = saved.targets[versions[0] === null ? 0 : 1];
+      assert.isUndefined(sharedTarget?.overrideParts);
+    }
+  });
+
+  it("applies composer edits only to X accounts without their own version", async () => {
+    const shared = [textPart("S1"), textPart("S2")];
+    const own = [textPart("O1"), textPart("O2"), textPart("O3")];
+
+    const mixed = await saveDraftParts(mapXPost(shared, [null, own, null]), xAccounts, {
+      threadFollowUp: "S2 edited",
+      xOverrideText: "Short hook",
+    });
+    assert.deepStrictEqual(mixed.effectiveByAccount, {
+      x1: [textPart("Short hook"), textPart("S2 edited")],
+      x2: own,
+      x3: [textPart("Short hook"), textPart("S2 edited")],
+    });
+
+    // The version typed in the composer stays editable when the saved post is opened again.
+    const reopened = mapXPost(shared, [[textPart("Short hook"), textPart("S2")], own]);
+    assert.equal(reopened.xOverrideText, "Short hook");
+    const again = await saveDraftParts(reopened, xAccounts, { xOverrideText: "Shorter" });
+    assert.deepStrictEqual(again.effectiveByAccount, {
+      x1: [textPart("Shorter"), textPart("S2")],
+      x2: own,
+    });
+
+    // Identical versions on every X account are one version, edited in one place.
+    const uniform = mapXPost(shared, [own, own]);
+    assert.isUndefined(uniform.preservedParts?.overridePartsByTargetKey);
+    const uniformSaved = await saveDraftParts(uniform, xAccounts, { xOverrideText: "Both" });
+    assert.deepStrictEqual(uniformSaved.effectiveByAccount, {
+      x1: [textPart("Both"), textPart("O2"), textPart("O3")],
+      x2: [textPart("Both"), textPart("O2"), textPart("O3")],
+    });
+  });
+
+  propTest(
+    "reports the same X accounts and versions as the save path sends",
+    property(
+      gen.record({
+        connected: gen.array(gen.bool(), { maxLength: 3, minLength: 3 }),
+        sharedParts: makePartsGen("shared"),
+        x1Override: gen.option(makePartsGen("x1")),
+        x2Override: gen.option(makePartsGen("x2")),
+      }),
+      async ({ connected, sharedParts, x1Override, x2Override }) => {
+        const connections = xAccounts.filter((_item, idx) => connected[idx] === true);
+        if (connections.length === 0) {
+          return;
+        }
+        const post = mapXPost(sharedParts, [x1Override, x2Override]);
+        const { draft, saved } = await saveDraftParts(post, connections);
+        const summary = platformVersionSummary({
+          connections,
+          platform: "x",
+          preserved: draft.preservedParts,
+          targetFirstComments: draft.targetFirstComments,
+          targetIdByKey: draft.targetIdByKey,
+        });
+
+        assert.deepStrictEqual(
+          [
+            ...summary.ownVersions.map((own) => own.accountId),
+            ...summary.sharedAccountIds,
+          ].toSorted(),
+          saved.targets.map((target) => target.socialAccountId ?? "").toSorted(),
+        );
+        for (const own of summary.ownVersions) {
+          const target = saved.targets.find((item) => item.socialAccountId === own.accountId);
+          assert.deepStrictEqual(
+            target?.overrideParts?.map(normalizePart),
+            own.parts.map(normalizePart),
+          );
+        }
+      },
+    ),
+  );
+
+  it.effect("names the account whose content the preview shows", () =>
+    Effect.gen(function* () {
+      const shared = [textPart("Shared copy")];
+      const own = [textPart("Own copy")];
+
+      // x1 is connected first but has its own version, so the shared preview belongs to x2.
+      const mixedScene = yield* HtmlScene.make(
+        makeComposerSceneComponent(mapXPost(shared, [own, null]), true, xAccounts),
+        {},
+      );
+      mixedScene.expect(Locator.text("South X")).toExist();
+      mixedScene.expect(Locator.text("North X")).toBeAbsent();
+
+      // x1 is not a target of this post at all.
+      const [secondOnly] = mapDomainPostsViewToSamplePosts({
+        post_x2: {
+          parts: shared,
+          previewText: "Shared copy",
+          scheduledAt: null,
+          status: "draft",
+          targets: [{ platform: "x", socialAccountId: "x2", targetId: "tgt_x2" }],
+          title: "Second account only",
+        },
+      });
+      assert.isDefined(secondOnly);
+      const secondScene = yield* HtmlScene.make(
+        makeComposerSceneComponent(secondOnly, true, xAccounts),
+        {},
+      );
+      secondScene.expect(Locator.text("South X")).toExist();
+
+      // Every account has its own version: the preview shows the first one, under its own name.
+      const allOwnScene = yield* HtmlScene.make(
+        makeComposerSceneComponent(
+          mapXPost(shared, [
+            [{ mediaIds: ["media_1"], text: "Own with media" }],
+            [{ mediaIds: ["media_2"], text: "Other with media" }],
+          ]),
+          true,
+          xAccounts,
+        ),
+        {},
+      );
+      allOwnScene.expect(Locator.text("North X")).toExist();
+      allOwnScene.expect(Locator.text("Own with media")).toExist();
+      allOwnScene.expect(HtmlLocator.role("textbox", { name: "X override" })).toBeAbsent();
+    }),
+  );
+
+  it.effect("words the notices for 3 accounts and for a post where only X has more parts", () =>
+    Effect.gen(function* () {
+      const shared = [textPart("Shared copy")];
+      const own = [textPart("Own copy")];
+
+      const oneOfThreeScene = yield* HtmlScene.make(
+        makeComposerSceneComponent(mapXPost(shared, [null, own, null]), true, xAccounts),
+        {},
+      );
+      oneOfThreeScene.expect(Locator.text("1 X account has its own version")).toExist();
+      oneOfThreeScene
+        .expect(
+          Locator.text(
+            "It was set through the API or MCP. Changes to the text or media here apply only to your other X accounts.",
+          ),
+        )
+        .toExist();
+
+      const onlyXHasMoreScene = yield* HtmlScene.make(
+        makeComposerSceneComponent(
+          mapXPost(
+            [textPart("S1"), textPart("S2")],
+            [[textPart("O1"), textPart("O2"), textPart("O3")]],
+          ),
+          true,
+          xAccounts,
+        ),
+        {},
+      );
+      onlyXHasMoreScene.expect(Locator.text("X: 1 more part is kept")).toExist();
+      onlyXHasMoreScene.expect(HtmlLocator.role("textbox", { name: "Self-reply (2/2)" })).toExist();
+    }),
+  );
+
+  it("checks links in an X account's own version, which the X fields cannot remove", () => {
+    const shared = [textPart("Shared copy")];
+    const own = [textPart("Read https://peal.social/docs"), textPart("Reply")];
+    const draft = postToDraft(mapXPost(shared, [null, own]), "UTC");
+
+    const cloud = evaluateComposerDraft(draft, testMediaAssets, true, xAccounts);
+    assert.isTrue(cloud.hasBlockingIssues);
+    assert.isFalse(cloud.xHasLink);
+    assert.deepStrictEqual(
+      cloud.platformValidations[0]?.issues.map((issue) => issue.message),
+      [
+        "Part 1 contains a link, and X link posts are blocked on Peal Cloud. Edit it through the API or MCP.",
+      ],
+    );
+
+    const byo = evaluateComposerDraft(draft, testMediaAssets, false, xAccounts);
+    assert.isTrue(byo.xHasLink);
+    assert.isFalse(byo.xMainHasLink);
+    assert.isTrue(byo.xLinkBlocked);
+    assert.isFalse(
+      evaluateComposerDraft(
+        { ...draft, xLinkCapConfirmed: true },
+        testMediaAssets,
+        false,
+        xAccounts,
+      ).hasBlockingIssues,
+    );
+  });
 });
