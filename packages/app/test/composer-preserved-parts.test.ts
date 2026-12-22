@@ -1,0 +1,1511 @@
+import { gen, property } from "@anomaly/tear/pbt";
+import { propTest } from "@anomaly/tear/pbt/bun";
+import { assert, describe, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+import { Router, UiSchema } from "effect/ui";
+import { Html, HtmlServer } from "effect/ui/html";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator, Story } from "effect/ui/testing";
+import { mapDomainPostsViewToSamplePosts, savePostRpc } from "../src/api/DomainRpcClient.ts";
+import { resetRuntimeConfig } from "../src/api/PealBackendClient.ts";
+import { App, AppMessage } from "../src/App.ts";
+import { HydrateWorkspaceCommand, SavePostCommand } from "../src/app/AppCommands.ts";
+import { AppNavigation, postToDraft } from "../src/app/AppHelpers.ts";
+import {
+  ComposerDraft,
+  ComposerStickyFooter,
+  ComposerView,
+  evaluateComposerDraft,
+} from "../src/features/composer/ComposerView.ts";
+import { ExternalReviewView } from "../src/features/review/ExternalReviewView.ts";
+import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
+import { AppRoute } from "../src/routes.ts";
+import type { PreservedPostPart } from "../src/state/PreservedPostParts.ts";
+import type { SampleConnection, SampleMediaAsset, SamplePost } from "../src/state/WorkspaceData.ts";
+import {
+  makeEmptyWorkspaceRecord,
+  makeInitialWorkspaceSnapshot,
+  WorkspaceSnapshotQuery,
+} from "../src/state/WorkspaceData.ts";
+
+interface CapturedRpcCall {
+  readonly payloadJson: string;
+  readonly tag: string;
+}
+
+const RpcWireRequestSchema = Schema.Struct({
+  _tag: Schema.String,
+  id: Schema.optional(Schema.Union([Schema.String, Schema.Finite])),
+  payload: Schema.optional(Schema.Unknown),
+  tag: Schema.optional(Schema.String),
+});
+
+const WirePostPartSchema = Schema.Struct({
+  altTextByMediaId: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  mediaIds: Schema.Array(Schema.String),
+  text: Schema.String,
+});
+
+const WirePostTargetSchema = Schema.Struct({
+  firstComment: Schema.optional(Schema.String),
+  overrideParts: Schema.optional(Schema.Array(WirePostPartSchema)),
+  platform: Schema.String,
+  socialAccountId: Schema.optional(Schema.String),
+  targetId: Schema.optional(Schema.String),
+});
+
+const WirePostCommandPayloadSchema = Schema.Struct({
+  parts: Schema.Array(WirePostPartSchema),
+  postId: Schema.String,
+  targets: Schema.Array(WirePostTargetSchema),
+});
+
+const WirePostCommandEnvelopeSchema = Schema.Struct({
+  input: Schema.optional(WirePostCommandPayloadSchema),
+  parts: Schema.optional(Schema.Array(WirePostPartSchema)),
+  postId: Schema.optional(Schema.String),
+  targets: Schema.optional(Schema.Array(WirePostTargetSchema)),
+});
+
+const WirePostCommandEnvelopeJsonSchema = Schema.fromJsonString(WirePostCommandEnvelopeSchema);
+
+const decodeWirePostPayload = (payloadJson: string) => {
+  const envelope = Schema.decodeSync(WirePostCommandEnvelopeJsonSchema)(payloadJson);
+
+  return {
+    parts: envelope.input?.parts ?? envelope.parts ?? [],
+    postId: envelope.input?.postId ?? envelope.postId ?? "post_1",
+    targets: envelope.input?.targets ?? envelope.targets ?? [],
+  };
+};
+
+const makeMemoryStorage = (backing: Map<string, string>) => ({
+  clear: () => {
+    backing.clear();
+  },
+  getItem: (key: string) => backing.get(key) ?? null,
+  key: (idx: number) => Array.from(backing.keys())[idx] ?? null,
+  get length() {
+    return backing.size;
+  },
+  removeItem: (key: string) => {
+    backing.delete(key);
+  },
+  setItem: (key: string, value: string) => {
+    backing.set(key, value);
+  },
+});
+
+let activeMockFetch: typeof fetch | null = null;
+let mockFetchInstalled = false;
+
+const withMockLiveBrowserAsync = async <A>(
+  fn: () => Promise<A>,
+  pathname = "/northstar/publish",
+): Promise<A> => {
+  const localStorage = makeMemoryStorage(new Map<string, string>());
+  const sessionStorage = makeMemoryStorage(new Map<string, string>());
+  const origWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const origLocation = Object.getOwnPropertyDescriptor(globalThis, "location");
+  const origLocal = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const origSession = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+
+  const mockLocation = {
+    assign: () => undefined,
+    href: `https://app.peal.example${pathname}`,
+    origin: "https://app.peal.example",
+    pathname,
+    protocol: "https:",
+    search: "",
+  };
+
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { localStorage, location: mockLocation, sessionStorage },
+    writable: true,
+  });
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: mockLocation,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: localStorage,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    value: sessionStorage,
+    writable: true,
+  });
+
+  try {
+    return await fn();
+  } finally {
+    const restore = (key: string, desc: PropertyDescriptor | undefined) => {
+      Object.defineProperty(
+        globalThis,
+        key,
+        desc ?? {
+          configurable: true,
+          value: undefined,
+          writable: true,
+        },
+      );
+    };
+    restore("window", origWindow);
+    restore("location", origLocation);
+    restore("localStorage", origLocal);
+    restore("sessionStorage", origSession);
+  }
+};
+
+const withMockLiveBrowser = <A>(fn: () => A, pathname = "/northstar/publish"): A => {
+  const localStorage = makeMemoryStorage(new Map<string, string>());
+  const sessionStorage = makeMemoryStorage(new Map<string, string>());
+  const origWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const origLocation = Object.getOwnPropertyDescriptor(globalThis, "location");
+  const origLocal = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const origSession = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+
+  const mockLocation = {
+    assign: () => undefined,
+    href: `https://app.peal.example${pathname}`,
+    origin: "https://app.peal.example",
+    pathname,
+    protocol: "https:",
+    search: "",
+  };
+
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { localStorage, location: mockLocation, sessionStorage },
+    writable: true,
+  });
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: mockLocation,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: localStorage,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    value: sessionStorage,
+    writable: true,
+  });
+
+  try {
+    return fn();
+  } finally {
+    const restore = (key: string, desc: PropertyDescriptor | undefined) => {
+      Object.defineProperty(
+        globalThis,
+        key,
+        desc ?? {
+          configurable: true,
+          value: undefined,
+          writable: true,
+        },
+      );
+    };
+    restore("window", origWindow);
+    restore("location", origLocation);
+    restore("localStorage", origLocal);
+    restore("sessionStorage", origSession);
+  }
+};
+
+const withMockLiveFetch = async <A>(
+  handler: typeof fetch,
+  fn: () => Promise<A>,
+  pathname = "/northstar/publish",
+): Promise<A> => {
+  const originalFetch = globalThis.fetch;
+  if (!mockFetchInstalled) {
+    const delegating: typeof fetch = (input, init) =>
+      activeMockFetch !== null ? activeMockFetch(input, init) : originalFetch(input, init);
+    globalThis.fetch = delegating;
+    mockFetchInstalled = true;
+  }
+
+  return withMockLiveBrowserAsync(async () => {
+    resetRuntimeConfig();
+    activeMockFetch = handler;
+    try {
+      return await fn();
+    } finally {
+      activeMockFetch = null;
+      resetRuntimeConfig();
+    }
+  }, pathname);
+};
+
+const readRequestBodyText = async (body: RequestInit["body"]): Promise<string> => {
+  if (Predicate.isString(body)) {
+    return body;
+  }
+  if (body instanceof Uint8Array) {
+    return new TextDecoder().decode(body);
+  }
+  if (body !== null && body !== undefined) {
+    return await new Response(body).text();
+  }
+
+  return "";
+};
+
+const extractRpcRequestsFromLine = (line: string) => {
+  const trimmed = line.trim();
+  if (trimmed.length === 0) {
+    return [];
+  }
+  const parsed: unknown = JSON.parse(trimmed);
+  const items = Array.isArray(parsed) ? parsed : [parsed];
+
+  return items.flatMap((item) => {
+    const decoded = Schema.decodeUnknownOption(RpcWireRequestSchema)(item);
+
+    return decoded._tag === "Some" && decoded.value._tag === "Request"
+      ? [
+          {
+            id: decoded.value.id ?? 0,
+            payload: decoded.value.payload ?? {},
+            tag: decoded.value.tag ?? "",
+          },
+        ]
+      : [];
+  });
+};
+
+const parseRpcRequests = async (body: RequestInit["body"]) => {
+  const rawBody = await readRequestBodyText(body);
+
+  return rawBody.split("\n").flatMap(extractRpcRequestsFromLine);
+};
+
+const makeRpcCaptureFetch = (capturedCalls: CapturedRpcCall[]): typeof fetch => {
+  const handler = async (_input: string | URL | Request, init?: RequestInit) => {
+    const requests = await parseRpcRequests(init?.body);
+    const responses = requests.map((req) => {
+      const payloadJson = JSON.stringify(req.payload ?? {});
+      capturedCalls.push({ payloadJson, tag: req.tag });
+
+      return JSON.stringify({
+        _tag: "Exit",
+        exit: {
+          _tag: "Success",
+          value: {
+            commandId: "cmd_ok",
+            commits: [{ stream: "post", version: 2 }],
+            reply: null,
+            stream: "post",
+            version: 2,
+          },
+        },
+        requestId: req.id,
+      });
+    });
+
+    return new Response(`${responses.join("\n")}\n`, {
+      headers: { "content-type": "application/ndjson" },
+      status: 200,
+    });
+  };
+
+  return Object.assign(handler, { preconnect: () => undefined });
+};
+
+const makeTestAppLayer = (initialPath: string) =>
+  Layer.mergeAll(
+    Router.memory({ routes: AppRoute, url: initialPath }),
+    WorkspaceSnapshotQuery.layerSample,
+    makeAppPersistenceLayer("user_test", "ws_northstar"),
+  );
+
+const ReviewProbeMessage = UiSchema.TaggedEnum({
+  Noop: {},
+});
+
+const ProbeMessage = UiSchema.TaggedEnum({
+  ChangeFollowUp: { value: Schema.String },
+  Noop: {},
+  SaveDraft: {},
+  SelectPreview: {
+    platform: Schema.Literals([
+      "linkedin",
+      "x",
+      "instagram",
+      "facebook",
+      "tiktok",
+      "youtube",
+      "threads",
+      "bluesky",
+    ]),
+  },
+});
+
+const makeComposerSceneComponent = (initialPost: SamplePost, xLinkPostsBlockedOnCloud = true) =>
+  Html.component({
+    message: ProbeMessage,
+    model: Schema.Struct({
+      draft: ComposerDraft,
+      previewPlatform: Schema.NullOr(
+        Schema.Literals([
+          "linkedin",
+          "x",
+          "instagram",
+          "facebook",
+          "tiktok",
+          "youtube",
+          "threads",
+          "bluesky",
+        ]),
+      ),
+      savedCount: Schema.Finite,
+    }),
+    name: `ComposerPreservedProbe_${initialPost.id}`,
+  }).make({
+    init: ($) =>
+      $.set({
+        draft: postToDraft(initialPost, "UTC"),
+        previewPlatform: initialPost.platforms[0] ?? null,
+        savedCount: 0,
+      }),
+    update: {
+      ChangeFollowUp: ($, { value }) =>
+        $.evolve({ draft: { ...$.model.draft, threadFollowUp: value } }),
+
+      Noop: ($) => $.model,
+
+      SaveDraft: ($) => $.evolve({ savedCount: $.model.savedCount + 1 }),
+
+      SelectPreview: ($, { platform }) => $.evolve({ previewPlatform: platform }),
+    },
+    view: (h, model) => {
+      const options = {
+        connections: testConnections,
+        draft: model.draft,
+        mediaAssets: testMediaAssets,
+        onChangeFirstComment: () => ProbeMessage.Noop(),
+        onChangeInstagramFormat: () => ProbeMessage.Noop(),
+        onChangeScheduledAt: () => ProbeMessage.Noop(),
+        onChangeText: () => ProbeMessage.Noop(),
+        onChangeThreadFollowUp: (value: string) => ProbeMessage.ChangeFollowUp({ value }),
+        onChangeTiktokMode: () => ProbeMessage.Noop(),
+        onChangeTitle: () => ProbeMessage.Noop(),
+        onChangeXOverride: () => ProbeMessage.Noop(),
+        onMoveXLinkToReply: ProbeMessage.Noop(),
+        onRemoveXLinksForCloud: ProbeMessage.Noop(),
+        onSaveDraft: ProbeMessage.SaveDraft(),
+        onSchedulePost: ProbeMessage.Noop(),
+        onSelectPreviewPlatform: (
+          platform:
+            | "linkedin"
+            | "x"
+            | "instagram"
+            | "facebook"
+            | "tiktok"
+            | "youtube"
+            | "threads"
+            | "bluesky",
+        ) => ProbeMessage.SelectPreview({ platform }),
+        onSubmitForReview: ProbeMessage.Noop(),
+        onToggleMedia: () => ProbeMessage.Noop(),
+        onTogglePlatform: () => ProbeMessage.Noop(),
+        onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
+        previewPlatform: model.previewPlatform,
+        savedNotice: model.savedCount > 0 ? `Draft saved (${String(model.savedCount)})` : null,
+        timeZone: "UTC",
+        xLinkPostsBlockedOnCloud,
+      };
+
+      return h.div.children(ComposerView(h, options), ComposerStickyFooter(h, options));
+    },
+  });
+
+const testConnections: readonly SampleConnection[] = [
+  {
+    expiresInDays: 30,
+    handle: "@northstar",
+    health: "connected",
+    id: "sa_x_1",
+    name: "Northstar X",
+    platform: "x",
+    xAnalyticsOptIn: false,
+  },
+  {
+    expiresInDays: 30,
+    handle: "@northstar.bsky.social",
+    health: "connected",
+    id: "sa_bsky_1",
+    name: "Northstar Bluesky",
+    platform: "bluesky",
+    xAnalyticsOptIn: false,
+  },
+  {
+    expiresInDays: 30,
+    handle: "northstar-co",
+    health: "connected",
+    id: "sa_li_1",
+    name: "Northstar LinkedIn",
+    platform: "linkedin",
+    xAnalyticsOptIn: false,
+  },
+];
+
+const testMediaAssets: readonly SampleMediaAsset[] = [
+  {
+    altText: "Chart showing latency drop",
+    byteSize: 220_000,
+    contentType: "image/png",
+    dimensions: "1200x675",
+    durationLabel: null,
+    filename: "benchmark-chart.png",
+    height: 675,
+    id: "media_1",
+    width: 1200,
+    zeroRecompression: true,
+  },
+  {
+    altText: "Slide two architecture",
+    byteSize: 180_000,
+    contentType: "image/png",
+    dimensions: "1200x675",
+    durationLabel: null,
+    filename: "slide-2.png",
+    height: 675,
+    id: "media_2",
+    width: 1200,
+    zeroRecompression: true,
+  },
+  {
+    altText: "Slide three diagram",
+    byteSize: 190_000,
+    contentType: "image/png",
+    dimensions: "1200x675",
+    durationLabel: null,
+    filename: "slide-3.png",
+    height: 675,
+    id: "media_3",
+    width: 1200,
+    zeroRecompression: true,
+  },
+];
+
+const normalizePart = (part: PreservedPostPart): PreservedPostPart => ({
+  ...(part.altTextByMediaId !== undefined && Object.keys(part.altTextByMediaId).length > 0
+    ? { altTextByMediaId: part.altTextByMediaId }
+    : {}),
+  mediaIds: [...part.mediaIds],
+  text: part.text,
+});
+
+const makePartsGen = (prefix: string) =>
+  gen
+    .array(
+      gen.record({
+        altText: gen.option(gen.constantFrom("Diagram", "Metric card", "Photo")),
+        hasMedia: gen.bool(),
+        text: gen.constantFrom(
+          `${prefix} alpha`,
+          `${prefix} beta`,
+          `${prefix} gamma`,
+          `${prefix} delta`,
+          `${prefix} epsilon`,
+        ),
+      }),
+      { maxLength: 5, minLength: 1 },
+    )
+    .map((entries): readonly PreservedPostPart[] =>
+      entries.map((entry, idx) => {
+        const mediaId = `${prefix}_m_${String(idx)}`;
+        const mediaIds = entry.hasMedia ? [mediaId] : [];
+        const altTextByMediaId =
+          entry.hasMedia && entry.altText !== null && entry.altText !== undefined
+            ? { [mediaId]: entry.altText }
+            : undefined;
+
+        return {
+          ...(altTextByMediaId !== undefined ? { altTextByMediaId } : {}),
+          mediaIds,
+          text: `${entry.text} #${String(idx + 1)}`,
+        };
+      }),
+    );
+
+describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
+  // 1. Property test with @anomaly/tear/pbt
+  propTest(
+    "round-trips effective parts per target across random shared threads and X / Bluesky / LinkedIn overrides",
+    property(
+      gen.record({
+        bskyOverride: gen.option(makePartsGen("bsky")),
+        liOverride: gen.option(makePartsGen("li")),
+        sharedParts: makePartsGen("shared"),
+        xOverride: gen.option(makePartsGen("x")),
+      }),
+      async ({ bskyOverride, liOverride, sharedParts, xOverride }) => {
+        const sharedFirst = sharedParts[0];
+        assert.isDefined(sharedFirst);
+
+        // Spec §4.5: X part 1 uses the composer's shared media picker.
+        const normalizedXOverride =
+          xOverride !== null && xOverride !== undefined
+            ? xOverride.map((part, idx) =>
+                idx === 0
+                  ? {
+                      ...(sharedFirst.altTextByMediaId !== undefined
+                        ? { altTextByMediaId: sharedFirst.altTextByMediaId }
+                        : {}),
+                      mediaIds: [...sharedFirst.mediaIds],
+                      text: part.text,
+                    }
+                  : part,
+              )
+            : undefined;
+
+        const serverTargets = [
+          {
+            ...(normalizedXOverride !== undefined ? { overrideParts: normalizedXOverride } : {}),
+            platform: "x" as const,
+            socialAccountId: "sa_x_1",
+            targetId: "tgt_x_1",
+          },
+          {
+            ...(bskyOverride !== null && bskyOverride !== undefined
+              ? { overrideParts: bskyOverride }
+              : {}),
+            platform: "bluesky" as const,
+            socialAccountId: "sa_bsky_1",
+            targetId: "tgt_bsky_1",
+          },
+          {
+            ...(liOverride !== null && liOverride !== undefined
+              ? { overrideParts: liOverride }
+              : {}),
+            platform: "linkedin" as const,
+            socialAccountId: "sa_li_1",
+            targetId: "tgt_li_1",
+          },
+        ];
+
+        const [mapped] = mapDomainPostsViewToSamplePosts(
+          {
+            post_pbt: {
+              parts: sharedParts,
+              previewText: sharedFirst.text,
+              scheduledAt: null,
+              status: "draft",
+              targets: serverTargets,
+              title: "PBT Post",
+            },
+          },
+          [],
+          "UTC",
+        );
+        assert.isDefined(mapped);
+
+        const draft = postToDraft(mapped, "UTC");
+        const capturedCalls: CapturedRpcCall[] = [];
+        const rpcFetch = makeRpcCaptureFetch(capturedCalls);
+
+        const res = await withMockLiveFetch(rpcFetch, () =>
+          savePostRpc({
+            altTextByMediaId: mapped.altTextByMediaId,
+            connections: testConnections,
+            editingPostId: draft.editingPostId,
+            existingTargetIdByKey: mapped.targetIdByKey,
+            firstComment: draft.firstComment,
+            instagramFormat: draft.instagramFormat,
+            mediaIds: draft.mediaIds,
+            mode: "draft",
+            platforms: draft.platforms,
+            preservedParts: draft.preservedParts,
+            scheduledAt: null,
+            targetFirstComments: draft.targetFirstComments,
+            text: draft.text,
+            threadFollowUp: draft.threadFollowUp,
+            tiktokMode: draft.tiktokMode,
+            timeZone: "UTC",
+            title: draft.title,
+            workspaceId: "ws_northstar",
+            xOverrideText: draft.xOverrideText,
+            xThreadFollowUpOverride: draft.xThreadFollowUpOverride ?? null,
+          }),
+        );
+        assert.isTrue(res.ok);
+
+        const updateCall = capturedCalls.find((call) => call.tag.includes("UpdatePost"));
+        assert.isDefined(updateCall);
+        const saved = decodeWirePostPayload(updateCall.payloadJson);
+
+        const effectiveSavedFor = (platform: string) => {
+          const target = saved.targets.find((item) => item.platform === platform);
+          assert.isDefined(target);
+
+          return (target.overrideParts ?? saved.parts).map(normalizePart);
+        };
+
+        assert.deepStrictEqual(
+          effectiveSavedFor("x"),
+          (normalizedXOverride ?? sharedParts).map(normalizePart),
+        );
+        assert.deepStrictEqual(
+          effectiveSavedFor("bluesky"),
+          (bskyOverride ?? sharedParts).map(normalizePart),
+        );
+
+        let expectedLinkedIn: readonly PreservedPostPart[];
+        if (liOverride !== null && liOverride !== undefined) {
+          expectedLinkedIn = liOverride;
+        } else if (sharedParts.length > 1) {
+          expectedLinkedIn = [sharedFirst];
+        } else {
+          expectedLinkedIn = sharedParts;
+        }
+        assert.deepStrictEqual(effectiveSavedFor("linkedin"), expectedLinkedIn.map(normalizePart));
+      },
+    ),
+  );
+
+  // 2. Editing part 1 and part 2 on a 5-part post keeps media and alt text on parts 2 to 5 unchanged.
+  it("keeps media and alt text on parts 2 to 5 when editing parts 1 and 2", async () => {
+    const serverParts: readonly PreservedPostPart[] = [
+      {
+        altTextByMediaId: { media_1: "Primary alt" },
+        mediaIds: ["media_1"],
+        text: "Original part 1",
+      },
+      {
+        altTextByMediaId: { media_2: "Part 2 alt" },
+        mediaIds: ["media_2"],
+        text: "Original part 2",
+      },
+      {
+        altTextByMediaId: { media_3: "Part 3 alt" },
+        mediaIds: ["media_3"],
+        text: "Part 3 untouched",
+      },
+      { mediaIds: [], text: "Part 4 untouched" },
+      {
+        altTextByMediaId: { media_5: "Part 5 alt" },
+        mediaIds: ["media_5"],
+        text: "Part 5 untouched",
+      },
+    ];
+
+    const [post] = mapDomainPostsViewToSamplePosts(
+      {
+        post_5_parts: {
+          parts: serverParts,
+          previewText: "Original part 1",
+          scheduledAt: null,
+          status: "draft",
+          targets: [
+            { platform: "x", socialAccountId: "sa_x_1", targetId: "tgt_x_1" },
+            { platform: "bluesky", socialAccountId: "sa_bsky_1", targetId: "tgt_bsky_1" },
+          ],
+          title: "Five part thread",
+        },
+      },
+      [],
+      "UTC",
+    );
+    assert.isDefined(post);
+
+    const draft = {
+      ...postToDraft(post, "UTC"),
+      text: "Edited part 1",
+      threadFollowUp: "Edited part 2",
+    };
+
+    const capturedCalls: CapturedRpcCall[] = [];
+    const res = await withMockLiveFetch(makeRpcCaptureFetch(capturedCalls), () =>
+      savePostRpc({
+        altTextByMediaId: post.altTextByMediaId,
+        connections: testConnections,
+        editingPostId: draft.editingPostId,
+        existingTargetIdByKey: post.targetIdByKey,
+        firstComment: draft.firstComment,
+        instagramFormat: draft.instagramFormat,
+        mediaIds: draft.mediaIds,
+        mode: "draft",
+        platforms: draft.platforms,
+        preservedParts: draft.preservedParts,
+        scheduledAt: null,
+        text: draft.text,
+        threadFollowUp: draft.threadFollowUp,
+        tiktokMode: draft.tiktokMode,
+        timeZone: "UTC",
+        title: draft.title,
+        workspaceId: "ws_northstar",
+        xOverrideText: draft.xOverrideText,
+        xThreadFollowUpOverride: draft.xThreadFollowUpOverride ?? null,
+      }),
+    );
+    assert.isTrue(res.ok);
+
+    const updateCall = capturedCalls.find((call) => call.tag.includes("UpdatePost"));
+    assert.isDefined(updateCall);
+    const saved = decodeWirePostPayload(updateCall.payloadJson);
+
+    assert.deepStrictEqual(saved.parts.map(normalizePart), [
+      {
+        altTextByMediaId: { media_1: "Primary alt" },
+        mediaIds: ["media_1"],
+        text: "Edited part 1",
+      },
+      {
+        altTextByMediaId: { media_2: "Part 2 alt" },
+        mediaIds: ["media_2"],
+        text: "Edited part 2",
+      },
+      {
+        altTextByMediaId: { media_3: "Part 3 alt" },
+        mediaIds: ["media_3"],
+        text: "Part 3 untouched",
+      },
+      { mediaIds: [], text: "Part 4 untouched" },
+      {
+        altTextByMediaId: { media_5: "Part 5 alt" },
+        mediaIds: ["media_5"],
+        text: "Part 5 untouched",
+      },
+    ]);
+  });
+
+  // 3. "Remove links for X" on a 5-part X and Bluesky post: X gets 5 parts, Bluesky keeps the shared thread.
+  it.effect(
+    "keeps all 5 parts on X and the shared thread on Bluesky after Remove links for X",
+    () =>
+      Effect.gen(function* () {
+        const serverParts: readonly PreservedPostPart[] = [
+          { mediaIds: [], text: "Launch details at https://peal.social/changelog" },
+          { mediaIds: ["media_2"], text: "Docs at https://peal.social/docs" },
+          { mediaIds: [], text: "Part 3 benchmarks" },
+          { mediaIds: [], text: "Part 4 architecture" },
+          { mediaIds: [], text: "Part 5 roadmap" },
+        ];
+
+        const [post] = mapDomainPostsViewToSamplePosts(
+          {
+            post_x_bsky_5: {
+              parts: serverParts,
+              previewText: serverParts[0]?.text ?? "",
+              scheduledAt: null,
+              status: "draft",
+              targets: [
+                { platform: "x", socialAccountId: "sa_x_1", targetId: "tgt_x_1" },
+                { platform: "bluesky", socialAccountId: "sa_bsky_1", targetId: "tgt_bsky_1" },
+              ],
+              title: "Cloud X link strip 5-part",
+            },
+          },
+          [],
+          "UTC",
+        );
+        assert.isDefined(post);
+
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const baseWs = snapshot.workspaces[0];
+        assert.isDefined(baseWs);
+        const customWs = {
+          ...baseWs,
+          connections: [...testConnections],
+          posts: [post, ...baseWs.posts],
+        };
+
+        const story = yield* Story.make(App, {
+          route: AppRoute.Publish({ params: { workspace: customWs.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${customWs.slug}/publish`)));
+
+        story.loaded("persistedWorkspace", snapshot);
+        story.send(
+          AppMessage.BrowserSessionHydrated({
+            authenticated: true,
+            billingEnabled: false,
+            email: "maya@northstar.example",
+            githubEnabled: false,
+            googleEnabled: false,
+            name: "Maya",
+            oauthProviders: null,
+            sessionEpoch: story.model.sessionEpoch,
+            sessions: [],
+            twoFactorEnabled: false,
+            userId: "user_1",
+            workspaces: [customWs],
+          }),
+        );
+        story.loaded("persistedWorkspace", story.model.snapshot);
+        story.send(AppMessage.OpenedPostInComposer({ postId: post.id }));
+        story.resolve(
+          AppNavigation.PublishPost.push({
+            params: { postId: post.id, workspace: customWs.slug },
+          }),
+          "navigated",
+        );
+        story.send(AppMessage.RemovedXLinksForCloud());
+
+        const draftAfterStrip = story.model.composerDraft;
+        assert.equal(draftAfterStrip.xOverrideText, "Launch details at");
+        assert.equal(draftAfterStrip.xThreadFollowUpOverride, "Docs at");
+        assert.equal(draftAfterStrip.text, "Launch details at https://peal.social/changelog");
+        assert.equal(draftAfterStrip.threadFollowUp, "Docs at https://peal.social/docs");
+
+        const capturedCalls: CapturedRpcCall[] = [];
+        const res = yield* Effect.promise(() =>
+          withMockLiveFetch(makeRpcCaptureFetch(capturedCalls), () =>
+            savePostRpc({
+              connections: testConnections,
+              editingPostId: draftAfterStrip.editingPostId,
+              existingTargetIdByKey: post.targetIdByKey,
+              firstComment: draftAfterStrip.firstComment,
+              instagramFormat: draftAfterStrip.instagramFormat,
+              mediaIds: draftAfterStrip.mediaIds,
+              mode: "draft",
+              platforms: draftAfterStrip.platforms,
+              preservedParts: draftAfterStrip.preservedParts,
+              scheduledAt: null,
+              text: draftAfterStrip.text,
+              threadFollowUp: draftAfterStrip.threadFollowUp,
+              tiktokMode: draftAfterStrip.tiktokMode,
+              timeZone: "UTC",
+              title: draftAfterStrip.title,
+              workspaceId: "ws_northstar",
+              xOverrideText: draftAfterStrip.xOverrideText,
+              xThreadFollowUpOverride: draftAfterStrip.xThreadFollowUpOverride ?? null,
+            }),
+          ),
+        );
+        assert.isTrue(res.ok);
+
+        const updateCall = capturedCalls.find((call) => call.tag.includes("UpdatePost"));
+        assert.isDefined(updateCall);
+        const saved = decodeWirePostPayload(updateCall.payloadJson);
+
+        const xTarget = saved.targets.find((item) => item.platform === "x");
+        const bskyTarget = saved.targets.find((item) => item.platform === "bluesky");
+        assert.isDefined(xTarget?.overrideParts);
+        assert.isUndefined(bskyTarget?.overrideParts);
+
+        assert.deepStrictEqual(
+          xTarget.overrideParts.map((part) => ({ mediaIds: part.mediaIds, text: part.text })),
+          [
+            { mediaIds: [], text: "Launch details at" },
+            { mediaIds: ["media_2"], text: "Docs at" },
+            { mediaIds: [], text: "Part 3 benchmarks" },
+            { mediaIds: [], text: "Part 4 architecture" },
+            { mediaIds: [], text: "Part 5 roadmap" },
+          ],
+        );
+        assert.deepStrictEqual(
+          saved.parts.map((part) => ({ mediaIds: part.mediaIds, text: part.text })),
+          [
+            { mediaIds: [], text: "Launch details at https://peal.social/changelog" },
+            { mediaIds: ["media_2"], text: "Docs at https://peal.social/docs" },
+            { mediaIds: [], text: "Part 3 benchmarks" },
+            { mediaIds: [], text: "Part 4 architecture" },
+            { mediaIds: [], text: "Part 5 roadmap" },
+          ],
+        );
+      }),
+  );
+
+  // 4. LinkedIn regression: save a post with a self-reply twice, changing the text in between.
+  it("updates LinkedIn [part 1] when saving a post with a self-reply twice with new text", async () => {
+    const capturedCalls: CapturedRpcCall[] = [];
+    const rpcFetch = makeRpcCaptureFetch(capturedCalls);
+
+    // First save: LinkedIn + X with self-reply -> composer writes overrideParts: [part 1] on LinkedIn.
+    const firstRes = await withMockLiveFetch(rpcFetch, () =>
+      savePostRpc({
+        connections: testConnections,
+        editingPostId: "post_li_reg",
+        firstComment: "",
+        instagramFormat: "feed",
+        mediaIds: ["media_1"],
+        mode: "draft",
+        platforms: ["linkedin", "x"],
+        scheduledAt: null,
+        text: "Version 1 copy",
+        threadFollowUp: "Thread reply",
+        tiktokMode: "directPost",
+        timeZone: "UTC",
+        title: "LinkedIn regression",
+        workspaceId: "ws_northstar",
+        xOverrideText: "",
+        xThreadFollowUpOverride: null,
+      }),
+    );
+    assert.isTrue(firstRes.ok);
+    const firstPayload = decodeWirePostPayload(capturedCalls[0]?.payloadJson ?? "{}");
+    const firstLiTarget = firstPayload.targets.find((item) => item.platform === "linkedin");
+    assert.deepStrictEqual(firstLiTarget?.overrideParts, [
+      { mediaIds: ["media_1"], text: "Version 1 copy" },
+    ]);
+
+    // Hydrate that exact server response back into SamplePost -> ComposerDraft.
+    const [hydrated] = mapDomainPostsViewToSamplePosts(
+      {
+        post_li_reg: {
+          parts: firstPayload.parts,
+          previewText: firstPayload.parts[0]?.text ?? "",
+          scheduledAt: null,
+          status: "draft",
+          targets: firstPayload.targets.map((target) => ({
+            ...(target.overrideParts !== undefined ? { overrideParts: target.overrideParts } : {}),
+            platform: target.platform === "x" ? "x" : "linkedin",
+            socialAccountId: target.socialAccountId ?? "",
+            targetId: target.targetId ?? "",
+          })),
+          title: "LinkedIn regression",
+        },
+      },
+      [],
+      "UTC",
+    );
+    assert.isDefined(hydrated);
+    assert.isUndefined(hydrated.preservedParts);
+
+    // Second save with edited text: LinkedIn [part 1] must carry "Version 2 copy", not "Version 1 copy".
+    const draft2 = {
+      ...postToDraft(hydrated, "UTC"),
+      text: "Version 2 copy",
+    };
+    capturedCalls.length = 0;
+    const secondRes = await withMockLiveFetch(rpcFetch, () =>
+      savePostRpc({
+        connections: testConnections,
+        editingPostId: draft2.editingPostId,
+        existingTargetIdByKey: hydrated.targetIdByKey,
+        firstComment: draft2.firstComment,
+        instagramFormat: draft2.instagramFormat,
+        mediaIds: draft2.mediaIds,
+        mode: "draft",
+        platforms: draft2.platforms,
+        preservedParts: draft2.preservedParts,
+        scheduledAt: null,
+        text: draft2.text,
+        threadFollowUp: draft2.threadFollowUp,
+        tiktokMode: draft2.tiktokMode,
+        timeZone: "UTC",
+        title: draft2.title,
+        workspaceId: "ws_northstar",
+        xOverrideText: draft2.xOverrideText,
+        xThreadFollowUpOverride: draft2.xThreadFollowUpOverride ?? null,
+      }),
+    );
+    assert.isTrue(secondRes.ok);
+    const secondPayload = decodeWirePostPayload(capturedCalls[0]?.payloadJson ?? "{}");
+    const secondLiTarget = secondPayload.targets.find((item) => item.platform === "linkedin");
+    assert.deepStrictEqual(secondLiTarget?.overrideParts, [
+      { mediaIds: ["media_1"], text: "Version 2 copy" },
+    ]);
+  });
+
+  // 5. Story: SavedComposerPost -> PostSavedRemote -> second save keeps preservedParts; same for DuplicatedPost & demo branch.
+  it.effect(
+    "preserves trailing parts across SavedComposerPost, PostSavedRemote, second save, DuplicatedPost, and demo saves",
+    () =>
+      Effect.gen(function* () {
+        const preserved = {
+          overridePartsByTargetKey: {
+            "linkedin:sa_li_1": [{ mediaIds: [], text: "LinkedIn custom copy" }],
+          },
+          tail: [
+            { mediaIds: ["media_2"], text: "Part 2 reply" },
+            { mediaIds: [], text: "Part 3 preserved" },
+            { mediaIds: ["media_3"], text: "Part 4 preserved" },
+          ],
+          xTail: [
+            { mediaIds: [], text: "X part 2" },
+            { mediaIds: [], text: "X part 3" },
+          ],
+        };
+
+        const fivePartPost: SamplePost = {
+          dayOfWeek: "Tue",
+          draftPreservedOnFailure: false,
+          failureReason: null,
+          firstComment: "",
+          id: "post_story_5",
+          instagramFormat: "feed",
+          linkedAdCampaignId: null,
+          liveVerified: false,
+          liveVerifiedNote: null,
+          mediaIds: ["media_1"],
+          platforms: ["x", "bluesky", "linkedin"],
+          preservedParts: preserved,
+          scheduledAt: null,
+          scheduledAtLabel: "Draft",
+          sortOrder: 1,
+          status: "draft",
+          text: "Part 1 copy",
+          threadFollowUp: "Part 2 reply",
+          tiktokMode: "directPost",
+          title: "Preserved thread",
+          xOverrideText: "X part 1",
+          xThreadFollowUpOverride: "X part 2",
+        };
+
+        // Live mode: SavedComposerPost -> PostSavedRemote -> second SavedComposerPost + DuplicatedPost
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const liveWs = {
+          ...makeEmptyWorkspaceRecord({ id: "ws_live", name: "Northstar", slug: "northstar" }),
+          connections: [...testConnections],
+          posts: [fivePartPost],
+        };
+
+        const story = yield* Story.make(App, {
+          route: AppRoute.Publish({ params: { workspace: "northstar" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish")));
+        story.loaded("persistedWorkspace", snapshot);
+
+        withMockLiveBrowser(() => {
+          story.send(
+            AppMessage.BrowserSessionHydrated({
+              authenticated: true,
+              billingEnabled: false,
+              email: "maya@northstar.example",
+              githubEnabled: false,
+              googleEnabled: false,
+              name: "Maya",
+              oauthProviders: null,
+              sessionEpoch: story.model.sessionEpoch,
+              sessions: [],
+              twoFactorEnabled: false,
+              userId: "user_1",
+              workspaces: [liveWs],
+            }),
+          );
+          story.loaded("persistedWorkspace", story.model.snapshot);
+
+          story.send(AppMessage.OpenedPostInComposer({ postId: fivePartPost.id }));
+          story.resolve(
+            AppNavigation.PublishPost.push({
+              params: { postId: fivePartPost.id, workspace: "northstar" },
+            }),
+            "navigated",
+          );
+          story.send(AppMessage.ChangedComposerText({ value: "Part 1 edited once" }));
+          story.send(AppMessage.SavedComposerPost({ status: "draft" }));
+
+          story.resolve(
+            SavePostCommand.make({
+              connections: [...testConnections],
+              editingPostId: fivePartPost.id,
+              instagramFormat: "feed",
+              mediaIds: ["media_1"],
+              mode: "draft",
+              platforms: ["x", "bluesky", "linkedin"],
+              preservedParts: preserved,
+              scheduledAt: null,
+              text: "Part 1 edited once",
+              threadFollowUp: "Part 2 reply",
+              tiktokMode: "directPost",
+              timeZone: liveWs.timezone,
+              title: "Preserved thread",
+              workspaceId: liveWs.id,
+              xOverrideText: "X part 1",
+              xThreadFollowUpOverride: "X part 2",
+            }),
+            { data: { postId: fivePartPost.id }, ok: true },
+          );
+          story.resolve(HydrateWorkspaceCommand, {
+            error: null,
+            failedSections: [],
+            loadedSections: ["posts"],
+            workspace: story.model.snapshot.workspaces[0] ?? liveWs,
+          });
+
+          // Second save sends the exact same preservedParts.
+          story.send(AppMessage.ChangedComposerText({ value: "Part 1 edited twice" }));
+          story.send(AppMessage.SavedComposerPost({ status: "draft" }));
+          story.resolve(
+            SavePostCommand.make({
+              connections: [...testConnections],
+              editingPostId: fivePartPost.id,
+              existingTargetIdByKey: {
+                "bluesky:sa_bsky_1": "tgt_bluesky_sa_bsky_1",
+                "linkedin:sa_li_1": "tgt_linkedin_sa_li_1",
+                "x:sa_x_1": "tgt_x_sa_x_1",
+              },
+              instagramFormat: "feed",
+              mediaIds: ["media_1"],
+              mode: "draft",
+              platforms: ["x", "bluesky", "linkedin"],
+              preservedParts: preserved,
+              scheduledAt: null,
+              text: "Part 1 edited twice",
+              threadFollowUp: "Part 2 reply",
+              tiktokMode: "directPost",
+              timeZone: liveWs.timezone,
+              title: "Preserved thread",
+              workspaceId: liveWs.id,
+              xOverrideText: "X part 1",
+              xThreadFollowUpOverride: "X part 2",
+            }),
+            { data: { postId: fivePartPost.id }, ok: true },
+          );
+          story.resolve(HydrateWorkspaceCommand, {
+            error: null,
+            failedSections: [],
+            loadedSections: ["posts"],
+            workspace: story.model.snapshot.workspaces[0] ?? liveWs,
+          });
+
+          // DuplicatedPost sends both preservedParts and xThreadFollowUpOverride.
+          story.send(AppMessage.DuplicatedPost({ postId: fivePartPost.id }));
+          story.resolve(
+            SavePostCommand.make({
+              connections: [...testConnections],
+              editingPostId: null,
+              instagramFormat: "feed",
+              mediaIds: ["media_1"],
+              mode: "draft",
+              platforms: ["x", "bluesky", "linkedin"],
+              preservedParts: preserved,
+              scheduledAt: null,
+              text: "Part 1 edited twice",
+              threadFollowUp: "Part 2 reply",
+              tiktokMode: "directPost",
+              timeZone: liveWs.timezone,
+              title: "Preserved thread (Copy)",
+              workspaceId: liveWs.id,
+              xOverrideText: "X part 1",
+              xThreadFollowUpOverride: "X part 2",
+            }),
+            { data: { postId: "post_dup_saved" }, ok: true },
+          );
+          story.resolve(HydrateWorkspaceCommand, {
+            error: null,
+            failedSections: [],
+            loadedSections: ["posts"],
+            workspace: story.model.snapshot.workspaces[0] ?? liveWs,
+          });
+        });
+
+        // Demo mode: SavedComposerPost and DuplicatedPost keep preservedParts on workspace posts.
+        const demoWs = snapshot.workspaces[0];
+        assert.isDefined(demoWs);
+        const demoCustomWs = {
+          ...demoWs,
+          connections: [...testConnections],
+          posts: [fivePartPost, ...demoWs.posts],
+        };
+        const demoStory = yield* Story.make(App, {
+          route: AppRoute.Publish({ params: { workspace: demoCustomWs.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${demoCustomWs.slug}/publish`)));
+
+        demoStory.loaded("persistedWorkspace", snapshot);
+        demoStory.send(
+          AppMessage.BrowserSessionHydrated({
+            authenticated: true,
+            billingEnabled: false,
+            email: "maya@northstar.example",
+            githubEnabled: false,
+            googleEnabled: false,
+            name: "Maya",
+            oauthProviders: null,
+            sessionEpoch: demoStory.model.sessionEpoch,
+            sessions: [],
+            twoFactorEnabled: false,
+            userId: "user_1",
+            workspaces: [demoCustomWs],
+          }),
+        );
+        demoStory.loaded("persistedWorkspace", demoStory.model.snapshot);
+
+        demoStory.send(AppMessage.OpenedPostInComposer({ postId: fivePartPost.id }));
+        demoStory.resolve(
+          AppNavigation.PublishPost.push({
+            params: { postId: fivePartPost.id, workspace: demoCustomWs.slug },
+          }),
+          "navigated",
+        );
+        demoStory.send(AppMessage.ChangedComposerText({ value: "Demo edited part 1" }));
+        demoStory.send(AppMessage.SavedComposerPost({ status: "draft" }));
+
+        const updatedDemoPost = demoStory.model.snapshot.workspaces[0]?.posts.find(
+          (item) => item.id === fivePartPost.id,
+        );
+        assert.deepStrictEqual(updatedDemoPost?.preservedParts, preserved);
+
+        demoStory.send(AppMessage.DuplicatedPost({ postId: fivePartPost.id }));
+        const duplicatedDemoPost = demoStory.model.snapshot.workspaces[0]?.posts.find(
+          (item) => item.title === "Preserved thread (Copy)",
+        );
+        assert.deepStrictEqual(duplicatedDemoPost?.preservedParts, preserved);
+        assert.equal(duplicatedDemoPost?.xThreadFollowUpOverride, "X part 2");
+      }),
+  );
+
+  // 6. Scene & validation: notice shows count, absent on 2-part post, link in part 4 blocks Cloud schedule but not Save draft, plus review view.
+  it.effect(
+    "renders preserved-parts and own-version notices, read-only preview parts, and Cloud part-4 link guard",
+    () =>
+      Effect.gen(function* () {
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const baseWs = snapshot.workspaces[0];
+        assert.isDefined(baseWs);
+
+        const fivePartCloudLinkPost: SamplePost = {
+          dayOfWeek: "Wed",
+          draftPreservedOnFailure: false,
+          failureReason: null,
+          firstComment: "",
+          id: "post_5_cloud_link",
+          instagramFormat: "feed",
+          linkedAdCampaignId: null,
+          liveVerified: false,
+          liveVerifiedNote: null,
+          mediaIds: ["media_1"],
+          platforms: ["x", "bluesky"],
+          preservedParts: {
+            overridePartsByTargetKey: {
+              "bluesky:sa_bsky_1": [
+                { mediaIds: ["media_2"], text: "Bluesky custom part 1" },
+                { mediaIds: [], text: "Bluesky custom part 2" },
+              ],
+            },
+            tail: [
+              { mediaIds: [], text: "Part 2 self-reply" },
+              { mediaIds: [], text: "Part 3 detail" },
+              { mediaIds: [], text: "Part 4 check https://peal.social/docs" },
+              { mediaIds: [], text: "Part 5 wrap-up" },
+            ],
+          },
+          scheduledAt: "2027-06-15T14:00:00.000Z",
+          scheduledAtLabel: "Jun 15, 2027",
+          sortOrder: 1,
+          status: "draft",
+          text: "Part 1 main copy",
+          threadFollowUp: "Part 2 self-reply",
+          tiktokMode: "directPost",
+          title: "Five part with link in part 4",
+          xOverrideText: "",
+        };
+
+        const twoPartPost: SamplePost = {
+          ...fivePartCloudLinkPost,
+          id: "post_2_plain",
+          preservedParts: undefined,
+          text: "Plain part 1",
+          threadFollowUp: "Plain part 2",
+          title: "Two part post",
+        };
+
+        // Open 5-part post in composer scene.
+        const fivePartScene = yield* HtmlScene.make(
+          makeComposerSceneComponent(fivePartCloudLinkPost, true),
+          {},
+        );
+
+        fivePartScene.expect(Locator.text("3 more parts are kept")).toExist();
+        fivePartScene
+          .expect(
+            Locator.text(
+              "This post has more parts than the composer can edit. The 3 parts after the self-reply are saved and published unchanged. Edit them through the API or MCP.",
+            ),
+          )
+          .toExist();
+        fivePartScene.expect(Locator.text("Bluesky has its own version")).toExist();
+        fivePartScene.expect(HtmlLocator.role("textbox", { name: "Self-reply (2/5)" })).toExist();
+        fivePartScene.expect(Locator.text("Self-reply · 2/5")).toExist();
+        fivePartScene.expect(Locator.text("Self-reply · 3/5")).toExist();
+        fivePartScene.expect(Locator.text("Part 3 detail")).toExist();
+        fivePartScene.expect(Locator.text("Self-reply · 4/5")).toExist();
+        fivePartScene.expect(Locator.text("Self-reply · 5/5")).toExist();
+        fivePartScene.expect(Locator.text("Part 5 wrap-up")).toExist();
+
+        // Part 4 X link on Cloud blocks Schedule & Send for review, does NOT show "Remove links for X", and keeps Save draft enabled.
+        fivePartScene
+          .expect(
+            Locator.text(
+              "Part 4 contains a link, and X link posts are blocked on Peal Cloud. Edit it through the API or MCP.",
+            ),
+          )
+          .toExist();
+        fivePartScene.expect(Locator.text("Remove links for X")).toBeAbsent();
+        fivePartScene
+          .expect(HtmlLocator.role("button", { name: "Schedule" }))
+          .toHaveAttribute("aria-disabled", "true");
+        fivePartScene
+          .expect(HtmlLocator.role("button", { name: "Send for review" }))
+          .toHaveAttribute("aria-disabled", "true");
+        fivePartScene.click(HtmlLocator.role("button", { name: "Save draft" }));
+        fivePartScene.expect(Locator.text("Draft saved (1)")).toExist();
+
+        // Clearing part 2 shifts trailing parts up (part 4 becomes part 3 in validation & preview).
+        fivePartScene.type(HtmlLocator.role("textbox", { name: "Self-reply (2/5)" }), "");
+        fivePartScene
+          .expect(
+            Locator.text(
+              "Part 3 contains a link, and X link posts are blocked on Peal Cloud. Edit it through the API or MCP.",
+            ),
+          )
+          .toExist();
+        fivePartScene.expect(Locator.text("Self-reply · 2/4")).toExist();
+
+        // Switching preview to Bluesky displays Bluesky's own version instead of shared text.
+        fivePartScene.click(HtmlLocator.role("button", { name: "Preview Bluesky" }));
+        fivePartScene.expect(Locator.text("Bluesky custom part 1")).toExist();
+        fivePartScene.expect(Locator.text("Bluesky custom part 2")).toExist();
+        fivePartScene.expect(Locator.text("slide-2.png")).toExist();
+
+        // Open 2-part post: preserved-parts notice and own-version notice are absent, label stays 2/2.
+        const twoPartScene = yield* HtmlScene.make(
+          makeComposerSceneComponent(twoPartPost, true),
+          {},
+        );
+
+        twoPartScene.expect(Locator.text("more parts are kept")).toBeAbsent();
+        twoPartScene.expect(Locator.text("more part is kept")).toBeAbsent();
+        twoPartScene.expect(Locator.text("has its own version")).toBeAbsent();
+        twoPartScene.expect(HtmlLocator.role("textbox", { name: "Self-reply (2/2)" })).toExist();
+      }),
+  );
+
+  it.effect(
+    "validates trailing part length, BYO X trailing links, own-version media, and in-app review parts",
+    () =>
+      Effect.gen(function* () {
+        const longPart = "a".repeat(320);
+        const draft = postToDraft(
+          {
+            dayOfWeek: "Thu",
+            draftPreservedOnFailure: false,
+            failureReason: null,
+            firstComment: "",
+            id: "post_eval",
+            instagramFormat: "feed",
+            linkedAdCampaignId: null,
+            liveVerified: false,
+            liveVerifiedNote: null,
+            mediaIds: ["media_1"],
+            platforms: ["x", "bluesky", "instagram"],
+            preservedParts: {
+              overridePartsByTargetKey: {
+                "instagram:sa_ig_1": [{ mediaIds: [], text: "IG own version without media" }],
+              },
+              tail: [
+                { mediaIds: ["media_2"], text: "Part 2 reply" },
+                { mediaIds: [], text: "Part 3 ok" },
+                { mediaIds: [], text: `${longPart} https://peal.social/docs` },
+              ],
+            },
+            scheduledAt: null,
+            scheduledAtLabel: "Draft",
+            sortOrder: 1,
+            status: "inReview",
+            text: "Part 1",
+            threadFollowUp: "Part 2 reply",
+            tiktokMode: "directPost",
+            title: "Eval check",
+            xOverrideText: "",
+          },
+          "UTC",
+        );
+
+        // On Peal Cloud: trailing_part_too_long on X and Bluesky, trailing_part_x_link on X (not xHasLink),
+        // and Instagram validates its own version's empty mediaIds rather than draft.mediaIds.
+        const cloudEval = evaluateComposerDraft(draft, testMediaAssets, true);
+        assert.isFalse(cloudEval.xHasLink);
+        const bskyIssues =
+          cloudEval.platformValidations.find((entry) => entry.platform === "bluesky")?.issues ?? [];
+        assert.isTrue(
+          bskyIssues.some(
+            (issue) =>
+              issue.code === "trailing_part_too_long" &&
+              issue.message.includes("Part 4 exceeds the Bluesky limit"),
+          ),
+        );
+        const xIssues =
+          cloudEval.platformValidations.find((entry) => entry.platform === "x")?.issues ?? [];
+        assert.isTrue(xIssues.some((issue) => issue.code === "trailing_part_x_link"));
+        const igIssues =
+          cloudEval.platformValidations.find((entry) => entry.platform === "instagram")?.issues ??
+          [];
+        assert.isTrue(igIssues.some((issue) => issue.code === "media_required"));
+
+        // On BYO / self-hosted: trailing X links set xHasLink so the cost confirmation appears,
+        // and trailing_part_x_link is not emitted.
+        const byoEval = evaluateComposerDraft(draft, testMediaAssets, false);
+        assert.isTrue(byoEval.xHasLink);
+        assert.isTrue(byoEval.xLinkBlocked);
+        const byoXIssues =
+          byoEval.platformValidations.find((entry) => entry.platform === "x")?.issues ?? [];
+        assert.isFalse(byoXIssues.some((issue) => issue.code === "trailing_part_x_link"));
+
+        // In-app review (ExternalReviewView) renders all 4 parts when explicit postPartsById is omitted.
+        const ReviewProbe = Html.component({
+          message: ReviewProbeMessage,
+          model: Schema.Null,
+          name: "ReviewPreservedPartsProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            ExternalReviewView(h, {
+              commentDrafts: {},
+              decisions: [],
+              mediaAssets: testMediaAssets,
+              onChangeComment: () => ReviewProbeMessage.Noop(),
+              onChangeReviewerName: () => ReviewProbeMessage.Noop(),
+              onRecordDecision: () => ReviewProbeMessage.Noop(),
+              posts: [
+                {
+                  dayOfWeek: "Thu",
+                  draftPreservedOnFailure: false,
+                  failureReason: null,
+                  firstComment: "",
+                  id: "post_rev_4",
+                  instagramFormat: "feed",
+                  linkedAdCampaignId: null,
+                  liveVerified: false,
+                  liveVerifiedNote: null,
+                  mediaIds: ["media_1"],
+                  platforms: ["bluesky"],
+                  preservedParts: {
+                    tail: [
+                      { mediaIds: ["media_2"], text: "Review part 2" },
+                      { mediaIds: [], text: "Review part 3" },
+                      { mediaIds: ["media_3"], text: "Review part 4" },
+                    ],
+                  },
+                  scheduledAt: null,
+                  scheduledAtLabel: "Draft",
+                  sortOrder: 1,
+                  status: "inReview",
+                  text: "Review part 1",
+                  threadFollowUp: "Review part 2",
+                  tiktokMode: "directPost",
+                  title: "Review 4-part thread",
+                  xOverrideText: "",
+                },
+              ],
+              reviewerName: "Alex",
+              token: "rev_tok_4",
+              workspaceName: "Northstar",
+            }),
+        });
+
+        const { html: reviewHtml } = yield* HtmlServer.renderToHtml(ReviewProbe, {});
+        assert.include(reviewHtml, "Review part 1");
+        assert.include(reviewHtml, "Review part 2");
+        assert.include(reviewHtml, "Review part 3");
+        assert.include(reviewHtml, "Review part 4");
+        assert.include(reviewHtml, "Self-reply · 4/4");
+        assert.include(reviewHtml, "slide-2.png");
+        assert.include(reviewHtml, "slide-3.png");
+      }),
+  );
+});

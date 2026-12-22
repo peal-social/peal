@@ -82,6 +82,12 @@ import {
   resolveTimeZoneName,
   validateScheduleForPublish,
 } from "../app/ScheduleTime.ts";
+import type { PreservedPostPart, PreservedPostParts } from "../state/PreservedPostParts.ts";
+import {
+  collectPreservedPostParts,
+  overridePartsForTarget,
+  rebuildTail,
+} from "../state/PreservedPostParts.ts";
 import type {
   ConnectionHealth,
   PostStatus,
@@ -355,7 +361,7 @@ const mapConnectionHealth = (status: string): ConnectionHealth => {
 
 type DomainPostSummaryEntry = {
   readonly parts?: ReadonlyArray<{
-    readonly altTextByMediaId?: Readonly<Record<string, string>>;
+    readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
     readonly mediaIds: readonly string[];
     readonly text: string;
   }>;
@@ -370,7 +376,8 @@ type DomainPostSummaryEntry = {
       readonly platform: string;
     };
     readonly overrideParts?: ReadonlyArray<{
-      readonly altTextByMediaId?: Readonly<Record<string, string>>;
+      readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
+      readonly mediaIds: readonly string[];
       readonly text: string;
     }>;
     readonly platform: SamplePost["platforms"][number];
@@ -416,11 +423,14 @@ const resolveTiktokDeliveryMode = (
 const resolveXOverrides = (
   targets: NonNullable<DomainPostSummaryEntry["targets"]>,
   existing: SamplePost | undefined,
+  sharedPartCount: number,
 ) => {
-  const xTarget = targets.find((target) => target.platform === "x");
-  const xOverrideText = xTarget?.overrideParts?.[0]?.text ?? existing?.xOverrideText ?? "";
+  const xOverrideParts = targets.find((target) => target.platform === "x")?.overrideParts ?? [];
+  const xOverrideText = xOverrideParts[0]?.text ?? existing?.xOverrideText ?? "";
+  // X publishes only its own parts, so a one-part X version of a thread has no self-reply.
+  const droppedSelfReply = xOverrideParts.length === 1 && sharedPartCount > 1 ? "" : undefined;
   const xThreadFollowUpOverride =
-    xTarget?.overrideParts?.[1]?.text ?? existing?.xThreadFollowUpOverride;
+    xOverrideParts[1]?.text ?? droppedSelfReply ?? existing?.xThreadFollowUpOverride;
   return { xOverrideText, xThreadFollowUpOverride };
 };
 
@@ -527,7 +537,7 @@ const collectTargetIdByKey = (
 
 const collectAltTextMapFromParts = (
   parts:
-    | ReadonlyArray<{ readonly altTextByMediaId?: Readonly<Record<string, string>> }>
+    | ReadonlyArray<{ readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined }>
     | undefined,
   into: Record<string, string>,
 ): void => {
@@ -606,12 +616,17 @@ const mapDomainPostEntry = (
   const status = normalizePostStatus(summary.status);
   const copy = resolvePostCopy(summary, existing);
   const schedule = resolvePostSchedule(summary, existing, idx, status, timeZone);
-  const xOverrides = resolveXOverrides(targets, existing);
+  const xOverrides = resolveXOverrides(targets, existing, summary.parts?.length ?? 0);
   const altTextByMediaId = resolvePostAltTextByMediaId(summary, existing);
   const targetFirstComments = collectTargetFirstComments(summary.targets, existing);
   const targetIdByKey = collectTargetIdByKey(summary.targets, existing);
+  const preservedParts =
+    summary.parts !== undefined
+      ? collectPreservedPostParts({ parts: summary.parts, targets })
+      : existing?.preservedParts;
 
   return {
+    ...(preservedParts !== undefined ? { preservedParts } : {}),
     ...optionalPostSyncFlags(
       summary,
       targets,
@@ -1362,16 +1377,26 @@ const buildTargetPlatformOptions = (
   return undefined;
 };
 
+const toWirePart = (part: PreservedPostPart) => ({
+  ...(part.altTextByMediaId !== undefined ? { altTextByMediaId: part.altTextByMediaId } : {}),
+  mediaIds: part.mediaIds.map((id) => MediaAssetId.make(id)),
+  text: part.text,
+});
+
 const buildXOverrideParts = (input: {
   readonly altTextField: { readonly altTextByMediaId?: Readonly<Record<string, string>> };
+  readonly preservedParts?: PreservedPostParts | undefined;
   readonly safeMediaIds: readonly MediaAssetId[];
   readonly text: string;
   readonly threadFollowUp: string;
   readonly xOverrideText: string;
   readonly xThreadFollowUpOverride: string | null;
 }) => {
+  const xTail = input.preservedParts?.xTail;
   const hasXOverride =
-    input.xOverrideText.trim().length > 0 || input.xThreadFollowUpOverride !== null;
+    input.xOverrideText.trim().length > 0 ||
+    input.xThreadFollowUpOverride !== null ||
+    (xTail !== undefined && xTail.length > 1);
   if (!hasXOverride) {
     return undefined;
   }
@@ -1385,9 +1410,7 @@ const buildXOverrideParts = (input: {
       mediaIds: [...input.safeMediaIds],
       text: xMainText,
     },
-    ...(xFollowUp.trim().length > 0
-      ? [{ mediaIds: [] as MediaAssetId[], text: xFollowUp.trim() }]
-      : []),
+    ...rebuildTail(xTail ?? input.preservedParts?.tail, xFollowUp).map(toWirePart),
   ];
 };
 
@@ -1491,9 +1514,11 @@ const resolveStablePostTargetId = (
 };
 
 const resolveTargetOverrideParts = (input: {
+  readonly accountId: string;
   readonly altTextField: { readonly altTextByMediaId?: Readonly<Record<string, string>> };
   readonly hasSelfReply: boolean;
   readonly platform: SocialPlatform;
+  readonly preservedParts?: PreservedPostParts | undefined;
   readonly primaryPart: {
     readonly altTextByMediaId?: Readonly<Record<string, string>>;
     readonly mediaIds: readonly MediaAssetId[];
@@ -1503,11 +1528,21 @@ const resolveTargetOverrideParts = (input: {
   readonly targetFirstComment: string | undefined;
   readonly text: string;
   readonly threadFollowUp: string;
+  readonly usedFallbackConnection: boolean;
   readonly xOverrideText: string;
   readonly xThreadFollowUpOverride: string | null;
 }) => {
   if (input.platform === "x") {
     return buildXOverrideParts(input);
+  }
+
+  const ownParts = overridePartsForTarget(
+    input.preservedParts,
+    input.platform,
+    input.usedFallbackConnection ? undefined : input.accountId,
+  );
+  if (ownParts !== undefined) {
+    return ownParts.map(toWirePart);
   }
 
   if (
@@ -1529,6 +1564,7 @@ const buildPostPartsAndTargets = (input: {
   readonly instagramFormat: "feed" | "reel" | "story";
   readonly mediaIds: readonly string[];
   readonly platforms: readonly SocialPlatform[];
+  readonly preservedParts?: PreservedPostParts | undefined;
   readonly targetFirstComments?: readonly TargetFirstComment[] | undefined;
   readonly text: string;
   readonly threadFollowUp: string;
@@ -1547,14 +1583,7 @@ const buildPostPartsAndTargets = (input: {
   };
   const parts = [
     primaryPart,
-    ...(input.threadFollowUp.trim().length > 0
-      ? [
-          {
-            mediaIds: [] as MediaAssetId[],
-            text: input.threadFollowUp.trim(),
-          },
-        ]
-      : []),
+    ...rebuildTail(input.preservedParts?.tail, input.threadFollowUp).map(toWirePart),
   ];
 
   const targets = input.platforms.flatMap((platform) => {
@@ -1576,12 +1605,14 @@ const buildPostPartsAndTargets = (input: {
       );
       const overrideParts = resolveTargetOverrideParts({
         ...input,
+        accountId,
         altTextField,
         hasSelfReply: parts.length > 1,
         platform,
         primaryPart,
         safeMediaIds,
         targetFirstComment,
+        usedFallbackConnection,
       });
       const targetId = resolveStablePostTargetId(platform, accountId, input.existingTargetIdByKey);
 
@@ -1611,6 +1642,7 @@ export const savePostRpc = (input: {
   readonly nowMs?: number;
   readonly pendingPostId?: string | null | undefined;
   readonly platforms: readonly SocialPlatform[];
+  readonly preservedParts?: PreservedPostParts | undefined;
   readonly scheduledAt: string | null;
   readonly targetFirstComments?: readonly TargetFirstComment[] | undefined;
   readonly text: string;

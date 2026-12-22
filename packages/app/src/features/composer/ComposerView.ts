@@ -25,6 +25,8 @@ import {
   utcToLocalDateTimeInput,
   validateScheduleForPublish,
 } from "../../app/ScheduleTime.ts";
+import type { PreservedPostPart } from "../../state/PreservedPostParts.ts";
+import { overridePartsForTarget, PreservedPostParts } from "../../state/PreservedPostParts.ts";
 import type { SampleConnection, SampleMediaAsset } from "../../state/WorkspaceData.ts";
 import { TargetFirstComment } from "../../state/WorkspaceData.ts";
 import {
@@ -51,6 +53,7 @@ export const ComposerDraft = Schema.Struct({
       "bluesky",
     ]),
   ),
+  preservedParts: Schema.optional(PreservedPostParts),
   scheduledAt: Schema.optional(Schema.NullOr(Schema.String)),
   scheduledAtLabel: Schema.String,
   scheduledAtLocal: Schema.optional(Schema.String),
@@ -148,31 +151,63 @@ const instagramFormatLabels: Readonly<Record<"feed" | "reel" | "story", string>>
   story: "Story (Photo / Video)",
 };
 
-const textForPlatform = (draft: ComposerDraft, platform: SocialPlatform): string =>
-  platform === "x" && draft.xOverrideText.trim().length > 0 ? draft.xOverrideText : draft.text;
+const textForPlatform = (draft: ComposerDraft, platform: SocialPlatform): string => {
+  const ownParts = overridePartsForTarget(draft.preservedParts, platform);
+  if (ownParts !== undefined) {
+    return ownParts[0]?.text ?? "";
+  }
 
-const followUpForPlatform = (draft: ComposerDraft, platform: SocialPlatform): string =>
-  platform === "x" &&
-  draft.xThreadFollowUpOverride !== undefined &&
-  draft.xThreadFollowUpOverride !== null
+  return platform === "x" && draft.xOverrideText.trim().length > 0
+    ? draft.xOverrideText
+    : draft.text;
+};
+
+const followUpForPlatform = (draft: ComposerDraft, platform: SocialPlatform): string => {
+  const ownParts = overridePartsForTarget(draft.preservedParts, platform);
+  if (ownParts !== undefined) {
+    return ownParts[1]?.text ?? "";
+  }
+
+  return platform === "x" &&
+    draft.xThreadFollowUpOverride !== undefined &&
+    draft.xThreadFollowUpOverride !== null
     ? draft.xThreadFollowUpOverride
     : draft.threadFollowUp;
+};
 
-const formatCheckCountLabel = (count: number): string =>
-  count === 1 ? "1 check" : `${String(count)} checks`;
-
-export const evaluateComposerDraft = (
+const trailingPartsForPlatform = (
   draft: ComposerDraft,
+  platform: SocialPlatform,
+): readonly PreservedPostPart[] => {
+  const ownParts = overridePartsForTarget(draft.preservedParts, platform);
+  if (ownParts !== undefined) {
+    return ownParts.slice(2);
+  }
+
+  if (platform === "x") {
+    return (draft.preservedParts?.xTail ?? draft.preservedParts?.tail ?? []).slice(1);
+  }
+
+  return (draft.preservedParts?.tail ?? []).slice(1);
+};
+
+const resolveSelectedMedia = (
+  mediaIds: readonly string[],
   mediaAssets: readonly SampleMediaAsset[],
-  xLinkPostsBlockedOnCloud = true,
-  connections?: readonly SampleConnection[],
-) => {
-  const selectedMediaIds = new Set(draft.mediaIds);
-  const selectedMedia =
-    selectedMediaIds.size === 0
-      ? []
-      : mediaAssets.filter((asset) => selectedMediaIds.has(asset.id));
-  const selectedMediaInputs = selectedMedia.map((asset) => {
+): readonly SampleMediaAsset[] => {
+  if (mediaIds.length === 0) {
+    return [];
+  }
+  const selectedIds = new Set(mediaIds);
+
+  return mediaAssets.filter((asset) => selectedIds.has(asset.id));
+};
+
+const toMediaValidationInputs = (
+  assets: readonly SampleMediaAsset[],
+  altTextByMediaId?: Readonly<Record<string, string>>,
+) =>
+  assets.map((asset) => {
     const parsedDims =
       asset.width !== undefined && asset.height !== undefined
         ? { height: asset.height, width: asset.width }
@@ -184,7 +219,7 @@ export const evaluateComposerDraft = (
       (asset.durationLabel !== null ? parseDurationLabelMs(asset.durationLabel) : undefined);
 
     return {
-      altText: asset.altText,
+      altText: altTextByMediaId?.[asset.id] ?? asset.altText,
       byteSize: asset.byteSize,
       contentType: asset.contentType,
       ...(durationMs !== undefined ? { durationMs } : {}),
@@ -192,25 +227,202 @@ export const evaluateComposerDraft = (
       ...(width !== undefined ? { width } : {}),
     };
   });
-  const hasSelectedVideo = selectedMedia.some(
+
+const hasVideoAsset = (assets: readonly SampleMediaAsset[]): boolean =>
+  assets.some(
     (asset) => asset.contentType === "video/mp4" || asset.contentType === "video/quicktime",
   );
+
+const formatPreservedPartsNotice = (
+  preserved: PreservedPostParts | undefined,
+): { readonly body: string; readonly title: string } | null => {
+  const sharedTrailing = Math.max(0, (preserved?.tail.length ?? 0) - 1);
+  const xOwnTrailing =
+    preserved?.xTail !== undefined ? Math.max(0, preserved.xTail.length - 1) : undefined;
+  const primaryCount = sharedTrailing > 0 ? sharedTrailing : (xOwnTrailing ?? 0);
+  if (primaryCount === 0) {
+    return null;
+  }
+
+  const title =
+    primaryCount === 1 ? "1 more part is kept" : `${String(primaryCount)} more parts are kept`;
+  const baseBody =
+    primaryCount === 1
+      ? "This post has more parts than the composer can edit. The 1 part after the self-reply is saved and published unchanged. Edit it through the API or MCP."
+      : `This post has more parts than the composer can edit. The ${String(primaryCount)} parts after the self-reply are saved and published unchanged. Edit them through the API or MCP.`;
+
+  if (sharedTrailing > 0 && xOwnTrailing !== undefined && xOwnTrailing !== sharedTrailing) {
+    const xSuffix =
+      xOwnTrailing === 0 ? " X keeps no extra parts." : ` X keeps its own ${String(xOwnTrailing)}.`;
+
+    return { body: `${baseBody}${xSuffix}`, title };
+  }
+
+  return { body: baseBody, title };
+};
+
+const formatOwnVersionNotice = (
+  draft: ComposerDraft,
+): { readonly body: string; readonly title: string } | null => {
+  const ownPlatforms = draft.platforms.filter(
+    (platform) => overridePartsForTarget(draft.preservedParts, platform) !== undefined,
+  );
+  if (ownPlatforms.length === 0) {
+    return null;
+  }
+
+  const labels = ownPlatforms.map((platform) => socialPlatformMeta[platform].label);
+  if (labels.length === 1) {
+    return {
+      body: "It was set through the API or MCP. Changes to the text or media here do not apply to it.",
+      title: `${labels[0] ?? ""} has its own version`,
+    };
+  }
+
+  const joined =
+    labels.length === 2
+      ? `${labels[0] ?? ""} and ${labels[1] ?? ""}`
+      : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1) ?? ""}`;
+
+  return {
+    body: "They were set through the API or MCP. Changes to the text or media here do not apply to them.",
+    title: `${joined} have their own versions`,
+  };
+};
+
+const validateThreadTrailingParts = (input: {
+  readonly draft: ComposerDraft;
+  readonly followText: string;
+  readonly platform: SocialPlatform;
+  readonly primaryLimit:
+    | { readonly maximum: number; readonly unit: Parameters<typeof measureText>[1] }
+    | undefined;
+  readonly xLinkPostsBlockedOnCloud: boolean;
+}): readonly { readonly code: string; readonly message: string }[] => {
+  const issues: { readonly code: string; readonly message: string }[] = [];
+  const trailingParts = trailingPartsForPlatform(input.draft, input.platform);
+  const firstTrailingNumber = input.followText.length > 0 ? 3 : 2;
+  const platformLabel = socialPlatformMeta[input.platform].label;
+
+  for (const [index, part] of trailingParts.entries()) {
+    const partNumber = index + firstTrailingNumber;
+    if (input.primaryLimit !== undefined) {
+      const partLength = measureText(part.text, input.primaryLimit.unit);
+      if (partLength > input.primaryLimit.maximum) {
+        issues.push({
+          code: "trailing_part_too_long",
+          message: `Part ${String(partNumber)} exceeds the ${platformLabel} limit (${String(partLength)} / ${String(input.primaryLimit.maximum)}). Edit it through the API or MCP.`,
+        });
+      }
+    }
+    if (
+      input.platform === "x" &&
+      input.xLinkPostsBlockedOnCloud &&
+      xLinksIn(part.text).length > 0
+    ) {
+      issues.push({
+        code: "trailing_part_x_link",
+        message: `Part ${String(partNumber)} contains a link, and X link posts are blocked on Peal Cloud. Edit it through the API or MCP.`,
+      });
+    }
+  }
+
+  return issues;
+};
+
+const resolvePlatformMediaContext = (input: {
+  readonly draft: ComposerDraft;
+  readonly hasSelectedVideo: boolean;
+  readonly mediaAssets: readonly SampleMediaAsset[];
+  readonly platform: SocialPlatform;
+  readonly selectedMediaInputs: ReturnType<typeof toMediaValidationInputs>;
+}) => {
+  const ownParts = overridePartsForTarget(input.draft.preservedParts, input.platform);
+  if (ownParts === undefined) {
+    return {
+      hasVideo: input.hasSelectedVideo,
+      mediaInputs: input.selectedMediaInputs,
+    };
+  }
+
+  const platformMedia = resolveSelectedMedia(ownParts[0]?.mediaIds ?? [], input.mediaAssets);
+
+  return {
+    hasVideo: hasVideoAsset(platformMedia),
+    mediaInputs: toMediaValidationInputs(platformMedia, ownParts[0]?.altTextByMediaId),
+  };
+};
+
+const renderPreviewTrailingParts = <M>(
+  h: Html.H<M>,
+  input: {
+    readonly mediaAssets: readonly SampleMediaAsset[];
+    readonly previewHasFollowUp: boolean;
+    readonly previewTotalThreadParts: number;
+    readonly previewTrailingParts: readonly PreservedPostPart[];
+  },
+) =>
+  input.previewTrailingParts.map((part, idx) => {
+    const partNumber = idx + (input.previewHasFollowUp ? 3 : 2);
+    const partMedia = resolveSelectedMedia(part.mediaIds, input.mediaAssets);
+
+    return h.div
+      .key(`preview-trailing-${String(idx)}`)
+      .class(
+        "mt-3 border-l-2 border-gray-300 pl-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
+      )
+      .children(
+        h.p
+          .class("text-[10px] font-medium text-gray-500 dark:text-obsidian-400")
+          .children(`Self-reply · ${String(partNumber)}/${String(input.previewTotalThreadParts)}`),
+        h.p.class("mt-0.5 whitespace-pre-wrap").children(part.text),
+        partMedia.length > 0 &&
+          h.div.class("mt-2 space-y-1").children(
+            partMedia.map((asset) =>
+              h.div
+                .key(`preview-trailing-${String(idx)}-media-${asset.id}`)
+                .class(
+                  "flex items-center justify-between gap-2 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] dark:border-obsidian-700 dark:bg-obsidian-800",
+                )
+                .children(
+                  h.span
+                    .class("truncate font-medium text-gray-800 dark:text-obsidian-200")
+                    .children(asset.filename),
+                  h.span
+                    .class(
+                      "shrink-0 font-mono text-[10px] text-gray-500 dark:text-obsidian-400 tabular-nums",
+                    )
+                    .children(asset.dimensions),
+                ),
+            ),
+          ),
+      );
+  });
+
+const formatCheckCountLabel = (count: number): string =>
+  count === 1 ? "1 check" : `${String(count)} checks`;
+
+export const evaluateComposerDraft = (
+  draft: ComposerDraft,
+  mediaAssets: readonly SampleMediaAsset[],
+  xLinkPostsBlockedOnCloud = true,
+  connections?: readonly SampleConnection[],
+) => {
+  const selectedMedia = resolveSelectedMedia(draft.mediaIds, mediaAssets);
+  const selectedMediaInputs = toMediaValidationInputs(selectedMedia);
+  const hasSelectedVideo = hasVideoAsset(selectedMedia);
   const xSelected = draft.platforms.includes("x");
   const xEffectiveText = textForPlatform(draft, "x");
   const xEffectiveFollowUp = followUpForPlatform(draft, "x");
   const xMainLinks = xSelected ? xLinksIn(xEffectiveText) : [];
   const xReplyLinks = xSelected ? xLinksIn(xEffectiveFollowUp) : [];
+  const xTrailingLinks =
+    xSelected && !xLinkPostsBlockedOnCloud
+      ? trailingPartsForPlatform(draft, "x").flatMap((part) => xLinksIn(part.text))
+      : [];
   const xMainHasLink = xMainLinks.length > 0;
-  const xReplyHasLink = xReplyLinks.length > 0;
-  let xDetectedLinks: typeof xMainLinks;
-  if (xMainLinks.length === 0) {
-    xDetectedLinks = xReplyLinks;
-  } else if (xReplyLinks.length === 0) {
-    xDetectedLinks = xMainLinks;
-  } else {
-    xDetectedLinks = [...xMainLinks, ...xReplyLinks];
-  }
-  const xHasLink = xMainHasLink || xReplyHasLink;
+  const xDetectedLinks = [...xMainLinks, ...xReplyLinks, ...xTrailingLinks];
+  const xHasLink = xDetectedLinks.length > 0;
   const xLinkBlocked = xHasLink && (xLinkPostsBlockedOnCloud || !draft.xLinkCapConfirmed);
   const connectedPlatforms =
     connections !== undefined ? new Set(connections.map((item) => item.platform)) : null;
@@ -222,6 +434,14 @@ export const evaluateComposerDraft = (
     const primaryLimit = rules.textLimits[0];
     const length = primaryLimit === undefined ? text.length : measureText(text, primaryLimit.unit);
     const maximum = primaryLimit?.maximum ?? 3000;
+    const { hasVideo: platformHasVideo, mediaInputs: platformMediaInputs } =
+      resolvePlatformMediaContext({
+        draft,
+        hasSelectedVideo,
+        mediaAssets,
+        platform,
+        selectedMediaInputs,
+      });
     const targetOptions =
       platform === "instagram"
         ? ({
@@ -229,7 +449,7 @@ export const evaluateComposerDraft = (
             platform: "instagram",
           } as const)
         : undefined;
-    const baseIssues = validatePostPart(platform, text, selectedMediaInputs, targetOptions);
+    const baseIssues = validatePostPart(platform, text, platformMediaInputs, targetOptions);
 
     const extraIssues: { readonly code: string; readonly message: string }[] = [];
 
@@ -240,14 +460,14 @@ export const evaluateComposerDraft = (
       });
     }
 
-    if (platform === "instagram" && draft.instagramFormat === "reel" && !hasSelectedVideo) {
+    if (platform === "instagram" && draft.instagramFormat === "reel" && !platformHasVideo) {
       extraIssues.push({
         code: "instagram_reel_video_required",
         message: "Instagram Reels require at least one MP4 or MOV video attachment.",
       });
     }
 
-    if (platform === "x" || platform === "bluesky") {
+    if (rules.followUps?.kind === "thread") {
       const followText = followUpForPlatform(draft, platform).trim();
       if (followText.length > 0 && primaryLimit !== undefined) {
         const followLength = measureText(followText, primaryLimit.unit);
@@ -258,6 +478,16 @@ export const evaluateComposerDraft = (
           });
         }
       }
+
+      extraIssues.push(
+        ...validateThreadTrailingParts({
+          draft,
+          followText,
+          platform,
+          primaryLimit,
+          xLinkPostsBlockedOnCloud,
+        }),
+      );
     }
 
     if (
@@ -452,6 +682,33 @@ export const ComposerView = <M>(
     activePreviewPlatform === null ? "" : textForPlatform(draft, activePreviewPlatform);
   const previewFollowUp =
     activePreviewPlatform === null ? "" : followUpForPlatform(draft, activePreviewPlatform);
+  const previewOwnParts =
+    activePreviewPlatform === null
+      ? undefined
+      : overridePartsForTarget(draft.preservedParts, activePreviewPlatform);
+  const previewMedia =
+    previewOwnParts !== undefined
+      ? resolveSelectedMedia(previewOwnParts[0]?.mediaIds ?? [], options.mediaAssets)
+      : selectedMedia;
+  const previewTrailingParts =
+    activePreviewPlatform === null ? [] : trailingPartsForPlatform(draft, activePreviewPlatform);
+  const previewIsThreadPlatform =
+    activePreviewPlatform !== null &&
+    platformRules[activePreviewPlatform].followUps?.kind === "thread";
+  const previewHasFollowUp = previewFollowUp.trim().length > 0;
+  const previewTotalThreadParts = 1 + (previewHasFollowUp ? 1 : 0) + previewTrailingParts.length;
+  const previewShowsFollowUp = previewIsThreadPlatform && previewHasFollowUp;
+  const previewShowsTrailing = previewIsThreadPlatform && previewTrailingParts.length > 0;
+  const sharedTrailingCount = Math.max(0, (draft.preservedParts?.tail.length ?? 0) - 1);
+  const xOwnTrailingCount =
+    draft.preservedParts?.xTail !== undefined
+      ? Math.max(0, draft.preservedParts.xTail.length - 1)
+      : undefined;
+  const editorTrailingCount =
+    sharedTrailingCount > 0 ? sharedTrailingCount : (xOwnTrailingCount ?? 0);
+  const selfReplyLabel = `Self-reply (2/${String(2 + editorTrailingCount)})`;
+  const preservedPartsNotice = formatPreservedPartsNotice(draft.preservedParts);
+  const ownVersionNotice = formatOwnVersionNotice(draft);
   const firstCommentLines = formatFirstCommentLines({
     connections: options.connections,
     firstComment: draft.firstComment,
@@ -473,9 +730,6 @@ export const ComposerView = <M>(
       activePreviewPlatform === "instagram" ||
       activePreviewPlatform === "facebook" ||
       activePreviewPlatform === "youtube");
-  const previewShowsThread =
-    previewFollowUp.trim().length > 0 &&
-    (activePreviewPlatform === "x" || activePreviewPlatform === "bluesky");
 
   return h.div.class("grid grid-cols-1 gap-6 lg:grid-cols-12").children(
     // Left column: clean borderless editor & platform controls
@@ -645,7 +899,7 @@ export const ComposerView = <M>(
           supportsThread &&
             PealTextarea(h, {
               id: "composer-thread-followup",
-              label: "Self-reply (2/2)",
+              label: selfReplyLabel,
               onInput: options.onChangeThreadFollowUp,
               placeholder:
                 xSelected && options.xLinkPostsBlockedOnCloud
@@ -662,6 +916,20 @@ export const ComposerView = <M>(
               .children(
                 `X self-reply override active (links stripped for X; Bluesky keeps original self-reply): "${draft.xThreadFollowUpOverride || "(empty)"}"`,
               ),
+          preservedPartsNotice !== null &&
+            PealCallout(h, {
+              body: preservedPartsNotice.body,
+              key: "composer-preserved-parts",
+              title: preservedPartsNotice.title,
+              tone: "info",
+            }),
+          ownVersionNotice !== null &&
+            PealCallout(h, {
+              body: ownVersionNotice.body,
+              key: "composer-own-version",
+              title: ownVersionNotice.title,
+              tone: "info",
+            }),
         ),
       (instagramSelected || tiktokSelected) &&
         PealCard(h, {
@@ -803,11 +1071,11 @@ export const ComposerView = <M>(
                   .children(
                     previewText.trim().length > 0 ? previewText : "Start writing your post…",
                   ),
-                selectedMedia.length > 0 &&
+                previewMedia.length > 0 &&
                   h.div
                     .class("mt-3 space-y-1.5")
                     .children(
-                      selectedMedia.map((asset) =>
+                      previewMedia.map((asset) =>
                         h.div
                           .key(`preview-media-${asset.id}`)
                           .class(
@@ -846,7 +1114,7 @@ export const ComposerView = <M>(
                               .children(firstCommentLines[0]?.text ?? draft.firstComment),
                           ],
                     ),
-                previewShowsThread &&
+                previewShowsFollowUp &&
                   h.div
                     .class(
                       "mt-3 border-l-2 border-[#415eee]/40 pl-3 text-xs text-gray-600 dark:border-[#415eee]/50 dark:text-obsidian-300",
@@ -854,9 +1122,17 @@ export const ComposerView = <M>(
                     .children(
                       h.p
                         .class("text-[10px] font-medium text-gray-500 dark:text-obsidian-400")
-                        .children("Self-reply · 2/2"),
-                      h.p.class("mt-0.5").children(previewFollowUp),
+                        .children(`Self-reply · 2/${String(previewTotalThreadParts)}`),
+                      h.p.class("mt-0.5 whitespace-pre-wrap").children(previewFollowUp),
                     ),
+                ...(previewShowsTrailing
+                  ? renderPreviewTrailingParts(h, {
+                      mediaAssets: options.mediaAssets,
+                      previewHasFollowUp,
+                      previewTotalThreadParts,
+                      previewTrailingParts,
+                    })
+                  : []),
               ),
         ],
         title: "Live preview",

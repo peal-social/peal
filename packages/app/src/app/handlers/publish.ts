@@ -233,6 +233,7 @@ const buildSavePostCommandArgs = (input: {
   readonly mode: "draft" | "review" | "schedule";
   readonly pendingPostId?: string | null | undefined;
   readonly platforms: readonly SamplePost["platforms"][number][];
+  readonly preservedParts?: SamplePost["preservedParts"];
   readonly scheduledAt: string | null;
   readonly targetFirstComments?: SamplePost["targetFirstComments"] | undefined;
   readonly text: string;
@@ -265,6 +266,7 @@ const buildSavePostCommandArgs = (input: {
       ? { pendingPostId: input.pendingPostId }
       : {}),
     platforms: [...input.platforms],
+    ...(input.preservedParts !== undefined ? { preservedParts: input.preservedParts } : {}),
     scheduledAt: input.scheduledAt,
     ...(activeTargetFirstComments !== undefined
       ? { targetFirstComments: [...activeTargetFirstComments] }
@@ -463,6 +465,7 @@ const buildSavedPostRecord = (input: {
     liveVerifiedNote: existingPost?.liveVerifiedNote ?? null,
     mediaIds: [...draft.mediaIds],
     platforms: [...draft.platforms],
+    ...(draft.preservedParts !== undefined ? { preservedParts: draft.preservedParts } : {}),
     status,
     text: draft.text,
     threadFollowUp: draft.threadFollowUp,
@@ -884,6 +887,7 @@ export const publishHandlers = {
             mediaIds: copy.mediaIds,
             mode: "draft",
             platforms: copy.platforms,
+            preservedParts: copy.preservedParts,
             scheduledAt: null,
             targetFirstComments: copy.targetFirstComments,
             text: copy.text,
@@ -893,7 +897,7 @@ export const publishHandlers = {
             title: copy.title,
             workspaceId: workspace.id,
             xOverrideText: copy.xOverrideText,
-            xThreadFollowUpOverride: null,
+            xThreadFollowUpOverride: copy.xThreadFollowUpOverride ?? null,
           }),
         ).pipe(
           Command.map((res) =>
@@ -1619,6 +1623,7 @@ export const publishHandlers = {
             mode: rpcMode,
             pendingPostId,
             platforms: draftWithPendingId.platforms,
+            preservedParts: draftWithPendingId.preservedParts,
             scheduledAt: status === "scheduled" ? validatedScheduleIso : null,
             targetFirstComments: draftWithPendingId.targetFirstComments,
             text: draftWithPendingId.text,
@@ -1679,6 +1684,9 @@ export const publishHandlers = {
       liveVerifiedNote: existingPost?.liveVerifiedNote ?? null,
       mediaIds: [...normalizedDraft.mediaIds],
       platforms: [...normalizedDraft.platforms],
+      ...(normalizedDraft.preservedParts !== undefined
+        ? { preservedParts: normalizedDraft.preservedParts }
+        : {}),
       scheduledAt: nextScheduledAt,
       scheduledAtLabel:
         nextScheduledAt !== null
