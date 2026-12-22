@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { stripNonMarkup } from "../scripts/check-site-links.ts";
 import {
   consumerMediator,
   hostingProviders,
@@ -31,16 +32,26 @@ const passesLuhn = (digits: string): boolean => {
   return sum % 10 === 0;
 };
 
+const HTML_ENTITY_RE = /&(?:amp|apos|quot|#39|#x27|nbsp|lt|gt);/gu;
+
+const HTML_ENTITY_MAP: ReadonlyMap<string, string> = new Map([
+  ["&#39;", "'"],
+  ["&#x27;", "'"],
+  ["&amp;", "&"],
+  ["&apos;", "'"],
+  ["&gt;", ">"],
+  ["&lt;", "<"],
+  ["&nbsp;", " "],
+  ["&quot;", '"'],
+]);
+
 const normalizeHtmlText = (html: string): string =>
-  html
-    .replaceAll(/<script\b[\s\S]*?<\/script>/giu, " ")
-    .replaceAll(/<style\b[\s\S]*?<\/style>/giu, " ")
+  stripNonMarkup(html)
     .replaceAll(/<[^>]+>/gu, " ")
-    .replaceAll("&amp;", "&")
-    .replaceAll("&apos;", "'")
-    .replaceAll("&#39;", "'")
-    .replaceAll("&#x27;", "'")
-    .replaceAll("&nbsp;", " ")
+    .replaceAll(
+      HTML_ENTITY_RE,
+      (entity) => HTML_ENTITY_MAP.get(entity) ?? entity
+    )
     .replaceAll(/\s+/gu, " ")
     .trim();
 
