@@ -1,9 +1,9 @@
 import {
-  CompactPostMetricSnapshot,
   ForgetOrganicPostMetrics,
   PealApi,
   PostMetricKey,
   PostMetricSnapshot,
+  PruneExpiredOrganicPostMetrics,
   PurgePostMetricSnapshot,
 } from "@peal/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
@@ -21,7 +21,6 @@ import { ANALYTICS_RETENTION_DAYS, SHORT_ANALYTICS_RETENTION_DAYS } from "../db/
 import { listPostgresWorkspaceAnalyticsIds } from "../runtime/PostgresClusterRuntime.ts";
 import type { PealWorkerName } from "./WorkerMetrics.ts";
 import {
-  catchAndWarnWorkerFailure,
   formatTaggedError,
   isolateWorkerItemDefect,
   orElseWarnWorkerFailure,
@@ -33,6 +32,11 @@ const SHORT_RETENTION_PLATFORMS = new Set(["youtube", "x"]);
 
 const decodeWorkspaceIdOption = Schema.decodeOption(WorkspaceId);
 const decodePostMetricKeyOption = Schema.decodeOption(PostMetricKey);
+
+export interface DomainOrganicRetentionSummary {
+  readonly eventsTrimmed: number;
+  readonly forgotten: number;
+}
 
 interface OrganicEntryShape {
   readonly platform: string;
@@ -51,11 +55,14 @@ const parseAccountIdFromMetricKey = (rawMetricKey: string): string | undefined =
 };
 
 /**
- * Forgets a single organic post metric entry from the domain aggregate and view,
- * compacts the `PostMetricSnapshot` log (`CompactPostMetricSnapshot`), and runs
- * `PurgePostMetricSnapshot` (`delete: true`) so both aggregate `event:*` rows and
- * `WorkspaceAnalytics` `in:*` / `entry:*` rows are dropped from `alchemy_domain_objects`
- * while preserving the stream's monotonic version counter.
+ * Purges a single organic post metric entry from the domain log and `WorkspaceAnalytics`
+ * without resetting the stream's monotonic version counter.
+ *
+ * When `PostMetricSnapshot` is available, `PurgePostMetricSnapshot` (`delete: true`) runs
+ * FIRST so that any failure or process crash leaves the entry discoverable in
+ * `WorkspaceAnalytics` for retry on the next sweep (never returning `true` when purge fails).
+ * When `PostMetricSnapshot` is absent (client-only harnesses), falls back to
+ * `ForgetOrganicPostMetrics`.
  */
 export const forgetAndPurgeOrganicPostMetric = (input: {
   readonly headers: Headers.Headers;
@@ -66,6 +73,29 @@ export const forgetAndPurgeOrganicPostMetric = (input: {
   readonly workspaceId: WorkspaceId;
 }): Effect.Effect<boolean> =>
   Effect.gen(function* () {
+    if (Option.isSome(input.maybeSnapshots)) {
+      const purged = yield* input.maybeSnapshots.value
+        .rewrite(input.metricKey, new PurgePostMetricSnapshot())
+        .pipe(Effect.result);
+
+      if (Result.isFailure(purged)) {
+        const formatted = formatTaggedError(purged.failure);
+        yield* warnWorkerFailure({
+          entityId: input.metricKey,
+          errorTag: formatted.errorTag,
+          message: "Failed to purge PostMetricSnapshot history from domain log",
+          operation: "purge_post_metric_snapshot",
+          reason: formatted.reason,
+          worker: input.worker,
+          workspaceId: input.workspaceId,
+        });
+
+        return false;
+      }
+
+      return true;
+    }
+
     const forgot = yield* input.peal
       .ForgetOrganicPostMetrics(
         new ForgetOrganicPostMetrics({
@@ -91,41 +121,61 @@ export const forgetAndPurgeOrganicPostMetric = (input: {
       return false;
     }
 
-    if (Option.isSome(input.maybeSnapshots)) {
-      const snapshots = input.maybeSnapshots.value;
-
-      yield* snapshots.compact(input.metricKey, CompactPostMetricSnapshot).pipe(
-        catchAndWarnWorkerFailure({
-          entityId: input.metricKey,
-          message: "Failed to compact forgotten PostMetricSnapshot aggregate",
-          operation: "compact_post_metric_snapshot",
-          worker: input.worker,
-          workspaceId: input.workspaceId,
-        }),
-      );
-
-      yield* snapshots.rewrite(input.metricKey, new PurgePostMetricSnapshot()).pipe(
-        catchAndWarnWorkerFailure({
-          entityId: input.metricKey,
-          message: "Failed to purge forgotten PostMetricSnapshot history from domain log",
-          operation: "purge_post_metric_snapshot",
-          worker: input.worker,
-          workspaceId: input.workspaceId,
-        }),
-      );
-    }
-
     return true;
   }).pipe(
     isolateWorkerItemDefect({
       entityId: input.metricKey,
       fallback: () => false,
-      message: "Unexpected defect while forgetting organic post metrics in domain log",
-      operation: "forget_organic_post_metrics",
+      message: "Unexpected defect while purging organic post metrics in domain log",
+      operation: "purge_post_metric_snapshot",
       worker: input.worker,
       workspaceId: input.workspaceId,
     }),
   );
+
+/**
+ * Trims historical `OrganicPostMetricsRecorded` events older than `cutoffMs` on an active
+ * `PostMetricSnapshot` (and their `in:` / `entry:` rows on `WorkspaceAnalytics`) while
+ * keeping newer events and current counts intact.
+ */
+export const pruneAgedActiveOrganicPostEvents = (input: {
+  readonly cutoffMs: number;
+  readonly maybeSnapshots: Option.Option<(typeof PostMetricSnapshot)["Service"]>;
+  readonly metricKey: PostMetricKey;
+  readonly platform: string;
+  readonly syncedAtMs: number | undefined;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<number> => {
+  if (Option.isNone(input.maybeSnapshots)) {
+    return Effect.succeed(0);
+  }
+
+  const cutoff = DateTime.makeUnsafe(input.cutoffMs);
+  const cutoffDay = DateTime.formatIso(cutoff).slice(0, 10);
+  const rewriteId = `prune_aged:${input.platform}:${cutoffDay}:${String(input.syncedAtMs ?? "legacy")}`;
+
+  return input.maybeSnapshots.value
+    .rewrite(input.metricKey, new PruneExpiredOrganicPostMetrics({ cutoff }), { rewriteId })
+    .pipe(
+      Effect.map((receipt) => receipt.changed),
+      orElseWarnWorkerFailure({
+        entityId: input.metricKey,
+        fallback: () => 0,
+        message: "Failed to trim aged organic post metric events on active snapshot",
+        operation: "prune_aged_organic_post_metrics",
+        worker: "scheduled-job-prune",
+        workspaceId: input.workspaceId,
+      }),
+      isolateWorkerItemDefect({
+        entityId: input.metricKey,
+        fallback: () => 0,
+        message: "Unexpected defect while trimming aged organic post metric events",
+        operation: "prune_aged_organic_post_metrics",
+        worker: "scheduled-job-prune",
+        workspaceId: input.workspaceId,
+      }),
+    );
+};
 
 const collectStaleXMetricKeys = (
   organicPosts: Readonly<Record<string, OrganicEntryShape>>,
@@ -296,11 +346,16 @@ const resolveOrganicEntryMetadata = (input: {
     };
   });
 
+const retentionCutoffForPlatform = (
+  platform: string,
+  shortCutoffMs: number,
+  defaultCutoffMs: number,
+): number => (SHORT_RETENTION_PLATFORMS.has(platform) ? shortCutoffMs : defaultCutoffMs);
+
 const shouldForgetOrganicMetric = (input: {
   readonly connections: Readonly<Record<string, DomainConnectionShape>> | null;
-  readonly defaultCutoffMs: number;
   readonly platform: string;
-  readonly shortCutoffMs: number;
+  readonly retentionCutoffMs: number;
   readonly socialAccountId: string | undefined;
   readonly syncedAtMs: number | undefined;
   readonly tokensByAccountId: ReadonlyMap<string, EncryptedOAuthTokenRecord>;
@@ -324,11 +379,7 @@ const shouldForgetOrganicMetric = (input: {
     return true;
   }
 
-  const retentionCutoffMs = SHORT_RETENTION_PLATFORMS.has(input.platform)
-    ? input.shortCutoffMs
-    : input.defaultCutoffMs;
-
-  return input.syncedAtMs !== undefined && input.syncedAtMs < retentionCutoffMs;
+  return input.syncedAtMs !== undefined && input.syncedAtMs < input.retentionCutoffMs;
 };
 
 const loadWorkspaceRetentionContext = (input: {
@@ -395,6 +446,11 @@ const loadWorkspaceRetentionContext = (input: {
     };
   });
 
+const EMPTY_RETENTION_SUMMARY: DomainOrganicRetentionSummary = {
+  eventsTrimmed: 0,
+  forgotten: 0,
+};
+
 const pruneWorkspaceDomainOrganicMetrics = (input: {
   readonly defaultCutoffMs: number;
   readonly headers: Headers.Headers;
@@ -403,11 +459,11 @@ const pruneWorkspaceDomainOrganicMetrics = (input: {
   readonly rawWorkspaceId: string;
   readonly shortCutoffMs: number;
   readonly store: OperationalStore["Service"];
-}): Effect.Effect<number> =>
+}): Effect.Effect<DomainOrganicRetentionSummary> =>
   Effect.gen(function* () {
     const decodedWs = decodeWorkspaceIdOption(input.rawWorkspaceId);
     if (Option.isNone(decodedWs)) {
-      return 0;
+      return EMPTY_RETENTION_SUMMARY;
     }
 
     const workspaceId = decodedWs.value;
@@ -418,10 +474,11 @@ const pruneWorkspaceDomainOrganicMetrics = (input: {
       workspaceId,
     });
     if (context === null) {
-      return 0;
+      return EMPTY_RETENTION_SUMMARY;
     }
 
-    let forgottenCount = 0;
+    let forgotten = 0;
+    let eventsTrimmed = 0;
 
     for (const [rawMetricKey, entry] of context.entries) {
       const decodedKey = decodePostMetricKeyOption(rawMetricKey);
@@ -438,34 +495,47 @@ const pruneWorkspaceDomainOrganicMetrics = (input: {
         workspaceId,
       });
 
+      const retentionCutoffMs = retentionCutoffForPlatform(
+        entry.platform,
+        input.shortCutoffMs,
+        input.defaultCutoffMs,
+      );
+
       const shouldForget = shouldForgetOrganicMetric({
         connections: context.connections,
-        defaultCutoffMs: input.defaultCutoffMs,
         platform: entry.platform,
-        shortCutoffMs: input.shortCutoffMs,
+        retentionCutoffMs,
         socialAccountId: meta.socialAccountId,
         syncedAtMs: meta.syncedAtMs,
         tokensByAccountId: context.tokensByAccountId,
       });
-      if (!shouldForget) {
-        continue;
-      }
 
-      const forgot = yield* forgetAndPurgeOrganicPostMetric({
-        headers: input.headers,
-        maybeSnapshots: input.maybeSnapshots,
-        metricKey,
-        peal: input.peal,
-        worker: "scheduled-job-prune",
-        workspaceId,
-      });
-      forgottenCount += forgot ? 1 : 0;
+      if (shouldForget) {
+        const purged = yield* forgetAndPurgeOrganicPostMetric({
+          headers: input.headers,
+          maybeSnapshots: input.maybeSnapshots,
+          metricKey,
+          peal: input.peal,
+          worker: "scheduled-job-prune",
+          workspaceId,
+        });
+        forgotten += purged ? 1 : 0;
+      } else {
+        eventsTrimmed += yield* pruneAgedActiveOrganicPostEvents({
+          cutoffMs: retentionCutoffMs,
+          maybeSnapshots: input.maybeSnapshots,
+          metricKey,
+          platform: entry.platform,
+          syncedAtMs: meta.syncedAtMs,
+          workspaceId,
+        });
+      }
     }
 
-    return forgottenCount;
+    return { eventsTrimmed, forgotten };
   }).pipe(
     isolateWorkerItemDefect({
-      fallback: () => 0,
+      fallback: () => EMPTY_RETENTION_SUMMARY,
       message: "Unexpected defect while pruning domain organic post metrics for workspace",
       operation: "prune_domain_organic_metrics",
       worker: "scheduled-job-prune",
@@ -476,22 +546,22 @@ const pruneWorkspaceDomainOrganicMetrics = (input: {
 /**
  * Hourly domain-log retention sweep for organic post metrics held in `PostMetricSnapshot`
  * and `WorkspaceAnalytics`:
- * - Expires YouTube and X metrics older than 29 days (`SHORT_ANALYTICS_RETENTION_DAYS`)
- * - Expires all other platforms' metrics older than 90 days (`ANALYTICS_RETENTION_DAYS`)
- * - Forgets metrics for disconnected social accounts and opted-out X accounts
- * - Compacts `PostMetricSnapshot` and purges historical event/view input rows without
- *   resetting stream version counters.
+ * - Purges YouTube and X posts older than 29 days (`SHORT_ANALYTICS_RETENTION_DAYS`)
+ * - Purges all other platforms' posts older than 90 days (`ANALYTICS_RETENTION_DAYS`)
+ * - Purges posts for disconnected social accounts and opted-out X accounts
+ * - Trims aged historical `OrganicPostMetricsRecorded` events (>29d / >90d) on active posts
+ *   while preserving current counts and monotonic stream version counters.
  */
 export const pruneDomainOrganicMetricsOnce = (
   nowMs: number,
-): Effect.Effect<number, never, OperationalStore> =>
+): Effect.Effect<DomainOrganicRetentionSummary, never, OperationalStore> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
     const maybeAuth = yield* Effect.serviceOption(AuthService);
     const maybePeal = yield* Effect.serviceOption(PealApi.Client);
 
     if (Option.isNone(maybeAuth) || Option.isNone(maybePeal)) {
-      return 0;
+      return EMPTY_RETENTION_SUMMARY;
     }
 
     const maybeSnapshots = yield* Effect.serviceOption(PostMetricSnapshot);
@@ -500,13 +570,13 @@ export const pruneDomainOrganicMetricsOnce = (
     const workspaceIds = yield* discoverRetentionWorkspaces(store, maybeSql);
 
     if (workspaceIds.length === 0) {
-      return 0;
+      return EMPTY_RETENTION_SUMMARY;
     }
 
     const shortCutoffMs = nowMs - SHORT_ANALYTICS_RETENTION_DAYS * ANALYTICS_DAY_MS;
     const defaultCutoffMs = nowMs - ANALYTICS_RETENTION_DAYS * ANALYTICS_DAY_MS;
 
-    const counts = yield* Effect.forEach(
+    const summaries = yield* Effect.forEach(
       workspaceIds,
       (rawWorkspaceId) =>
         pruneWorkspaceDomainOrganicMetrics({
@@ -521,10 +591,12 @@ export const pruneDomainOrganicMetricsOnce = (
       { concurrency: 4 },
     );
 
-    let totalForgotten = 0;
-    for (const count of counts) {
-      totalForgotten += count;
+    let forgotten = 0;
+    let eventsTrimmed = 0;
+    for (const summary of summaries) {
+      forgotten += summary.forgotten;
+      eventsTrimmed += summary.eventsTrimmed;
     }
 
-    return totalForgotten;
+    return { eventsTrimmed, forgotten };
   });

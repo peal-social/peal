@@ -785,7 +785,7 @@ export const OperationalStorePostgres: Layer.Layer<
       Request: Schema.Void,
       Result: WorkspaceIdRowSchema,
       execute: () => sql`
-        SELECT workspace_id FROM peal_memberships
+        SELECT workspace_id FROM peal_workspace_memberships
         UNION
         SELECT workspace_id FROM peal_oauth_tokens
         UNION

@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import { AdPerformanceRow } from "@peal/shared/Ads";
 import { PostId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialPlatform } from "@peal/shared/Platforms";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Record from "effect/Record";
@@ -263,6 +264,25 @@ export class PurgePostMetricSnapshot extends Domain.Rewrite("PurgePostMetricSnap
   of: PostMetricSnapshot,
 }) {}
 
+/**
+ * Drops historical `OrganicPostMetricsRecorded` events older than `cutoff` on active
+ * `PostMetricSnapshot` instances and removes their corresponding `in:` / `entry:` rows
+ * from `WorkspaceAnalytics` while preserving newer events and current counts.
+ */
+export class PruneExpiredOrganicPostMetrics extends Domain.Rewrite(
+  "PruneExpiredOrganicPostMetrics",
+  {
+    events: {
+      OrganicPostMetricsRecorded: (event, { cutoff }) =>
+        DateTime.toEpochMillis(event.syncedAt) < DateTime.toEpochMillis(cutoff) ? null : event,
+    },
+    input: {
+      cutoff: Schema.DateTimeUtc,
+    },
+    of: PostMetricSnapshot,
+  },
+) {}
+
 export class PaidCampaignSnapshotRecorded extends Domain.Event("PaidCampaignSnapshotRecorded", {
   row: AdPerformanceRow,
   syncedAt: Schema.DateTimeUtc,
@@ -404,7 +424,7 @@ export class WorkspaceAnalytics extends Domain.View("WorkspaceAnalytics", {
     organicPosts: Schema.Record(Schema.String, OrganicSummaryRow),
     paidCampaigns: Schema.Record(Schema.String, AdPerformanceRow),
   }),
-  version: 2,
+  version: 1,
 }) {}
 
 export const WorkspaceAnalyticsLive = WorkspaceAnalytics.toLayer(
@@ -419,7 +439,7 @@ export const WorkspaceAnalyticsLive = WorkspaceAnalytics.toLayer(
 export class Analytics extends Domain.Model("Analytics", {
   aggregates: [PostMetricSnapshot, AdCampaignSnapshot],
   compactions: [CompactPostMetricSnapshot],
-  rewrites: [PurgePostMetricSnapshot],
+  rewrites: [PurgePostMetricSnapshot, PruneExpiredOrganicPostMetrics],
   views: [WorkspaceAnalytics],
 }) {}
 

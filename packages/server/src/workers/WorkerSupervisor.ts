@@ -69,6 +69,7 @@ export interface ScheduledJobRetentionSummary {
   readonly connectSessionsPruned: number;
   readonly developerLogsPruned: number;
   readonly domainDedupeRowsPruned: number;
+  readonly domainOrganicEventsTrimmed: number;
   readonly domainOrganicMetricsForgotten: number;
   readonly idempotencyKeysPruned: number;
   readonly oauthStatesPruned: number;
@@ -204,7 +205,9 @@ export const runScheduledJobRetentionOnce = (
       domainDedupeRowsPruned = domainSummary.totalPruned;
     }
 
-    const domainOrganicMetricsForgotten = yield* pruneDomainOrganicMetricsOnce(nowMs);
+    const domainOrganicRetention = yield* pruneDomainOrganicMetricsOnce(nowMs);
+    const domainOrganicMetricsForgotten = domainOrganicRetention.forgotten;
+    const domainOrganicEventsTrimmed = domainOrganicRetention.eventsTrimmed;
 
     if (prunedCount > 0) {
       yield* Metric.update(scheduledJobsPrunedTotal, prunedCount);
@@ -215,6 +218,7 @@ export const runScheduledJobRetentionOnce = (
       connectSessionsPruned,
       developerLogsPruned,
       domainDedupeRowsPruned,
+      domainOrganicEventsTrimmed,
       domainOrganicMetricsForgotten,
       idempotencyKeysPruned,
       oauthStatesPruned,
@@ -496,6 +500,7 @@ export const makePealWorkersLive = (
               connectSessionsPruned: summary.connectSessionsPruned,
               developerLogsPruned: summary.developerLogsPruned,
               domainDedupeRowsPruned: summary.domainDedupeRowsPruned,
+              domainOrganicEventsTrimmed: summary.domainOrganicEventsTrimmed,
               domainOrganicMetricsForgotten: summary.domainOrganicMetricsForgotten,
               idempotencyKeysPruned: summary.idempotencyKeysPruned,
               oauthStatesPruned: summary.oauthStatesPruned,
@@ -513,7 +518,8 @@ export const makePealWorkersLive = (
               summary.connectSessionsPruned +
               summary.analyticsSnapshotsPruned +
               summary.domainDedupeRowsPruned +
-              summary.domainOrganicMetricsForgotten,
+              summary.domainOrganicMetricsForgotten +
+              summary.domainOrganicEventsTrimmed,
             retried: 0,
           }),
         );

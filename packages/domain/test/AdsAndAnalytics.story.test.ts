@@ -63,6 +63,7 @@ import {
   PaidCampaignSnapshotRecorded,
   PostMetricKey,
   PostMetricSnapshot,
+  PruneExpiredOrganicPostMetrics,
   PurgePostMetricSnapshot,
   RecordOrganicPostMetrics,
   RecordPaidCampaignSnapshot,
@@ -765,6 +766,155 @@ describe("Ads Change Sheet & Analytics separation", () => {
           expect(view.organicPosts[targetKey]?.likes).toBe(64);
           expect(view.organicPosts[targetKey]?.syncedAt).toEqual(secondSyncedAt);
           expect(view.organicPosts[keepKey]?.likes).toBe(45);
+        }),
+      );
+    },
+  );
+
+  it.effect(
+    "trims aged OrganicPostMetricsRecorded events on active posts via PruneExpiredOrganicPostMetrics while preserving current counts",
+    () => {
+      const activeKey = PostMetricKey.make("sa_yt_active:vid_aged_1");
+      const publishedAt = DateTime.makeUnsafe("2026-10-01T10:00:00Z");
+      const aged60d = DateTime.makeUnsafe("2026-10-20T12:00:00Z");
+      const aged31d = DateTime.makeUnsafe("2026-11-18T12:00:00Z");
+      const fresh0d = DateTime.makeUnsafe("2026-12-19T12:00:00Z");
+      const cutoff29d = DateTime.makeUnsafe("2026-11-20T12:00:00Z");
+
+      return analyticsStory(
+        Story.provide(CurrentActor, system("analytics-sync")),
+        Story.when(
+          new RecordOrganicPostMetrics({
+            clicks: 2,
+            comments: 1,
+            externalPostId: "vid_aged_1",
+            impressions: 100,
+            likes: 10,
+            metricKey: activeKey,
+            platform: "youtube",
+            postId: null,
+            publishedAt,
+            saves: 0,
+            shares: 1,
+            socialAccountId: SocialAccountId.make("sa_yt_active"),
+            source: "native",
+            syncedAt: aged60d,
+            views: 100,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          PostMetricSnapshot.ref(activeKey),
+          new OrganicPostMetricsRecorded({
+            clicks: 2,
+            comments: 1,
+            externalPostId: "vid_aged_1",
+            impressions: 100,
+            likes: 10,
+            metricKey: activeKey,
+            platform: "youtube",
+            postId: null,
+            publishedAt,
+            saves: 0,
+            shares: 1,
+            socialAccountId: SocialAccountId.make("sa_yt_active"),
+            source: "native",
+            syncedAt: aged60d,
+            views: 100,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.when(
+          new RecordOrganicPostMetrics({
+            clicks: 4,
+            comments: 3,
+            externalPostId: "vid_aged_1",
+            impressions: 300,
+            likes: 30,
+            metricKey: activeKey,
+            platform: "youtube",
+            postId: null,
+            publishedAt,
+            saves: 1,
+            shares: 2,
+            socialAccountId: SocialAccountId.make("sa_yt_active"),
+            source: "native",
+            syncedAt: aged31d,
+            views: 350,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          PostMetricSnapshot.ref(activeKey),
+          new OrganicPostMetricsRecorded({
+            clicks: 4,
+            comments: 3,
+            externalPostId: "vid_aged_1",
+            impressions: 300,
+            likes: 30,
+            metricKey: activeKey,
+            platform: "youtube",
+            postId: null,
+            publishedAt,
+            saves: 1,
+            shares: 2,
+            socialAccountId: SocialAccountId.make("sa_yt_active"),
+            source: "native",
+            syncedAt: aged31d,
+            views: 350,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.when(
+          new RecordOrganicPostMetrics({
+            clicks: 8,
+            comments: 6,
+            externalPostId: "vid_aged_1",
+            impressions: 550,
+            likes: 75,
+            metricKey: activeKey,
+            platform: "youtube",
+            postId: null,
+            publishedAt,
+            saves: 3,
+            shares: 5,
+            socialAccountId: SocialAccountId.make("sa_yt_active"),
+            source: "native",
+            syncedAt: fresh0d,
+            views: 620,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          PostMetricSnapshot.ref(activeKey),
+          new OrganicPostMetricsRecorded({
+            clicks: 8,
+            comments: 6,
+            externalPostId: "vid_aged_1",
+            impressions: 550,
+            likes: 75,
+            metricKey: activeKey,
+            platform: "youtube",
+            postId: null,
+            publishedAt,
+            saves: 3,
+            shares: 5,
+            socialAccountId: SocialAccountId.make("sa_yt_active"),
+            source: "native",
+            syncedAt: fresh0d,
+            views: 620,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rewrite(
+          PostMetricSnapshot.ref(activeKey),
+          new PruneExpiredOrganicPostMetrics({ cutoff: cutoff29d }),
+        ),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.view(WorkspaceAnalytics, wsId, (view) => {
+          expect(view.organicPosts[activeKey]?.views).toBe(620);
+          expect(view.organicPosts[activeKey]?.likes).toBe(75);
+          expect(view.organicPosts[activeKey]?.syncedAt).toEqual(fresh0d);
         }),
       );
     },

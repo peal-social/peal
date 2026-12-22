@@ -63,6 +63,7 @@ import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import {
   cleanupStaleXDomainMetrics,
   forgetAndPurgeOrganicPostMetric,
+  pruneAgedActiveOrganicPostEvents,
   pruneDomainOrganicMetricsOnce,
 } from "../src/workers/DomainAnalyticsRetention.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
@@ -2158,13 +2159,39 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
           });
           yield* harness.drain;
 
-          // 1. forgetAndPurgeOrganicPostMetric returns false + warns on ForgetOrganicPostMetrics failure,
-          //    and invokes compact + rewrite when PostMetricSnapshot service is present (and skips cleanly when None).
+          // 1. forgetAndPurgeOrganicPostMetric runs PurgePostMetricSnapshot FIRST when PostMetricSnapshot
+          //    is present (returning false and logging on failure without removing the entry from WorkspaceAnalytics),
+          //    and falls back to ForgetOrganicPostMetrics when PostMetricSnapshot is None.
+          const realSnapshots = yield* PostMetricSnapshot.pipe(Effect.provide(harness.sharedLayer));
+          let forgetFallbackCalls = 0;
           const failingForgetPeal = {
             ...harness.peal,
-            ForgetOrganicPostMetrics: () =>
-              Effect.fail(new Forbidden({ reason: "Simulated forget rejection" })),
+            ForgetOrganicPostMetrics: () => {
+              forgetFallbackCalls += 1;
+              return Effect.fail(new Forbidden({ reason: "Simulated forget rejection" }));
+            },
           };
+
+          const failingPurgeSnapshots: (typeof PostMetricSnapshot)["Service"] = {
+            ...realSnapshots,
+            rewrite: () => Effect.die(new Error("Simulated mid-purge storage outage")),
+          };
+          const failedPurge = yield* forgetAndPurgeOrganicPostMetric({
+            headers: sysHeaders,
+            maybeSnapshots: Option.some(failingPurgeSnapshots),
+            metricKey: expiredKey,
+            peal: failingForgetPeal,
+            worker: "scheduled-job-prune",
+            workspaceId: ws,
+          }).pipe(Effect.provide(capture.layer));
+          expect(failedPurge).toBe(false);
+          expect(forgetFallbackCalls).toBe(0);
+          expect(
+            capture.entries.some(
+              (entry) => entry.annotations["operation"] === "purge_post_metric_snapshot",
+            ),
+          ).toBe(true);
+
           const failedForget = yield* forgetAndPurgeOrganicPostMetric({
             headers: sysHeaders,
             maybeSnapshots: Option.none(),
@@ -2174,21 +2201,16 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             workspaceId: ws,
           }).pipe(Effect.provide(capture.layer));
           expect(failedForget).toBe(false);
+          expect(forgetFallbackCalls).toBe(1);
           expect(
             capture.entries.some(
               (entry) => entry.annotations["operation"] === "forget_organic_post_metrics",
             ),
           ).toBe(true);
 
-          let compactCalls = 0;
           let rewriteCalls = 0;
-          const realSnapshots = yield* PostMetricSnapshot.pipe(Effect.provide(harness.sharedLayer));
           const spySnapshots: (typeof PostMetricSnapshot)["Service"] = {
             ...realSnapshots,
-            compact: (target, compaction) => {
-              compactCalls += 1;
-              return realSnapshots.compact(target, compaction);
-            },
             rewrite: (target, rewrite, opts) => {
               rewriteCalls += 1;
               return realSnapshots.rewrite(target, rewrite, opts);
@@ -2204,7 +2226,6 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             workspaceId: ws,
           });
           expect(okWithSnapshots).toBe(true);
-          expect(compactCalls).toBe(1);
           expect(rewriteCalls).toBe(1);
 
           const okWithoutSnapshots = yield* forgetAndPurgeOrganicPostMetric({
@@ -2216,8 +2237,33 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             workspaceId: ws,
           });
           expect(okWithoutSnapshots).toBe(true);
-          expect(compactCalls).toBe(1);
           expect(rewriteCalls).toBe(1);
+
+          // pruneAgedActiveOrganicPostEvents returns 0 when PostMetricSnapshot is None or rewrite fails
+          const trimmedNone = yield* pruneAgedActiveOrganicPostEvents({
+            cutoffMs: nowMs - SHORT_ANALYTICS_RETENTION_DAYS * DAY_MS,
+            maybeSnapshots: Option.none(),
+            metricKey: freshKey,
+            platform: "youtube",
+            syncedAtMs: nowMs,
+            workspaceId: ws,
+          });
+          expect(trimmedNone).toBe(0);
+
+          const trimmedFailure = yield* pruneAgedActiveOrganicPostEvents({
+            cutoffMs: nowMs - SHORT_ANALYTICS_RETENTION_DAYS * DAY_MS,
+            maybeSnapshots: Option.some(failingPurgeSnapshots),
+            metricKey: freshKey,
+            platform: "youtube",
+            syncedAtMs: nowMs,
+            workspaceId: ws,
+          }).pipe(Effect.provide(capture.layer));
+          expect(trimmedFailure).toBe(0);
+          expect(
+            capture.entries.some(
+              (entry) => entry.annotations["operation"] === "prune_aged_organic_post_metrics",
+            ),
+          ).toBe(true);
 
           // 2. cleanupStaleXDomainMetrics skips non-X platforms without reading WorkspaceAnalytics,
           //    returns 0 when WorkspaceAnalytics is null, and handles legacy X entries without socialAccountId.
@@ -2378,6 +2424,8 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             },
           });
 
+          const prunedKeys: string[] = [];
+          const purgedKeys: string[] = [];
           const stubSnapshotsLayer = Layer.succeed(PostMetricSnapshot, {
             ...realSnapshots,
             get: (target) => {
@@ -2427,13 +2475,26 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
               }
               return Effect.succeed({ _tag: "Absent" as const });
             },
+            rewrite: (target, rewrite, opts) => {
+              const id = Schema.is(Schema.String)(target) ? target : target.id;
+              if (rewrite._tag === "PurgePostMetricSnapshot") {
+                purgedKeys.push(id);
+              } else if (rewrite._tag === "PruneExpiredOrganicPostMetrics") {
+                prunedKeys.push(id);
+              }
+              return realSnapshots.rewrite(target, rewrite, opts);
+            },
           });
 
-          const forgottenCount = yield* pruneDomainOrganicMetricsOnce(nowMs).pipe(
+          const retentionResult = yield* pruneDomainOrganicMetricsOnce(nowMs).pipe(
             Effect.provide([harness.sharedLayer, legacyRetentionPeal, stubSnapshotsLayer]),
           );
-          expect(forgottenCount).toBe(2);
-          expect(forgottenKeys.toSorted()).toEqual([missingPrefixKey, expiredKey].toSorted());
+          expect(retentionResult.forgotten).toBe(2);
+          expect(purgedKeys.toSorted()).toEqual([missingPrefixKey, expiredKey].toSorted());
+          expect(forgottenKeys).toEqual([]);
+          expect(prunedKeys.toSorted()).toEqual(
+            [completeKey, freshKey, missingAccountOnlyKey].toSorted(),
+          );
           expect(snapshotGetIds).not.toContain(completeKey);
           expect(snapshotGetIds.toSorted()).toEqual(
             [missingPrefixKey, expiredKey, freshKey, missingAccountOnlyKey].toSorted(),
@@ -2477,10 +2538,10 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             Layer.succeed(AuthService, harness.auth),
             noSnapPealLayer,
           );
-          const noSnapCount = yield* pruneDomainOrganicMetricsOnce(nowMs).pipe(
+          const noSnapResult = yield* pruneDomainOrganicMetricsOnce(nowMs).pipe(
             Effect.provide(noSnapBaseLayer),
           );
-          expect(noSnapCount).toBe(0);
+          expect(noSnapResult).toEqual({ eventsTrimmed: 0, forgotten: 0 });
           expect(noSnapshotForgotten).toEqual([]);
         }),
       ),

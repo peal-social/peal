@@ -22,6 +22,7 @@ import {
   AnalyticsHandlers,
   CompactPostMetricSnapshot,
   PostMetricSnapshot,
+  PruneExpiredOrganicPostMetrics,
   PurgePostMetricSnapshot,
   WorkspaceAnalytics,
 } from "./analytics/Analytics.model.ts";
@@ -78,7 +79,7 @@ export class Peal extends Domain.Model("Peal", {
     AdChangeExecution,
     AdChangeWebhooks,
   ],
-  rewrites: [PurgePostMetricSnapshot],
+  rewrites: [PurgePostMetricSnapshot, PruneExpiredOrganicPostMetrics],
   views: [
     WorkspaceMembers,
     WorkspaceKeys,
