@@ -728,7 +728,9 @@ type XPublishPrecheckOutcome =
   | { readonly kind: "transient"; readonly reason: string };
 
 const BYO_X_CLIENT_MISMATCH_PUBLISH_REASON =
-  "This X account was connected with Peal's X app. Reconnect it to publish with your own X app.";
+  "This X account was connected with a different X app. Reconnect it in Settings → Connections to publish with your own X app.";
+const BYO_X_UNREADABLE_PUBLISH_REASON =
+  "Peal could not read your saved X app credentials. Enter the Client ID and Client Secret again in Settings → Billing, then retry this post.";
 
 const resolveEffectiveXBillingMode = (
   entitlements: LoadedWorkspaceEntitlements | null,
@@ -788,9 +790,12 @@ const evaluateXPublishPrecheck = (input: {
   }
 
   if (input.byoXResult._tag === "error") {
-    const reason = `BYO X app credentials temporarily unavailable: ${input.byoXResult.reason}`;
-
-    return input.byoXResult.permanent ? { kind: "fail", reason } : { kind: "transient", reason };
+    return input.byoXResult.permanent
+      ? { kind: "fail", reason: BYO_X_UNREADABLE_PUBLISH_REASON }
+      : {
+          kind: "transient",
+          reason: `BYO X app credentials temporarily unavailable: ${input.byoXResult.reason}`,
+        };
   }
 
   const byoXApp = input.byoXResult.byoXApp;

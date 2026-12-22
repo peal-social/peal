@@ -1248,6 +1248,9 @@ export const hydrateLiveWorkspaceDetailed = async (
     ...ws,
     byoXAppClientId: data.clientId ?? null,
     byoXAppConfigured: data.configured,
+    ...(data.connectionsOnOtherClient !== undefined
+      ? { byoXConnectionsOnOtherClient: data.connectionsOnOtherClient }
+      : {}),
   }));
   acc = applyOptionalRead(acc, "enterprise", enterpriseState, applyEnterpriseData);
   acc = applyOptionalRead(acc, "media", remoteMedia, applyRemoteMediaData);

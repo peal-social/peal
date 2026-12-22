@@ -1091,7 +1091,16 @@ export const syncWorkspaceMetricsUnserialized = (
           });
 
           organicLatestSeq = mergeOrganicLatestSeq(organicLatestSeq, organicWrite);
-        }),
+        }).pipe(
+          isolateWorkerItemDefect({
+            entityId: stored.accountRefId,
+            fallback: () => undefined,
+            message: `Unexpected defect while syncing ${stored.platform} account metrics`,
+            operation: "sync_social_account_metrics",
+            worker: "metrics-sync",
+            workspaceId: input.workspaceId,
+          }),
+        ),
       { concurrency: 4, discard: true },
     );
 
@@ -1230,53 +1239,51 @@ export const syncWorkspaceMetricsUnserialized = (
 
           yield* Effect.forEach(
             rows,
-            (row) => {
-              const spendCents = Math.max(0, Math.trunc(row.spendUsdCents));
+            (row) =>
+              Schema.decodeEffect(AdCampaignId)(row.externalCampaignId).pipe(
+                Effect.flatMap((campaignId) =>
+                  peal.RecordPaidCampaignSnapshot(
+                    new RecordPaidCampaignSnapshot({
+                      row: {
+                        adAccountId,
+                        attributionWindow: row.attributionWindow,
+                        campaignId,
+                        clicks: clampNonNegInt(row.clicks),
+                        conversionAction: row.conversionAction,
+                        conversions: clampNullableFinite(row.conversions) ?? 0,
+                        currency: normalizeAdCurrency(row.currency) ?? resolvedCurrency,
+                        impressions: clampNonNegInt(row.impressions),
+                        linkedPostId: null,
+                        network: row.network,
+                        spendCents: clampNonNegInt(row.spendUsdCents),
+                      },
+                      syncedAt,
+                      workspaceId,
+                    }),
+                    { headers },
+                  ),
+                ),
+                Effect.result,
+                Effect.flatMap((recorded) => {
+                  if (Result.isFailure(recorded)) {
+                    const formatted = formatTaggedError(recorded.failure);
 
-              return peal
-                .RecordPaidCampaignSnapshot(
-                  new RecordPaidCampaignSnapshot({
-                    row: {
-                      adAccountId,
-                      attributionWindow: row.attributionWindow,
-                      campaignId: AdCampaignId.make(row.externalCampaignId),
-                      clicks: Math.max(0, Math.trunc(row.clicks)),
-                      conversionAction: row.conversionAction,
-                      conversions: Math.max(0, row.conversions),
-                      currency: normalizeAdCurrency(row.currency) ?? resolvedCurrency,
-                      impressions: Math.max(0, Math.trunc(row.impressions)),
-                      linkedPostId: null,
-                      network: row.network,
-                      spendCents,
-                    },
-                    syncedAt,
-                    workspaceId,
-                  }),
-                  { headers },
-                )
-                .pipe(
-                  Effect.result,
-                  Effect.flatMap((recorded) => {
-                    if (Result.isFailure(recorded)) {
-                      const formatted = formatTaggedError(recorded.failure);
+                    return warnWorkerFailure({
+                      entityId: storedAd.accountRefId,
+                      errorTag: formatted.errorTag,
+                      message: `Failed to record ${row.network} paid campaign snapshot`,
+                      operation: "record_paid_snapshot",
+                      reason: formatted.reason,
+                      worker: "metrics-sync",
+                      workspaceId: input.workspaceId,
+                    });
+                  }
 
-                      return warnWorkerFailure({
-                        entityId: storedAd.accountRefId,
-                        errorTag: formatted.errorTag,
-                        message: `Failed to record ${row.network} paid campaign snapshot`,
-                        operation: "record_paid_snapshot",
-                        reason: formatted.reason,
-                        worker: "metrics-sync",
-                        workspaceId: input.workspaceId,
-                      });
-                    }
+                  paidCampaignRowsSynced += 1;
 
-                    paidCampaignRowsSynced += 1;
-
-                    return Effect.void;
-                  }),
-                );
-            },
+                  return Effect.void;
+                }),
+              ),
             { concurrency: 8, discard: true },
           );
 
@@ -1306,7 +1313,16 @@ export const syncWorkspaceMetricsUnserialized = (
           );
 
           paidSweepWrite = mergePaidSweepWrite(paidSweepWrite, paidWrite);
-        }),
+        }).pipe(
+          isolateWorkerItemDefect({
+            entityId: storedAd.accountRefId,
+            fallback: () => undefined,
+            message: `Unexpected defect while syncing ${storedAd.network} ad account metrics`,
+            operation: "sync_ad_account_metrics",
+            worker: "metrics-sync",
+            workspaceId: input.workspaceId,
+          }),
+        ),
       { concurrency: 4, discard: true },
     );
 

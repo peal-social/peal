@@ -16,14 +16,17 @@ import {
   SaveByoXAppCommand,
   SignOutSessionCommand,
 } from "../src/app/AppCommands.ts";
-import { AppNavigation } from "../src/app/AppHelpers.ts";
+import { activeWorkspaceOf, AppNavigation } from "../src/app/AppHelpers.ts";
 import {
   allWebhookEvents,
   AppModals,
   webhookEventGroups,
 } from "../src/features/modals/AppModals.ts";
 import { DeveloperWebhooksSettingsView } from "../src/features/settings/DeveloperSettingsViews.ts";
-import { webhookEventLabel } from "../src/features/settings/WebhookEventCatalog.ts";
+import {
+  defaultWebhookEvents,
+  webhookEventLabel,
+} from "../src/features/settings/WebhookEventCatalog.ts";
 import { WorkspaceBillingSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
@@ -621,7 +624,7 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
             },
           );
 
-          assert.equal(s.model.byoXConnectionsOnOtherClient, 2);
+          assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient ?? 0, 2);
           const saveToast = s.model.toasts.at(-1);
           assert.isDefined(saveToast);
           assert.equal(saveToast.tone, "warning");
@@ -639,7 +642,7 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
               workspaceId: wsB.id,
             }),
           );
-          assert.equal(s.model.byoXConnectionsOnOtherClient, 2);
+          assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient ?? 0, 2);
 
           // Removing BYO X app clears connectionsOnOtherClient and reminds user to reconnect.
           s.send(AppMessage.RemovedByoXApp());
@@ -647,7 +650,7 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
             data: { configured: false },
             ok: true,
           });
-          assert.equal(s.model.byoXConnectionsOnOtherClient, 0);
+          assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient ?? 0, 0);
           const removeToast = s.model.toasts.at(-1);
           assert.isDefined(removeToast);
           assert.include(removeToast.description ?? "", "Reconnect");
@@ -671,10 +674,10 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
               ok: true,
             },
           );
-          assert.equal(s.model.byoXConnectionsOnOtherClient, 0);
+          assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient ?? 0, 0);
           assert.equal(s.model.toasts.at(-1)?.tone, "success");
 
-          // Workspace switch and sign-out both reset byoXConnectionsOnOtherClient to 0.
+          // Workspace switch shows each workspace's own count and sign-out clears the active snapshot.
           s.send(
             AppMessage.ByoXAppUpdatedRemote({
               clientId: "x_client_custom_2",
@@ -685,7 +688,7 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
               workspaceId: wsA.id,
             }),
           );
-          assert.equal(s.model.byoXConnectionsOnOtherClient, 3);
+          assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient ?? 0, 3);
           s.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
           s.loaded("persistedWorkspace", s.model.snapshot);
           s.resolve(
@@ -700,7 +703,7 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
             loadedSections: [],
             workspace: wsB,
           });
-          assert.equal(s.model.byoXConnectionsOnOtherClient, 0);
+          assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient ?? 0, 0);
 
           s.send(
             AppMessage.ByoXAppUpdatedRemote({
@@ -712,13 +715,529 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
               workspaceId: wsB.id,
             }),
           );
-          assert.equal(s.model.byoXConnectionsOnOtherClient, 1);
+          assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient ?? 0, 1);
           s.send(AppMessage.SignedOut());
           s.resolve(SignOutSessionCommand.make({}), { data: {}, ok: true });
           s.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
           s.resolve(AppNavigation.Login.replace(), "navigated");
-          assert.equal(s.model.byoXConnectionsOnOtherClient, 0);
+          assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient ?? 0, 0);
         }, `/${wsA.slug}/settings/billing`);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "preserves BYO X reconnect count across route navigation and per-workspace switches",
+    () =>
+      Effect.gen(function* () {
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const wsA = snapshot.workspaces[0];
+        const wsB = snapshot.workspaces[1];
+        assert.isDefined(wsA);
+        assert.isDefined(wsB);
+
+        const s = yield* Story.make(App, {
+          route: AppRoute.SettingsBilling({ params: { workspace: wsA.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/settings/billing`)));
+        s.loaded("persistedWorkspace", snapshot);
+
+        withMockLiveBrowser(() => {
+          s.send(
+            AppMessage.BrowserSessionHydrated({
+              authenticated: true,
+              billingEnabled: true,
+              email: "owner@acme.example",
+              githubEnabled: false,
+              googleEnabled: false,
+              name: "Owner",
+              oauthProviders: null,
+              sessionEpoch: s.model.sessionEpoch,
+              sessions: [],
+              twoFactorEnabled: false,
+              userId: "usr_owner",
+              workspaces: [
+                { ...wsA, sampleDataActive: false, summaryOnly: false },
+                { ...wsB, sampleDataActive: false, summaryOnly: false },
+              ],
+            }),
+          );
+
+          // Set count 2 on workspace A and count 1 on workspace B.
+          s.send(
+            AppMessage.ByoXAppUpdatedRemote({
+              clientId: "x_client_a",
+              configured: true,
+              connectionsOnOtherClient: 2,
+              error: null,
+              ok: true,
+              workspaceId: wsA.id,
+            }),
+          );
+          s.send(
+            AppMessage.ByoXAppUpdatedRemote({
+              clientId: "x_client_b",
+              configured: true,
+              connectionsOnOtherClient: 1,
+              error: null,
+              ok: true,
+              workspaceId: wsB.id,
+            }),
+          );
+          assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 2);
+
+          // Navigate Billing -> Connections -> Publish -> Billing (including ChangedRoute / syncDraftsForWorkspace); count stays 2 throughout.
+          const connectionsRoute = AppRoute.SettingsConnections({
+            params: { workspace: wsA.slug },
+          });
+          s.send(AppMessage.NavigatedToSettings({ page: "connections" }));
+          s.resolve(
+            AppNavigation.SettingsConnections.push({ params: { workspace: wsA.slug } }),
+            "navigated",
+          );
+          s.send(AppMessage.ChangedRoute({ route: connectionsRoute }));
+          assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 2);
+
+          const publishRoute = AppRoute.Publish({
+            params: { workspace: wsA.slug },
+            search: {},
+          });
+          s.send(AppMessage.NavigatedToSection({ section: "publish" }));
+          s.resolve(
+            AppNavigation.Publish.push({
+              params: { workspace: wsA.slug },
+              search: {},
+            }),
+            "navigated",
+          );
+          s.send(AppMessage.ChangedRoute({ route: publishRoute }));
+          assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 2);
+
+          const billingRoute = AppRoute.SettingsBilling({ params: { workspace: wsA.slug } });
+          s.send(AppMessage.NavigatedToSettings({ page: "billing" }));
+          s.resolve(
+            AppNavigation.SettingsBilling.push({ params: { workspace: wsA.slug } }),
+            "navigated",
+          );
+          s.send(AppMessage.ChangedRoute({ route: billingRoute }));
+          assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 2);
+
+          // Switch to workspace B -> shows B's own value (1).
+          s.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
+          s.loaded("persistedWorkspace", s.model.snapshot);
+          s.resolve(
+            AppNavigation.Publish.push({
+              params: { workspace: wsB.slug },
+              search: { view: s.model.publishViewMode },
+            }),
+            "navigated",
+          );
+          s.resolve(HydrateWorkspaceCommand, {
+            failedSections: [],
+            loadedSections: ["byoXApp"],
+            workspace: {
+              ...wsB,
+              byoXAppClientId: "x_client_b",
+              byoXAppConfigured: true,
+            },
+          });
+          assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 1);
+
+          // Switch back to workspace A -> restores A's value (2).
+          s.send(AppMessage.SelectedWorkspace({ workspaceId: wsA.id }));
+          s.loaded("persistedWorkspace", s.model.snapshot);
+          s.resolve(
+            AppNavigation.Publish.push({
+              params: { workspace: wsA.slug },
+              search: { view: s.model.publishViewMode },
+            }),
+            "navigated",
+          );
+          s.resolve(HydrateWorkspaceCommand, {
+            failedSections: [],
+            loadedSections: ["byoXApp"],
+            workspace: {
+              ...wsA,
+              byoXAppClientId: "x_client_a",
+              byoXAppConfigured: true,
+            },
+          });
+          assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 2);
+        }, `/${wsA.slug}/settings/billing`);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "replaces BYO X reconnect count when hydration returns one, and preserves it when omitted for the same client",
+    () =>
+      Effect.gen(function* () {
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const wsA = snapshot.workspaces[0];
+        assert.isDefined(wsA);
+
+        const s = yield* Story.make(App, {
+          route: AppRoute.SettingsBilling({ params: { workspace: wsA.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/settings/billing`)));
+        s.loaded("persistedWorkspace", snapshot);
+
+        withMockLiveBrowser(() => {
+          s.send(
+            AppMessage.BrowserSessionHydrated({
+              authenticated: true,
+              billingEnabled: true,
+              email: "owner@acme.example",
+              githubEnabled: false,
+              googleEnabled: false,
+              name: "Owner",
+              oauthProviders: null,
+              sessionEpoch: s.model.sessionEpoch,
+              sessions: [],
+              twoFactorEnabled: false,
+              userId: "usr_owner",
+              workspaces: [{ ...wsA, sampleDataActive: false, summaryOnly: false }],
+            }),
+          );
+
+          s.send(
+            AppMessage.ByoXAppUpdatedRemote({
+              clientId: "x_client_same",
+              configured: true,
+              connectionsOnOtherClient: 2,
+              error: null,
+              ok: true,
+              workspaceId: wsA.id,
+            }),
+          );
+          assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 2);
+
+          // Hydration omitting connectionsOnOtherClient for the same client ID keeps 2.
+          const seq1 = s.model.workspaceHydrationSeq[wsA.id] ?? 0;
+          s.send(
+            AppMessage.WorkspaceHydratedRemote({
+              error: null,
+              failedSections: [],
+              hydrationSeq: seq1,
+              loadedSections: ["byoXApp"],
+              syncDrafts: false,
+              workspace: {
+                ...wsA,
+                byoXAppClientId: "x_client_same",
+                byoXAppConfigured: true,
+              },
+            }),
+          );
+          assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 2);
+
+          // Hydration returning 1 replaces 2.
+          s.send(
+            AppMessage.WorkspaceHydratedRemote({
+              error: null,
+              failedSections: [],
+              hydrationSeq: seq1,
+              loadedSections: ["byoXApp"],
+              syncDrafts: false,
+              workspace: {
+                ...wsA,
+                byoXAppClientId: "x_client_same",
+                byoXAppConfigured: true,
+                byoXConnectionsOnOtherClient: 1,
+              },
+            }),
+          );
+          assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 1);
+
+          // Hydration with a different client ID and no count clears it to 0.
+          s.send(
+            AppMessage.WorkspaceHydratedRemote({
+              error: null,
+              failedSections: [],
+              hydrationSeq: seq1,
+              loadedSections: ["byoXApp"],
+              syncDrafts: false,
+              workspace: {
+                ...wsA,
+                byoXAppClientId: "x_client_different",
+                byoXAppConfigured: true,
+              },
+            }),
+          );
+          assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 0);
+        }, `/${wsA.slug}/settings/billing`);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "preserves demo BYO X count on same-client secret rotation and updates it on X reconnect or disconnect",
+    () =>
+      Effect.gen(function* () {
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const wsBase = snapshot.workspaces[0];
+        assert.isDefined(wsBase);
+        const xConn = wsBase.connections.find((conn) => conn.platform === "x");
+        assert.isDefined(xConn);
+        const singleXWs = {
+          ...wsBase,
+          connections: [xConn],
+        };
+        const singleXSnapshot = {
+          ...snapshot,
+          workspaces: [singleXWs, ...snapshot.workspaces.slice(1)],
+        };
+
+        const s = yield* Story.make(App, {
+          route: AppRoute.SettingsBilling({ params: { workspace: singleXWs.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${singleXWs.slug}/settings/billing`)));
+        s.loaded("persistedWorkspace", singleXSnapshot);
+
+        // Save BYO X with 1 X connection -> count 1.
+        s.send(AppMessage.ChangedByoXClientId({ value: "x_demo_client_1" }));
+        s.send(AppMessage.ChangedByoXClientSecret({ value: "demo_secret_synthetic_v1" }));
+        s.send(AppMessage.SavedByoXApp());
+        assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 1);
+
+        // Rotate secret with the same client ID -> count stays 1.
+        s.send(AppMessage.ChangedByoXClientSecret({ value: "demo_secret_synthetic_v2" }));
+        s.send(AppMessage.SavedByoXApp());
+        assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 1);
+
+        // Reconnect the X account -> count drops to 0.
+        s.send(AppMessage.ReconnectedConnection({ connectionId: xConn.id }));
+        assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 0);
+
+        // Switch to a new client ID -> count becomes 1 again; reconnecting via ConnectedClientPlatform drops to 0.
+        s.send(AppMessage.ChangedByoXClientId({ value: "x_demo_client_2" }));
+        s.send(AppMessage.ChangedByoXClientSecret({ value: "demo_secret_synthetic_v3" }));
+        s.send(AppMessage.SavedByoXApp());
+        assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 1);
+        s.send(AppMessage.ConnectedClientPlatform({ platform: "x" }));
+        assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 0);
+
+        // Switch to a third client ID -> count becomes 1; disconnecting the X account drops to 0.
+        s.send(AppMessage.ChangedByoXClientId({ value: "x_demo_client_3" }));
+        s.send(AppMessage.ChangedByoXClientSecret({ value: "demo_secret_synthetic_v4" }));
+        s.send(AppMessage.SavedByoXApp());
+        assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 1);
+        s.send(AppMessage.DisconnectedConnection({ connectionId: xConn.id }));
+        assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 0);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "resets Create Webhook URL and events on close, Escape, and sign-out, but keeps them on failed submit",
+    () =>
+      Effect.gen(function* () {
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const ws = snapshot.workspaces[0];
+        assert.isDefined(ws);
+
+        const s = yield* Story.make(App, {
+          route: AppRoute.SettingsWebhooks({ params: { workspace: ws.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/settings/webhooks`)));
+        s.loaded("persistedWorkspace", snapshot);
+
+        withMockLiveBrowser(() => {
+          s.send(
+            AppMessage.BrowserSessionHydrated({
+              authenticated: true,
+              billingEnabled: true,
+              email: "owner@acme.example",
+              githubEnabled: false,
+              googleEnabled: false,
+              name: "Owner",
+              oauthProviders: null,
+              sessionEpoch: s.model.sessionEpoch,
+              sessions: [],
+              twoFactorEnabled: false,
+              userId: "usr_owner",
+              workspaces: [{ ...ws, sampleDataActive: false }],
+            }),
+          );
+
+          const dirtyForm = () => {
+            s.send(AppMessage.OpenedModal({ modal: "createWebhook" }));
+            s.send(AppMessage.ChangedNewWebhookUrl({ url: "https://hooks.dirty.example/wh" }));
+            s.send(AppMessage.ToggledWebhookEvent({ eventName: "post.published" }));
+            s.send(AppMessage.ToggledWebhookEvent({ eventName: "analytics.synced" }));
+            assert.equal(s.model.newWebhookUrl, "https://hooks.dirty.example/wh");
+            assert.include(s.model.newWebhookEvents, "analytics.synced");
+            assert.notInclude(s.model.newWebhookEvents, "post.published");
+          };
+
+          // 1. Close button resets both fields.
+          dirtyForm();
+          s.send(AppMessage.ClosedModal());
+          assert.equal(s.model.activeModal, "none");
+          assert.equal(s.model.newWebhookUrl, "");
+          assert.deepStrictEqual(s.model.newWebhookEvents, [...defaultWebhookEvents]);
+
+          // 2. Escape key resets both fields.
+          dirtyForm();
+          s.send(AppMessage.PressedEscape());
+          assert.equal(s.model.activeModal, "none");
+          assert.equal(s.model.newWebhookUrl, "");
+          assert.deepStrictEqual(s.model.newWebhookEvents, [...defaultWebhookEvents]);
+
+          // 3. Failed submit keeps the modal open and preserves both fields.
+          dirtyForm();
+          s.send(AppMessage.CreatedWebhookEndpoint());
+          s.resolve(
+            RegisterWebhookCommand.make({
+              events: ["post.failed", "social_account.reconnect_required", "analytics.synced"],
+              url: "https://hooks.dirty.example/wh",
+              workspaceId: ws.id,
+            }),
+            {
+              error: "Webhook endpoint unreachable",
+              ok: false,
+              status: 422,
+            },
+          );
+          assert.equal(s.model.activeModal, "createWebhook");
+          assert.equal(s.model.newWebhookUrl, "https://hooks.dirty.example/wh");
+          assert.deepStrictEqual(s.model.newWebhookEvents, [
+            "post.failed",
+            "social_account.reconnect_required",
+            "analytics.synced",
+          ]);
+
+          // 4. Sign-out resets both fields.
+          s.send(AppMessage.SignedOut());
+          s.resolve(SignOutSessionCommand.make({}), { data: {}, ok: true });
+          s.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
+          s.resolve(AppNavigation.Login.replace(), "navigated");
+          assert.equal(s.model.activeModal, "none");
+          assert.equal(s.model.newWebhookUrl, "");
+          assert.deepStrictEqual(s.model.newWebhookEvents, [...defaultWebhookEvents]);
+        }, `/${ws.slug}/settings/webhooks`);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "deduplicates RemoteWebhookCreated by endpoint ID while preserving lastDeliveryStatus and showing the secret",
+    () =>
+      Effect.gen(function* () {
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const ws = snapshot.workspaces[0];
+        assert.isDefined(ws);
+
+        const s = yield* Story.make(App, {
+          route: AppRoute.SettingsWebhooks({ params: { workspace: ws.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/settings/webhooks`)));
+        s.loaded("persistedWorkspace", snapshot);
+
+        withMockLiveBrowser(() => {
+          s.send(
+            AppMessage.BrowserSessionHydrated({
+              authenticated: true,
+              billingEnabled: true,
+              email: "owner@acme.example",
+              githubEnabled: false,
+              googleEnabled: false,
+              name: "Owner",
+              oauthProviders: null,
+              sessionEpoch: s.model.sessionEpoch,
+              sessions: [],
+              twoFactorEnabled: false,
+              userId: "usr_owner",
+              workspaces: [{ ...ws, sampleDataActive: false, summaryOnly: false }],
+            }),
+          );
+
+          // 1. Receiving RemoteWebhookCreated twice with the same ID produces one row with the latest secret.
+          s.send(
+            AppMessage.RemoteWebhookCreated({
+              endpointId: "wh_dup_1",
+              error: null,
+              events: ["post.published"],
+              ok: true,
+              secret: "whsec_first_synthetic_1111",
+              url: "https://hooks.acme.example/dup",
+              workspaceId: ws.id,
+            }),
+          );
+          s.resolve(HydrateWorkspaceCommand, {
+            failedSections: [],
+            loadedSections: [],
+            workspace: activeWorkspaceOf(s.model.snapshot),
+          });
+          s.send(
+            AppMessage.RemoteWebhookCreated({
+              endpointId: "wh_dup_1",
+              error: null,
+              events: ["post.published", "analytics.synced"],
+              ok: true,
+              secret: "whsec_second_synthetic_2222",
+              url: "https://hooks.acme.example/dup",
+              workspaceId: ws.id,
+            }),
+          );
+          s.resolve(HydrateWorkspaceCommand, {
+            failedSections: [],
+            loadedSections: [],
+            workspace: activeWorkspaceOf(s.model.snapshot),
+          });
+
+          const dupMatches = activeWorkspaceOf(s.model.snapshot).webhooks.filter(
+            (hook) => hook.id === "wh_dup_1",
+          );
+          assert.equal(dupMatches.length, 1);
+          assert.equal(dupMatches[0]?.signingSecret, "whsec_second_synthetic_2222");
+          assert.equal(s.model.activeModal, "tokenReveal");
+          assert.equal(s.model.revealTokenValue, "whsec_second_synthetic_2222");
+
+          // 2. When hydration already added the row without a secret, RemoteWebhookCreated keeps one row,
+          // preserves its lastDeliveryStatus, and still reveals the signing secret.
+          const currentWs = activeWorkspaceOf(s.model.snapshot);
+          const hydrationSeq = s.model.workspaceHydrationSeq[ws.id] ?? 0;
+          s.send(
+            AppMessage.WorkspaceHydratedRemote({
+              error: null,
+              failedSections: [],
+              hydrationSeq,
+              loadedSections: ["webhooks"],
+              syncDrafts: false,
+              workspace: {
+                ...currentWs,
+                webhooks: [
+                  {
+                    active: true,
+                    events: ["post.published"],
+                    id: "wh_hydr_1",
+                    lastDeliveryStatus: "200 OK · 1m ago",
+                    signingSecret: "",
+                    url: "https://hooks.acme.example/hydrated",
+                  },
+                  ...currentWs.webhooks,
+                ],
+                webhooksSynced: true,
+              },
+            }),
+          );
+
+          s.send(
+            AppMessage.RemoteWebhookCreated({
+              endpointId: "wh_hydr_1",
+              error: null,
+              events: ["post.published"],
+              ok: true,
+              secret: "whsec_revealed_synthetic_9999",
+              url: "https://hooks.acme.example/hydrated",
+              workspaceId: ws.id,
+            }),
+          );
+          s.resolve(HydrateWorkspaceCommand, {
+            failedSections: [],
+            loadedSections: [],
+            workspace: activeWorkspaceOf(s.model.snapshot),
+          });
+
+          const hydrMatches = activeWorkspaceOf(s.model.snapshot).webhooks.filter(
+            (hook) => hook.id === "wh_hydr_1",
+          );
+          assert.equal(hydrMatches.length, 1);
+          assert.equal(hydrMatches[0]?.lastDeliveryStatus, "200 OK · 1m ago");
+          assert.equal(hydrMatches[0]?.signingSecret, "whsec_revealed_synthetic_9999");
+          assert.equal(s.model.activeModal, "tokenReveal");
+          assert.equal(s.model.revealTokenValue, "whsec_revealed_synthetic_9999");
+        }, `/${ws.slug}/settings/webhooks`);
       }).pipe(Effect.scoped),
   );
 });

@@ -121,6 +121,7 @@ export const connectionsHandlers = {
       ...ws,
       byoXAppClientId: clientId,
       byoXAppConfigured: configured,
+      byoXConnectionsOnOtherClient: otherClientCount,
     }));
 
     const toast = (() => {
@@ -152,7 +153,6 @@ export const connectionsHandlers = {
         ? {
             byoXClientIdDraft: clientId ?? "",
             byoXClientSecretDraft: "",
-            byoXConnectionsOnOtherClient: otherClientCount,
             nextSeq: seq + 1,
             toasts: toast,
           }
@@ -404,6 +404,14 @@ export const connectionsHandlers = {
         if (existing !== undefined) {
           return {
             ...ws,
+            ...(platform === "x"
+              ? {
+                  byoXConnectionsOnOtherClient: Math.max(
+                    0,
+                    (ws.byoXConnectionsOnOtherClient ?? 0) - 1,
+                  ),
+                }
+              : {}),
             connections: ws.connections.map((connection) =>
               connection.id === existing.id
                 ? { ...connection, expiresInDays: null, health: "connected" as const }
@@ -452,10 +460,24 @@ export const connectionsHandlers = {
     const next = $.evolve({
       nextSeq: seq + 1,
       openRowMenuId: null,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        connections: ws.connections.filter((conn) => conn.id !== connectionId),
-      })),
+      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => {
+        const removed = ws.connections.find((conn) => conn.id === connectionId);
+        const remaining = ws.connections.filter((conn) => conn.id !== connectionId);
+        const remainingXCount = remaining.filter((conn) => conn.platform === "x").length;
+
+        return {
+          ...ws,
+          ...(removed?.platform === "x"
+            ? {
+                byoXConnectionsOnOtherClient: Math.min(
+                  ws.byoXConnectionsOnOtherClient ?? 0,
+                  remainingXCount,
+                ),
+              }
+            : {}),
+          connections: remaining,
+        };
+      }),
       toasts: appendToast($.model.toasts, seq, "Connection disconnected", "info"),
     });
 
@@ -600,6 +622,11 @@ export const connectionsHandlers = {
       openRowMenuId: null,
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
         ...ws,
+        ...(found?.platform === "x"
+          ? {
+              byoXConnectionsOnOtherClient: Math.max(0, (ws.byoXConnectionsOnOtherClient ?? 0) - 1),
+            }
+          : {}),
         connections: ws.connections.map((connection) =>
           connection.id === connectionId
             ? { ...connection, expiresInDays: null, health: "connected" as const }
@@ -633,12 +660,12 @@ export const connectionsHandlers = {
     return $.evolve({
       byoXClientIdDraft: "",
       byoXClientSecretDraft: "",
-      byoXConnectionsOnOtherClient: 0,
       nextSeq: seq + 1,
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
         ...ws,
         byoXAppClientId: null,
         byoXAppConfigured: false,
+        byoXConnectionsOnOtherClient: 0,
       })),
       toasts: appendToast(
         $.model.toasts,
@@ -746,17 +773,17 @@ export const connectionsHandlers = {
     const isRotatingSameClient =
       workspace.byoXAppConfigured === true && workspace.byoXAppClientId === clientId;
     const otherClientCount = isRotatingSameClient
-      ? 0
+      ? (workspace.byoXConnectionsOnOtherClient ?? 0)
       : workspace.connections.filter((conn) => conn.platform === "x").length;
 
     return $.evolve({
       byoXClientSecretDraft: "",
-      byoXConnectionsOnOtherClient: otherClientCount,
       nextSeq: seq + 1,
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
         ...ws,
         byoXAppClientId: clientId,
         byoXAppConfigured: true,
+        byoXConnectionsOnOtherClient: otherClientCount,
       })),
       toasts:
         otherClientCount > 0

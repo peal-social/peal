@@ -11,6 +11,7 @@ import { Command, Router } from "effect/ui";
 import type { EnterpriseBackendState } from "../api/PealBackendClient.ts";
 import type { ComposerDraft } from "../features/composer/ComposerView.ts";
 import { hasDistinctOrSubsetTargetComments } from "../features/publish/FirstCommentDisplay.ts";
+import { defaultWebhookEvents } from "../features/settings/WebhookEventCatalog.ts";
 import { AppRoute } from "../routes.ts";
 import type {
   SamplePost,
@@ -199,6 +200,8 @@ export const modalClosePatch = {
   deleteAccountPassword: "",
   deleteWorkspacePhrase: "",
   deleteWorkspaceSlugConfirm: "",
+  newWebhookEvents: defaultWebhookEvents,
+  newWebhookUrl: "",
   pendingMfaBackupCodes: [],
   pendingMfaTotpUri: "",
   revealTokenLabel: "",

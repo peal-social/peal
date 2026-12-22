@@ -759,7 +759,6 @@ export const AppModel = Schema.Struct({
   browserOnline: Schema.Boolean,
   byoXClientIdDraft: Schema.String,
   byoXClientSecretDraft: Schema.String,
-  byoXConnectionsOnOtherClient: Schema.Finite,
   calendarPeriodOffset: Schema.Finite,
   calendarRange: Schema.Literals(["week", "month"]),
   chartRange: Schema.Literals(["7d", "14d", "30d"]),
@@ -1405,12 +1404,20 @@ const applyLoadedEnterpriseSections = (
 ): SampleWorkspace => {
   let next = base;
   if (loaded.has("byoXApp")) {
+    const nextClientId = incoming.byoXAppClientId ?? null;
+    const sameClient = incoming.byoXAppConfigured === true && base.byoXAppClientId === nextClientId;
+    const preservedCount = sameClient ? (base.byoXConnectionsOnOtherClient ?? 0) : 0;
+    const nextOtherClientCount =
+      incoming.byoXAppConfigured === true
+        ? Math.max(0, incoming.byoXConnectionsOnOtherClient ?? preservedCount)
+        : 0;
     next = {
       ...next,
-      byoXAppClientId: incoming.byoXAppClientId ?? null,
+      byoXAppClientId: nextClientId,
       ...(incoming.byoXAppConfigured !== undefined
         ? { byoXAppConfigured: incoming.byoXAppConfigured }
         : {}),
+      byoXConnectionsOnOtherClient: nextOtherClientCount,
     };
   }
   if (loaded.has("enterprise")) {
@@ -1560,7 +1567,6 @@ export const needsWorkspaceHydration = (
 export const syncDraftsForWorkspace = (workspace: SampleWorkspace) => ({
   byoXClientIdDraft: workspace.byoXAppClientId ?? "",
   byoXClientSecretDraft: "",
-  byoXConnectionsOnOtherClient: 0,
   samlCertificateDraft: workspace.samlSso.certificate ?? "",
   samlDomainDraft: workspace.samlSso.domain,
   samlEntryPointDraft: workspace.samlSso.entryPoint ?? "",
@@ -1604,7 +1610,6 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   boostPostId: null,
   byoXClientIdDraft: "",
   byoXClientSecretDraft: "",
-  byoXConnectionsOnOtherClient: 0,
   composerBaselineDraft: makeDefaultComposerDraft([]),
   composerDraft: makeDefaultComposerDraft([]),
   composerPreviewPlatform: null,
@@ -1618,7 +1623,6 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   newApiKeyName: "",
   newOAuthAppName: "",
   newOAuthRedirectUri: "",
-  newWebhookUrl: "",
   newWorkspaceName: "",
   newWorkspaceSlug: "",
   onboardingWorkspaceName: "",

@@ -1946,9 +1946,26 @@ export const OAuthConnectRoutes = HttpRouter.use(
           .getByoXApp(workspaceId)
           .pipe(Effect.orElseSucceed(() => null));
 
+        let connectionsOnOtherClient: number | undefined;
+        if (existing !== null) {
+          const tokensResult = yield* store
+            .listWorkspaceTokens(workspaceId, "social")
+            .pipe(Effect.result);
+          if (Result.isSuccess(tokensResult)) {
+            connectionsOnOtherClient = tokensResult.success.filter(
+              (token) =>
+                token.platform === "x" &&
+                token.oauthClientId !== undefined &&
+                token.oauthClientId !== null &&
+                token.oauthClientId !== existing.clientId,
+            ).length;
+          }
+        }
+
         return HttpServerResponse.jsonUnsafe({
           clientId: existing?.clientId ?? null,
           configured: existing !== null,
+          ...(connectionsOnOtherClient !== undefined ? { connectionsOnOtherClient } : {}),
           updatedAtIso: existing?.updatedAtIso ?? null,
         });
       }).pipe(

@@ -81,6 +81,13 @@ const groupDefinitions: readonly {
   { id: "analytics", label: "Analytics" },
 ];
 
+/** Default webhook event types selected when opening the Create Webhook modal. */
+export const defaultWebhookEvents: readonly SubscribableEventType[] = [
+  "post.published",
+  "post.failed",
+  "social_account.reconnect_required",
+];
+
 /** Ordered canonical subscribable events derived from `SubscribableEventType.literals` (excluding `connection.*` aliases). */
 export const allWebhookEvents: readonly CanonicalWebhookEventType[] =
   SubscribableEventType.literals.filter(isCanonicalWebhookEvent);
