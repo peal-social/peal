@@ -218,6 +218,17 @@ const composerXParts = (
   ];
 };
 
+const omittedXPartsLabel = (xPartCount: number, omittedCount: number): string => {
+  if (xPartCount === 0) {
+    return "Post content omitted on X";
+  }
+  if (omittedCount === 1) {
+    return "Self-reply omitted on X";
+  }
+
+  return `${String(omittedCount)} self-replies omitted on X`;
+};
+
 const renderPostXOverride = <M>(
   h: Html.H<M>,
   post: SamplePost,
@@ -240,15 +251,23 @@ const renderPostXOverride = <M>(
     )
     .children(
       h.p.class("font-medium text-gray-700 dark:text-obsidian-200").children("X override"),
-      ...xParts.map((part, idx) =>
-        h.div
+      ...xParts.map((part, idx) => {
+        const sharedMediaIds = shared[idx]?.mediaIds ?? [];
+        const mediaOmittedOnX = sharedMediaIds.length > 0 && part.mediaIds.length === 0;
+        const mediaUnchanged = isSamePart(part, { ...part, mediaIds: sharedMediaIds });
+
+        return h.div
           .key(`rev-${post.id}-x-part-${String(idx)}`)
           .class(idx > 0 ? "space-y-1 border-l-2 border-[#415eee]/40 pl-2" : "space-y-1")
           .children(
             h.p
               .class("whitespace-pre-wrap text-gray-600 dark:text-obsidian-300")
               .children(part.text),
-            ...(isSamePart(part, { ...part, mediaIds: shared[idx]?.mediaIds ?? [] })
+            mediaOmittedOnX &&
+              h.p
+                .class("italic text-gray-500 dark:text-obsidian-400")
+                .children("Media omitted on X"),
+            ...(mediaUnchanged
               ? []
               : part.mediaIds.map((mediaId, mediaIdx) =>
                   renderMedia(
@@ -256,16 +275,12 @@ const renderPostXOverride = <M>(
                     `rev-${post.id}-x-part-${String(idx)}-media-${String(mediaIdx)}`,
                   ),
                 )),
-          ),
-      ),
+          );
+      }),
       omittedCount > 0 &&
         h.p
           .class("border-l-2 border-amber-400/60 pl-2 italic text-gray-600 dark:text-obsidian-300")
-          .children(
-            omittedCount === 1
-              ? "Self-reply omitted on X"
-              : `${String(omittedCount)} self-replies omitted on X`,
-          ),
+          .children(omittedXPartsLabel(xParts.length, omittedCount)),
     );
 };
 

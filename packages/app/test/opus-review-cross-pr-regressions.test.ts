@@ -2674,6 +2674,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
         assert.include(fourPartsHtml, "Fourth extra X-only closing reply");
         assert.include(fourPartsHtml, 'src="https://cdn.peal.example/x-override-chart.png"');
         assert.notInclude(fourPartsHtml, "omitted on X");
+        assert.notInclude(fourPartsHtml, "Media omitted on X");
         // Shared media on part 0 is identical to shared[0], so it is not duplicated in the X override box
         assert.strictEqual(
           fourPartsHtml.split('src="https://cdn.peal.example/shared-cover.png"').length - 1,
@@ -2694,16 +2695,71 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
         const { html: mediaSwapHtml } = yield* renderSinglePostHtml(mediaSwapPost);
         assert.include(mediaSwapHtml, "X override");
         assert.include(mediaSwapHtml, 'src="https://cdn.peal.example/x-crop-shot.png"');
+        assert.notInclude(mediaSwapHtml, "Media omitted on X");
         assert.strictEqual(
           mediaSwapHtml.split('src="https://cdn.peal.example/x-crop-shot.png"').length - 1,
           2,
         );
 
-        // 5. Composer fallback (no postXPartsById) preserves shared[2+] and renders workspaceMediaById
-        const ComposerFallbackProbe = Html.component({
+        // 5. Dropping shared media on X shows "Media omitted on X" even when text matches
+        const MediaDroppedProbe = Html.component({
           message: ProbeMessage,
           model: Schema.Null,
-          name: "ReviewXComposerFallbackProbe",
+          name: "ReviewXMediaDroppedProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            ExternalReviewView(h, {
+              commentDrafts: {},
+              decisions: [],
+              onChangeComment: () => ProbeMessage.Noop(),
+              onChangeReviewerName: () => ProbeMessage.Noop(),
+              onRecordDecision: () => ProbeMessage.Noop(),
+              postMediaById: {
+                post_x_media_dropped: [
+                  {
+                    altText: "Shared hero graphic",
+                    contentType: "image/png",
+                    dimensions: "1200×675",
+                    fileName: "shared-hero.png",
+                    id: "med_shared_drop",
+                    publicUrl: "https://cdn.peal.example/shared-hero.png",
+                  },
+                ],
+              },
+              postPartsById: {
+                post_x_media_dropped: [
+                  { mediaIds: ["med_shared_drop"], text: "Same headline without media on X" },
+                ],
+              },
+              postXPartsById: {
+                post_x_media_dropped: [{ mediaIds: [], text: "Same headline without media on X" }],
+              },
+              posts: [
+                {
+                  ...toSamplePost(noXPost, 1),
+                  id: "post_x_media_dropped",
+                  mediaIds: ["med_shared_drop"],
+                  platforms: ["x", "linkedin"],
+                  text: "Same headline without media on X",
+                },
+              ],
+              reviewerName: "Dana Sterling",
+              token: "tok_x_thread_parts_12345",
+              workspaceName: mapped.title,
+            }),
+        });
+
+        const { html: mediaDroppedHtml } = yield* HtmlServer.renderToHtml(MediaDroppedProbe, {});
+        assert.include(mediaDroppedHtml, "X override");
+        assert.include(mediaDroppedHtml, "Media omitted on X");
+
+        // 6. Fully blank X override on a 1-part post shows "Post content omitted on X" (not "Self-reply omitted on X")
+        const FullyBlankOverrideProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "ReviewXFullyBlankProbe",
         }).make({
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
@@ -2715,10 +2771,72 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               onChangeReviewerName: () => ProbeMessage.Noop(),
               onRecordDecision: () => ProbeMessage.Noop(),
               postPartsById: {
+                post_x_blank: [{ mediaIds: [], text: "Shared single-part announcement" }],
+              },
+              postXPartsById: {
+                post_x_blank: [{ mediaIds: [], text: "   " }],
+              },
+              posts: [
+                {
+                  ...toSamplePost(noXPost, 1),
+                  id: "post_x_blank",
+                  platforms: ["x", "linkedin"],
+                  text: "Shared single-part announcement",
+                },
+              ],
+              reviewerName: "Dana Sterling",
+              token: "tok_x_thread_parts_12345",
+              workspaceName: mapped.title,
+            }),
+        });
+
+        const { html: fullyBlankHtml } = yield* HtmlServer.renderToHtml(
+          FullyBlankOverrideProbe,
+          {},
+        );
+        assert.include(fullyBlankHtml, "X override");
+        assert.include(fullyBlankHtml, "Post content omitted on X");
+        assert.notInclude(fullyBlankHtml, "Self-reply omitted on X");
+
+        // 7. Composer fallback (no postXPartsById) preserves shared[2+], and workspaceMediaById resolves override media when postMediaById is absent
+        const ComposerFallbackProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "ReviewXComposerFallbackProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            ExternalReviewView(h, {
+              commentDrafts: {},
+              decisions: [],
+              mediaAssets: [
+                {
+                  altText: "Workspace fallback chart",
+                  byteSize: 245_760,
+                  contentType: "image/png",
+                  dimensions: "1600×900",
+                  durationLabel: null,
+                  filename: "ws-fallback-chart.png",
+                  id: "med_ws_fallback",
+                  publicUrl: "https://cdn.peal.example/ws-fallback-chart.png",
+                  zeroRecompression: true,
+                },
+              ],
+              onChangeComment: () => ProbeMessage.Noop(),
+              onChangeReviewerName: () => ProbeMessage.Noop(),
+              onRecordDecision: () => ProbeMessage.Noop(),
+              postPartsById: {
                 post_composer_fb: [
                   { mediaIds: [], text: "Shared lead" },
                   { mediaIds: [], text: "Shared second" },
                   { mediaIds: [], text: "Shared third preserved" },
+                ],
+                post_ws_media_fb: [{ mediaIds: [], text: "Shared text without media" }],
+              },
+              postXPartsById: {
+                post_ws_media_fb: [
+                  { mediaIds: ["med_ws_fallback"], text: "Shared text without media" },
                 ],
               },
               posts: [
@@ -2730,6 +2848,12 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                   threadFollowUp: "Shared second",
                   xOverrideText: "Short X lead",
                   xThreadFollowUpOverride: "Custom X second",
+                },
+                {
+                  ...toSamplePost(noXPost, 2),
+                  id: "post_ws_media_fb",
+                  platforms: ["x", "linkedin"],
+                  text: "Shared text without media",
                 },
               ],
               reviewerName: "Dana Sterling",
@@ -2746,8 +2870,13 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
         assert.include(composerFallbackHtml, "Short X lead");
         assert.include(composerFallbackHtml, "Custom X second");
         assert.include(composerFallbackHtml, "Shared third preserved");
+        assert.include(
+          composerFallbackHtml,
+          'src="https://cdn.peal.example/ws-fallback-chart.png"',
+        );
+        assert.include(composerFallbackHtml, "ws-fallback-chart.png");
 
-        // 6. Full /review/:token route wiring through buildPublicReviewLookups
+        // 8. Full /review/:token route wiring through buildPublicReviewLookups
         yield* Effect.acquireUseRelease(
           Effect.sync(() => {
             const origWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
