@@ -45,8 +45,18 @@ import {
   parsePostgresConnection,
   withPostgresDatabase,
 } from "@peal/server/backup/BackupConfig";
-import { decryptFileVerified } from "@peal/server/backup/BackupCrypto";
-import { backupObjectKeys } from "@peal/server/backup/BackupManifest";
+import {
+  decryptBytes,
+  decryptFileVerified,
+  encryptBytes,
+} from "@peal/server/backup/BackupCrypto";
+import type { BackupManifest } from "@peal/server/backup/BackupManifest";
+import {
+  backupObjectKeys,
+  decodeBackupManifest,
+  encodeBackupManifest,
+  formatBackupId,
+} from "@peal/server/backup/BackupManifest";
 import { makeDirectoryBackupStore } from "@peal/server/backup/BackupStore";
 import { restoreBackup } from "@peal/server/backup/Restore";
 import {
@@ -726,6 +736,204 @@ describePostgres(
             expect(parsed.database).toBe(restoredDbName);
           } finally {
             yield* dropTestDatabases;
+            rmSync(tempRoot, { force: true, recursive: true });
+          }
+        }).pipe(Effect.provide(BackupPlatformLayer)),
+      60_000
+    );
+
+    it.live(
+      "keeps every row of an existing target, and drops the database it created when a restore fails midway",
+      () =>
+        Effect.gen(function* runRestoreRollbackProof() {
+          if (postgresUrl === undefined || postgresUrl.length === 0) {
+            return;
+          }
+
+          const suffix = `${Date.now().toString(36)}_${Math.floor(Math.random() * 1000).toString(36)}`;
+          const sourceDbName = `peal_rb_src_${suffix}`;
+          const existingDbName = `peal_rb_keep_${suffix}`;
+          const failedDbName = `peal_rb_fail_${suffix}`;
+          const baseUrl = Redacted.make(postgresUrl);
+          const tempRoot = mkdtempSync(path.join(tmpdir(), "peal-backup-rb-"));
+          const workDir = path.join(tempRoot, "work");
+
+          const runSql = (database: string, statements: readonly string[]) =>
+            Effect.gen(function* runSqlStatements() {
+              const url = yield* withPostgresDatabase(baseUrl, database);
+
+              return yield* Effect.scoped(
+                Effect.gen(function* executeStatements() {
+                  const sql = yield* SqlClient;
+
+                  return yield* Effect.all(
+                    statements.map((statement) => sql.unsafe(statement)),
+                    { concurrency: 1 }
+                  );
+                }).pipe(Effect.provide(makePostgresSqlLayer(url, 1)))
+              );
+            });
+
+          const databaseExists = (database: string) =>
+            runSql("postgres", [
+              `SELECT datname FROM pg_database WHERE datname = '${database}'`,
+            ]).pipe(Effect.map(([rows]) => (rows?.length ?? 0) > 0));
+
+          const readKeptRows = runSql(existingDbName, [
+            "SELECT id, name FROM public.customers ORDER BY id",
+          ]);
+
+          try {
+            yield* runSql("postgres", [
+              `CREATE DATABASE "${sourceDbName}"`,
+              `CREATE DATABASE "${existingDbName}"`,
+            ]);
+            yield* runSql(sourceDbName, [
+              "CREATE TABLE public.customers (id int PRIMARY KEY, name text NOT NULL)",
+              "INSERT INTO public.customers VALUES (1, 'source one'), (2, 'source two')",
+              "CREATE TABLE public.alchemy_domain_objects (object text, key text, value text, at bigint)",
+              "INSERT INTO public.alchemy_domain_objects VALUES ('Peal.Post/p1', 'event/1', '{}', 1)",
+            ]);
+            yield* runSql(existingDbName, [
+              "CREATE TABLE public.customers (id int PRIMARY KEY, name text NOT NULL)",
+              "INSERT INTO public.customers VALUES (7, 'kept one'), (8, 'kept two'), (9, 'kept three')",
+            ]);
+
+            const store = yield* makeDirectoryBackupStore(
+              path.join(tempRoot, "store")
+            );
+
+            const sourceUrl = yield* withPostgresDatabase(
+              baseUrl,
+              sourceDbName
+            );
+
+            const backup = yield* runBackupOnce({
+              databaseUrl: sourceUrl,
+              encryptionKey: BACKUP_ENCRYPTION_KEY,
+              pathEnv: PATH_ENV,
+              store,
+              workDir,
+            });
+
+            const restoreInto = (backupId: string, targetDatabase: string) =>
+              restoreBackup({
+                backupId,
+                databaseUrl: sourceUrl,
+                encryptionKey: BACKUP_ENCRYPTION_KEY,
+                pathEnv: PATH_ENV,
+                store,
+                targetDatabase,
+                workDir,
+              }).pipe(Effect.flip);
+
+            // (a) An existing database is refused and left exactly as it was
+            const rowsBefore = yield* readKeptRows;
+
+            const refused = yield* restoreInto(backup.backupId, existingDbName);
+
+            expect(refused.message).toContain("Refusing to restore");
+            expect(yield* readKeptRows).toEqual(rowsBefore);
+            expect(rowsBefore[0]).toHaveLength(3);
+
+            // Copies the good backup under a new ID, with a changed part or manifest
+            const goodKeys = backupObjectKeys(backup.backupId);
+
+            const writeBrokenBackup = (
+              backupId: string,
+              change: {
+                readonly domainCopy?: string;
+                readonly tableCounts?: Readonly<Record<string, number>>;
+              }
+            ) =>
+              Effect.gen(function* copyBackupWithChange() {
+                const keys = backupObjectKeys(backupId);
+                const database = yield* store.getBytes(goodKeys.database);
+
+                const domainObjects =
+                  change.domainCopy === undefined
+                    ? yield* store.getBytes(goodKeys.domainObjects)
+                    : yield* encryptBytes(
+                        new TextEncoder().encode(change.domainCopy),
+                        BACKUP_ENCRYPTION_KEY
+                      );
+
+                const goodManifest = yield* store
+                  .getBytes(goodKeys.manifest)
+                  .pipe(
+                    Effect.flatMap((bytes) =>
+                      decryptBytes(bytes, BACKUP_ENCRYPTION_KEY)
+                    ),
+                    Effect.flatMap(decodeBackupManifest)
+                  );
+
+                const manifest: BackupManifest = {
+                  ...goodManifest,
+                  backupId,
+                  parts: {
+                    database: {
+                      ...goodManifest.parts.database,
+                      key: keys.database,
+                    },
+                    domainObjects: {
+                      bytes: domainObjects.byteLength,
+                      key: keys.domainObjects,
+                      sha256: new Bun.CryptoHasher("sha256")
+                        .update(domainObjects)
+                        .digest("hex"),
+                    },
+                  },
+                  tableCounts: change.tableCounts ?? goodManifest.tableCounts,
+                };
+
+                yield* store.putBytes(keys.database, database);
+                yield* store.putBytes(keys.domainObjects, domainObjects);
+                yield* store.putBytes(
+                  keys.manifest,
+                  yield* encodeBackupManifest(manifest).pipe(
+                    Effect.flatMap((bytes) =>
+                      encryptBytes(bytes, BACKUP_ENCRYPTION_KEY)
+                    )
+                  )
+                );
+              });
+
+            // (b) Both failures happen after CREATE DATABASE and pg_restore, so real tables exist by then
+            const brokenCopyId = formatBackupId(
+              DateTime.makeUnsafe("2026-12-01T00:00:00Z")
+            );
+
+            const wrongCountId = formatBackupId(
+              DateTime.makeUnsafe("2026-12-02T00:00:00Z")
+            );
+
+            yield* writeBrokenBackup(brokenCopyId, {
+              domainCopy: "Peal.Post/p1\tevent/1\t{}\tnot-a-number\n",
+            });
+            yield* writeBrokenBackup(wrongCountId, {
+              tableCounts: { ...backup.manifest.tableCounts, customers: 3 },
+            });
+
+            const copyFailure = yield* restoreInto(brokenCopyId, failedDbName);
+            expect(copyFailure.message).toContain("alchemy_domain_objects");
+            expect(yield* databaseExists(failedDbName)).toBe(false);
+
+            const countFailure = yield* restoreInto(wrongCountId, failedDbName);
+            expect(countFailure.message).toContain(
+              "Restore verification failed for public.customers: expected 3 rows, got 2"
+            );
+            expect(yield* databaseExists(failedDbName)).toBe(false);
+
+            // The rollback touches nothing else
+            expect(yield* databaseExists(sourceDbName)).toBe(true);
+            expect(yield* readKeptRows).toEqual(rowsBefore);
+          } finally {
+            yield* runSql(
+              "postgres",
+              [sourceDbName, existingDbName, failedDbName].map(
+                (name) => `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`
+              )
+            ).pipe(Effect.ignore);
             rmSync(tempRoot, { force: true, recursive: true });
           }
         }).pipe(Effect.provide(BackupPlatformLayer)),

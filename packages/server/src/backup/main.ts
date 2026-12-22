@@ -4,6 +4,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Match from "effect/Match";
 import * as OtlpExporter from "effect/observability/OtlpExporter";
 import * as OtlpLogger from "effect/observability/OtlpLogger";
@@ -185,6 +186,12 @@ const writeStderrLine = (line: string): Effect.Effect<void> =>
     try: () => Bun.write(Bun.stderr, `${line}\n`).then(() => undefined),
   }).pipe(Effect.ignore);
 
+/** Sends a log line to Axiom only, for a message the CLI already prints to stderr. */
+const withoutConsoleLogger = Effect.updateService(
+  Logger.CurrentLoggers,
+  (loggers) => new Set([...loggers].filter((logger) => logger !== Logger.defaultLogger)),
+);
+
 const executeCommand = (command: BackupCliCommand, config: BackupConfigValues) =>
   Effect.gen(function* () {
     const store = yield* makeS3BackupStore(config.s3);
@@ -283,7 +290,9 @@ const mainProgram = Effect.gen(function* () {
   const loggingLayer = makeBackupLoggingLayer(config.axiom);
 
   yield* executeCommand(command, config).pipe(
-    Effect.tapError((error) => Effect.logError(`peal-backup: ${error.message}`)),
+    Effect.tapError((error) =>
+      Effect.logError(`peal-backup: ${error.message}`).pipe(withoutConsoleLogger),
+    ),
     Effect.ensuring(
       Effect.flatMap(OtlpExporter.Flusher, (flusher) => flusher.flush).pipe(Effect.ignore),
     ),

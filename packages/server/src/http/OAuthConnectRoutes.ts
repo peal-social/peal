@@ -1943,9 +1943,17 @@ export const OAuthConnectRoutes = HttpRouter.use(
         const workspaceId = params["workspaceId"] ?? "";
         yield* requireHumanOwnerActor(request.headers, workspaceId);
 
+        // Never answer `configured: false` on a failed read: the app would hide the BYO X state.
         const existing = yield* store
           .getByoXApp(workspaceId)
-          .pipe(Effect.orElseSucceed(() => null));
+          .pipe(
+            Effect.mapError(() =>
+              HttpServerResponse.jsonUnsafe(
+                { error: "Could not load the X app settings. Try again in a moment." },
+                { status: 503 },
+              ),
+            ),
+          );
 
         let connectionsOnOtherClient: number | undefined;
         if (existing !== null) {

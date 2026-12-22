@@ -2727,8 +2727,24 @@ describe("BYO X issuing client tracking and refresh safety", () => {
             const rowAfterFail = yield* store.getEncryptedToken(accId);
             expect(rowAfterFail).toEqual(rowBefore);
 
+            // GET must not answer `configured: false` while the store is unreadable
+            const getFailRes = yield* req(`/api/oauth/${wsId}/social/x/byo-app`, {
+              headers: ownerAuth,
+              method: "GET",
+            });
+            expect(getFailRes.status).toBe(503);
+            const getFailText = yield* Effect.promise(() => getFailRes.text());
+            expect(getFailText).not.toContain("configured");
+            expect(getFailText).not.toContain("pg read timeout");
+
             // Recover BYO read, inject BYO delete failure -> DELETE must return 500 instead of configured: false
             failByoRead = false;
+            const getOkRes = yield* req(`/api/oauth/${wsId}/social/x/byo-app`, {
+              headers: ownerAuth,
+              method: "GET",
+            });
+            expect(getOkRes.status).toBe(200);
+            expect((yield* readJsonAs(getOkRes, GetByoXRespSchema)).configured).toBe(true);
             failByoDelete = true;
             const delFailRes = yield* req(`/api/oauth/${wsId}/social/x/byo-app`, {
               headers: { authorization: "Bearer byoerr_owner" },
