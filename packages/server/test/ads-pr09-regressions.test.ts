@@ -818,6 +818,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
               list: [
                 {
                   budget: ttLiveBudget,
+                  budget_mode: "BUDGET_MODE_DAY",
                   campaign_id: "tt_resume_1",
                   operation_status: ttLiveStatus,
                 },
@@ -948,6 +949,230 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
     );
     expect(xAllowed.liveVerifiedValue).toBe("ACTIVE");
     expect(xStatusUpdateCalls).toBe(1);
+  });
+
+  test("R3-F4: Meta, TikTok, and Google Ads fail closed on resume when live daily budget is absent, zero, or infinite with zero write calls", async () => {
+    // 1. Meta Ads: missing daily_budget (lifetime / ad-set budget campaign) or zero daily_budget must refuse with 0 writes
+    let metaWrites = 0;
+    let metaLiveDailyBudget: string | undefined;
+    let metaLiveStatus = "PAUSED";
+    const metaClient = makeStubHttpClient((url, method) => {
+      if (method === "GET" && url.includes("/cmp_meta_guard")) {
+        return {
+          body: {
+            account_id: "555002",
+            ...(metaLiveDailyBudget !== undefined ? { daily_budget: metaLiveDailyBudget } : {}),
+            id: "cmp_meta_guard",
+            status: metaLiveStatus,
+          },
+        };
+      }
+      if (method === "POST" && url.includes("/cmp_meta_guard")) {
+        metaWrites += 1;
+        metaLiveStatus = "ACTIVE";
+        return { body: { success: true } };
+      }
+      return { body: {} };
+    });
+
+    const metaAdapter = makeMetaAdsAdapter(metaClient);
+    const metaCreds = {
+      accessToken: Redacted.make("tok_meta_guard"),
+      currency: "USD",
+      externalAccountId: "act_555002",
+    };
+
+    for (const badBudget of [undefined, "0", "not-a-number"] as const) {
+      metaLiveDailyBudget = badBudget;
+      const refused = await Effect.runPromise(
+        metaAdapter
+          .applyAndVerify({
+            credentials: metaCreds,
+            field: "status",
+            kind: "resumeCampaign",
+            proposedDailyBudgetCents: 100, // $1.00/day approved cap
+            proposedValue: "ACTIVE",
+            targetRef: "cmp_meta_guard",
+          })
+          .pipe(Effect.result),
+      );
+      expect(Result.isFailure(refused)).toBe(true);
+      expect(metaWrites).toBe(0);
+    }
+
+    // Positive live daily_budget within approved cap succeeds
+    metaLiveDailyBudget = "100";
+    const metaAllowed = await Effect.runPromise(
+      metaAdapter.applyAndVerify({
+        credentials: metaCreds,
+        field: "status",
+        kind: "resumeCampaign",
+        proposedDailyBudgetCents: 100,
+        proposedValue: "ACTIVE",
+        targetRef: "cmp_meta_guard",
+      }),
+    );
+    expect(metaAllowed.liveVerifiedValue).toBe("ACTIVE");
+    expect(metaWrites).toBe(1);
+
+    // 2. TikTok Ads: BUDGET_MODE_INFINITE + budget: 0, BUDGET_MODE_TOTAL, missing budget_mode, or budget: 0 must refuse with 0 writes
+    let ttWrites = 0;
+    let ttBudget: number | undefined = 0;
+    let ttBudgetMode: string | undefined = "BUDGET_MODE_INFINITE";
+    let ttStatus = "DISABLE";
+    const ttClient = makeStubHttpClient((url) => {
+      if (url.includes("/campaign/get/")) {
+        return {
+          body: {
+            code: 0,
+            data: {
+              list: [
+                {
+                  ...(ttBudget !== undefined ? { budget: ttBudget } : {}),
+                  ...(ttBudgetMode !== undefined ? { budget_mode: ttBudgetMode } : {}),
+                  campaign_id: "tt_guard_1",
+                  operation_status: ttStatus,
+                },
+              ],
+            },
+            message: "OK",
+          },
+        };
+      }
+      if (url.includes("/campaign/status/update/")) {
+        ttWrites += 1;
+        ttStatus = "ENABLE";
+        return { body: { code: 0, data: {}, message: "OK" } };
+      }
+      return { body: { code: 0, data: {}, message: "OK" } };
+    });
+
+    const ttAdapter = makeTikTokAdsAdapter(ttClient);
+    const ttCreds = {
+      accessToken: Redacted.make("tok_tt_guard"),
+      currency: "USD",
+      externalAccountId: "70002",
+    };
+
+    for (const badCase of [
+      { budget: 0, budgetMode: "BUDGET_MODE_INFINITE" },
+      { budget: 40, budgetMode: "BUDGET_MODE_TOTAL" },
+      { budget: 40, budgetMode: undefined },
+      { budget: 0, budgetMode: "BUDGET_MODE_DAY" },
+      { budget: undefined, budgetMode: "BUDGET_MODE_DAY" },
+    ] as const) {
+      ttBudget = badCase.budget;
+      ttBudgetMode = badCase.budgetMode;
+      const refused = await Effect.runPromise(
+        ttAdapter
+          .applyAndVerify({
+            credentials: ttCreds,
+            field: "status",
+            kind: "resumeCampaign",
+            proposedDailyBudgetCents: 5_000,
+            proposedValue: "ENABLE",
+            targetRef: "tt_guard_1",
+          })
+          .pipe(Effect.result),
+      );
+      expect(Result.isFailure(refused)).toBe(true);
+      expect(ttWrites).toBe(0);
+    }
+
+    // Dynamic daily budget mode with positive live budget within cap succeeds
+    ttBudget = 45;
+    ttBudgetMode = "BUDGET_MODE_DYNAMIC_DAILY_BUDGET";
+    const ttAllowed = await Effect.runPromise(
+      ttAdapter.applyAndVerify({
+        credentials: ttCreds,
+        field: "status",
+        kind: "resumeCampaign",
+        proposedDailyBudgetCents: 5_000,
+        proposedValue: "ENABLE",
+        targetRef: "tt_guard_1",
+      }),
+    );
+    expect(ttAllowed.liveVerifiedValue).toBe("ENABLE");
+    expect(ttWrites).toBe(1);
+
+    // 3. Google Ads: missing amountMicros, zero amountMicros, or over-cap amountMicros must refuse with 0 writes
+    let googleWrites = 0;
+    let googleAmountMicros: string | undefined;
+    let googleStatus = "PAUSED";
+    const googleClient = makeStubHttpClient((url) => {
+      if (url.includes("/googleAds:search")) {
+        return {
+          body: {
+            results: [
+              {
+                campaign: {
+                  resourceName: "customers/1234567890/campaigns/9001",
+                  status: googleStatus,
+                },
+                ...(googleAmountMicros !== undefined
+                  ? {
+                      campaignBudget: {
+                        amountMicros: googleAmountMicros,
+                        resourceName: "customers/1234567890/campaignBudgets/8001",
+                      },
+                    }
+                  : {}),
+              },
+            ],
+          },
+        };
+      }
+      if (url.includes("/campaigns:mutate")) {
+        googleWrites += 1;
+        googleStatus = "ENABLED";
+        return {
+          body: {
+            results: [{ resourceName: "customers/1234567890/campaigns/9001" }],
+          },
+        };
+      }
+      return { body: {} };
+    });
+
+    const googleAdapter = makeGoogleAdsAdapter(googleClient);
+    const googleCreds = {
+      accessToken: Redacted.make("tok_g_guard"),
+      currency: "USD",
+      externalAccountId: "123-456-7890",
+    };
+
+    for (const badMicros of [undefined, "0", "abc", "120000000"] as const) {
+      googleAmountMicros = badMicros;
+      const refused = await Effect.runPromise(
+        googleAdapter
+          .applyAndVerify({
+            credentials: googleCreds,
+            field: "status",
+            kind: "resumeCampaign",
+            proposedDailyBudgetCents: 5_000, // $50.00 approved cap
+            proposedValue: "ENABLED",
+            targetRef: "customers/1234567890/campaigns/9001",
+          })
+          .pipe(Effect.result),
+      );
+      expect(Result.isFailure(refused)).toBe(true);
+      expect(googleWrites).toBe(0);
+    }
+
+    // Positive amountMicros within cap ($40.00 = 40,000,000 micros <= $50.00) succeeds
+    googleAmountMicros = "40000000";
+    const googleAllowed = await Effect.runPromise(
+      googleAdapter.applyAndVerify({
+        credentials: googleCreds,
+        field: "status",
+        kind: "resumeCampaign",
+        proposedDailyBudgetCents: 5_000,
+        proposedValue: "ENABLED",
+        targetRef: "customers/1234567890/campaigns/9001",
+      }),
+    );
+    expect(googleAllowed.liveVerifiedValue).toBe("ENABLED");
+    expect(googleWrites).toBe(1);
   });
 
   test("a2 D5: REST /v1/ads/change-sheets runs domain first, stays in sync with web-app ApproveAdChange, blocks non-owner approver reject/rollback, and sends owner approval emails", async () => {

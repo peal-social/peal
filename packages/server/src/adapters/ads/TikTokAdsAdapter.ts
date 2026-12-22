@@ -28,8 +28,11 @@ import {
   runAdDistilled,
 } from "./AdAdapter.ts";
 
+const TIKTOK_DAILY_BUDGET_MODES = new Set(["BUDGET_MODE_DAY", "BUDGET_MODE_DYNAMIC_DAILY_BUDGET"]);
+
 const TikTokCampaignRowSchema = Schema.Struct({
   budget: Schema.optionalKey(Schema.Finite),
+  budget_mode: Schema.optionalKey(Schema.String),
   campaign_id: Schema.String,
   campaign_name: Schema.optionalKey(Schema.String),
   operation_status: Schema.optionalKey(Schema.String),
@@ -274,18 +277,25 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
     creds: ReturnType<typeof TikTokBusinessCredentials.fromAccessToken>,
     input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0],
     beforeBudget: number | undefined,
+    beforeBudgetMode: string | undefined,
     beforeStatus: string | undefined,
     advertiserId: string,
   ) =>
     Effect.gen(function* () {
-      // Verify live daily budget before resuming so a hidden high-budget campaign cannot bypass caps.
+      // Verify live daily budget and budget_mode before resuming so infinite, lifetime, or hidden
+      // high-budget campaigns cannot bypass approved caps.
       if (input.kind === "resumeCampaign" && input.proposedDailyBudgetCents !== undefined) {
         const currency = yield* requireAdCurrency("tiktok", input.credentials.currency);
-        if (beforeBudget === undefined || !Number.isFinite(beforeBudget)) {
+        if (
+          beforeBudgetMode === undefined ||
+          !TIKTOK_DAILY_BUDGET_MODES.has(beforeBudgetMode) ||
+          beforeBudget === undefined ||
+          beforeBudget <= 0
+        ) {
           return yield* new AdAdapterError({
             kind: "invalid_request",
             network: "tiktok",
-            reason: `Refusing to resume TikTok campaign "${input.targetRef}": could not verify live daily budget against approved cap`,
+            reason: `Refusing to resume TikTok campaign "${input.targetRef}": could not verify a positive live daily budget (budget_mode=${beforeBudgetMode ?? "unknown"}) against approved cap`,
           });
         }
         const liveBudgetMinor = majorDecimalToMinorUnits(beforeBudget, currency);
@@ -373,6 +383,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
         creds,
         input,
         before.budget,
+        before.budget_mode,
         before.operation_status,
         advertiserId,
       );
