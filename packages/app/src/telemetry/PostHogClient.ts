@@ -293,6 +293,15 @@ const scrubPostHogRecord = (
 const scrubPostHogProperties = (properties: Properties): Properties =>
   isJsonRecord(properties) ? scrubPostHogRecord(properties) : properties;
 
+const scrubTopLevelEventProperties = (properties: Properties): Properties => {
+  const scrubbed = scrubPostHogProperties(properties);
+  const originalToken = isJsonRecord(properties) ? properties["token"] : undefined;
+
+  return Predicate.isString(originalToken) && isJsonRecord(scrubbed)
+    ? { ...scrubbed, token: originalToken }
+    : scrubbed;
+};
+
 /**
  * PostHog `session_recording.maskCapturedNetworkRequestFn` hook that strips query strings,
  * hashes, and capability tokens from captured network request URLs.
@@ -308,13 +317,14 @@ export const scrubPostHogNetworkRequest = (
  * PostHog `before_send` hook that recursively scrubs review/connect/invite tokens, secret token
  * prefixes, and query strings from every property key and string value on captured events
  * (including autocapture, `$pageview`, `$pageleave`, `$elements_chain`, `$heatmap_data`,
- * `$web_vitals_*_event`, `$set`, and `$set_once`) without touching person/group linkage flags.
+ * `$web_vitals_*_event`, `$set`, and `$set_once`) without touching person/group linkage flags
+ * or PostHog's own top-level `properties.token` project key.
  */
 export const scrubPostHogEvent = (event: CaptureResult): CaptureResult => ({
   ...event,
   ...(event.$set !== undefined ? { $set: scrubPostHogProperties(event.$set) } : {}),
   ...(event.$set_once !== undefined ? { $set_once: scrubPostHogProperties(event.$set_once) } : {}),
-  properties: scrubPostHogProperties(event.properties),
+  properties: scrubTopLevelEventProperties(event.properties),
 });
 
 const isStringRejectionReason = (value: PromiseRejectionEvent["reason"]): value is string =>

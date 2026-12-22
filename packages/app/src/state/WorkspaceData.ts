@@ -64,6 +64,7 @@ export const SamplePost = Schema.Struct({
   tiktokMode: Schema.Literals(["directPost", "draftInbox"]),
   title: Schema.String,
   xOverrideText: Schema.String,
+  xReplyRemoved: Schema.optional(Schema.Boolean),
   xThreadFollowUpOverride: Schema.optional(Schema.String),
 });
 export type SamplePost = typeof SamplePost.Type;

@@ -626,6 +626,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
               status: summary?.status ?? "draft",
               targetCount: summary?.targetCount ?? 0,
               targets: summary?.targets ?? [],
+              timeZone: summary?.timeZone ?? null,
             };
           });
 

@@ -864,6 +864,43 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
       "https://app.peal.example/review/:token",
     );
 
+    const projectKey = "phc_syntheticProjectKey123";
+    const tokenEvent = scrubPostHogEvent({
+      $set: { token: projectKey },
+      $set_once: { token: projectKey },
+      event: "$pageview",
+      properties: {
+        nested: { token: projectKey },
+        note: `leaked ${projectKey}`,
+        token: projectKey,
+      },
+      uuid: "evt_synthetic_token_preserve",
+    });
+
+    assert.equal(tokenEvent.properties["token"], projectKey);
+    assert.equal(tokenEvent.properties["note"], "leaked [redacted-secret]");
+    assert.deepStrictEqual(tokenEvent.properties["nested"], { token: "[redacted-secret]" });
+    assert.deepStrictEqual(tokenEvent.$set, { token: "[redacted-secret]" });
+    assert.deepStrictEqual(tokenEvent.$set_once, { token: "[redacted-secret]" });
+
+    const nonStringTokenEvent = scrubPostHogEvent({
+      event: "custom_event",
+      properties: {
+        token: { leaked: projectKey },
+      },
+      uuid: "evt_synthetic_nonstring_token",
+    });
+    assert.deepStrictEqual(nonStringTokenEvent.properties["token"], {
+      leaked: "[redacted-secret]",
+    });
+
+    const noTokenEvent = scrubPostHogEvent({
+      event: "custom_event",
+      properties: { note: "plain" },
+      uuid: "evt_synthetic_no_token",
+    });
+    assert.isFalse("token" in noTokenEvent.properties);
+
     const scrubbedNetReq = scrubPostHogNetworkRequest({
       duration: 42,
       entryType: "resource",

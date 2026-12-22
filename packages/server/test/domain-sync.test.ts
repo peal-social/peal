@@ -42,7 +42,11 @@ import {
   MailerMemory,
   ReconnectAlertsLive,
 } from "../src/mail/Mailer.ts";
-import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
+import {
+  isSafeMediaObjectKey,
+  MediaStorageMemory,
+  sanitizeFilename,
+} from "../src/media/MediaStorage.ts";
 import { PublicHttpLive } from "../src/outbound/PublicHttp.ts";
 import {
   makeAdExecutorMemory,
@@ -2145,6 +2149,189 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         expect(serialized).not.toContain("private-unrelated.jpg");
         expect(serialized).not.toContain("med_rev_foreign");
         expect(serialized).not.toContain("stolen.png");
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "sanitizes local (non-S3) presign objectKey for special characters while preserving display fileName through ReserveMediaUpload and MarkMediaReady",
+    () =>
+      Effect.gen(function* () {
+        const harness = makeFullDomainSyncHarness({
+          strictDomainSync: true,
+        });
+        const { dispose, handler } = HttpRouter.toWebHandler(harness.fullRoutesLayer, {
+          disableLogger: true,
+        });
+        yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+        expect((yield* createSyncWorkspace(handler, "local-presign-sanitize-ws")).status).toBe(200);
+        const { store } = harness.getCaptured();
+
+        const rawFilename = "Promo 50% #1?.png";
+        const mediaId = "med_local_special_1";
+        const presignRes = yield* Effect.promise(() =>
+          handler(
+            new Request("https://api.peal.example/api/media/presign", {
+              body: JSON.stringify({
+                byteSize: 12,
+                filename: rawFilename,
+                mediaAssetId: mediaId,
+                mimeType: "image/png",
+                workspaceId: wsId,
+              }),
+              headers: {
+                authorization: "Bearer owner_token",
+                "content-type": "application/json",
+              },
+              method: "POST",
+            }),
+          ),
+        );
+        expect(presignRes.status).toBe(200);
+
+        const rawPresigned = yield* Effect.promise(() => presignRes.json());
+        const presigned = Schema.decodeUnknownSync(
+          Schema.Struct({
+            bucket: Schema.String,
+            mediaAssetId: Schema.String,
+            objectKey: Schema.String,
+            uploadUrl: Schema.String,
+          }),
+        )(rawPresigned);
+
+        expect(presigned.bucket).toBe("peal-local-media");
+        expect(presigned.objectKey).toBe(
+          `workspaces/${wsId}/media/${mediaId}/${sanitizeFilename(rawFilename)}`,
+        );
+        expect(isSafeMediaObjectKey(presigned.objectKey, wsId)).toBe(true);
+        expect(presigned.objectKey).not.toContain("%");
+        expect(presigned.objectKey).not.toContain("#");
+        expect(presigned.objectKey).not.toContain("?");
+
+        const reserveRes = yield* postV1(handler, "ReserveMediaUpload", "owner_token", {
+          byteSize: 12,
+          contentType: "image/png",
+          fileName: rawFilename,
+          mediaId,
+          storageKey: presigned.objectKey,
+          workspaceId: wsId,
+        });
+        expect(reserveRes.status).toBe(200);
+
+        const markReadyRes = yield* postV1(handler, "MarkMediaReady", "owner_token", {
+          byteSize: 12,
+          durationMs: null,
+          height: 10,
+          mediaId,
+          sha256: "deadbeef1234",
+          width: 10,
+          workspaceId: wsId,
+        });
+        expect(markReadyRes.status).toBe(200);
+
+        const stored = yield* store.getMediaAsset(wsId, mediaId);
+        expect(stored).not.toBeNull();
+        expect(stored?.fileName).toBe(rawFilename);
+        expect(stored?.objectKey).toBe(presigned.objectKey);
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "includes each post's timeZone (or null when unscheduled) on GET /api/public/review/:token",
+    () =>
+      Effect.gen(function* () {
+        const harness = makeFullDomainSyncHarness({
+          strictDomainSync: true,
+        });
+        const { dispose, handler } = HttpRouter.toWebHandler(harness.fullRoutesLayer, {
+          disableLogger: true,
+        });
+        yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+        expect((yield* createSyncWorkspace(handler, "review-timezone-ws")).status).toBe(200);
+
+        expect(
+          (yield* postV1(handler, "CreatePost", "owner_token", {
+            idempotencyKey: "idem_rev_tz_1",
+            parts: [{ mediaIds: [], text: "Scheduled in New York" }],
+            postId: "post_rev_tz_1",
+            targets: [
+              {
+                platform: "linkedin",
+                socialAccountId: "sa_li_tz_1",
+                targetId: "tgt_rev_tz_1",
+              },
+            ],
+            workspaceId: wsId,
+          })).status,
+        ).toBe(200);
+        expect(
+          (yield* postV1(handler, "SchedulePost", "owner_token", {
+            postId: "post_rev_tz_1",
+            scheduledAt: "2026-12-24T20:00:00.000Z",
+            timeZone: "America/New_York",
+            workspaceId: wsId,
+          })).status,
+        ).toBe(200);
+
+        expect(
+          (yield* postV1(handler, "CreatePost", "owner_token", {
+            idempotencyKey: "idem_rev_tz_2",
+            parts: [{ mediaIds: [], text: "Unscheduled draft post" }],
+            postId: "post_rev_tz_2",
+            targets: [
+              {
+                platform: "linkedin",
+                socialAccountId: "sa_li_tz_1",
+                targetId: "tgt_rev_tz_2",
+              },
+            ],
+            workspaceId: wsId,
+          })).status,
+        ).toBe(200);
+
+        const batchRes = yield* Effect.promise(() =>
+          handler(
+            new Request(`https://api.peal.example/api/workspaces/${wsId}/review-batches`, {
+              body: JSON.stringify({
+                postIds: ["post_rev_tz_1", "post_rev_tz_2"],
+                title: "Timezone Review Batch",
+              }),
+              headers: {
+                authorization: "Bearer owner_token",
+                "content-type": "application/json",
+              },
+              method: "POST",
+            }),
+          ),
+        );
+        expect(batchRes.status).toBe(201);
+        const rawBatchBody = yield* Effect.promise(() => batchRes.json());
+        const batchBody = Schema.decodeUnknownSync(Schema.Struct({ token: Schema.String }))(
+          rawBatchBody,
+        );
+
+        const reviewRes = yield* Effect.promise(() =>
+          handler(new Request(`https://api.peal.example/api/public/review/${batchBody.token}`)),
+        );
+        expect(reviewRes.status).toBe(200);
+        const rawReviewBody = yield* Effect.promise(() => reviewRes.json());
+        const reviewBody = Schema.decodeUnknownSync(
+          Schema.Struct({
+            posts: Schema.Array(
+              Schema.Struct({
+                postId: Schema.String,
+                scheduledAt: Schema.NullOr(Schema.String),
+                timeZone: Schema.NullOr(Schema.String),
+              }),
+            ),
+          }),
+        )(rawReviewBody);
+
+        expect(reviewBody.posts[0]?.postId).toBe("post_rev_tz_1");
+        expect(reviewBody.posts[0]?.timeZone).toBe("America/New_York");
+        expect(reviewBody.posts[1]?.postId).toBe("post_rev_tz_2");
+        expect(reviewBody.posts[1]?.timeZone).toBeNull();
       }).pipe(Effect.scoped),
   );
 });

@@ -306,7 +306,7 @@ const validateSafeStorageId = (
         }),
       );
 
-const sanitizeFilename = (filename: string): string => {
+export const sanitizeFilename = (filename: string): string => {
   const cleaned = filename
     .replaceAll(/[^a-zA-Z0-9._-]/g, "-")
     .replaceAll(/-+/g, "-")

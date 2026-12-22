@@ -127,6 +127,7 @@ const mapPublicReviewPost = (
   tiktokMode: "directPost",
   title: post.title,
   xOverrideText: post.xOverrideText ?? "",
+  ...(post.xReplyRemoved === true ? { xReplyRemoved: true } : {}),
   ...(post.xThreadFollowUpOverride !== undefined
     ? { xThreadFollowUpOverride: post.xThreadFollowUpOverride }
     : {}),

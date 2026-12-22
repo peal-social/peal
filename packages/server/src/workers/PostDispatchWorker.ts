@@ -536,35 +536,60 @@ const collectUniqueTargetMediaIds = (
   return [...uniqueMediaIds];
 };
 
+interface ExpiredJobMediaLookup {
+  readonly erroredMediaIds: ReadonlySet<string>;
+  readonly mediaUrlById: ReadonlyMap<string, string>;
+  readonly missingMediaIds: ReadonlySet<string>;
+}
+
 const loadExpiredJobMediaUrls = (
   store: OperationalStore["Service"],
   workspaceId: string,
   mediaIds: readonly string[],
-): Effect.Effect<ReadonlyMap<string, string>> =>
+): Effect.Effect<ExpiredJobMediaLookup> =>
   Effect.forEach(
     mediaIds,
     (mediaId) =>
       store.getMediaAsset(workspaceId, mediaId).pipe(
-        orElseWarnWorkerFailure({
-          entityId: mediaId,
-          fallback: () => null,
-          message: "Failed to load media asset while settling expired final-attempt publish",
-          operation: "get_media_asset",
-          worker: "post-dispatch",
-          workspaceId,
+        Effect.result,
+        Effect.tap((result) =>
+          Result.isFailure(result)
+            ? warnWorkerFailure({
+                entityId: mediaId,
+                errorTag: result.failure._tag,
+                message: "Failed to load media asset while settling expired final-attempt publish",
+                operation: "get_media_asset",
+                reason: result.failure.reason,
+                worker: "post-dispatch",
+                workspaceId,
+              })
+            : Effect.void,
+        ),
+        Effect.map((result) => {
+          if (Result.isFailure(result)) {
+            return { kind: "error" as const, mediaId };
+          }
+          return result.success !== null
+            ? { kind: "found" as const, mediaId, publicUrl: result.success.publicUrl }
+            : { kind: "missing" as const, mediaId };
         }),
-        Effect.map((asset) => (asset !== null ? ([mediaId, asset.publicUrl] as const) : null)),
       ),
     { concurrency: 4 },
   ).pipe(
     Effect.map((entries) => {
-      const map = new Map<string, string>();
+      const erroredMediaIds = new Set<string>();
+      const mediaUrlById = new Map<string, string>();
+      const missingMediaIds = new Set<string>();
       for (const entry of entries) {
-        if (entry !== null) {
-          map.set(entry[0], entry[1]);
+        if (entry.kind === "found") {
+          mediaUrlById.set(entry.mediaId, entry.publicUrl);
+        } else if (entry.kind === "error") {
+          erroredMediaIds.add(entry.mediaId);
+        } else {
+          missingMediaIds.add(entry.mediaId);
         }
       }
-      return map;
+      return { erroredMediaIds, mediaUrlById, missingMediaIds };
     }),
   );
 
@@ -641,17 +666,30 @@ const resolveExpiredTargetTextAndMedia = (
     readonly parts?: readonly TargetPartSpec[] | undefined;
     readonly previewText?: string | undefined;
   },
-  mediaUrlById: ReadonlyMap<string, string>,
+  mediaLookup: ExpiredJobMediaLookup,
 ) => {
   const { effectiveParts, extraParts, firstComment, primaryText } = extractTargetTextParts(
     spec,
     postSummary,
   );
-  const primaryPart = effectiveParts[0];
-  const mediaUrls = (primaryPart?.mediaIds ?? [])
-    .map((mediaId) => mediaUrlById.get(mediaId))
+  const primaryMediaIds = effectiveParts[0]?.mediaIds ?? [];
+  const hasMediaLookupError = primaryMediaIds.some((mediaId) =>
+    mediaLookup.erroredMediaIds.has(mediaId),
+  );
+  const hasMissingMedia = primaryMediaIds.some((mediaId) =>
+    mediaLookup.missingMediaIds.has(mediaId),
+  );
+  const mediaUrls = primaryMediaIds
+    .map((mediaId) => mediaLookup.mediaUrlById.get(mediaId))
     .filter((url): url is string => url !== undefined);
-  return { extraParts, firstComment, mediaUrls, primaryText };
+  return {
+    extraParts,
+    firstComment,
+    hasMediaLookupError,
+    hasMissingMedia,
+    mediaUrls,
+    primaryText,
+  };
 };
 
 const SETTLED_TARGET_STATUSES = new Set(["published", "unconfirmed", "failed"]);
@@ -831,7 +869,7 @@ const settleConfirmedExpiredTarget = (input: {
 const settleExpiredFinalAttemptTarget = (input: {
   readonly expiredJobLastError: string | null;
   readonly headers: Readonly<Record<string, string>>;
-  readonly mediaUrlById: ReadonlyMap<string, string>;
+  readonly mediaLookup: ExpiredJobMediaLookup;
   readonly peal: typeof PealApi.Client.Service;
   readonly postId: PostId;
   readonly postIdRaw: string;
@@ -855,11 +893,38 @@ const settleExpiredFinalAttemptTarget = (input: {
       return { failedCount: 0, settled: true };
     }
 
-    const { extraParts, firstComment, mediaUrls, primaryText } = resolveExpiredTargetTextAndMedia(
-      input.spec,
-      input.postSummary,
-      input.mediaUrlById,
-    );
+    const {
+      extraParts,
+      firstComment,
+      hasMediaLookupError,
+      hasMissingMedia,
+      mediaUrls,
+      primaryText,
+    } = resolveExpiredTargetTextAndMedia(input.spec, input.postSummary, input.mediaLookup);
+
+    if (hasMediaLookupError) {
+      return { failedCount: 0, settled: false };
+    }
+
+    const targetId = PostTargetId.make(input.spec.targetId);
+    if (hasMissingMedia) {
+      return yield* recordExpiredTargetFailure({
+        failureReason:
+          "Final publish attempt lease expired and attached media could not be verified; check on platform before republishing",
+        headers: input.headers,
+        isAmbiguous: true,
+        peal: input.peal,
+        platform: input.spec.platform,
+        postId: input.postId,
+        postIdRaw: input.postIdRaw,
+        primaryText,
+        targetId,
+        targetIdRaw: input.spec.targetId,
+        workspaceId: input.workspaceId,
+        workspaceIdRaw: input.workspaceIdRaw,
+      });
+    }
+
     const fingerprint = yield* computePublishFingerprint({
       ...(firstComment !== undefined ? { firstComment } : {}),
       mediaUrls,
@@ -884,7 +949,6 @@ const settleExpiredFinalAttemptTarget = (input: {
     }
 
     const fp = fpResult.success;
-    const targetId = PostTargetId.make(input.spec.targetId);
     const matchesPost = fp !== null && fp.postId === input.postIdRaw;
 
     if (matchesPost && fp.confirmed) {
@@ -1013,7 +1077,7 @@ const settleExpiredFinalAttemptJobs = (input: {
         const settledStatuses = extractSettledTargetStatuses(postSummary);
         const targetSpecs = postSummary.targets ?? [];
         const uniqueMediaIds = collectUniqueTargetMediaIds(targetSpecs, postSummary.parts);
-        const mediaUrlById = yield* loadExpiredJobMediaUrls(
+        const mediaLookup = yield* loadExpiredJobMediaUrls(
           input.store,
           parsed.workspaceId,
           uniqueMediaIds,
@@ -1025,7 +1089,7 @@ const settleExpiredFinalAttemptJobs = (input: {
             settleExpiredFinalAttemptTarget({
               expiredJobLastError: expiredJob.lastError,
               headers: input.headers,
-              mediaUrlById,
+              mediaLookup,
               peal: input.peal,
               postId,
               postIdRaw: parsed.postId,

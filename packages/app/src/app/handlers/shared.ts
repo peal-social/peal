@@ -157,6 +157,7 @@ const PublicReviewPostItemSchema = Schema.Struct({
   text: Schema.String,
   title: Schema.String,
   xOverrideText: Schema.optional(Schema.String),
+  xReplyRemoved: Schema.optional(Schema.Boolean),
   xThreadFollowUpOverride: Schema.optional(Schema.String),
 });
 
@@ -189,6 +190,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   },
   AccountIdentitySavedRemote: {
     error: Schema.NullOr(Schema.String),
+    nameSaved: Schema.Boolean,
     ok: Schema.Boolean,
     previousEmail: Schema.String,
     previousName: Schema.String,
@@ -1753,17 +1755,25 @@ const normalizePublicReviewMediaItem = (
 
 const extractPublicReviewTargetExtras = (
   targets: NonNullable<PublicReviewBatchPayload["posts"][number]["targets"]>,
+  sharedSelfReply: string,
 ) => {
   const firstComment = targets
     .find((target) => target.firstComment !== undefined && target.firstComment.trim().length > 0)
     ?.firstComment?.trim();
   const xTarget = targets.find((target) => target.platform === "x");
-  const xOverrideText = xTarget?.overrideParts?.[0]?.text;
-  const xThreadFollowUpOverride = xTarget?.overrideParts?.[1]?.text;
+  const xOverrideParts = xTarget?.overrideParts;
+  const hasXOverrideParts = xOverrideParts !== undefined && xOverrideParts.length > 0;
+  const xOverrideText = xOverrideParts?.[0]?.text;
+  const xThreadFollowUpOverride = xOverrideParts?.[1]?.text;
+  const xReplyRemoved =
+    sharedSelfReply.trim().length > 0 &&
+    hasXOverrideParts &&
+    (xOverrideParts.length < 2 || (xThreadFollowUpOverride?.trim() ?? "").length === 0);
 
   return {
     ...(firstComment !== undefined && firstComment.length > 0 ? { firstComment } : {}),
     ...(xOverrideText !== undefined && xOverrideText.trim().length > 0 ? { xOverrideText } : {}),
+    ...(xReplyRemoved ? { xReplyRemoved: true } : {}),
     ...(xThreadFollowUpOverride !== undefined && xThreadFollowUpOverride.trim().length > 0
       ? { xThreadFollowUpOverride }
       : {}),
@@ -1782,6 +1792,7 @@ const mapPublicReviewPostItem = (
         }))
       : [{ mediaIds: [] as string[], text: post.previewText }];
   const primaryText = normalizedParts[0]?.text ?? post.previewText;
+  const sharedSelfReply = normalizedParts[1]?.text ?? "";
   const media =
     post.media !== undefined && post.media.length > 0
       ? { media: post.media.map(normalizePublicReviewMediaItem) }
@@ -1794,7 +1805,7 @@ const mapPublicReviewPostItem = (
       : "Unscheduled";
 
   return {
-    ...extractPublicReviewTargetExtras(targets),
+    ...extractPublicReviewTargetExtras(targets, sharedSelfReply),
     id: post.postId,
     ...media,
     parts: normalizedParts,

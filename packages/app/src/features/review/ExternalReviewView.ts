@@ -190,13 +190,15 @@ const renderMediaAttachment = <M>(
 
 const renderPostXOverride = <M>(h: Html.H<M>, post: SamplePost) => {
   const overrideText = post.xOverrideText.trim();
-  if (overrideText.length === 0 || overrideText === post.text.trim()) {
+  const hasMainOverride = overrideText.length > 0 && overrideText !== post.text.trim();
+  const followUpOverride = post.xThreadFollowUpOverride?.trim() ?? "";
+  const hasFollowUpOverride =
+    followUpOverride.length > 0 && followUpOverride !== post.threadFollowUp.trim();
+  const hasReplyRemoved = post.xReplyRemoved === true;
+
+  if (!hasMainOverride && !hasFollowUpOverride && !hasReplyRemoved) {
     return false;
   }
-
-  const followUpOverride = post.xThreadFollowUpOverride?.trim() ?? "";
-  const showFollowUpOverride =
-    followUpOverride.length > 0 && followUpOverride !== post.threadFollowUp.trim();
 
   return h.div
     .class(
@@ -204,13 +206,21 @@ const renderPostXOverride = <M>(h: Html.H<M>, post: SamplePost) => {
     )
     .children(
       h.p.class("font-medium text-gray-700 dark:text-obsidian-200").children("X override"),
-      h.p.class("whitespace-pre-wrap text-gray-600 dark:text-obsidian-300").children(overrideText),
-      showFollowUpOverride &&
+      hasMainOverride &&
+        h.p
+          .class("whitespace-pre-wrap text-gray-600 dark:text-obsidian-300")
+          .children(overrideText),
+      hasFollowUpOverride &&
         h.p
           .class(
             "border-l-2 border-[#415eee]/40 pl-2 whitespace-pre-wrap text-gray-600 dark:text-obsidian-300",
           )
           .children(followUpOverride),
+      hasReplyRemoved &&
+        !hasFollowUpOverride &&
+        h.p
+          .class("border-l-2 border-amber-400/60 pl-2 italic text-gray-600 dark:text-obsidian-300")
+          .children("Self-reply omitted on X"),
     );
 };
 

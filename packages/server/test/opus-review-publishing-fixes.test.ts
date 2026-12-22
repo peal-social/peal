@@ -57,7 +57,11 @@ import { TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import type { OperationalStoreShape } from "../src/db/OperationalStore.ts";
-import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
+import {
+  OperationalStore,
+  OperationalStoreError,
+  OperationalStoreMemory,
+} from "../src/db/OperationalStore.ts";
 import { DEFAULT_JOB_LEASE_MS } from "../src/db/OperationalStoreTypes.ts";
 import { PlatformStore, makeMemoryPlatformStore } from "../src/db/PlatformStore.ts";
 import { PealServerRoutes } from "../src/http/PealHttpServer.ts";
@@ -2041,5 +2045,317 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         expect(xTweetCreates).toBe(beforeBlockedCreates);
       }).pipe(Effect.provide(harness.fullLayer));
     },
+  );
+
+  it.effect(
+    "expired-lease reaper retries on transient getMediaAsset failure and settles unconfirmed when attached media is missing",
+    () =>
+      Effect.gen(function* () {
+        // Case 1: Transient getMediaAsset failure on first reap leaves job running (never failed);
+        // second reap resolves media URL, matches confirmed fingerprint, and settles `published` (1 adapter call total).
+        let adapterCallsA = 0;
+        let outcomeFailuresA = 3;
+        let failMediaLookupOnce = false;
+
+        const harnessA = makeHarness({
+          socialAdapters: {
+            linkedin: {
+              fetchNativePosts: () => Effect.succeed([]),
+              platform: "linkedin",
+              publish: () => {
+                adapterCallsA += 1;
+                return Effect.succeed({
+                  externalPostId: "urn:li:share:reaper_media_retry",
+                  liveVerified: true,
+                  mode: "direct",
+                  permalink: "https://www.linkedin.com/feed/update/urn:li:share:reaper_media_retry",
+                  platform: "linkedin",
+                  threadIds: ["urn:li:share:reaper_media_retry"],
+                  warnings: [],
+                });
+              },
+              verifyLive: (_c, externalPostId) =>
+                Effect.succeed({
+                  externalPostId,
+                  platform: "linkedin",
+                  publiclyVisible: true,
+                  verified: true,
+                }),
+            },
+          },
+          wrapPealClient: (base) => ({
+            ...base,
+            RecordTargetOutcome: (cmd, opts) => {
+              if (outcomeFailuresA > 0) {
+                outcomeFailuresA -= 1;
+                return Effect.die(new Error("simulated RecordTargetOutcome outage"));
+              }
+              return base.RecordTargetOutcome(cmd, opts);
+            },
+          }),
+          wrapStore: (base) => ({
+            ...base,
+            getMediaAsset: (workspaceId, mediaAssetId) => {
+              if (failMediaLookupOnce && mediaAssetId === "med_reaper_retry_1") {
+                failMediaLookupOnce = false;
+                return Effect.fail(
+                  new OperationalStoreError({
+                    reason: "simulated transient media lookup failure",
+                  }),
+                );
+              }
+              return base.getMediaAsset(workspaceId, mediaAssetId);
+            },
+          }),
+        });
+
+        yield* Effect.gen(function* () {
+          yield* TestClock.adjust(Duration.hours(24));
+          const peal = yield* PealApi.Client;
+          const store = yield* OperationalStore;
+          const { accountOf, ownerHeaders, wsId } = yield* seedWorkspaceAccounts({
+            platforms: ["linkedin"],
+            workspaceId: "ws_reaper_media_retry",
+          });
+          const mediaId = MediaAssetId.make("med_reaper_retry_1");
+          yield* store.saveMediaAsset({
+            byteSize: 2048,
+            contentType: "image/png",
+            createdAtIso: "2026-12-22T00:00:00.000Z",
+            fileName: "launch-diagram.png",
+            mediaAssetId: mediaId,
+            objectKey: `workspaces/${wsId}/media/${mediaId}/launch-diagram.png`,
+            publicUrl: `https://cdn.peal.example/workspaces/${wsId}/media/${mediaId}/launch-diagram.png`,
+            workspaceId: wsId,
+          });
+
+          const postId = PostId.make("post_reaper_media_retry");
+          yield* peal.CreatePost(
+            new CreatePost({
+              idempotencyKey: "idem_reaper_media_retry",
+              parts: [{ mediaIds: [mediaId], text: "Media post with transient reaper error" }],
+              postId,
+              targets: [
+                {
+                  platform: "linkedin",
+                  socialAccountId: accountOf("linkedin"),
+                  targetId: PostTargetId.make("tgt_reaper_media_retry"),
+                },
+              ],
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          const nowMs = yield* Clock.currentTimeMillis;
+          yield* peal.SchedulePost(
+            new SchedulePost({
+              postId,
+              scheduledAt: DateTime.makeUnsafe(nowMs),
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          yield* harnessA.runtime.control.drain;
+
+          const jobId = `pub_${wsId}_${postId}`;
+          yield* waitForPendingJobTestClock(harnessA.runtime, jobId);
+          const afterWaitMs = yield* Clock.currentTimeMillis;
+          yield* store.enqueueJob({
+            fingerprint: null,
+            id: jobId,
+            kind: "publishPost",
+            maxAttempts: 1,
+            payloadJson: JSON.stringify({ postId, workspaceId: wsId }),
+            runAtMs: afterWaitMs - 1_000,
+            targetRef: postId,
+            workspaceId: wsId,
+          });
+
+          const dispatchFiber = yield* Effect.forkChild(runPostDispatchOnce(10));
+          for (let i = 0; i < 100 && dispatchFiber.pollUnsafe() === undefined; i += 1) {
+            yield* Effect.promise(
+              () =>
+                new Promise<void>((resolve) => {
+                  setTimeout(resolve, 2);
+                }),
+            );
+            yield* TestClock.adjust(Duration.millis(50));
+          }
+          yield* Fiber.join(dispatchFiber);
+
+          expect(adapterCallsA).toBe(1);
+          expect((yield* store.getJob(jobId))?.status).toBe("running");
+
+          // First reap hits a transient getMediaAsset error -> job stays `running` and post stays `publishing`!
+          failMediaLookupOnce = true;
+          yield* TestClock.adjust(Duration.millis(DEFAULT_JOB_LEASE_MS + 1_000));
+          yield* runPostDispatchOnce(10);
+          yield* harnessA.runtime.control.drain;
+
+          expect((yield* store.getJob(jobId))?.status).toBe("running");
+          expect(
+            (yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders }))?.posts[postId]
+              ?.status,
+          ).toBe("publishing");
+
+          // Second reap after extended lease expires succeeds and settles `published` with 1 adapter call total!
+          yield* TestClock.adjust(Duration.millis(DEFAULT_JOB_LEASE_MS + 1_000));
+          yield* runPostDispatchOnce(10);
+          yield* harnessA.runtime.control.drain;
+
+          expect(adapterCallsA).toBe(1);
+          expect(
+            (yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders }))?.posts[postId]
+              ?.status,
+          ).toBe("published");
+          expect((yield* store.getJob(jobId))?.status).toBe("failed");
+        }).pipe(Effect.provide(harnessA.fullLayer));
+
+        // Case 2: Missing/deleted MediaAsset (null) on reap settles as `unconfirmed` (never `failed`).
+        let adapterCallsB = 0;
+        let outcomeFailuresB = 3;
+        let hideMediaAsset = false;
+
+        const harnessB = makeHarness({
+          socialAdapters: {
+            linkedin: {
+              fetchNativePosts: () => Effect.succeed([]),
+              platform: "linkedin",
+              publish: () => {
+                adapterCallsB += 1;
+                return Effect.succeed({
+                  externalPostId: "urn:li:share:reaper_media_missing",
+                  liveVerified: true,
+                  mode: "direct",
+                  permalink:
+                    "https://www.linkedin.com/feed/update/urn:li:share:reaper_media_missing",
+                  platform: "linkedin",
+                  threadIds: ["urn:li:share:reaper_media_missing"],
+                  warnings: [],
+                });
+              },
+              verifyLive: (_c, externalPostId) =>
+                Effect.succeed({
+                  externalPostId,
+                  platform: "linkedin",
+                  publiclyVisible: true,
+                  verified: true,
+                }),
+            },
+          },
+          wrapPealClient: (base) => ({
+            ...base,
+            RecordTargetOutcome: (cmd, opts) => {
+              if (outcomeFailuresB > 0) {
+                outcomeFailuresB -= 1;
+                return Effect.die(new Error("simulated RecordTargetOutcome outage"));
+              }
+              return base.RecordTargetOutcome(cmd, opts);
+            },
+          }),
+          wrapStore: (base) => ({
+            ...base,
+            getMediaAsset: (workspaceId, mediaAssetId) => {
+              if (hideMediaAsset && mediaAssetId === "med_reaper_missing_1") {
+                return Effect.succeed(null);
+              }
+              return base.getMediaAsset(workspaceId, mediaAssetId);
+            },
+          }),
+        });
+
+        yield* Effect.gen(function* () {
+          yield* TestClock.adjust(Duration.hours(24));
+          const peal = yield* PealApi.Client;
+          const store = yield* OperationalStore;
+          const { accountOf, ownerHeaders, wsId } = yield* seedWorkspaceAccounts({
+            platforms: ["linkedin"],
+            workspaceId: "ws_reaper_media_missing",
+          });
+          const mediaId = MediaAssetId.make("med_reaper_missing_1");
+          yield* store.saveMediaAsset({
+            byteSize: 2048,
+            contentType: "image/png",
+            createdAtIso: "2026-12-22T00:00:00.000Z",
+            fileName: "deleted-later.png",
+            mediaAssetId: mediaId,
+            objectKey: `workspaces/${wsId}/media/${mediaId}/deleted-later.png`,
+            publicUrl: `https://cdn.peal.example/workspaces/${wsId}/media/${mediaId}/deleted-later.png`,
+            workspaceId: wsId,
+          });
+
+          const postId = PostId.make("post_reaper_media_missing");
+          yield* peal.CreatePost(
+            new CreatePost({
+              idempotencyKey: "idem_reaper_media_missing",
+              parts: [{ mediaIds: [mediaId], text: "Media post whose asset is later deleted" }],
+              postId,
+              targets: [
+                {
+                  platform: "linkedin",
+                  socialAccountId: accountOf("linkedin"),
+                  targetId: PostTargetId.make("tgt_reaper_media_missing"),
+                },
+              ],
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          const nowMs = yield* Clock.currentTimeMillis;
+          yield* peal.SchedulePost(
+            new SchedulePost({
+              postId,
+              scheduledAt: DateTime.makeUnsafe(nowMs),
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          yield* harnessB.runtime.control.drain;
+
+          const jobId = `pub_${wsId}_${postId}`;
+          yield* waitForPendingJobTestClock(harnessB.runtime, jobId);
+          const afterWaitMs = yield* Clock.currentTimeMillis;
+          yield* store.enqueueJob({
+            fingerprint: null,
+            id: jobId,
+            kind: "publishPost",
+            maxAttempts: 1,
+            payloadJson: JSON.stringify({ postId, workspaceId: wsId }),
+            runAtMs: afterWaitMs - 1_000,
+            targetRef: postId,
+            workspaceId: wsId,
+          });
+
+          const dispatchFiber = yield* Effect.forkChild(runPostDispatchOnce(10));
+          for (let i = 0; i < 100 && dispatchFiber.pollUnsafe() === undefined; i += 1) {
+            yield* Effect.promise(
+              () =>
+                new Promise<void>((resolve) => {
+                  setTimeout(resolve, 2);
+                }),
+            );
+            yield* TestClock.adjust(Duration.millis(50));
+          }
+          yield* Fiber.join(dispatchFiber);
+
+          expect(adapterCallsB).toBe(1);
+          expect((yield* store.getJob(jobId))?.status).toBe("running");
+
+          // Media asset is deleted (getMediaAsset returns null) before reap -> MUST settle `unconfirmed`, NEVER `failed`!
+          hideMediaAsset = true;
+          yield* TestClock.adjust(Duration.millis(DEFAULT_JOB_LEASE_MS + 1_000));
+          yield* runPostDispatchOnce(10);
+          yield* harnessB.runtime.control.drain;
+
+          expect(adapterCallsB).toBe(1);
+          expect(
+            (yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders }))?.posts[postId]
+              ?.status,
+          ).toBe("unconfirmed");
+          expect((yield* store.getJob(jobId))?.status).toBe("failed");
+        }).pipe(Effect.provide(harnessB.fullLayer));
+      }),
   );
 });
