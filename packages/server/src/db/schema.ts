@@ -61,6 +61,7 @@ export const pealOAuthTokens = pgTable("peal_oauth_tokens", {
   externalAccountId: text("external_account_id").notNull(),
   handle: text("handle").notNull(),
   loginCustomerId: text("login_customer_id"),
+  oauthClientId: text("oauth_client_id"),
   platform: text("platform").notNull(),
   providerUserId: text("provider_user_id"),
   refreshTokenCiphertext: text("refresh_token_ciphertext"),

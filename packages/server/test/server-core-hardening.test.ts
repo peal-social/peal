@@ -2718,4 +2718,174 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
         expect(ghostAfter).toBeNull();
       }).pipe(Effect.provide(OperationalStoreMemory)),
   );
+
+  it.effect(
+    "OperationalStorePostgres checks & migrates oauth_client_id on boot, preserves it via COALESCE, and scopes stampMissingXClientId",
+    () =>
+      Effect.gen(function* () {
+        const queries: string[] = [];
+        const unsupported = Effect.fail(makeSqlConnectionError("Unsupported fake SQL operation"));
+        const runQuery = (query: string) => {
+          const normalized = query.replace(/\s+/gu, " ").trim();
+          queries.push(normalized);
+          // Simulate an existing DB that has all prior columns except oauth_client_id -> ready: false
+          if (normalized.includes("AS ready")) {
+            return Effect.succeed([{ ready: false }]);
+          }
+          if (normalized.includes("INSERT INTO peal_oauth_tokens")) {
+            return Effect.succeed([{ account_ref_id: "soc_x_pg_1" }]);
+          }
+          return Effect.succeed([]);
+        };
+        const connection: Connection = {
+          execute: runQuery,
+          executeRaw: runQuery,
+          executeStream: () => Stream.fail(makeSqlConnectionError("Streaming unsupported")),
+          executeUnprepared: runQuery,
+          executeValues: () => unsupported,
+          executeValuesUnprepared: () => unsupported,
+        };
+        const sqlLayer = Layer.effect(
+          SqlClient.SqlClient,
+          SqlClient.make({
+            acquirer: Effect.succeed(connection),
+            compiler: PgClient.makeCompiler(),
+            driver: "pg",
+            spanAttributes: [],
+          }).pipe(Effect.provide(Reactivity.layer)),
+        );
+
+        const storeLayer = OperationalStorePostgres.pipe(Layer.provide(sqlLayer));
+
+        yield* Effect.gen(function* () {
+          const store = yield* OperationalStore;
+
+          const readySql = queries.find((q) => q.includes("AS ready"));
+          expect(readySql).toContain("column_name = 'oauth_client_id'");
+
+          const createSql = queries.find((q) =>
+            q.includes("CREATE TABLE IF NOT EXISTS peal_oauth_tokens"),
+          );
+          expect(createSql).toContain("oauth_client_id TEXT");
+
+          const alterSql = queries.find(
+            (q) =>
+              q.includes("ALTER TABLE peal_oauth_tokens") &&
+              q.includes("ADD COLUMN IF NOT EXISTS oauth_client_id TEXT"),
+          );
+          expect(alterSql).toBeDefined();
+
+          yield* store.saveEncryptedToken({
+            accessTokenCiphertext: "v1:a.b",
+            accountKind: "social",
+            accountRefId: "soc_x_pg_1",
+            expiresAtMs: null,
+            externalAccountId: "ext_x_1",
+            handle: "@x1",
+            loginCustomerId: null,
+            oauthClientId: null,
+            platform: "x",
+            providerUserId: null,
+            refreshTokenCiphertext: "v1:c.d",
+            scopes: "tweet.read tweet.write offline.access",
+            serviceUrl: null,
+            workspaceId: "ws_pg_oauth",
+            xAnalyticsOptIn: false,
+          });
+          const upsertSql = queries.find((q) => q.includes("INSERT INTO peal_oauth_tokens"));
+          expect(upsertSql).toContain(
+            "oauth_client_id = COALESCE(excluded.oauth_client_id, peal_oauth_tokens.oauth_client_id)",
+          );
+
+          yield* store.stampMissingXClientId("ws_pg_oauth", "byo_stamp_1");
+          const stampSql = queries.find(
+            (q) => q.includes("UPDATE peal_oauth_tokens") && q.includes("oauth_client_id IS NULL"),
+          );
+          expect(stampSql).toContain("account_kind = 'social'");
+          expect(stampSql).toContain("platform = 'x'");
+          expect(stampSql).toContain("oauth_client_id IS NULL");
+        }).pipe(Effect.provide(storeLayer));
+
+        // Verify matching COALESCE + stampMissingXClientId behavior in OperationalStoreMemory
+        yield* Effect.gen(function* () {
+          const mem = yield* OperationalStore;
+          yield* mem.saveEncryptedToken({
+            accessTokenCiphertext: "v1:1.2",
+            accountKind: "social",
+            accountRefId: "soc_x_mem_1",
+            expiresAtMs: null,
+            externalAccountId: "ext_mem_1",
+            handle: "@mem1",
+            loginCustomerId: null,
+            oauthClientId: "byo_mem_1",
+            platform: "x",
+            providerUserId: null,
+            refreshTokenCiphertext: null,
+            scopes: "tweet.read",
+            serviceUrl: null,
+            workspaceId: "ws_mem_1",
+            xAnalyticsOptIn: false,
+          });
+          yield* mem.saveEncryptedToken({
+            accessTokenCiphertext: "v1:3.4",
+            accountKind: "social",
+            accountRefId: "soc_x_mem_1",
+            expiresAtMs: null,
+            externalAccountId: "ext_mem_1",
+            handle: "@mem1",
+            loginCustomerId: null,
+            oauthClientId: null,
+            platform: "x",
+            providerUserId: null,
+            refreshTokenCiphertext: null,
+            scopes: "tweet.read",
+            serviceUrl: null,
+            workspaceId: "ws_mem_1",
+            xAnalyticsOptIn: false,
+          });
+          expect((yield* mem.getEncryptedToken("soc_x_mem_1"))?.oauthClientId).toBe("byo_mem_1");
+
+          yield* mem.saveEncryptedToken({
+            accessTokenCiphertext: "v1:5.6",
+            accountKind: "social",
+            accountRefId: "soc_x_mem_null",
+            expiresAtMs: null,
+            externalAccountId: "ext_mem_2",
+            handle: "@mem2",
+            loginCustomerId: null,
+            oauthClientId: null,
+            platform: "x",
+            providerUserId: null,
+            refreshTokenCiphertext: null,
+            scopes: "tweet.read",
+            serviceUrl: null,
+            workspaceId: "ws_mem_1",
+            xAnalyticsOptIn: false,
+          });
+          yield* mem.saveEncryptedToken({
+            accessTokenCiphertext: "v1:7.8",
+            accountKind: "social",
+            accountRefId: "soc_li_mem_null",
+            expiresAtMs: null,
+            externalAccountId: "ext_mem_3",
+            handle: "@mem3",
+            loginCustomerId: null,
+            oauthClientId: null,
+            platform: "linkedin",
+            providerUserId: null,
+            refreshTokenCiphertext: null,
+            scopes: "openid",
+            serviceUrl: null,
+            workspaceId: "ws_mem_1",
+            xAnalyticsOptIn: false,
+          });
+          yield* mem.stampMissingXClientId("ws_mem_1", "plat_mem_1");
+          expect((yield* mem.getEncryptedToken("soc_x_mem_null"))?.oauthClientId).toBe(
+            "plat_mem_1",
+          );
+          expect((yield* mem.getEncryptedToken("soc_x_mem_1"))?.oauthClientId).toBe("byo_mem_1");
+          expect((yield* mem.getEncryptedToken("soc_li_mem_null"))?.oauthClientId).toBeNull();
+        }).pipe(Effect.provide(OperationalStoreMemory));
+      }),
+  );
 });

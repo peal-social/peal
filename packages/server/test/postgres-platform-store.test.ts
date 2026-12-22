@@ -9,7 +9,11 @@ import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { withAdvisoryLock } from "../src/auth/AdvisoryLock.ts";
-import { OperationalStore, OperationalStorePostgres } from "../src/db/OperationalStore.ts";
+import {
+  OperationalStore,
+  OperationalStorePostgres,
+  ensureOperationalTables,
+} from "../src/db/OperationalStore.ts";
 import { PlatformStore, PlatformStoreLive } from "../src/db/PlatformStore.ts";
 import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 
@@ -531,6 +535,139 @@ describe.skipIf(!postgresUrl)(
           });
           const leaked = yield* leakedLocksQuery(lockKey);
           expect(leaked.length).toBe(0);
+
+          // 9. OperationalStorePostgres oauth_client_id migration, COALESCE preservation, and stampMissingXClientId
+          // Use a dedicated 1-connection pool so `SET search_path` never races across pooled connections.
+          const migrationSchema = `peal_mig_${suffix}`;
+          const migrationSqlLayer = makePostgresSqlLayer(Redacted.make(dbUrl), 1);
+          yield* Effect.gen(function* () {
+            const migSql = yield* SqlClient;
+            yield* migSql.unsafe(`CREATE SCHEMA ${migrationSchema}`);
+            yield* Effect.gen(function* () {
+              yield* migSql.unsafe(`SET search_path TO ${migrationSchema}`);
+              // Boot full tables in isolated schema, then drop oauth_client_id to simulate a pre-PR-B database
+              yield* ensureOperationalTables(migSql);
+              yield* migSql.unsafe(`ALTER TABLE peal_oauth_tokens DROP COLUMN oauth_client_id`);
+
+              const hasColQuery = SqlSchema.findOneOption({
+                Request: Schema.Void,
+                Result: Schema.Struct({ present: Schema.Boolean }),
+                execute: () => migSql`
+                  SELECT EXISTS (
+                    SELECT 1
+                    FROM information_schema.columns
+                    WHERE table_schema = current_schema()
+                      AND table_name = 'peal_oauth_tokens'
+                      AND column_name = 'oauth_client_id'
+                  ) AS present
+                `,
+              });
+              const beforeBoot = yield* hasColQuery(undefined);
+              expect(Option.isSome(beforeBoot) && beforeBoot.value.present).toBe(false);
+
+              // Re-running ensureOperationalTables must detect missing oauth_client_id and add it
+              yield* ensureOperationalTables(migSql);
+              const afterBoot = yield* hasColQuery(undefined);
+              expect(Option.isSome(afterBoot) && afterBoot.value.present).toBe(true);
+            }).pipe(
+              Effect.ensuring(
+                migSql
+                  .unsafe(`SET search_path TO public`)
+                  .pipe(
+                    Effect.andThen(
+                      migSql.unsafe(`DROP SCHEMA IF EXISTS ${migrationSchema} CASCADE`),
+                    ),
+                    Effect.ignore,
+                  ),
+              ),
+            );
+          }).pipe(Effect.provide(migrationSqlLayer));
+
+          const stampedId = `soc_x_pg_keep_${suffix}`;
+          const nullXId = `soc_x_pg_null_${suffix}`;
+          const nullLiId = `soc_li_pg_null_${suffix}`;
+          yield* opStore.saveEncryptedToken({
+            accessTokenCiphertext: "v1:a.b",
+            accountKind: "social",
+            accountRefId: stampedId,
+            expiresAtMs: nowMs + 3_600_000,
+            externalAccountId: "ext_pg_keep",
+            handle: "@pg_keep",
+            loginCustomerId: null,
+            oauthClientId: "byo_pg_client_1",
+            platform: "x",
+            providerUserId: null,
+            refreshTokenCiphertext: "v1:c.d",
+            scopes: "tweet.read tweet.write offline.access",
+            serviceUrl: null,
+            workspaceId: ws,
+            xAnalyticsOptIn: false,
+          });
+          // Re-saving without oauthClientId must preserve stored oauthClientId via COALESCE
+          yield* opStore.saveEncryptedToken({
+            accessTokenCiphertext: "v1:e.f",
+            accountKind: "social",
+            accountRefId: stampedId,
+            expiresAtMs: nowMs + 7_200_000,
+            externalAccountId: "ext_pg_keep",
+            handle: "@pg_keep",
+            loginCustomerId: null,
+            oauthClientId: null,
+            platform: "x",
+            providerUserId: null,
+            refreshTokenCiphertext: "v1:g.h",
+            scopes: "tweet.read tweet.write offline.access",
+            serviceUrl: null,
+            workspaceId: ws,
+            xAnalyticsOptIn: false,
+          });
+          const keptRow = yield* opStore.getEncryptedToken(stampedId);
+          expect(keptRow?.oauthClientId).toBe("byo_pg_client_1");
+
+          yield* opStore.saveEncryptedToken({
+            accessTokenCiphertext: "v1:i.j",
+            accountKind: "social",
+            accountRefId: nullXId,
+            expiresAtMs: nowMs + 3_600_000,
+            externalAccountId: "ext_pg_null_x",
+            handle: "@pg_null_x",
+            loginCustomerId: null,
+            oauthClientId: null,
+            platform: "x",
+            providerUserId: null,
+            refreshTokenCiphertext: "v1:k.l",
+            scopes: "tweet.read tweet.write offline.access",
+            serviceUrl: null,
+            workspaceId: ws,
+            xAnalyticsOptIn: false,
+          });
+          yield* opStore.saveEncryptedToken({
+            accessTokenCiphertext: "v1:m.n",
+            accountKind: "social",
+            accountRefId: nullLiId,
+            expiresAtMs: nowMs + 3_600_000,
+            externalAccountId: "ext_pg_null_li",
+            handle: "@pg_null_li",
+            loginCustomerId: null,
+            oauthClientId: null,
+            platform: "linkedin",
+            providerUserId: null,
+            refreshTokenCiphertext: "v1:o.p",
+            scopes: "openid profile w_member_social",
+            serviceUrl: null,
+            workspaceId: ws,
+            xAnalyticsOptIn: false,
+          });
+
+          yield* opStore.stampMissingXClientId(ws, "stamped_pg_client");
+          expect((yield* opStore.getEncryptedToken(nullXId))?.oauthClientId).toBe(
+            "stamped_pg_client",
+          );
+          expect((yield* opStore.getEncryptedToken(stampedId))?.oauthClientId).toBe(
+            "byo_pg_client_1",
+          );
+          expect((yield* opStore.getEncryptedToken(nullLiId))?.oauthClientId).toBeNull();
+          yield* opStore.deleteWorkspaceData(ws);
         }).pipe(Effect.provide(storesLayer)),
       );
     });

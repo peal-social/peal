@@ -271,6 +271,7 @@ const persistRotatedTokenWithRetry = (
 interface RotatedTokenPayload {
   readonly accessToken: Redacted.Redacted<string>;
   readonly expiresAtMs: number | null;
+  readonly oauthClientId?: string | null;
   readonly providerUserId?: string | null;
   readonly refreshToken: Redacted.Redacted<string> | null;
   readonly scopes?: string;
@@ -380,6 +381,10 @@ const handleFailedTokenRefresh = (input: {
       workspaceId: input.beforeRow.workspaceId,
     });
 
+    if (input.code === "credential_store_error") {
+      return { kind: "healthy_skip" };
+    }
+
     const failGuard = yield* checkRotationRowGuard(input.store, input.beforeRow);
     if (failGuard._tag === "stop") {
       return failGuard.outcome;
@@ -447,6 +452,7 @@ const executeUninterruptibleTokenRotation = <T extends RotatedTokenPayload, R>(i
         ...baseRow,
         accessTokenCiphertext: encrypted.accessCiphertext,
         expiresAtMs: rotated.expiresAtMs,
+        oauthClientId: rotated.oauthClientId ?? baseRow.oauthClientId ?? null,
         providerUserId: rotated.providerUserId ?? baseRow.providerUserId ?? null,
         refreshTokenCiphertext: encrypted.refreshCiphertext,
         ...(rotated.scopes !== undefined ? { scopes: rotated.scopes } : {}),
@@ -1189,6 +1195,8 @@ export const runTokenHealthOnce = (
                 connectionsBeforeMark?.connections[beforeRow.accountRefId]?.status;
               const confirmedActiveBeforeMark =
                 connectionsBeforeMark !== null && statusBeforeMark === "active";
+              const alreadyNeedsReconnect =
+                connectionsBeforeMark !== null && statusBeforeMark === "needsReconnect";
 
               const markedExpiringSoon = yield* peal
                 .MarkTokenExpiringSoon(
@@ -1247,7 +1255,8 @@ export const runTokenHealthOnce = (
                 // If `MarkTokenExpiringSoon` just transitioned the account from `active` to
                 // `expiringSoon`, `TokenExpiryAlerting` policy already dispatches the reconnect
                 // email — skip the worker's duplicate email while keeping the 72h cooldown armed.
-                if (!shouldAlert || willTriggerExpiringSoonPolicy) {
+                // Likewise, if the account is already `needsReconnect`, the owner was already alerted.
+                if (!shouldAlert || willTriggerExpiringSoonPolicy || alreadyNeedsReconnect) {
                   return null;
                 }
 

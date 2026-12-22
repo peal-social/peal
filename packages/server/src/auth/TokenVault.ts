@@ -141,6 +141,7 @@ export interface StoredSocialCredential {
   readonly accountRefId: string;
   readonly credentials: SocialCredentials;
   readonly expiresAtMs: number | null;
+  readonly oauthClientId?: string | null;
   readonly platform: SocialPlatform;
   readonly providerUserId?: string | null;
   readonly refreshToken: Redacted.Redacted<string> | null;
@@ -245,6 +246,7 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
             ...(row.serviceUrl !== null ? { serviceUrl: row.serviceUrl } : {}),
           },
           expiresAtMs: row.expiresAtMs,
+          oauthClientId: row.oauthClientId ?? null,
           platform: row.platform,
           providerUserId: row.providerUserId ?? null,
           refreshToken,
@@ -451,6 +453,7 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
               externalAccountId: input.credentials.externalAccountId,
               handle: input.credentials.handle,
               loginCustomerId: null,
+              oauthClientId: input.oauthClientId ?? null,
               platform: input.platform,
               providerUserId: input.providerUserId ?? null,
               refreshTokenCiphertext,

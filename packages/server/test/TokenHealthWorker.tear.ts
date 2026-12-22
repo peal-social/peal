@@ -62,6 +62,7 @@ import { AccountRefreshLockStore, runTokenHealthOnce } from "../src/workers/Toke
 
 type AccountKey = "soc_x" | "soc_yt" | "ad_google";
 type ProviderMode = "ok" | "transient_429" | "transient_once_503" | "permanent_401";
+type ByoXClientMode = "byo_a" | "byo_b" | "none";
 
 type Act =
   | { readonly op: "sweep"; readonly worker: "w1" | "w2" }
@@ -69,6 +70,11 @@ type Act =
   | { readonly account: AccountKey; readonly op: "disconnect" }
   | { readonly account: AccountKey; readonly op: "reconnect"; readonly revokeOld: boolean }
   | { readonly account: AccountKey; readonly op: "externalRotate" }
+  | {
+      readonly client: ByoXClientMode;
+      readonly op: "setByoX";
+      readonly secretVersion: 1 | 2;
+    }
   | { readonly deltaMs: number; readonly op: "advanceTime" };
 
 const AccountKeySchema = Schema.Literals(["soc_x", "soc_yt", "ad_google"]);
@@ -112,6 +118,11 @@ const ReplySchema = Schema.Union([
     version: Schema.NullOr(TokenVersionSchema),
   }),
   Schema.Struct({
+    client: Schema.Literals(["byo_a", "byo_b", "none"]),
+    kind: Schema.Literal("byoXUpdated"),
+    secretVersion: Schema.Literals([1, 2]),
+  }),
+  Schema.Struct({
     deltaMs: Schema.Int,
     kind: Schema.Literal("timeAdvanced"),
     nowMs: Schema.Int,
@@ -150,8 +161,11 @@ interface Snap {
   readonly nowMs: number;
   readonly prematureRefreshEvents: readonly string[];
   readonly providerModes: Readonly<Record<AccountKey, ProviderMode>>;
+  readonly socXIssuingClientConfigured: boolean;
+  readonly socXMarkedNeedsReconnectByByo: boolean;
   readonly socialDomain: Readonly<Record<"soc_x" | "soc_yt", DomainSocialSnap>>;
   readonly vault: Readonly<Record<AccountKey, VaultAccountSnap>>;
+  readonly wrongClientEvents: readonly string[];
 }
 
 interface State {
@@ -174,6 +188,38 @@ const PERSON_SESSION_TOKEN = "sess_person_tear";
 const SOC_X_ID = SocialAccountId.make("soc_x");
 const SOC_YT_ID = SocialAccountId.make("soc_yt");
 const AD_GOOGLE_ID = AdAccountId.make("ad_google");
+
+const PLATFORM_X_CLIENT_ID = "x_tear_cid";
+const PLATFORM_X_CLIENT_SECRET = "x_tear_secret";
+const BYO_A_CLIENT_ID = "byo_tear_a";
+const BYO_B_CLIENT_ID = "byo_tear_b";
+
+const byoCredentialsFor = (
+  client: Exclude<ByoXClientMode, "none">,
+  secretVersion: 1 | 2,
+): { readonly clientId: string; readonly clientSecret: string } =>
+  client === "byo_a"
+    ? {
+        clientId: BYO_A_CLIENT_ID,
+        clientSecret: secretVersion === 1 ? "byo_tear_secret_a1" : "byo_tear_secret_a2",
+      }
+    : {
+        clientId: BYO_B_CLIENT_ID,
+        clientSecret: secretVersion === 1 ? "byo_tear_secret_b1" : "byo_tear_secret_b2",
+      };
+
+const validSecretsForXClient = (clientId: string): readonly string[] => {
+  if (clientId === PLATFORM_X_CLIENT_ID) {
+    return [PLATFORM_X_CLIENT_SECRET];
+  }
+  if (clientId === BYO_A_CLIENT_ID) {
+    return ["byo_tear_secret_a1", "byo_tear_secret_a2"];
+  }
+  if (clientId === BYO_B_CLIENT_ID) {
+    return ["byo_tear_secret_b1", "byo_tear_secret_b2"];
+  }
+  return [];
+};
 
 const BASE_EPOCH_MS = 1_767_225_600_000; // 2026-01-01T00:00:00Z
 const MINUTE_MS = 60_000;
@@ -319,6 +365,9 @@ interface WorkerApp {
   readonly provider: Readonly<Record<AccountKey, AccountProviderState>>;
   readonly runtime: ManagedRuntime.ManagedRuntime<AppEnv, never>;
   readonly scheduler: EffectHostScheduler;
+  socXMarkedNeedsReconnectByByo: boolean;
+  readonly wrongClientEvents: string[];
+  readonly xGenClientId: Map<number, string>;
 }
 
 const PLANTED_BUG = "stale-refresh-and-unlocked-alert-race";
@@ -857,6 +906,8 @@ const makeFakeOAuthPublicHttpLayer = (
   provider: Readonly<Record<AccountKey, AccountProviderState>>,
   doubleBurnEvents: string[],
   prematureRefreshEvents: string[],
+  wrongClientEvents: string[],
+  xGenClientId: Map<number, string>,
   issuedSecrets: Set<string>,
 ): Layer.Layer<PublicHttp, never, TokenVault> =>
   Layer.effect(
@@ -925,6 +976,23 @@ const makeFakeOAuthPublicHttpLayer = (
 
           if (parsedAtEntry === null) {
             return reply(401, JSON.stringify({ error: "invalid_grant" }));
+          }
+
+          if (parsedAtEntry.account === "soc_x") {
+            const expectedClientId =
+              xGenClientId.get(parsedAtEntry.version.gen) ?? PLATFORM_X_CLIENT_ID;
+            const sentClientId = new URLSearchParams(bodyText).get("client_id");
+            const authHeader = request.headers["authorization"] ?? "";
+            const expectedAuths = validSecretsForXClient(expectedClientId).map(
+              (secret) =>
+                `Basic ${Buffer.from(`${expectedClientId}:${secret}`, "utf8").toString("base64")}`,
+            );
+            if (sentClientId !== expectedClientId || !expectedAuths.includes(authHeader)) {
+              wrongClientEvents.push(
+                `g${String(parsedAtEntry.version.gen)}:expected=${expectedClientId}:got=${String(sentClientId)}`,
+              );
+              return reply(401, JSON.stringify({ error: "invalid_client" }));
+            }
           }
 
           const state = provider[parsedAtEntry.account];
@@ -1209,6 +1277,7 @@ const performReconnect = (
   app.lifecycleLocks[account].withPermits(1)(
     Effect.gen(function* () {
       const peal = yield* PealApi.Client;
+      const store = yield* OperationalStore;
       const vault = yield* TokenVault;
       const nowMs = yield* Clock.currentTimeMillis;
 
@@ -1251,6 +1320,15 @@ const performReconnect = (
           account === "soc_x"
             ? "tweet.read tweet.write offline.access"
             : "https://www.googleapis.com/auth/youtube.upload";
+        const currentByo =
+          account === "soc_x"
+            ? yield* store.getByoXApp(WORKSPACE_ID).pipe(Effect.orElseSucceed(() => null))
+            : null;
+        const issuingClientId =
+          account === "soc_x" ? (currentByo?.clientId ?? PLATFORM_X_CLIENT_ID) : null;
+        if (account === "soc_x" && issuingClientId !== null) {
+          app.xGenClientId.set(newGen, issuingClientId);
+        }
 
         yield* vault
           .storeSocialCredential({
@@ -1261,6 +1339,7 @@ const performReconnect = (
               handle,
             },
             expiresAtMs: freshExpiresAtMs,
+            ...(issuingClientId !== null ? { oauthClientId: issuingClientId } : {}),
             platform,
             refreshToken: Redacted.make(refresh),
             scopes,
@@ -1290,6 +1369,9 @@ const performReconnect = (
       }
 
       app.expectedDisconnected[account] = false;
+      if (account === "soc_x") {
+        app.socXMarkedNeedsReconnectByByo = false;
+      }
       advanceHighWater(app, account, { gen: newGen, rot: 0 });
 
       return { account, gen: newGen, kind: "reconnected", revokeOld };
@@ -1395,6 +1477,9 @@ const performExternalRotate = (
         )
         .pipe(Effect.ignore);
 
+      if (account === "soc_x") {
+        app.socXMarkedNeedsReconnectByByo = false;
+      }
       advanceHighWater(app, account, { gen, rot: nextRot });
 
       return {
@@ -1403,6 +1488,68 @@ const performExternalRotate = (
         kind: "externalRotated",
         version: { gen, rot: nextRot },
       };
+    }),
+  );
+
+const performSetByoX = (
+  app: WorkerApp,
+  client: ByoXClientMode,
+  secretVersion: 1 | 2,
+): Effect.Effect<Reply, never, AppEnv> =>
+  app.lifecycleLocks.soc_x.withPermits(1)(
+    Effect.gen(function* () {
+      const store = yield* OperationalStore;
+      const vault = yield* TokenVault;
+      const peal = yield* PealApi.Client;
+      const auth = yield* AuthService;
+
+      const previous = yield* store.getByoXApp(WORKSPACE_ID).pipe(Effect.orElseSucceed(() => null));
+      const stampClientId = previous?.clientId ?? PLATFORM_X_CLIENT_ID;
+      yield* store.stampMissingXClientId(WORKSPACE_ID, stampClientId).pipe(Effect.ignore);
+
+      let nextClientId: string | null = null;
+      if (client === "none") {
+        yield* vault.deleteByoXAppCredentials(WORKSPACE_ID).pipe(Effect.ignore);
+      } else {
+        const creds = byoCredentialsFor(client, secretVersion);
+        nextClientId = creds.clientId;
+        yield* vault
+          .storeByoXAppCredentials({
+            clientId: creds.clientId,
+            clientSecret: Redacted.make(creds.clientSecret),
+            workspaceId: WORKSPACE_ID,
+          })
+          .pipe(Effect.ignore);
+      }
+
+      if (
+        previous !== null &&
+        previous.clientId !== nextClientId &&
+        previous.clientId !== PLATFORM_X_CLIENT_ID
+      ) {
+        const tokens = yield* store
+          .listWorkspaceTokens(WORKSPACE_ID, "social")
+          .pipe(Effect.orElseSucceed(() => []));
+        const sysHeaders = yield* auth.internalSystemHeaders("tear-byo-x-change");
+        for (const token of tokens) {
+          if (token.platform === "x" && token.oauthClientId === previous.clientId) {
+            app.socXMarkedNeedsReconnectByByo = true;
+            yield* peal
+              .MarkNeedsReconnect(
+                new MarkNeedsReconnect({
+                  reason:
+                    "The X app this account was connected with was changed or removed. Reconnect the account to keep publishing.",
+                  socialAccountId: SocialAccountId.make(token.accountRefId),
+                  workspaceId: WORKSPACE_ID,
+                }),
+                { headers: sysHeaders },
+              )
+              .pipe(Effect.ignore);
+          }
+        }
+      }
+
+      return { client, kind: "byoXUpdated", secretVersion };
     }),
   );
 
@@ -1504,6 +1651,8 @@ const openApp = async (seed: bigint, plantPreFixBug: boolean): Promise<WorkerApp
   const provider = makeInitialProviderState();
   const doubleBurnEvents: string[] = [];
   const prematureRefreshEvents: string[] = [];
+  const wrongClientEvents: string[] = [];
+  const xGenClientId = new Map<number, string>([[1, PLATFORM_X_CLIENT_ID]]);
   const emailAudit: EmailAuditEntry[] = [];
   const issuedSecrets = new Set<string>();
 
@@ -1544,6 +1693,8 @@ const openApp = async (seed: bigint, plantPreFixBug: boolean): Promise<WorkerApp
     provider,
     doubleBurnEvents,
     prematureRefreshEvents,
+    wrongClientEvents,
+    xGenClientId,
     issuedSecrets,
   ).pipe(Layer.provide(vaultLayer));
 
@@ -1599,6 +1750,9 @@ const openApp = async (seed: bigint, plantPreFixBug: boolean): Promise<WorkerApp
     provider,
     runtime,
     scheduler,
+    socXMarkedNeedsReconnectByByo: false,
+    wrongClientEvents,
+    xGenClientId,
   };
 
   await Effect.runPromise(Effect.provide(seedInitialState(app), context));
@@ -1703,6 +1857,11 @@ const workerHost = host<WorkerApp, Act, Reply, Snap>({
           label: `externalRotate:${account}`,
         }),
       ),
+      Match.when({ op: "setByoX" }, ({ client, secretVersion }) =>
+        app.scheduler.run(Effect.provide(performSetByoX(app, client, secretVersion), app.context), {
+          label: `setByoX:${client}:v${String(secretVersion)}`,
+        }),
+      ),
       Match.when({ op: "advanceTime" }, ({ deltaMs }) =>
         app.scheduler.run(
           Effect.provide(
@@ -1727,18 +1886,27 @@ const workerHost = host<WorkerApp, Act, Reply, Snap>({
           yield* app.domainControl.drain;
           const nowMs = yield* Clock.currentTimeMillis;
           const peal = yield* PealApi.Client;
+          const store = yield* OperationalStore;
 
-          const [socXVault, socYtVault, adGoogleVault, conns] = yield* Effect.all(
-            [
-              readVaultAccountSnap("soc_x"),
-              readVaultAccountSnap("soc_yt"),
-              readVaultAccountSnap("ad_google"),
-              peal.WorkspaceConnections.get(WORKSPACE_ID, { headers: app.ownerHeaders }).pipe(
-                Effect.orElseSucceed(() => null),
-              ),
-            ],
-            { concurrency: 4 },
-          );
+          const [socXVault, socYtVault, adGoogleVault, conns, socXRow, currentByo] =
+            yield* Effect.all(
+              [
+                readVaultAccountSnap("soc_x"),
+                readVaultAccountSnap("soc_yt"),
+                readVaultAccountSnap("ad_google"),
+                peal.WorkspaceConnections.get(WORKSPACE_ID, { headers: app.ownerHeaders }).pipe(
+                  Effect.orElseSucceed(() => null),
+                ),
+                store.getEncryptedToken(SOC_X_ID).pipe(Effect.orElseSucceed(() => null)),
+                store.getByoXApp(WORKSPACE_ID).pipe(Effect.orElseSucceed(() => null)),
+              ],
+              { concurrency: 6 },
+            );
+          const storedXClientId = socXRow?.oauthClientId ?? null;
+          const socXIssuingClientConfigured =
+            storedXClientId === null ||
+            storedXClientId === PLATFORM_X_CLIENT_ID ||
+            (currentByo !== null && storedXClientId === currentByo.clientId);
 
           const toDomainSnap = (id: SocialAccountId): DomainSocialSnap => {
             const entry = conns?.connections[id];
@@ -1782,11 +1950,14 @@ const workerHost = host<WorkerApp, Act, Reply, Snap>({
               soc_x: app.provider.soc_x.mode,
               soc_yt: app.provider.soc_yt.mode,
             },
+            socXIssuingClientConfigured,
+            socXMarkedNeedsReconnectByByo: app.socXMarkedNeedsReconnectByByo,
             socialDomain: {
               soc_x: toDomainSnap(SOC_X_ID),
               soc_yt: toDomainSnap(SOC_YT_ID),
             },
             vault: vaultMap,
+            wrongClientEvents: [...app.wrongClientEvents],
           } satisfies Snap;
         }),
         app.context,
@@ -1815,9 +1986,11 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
   check(w) {
     const snap = w.snapshots.worker;
 
-    // 1. Single-use refresh tokens (X) must never be double-burned or refreshed outside lead window.
+    // 1. Single-use refresh tokens (X) must never be double-burned, refreshed outside lead window,
+    // or refreshed with the wrong OAuth client ID / Basic auth credentials.
     expect(snap.doubleBurnEvents, "no-single-use-refresh-double-burn").toEqual([]);
     expect(snap.prematureRefreshEvents, "no-refresh-outside-lead-window").toEqual([]);
+    expect(snap.wrongClientEvents, "no-wrong-x-oauth-client-refresh").toEqual([]);
 
     // 2. Per-account vault, monotonicity, disconnect, and domain health-status invariants.
     for (const account of ACCOUNTS) {
@@ -1881,7 +2054,11 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
           (vaultSnap.expiresAtMs === null ||
             vaultSnap.expiresAtMs > snap.nowMs + LEAD_WINDOW_MS[social]);
 
-        if (vaultHealthy) {
+        if (
+          vaultHealthy &&
+          (social !== "soc_x" ||
+            (snap.socXIssuingClientConfigured && !snap.socXMarkedNeedsReconnectByByo))
+        ) {
           assert(
             domainSnap.status === "active",
             `healthy-token-domain-status-active-${social}`,
@@ -1943,6 +2120,10 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
       choice<Act>({ deltaMs: 90 * MINUTE_MS, op: "advanceTime" }, 2),
       choice<Act>({ deltaMs: 73 * HOUR_MS, op: "advanceTime" }, 1),
       choice<Act>({ deltaMs: 7 * DAY_MS + 23 * HOUR_MS + 40 * MINUTE_MS, op: "advanceTime" }, 1),
+      choice<Act>({ client: "byo_a", op: "setByoX", secretVersion: 1 }, 1),
+      choice<Act>({ client: "byo_a", op: "setByoX", secretVersion: 2 }, 1),
+      choice<Act>({ client: "byo_b", op: "setByoX", secretVersion: 1 }, 1),
+      choice<Act>({ client: "none", op: "setByoX", secretVersion: 1 }, 1),
     ];
 
     for (const account of ACCOUNTS) {
