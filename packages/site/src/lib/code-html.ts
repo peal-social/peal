@@ -25,9 +25,13 @@ const decodeEntities = (text: string): string =>
       (entity) => ENTITIES.get(entity) ?? entity
     );
 
-/** Recovers the plain text of highlighted code from its rendered HTML. */
+/** Recovers the plain text of highlighted code by reading what sits between its tags. */
 export const codeTextOf = (html: string): string =>
-  decodeEntities(html.replaceAll(/<[^>]+>/gu, "")).trimEnd();
+  decodeEntities(
+    [...html.matchAll(/(?:^|>)(?<text>[^<]*)/gu)]
+      .map((match) => match.groups?.["text"] ?? "")
+      .join("")
+  ).trimEnd();
 
 /** Reads every fenced block out of rendered MDX, in order. */
 export const extractRenderedCode = (html: string): readonly RenderedCode[] =>
