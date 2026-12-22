@@ -121,3 +121,120 @@ export const overridePartsForTarget = (
 
   return others.length === 0 ? only?.[1] : undefined;
 };
+
+interface PlatformOwnVersionEntry {
+  readonly accountId: string;
+  readonly parts: readonly PreservedPostPart[];
+}
+
+interface PlatformVersionSummary {
+  /** Every preserved own-version entry published for `platform`. */
+  readonly ownVersions: readonly PlatformOwnVersionEntry[];
+  /** True when at least one targeted account on `platform` still publishes the shared composer content. */
+  readonly usesSharedContent: boolean;
+}
+
+const collectExplicitAccountIds = (
+  platform: SocialPlatform,
+  targetIdByKey: Readonly<Record<string, string>> | undefined,
+  targetFirstComments:
+    | ReadonlyArray<{ readonly platform: SocialPlatform; readonly socialAccountId: string }>
+    | undefined,
+): readonly string[] => {
+  const prefix = `${platform}:`;
+  const ids: string[] = [];
+  const add = (raw: string) => {
+    const trimmed = raw.trim();
+    if (trimmed.length > 0 && !ids.includes(trimmed)) {
+      ids.push(trimmed);
+    }
+  };
+
+  for (const key of Object.keys(targetIdByKey ?? {})) {
+    if (key.startsWith(prefix)) {
+      add(key.slice(prefix.length));
+    }
+  }
+  for (const entry of targetFirstComments ?? []) {
+    if (entry.platform === platform) {
+      add(entry.socialAccountId);
+    }
+  }
+
+  return ids;
+};
+
+const summarizeTargetedAccounts = (
+  targetedIds: readonly string[],
+  prefix: string,
+  byKey: Readonly<Record<string, readonly PreservedPostPart[]>>,
+): PlatformVersionSummary => {
+  const ownVersions: PlatformOwnVersionEntry[] = [];
+  let usesSharedContent = false;
+
+  for (const accountId of targetedIds) {
+    const parts = byKey[`${prefix}${accountId}`];
+    if (parts !== undefined) {
+      ownVersions.push({ accountId, parts });
+    } else {
+      usesSharedContent = true;
+    }
+  }
+
+  return { ownVersions, usesSharedContent };
+};
+
+/**
+ * Returns every preserved own-version entry that applies to `platform` and whether any targeted
+ * account on `platform` still publishes the shared composer content.
+ */
+export const platformVersionSummary = (input: {
+  readonly connections?:
+    | ReadonlyArray<{ readonly id: string; readonly platform: SocialPlatform }>
+    | undefined;
+  readonly platform: SocialPlatform;
+  readonly preserved: PreservedPostParts | undefined;
+  readonly targetFirstComments?:
+    | ReadonlyArray<{ readonly platform: SocialPlatform; readonly socialAccountId: string }>
+    | undefined;
+  readonly targetIdByKey?: Readonly<Record<string, string>> | undefined;
+}): PlatformVersionSummary => {
+  const prefix = `${input.platform}:`;
+  const byKey = input.preserved?.overridePartsByTargetKey ?? {};
+  const allOwnVersions: PlatformOwnVersionEntry[] = Object.entries(byKey).flatMap(([key, parts]) =>
+    key.startsWith(prefix) ? [{ accountId: key.slice(prefix.length), parts }] : [],
+  );
+  if (allOwnVersions.length === 0) {
+    return { ownVersions: [], usesSharedContent: true };
+  }
+
+  const explicitIds = collectExplicitAccountIds(
+    input.platform,
+    input.targetIdByKey,
+    input.targetFirstComments,
+  );
+
+  if (input.connections !== undefined) {
+    const liveIds = new Set(
+      input.connections.flatMap((conn) => (conn.platform === input.platform ? [conn.id] : [])),
+    );
+    const liveTargetedIds = explicitIds.filter((id) => liveIds.has(id));
+    if (liveTargetedIds.length > 0) {
+      return summarizeTargetedAccounts(liveTargetedIds, prefix, byKey);
+    }
+
+    return {
+      ownVersions: allOwnVersions.length === 1 ? allOwnVersions : [],
+      usesSharedContent: allOwnVersions.length !== 1,
+    };
+  }
+
+  if (explicitIds.length > 0) {
+    return summarizeTargetedAccounts(explicitIds, prefix, byKey);
+  }
+
+  return {
+    ownVersions: allOwnVersions,
+    usesSharedContent: allOwnVersions.length > 1,
+  };
+};

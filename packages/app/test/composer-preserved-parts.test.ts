@@ -352,7 +352,11 @@ const ProbeMessage = UiSchema.TaggedEnum({
   },
 });
 
-const makeComposerSceneComponent = (initialPost: SamplePost, xLinkPostsBlockedOnCloud = true) =>
+const makeComposerSceneComponent = (
+  initialPost: SamplePost,
+  xLinkPostsBlockedOnCloud = true,
+  connections: readonly SampleConnection[] = testConnections,
+) =>
   Html.component({
     message: ProbeMessage,
     model: Schema.Struct({
@@ -391,7 +395,7 @@ const makeComposerSceneComponent = (initialPost: SamplePost, xLinkPostsBlockedOn
     },
     view: (h, model) => {
       const options = {
-        connections: testConnections,
+        connections,
         draft: model.draft,
         mediaAssets: testMediaAssets,
         onChangeFirstComment: () => ProbeMessage.Noop(),
@@ -1506,6 +1510,457 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
         assert.include(reviewHtml, "Self-reply · 4/4");
         assert.include(reviewHtml, "slide-2.png");
         assert.include(reviewHtml, "slide-3.png");
+      }),
+  );
+
+  // 7. Opus review regression 1 & 2: Remove links for X and Move link to self-reply keep shared part 2 intact
+  //    when X has a 1-part override alongside Threads or Bluesky.
+  it.effect(
+    "keeps shared part 2 and its media intact on Threads and Bluesky after RemovedXLinksForCloud and MovedXLinkToSelfReply",
+    () =>
+      Effect.gen(function* () {
+        const connectionsWithThreads: readonly SampleConnection[] = [
+          ...testConnections,
+          {
+            expiresInDays: 30,
+            handle: "@northstar.threads",
+            health: "connected",
+            id: "sa_threads_1",
+            name: "Northstar Threads",
+            platform: "threads",
+            xAnalyticsOptIn: false,
+          },
+        ];
+
+        const sharedThreeParts: readonly PreservedPostPart[] = [
+          { mediaIds: ["media_1"], text: "Shared part 1 announcement" },
+          {
+            altTextByMediaId: { media_2: "Threads slide 2 alt" },
+            mediaIds: ["media_2"],
+            text: "Shared part 2 with media",
+          },
+          { mediaIds: [], text: "Shared part 3 closing" },
+        ];
+
+        const xOnePartWithLink: readonly PreservedPostPart[] = [
+          { mediaIds: ["media_1"], text: "Short X hook https://peal.social/docs" },
+        ];
+
+        // Case A: X (1-part override with link) + Threads (3 shared parts with media on part 2) -> RemovedXLinksForCloud
+        const [xThreadsPost] = mapDomainPostsViewToSamplePosts(
+          {
+            post_x_threads: {
+              parts: sharedThreeParts,
+              previewText: "Shared part 1 announcement",
+              scheduledAt: null,
+              status: "draft",
+              targets: [
+                {
+                  overrideParts: xOnePartWithLink,
+                  platform: "x",
+                  socialAccountId: "sa_x_1",
+                  targetId: "tgt_x_1",
+                },
+                {
+                  platform: "threads",
+                  socialAccountId: "sa_threads_1",
+                  targetId: "tgt_threads_1",
+                },
+              ],
+              title: "X 1-part + Threads 3-part",
+            },
+          },
+          [],
+          "UTC",
+        );
+        assert.isDefined(xThreadsPost);
+        assert.equal(xThreadsPost.xThreadFollowUpOverride, "");
+
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const baseWs = snapshot.workspaces[0];
+        assert.isDefined(baseWs);
+
+        const threadsWs = {
+          ...baseWs,
+          connections: [...connectionsWithThreads],
+          posts: [xThreadsPost, ...baseWs.posts],
+        };
+        const removeStory = yield* Story.make(App, {
+          route: AppRoute.Publish({ params: { workspace: threadsWs.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${threadsWs.slug}/publish`)));
+        removeStory.loaded("persistedWorkspace", snapshot);
+        removeStory.send(
+          AppMessage.BrowserSessionHydrated({
+            authenticated: true,
+            billingEnabled: false,
+            email: "maya@northstar.example",
+            githubEnabled: false,
+            googleEnabled: false,
+            name: "Maya",
+            oauthProviders: null,
+            sessionEpoch: removeStory.model.sessionEpoch,
+            sessions: [],
+            twoFactorEnabled: false,
+            userId: "user_1",
+            workspaces: [threadsWs],
+          }),
+        );
+        removeStory.loaded("persistedWorkspace", removeStory.model.snapshot);
+        removeStory.send(AppMessage.OpenedPostInComposer({ postId: xThreadsPost.id }));
+        removeStory.resolve(
+          AppNavigation.PublishPost.push({
+            params: { postId: xThreadsPost.id, workspace: threadsWs.slug },
+          }),
+          "navigated",
+        );
+        removeStory.send(AppMessage.RemovedXLinksForCloud());
+
+        const draftAfterRemove = removeStory.model.composerDraft;
+        assert.equal(draftAfterRemove.threadFollowUp, "Shared part 2 with media");
+        assert.equal(draftAfterRemove.xOverrideText, "Short X hook");
+        assert.equal(draftAfterRemove.xThreadFollowUpOverride, "");
+
+        const removeCalls: CapturedRpcCall[] = [];
+        const removeRes = yield* Effect.promise(() =>
+          withMockLiveFetch(makeRpcCaptureFetch(removeCalls), () =>
+            savePostRpc({
+              altTextByMediaId: xThreadsPost.altTextByMediaId,
+              connections: connectionsWithThreads,
+              editingPostId: draftAfterRemove.editingPostId,
+              existingTargetIdByKey: xThreadsPost.targetIdByKey,
+              firstComment: draftAfterRemove.firstComment,
+              instagramFormat: draftAfterRemove.instagramFormat,
+              mediaIds: draftAfterRemove.mediaIds,
+              mode: "draft",
+              platforms: draftAfterRemove.platforms,
+              preservedParts: draftAfterRemove.preservedParts,
+              scheduledAt: null,
+              text: draftAfterRemove.text,
+              threadFollowUp: draftAfterRemove.threadFollowUp,
+              tiktokMode: draftAfterRemove.tiktokMode,
+              timeZone: "UTC",
+              title: draftAfterRemove.title,
+              workspaceId: "ws_northstar",
+              xOverrideText: draftAfterRemove.xOverrideText,
+              xThreadFollowUpOverride: draftAfterRemove.xThreadFollowUpOverride ?? null,
+            }),
+          ),
+        );
+        assert.isTrue(removeRes.ok);
+        const removeSaved = decodeWirePostPayload(removeCalls[0]?.payloadJson ?? "{}");
+        assert.deepStrictEqual(removeSaved.parts.map(normalizePart), [
+          { mediaIds: ["media_1"], text: "Shared part 1 announcement" },
+          {
+            altTextByMediaId: { media_2: "Threads slide 2 alt" },
+            mediaIds: ["media_2"],
+            text: "Shared part 2 with media",
+          },
+          { mediaIds: [], text: "Shared part 3 closing" },
+        ]);
+        const removeXTarget = removeSaved.targets.find((item) => item.platform === "x");
+        assert.deepStrictEqual(removeXTarget?.overrideParts?.map(normalizePart), [
+          { mediaIds: ["media_1"], text: "Short X hook" },
+        ]);
+
+        // Case B: X (1-part override with link) + Bluesky (3 shared parts with media on part 2) -> MovedXLinkToSelfReply
+        const [xBskyPost] = mapDomainPostsViewToSamplePosts(
+          {
+            post_x_bsky_move: {
+              parts: sharedThreeParts,
+              previewText: "Shared part 1 announcement",
+              scheduledAt: null,
+              status: "draft",
+              targets: [
+                {
+                  overrideParts: xOnePartWithLink,
+                  platform: "x",
+                  socialAccountId: "sa_x_1",
+                  targetId: "tgt_x_1",
+                },
+                {
+                  platform: "bluesky",
+                  socialAccountId: "sa_bsky_1",
+                  targetId: "tgt_bsky_1",
+                },
+              ],
+              title: "X 1-part + Bluesky 3-part",
+            },
+          },
+          [],
+          "UTC",
+        );
+        assert.isDefined(xBskyPost);
+
+        const bskyWs = {
+          ...baseWs,
+          connections: [...testConnections],
+          posts: [xBskyPost, ...baseWs.posts],
+        };
+        const moveStory = yield* Story.make(App, {
+          route: AppRoute.Publish({ params: { workspace: bskyWs.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${bskyWs.slug}/publish`)));
+        moveStory.loaded("persistedWorkspace", snapshot);
+        moveStory.send(
+          AppMessage.BrowserSessionHydrated({
+            authenticated: true,
+            billingEnabled: false,
+            email: "maya@northstar.example",
+            githubEnabled: false,
+            googleEnabled: false,
+            name: "Maya",
+            oauthProviders: null,
+            sessionEpoch: moveStory.model.sessionEpoch,
+            sessions: [],
+            twoFactorEnabled: false,
+            userId: "user_1",
+            workspaces: [bskyWs],
+          }),
+        );
+        moveStory.loaded("persistedWorkspace", moveStory.model.snapshot);
+        moveStory.send(AppMessage.OpenedPostInComposer({ postId: xBskyPost.id }));
+        moveStory.resolve(
+          AppNavigation.PublishPost.push({
+            params: { postId: xBskyPost.id, workspace: bskyWs.slug },
+          }),
+          "navigated",
+        );
+        moveStory.send(AppMessage.MovedXLinkToSelfReply());
+
+        const draftAfterMove = moveStory.model.composerDraft;
+        assert.equal(draftAfterMove.threadFollowUp, "Shared part 2 with media");
+        assert.equal(draftAfterMove.xOverrideText, "Short X hook");
+        assert.equal(draftAfterMove.xThreadFollowUpOverride, "Link: https://peal.social/docs");
+
+        const moveCalls: CapturedRpcCall[] = [];
+        const moveRes = yield* Effect.promise(() =>
+          withMockLiveFetch(makeRpcCaptureFetch(moveCalls), () =>
+            savePostRpc({
+              altTextByMediaId: xBskyPost.altTextByMediaId,
+              connections: testConnections,
+              editingPostId: draftAfterMove.editingPostId,
+              existingTargetIdByKey: xBskyPost.targetIdByKey,
+              firstComment: draftAfterMove.firstComment,
+              instagramFormat: draftAfterMove.instagramFormat,
+              mediaIds: draftAfterMove.mediaIds,
+              mode: "draft",
+              platforms: draftAfterMove.platforms,
+              preservedParts: draftAfterMove.preservedParts,
+              scheduledAt: null,
+              text: draftAfterMove.text,
+              threadFollowUp: draftAfterMove.threadFollowUp,
+              tiktokMode: draftAfterMove.tiktokMode,
+              timeZone: "UTC",
+              title: draftAfterMove.title,
+              workspaceId: "ws_northstar",
+              xOverrideText: draftAfterMove.xOverrideText,
+              xThreadFollowUpOverride: draftAfterMove.xThreadFollowUpOverride ?? null,
+            }),
+          ),
+        );
+        assert.isTrue(moveRes.ok);
+        const moveSaved = decodeWirePostPayload(moveCalls[0]?.payloadJson ?? "{}");
+        assert.deepStrictEqual(moveSaved.parts.map(normalizePart), [
+          { mediaIds: ["media_1"], text: "Shared part 1 announcement" },
+          {
+            altTextByMediaId: { media_2: "Threads slide 2 alt" },
+            mediaIds: ["media_2"],
+            text: "Shared part 2 with media",
+          },
+          { mediaIds: [], text: "Shared part 3 closing" },
+        ]);
+        const moveXTarget = moveSaved.targets.find((item) => item.platform === "x");
+        assert.deepStrictEqual(moveXTarget?.overrideParts?.map(normalizePart), [
+          { mediaIds: ["media_1"], text: "Short X hook" },
+          { mediaIds: [], text: "Link: https://peal.social/docs" },
+        ]);
+      }),
+  );
+
+  // 8. Opus review regression 3: multi-account Bluesky (1-of-2 and 2-of-2 own versions) validation & notices.
+  it.effect(
+    "validates both shared and own-version content and renders accurate notices for 1-of-2 and 2-of-2 Bluesky accounts",
+    () =>
+      Effect.gen(function* () {
+        const twoBlueskyConnections: readonly SampleConnection[] = [
+          {
+            expiresInDays: 30,
+            handle: "@northstar.bsky.social",
+            health: "connected",
+            id: "sa_bsky_1",
+            name: "Northstar Main",
+            platform: "bluesky",
+            xAnalyticsOptIn: false,
+          },
+          {
+            expiresInDays: 30,
+            handle: "@northstar-eu.bsky.social",
+            health: "connected",
+            id: "sa_bsky_2",
+            name: "Northstar EU",
+            platform: "bluesky",
+            xAnalyticsOptIn: false,
+          },
+        ];
+
+        const overLimitText = "b".repeat(320);
+
+        // Case 1: 1-of-2 Bluesky accounts has a short own version; account 2 publishes the over-limit shared text.
+        const [oneOfTwoPost] = mapDomainPostsViewToSamplePosts(
+          {
+            post_bsky_1of2: {
+              parts: [{ mediaIds: [], text: overLimitText }],
+              previewText: overLimitText,
+              scheduledAt: null,
+              status: "draft",
+              targets: [
+                {
+                  overrideParts: [{ mediaIds: [], text: "Short EU custom version" }],
+                  platform: "bluesky",
+                  socialAccountId: "sa_bsky_1",
+                  targetId: "tgt_bsky_1",
+                },
+                {
+                  platform: "bluesky",
+                  socialAccountId: "sa_bsky_2",
+                  targetId: "tgt_bsky_2",
+                },
+              ],
+              title: "1 of 2 Bluesky overrides",
+            },
+          },
+          [],
+          "UTC",
+        );
+        assert.isDefined(oneOfTwoPost);
+
+        const oneOfTwoDraft = postToDraft(oneOfTwoPost, "UTC");
+        const oneOfTwoEval = evaluateComposerDraft(
+          oneOfTwoDraft,
+          testMediaAssets,
+          true,
+          twoBlueskyConnections,
+        );
+        assert.isTrue(oneOfTwoEval.hasBlockingIssues);
+        const oneOfTwoBsky = oneOfTwoEval.platformValidations.find(
+          (entry) => entry.platform === "bluesky",
+        );
+        assert.isDefined(oneOfTwoBsky);
+        assert.equal(oneOfTwoBsky.length, 320);
+        assert.isTrue(oneOfTwoBsky.issues.some((issue) => issue.code === "text_too_long"));
+
+        const oneOfTwoScene = yield* HtmlScene.make(
+          makeComposerSceneComponent(oneOfTwoPost, true, twoBlueskyConnections),
+          {},
+        );
+        oneOfTwoScene.expect(Locator.text("1 Bluesky account has its own version")).toExist();
+        oneOfTwoScene
+          .expect(
+            Locator.text(
+              "It was set through the API or MCP. Changes to the text or media here apply only to your other Bluesky account.",
+            ),
+          )
+          .toExist();
+
+        // Case 2: 2-of-2 Bluesky accounts both have own versions.
+        // Subcase 2a: shared text is over limit, both own versions are valid -> NOT blocked!
+        const [twoOfTwoValidPost] = mapDomainPostsViewToSamplePosts(
+          {
+            post_bsky_2of2_ok: {
+              parts: [{ mediaIds: [], text: overLimitText }],
+              previewText: overLimitText,
+              scheduledAt: null,
+              status: "draft",
+              targets: [
+                {
+                  overrideParts: [{ mediaIds: [], text: "Main Bluesky copy" }],
+                  platform: "bluesky",
+                  socialAccountId: "sa_bsky_1",
+                  targetId: "tgt_bsky_1",
+                },
+                {
+                  overrideParts: [{ mediaIds: [], text: "EU Bluesky copy" }],
+                  platform: "bluesky",
+                  socialAccountId: "sa_bsky_2",
+                  targetId: "tgt_bsky_2",
+                },
+              ],
+              title: "2 of 2 Bluesky valid overrides",
+            },
+          },
+          [],
+          "UTC",
+        );
+        assert.isDefined(twoOfTwoValidPost);
+
+        const twoOfTwoValidEval = evaluateComposerDraft(
+          postToDraft(twoOfTwoValidPost, "UTC"),
+          testMediaAssets,
+          true,
+          twoBlueskyConnections,
+        );
+        assert.isFalse(twoOfTwoValidEval.hasBlockingIssues);
+
+        // Subcase 2b: account 2's own version exceeds 300 graphemes -> blocked, and notice is shown!
+        const [twoOfTwoBadPost] = mapDomainPostsViewToSamplePosts(
+          {
+            post_bsky_2of2_bad: {
+              parts: [{ mediaIds: [], text: "Short shared copy" }],
+              previewText: "Short shared copy",
+              scheduledAt: null,
+              status: "draft",
+              targets: [
+                {
+                  overrideParts: [{ mediaIds: [], text: "Main Bluesky copy" }],
+                  platform: "bluesky",
+                  socialAccountId: "sa_bsky_1",
+                  targetId: "tgt_bsky_1",
+                },
+                {
+                  overrideParts: [
+                    { mediaIds: [], text: overLimitText },
+                    { mediaIds: [], text: "EU reply" },
+                    { mediaIds: [], text: overLimitText },
+                  ],
+                  platform: "bluesky",
+                  socialAccountId: "sa_bsky_2",
+                  targetId: "tgt_bsky_2",
+                },
+              ],
+              title: "2 of 2 Bluesky over limit",
+            },
+          },
+          [],
+          "UTC",
+        );
+        assert.isDefined(twoOfTwoBadPost);
+
+        const twoOfTwoBadEval = evaluateComposerDraft(
+          postToDraft(twoOfTwoBadPost, "UTC"),
+          testMediaAssets,
+          true,
+          twoBlueskyConnections,
+        );
+        assert.isTrue(twoOfTwoBadEval.hasBlockingIssues);
+        const twoOfTwoBsky = twoOfTwoBadEval.platformValidations.find(
+          (entry) => entry.platform === "bluesky",
+        );
+        assert.isDefined(twoOfTwoBsky);
+        assert.equal(twoOfTwoBsky.length, 320);
+        assert.isTrue(twoOfTwoBsky.issues.some((issue) => issue.code === "text_too_long"));
+        assert.isTrue(twoOfTwoBsky.issues.some((issue) => issue.code === "trailing_part_too_long"));
+
+        const twoOfTwoScene = yield* HtmlScene.make(
+          makeComposerSceneComponent(twoOfTwoBadPost, true, twoBlueskyConnections),
+          {},
+        );
+        twoOfTwoScene.expect(Locator.text("2 Bluesky accounts have their own versions")).toExist();
+        twoOfTwoScene
+          .expect(
+            Locator.text(
+              "They were set through the API or MCP. Changes to the text or media here do not apply to them.",
+            ),
+          )
+          .toExist();
       }),
   );
 });

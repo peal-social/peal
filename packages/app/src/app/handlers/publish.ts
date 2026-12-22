@@ -1,4 +1,5 @@
 import { maxPostTitleLength } from "@peal/domain";
+import { platformRules } from "@peal/shared/PostText";
 import { isXLinkPostBlocked } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -221,6 +222,16 @@ const collectPostAltTextByMediaId = (
 
   return Object.keys(result).length > 0 ? result : undefined;
 };
+
+const hasOwnXFollowUp = (draft: ComposerDraft): boolean =>
+  draft.xThreadFollowUpOverride !== undefined && draft.xThreadFollowUpOverride !== null;
+
+const hasOtherThreadPlatform = (draft: ComposerDraft): boolean =>
+  draft.platforms.some(
+    (platform) =>
+      platform !== "x" &&
+      (platformRules[platform].followUps?.kind === "thread" || platform === "threads"),
+  );
 
 const buildSavePostCommandArgs = (input: {
   readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
@@ -915,15 +926,18 @@ export const publishHandlers = {
   },
 
   MovedXLinkToSelfReply: ($: AppUpdate<"MovedXLinkToSelfReply">) => {
-    const moved = stripXLinksToReply($.model.composerDraft);
+    const draft = $.model.composerDraft;
+    const moved = stripXLinksToReply(draft);
+    const keepSharedFollowUp = hasOwnXFollowUp(draft) || hasOtherThreadPlatform(draft);
 
     return $.evolve({
       composerDraft: {
-        ...$.model.composerDraft,
-        threadFollowUp: moved.replyText,
+        ...draft,
+        ...(keepSharedFollowUp
+          ? { xThreadFollowUpOverride: moved.replyText }
+          : { threadFollowUp: moved.replyText, xThreadFollowUpOverride: null }),
         xLinkCapConfirmed: false,
         xOverrideText: moved.cleanedText,
-        xThreadFollowUpOverride: null,
       },
     });
   },
@@ -1347,15 +1361,16 @@ export const publishHandlers = {
   },
 
   RemovedXLinksForCloud: ($: AppUpdate<"RemovedXLinksForCloud">) => {
-    const stripped = stripXLinksForCloud($.model.composerDraft);
+    const draft = $.model.composerDraft;
+    const stripped = stripXLinksForCloud(draft);
     const seq = $.model.nextSeq;
-    const hasBluesky = $.model.composerDraft.platforms.includes("bluesky");
+    const keepSharedFollowUp = hasOwnXFollowUp(draft) || hasOtherThreadPlatform(draft);
 
     return $.evolve({
       composerDraft: {
-        ...$.model.composerDraft,
-        // Preserve shared threadFollowUp intact for Bluesky by placing X-stripped follow-up in xThreadFollowUpOverride!
-        ...(hasBluesky
+        ...draft,
+        // Preserve shared threadFollowUp when X already has its own reply override or another thread platform is selected.
+        ...(keepSharedFollowUp
           ? { xThreadFollowUpOverride: stripped.replyText }
           : { threadFollowUp: stripped.replyText, xThreadFollowUpOverride: null }),
         xLinkCapConfirmed: false,
