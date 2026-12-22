@@ -67,6 +67,7 @@ import {
   MediaStorage,
   MediaStorageMemory,
   MULTIPART_THRESHOLD_BYTES,
+  sanitizeFilename,
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
@@ -2202,8 +2203,8 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               }
 
               const mediaId = `med_${randomTokenHex(10)}`;
-              const safeName = payload.fileName.replaceAll(/[^a-zA-Z0-9._-]/g, "-").slice(0, 120);
-              const objectKey = `workspaces/${workspaceId}/media/${mediaId}/${safeName || "asset.bin"}`;
+              const safeName = sanitizeFilename(payload.fileName);
+              const objectKey = `workspaces/${workspaceId}/media/${mediaId}/${safeName}`;
               const publicUrl = safeUrl.value.toString();
 
               if (Option.isSome(maybeOpStore)) {
@@ -2214,7 +2215,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     byteSize: 0,
                     contentType: resolvedMimeType,
                     createdAtIso: nowIso,
-                    fileName: safeName || "asset.bin",
+                    fileName: safeName,
                     mediaAssetId: mediaId,
                     objectKey,
                     publicUrl,
