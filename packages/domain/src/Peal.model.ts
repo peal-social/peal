@@ -33,6 +33,8 @@ import {
   WorkspacePosts,
 } from "./publishing/Publishing.model.ts";
 import { Queue, WebhookEndpoint } from "./publishing/QueueAndWebhooks.aggregate.ts";
+import { WorkspaceQueueSlots } from "./publishing/WorkspaceQueueSlots.view.ts";
+import { WorkspaceWebhooks } from "./publishing/WorkspaceWebhooks.view.ts";
 import { ReviewBatch, ReviewsHandlers, WorkspaceReviews } from "./reviews/Reviews.model.ts";
 
 /**
@@ -71,6 +73,8 @@ export class Peal extends Domain.Model("Peal", {
     WorkspaceConnections,
     WorkspaceEntitlements,
     WorkspacePosts,
+    WorkspaceQueueSlots,
+    WorkspaceWebhooks,
     WorkspaceReviews,
     WorkspaceAds,
     WorkspaceAnalytics,

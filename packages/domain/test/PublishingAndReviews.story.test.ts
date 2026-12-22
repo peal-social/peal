@@ -1,6 +1,8 @@
+import * as Domain from "@alchemy.run/domain";
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, expect, it } from "@effect/vitest";
 import {
+  ApiKeyId,
   MediaAssetId,
   PostId,
   PostTargetId,
@@ -11,7 +13,14 @@ import {
   WorkspaceId,
 } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
+import { LocalTime } from "@peal/shared/WallClock";
+import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Headers from "effect/http/Headers";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { MediaAsset } from "../src/publishing/MediaAsset.aggregate.ts";
@@ -54,6 +63,10 @@ import {
   WorkspacePosts,
 } from "../src/publishing/Publishing.model.ts";
 import {
+  ChangeQueueSlots,
+  ConfigureQueueSlots,
+  Queue,
+  QueueSlotsConfigured,
   RegisterWebhookEndpoint,
   RevokeWebhookEndpoint,
   WebhookAlreadyExists,
@@ -61,6 +74,11 @@ import {
   WebhookEndpointRegistered,
   WebhookEndpointRevoked,
 } from "../src/publishing/QueueAndWebhooks.aggregate.ts";
+import { WorkspaceQueueSlots } from "../src/publishing/WorkspaceQueueSlots.view.ts";
+import {
+  WorkspaceWebhooks,
+  WorkspaceWebhooksViewState,
+} from "../src/publishing/WorkspaceWebhooks.view.ts";
 import {
   CreateReviewBatch,
   InvalidReviewToken,
@@ -74,9 +92,10 @@ import {
   RevokeReviewBatch,
   WorkspaceReviews,
 } from "../src/reviews/Reviews.model.ts";
-import { humanMember, mcpMember, system, visitor } from "../src/shared/Actor.ts";
+import { apiKeyMember, humanMember, mcpMember, system, visitor } from "../src/shared/Actor.ts";
 import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
 import { Forbidden, HumanSessionRequired } from "../src/shared/Rejections.ts";
+import { Session } from "../src/shared/Session.middleware.ts";
 
 const publishingStory = Story.make(Publishing, {
   layer: PublishingHandlers,
@@ -2239,4 +2258,333 @@ describe("Publishing & Reviews models", () => {
     ]);
     expect(duplicateExact[tgt1]?.status).toBe("pending");
   });
+
+  it.effect(
+    "projects active webhook endpoints in WorkspaceWebhooks per workspace and removes revoked endpoints",
+    () => {
+      const wsOther = WorkspaceId.make("ws_pub_other");
+      const otherOwnerId = UserId.make("usr_other_owner");
+      const hook1 = WebhookEndpointId.make("wh_view_1");
+      const hook2 = WebhookEndpointId.make("wh_view_2");
+      const hookOther = WebhookEndpointId.make("wh_view_other");
+      const hook1Ref = WebhookEndpoint.ref(hook1);
+      const hook2Ref = WebhookEndpoint.ref(hook2);
+      const hookOtherRef = WebhookEndpoint.ref(hookOther);
+
+      return publishingStory(
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new RegisterWebhookEndpoint({
+            endpointId: hook1,
+            events: ["post.published", "post.failed"],
+            secret: Redacted.make("whsec_synthetic_hook_one_0001"),
+            url: "https://hooks.one.example/peal",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          hook1Ref,
+          new WebhookEndpointRegistered({
+            endpointId: hook1,
+            events: ["post.published", "post.failed"],
+            secret: Redacted.make("whsec_synthetic_hook_one_0001"),
+            url: "https://hooks.one.example/peal",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ endpointId: hook1 }),
+        Story.when(
+          new RegisterWebhookEndpoint({
+            endpointId: hook2,
+            events: ["social_account.reconnect_required"],
+            secret: Redacted.make("whsec_synthetic_hook_two_0002"),
+            url: "https://hooks.two.example/peal",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          hook2Ref,
+          new WebhookEndpointRegistered({
+            endpointId: hook2,
+            events: ["social_account.reconnect_required"],
+            secret: Redacted.make("whsec_synthetic_hook_two_0002"),
+            url: "https://hooks.two.example/peal",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ endpointId: hook2 }),
+        Story.provide(CurrentActor, humanMember(wsOther, otherOwnerId, "owner")),
+        Story.when(
+          new RegisterWebhookEndpoint({
+            endpointId: hookOther,
+            events: ["post.scheduled"],
+            secret: Redacted.make("whsec_synthetic_hook_other_0003"),
+            url: "https://hooks.other.example/peal",
+            workspaceId: wsOther,
+          }),
+        ),
+        Story.then(
+          hookOtherRef,
+          new WebhookEndpointRegistered({
+            endpointId: hookOther,
+            events: ["post.scheduled"],
+            secret: Redacted.make("whsec_synthetic_hook_other_0003"),
+            url: "https://hooks.other.example/peal",
+            workspaceId: wsOther,
+          }),
+        ),
+        Story.replied({ endpointId: hookOther }),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(new RevokeWebhookEndpoint({ endpointId: hook1, workspaceId: wsId })),
+        Story.then(hook1Ref, new WebhookEndpointRevoked({ endpointId: hook1, workspaceId: wsId })),
+        Story.view(WorkspaceWebhooks, wsId, (view) => {
+          expect(Object.keys(view.endpoints)).toEqual([hook2]);
+          const remaining = view.endpoints[hook2];
+          expect(remaining?.url).toBe("https://hooks.two.example/peal");
+          expect(remaining?.events).toEqual(["social_account.reconnect_required"]);
+          expect(DateTime.isDateTime(remaining?.createdAt)).toBe(true);
+        }),
+        Story.view(WorkspaceWebhooks, wsOther, (view) => {
+          expect(Object.keys(view.endpoints)).toEqual([hookOther]);
+          expect(view.endpoints[hookOther]?.url).toBe("https://hooks.other.example/peal");
+        }),
+      );
+    },
+  );
+
+  it.effect(
+    "prevents WorkspaceWebhooks signing secret leak in both view state and emitted /rpc events",
+    () => {
+      const hookId = WebhookEndpointId.make("wh_secret_guard");
+      const hookRef = WebhookEndpoint.ref(hookId);
+      const rawSecret = "whsec_synthetic_never_leak_9876543210";
+
+      // Without `events: []`, Domain.View re-emits source events (`WebhookEndpointRegistered`,
+      // including `secret`) to `/rpc` `WorkspaceWebhooks.events` callers.
+      expect(WorkspaceWebhooks.definition.events).toEqual([]);
+      // `WorkspaceQueueSlots` needs `version: 1` (with `key: Queue`) so cold reads populate
+      // pre-existing slots before answering instead of returning `null`.
+      expect(WorkspaceQueueSlots.definition.version).toBe(1);
+
+      return publishingStory(
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new RegisterWebhookEndpoint({
+            endpointId: hookId,
+            events: ["post.published"],
+            secret: Redacted.make(rawSecret),
+            url: "https://hooks.guard.example/peal",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          hookRef,
+          new WebhookEndpointRegistered({
+            endpointId: hookId,
+            events: ["post.published"],
+            secret: Redacted.make(rawSecret),
+            url: "https://hooks.guard.example/peal",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ endpointId: hookId }),
+        Story.view(WorkspaceWebhooks, wsId, (view) => {
+          const encoded = Schema.encodeSync(Schema.fromJsonString(WorkspaceWebhooksViewState))(
+            view,
+          );
+          expect(encoded).not.toContain("whsec_");
+          expect(encoded).not.toContain(rawSecret);
+          expect(encoded).toContain("https://hooks.guard.example/peal");
+        }),
+        Story.emitted(WorkspaceWebhooks, wsId, []),
+      );
+    },
+  );
+
+  it.effect(
+    "enforces owner-only webhooks:manage / workspace:write reads on WorkspaceWebhooks and workspace:read on WorkspaceQueueSlots",
+    () => {
+      const wsOther = WorkspaceId.make("ws_other_auth");
+      const editorId = UserId.make("usr_editor");
+      const approverId = UserId.make("usr_approver");
+      const otherOwnerId = UserId.make("usr_other_owner");
+      const keyRead = ApiKeyId.make("key_read_only");
+      const keyWrite = ApiKeyId.make("key_owner_write");
+
+      const ownerActor = humanMember(wsId, ownerId, "owner");
+      const actorsByToken = new Map<string, ReturnType<typeof humanMember>>([
+        ["approver", humanMember(wsId, approverId, "approver")],
+        ["editor", humanMember(wsId, editorId, "editor")],
+        ["keyRead", apiKeyMember(wsId, ownerId, "owner", keyRead, ["workspace:read"])],
+        [
+          "keyWrite",
+          apiKeyMember(wsId, ownerId, "owner", keyWrite, ["workspace:read", "workspace:write"]),
+        ],
+        ["otherOwner", humanMember(wsOther, otherOwnerId, "owner")],
+        ["owner", ownerActor],
+      ]);
+
+      class PublishingReadAuthApi extends Domain.Api("PublishingReadAuthApi", {
+        model: Publishing,
+      }) {}
+
+      const testSessionLayer = Layer.succeed(Session, (effect, options) => {
+        const token = Headers.get(options.headers, "x-test-actor").pipe(
+          Option.getOrElse(() => "owner"),
+        );
+        const actor = actorsByToken.get(token) ?? ownerActor;
+
+        return Effect.provideService(effect, CurrentActor, actor);
+      });
+
+      const testDispatcherLayer = Layer.succeed(PublishDispatcher, {
+        cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
+        emitWebhook: () => Effect.succeed({ queued: true }),
+        enqueueLiveVerification: () => Effect.succeed({ queued: true }),
+        enqueueScheduledPublish: () => Effect.succeed({ queued: true }),
+      });
+
+      const runtimeLayer = PublishingReadAuthApi.layerClientInProcess.pipe(
+        Layer.provideMerge(Publishing.layer(PublishingHandlers)),
+        Layer.provide(Layer.mergeAll(Domain.InMemory, testSessionLayer, testDispatcherLayer)),
+      );
+
+      return Effect.gen(function* () {
+        const client = yield* PublishingReadAuthApi.Client;
+        const headersFor = (token: string) => Headers.fromInput({ "x-test-actor": token });
+
+        const ownerWh = yield* Effect.exit(
+          client.WorkspaceWebhooks.get(wsId, { headers: headersFor("owner") }),
+        );
+        expect(Exit.isSuccess(ownerWh)).toBe(true);
+
+        const keyWriteWh = yield* Effect.exit(
+          client.WorkspaceWebhooks.get(wsId, { headers: headersFor("keyWrite") }),
+        );
+        expect(Exit.isSuccess(keyWriteWh)).toBe(true);
+
+        for (const deniedToken of ["editor", "approver", "keyRead", "otherOwner"]) {
+          const deniedWh = yield* Effect.exit(
+            client.WorkspaceWebhooks.get(wsId, { headers: headersFor(deniedToken) }),
+          );
+          expect(Exit.isFailure(deniedWh)).toBe(true);
+          if (Exit.isFailure(deniedWh)) {
+            const err = Cause.findErrorOption(deniedWh.cause);
+            expect(Option.isSome(err) && err.value._tag === "Forbidden").toBe(true);
+          }
+        }
+
+        // WorkspaceQueueSlots allows workspace members and read-only keys, blocks other workspaces
+        const editorSlots = yield* Effect.exit(
+          client.WorkspaceQueueSlots.get(wsId, { headers: headersFor("editor") }),
+        );
+        expect(Exit.isSuccess(editorSlots)).toBe(true);
+
+        const keyReadSlots = yield* Effect.exit(
+          client.WorkspaceQueueSlots.get(wsId, { headers: headersFor("keyRead") }),
+        );
+        expect(Exit.isSuccess(keyReadSlots)).toBe(true);
+
+        const otherSlots = yield* Effect.exit(
+          client.WorkspaceQueueSlots.get(wsId, { headers: headersFor("otherOwner") }),
+        );
+        expect(Exit.isFailure(otherSlots)).toBe(true);
+        if (Exit.isFailure(otherSlots)) {
+          const err = Cause.findErrorOption(otherSlots.cause);
+          expect(Option.isSome(err) && err.value._tag === "Forbidden").toBe(true);
+        }
+      }).pipe(Effect.provide(runtimeLayer));
+    },
+  );
+
+  it.effect(
+    "applies ChangeQueueSlots deltas atomically, preserves multiple slots on the same day, and merges concurrent devices",
+    () => {
+      const tz = TimeZone.make("Europe/Paris");
+      const mon0900 = { dayOfWeek: 1, time: LocalTime.make({ hour: 9, minute: 0 }) };
+      const mon1430 = { dayOfWeek: 1, time: LocalTime.make({ hour: 14, minute: 30 }) };
+      const wed1430 = { dayOfWeek: 3, time: LocalTime.make({ hour: 14, minute: 30 }) };
+      const fri1800 = { dayOfWeek: 5, time: LocalTime.make({ hour: 18, minute: 0 }) };
+      const queueRef = Queue.ref(wsId);
+
+      return publishingStory(
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        // Two devices without shared local state: A adds Monday 09:00, B adds Wednesday 14:30 -> both remain
+        Story.when(
+          new ChangeQueueSlots({
+            add: [mon0900],
+            remove: [],
+            timeZone: tz,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          queueRef,
+          new QueueSlotsConfigured({
+            slots: [mon0900],
+            timeZone: tz,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.when(
+          new ChangeQueueSlots({
+            add: [wed1430],
+            remove: [],
+            timeZone: tz,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          queueRef,
+          new QueueSlotsConfigured({
+            slots: [mon0900, wed1430],
+            timeZone: tz,
+            workspaceId: wsId,
+          }),
+        ),
+        // Same-day second slot (Mon 14:30), duplicate (Mon 09:00), remove missing (Fri 18:00),
+        // remove existing (Wed 14:30), and same slot in both add+remove (Mon 09:00 -> add wins)
+        Story.when(
+          new ChangeQueueSlots({
+            add: [mon1430, mon0900],
+            remove: [wed1430, fri1800, mon0900],
+            timeZone: tz,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          queueRef,
+          new QueueSlotsConfigured({
+            slots: [mon0900, mon1430],
+            timeZone: tz,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.view(WorkspaceQueueSlots, queueRef, {
+          slots: [mon0900, mon1430],
+          timeZone: tz,
+        }),
+        // Verify ConfigureQueueSlots still works alongside ChangeQueueSlots
+        Story.when(
+          new ConfigureQueueSlots({
+            slots: [fri1800],
+            timeZone: tz,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          queueRef,
+          new QueueSlotsConfigured({
+            slots: [fri1800],
+            timeZone: tz,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.view(WorkspaceQueueSlots, queueRef, {
+          slots: [fri1800],
+          timeZone: tz,
+        }),
+      );
+    },
+  );
 });

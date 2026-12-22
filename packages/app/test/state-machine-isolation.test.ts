@@ -462,15 +462,6 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           savePersistedSessionScope(userId, wsA.id);
           saveWorkspaceLocalMeta(userId, wsA.id, {
             clientConnectLink: "https://app.peal.example/connect/con_synthetic_switch_1",
-            webhooks: [
-              {
-                active: true,
-                events: ["post.published"],
-                id: "wh_switch_1",
-                lastDeliveryStatus: "200 OK",
-                url: "https://hooks.acme.example/switch",
-              },
-            ],
           });
           assert.isNotNull(readWorkspaceLocalMeta(userId, wsA.id));
 

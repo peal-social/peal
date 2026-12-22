@@ -1,9 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
+  ChangeQueueSlots,
   CreatePost,
   CreateWorkspace,
   EraseWorkspace,
   PealApi,
+  RegisterWebhookEndpoint,
   SchedulePost,
 } from "@peal/domain";
 import {
@@ -40,9 +42,11 @@ import {
   PostTargetId,
   SocialAccountId,
   UserId,
+  WebhookEndpointId,
   WorkspaceId,
 } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
+import { LocalTime } from "@peal/shared/WallClock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -63,6 +67,74 @@ const describePostgres = describe.skipIf(
 
 const escapeLike = (value: string): string =>
   value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
+
+const seedAndFlushTargetViews = (input: {
+  readonly auth: (typeof AuthService)["Service"];
+  readonly ownerTarget: UserId;
+  readonly peal: (typeof PealApi.Client)["Service"];
+  readonly suffix: string;
+  readonly wsTarget: WorkspaceId;
+}) =>
+  Effect.gen(function* runSeedAndFlushTargetViews() {
+    yield* input.auth.registerSession({
+      role: "owner",
+      secondFactor: true,
+      token: `pg_erase_owner_${input.suffix}`,
+      userId: input.ownerTarget,
+      workspaceId: input.wsTarget,
+    });
+
+    const targetOwnerHeaders = Headers.fromInput({
+      authorization: `Bearer pg_erase_owner_${input.suffix}`,
+    });
+
+    const targetHookId = WebhookEndpointId.make(`wh_erase_${input.suffix}`);
+
+    yield* input.peal.RegisterWebhookEndpoint(
+      new RegisterWebhookEndpoint({
+        endpointId: targetHookId,
+        events: ["post.published"],
+        secret: Redacted.make("whsec_synthetic_erase_target_012345"),
+        url: "https://hooks.erase-target.example/peal",
+        workspaceId: input.wsTarget,
+      }),
+      { consistency: "strong", headers: targetOwnerHeaders }
+    );
+    yield* input.peal.ChangeQueueSlots(
+      new ChangeQueueSlots({
+        add: [
+          {
+            dayOfWeek: 2,
+            time: LocalTime.make({ hour: 11, minute: 0 }),
+          },
+        ],
+        remove: [],
+        timeZone: TimeZone.make("UTC"),
+        workspaceId: input.wsTarget,
+      }),
+      { consistency: "strong", headers: targetOwnerHeaders }
+    );
+
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const [whReady, slotsReady] = yield* Effect.all([
+        input.peal.WorkspaceWebhooks.get(input.wsTarget, {
+          headers: targetOwnerHeaders,
+        }),
+        input.peal.WorkspaceQueueSlots.get(input.wsTarget, {
+          headers: targetOwnerHeaders,
+        }),
+      ]);
+
+      if (
+        whReady?.endpoints[targetHookId] !== undefined &&
+        (slotsReady?.slots.length ?? 0) === 1
+      ) {
+        break;
+      }
+
+      yield* Effect.sleep(Duration.millis(25));
+    }
+  });
 
 const ScimRotateResponse = Schema.fromJsonString(
   Schema.Struct({
@@ -179,6 +251,7 @@ describePostgres(
           const postId = PostId.make(`post_pg_${suffix}`);
           const targetId = PostTargetId.make(`tgt_pg_${suffix}`);
           const socialAccountId = SocialAccountId.make(`soc_pg_${suffix}`);
+          const webhookEndpointId = WebhookEndpointId.make(`wh_pg_${suffix}`);
           const slug = `pg-durable-${suffix}`;
 
           let scimBearerToken = "";
@@ -279,6 +352,34 @@ describePostgres(
                     workspaceId,
                   }),
                   { headers: ownerHeaders }
+                );
+
+                yield* peal.RegisterWebhookEndpoint(
+                  new RegisterWebhookEndpoint({
+                    endpointId: webhookEndpointId,
+                    events: ["post.published", "post.failed"],
+                    secret: Redacted.make(
+                      "whsec_synthetic_pg_durable_0123456789"
+                    ),
+                    url: "https://hooks.durable.example/peal",
+                    workspaceId,
+                  }),
+                  { consistency: "strong", headers: ownerHeaders }
+                );
+
+                yield* peal.ChangeQueueSlots(
+                  new ChangeQueueSlots({
+                    add: [
+                      {
+                        dayOfWeek: 1,
+                        time: LocalTime.make({ hour: 9, minute: 30 }),
+                      },
+                    ],
+                    remove: [],
+                    timeZone: TimeZone.make("Europe/Paris"),
+                    workspaceId,
+                  }),
+                  { consistency: "strong", headers: ownerHeaders }
                 );
 
                 yield* vault.storeSocialCredential({
@@ -425,18 +526,31 @@ describePostgres(
 
                 // Wait briefly for async view projections to flush into alchemy_domain_objects
                 for (let attempt = 0; attempt < 40; attempt += 1) {
-                  const [membersReady, postsReady] = yield* Effect.all([
+                  const [
+                    membersReady,
+                    postsReady,
+                    webhooksReady,
+                    queueSlotsReady,
+                  ] = yield* Effect.all([
                     peal.WorkspaceMembers.get(workspaceId, {
                       headers: ownerHeaders,
                     }),
                     peal.WorkspacePosts.get(workspaceId, {
                       headers: ownerHeaders,
                     }),
+                    peal.WorkspaceWebhooks.get(workspaceId, {
+                      headers: ownerHeaders,
+                    }),
+                    peal.WorkspaceQueueSlots.get(workspaceId, {
+                      headers: ownerHeaders,
+                    }),
                   ]);
 
                   if (
                     membersReady !== null &&
-                    postsReady?.posts[postId]?.status === "scheduled"
+                    postsReady?.posts[postId]?.status === "scheduled" &&
+                    webhooksReady?.endpoints[webhookEndpointId] !== undefined &&
+                    (queueSlotsReady?.slots.length ?? 0) === 1
                   ) {
                     break;
                   }
@@ -503,6 +617,34 @@ describePostgres(
                 expect(postsView).not.toBeNull();
                 expect(postsView?.posts[postId]).toBeDefined();
                 expect(postsView?.posts[postId]?.status).toBe("scheduled");
+
+                const webhooksView = yield* peal.WorkspaceWebhooks.get(
+                  workspaceId,
+                  {
+                    headers: ownerHeaders,
+                  }
+                );
+
+                expect(webhooksView).not.toBeNull();
+                expect(webhooksView?.endpoints[webhookEndpointId]?.url).toBe(
+                  "https://hooks.durable.example/peal"
+                );
+
+                const queueSlotsView = yield* peal.WorkspaceQueueSlots.get(
+                  workspaceId,
+                  {
+                    headers: ownerHeaders,
+                  }
+                );
+
+                expect(queueSlotsView).not.toBeNull();
+                expect(queueSlotsView?.slots).toEqual([
+                  {
+                    dayOfWeek: 1,
+                    time: LocalTime.make({ hour: 9, minute: 30 }),
+                  },
+                ]);
+                expect(queueSlotsView?.timeZone).toBe("Europe/Paris");
 
                 // 2. AES-256-GCM TokenVault decryption survived restart
                 const decrypted =
@@ -917,6 +1059,15 @@ describePostgres(
                   }
                 }
 
+                // Seed webhook endpoint and queue slots on wsTarget so both views are persisted before erasure
+                yield* seedAndFlushTargetViews({
+                  auth,
+                  ownerTarget,
+                  peal,
+                  suffix,
+                  wsTarget,
+                });
+
                 // Record a real domain object name from alchemy_domain_objects so we can test cold-restart alarm re-arming!
                 const sibRows = yield* sql<{ readonly object: string }>`
                 SELECT DISTINCT object FROM alchemy_domain_objects
@@ -968,9 +1119,18 @@ describePostgres(
 
                 for (const row of targetRemaining) {
                   expect(row.object).not.toContain("PostAggregate");
+                  expect(row.object).not.toBe(
+                    `Peal.WorkspaceWebhooksView/${wsTarget}`
+                  );
+                  expect(row.object).not.toBe(
+                    `Peal.WorkspaceQueueSlotsView/${wsTarget}`
+                  );
                   expect(row.key.startsWith("event:")).toBe(false);
                   expect(row.key.startsWith("outbox:")).toBe(false);
                   expect(row.value).not.toContain("Secret post content");
+                  expect(row.value).not.toContain(
+                    "whsec_synthetic_erase_target"
+                  );
                 }
 
                 // Verify sibling workspaces (ws_...0 AND wsX...) are 100% UNTOUCHED!

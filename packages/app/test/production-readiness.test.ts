@@ -994,34 +994,26 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
       "ws_1",
       {
         clientConnectLink: "https://app.peal.social/connect/con_real",
-        webhooks: [
-          {
-            active: true,
-            events: ["post.published", "ad_change.proposed"],
-            id: "wh_1",
-            lastDeliveryStatus: "Pending first event",
-            url: "https://hooks.acme.example/peal",
-          },
-        ],
       },
       memoryStorage,
     );
 
     const rawSavedMeta = memoryStorage.getItem("peal:user_1:ws_1:meta") ?? "";
     assert.notInclude(rawSavedMeta, "signingSecret");
+    assert.notInclude(rawSavedMeta, "webhooks");
 
     const loaded = readWorkspaceLocalMeta("user_1", "ws_1", memoryStorage);
     assert.equal(loaded?.clientConnectLink, "https://app.peal.social/connect/con_real");
-    assert.equal(loaded?.webhooks?.length, 1);
-    assert.isFalse("signingSecret" in (loaded?.webhooks?.[0] ?? {}));
+    assert.isFalse("webhooks" in (loaded ?? {}));
     assert.isNull(readWorkspaceLocalMeta("user_2", "ws_1", memoryStorage));
 
     // Legacy localStorage payloads containing plaintext signingSecret must decode cleanly,
-    // strip signingSecret from the hydrated metadata, and rewrite storage without it.
+    // drop the legacy webhooks block entirely, and rewrite storage without it.
     const legacySecret = "whsec_synthetic_legacy_0123456789abcdef";
     memoryStorage.setItem(
       "peal:user_1:ws_legacy:meta",
       JSON.stringify({
+        clientConnectLink: "https://app.peal.social/connect/con_legacy",
         webhooks: [
           {
             active: true,
@@ -1035,13 +1027,13 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
       }),
     );
     const loadedLegacy = readWorkspaceLocalMeta("user_1", "ws_legacy", memoryStorage);
-    assert.equal(loadedLegacy?.webhooks?.length, 1);
-    assert.equal(loadedLegacy?.webhooks?.[0]?.id, "wh_legacy_1");
-    assert.isFalse("signingSecret" in (loadedLegacy?.webhooks?.[0] ?? {}));
+    assert.equal(loadedLegacy?.clientConnectLink, "https://app.peal.social/connect/con_legacy");
+    assert.isFalse("webhooks" in (loadedLegacy ?? {}));
     assert.notInclude(memoryStorage.getItem("peal:user_1:ws_legacy:meta") ?? "", legacySecret);
     assert.notInclude(memoryStorage.getItem("peal:user_1:ws_legacy:meta") ?? "", "signingSecret");
+    assert.notInclude(memoryStorage.getItem("peal:user_1:ws_legacy:meta") ?? "", "wh_legacy_1");
 
-    // persistWorkspaceLocalMeta + mergeHydratedWorkspace must never persist or rehydrate webhook signingSecret.
+    // persistWorkspaceLocalMeta + mergeHydratedWorkspace must never persist or rehydrate webhooks or signingSecret from storage.
     const origLocalStorage = globalThis.localStorage;
     Object.defineProperty(globalThis, "localStorage", {
       configurable: true,
@@ -1067,15 +1059,14 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
       const persistedRaw = memoryStorage.getItem("peal:user_1:ws_no_secret_persist:meta") ?? "";
       assert.notInclude(persistedRaw, "whsec_synthetic_ephemeral_0123456789");
       assert.notInclude(persistedRaw, "signingSecret");
+      assert.notInclude(persistedRaw, "wh_ephemeral_1");
 
       const rehydrated = mergeHydratedWorkspace("user_1", undefined, {
         ...emptyWs,
         id: "ws_no_secret_persist",
         webhooks: [],
       });
-      assert.equal(rehydrated.webhooks.length, 1);
-      assert.equal(rehydrated.webhooks[0]?.id, "wh_ephemeral_1");
-      assert.equal(rehydrated.webhooks[0]?.signingSecret, "");
+      assert.equal(rehydrated.webhooks.length, 0);
     } finally {
       Object.defineProperty(globalThis, "localStorage", {
         configurable: true,

@@ -10,14 +10,19 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import {
   applyEntitlementsViewData,
+  changeQueueSlotsRpc,
   hydrateLiveWorkspaceDetailed,
   mapDomainPostsViewToSamplePosts,
+  registerWebhookEndpointRpc,
+  revokeWebhookEndpointRpc,
+  rotateWebhookEndpointRpc,
   savePostRpc,
 } from "../src/api/DomainRpcClient.ts";
 import { fetchPublicReviewBatchRemote, resetRuntimeConfig } from "../src/api/PealBackendClient.ts";
 import { App, AppMessage } from "../src/App.ts";
 import {
   CancelPostCommand,
+  ChangeQueueSlotsCommand,
   hydrateAuthenticatedBundle,
   HydrateWorkspaceCommand,
   LoadPublicReviewCommand,
@@ -34,6 +39,7 @@ import { AdsView } from "../src/features/ads/AdsView.ts";
 import { makeDefaultComposerDraft } from "../src/features/composer/ComposerView.ts";
 import { PublishView } from "../src/features/publish/PublishView.ts";
 import { ExternalReviewView } from "../src/features/review/ExternalReviewView.ts";
+import { DeveloperWebhooksSettingsView } from "../src/features/settings/DeveloperSettingsViews.ts";
 import {
   makeAppPersistenceLayer,
   readWorkspaceLocalMeta,
@@ -3057,6 +3063,740 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
             ),
           );
         }, "/account/security");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "hydrates WorkspaceQueueSlots and WorkspaceWebhooks from RPC, preserves session secrets, silences Forbidden webhook reads, and sends ChangeQueueSlots deltas",
+    () =>
+      Effect.gen(function* () {
+        const baseWs = makeEmptyWorkspaceRecord({
+          id: "ws_wh_q_1",
+          name: "Northstar",
+          slug: "northstar",
+        });
+
+        // 1. Mocked RPC hydration formats LocalTime { hour: 9, minute: 5 } -> "09:05" and loads webhooks
+        const hydrated = yield* Effect.promise(() =>
+          withMockLiveFetch(
+            async (input, init) => {
+              const url = urlOfFetchInput(input);
+              if (url.includes("/rpc")) {
+                const reqs = await parseRpcRequests(init?.body);
+                const lines = reqs.map((req) => {
+                  if (req.tag.includes("WorkspaceQueueSlots")) {
+                    return JSON.stringify({
+                      _tag: "Exit",
+                      exit: {
+                        _tag: "Success",
+                        value: {
+                          slots: [
+                            { dayOfWeek: 1, time: { hour: 9, minute: 5 } },
+                            { dayOfWeek: 1, time: { hour: 14, minute: 30 } },
+                          ],
+                          timeZone: "Europe/Paris",
+                        },
+                      },
+                      requestId: req.id,
+                    });
+                  }
+                  if (req.tag.includes("WorkspaceWebhooks")) {
+                    return JSON.stringify({
+                      _tag: "Exit",
+                      exit: {
+                        _tag: "Success",
+                        value: {
+                          endpoints: {
+                            wh_new: {
+                              createdAt: "2026-12-20T12:00:00.000Z",
+                              events: ["post.published"],
+                              url: "https://hooks.new.example/peal",
+                            },
+                            wh_old: {
+                              createdAt: "2026-12-19T12:00:00.000Z",
+                              events: ["post.failed"],
+                              url: "https://hooks.old.example/peal",
+                            },
+                          },
+                        },
+                      },
+                      requestId: req.id,
+                    });
+                  }
+                  if (req.tag.includes("WorkspaceMembers")) {
+                    return JSON.stringify({
+                      _tag: "Exit",
+                      exit: {
+                        _tag: "Success",
+                        value: {
+                          erased: false,
+                          invitations: {},
+                          members: { usr_maya: "owner" },
+                          name: "Northstar",
+                          slug: "northstar",
+                          timeZone: "Europe/Paris",
+                        },
+                      },
+                      requestId: req.id,
+                    });
+                  }
+
+                  return JSON.stringify({
+                    _tag: "Exit",
+                    exit: { _tag: "Success", value: null },
+                    requestId: req.id,
+                  });
+                });
+
+                return new Response(`${lines.join("\n")}\n`, {
+                  headers: { "content-type": "application/ndjson" },
+                  status: 200,
+                });
+              }
+
+              return new Response(JSON.stringify({}), { status: 404 });
+            },
+            () =>
+              hydrateLiveWorkspaceDetailed("ws_wh_q_1", baseWs, {
+                email: "maya@northstar.example",
+                id: "usr_maya",
+                name: "Maya Chen",
+                twoFactorEnabled: true,
+              }),
+          ),
+        );
+
+        assert.isNull(hydrated.error);
+        assert.include(hydrated.loadedSections, "queueSlots");
+        assert.include(hydrated.loadedSections, "webhooks");
+        assert.deepStrictEqual(hydrated.workspace.queueSlots, [
+          { dayOfWeek: 1, time: "09:05" },
+          { dayOfWeek: 1, time: "14:30" },
+        ]);
+        assert.isTrue(hydrated.workspace.queueSlotsSynced);
+        assert.isTrue(hydrated.workspace.webhooksSynced);
+        assert.deepStrictEqual(
+          hydrated.workspace.webhooks.map((hook) => hook.id),
+          ["wh_new", "wh_old"],
+        );
+        assert.strictEqual(hydrated.workspace.webhooks[0]?.lastDeliveryStatus, "");
+        assert.strictEqual(hydrated.workspace.webhooks[0]?.signingSecret, "");
+
+        // 2. Session signingSecret and lastDeliveryStatus survive rehydration; empty server list clears stale list
+        const withSessionSecret: SampleWorkspace = {
+          ...hydrated.workspace,
+          webhooks: [
+            {
+              active: true,
+              events: ["post.published"],
+              id: "wh_new",
+              lastDeliveryStatus: "200 OK (28ms)",
+              signingSecret: "whsec_synthetic_session_keep_1234",
+              url: "https://hooks.new.example/peal",
+            },
+          ],
+        };
+        const mergedKeepSecret = mergeHydratedWorkspace(
+          "usr_maya",
+          withSessionSecret,
+          hydrated.workspace,
+          hydrated.loadedSections,
+        );
+        assert.strictEqual(
+          mergedKeepSecret.webhooks[0]?.signingSecret,
+          "whsec_synthetic_session_keep_1234",
+        );
+        assert.strictEqual(mergedKeepSecret.webhooks[0]?.lastDeliveryStatus, "200 OK (28ms)");
+
+        const mergedWithoutWebhooks = mergeHydratedWorkspace(
+          "usr_maya",
+          withSessionSecret,
+          baseWs,
+          ["members"],
+        );
+        assert.strictEqual(mergedWithoutWebhooks.webhooks.length, 1);
+        assert.strictEqual(mergedWithoutWebhooks.webhooks[0]?.id, "wh_new");
+
+        const mergedEmptyFromServer = mergeHydratedWorkspace(
+          "usr_maya",
+          withSessionSecret,
+          { ...baseWs, webhooks: [], webhooksSynced: true },
+          ["webhooks"],
+        );
+        assert.strictEqual(mergedEmptyFromServer.webhooks.length, 0);
+        assert.isTrue(mergedEmptyFromServer.webhooksSynced);
+
+        // 3. Forbidden WorkspaceWebhooks read (editor/approver) is quiet: no error, no toast, other sections loaded
+        const editorHydrated = yield* Effect.promise(() =>
+          withMockLiveFetch(
+            async (input, init) => {
+              const url = urlOfFetchInput(input);
+              if (url.includes("/rpc")) {
+                const reqs = await parseRpcRequests(init?.body);
+                const lines = reqs.map((req) => {
+                  if (req.tag.includes("WorkspaceWebhooks")) {
+                    return JSON.stringify({
+                      _tag: "Exit",
+                      exit: {
+                        _tag: "Failure",
+                        cause: [
+                          { _tag: "Fail", error: { _tag: "Forbidden", reason: "Owner only" } },
+                        ],
+                      },
+                      requestId: req.id,
+                    });
+                  }
+                  if (req.tag.includes("WorkspaceMembers")) {
+                    return JSON.stringify({
+                      _tag: "Exit",
+                      exit: {
+                        _tag: "Success",
+                        value: {
+                          erased: false,
+                          invitations: {},
+                          members: { usr_editor: "editor" },
+                          name: "Northstar",
+                          slug: "northstar",
+                          timeZone: "UTC",
+                        },
+                      },
+                      requestId: req.id,
+                    });
+                  }
+
+                  return JSON.stringify({
+                    _tag: "Exit",
+                    exit: { _tag: "Success", value: null },
+                    requestId: req.id,
+                  });
+                });
+
+                return new Response(`${lines.join("\n")}\n`, {
+                  headers: { "content-type": "application/ndjson" },
+                  status: 200,
+                });
+              }
+
+              return new Response(JSON.stringify({}), { status: 404 });
+            },
+            () =>
+              hydrateLiveWorkspaceDetailed("ws_wh_q_1", baseWs, {
+                email: "editor@northstar.example",
+                id: "usr_editor",
+                name: "Alex Editor",
+                twoFactorEnabled: false,
+              }),
+          ),
+        );
+
+        assert.isNull(editorHydrated.error);
+        assert.include(editorHydrated.failedSections, "webhooks");
+        assert.include(editorHydrated.loadedSections, "members");
+        assert.include(editorHydrated.loadedSections, "queueSlots");
+        assert.isUndefined(editorHydrated.workspace.webhooksSynced);
+
+        // Render DeveloperWebhooksSettingsView: live + unsynced shows PealCallout (no Create webhook button);
+        // synced with empty lastDeliveryStatus omits the status line
+        const UnavailableProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "WebhooksUnavailableProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            DeveloperWebhooksSettingsView(h, {
+              copiedFieldId: null,
+              isLiveMode: true,
+              onCloseMenus: ProbeMessage.Noop(),
+              onCopySigningSecret: () => ProbeMessage.Noop(),
+              onDeleteWebhook: () => ProbeMessage.Noop(),
+              onOpenCreateWebhookModal: ProbeMessage.Noop(),
+              onRotateSigningSecret: () => ProbeMessage.Noop(),
+              onSendTestWebhook: () => ProbeMessage.Noop(),
+              onToggleRowMenu: () => ProbeMessage.Noop(),
+              onToggleWebhookActive: () => ProbeMessage.Noop(),
+              openRowMenuId: null,
+              workspace: editorHydrated.workspace,
+            }),
+        });
+        const { html: unavailableHtml } = yield* HtmlServer.renderToHtml(UnavailableProbe, {});
+        assert.include(
+          unavailableHtml,
+          "Webhook endpoints could not be loaded. Only workspace owners can view them.",
+        );
+        assert.notInclude(unavailableHtml, "Create webhook");
+
+        const SyncedProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "WebhooksSyncedProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            DeveloperWebhooksSettingsView(h, {
+              copiedFieldId: null,
+              isLiveMode: true,
+              onCloseMenus: ProbeMessage.Noop(),
+              onCopySigningSecret: () => ProbeMessage.Noop(),
+              onDeleteWebhook: () => ProbeMessage.Noop(),
+              onOpenCreateWebhookModal: ProbeMessage.Noop(),
+              onRotateSigningSecret: () => ProbeMessage.Noop(),
+              onSendTestWebhook: () => ProbeMessage.Noop(),
+              onToggleRowMenu: () => ProbeMessage.Noop(),
+              onToggleWebhookActive: () => ProbeMessage.Noop(),
+              openRowMenuId: null,
+              workspace: hydrated.workspace,
+            }),
+        });
+        const { html: syncedHtml } = yield* HtmlServer.renderToHtml(SyncedProbe, {});
+        assert.include(syncedHtml, "https://hooks.new.example/peal");
+        // Empty lastDeliveryStatus must not render an empty status paragraph
+        assert.isFalse(/<p[^>]*><\/p>/u.test(syncedHtml));
+
+        // 4. Adding/removing a queue slot in live mode dispatches ChangeQueueSlotsCommand with only the delta
+        // and quiet Forbidden webhook hydration shows no error toast in App
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const ws = snapshot.workspaces[0];
+        assert.isDefined(ws);
+
+        const s = yield* Story.make(App, {
+          route: AppRoute.Publish({ params: { workspace: ws.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/publish`)));
+        s.loaded("persistedWorkspace", snapshot);
+
+        withMockLiveBrowser(() => {
+          s.send(
+            AppMessage.BrowserSessionHydrated({
+              authenticated: true,
+              billingEnabled: false,
+              email: "editor@northstar.example",
+              githubEnabled: false,
+              googleEnabled: false,
+              name: "Alex Editor",
+              oauthProviders: null,
+              sessionEpoch: s.model.sessionEpoch,
+              sessions: [...snapshot.account.sessions],
+              twoFactorEnabled: false,
+              userId: "usr_editor",
+              workspaces: [
+                {
+                  ...ws,
+                  queueSlots: [{ dayOfWeek: 1, time: "09:00" }],
+                  queueSlotsSynced: true,
+                },
+              ],
+            }),
+          );
+          s.loaded("persistedWorkspace", s.model.snapshot);
+
+          s.send(
+            AppMessage.WorkspaceHydratedRemote({
+              error: editorHydrated.error,
+              failedSections: [...editorHydrated.failedSections],
+              hydrationSeq: s.model.workspaceHydrationSeq[ws.id] ?? 0,
+              loadedSections: [...editorHydrated.loadedSections],
+              syncDrafts: false,
+              workspace: {
+                ...ws,
+                queueSlots: [{ dayOfWeek: 1, time: "09:00" }],
+                queueSlotsSynced: true,
+              },
+            }),
+          );
+          assert.isFalse(s.model.toasts.some((t) => t.title === "Could not refresh workspace"));
+
+          const hydrateArgs = {
+            billingEnabled: false,
+            userEmail: "editor@northstar.example",
+            userId: "usr_editor",
+            userName: "Alex Editor",
+            userTwoFactorEnabled: false,
+            workspaceId: ws.id,
+            workspaceName: ws.name,
+            workspaceSlug: ws.slug,
+          };
+
+          s.send(AppMessage.ChangedQueueSlotDay({ dayOfWeek: 3 }));
+          s.send(AppMessage.ChangedQueueSlotTime({ time: "14:30" }));
+          s.send(AppMessage.AddedQueueSlot());
+          s.resolve(
+            ChangeQueueSlotsCommand.make({
+              add: [{ dayOfWeek: 3, time: "14:30" }],
+              remove: [],
+              timeZone: ws.timezone,
+              workspaceId: ws.id,
+            }),
+            { data: undefined, ok: true },
+          );
+          s.resolve(HydrateWorkspaceCommand.make(hydrateArgs), {
+            error: null,
+            failedSections: ["webhooks"],
+            loadedSections: ["members", "queueSlots"],
+            workspace: {
+              ...ws,
+              queueSlots: [
+                { dayOfWeek: 1, time: "09:00" },
+                { dayOfWeek: 3, time: "14:30" },
+              ],
+              queueSlotsSynced: true,
+            },
+          });
+          assert.deepStrictEqual(s.model.snapshot.workspaces[0]?.queueSlots, [
+            { dayOfWeek: 1, time: "09:00" },
+            { dayOfWeek: 3, time: "14:30" },
+          ]);
+
+          s.send(AppMessage.RemovedQueueSlot({ dayOfWeek: 1, time: "09:00" }));
+          s.resolve(
+            ChangeQueueSlotsCommand.make({
+              add: [],
+              remove: [{ dayOfWeek: 1, time: "09:00" }],
+              timeZone: ws.timezone,
+              workspaceId: ws.id,
+            }),
+            { data: undefined, ok: true },
+          );
+          s.resolve(HydrateWorkspaceCommand.make(hydrateArgs), {
+            error: null,
+            failedSections: ["webhooks"],
+            loadedSections: ["members", "queueSlots"],
+            workspace: {
+              ...ws,
+              queueSlots: [{ dayOfWeek: 3, time: "14:30" }],
+              queueSlotsSynced: true,
+            },
+          });
+          assert.deepStrictEqual(s.model.snapshot.workspaces[0]?.queueSlots, [
+            { dayOfWeek: 3, time: "14:30" },
+          ]);
+        }, `/${ws.slug}/publish`);
+      }).pipe(Effect.scoped),
+  );
+
+  it("serializes ChangeQueueSlots LocalTime and sends consistency: strong across ChangeQueueSlots and webhook RPCs", async () => {
+    const capturedCalls: { readonly payloadJson: string; readonly tag: string }[] = [];
+
+    const WireConsistencySchema = Schema.fromJsonString(
+      Schema.Struct({
+        consistency: Schema.optional(Schema.String),
+        input: Schema.optional(Schema.Unknown),
+        options: Schema.optional(
+          Schema.Struct({
+            consistency: Schema.optional(Schema.String),
+          }),
+        ),
+      }),
+    );
+
+    const WireChangeQueueSlotsInputSchema = Schema.Struct({
+      add: Schema.Array(
+        Schema.Struct({
+          dayOfWeek: Schema.Int,
+          time: Schema.Struct({
+            hour: Schema.Int,
+            minute: Schema.Int,
+          }),
+        }),
+      ),
+      remove: Schema.Array(
+        Schema.Struct({
+          dayOfWeek: Schema.Int,
+          time: Schema.Struct({
+            hour: Schema.Int,
+            minute: Schema.Int,
+          }),
+        }),
+      ),
+      timeZone: Schema.String,
+      workspaceId: Schema.String,
+    });
+
+    const WireChangeQueueSlotsEnvelopeSchema = Schema.fromJsonString(
+      Schema.Struct({
+        consistency: Schema.optional(Schema.String),
+        input: WireChangeQueueSlotsInputSchema,
+        options: Schema.optional(
+          Schema.Struct({
+            consistency: Schema.optional(Schema.String),
+          }),
+        ),
+      }),
+    );
+
+    const mockRpcFetch = async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const reqs = await parseRpcRequests(init?.body);
+      const lines = reqs.map((req) => {
+        capturedCalls.push({ payloadJson: req.payloadJson, tag: req.tag });
+        const reply = req.tag.includes("RegisterWebhookEndpoint")
+          ? { endpointId: "wh_wire_1" }
+          : null;
+
+        return JSON.stringify({
+          _tag: "Exit",
+          exit: {
+            _tag: "Success",
+            value: {
+              commandId: "cmd_wire_ok",
+              commits: [{ stream: "queue", version: 1 }],
+              reply,
+              stream: "queue",
+              version: 1,
+            },
+          },
+          requestId: req.id,
+        });
+      });
+
+      return new Response(`${lines.join("\n")}\n`, {
+        headers: { "content-type": "application/ndjson" },
+        status: 200,
+      });
+    };
+
+    await withMockLiveFetch(mockRpcFetch, async () => {
+      const changeRes = await changeQueueSlotsRpc({
+        add: [{ dayOfWeek: 1, time: "09:05" }],
+        remove: [{ dayOfWeek: 3, time: "14:30" }],
+        timeZone: "Europe/Paris",
+        workspaceId: "ws_wire_1",
+      });
+      assert.isTrue(changeRes.ok);
+
+      const registerRes = await registerWebhookEndpointRpc({
+        events: ["post.published"],
+        url: "https://hooks.wire.example/peal",
+        workspaceId: "ws_wire_1",
+      });
+      assert.isTrue(registerRes.ok);
+
+      const revokeRes = await revokeWebhookEndpointRpc("ws_wire_1", "wh_wire_old");
+      assert.isTrue(revokeRes.ok);
+
+      const rotateRes = await rotateWebhookEndpointRpc({
+        events: ["post.published", "post.failed"],
+        oldEndpointId: "wh_wire_old",
+        url: "https://hooks.wire.example/peal",
+        workspaceId: "ws_wire_1",
+      });
+      assert.isTrue(rotateRes.ok);
+    });
+
+    const changeCall = capturedCalls.find((call) => call.tag.includes("ChangeQueueSlots"));
+    assert.isDefined(changeCall);
+    const decodedChange = Schema.decodeSync(WireChangeQueueSlotsEnvelopeSchema)(
+      changeCall.payloadJson,
+    );
+    assert.deepStrictEqual(decodedChange.input.add, [
+      { dayOfWeek: 1, time: { hour: 9, minute: 5 } },
+    ]);
+    assert.deepStrictEqual(decodedChange.input.remove, [
+      { dayOfWeek: 3, time: { hour: 14, minute: 30 } },
+    ]);
+    assert.strictEqual(decodedChange.input.timeZone, "Europe/Paris");
+
+    const registerCalls = capturedCalls.filter((call) =>
+      call.tag.includes("RegisterWebhookEndpoint"),
+    );
+    const revokeCalls = capturedCalls.filter((call) => call.tag.includes("RevokeWebhookEndpoint"));
+    assert.strictEqual(registerCalls.length, 2);
+    assert.strictEqual(revokeCalls.length, 2);
+
+    for (const call of [changeCall, ...registerCalls, ...revokeCalls]) {
+      const decoded = Schema.decodeSync(WireConsistencySchema)(call.payloadJson);
+      const consistency = decoded.consistency ?? decoded.options?.consistency;
+      assert.strictEqual(
+        consistency,
+        "strong",
+        `Expected ${call.tag} to send consistency: "strong", got payload ${call.payloadJson}`,
+      );
+    }
+  });
+
+  it.effect(
+    "bumps workspaceHydrationSeq and ignores stale in-flight hydration after RemoteWebhookCreated and WebhookRotatedRemote",
+    () =>
+      Effect.gen(function* () {
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const ws = snapshot.workspaces[0];
+        assert.isDefined(ws);
+
+        const s = yield* Story.make(App, {
+          route: AppRoute.SettingsWebhooks({ params: { workspace: ws.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/settings/webhooks`)));
+        s.loaded("persistedWorkspace", snapshot);
+
+        withMockLiveBrowser(() => {
+          s.send(
+            AppMessage.BrowserSessionHydrated({
+              authenticated: true,
+              billingEnabled: false,
+              email: "owner@northstar.example",
+              githubEnabled: false,
+              googleEnabled: false,
+              name: "Maya Owner",
+              oauthProviders: null,
+              sessionEpoch: s.model.sessionEpoch,
+              sessions: [...snapshot.account.sessions],
+              twoFactorEnabled: true,
+              userId: "usr_owner",
+              workspaces: [
+                {
+                  ...ws,
+                  webhooks: [],
+                  webhooksSynced: true,
+                },
+              ],
+            }),
+          );
+          s.loaded("persistedWorkspace", s.model.snapshot);
+
+          const hydrateArgs = {
+            billingEnabled: false,
+            userEmail: "owner@northstar.example",
+            userId: "usr_owner",
+            userName: "Maya Owner",
+            userTwoFactorEnabled: true,
+            workspaceId: ws.id,
+            workspaceName: ws.name,
+            workspaceSlug: ws.slug,
+          };
+
+          // 1. RemoteWebhookCreated bumps hydrationSeq so a stale in-flight hydration cannot erase it
+          const seqBeforeCreate = s.model.workspaceHydrationSeq[ws.id] ?? 0;
+          s.send(
+            AppMessage.RemoteWebhookCreated({
+              endpointId: "wh_fresh_1",
+              error: null,
+              events: ["post.published"],
+              ok: true,
+              secret: "whsec_synthetic_fresh_create_1234",
+              url: "https://hooks.fresh.example/peal",
+              workspaceId: ws.id,
+            }),
+          );
+          const seqAfterCreate = s.model.workspaceHydrationSeq[ws.id] ?? 0;
+          assert.isAbove(seqAfterCreate, seqBeforeCreate);
+
+          // Simulate a stale in-flight hydration from before the create finishing late with empty webhooks
+          s.keepPending(HydrateWorkspaceCommand.make(hydrateArgs));
+          s.send(
+            AppMessage.WorkspaceHydratedRemote({
+              error: null,
+              failedSections: [],
+              hydrationSeq: seqBeforeCreate,
+              loadedSections: ["webhooks"],
+              syncDrafts: false,
+              workspace: {
+                ...ws,
+                webhooks: [],
+                webhooksSynced: true,
+              },
+            }),
+          );
+          assert.strictEqual(s.model.snapshot.workspaces[0]?.webhooks.length, 1);
+          assert.strictEqual(s.model.snapshot.workspaces[0]?.webhooks[0]?.id, "wh_fresh_1");
+          assert.strictEqual(
+            s.model.snapshot.workspaces[0]?.webhooks[0]?.signingSecret,
+            "whsec_synthetic_fresh_create_1234",
+          );
+
+          // Fresh hydration returns the newly registered webhook and preserves its session secret
+          s.resolve(HydrateWorkspaceCommand.make(hydrateArgs), {
+            error: null,
+            failedSections: [],
+            loadedSections: ["webhooks"],
+            workspace: {
+              ...ws,
+              webhooks: [
+                {
+                  active: true,
+                  events: ["post.published"],
+                  id: "wh_fresh_1",
+                  lastDeliveryStatus: "",
+                  signingSecret: "",
+                  url: "https://hooks.fresh.example/peal",
+                },
+              ],
+              webhooksSynced: true,
+            },
+          });
+          assert.strictEqual(s.model.snapshot.workspaces[0]?.webhooks[0]?.id, "wh_fresh_1");
+          assert.strictEqual(
+            s.model.snapshot.workspaces[0]?.webhooks[0]?.signingSecret,
+            "whsec_synthetic_fresh_create_1234",
+          );
+
+          // 2. WebhookRotatedRemote bumps hydrationSeq so a stale pre-rotation hydration cannot revert it
+          s.send(
+            AppMessage.WebhookRotatedRemote({
+              error: null,
+              newEndpointId: "wh_rotated_2",
+              ok: true,
+              oldEndpointId: "wh_fresh_1",
+              secret: "whsec_synthetic_rotated_secret_5678",
+              workspaceId: ws.id,
+            }),
+          );
+          const seqAfterRotate = s.model.workspaceHydrationSeq[ws.id] ?? 0;
+          assert.isAbove(seqAfterRotate, seqAfterCreate);
+
+          s.keepPending(HydrateWorkspaceCommand.make(hydrateArgs));
+          s.send(
+            AppMessage.WorkspaceHydratedRemote({
+              error: null,
+              failedSections: [],
+              hydrationSeq: seqAfterCreate,
+              loadedSections: ["webhooks"],
+              syncDrafts: false,
+              workspace: {
+                ...ws,
+                webhooks: [
+                  {
+                    active: true,
+                    events: ["post.published"],
+                    id: "wh_fresh_1",
+                    lastDeliveryStatus: "",
+                    signingSecret: "",
+                    url: "https://hooks.fresh.example/peal",
+                  },
+                ],
+                webhooksSynced: true,
+              },
+            }),
+          );
+          assert.strictEqual(s.model.snapshot.workspaces[0]?.webhooks[0]?.id, "wh_rotated_2");
+          assert.strictEqual(
+            s.model.snapshot.workspaces[0]?.webhooks[0]?.signingSecret,
+            "whsec_synthetic_rotated_secret_5678",
+          );
+
+          s.resolve(HydrateWorkspaceCommand.make(hydrateArgs), {
+            error: null,
+            failedSections: [],
+            loadedSections: ["webhooks"],
+            workspace: {
+              ...ws,
+              webhooks: [
+                {
+                  active: true,
+                  events: ["post.published"],
+                  id: "wh_rotated_2",
+                  lastDeliveryStatus: "",
+                  signingSecret: "",
+                  url: "https://hooks.fresh.example/peal",
+                },
+              ],
+              webhooksSynced: true,
+            },
+          });
+          assert.strictEqual(s.model.snapshot.workspaces[0]?.webhooks[0]?.id, "wh_rotated_2");
+          assert.strictEqual(
+            s.model.snapshot.workspaces[0]?.webhooks[0]?.signingSecret,
+            "whsec_synthetic_rotated_secret_5678",
+          );
+        }, `/${ws.slug}/settings/webhooks`);
       }).pipe(Effect.scoped),
   );
 });
