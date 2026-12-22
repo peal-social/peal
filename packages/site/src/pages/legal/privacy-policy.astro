@@ -90,15 +90,18 @@ const sections: readonly LegalTocItem[] = [
       status codes, API/MCP tool audit logs, and redacted error diagnostics).
     </li>
     <li>
-      On Peal Cloud, PostHog EU product analytics across the app (
-      <code>app.peal.social</code>, relayed via <code>/pulse/site/e/</code>) and
-      Peal servers. In the app, PostHog records page views, clicks, scrubbed
-      client runtime errors, and screen recordings (text you type into fields is
-      masked in recordings; other text on the screen is not). When you are
-      signed in, events are linked to your user ID, name, email address, and
+      On Peal Cloud, PostHog EU product analytics in the app (
+      <code>app.peal.social</code>, relayed via <code>/pulse/site/e/</code>)
+      runs only if you accept, based on your consent under GDPR Article 6(1)(a)
+      and Article 82 of the French Data Protection Act. You can withdraw consent
+      at any time in Account settings, under Privacy. When enabled, PostHog
+      records page views, clicks, scrubbed client runtime errors, and screen
+      recordings (text you type into fields is masked in recordings; other text
+      on the screen is not), linked to your user ID, name, email address, and
       workspace, and Peal forwards the visitor&apos;s IP address to PostHog. Our
-      servers also send sign-up, account-connection, and billing events linked
-      to your user or workspace ID. To object, email{" "}
+      servers also send sign-up, account-connection and billing events linked to
+      your user or workspace ID. These do not read or store anything in your
+      browser. To object, email{" "}
       <a href="mailto:privacy@peal.social">privacy@peal.social</a>.
     </li>
     <li>
@@ -319,16 +322,17 @@ const sections: readonly LegalTocItem[] = [
     </li>
     <li>
       <strong>PostHog EU</strong> (<code>eu.i.posthog.com</code> /{" "}
-      <code>eu.posthog.com</code>): First-party relayed (
-      <code>/pulse/site/e/</code>) product analytics in the app (page views,
-      clicks, scrubbed client error metadata, and screen recordings where text
-      you type into fields is masked; other text on the screen is not) plus
-      server-side product events. When you are signed in, app events are linked
-      to your user ID, name, email address, and workspace, and Peal forwards the
-      visitor&apos;s IP address to PostHog. Our servers also send sign-up,
-      account-connection, and billing events linked to your user or workspace
-      ID. To object, email{" "}
-      <a href="mailto:privacy@peal.social">privacy@peal.social</a>.
+      <code>eu.posthog.com</code>): Relayed through{" "}
+      <code>/pulse/site/e/</code> for in-app product analytics only after you
+      accept (GDPR Article 6(1)(a) and Article 82 of the French Data Protection
+      Act; withdrawable under Privacy in Account settings). While active, it
+      receives page views, clicks, scrubbed client error metadata, and session
+      recordings where typed input fields are masked while other on-screen text
+      stays visible, tied to your user ID, name, email address, workspace, and
+      forwarded IP address. Separately, Peal&apos;s servers emit sign-up,
+      account-connection and billing events keyed by user or workspace ID
+      without reading or writing browser storage; email{" "}
+      <a href="mailto:privacy@peal.social">privacy@peal.social</a> to object.
     </li>
     <li>
       <strong>Resend</strong>: Transactional email delivery for authentication,
@@ -386,6 +390,10 @@ const sections: readonly LegalTocItem[] = [
     settings.
   </p>
   <p>
+    Where we rely on your consent, you can withdraw it at any time. This does
+    not affect what was processed before.
+  </p>
+  <p>
     For step-by-step instructions on disconnecting Facebook Pages, Instagram,
     Threads, Meta Ads, or deleting your workspace data — or to check a Meta data
     deletion confirmation code — visit our{" "}
@@ -398,8 +406,8 @@ const sections: readonly LegalTocItem[] = [
   <h2 id="cookies">Cookies</h2>
   <p>
     Peal uses sign-in and security cookies on <code>api.peal.social</code>,
-    browser storage for preferences and cached workspace data, and PostHog
-    analytics in the app. See our{" "}
+    browser storage for preferences and cached workspace data, and, only if you
+    accept, PostHog analytics in the app. See our{" "}
     <a href="/legal/cookie-policy">Cookie Policy</a> for details.
   </p>
 

@@ -92,7 +92,7 @@ const splitDescriptorScopes = (raw: string): string[] =>
     );
 
 const STORAGE_ACCESS_RE =
-  /(?:localStorage|sessionStorage)\??\.(?:getItem|setItem|removeItem|clear)|globalThis\.(?:localStorage|sessionStorage)/u;
+  /(?:localStorage|sessionStorage)\??\.(?:getItem|setItem|removeItem|clear)|globalThis\.(?:localStorage|sessionStorage)|document\.cookie\s*=(?!=)/u;
 
 const collectUnexpectedStorageFiles = (
   dir: string,
@@ -1197,6 +1197,15 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(cookiePolicySource).toContain(
       "<code>peal:&lt;user&gt;:&lt;workspace&gt;:meta</code>"
     );
+    expect(cookiePolicySource).toContain(
+      "<code>ph_&lt;project key&gt;_posthog</code>"
+    );
+    expect(cookiePolicySource).toContain(
+      "<code>ph_&lt;project key&gt;_session_registered_properties</code>"
+    );
+    expect(cookiePolicySource).toContain(
+      "<code>__ph_opt_in_out_&lt;project key&gt;</code>"
+    );
 
     const auditedBrowserStorageFiles = new Set([
       path.join(repoRoot, "packages/app/src/persistence/AppPersistence.ts"),
@@ -1345,5 +1354,76 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect([...seenRows].toSorted()).toStrictEqual(
       [...expectedByRow.keys()].toSorted()
     );
+  });
+
+  it("keeps posthog-js isolated to PostHogClient.ts and keeps packages/site free of tracking scripts or third-party embeds", () => {
+    const walkSourceFiles = (dir: string): string[] => {
+      const files: string[] = [];
+
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path.join(dir, entry.name);
+
+        if (entry.isDirectory()) {
+          files.push(...walkSourceFiles(fullPath));
+        } else if (/\.(?:ts|tsx|js|mjs|astro|mdx|md)$/u.test(entry.name)) {
+          files.push(fullPath);
+        }
+      }
+
+      return files;
+    };
+
+    const allowedPostHogImport = path.join(
+      repoRoot,
+      "packages/app/src/telemetry/PostHogClient.ts"
+    );
+
+    const unexpectedPostHogImports: string[] = [];
+
+    for (const filePath of [
+      ...walkSourceFiles(path.join(repoRoot, "packages/app/src")),
+      ...walkSourceFiles(path.join(siteRoot, "src")),
+    ]) {
+      const content = readFileSync(filePath, "utf-8");
+
+      if (
+        /(?:(?:from|import)\s+["']posthog-js(?:\/[^"']*)?["']|import\(\s*["']posthog-js(?:\/[^"']*)?["']\s*\))/u.test(
+          content
+        ) &&
+        filePath !== allowedPostHogImport
+      ) {
+        unexpectedPostHogImports.push(path.relative(repoRoot, filePath));
+      }
+    }
+
+    expect(unexpectedPostHogImports).toStrictEqual([]);
+
+    const docsDir = path.join(siteRoot, "src/content/docs");
+    const legalDir = path.join(siteRoot, "src/pages/legal");
+    const unexpectedSitePostHogRefs: string[] = [];
+    const externalScriptOrIframeRefs: string[] = [];
+
+    for (const filePath of walkSourceFiles(path.join(siteRoot, "src"))) {
+      const content = readFileSync(filePath, "utf-8");
+
+      const isDocsOrLegalProse =
+        filePath.startsWith(`${docsDir}${path.sep}`) ||
+        filePath.startsWith(`${legalDir}${path.sep}`);
+
+      if (!isDocsOrLegalProse && /\bposthog\b/iu.test(content)) {
+        unexpectedSitePostHogRefs.push(path.relative(repoRoot, filePath));
+      }
+
+      if (
+        /<(?:script|iframe)\b[^>]*\bsrc\s*=\s*["'](?:https?:)?\/\//iu.test(
+          content
+        )
+      ) {
+        externalScriptOrIframeRefs.push(path.relative(repoRoot, filePath));
+      }
+    }
+
+    expect(unexpectedSitePostHogRefs).toStrictEqual([]);
+    expect(externalScriptOrIframeRefs).toStrictEqual([]);
   });
 });

@@ -1,6 +1,7 @@
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { QueryPersistence } from "effect/ui";
 import { SampleMediaAsset } from "../state/WorkspaceData.ts";
@@ -11,8 +12,10 @@ export const ONBOARDING_STORAGE_KEY = "peal:onboarding";
 export const DEFAULT_WORKSPACE_STORAGE_KEY = "peal:default-workspace";
 export const LAST_LOGIN_METHOD_COOKIE_NAME = "better-auth.last_used_login_method";
 export const LAST_LOGIN_METHOD_STORAGE_KEY = "peal:last-login-method";
+export const ANALYTICS_CONSENT_STORAGE_KEY = "peal:analytics-consent";
 const SESSION_USER_STORAGE_KEY = "peal:session:userId";
 const SESSION_WORKSPACE_STORAGE_KEY = "peal:session:workspaceId";
+const POSTHOG_STORAGE_PREFIX_RE = /^(?:ph_|__ph_)/u;
 
 export type LastLoginMethod = "google" | "github" | "saml" | "email";
 export type PersistedTheme = "system" | "light" | "dark";
@@ -200,6 +203,153 @@ export const readLastLoginMethod = (storage?: Storage): LastLoginMethod | null =
 /** Mirrors the user's last used sign-in method in `localStorage` for split-origin deployments alongside Better Auth's cookie. */
 export const saveLastLoginMethod = (method: LastLoginMethod, storage?: Storage): void => {
   safeSetItem(resolveLocalStorage(storage), LAST_LOGIN_METHOD_STORAGE_KEY, method);
+};
+
+export const AnalyticsConsentRecordSchema = Schema.Struct({
+  choice: Schema.Literals(["granted", "declined"]),
+  decidedAtMs: Schema.Finite,
+  noticeVersion: Schema.Int,
+  userId: Schema.String,
+});
+export type AnalyticsConsentRecord = typeof AnalyticsConsentRecordSchema.Type;
+const AnalyticsConsentRecordJson = Schema.fromJsonString(AnalyticsConsentRecordSchema);
+
+/** Reads the browser's persisted PostHog analytics consent choice, failing closed (`null`) on missing/corrupt/blocked storage. */
+export const readAnalyticsConsentRecord = (storage?: Storage): AnalyticsConsentRecord | null => {
+  const raw = safeGetItem(resolveLocalStorage(storage), ANALYTICS_CONSENT_STORAGE_KEY);
+  if (raw === null || raw.trim().length === 0) {
+    return null;
+  }
+
+  const decoded = Schema.decodeOption(AnalyticsConsentRecordJson)(raw);
+  return Option.isSome(decoded) ? decoded.value : null;
+};
+
+/** Persists the signed-in user's analytics consent choice in browser `localStorage`. */
+export const saveAnalyticsConsentRecord = (
+  record: AnalyticsConsentRecord,
+  storage?: Storage,
+): void => {
+  const encoded = Schema.encodeOption(AnalyticsConsentRecordJson)(record);
+  if (Option.isSome(encoded)) {
+    safeSetItem(resolveLocalStorage(storage), ANALYTICS_CONSENT_STORAGE_KEY, encoded.value);
+  }
+};
+
+/** Removes the persisted analytics consent record (called on account deletion). */
+export const clearAnalyticsConsentRecord = (storage?: Storage): void => {
+  safeRemoveItem(resolveLocalStorage(storage), ANALYTICS_CONSENT_STORAGE_KEY);
+};
+
+const purgeStorageWithPostHogPrefix = (storage: Storage | undefined): void => {
+  if (storage === undefined) {
+    return;
+  }
+
+  const keysToRemove: string[] = [];
+  try {
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (key !== null && POSTHOG_STORAGE_PREFIX_RE.test(key)) {
+        keysToRemove.push(key);
+      }
+    }
+  } catch {
+    // Ignore blocked or throwing storage enumeration.
+  }
+
+  for (const key of keysToRemove) {
+    safeRemoveItem(storage, key);
+  }
+};
+
+const parentCookieDomainsFor = (hostname: string): readonly string[] => {
+  const trimmed = hostname.trim();
+  if (trimmed.length === 0 || !trimmed.includes(".")) {
+    return [];
+  }
+
+  const labels = trimmed.split(".").filter((part) => part.length > 0);
+  const domains: string[] = [];
+  for (let index = 0; index <= labels.length - 2; index += 1) {
+    domains.push(`.${labels.slice(index).join(".")}`);
+  }
+  return domains;
+};
+
+const readBrowserHostname = (): string => {
+  try {
+    const candidate =
+      "location" in globalThis
+        ? globalThis.location?.hostname
+        : globalThis.window?.location?.hostname;
+    return Predicate.isString(candidate) ? candidate : "";
+  } catch {
+    return "";
+  }
+};
+
+const extractPostHogCookieNames = (rawCookies: string): readonly string[] => {
+  const names: string[] = [];
+  for (const part of rawCookies.split(";")) {
+    const trimmed = part.trim();
+    const eqIdx = trimmed.indexOf("=");
+    const name = (eqIdx >= 0 ? trimmed.slice(0, eqIdx) : trimmed).trim();
+    if (POSTHOG_STORAGE_PREFIX_RE.test(name)) {
+      names.push(name);
+    }
+  }
+  return names;
+};
+
+const expireCookieSafely = (name: string, domain?: string): void => {
+  const suffix = domain === undefined ? "" : `; domain=${domain}`;
+  try {
+    globalThis.document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; max-age=0; path=/${suffix}`;
+  } catch {
+    // Ignore blocked cookie writes.
+  }
+};
+
+const purgePostHogCookies = (): void => {
+  let rawCookies = "";
+  try {
+    if (!("document" in globalThis)) {
+      return;
+    }
+    rawCookies = globalThis.document.cookie;
+  } catch {
+    return;
+  }
+
+  if (rawCookies.length === 0) {
+    return;
+  }
+
+  const domains = parentCookieDomainsFor(readBrowserHostname());
+  for (const name of extractPostHogCookieNames(rawCookies)) {
+    expireCookieSafely(name);
+    for (const domain of domains) {
+      expireCookieSafely(name, domain);
+    }
+  }
+};
+
+/** Removes every `ph_*` and `__ph_*` key from localStorage, sessionStorage, and cookies. */
+export const purgePostHogBrowserStorage = (): void => {
+  purgeStorageWithPostHogPrefix(resolveLocalStorage());
+  purgeStorageWithPostHogPrefix(resolveSessionStorage());
+  purgePostHogCookies();
+};
+
+/** Purges any legacy or unconsented PostHog browser storage unless an explicit `granted` record exists. */
+export const purgeUnconsentedPostHogStorage = (): void => {
+  const record = readAnalyticsConsentRecord();
+  if (record?.choice === "granted") {
+    return;
+  }
+
+  purgePostHogBrowserStorage();
 };
 
 export interface PersistedSessionScope {

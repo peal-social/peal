@@ -28,7 +28,7 @@ const sections: readonly LegalTocItem[] = [
     The website (<code>peal.social</code>) sets no cookies. It saves a few
     display preferences in your browser. The app (<code>app.peal.social</code>)
     and its API (<code>api.peal.social</code>) use cookies to sign you in and
-    connect accounts, and the app uses PostHog for analytics.
+    connect accounts. If you accept, the app also uses PostHog for analytics.
   </p>
 
   <h2 id="peal-cookies">Cookies set by Peal on <code>api.peal.social</code></h2>
@@ -132,6 +132,12 @@ const sections: readonly LegalTocItem[] = [
           <td>Until cleared</td>
         </tr>
         <tr>
+          <td><code>peal:analytics-consent</code></td>
+          <td>local</td>
+          <td>Your answer about analytics, when you gave it, and your user ID</td>
+          <td>Until cleared or your account is deleted. We ask again after 180 days</td>
+        </tr>
+        <tr>
           <td><code>peal:&lt;user&gt;:&lt;workspace&gt;:*</code></td>
           <td>local</td>
           <td>Copy of workspace data so pages open faster</td>
@@ -186,12 +192,21 @@ const sections: readonly LegalTocItem[] = [
 
   <h2 id="analytics">Analytics (PostHog EU), app only</h2>
   <p>
-    The app uses PostHog, hosted in the EU, to understand how Peal is used and
-    to find errors. It records page views, clicks, errors and screen recordings.
-    Text you type into fields is masked in recordings; other text on the screen
-    is not. When you are signed in, events are linked to your user ID, name,
-    email address and workspace. To object, email{" "}
-    <a href="mailto:privacy@peal.social">privacy@peal.social</a>.
+    PostHog runs in the app only if you accept. Until then the app does not load
+    it, sends it nothing, and stores nothing for it in your browser. It never
+    runs on review, connect or invitation links.
+  </p>
+  <p>
+    If you accept, PostHog, hosted in the EU, records page views, clicks, errors
+    and screen recordings, so we can fix problems and improve the app. Text you
+    type into fields is masked in recordings; other text on the screen is not.
+    Events are linked to your user ID, name, email address and workspace.
+  </p>
+  <p>
+    You can change your answer at any time in Account settings, under Privacy.
+    Turning analytics off stops recording at once and removes the entries below
+    from that browser. Signing out removes them too. Each browser asks
+    separately, and we ask again after 180 days.
   </p>
   <div class="docs-table-wrap">
     <table>
@@ -214,11 +229,18 @@ const sections: readonly LegalTocItem[] = [
           <td>
             <code>ph_&lt;project key&gt;_posthog</code>,{" "}
             <code>ph_&lt;project key&gt;_window_id</code>,{" "}
-            <code>ph_&lt;project key&gt;_primary_window_exists</code>
+            <code>ph_&lt;project key&gt;_primary_window_exists</code>,{" "}
+            <code>ph_&lt;project key&gt;_session_registered_properties</code>
           </td>
           <td>session</td>
           <td>Groups activity in one tab</td>
           <td>Until the tab closes</td>
+        </tr>
+        <tr>
+          <td><code>__ph_opt_in_out_&lt;project key&gt;</code></td>
+          <td>local</td>
+          <td>Tells PostHog that you accepted</td>
+          <td>Until you turn analytics off or sign out</td>
         </tr>
       </tbody>
     </table>

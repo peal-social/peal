@@ -32,6 +32,11 @@ import { chromeHandlers } from "./app/handlers/chrome.ts";
 import { connectionsHandlers } from "./app/handlers/connections.ts";
 import { enterpriseHandlers } from "./app/handlers/enterprise.ts";
 import { mediaHandlers } from "./app/handlers/media.ts";
+import {
+  analyticsUserIdOf,
+  effectiveAnalyticsConsentOf,
+  privacyHandlers,
+} from "./app/handlers/privacy.ts";
 import { publishHandlers } from "./app/handlers/publish.ts";
 import {
   AppMessage,
@@ -59,6 +64,7 @@ import {
   buildOnboardingMcpSnippet,
   OnboardingBanner,
 } from "./features/onboarding/OnboardingBanner.ts";
+import { AnalyticsConsentBanner } from "./features/privacy/AnalyticsConsentBanner.ts";
 import type { PublishViewMode } from "./features/publish/PublishView.ts";
 import { defaultPublishDisplayProps } from "./features/publish/PublishView.ts";
 import { defaultDevLogsDisplayProps } from "./features/settings/DeveloperSettingsViews.ts";
@@ -82,9 +88,29 @@ import {
   makeInitialWorkspaceSnapshot,
   WorkspaceSnapshotQuery,
 } from "./state/WorkspaceData.ts";
+import { postHogWhileGranted, watchAnalyticsConsent } from "./telemetry/AnalyticsConsent.ts";
 import { captureAppPageview } from "./telemetry/PostHogClient.ts";
 
 export { AppMessage };
+
+const isOnboardingBannerVisible = (
+  route: AppRoute,
+  sampleDataActive: boolean,
+  isDemoMode: boolean,
+): boolean => {
+  const showBannerRoute =
+    route._tag === "Demo" ||
+    route._tag === "WorkspaceIndex" ||
+    route._tag === "Publish" ||
+    route._tag === "PublishNew" ||
+    route._tag === "PublishPost" ||
+    route._tag === "Index";
+
+  return showBannerRoute && (sampleDataActive || isDemoMode);
+};
+
+const shouldShowAnalyticsConsentBanner = (model: AppModel): boolean =>
+  effectiveAnalyticsConsentOf(model) === "undecided" && !model.isDemoMode;
 
 /**
  * Root Peal Effect UI application component:
@@ -212,6 +238,8 @@ export const App = Html.component({
       adMonthlyCeilingDrafts: {},
       adsMetric: "spend",
       adsTab: "overview",
+      analyticsConsent: "unavailable",
+      analyticsConsentUserId: null,
       analyticsCsvOpen: false,
       analyticsMetric: "impressions",
       analyticsOriginFilter: "all",
@@ -449,21 +477,35 @@ export const App = Html.component({
       ? $.set(initialModel).run(...startupCommands)
       : $.set(initialModel);
   },
-  subscriptions: ({ model }) => [
-    Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route })),
-    HtmlSubscription.onMediaQuery("(prefers-color-scheme: dark)", (dark) =>
-      AppMessage.ChangedSystemTheme({ dark }),
-    ),
-    HtmlSubscription.onConnectivity((online) => AppMessage.ChangedConnectivity({ online })),
-    model.toasts[0] !== undefined &&
-      isLiveBrowserSession() &&
-      Subscription.make("toastAutoDismiss", model.toasts[0].id, (toastId) =>
-        Stream.fromEffect(
-          Effect.sleep("4.5 seconds").pipe(Effect.as(AppMessage.DismissedToast({ id: toastId }))),
-        ),
+  subscriptions: ({ model }) => {
+    const analyticsUserId = analyticsUserIdOf(model);
+
+    return [
+      Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route })),
+      HtmlSubscription.onMediaQuery("(prefers-color-scheme: dark)", (dark) =>
+        AppMessage.ChangedSystemTheme({ dark }),
       ),
-    keyboardSubscriptionFor(model),
-  ],
+      HtmlSubscription.onConnectivity((online) => AppMessage.ChangedConnectivity({ online })),
+      model.toasts[0] !== undefined &&
+        isLiveBrowserSession() &&
+        Subscription.make("toastAutoDismiss", model.toasts[0].id, (toastId) =>
+          Stream.fromEffect(
+            Effect.sleep("4.5 seconds").pipe(Effect.as(AppMessage.DismissedToast({ id: toastId }))),
+          ),
+        ),
+      analyticsUserId !== null &&
+        Subscription.make("analyticsConsent", analyticsUserId, (userId) =>
+          watchAnalyticsConsent(userId).pipe(
+            Stream.map((consent) => AppMessage.ResolvedAnalyticsConsent({ consent, userId })),
+          ),
+        ),
+      analyticsUserId !== null &&
+        model.analyticsConsent === "granted" &&
+        model.analyticsConsentUserId === analyticsUserId &&
+        Subscription.make("postHog", analyticsUserId, () => postHogWhileGranted),
+      keyboardSubscriptionFor(model),
+    ];
+  },
   update: {
     ...adsHandlers,
     ...authHandlers,
@@ -471,6 +513,7 @@ export const App = Html.component({
     ...connectionsHandlers,
     ...enterpriseHandlers,
     ...mediaHandlers,
+    ...privacyHandlers,
     ...publishHandlers,
     ...workspaceHandlers,
   },
@@ -632,14 +675,6 @@ export const App = Html.component({
         : []),
     ];
 
-    const showBannerRoute =
-      model.route._tag === "Demo" ||
-      model.route._tag === "WorkspaceIndex" ||
-      model.route._tag === "Publish" ||
-      model.route._tag === "PublishNew" ||
-      model.route._tag === "PublishPost" ||
-      model.route._tag === "Index";
-
     const ctx = { model, runtimeHostPrefix, runtimeMcpUrl, workspace };
 
     return h.div.class(cx("min-h-screen", isDark && "dark")).children(
@@ -658,9 +693,14 @@ export const App = Html.component({
         },
         backToWorkspaceHref: overviewHref,
         children: [
+          shouldShowAnalyticsConsentBanner(model) &&
+            AnalyticsConsentBanner(h, {
+              onAccept: AppMessage.ChoseAnalyticsConsent({ choice: "granted" }),
+              onDecline: AppMessage.ChoseAnalyticsConsent({ choice: "declined" }),
+              showCookiePolicyLink: model.serverBillingEnabled === true,
+            }),
           h.div.class("space-y-6").children(
-            showBannerRoute &&
-              (workspace.sampleDataActive || model.isDemoMode) &&
+            isOnboardingBannerVisible(model.route, workspace.sampleDataActive, model.isDemoMode) &&
               OnboardingBanner(h, {
                 demoMode: model.isDemoMode,
                 mcpCopied: model.copiedFieldId === "onboarding-mcp-snippet",

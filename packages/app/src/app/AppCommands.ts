@@ -102,6 +102,7 @@ import {
   verifyTwoFactorBackupCodeRemote,
   verifyTwoFactorTotpRemote,
 } from "../api/PealBackendClient.ts";
+import { saveAnalyticsConsentRecord } from "../persistence/AppPersistence.ts";
 import { PreservedPostParts } from "../state/PreservedPostParts.ts";
 import type {
   SampleUserSession,
@@ -113,6 +114,7 @@ import {
   SampleConnection,
   TargetFirstComment,
 } from "../state/WorkspaceData.ts";
+import { ANALYTICS_NOTICE_VERSION } from "../telemetry/AnalyticsConsent.ts";
 import { isSafeBrowserRedirect } from "./AppHelpers.ts";
 import { probeMediaFileMetadata } from "./MediaProbe.ts";
 
@@ -1851,4 +1853,24 @@ export const SendTestWebhookCommand = Command.make(
   },
   ({ endpointId, eventType, workspaceId }) =>
     Effect.promise(() => sendTestWebhookRemote(workspaceId, endpointId, eventType)),
+);
+
+export const SaveAnalyticsConsentCommand = Command.make(
+  "SaveAnalyticsConsent",
+  {
+    args: Schema.Struct({
+      choice: Schema.Literals(["granted", "declined"]),
+      userId: Schema.String,
+    }),
+  },
+  ({ choice, userId }) =>
+    Effect.gen(function* () {
+      const decidedAtMs = yield* Clock.currentTimeMillis;
+      saveAnalyticsConsentRecord({
+        choice,
+        decidedAtMs,
+        noticeVersion: ANALYTICS_NOTICE_VERSION,
+        userId,
+      });
+    }),
 );

@@ -416,7 +416,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "Public PostHog browser token injected when product analytics is enabled.",
+        "Public PostHog browser token. When set, the web app asks each signed-in user for consent and loads PostHog only after they accept.",
       requiredDisplay: "No",
       section: "integrations",
     },

@@ -18,6 +18,7 @@ import type {
   SampleNotificationPrefs,
   SampleWorkspace,
 } from "../../state/WorkspaceData.ts";
+import type { AnalyticsConsent } from "../../telemetry/AnalyticsConsent.ts";
 
 const demoAvatarPresets: readonly string[] = ["AR", "PL", "MC", "NR"];
 
@@ -156,6 +157,7 @@ const formatSessionTimestamp = (rawValue: string): string => {
 interface AccountGeneralViewOptions<M> {
   readonly account: SampleAccountProfile;
   readonly accountDeleted: boolean;
+  readonly analyticsConsent?: AnalyticsConsent;
   readonly avatarDraft: string;
   readonly avatarMenuOpen: boolean;
   readonly copiedFieldId: string | null;
@@ -168,6 +170,7 @@ interface AccountGeneralViewOptions<M> {
   readonly onChangeDefaultWorkspaceDraft: (slug: string) => M;
   readonly onChangeEmailDraft: (email: string) => M;
   readonly onChangeNameDraft: (name: string) => M;
+  readonly onChooseAnalyticsConsent?: (choice: "granted" | "declined") => M;
   readonly onCloseAvatarMenu: M;
   readonly onCopyUserId: M;
   readonly onOpenDeleteAccountModal: M;
@@ -183,7 +186,7 @@ export const AccountGeneralSettingsView = <M>(
   h: Html.H<M>,
   options: AccountGeneralViewOptions<M>,
 ) => {
-  const { account } = options;
+  const { account, analyticsConsent, onChooseAnalyticsConsent } = options;
   const nameDirty =
     options.nameDraft.trim().length > 0 && options.nameDraft.trim() !== account.name;
   const emailDirty =
@@ -307,6 +310,26 @@ export const AccountGeneralSettingsView = <M>(
       key: "acct-default-ws-card",
       title: "Your Default Workspace",
     }),
+    analyticsConsent !== undefined &&
+      analyticsConsent !== "unavailable" &&
+      onChooseAnalyticsConsent !== undefined &&
+      PealSettingsFormCard(h, {
+        children: [
+          PealSwitch(h, {
+            align: "right",
+            checked: analyticsConsent === "granted",
+            label: "Product analytics and screen recordings",
+            name: "account-analytics-consent",
+            onToggle: (checked) => onChooseAnalyticsConsent(checked ? "granted" : "declined"),
+          }),
+        ],
+        description: "Choose whether Peal records how you use the app in this browser.",
+        footerHint:
+          "Turning this off stops recording at once and removes PostHog's data from this browser.",
+        fullWidth: true,
+        key: "acct-privacy-card",
+        title: "Privacy",
+      }),
     PealSettingsFormCard(h, {
       children: options.accountDeleted
         ? [
