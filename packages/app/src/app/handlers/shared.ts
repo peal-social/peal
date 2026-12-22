@@ -41,6 +41,7 @@ import {
   WorkspaceHydrationSection,
   WorkspaceSnapshot,
 } from "../../state/WorkspaceData.ts";
+import { AnalyticsConsent } from "../../telemetry/AnalyticsConsent.ts";
 import { groupAppWorkspace } from "../../telemetry/PostHogClient.ts";
 import { HydrateWorkspaceCommand, LoadBrowserSessionCommand } from "../AppCommands.ts";
 import {
@@ -331,6 +332,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedWorkspaceTimezoneDraft: { timezone: Schema.String },
   ChangedXBillingMode: { mode: XBillingMode },
   ChangedXMonthlyCapDollars: { dollars: Schema.String },
+  ChoseAnalyticsConsent: { choice: Schema.Literals(["granted", "declined"]) },
   ClearedAuditFilters: {},
   ClearedConnectionsFilters: {},
   ClearedDevLogFilters: {},
@@ -549,6 +551,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ResetMediaDisplay: {},
   ResetMembersDisplay: {},
   ResetPublishDisplay: {},
+  ResolvedAnalyticsConsent: { consent: AnalyticsConsent, userId: Schema.String },
   RetriedFailedPost: { postId: Schema.String },
   RetriedSessionCheck: {},
   ReviewBatchCreated: {
@@ -705,6 +708,8 @@ export const AppModel = Schema.Struct({
   adMonthlyCeilingDrafts: Schema.Record(Schema.String, Schema.String),
   adsMetric: Schema.Literals(["spend", "clicks", "conversions"]),
   adsTab: Schema.Literals(["overview", "queue", "accounts"]),
+  analyticsConsent: AnalyticsConsent,
+  analyticsConsentUserId: Schema.NullOr(Schema.String),
   analyticsCsvOpen: Schema.Boolean,
   analyticsMetric: Schema.Literals(["impressions", "engagements", "views"]),
   analyticsOriginFilter: Schema.Literals(["all", "peal", "native"]),
@@ -1574,6 +1579,8 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   acctNameDraft: "",
   adDailyCapDrafts: {},
   adMonthlyCeilingDrafts: {},
+  analyticsConsent: "unavailable" as const,
+  analyticsConsentUserId: null,
   authEmail: "",
   authError: null,
   authName: "",

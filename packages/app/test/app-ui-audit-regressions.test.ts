@@ -504,11 +504,8 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
       if (origDocument !== undefined) {
         Object.defineProperty(globalThis, "document", origDocument);
       } else {
-        Object.defineProperty(globalThis, "document", {
-          configurable: true,
-          value: undefined,
-          writable: true,
-        });
+        const globals: { document?: Document } = globalThis;
+        delete globals.document;
       }
     }
 

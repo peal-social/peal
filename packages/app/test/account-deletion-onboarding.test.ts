@@ -7,17 +7,24 @@ import { Locator, Story } from "effect/ui/testing";
 import { App, AppMessage } from "../src/App.ts";
 import { DeleteUserAccountCommand, LoadBrowserSessionCommand } from "../src/app/AppCommands.ts";
 import { AppNavigation } from "../src/app/AppHelpers.ts";
-import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
+import {
+  makeAppPersistenceLayer,
+  readAnalyticsConsentRecord,
+  saveAnalyticsConsentRecord,
+} from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import {
   makeEmptyWorkspaceSnapshot,
   makeInitialWorkspaceSnapshot,
   WorkspaceSnapshotQuery,
 } from "../src/state/WorkspaceData.ts";
+import { ANALYTICS_NOTICE_VERSION } from "../src/telemetry/AnalyticsConsent.ts";
+import type { PostHogSdk } from "../src/telemetry/PostHogClient.ts";
 import {
+  configurePostHog,
   identifyAppUser,
-  pendingPostHogActionsSnapshot,
   resetPostHogOnSignOut,
+  startPostHog,
 } from "../src/telemetry/PostHogClient.ts";
 
 const makeTestAppLayer = (initialPath: string) =>
@@ -91,16 +98,21 @@ const withMockLiveBrowserEffect = <A, E, R>(
     () => effect,
     ({ origLocal, origLocation, origSession, origWindow }) =>
       Effect.sync(() => {
-        const restore = (key: string, desc: PropertyDescriptor | undefined) => {
-          Object.defineProperty(
-            globalThis,
-            key,
-            desc ?? {
-              configurable: true,
-              value: undefined,
-              writable: true,
-            },
-          );
+        const restore = (
+          key: "window" | "location" | "localStorage" | "sessionStorage",
+          desc: PropertyDescriptor | undefined,
+        ) => {
+          if (desc === undefined) {
+            const globals: {
+              localStorage?: Storage;
+              location?: Location;
+              sessionStorage?: Storage;
+              window?: Window & typeof globalThis;
+            } = globalThis;
+            delete globals[key];
+          } else {
+            Object.defineProperty(globalThis, key, desc);
+          }
         };
         restore("window", origWindow);
         restore("location", origLocation);
@@ -200,20 +212,60 @@ describe("Account deletion on zero-workspace onboarding and PostHog reset orderi
   );
 
   it.effect(
-    "resets PostHog identity before capturing account_deleted so AccountDeletedRemote leaves only the anonymous capture",
+    "resets PostHog and clears analytics consent on AccountDeletedRemote so account_deleted is never tied to the deleted user",
     () =>
       withMockLiveBrowserEffect(
         Effect.gen(function* () {
           resetPostHogOnSignOut();
+          configurePostHog({ apiKey: "phc_synthetic_account_delete" });
+
+          const calls: string[] = [];
+          const identities: string[] = [];
+          const capturedEvents: string[] = [];
+          const fakeSdk: PostHogSdk = {
+            capture: (eventName) => {
+              capturedEvents.push(String(eventName));
+              return undefined;
+            },
+            get_session_id: () => "sess_synthetic_delete",
+            group: () => undefined,
+            identify: (distinctId) => {
+              identities.push(distinctId);
+            },
+            init: () => undefined,
+            opt_in_capturing: () => {
+              calls.push("opt_in");
+            },
+            opt_out_capturing: () => {
+              calls.push("opt_out");
+            },
+            reset: () => {
+              calls.push("reset");
+            },
+            startSessionRecording: () => {
+              calls.push("start_recording");
+            },
+            stopSessionRecording: () => {
+              calls.push("stop_recording");
+            },
+          };
+
+          saveAnalyticsConsentRecord({
+            choice: "granted",
+            decidedAtMs: Date.UTC(2026, 11, 22, 12, 0, 0),
+            noticeVersion: ANALYTICS_NOTICE_VERSION,
+            userId: "usr_alice_ph",
+          });
+          assert.isNotNull(readAnalyticsConsentRecord());
 
           const snapshot = makeInitialWorkspaceSnapshot();
           const ws = snapshot.workspaces[0];
           assert.isDefined(ws);
-          const s = yield* Story.make(App, {
+          const story = yield* Story.make(App, {
             route: AppRoute.AccountSettings(),
           }).pipe(Effect.provide(makeTestAppLayer("/account/settings")));
-          s.loaded("persistedWorkspace", snapshot);
-          s.resolve(LoadBrowserSessionCommand.make({}), {
+          story.loaded("persistedWorkspace", snapshot);
+          story.resolve(LoadBrowserSessionCommand.make({}), {
             billingEnabled: true,
             oauthProviders: null,
             runtimeConfig: null,
@@ -231,29 +283,35 @@ describe("Account deletion on zero-workspace onboarding and PostHog reset orderi
             sessions: [],
             workspaces: [{ ...ws, sampleDataActive: false }],
           });
-          s.loaded("persistedWorkspace", snapshot);
+          story.loaded("persistedWorkspace", snapshot);
 
           identifyAppUser("usr_alice_ph", {
             email: "alice@peal.example",
             name: "Alice",
           });
-          assert.isTrue(
-            pendingPostHogActionsSnapshot().some((action) => action._tag === "identify"),
+          const started = yield* Effect.promise(() => startPostHog(() => Promise.resolve(fakeSdk)));
+          assert.isTrue(started);
+          assert.deepStrictEqual(identities, ["usr_alice_ph"]);
+          identities.length = 0;
+          capturedEvents.length = 0;
+
+          story.send(AppMessage.AccountDeletedRemote({ error: null, ok: true }));
+          story.resolve(AppNavigation.Login.replace(), "navigated");
+          story.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
+
+          assert.isNull(readAnalyticsConsentRecord());
+          assert.deepStrictEqual(calls.slice(-3), ["stop_recording", "opt_out", "reset"]);
+          assert.deepStrictEqual(capturedEvents, []);
+
+          // Starting PostHog again later never replays the deleted user's identity.
+          const restarted = yield* Effect.promise(() =>
+            startPostHog(() => Promise.resolve(fakeSdk)),
           );
-
-          s.send(AppMessage.AccountDeletedRemote({ error: null, ok: true }));
-          s.resolve(AppNavigation.Login.replace(), "navigated");
-          s.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
-
-          const pending = pendingPostHogActionsSnapshot();
-          assert.equal(pending.length, 1);
-          assert.deepStrictEqual(pending[0], {
-            _tag: "capture",
-            event: "account_deleted",
-          });
-          assert.isFalse(pending.some((action) => action._tag === "identify"));
+          assert.isTrue(restarted);
+          assert.deepStrictEqual(identities, []);
 
           resetPostHogOnSignOut();
+          configurePostHog({ apiKey: undefined });
         }),
         "/account/settings",
       ),

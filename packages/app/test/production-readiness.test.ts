@@ -62,18 +62,22 @@ import {
   makeInitialWorkspaceSnapshot,
   WorkspaceSnapshotQuery,
 } from "../src/state/WorkspaceData.ts";
+import type { PostHogSdk } from "../src/telemetry/PostHogClient.ts";
 import {
   captureAppEvent,
   captureAppPageview,
+  configurePostHog,
+  currentPostHogSessionHeader,
   groupAppWorkspace,
   identifyAppUser,
-  pendingPostHogActionsSnapshot,
-  pendingPostHogQueueLength,
+  isPostHogConfigured,
   resetPostHogOnSignOut,
   scrubClientRoute,
   scrubClientUrl,
   scrubPostHogEvent,
   scrubPostHogNetworkRequest,
+  startPostHog,
+  stopPostHog,
 } from "../src/telemetry/PostHogClient.ts";
 
 const makeTestAppLayer = (initialPath: string) =>
@@ -689,17 +693,18 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
     assert.equal(clearUserPersistence("user_1", throwingStorage), 0);
 
     resetPostHogOnSignOut();
-    assert.equal(pendingPostHogQueueLength(), 0);
+    configurePostHog({ apiKey: "phc_synthetic_readiness" });
+    assert.isTrue(isPostHogConfigured());
     captureAppPageview("/northstar/publish");
     identifyAppUser("user_42", { email: "alex@acme.example" });
     groupAppWorkspace("ws_42", { name: "Acme", planTier: "pro" });
     captureAppEvent("post_scheduled", { platformCount: 2 });
-    assert.equal(pendingPostHogQueueLength(), 4);
+    assert.deepStrictEqual(currentPostHogSessionHeader(), {});
     resetPostHogOnSignOut();
-    assert.equal(pendingPostHogQueueLength(), 0);
+    configurePostHog({ apiKey: undefined });
   });
 
-  it("scrubs review, connect, and invite tokens and query params in captureAppPageview and PostHog before_send", () => {
+  it("scrubs review, connect, and invite tokens and query params in captureAppPageview and PostHog before_send", async () => {
     const reviewToken = "rev_synthetic_0123456789abcdef01234567";
     const connectToken = "con_synthetic_0123456789abcdef01234567";
     const inviteToken = "inv_synthetic_0123456789abcdef01234567";
@@ -727,7 +732,27 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
     );
     assert.equal(scrubClientUrl("$direct"), "$direct");
 
+    const captured: { readonly event: string; readonly properties?: unknown }[] = [];
+    const stubSdk: PostHogSdk = {
+      capture: (event, properties) => {
+        captured.push({ event, properties });
+        return undefined;
+      },
+      get_session_id: () => "sess_synthetic_readiness",
+      group: () => undefined,
+      identify: () => undefined,
+      init: () => undefined,
+      opt_in_capturing: () => undefined,
+      opt_out_capturing: () => undefined,
+      reset: () => undefined,
+      startSessionRecording: () => undefined,
+      stopSessionRecording: () => undefined,
+    };
+
     resetPostHogOnSignOut();
+    configurePostHog({ apiKey: "phc_synthetic_readiness_visitor" });
+    captureAppPageview(AppRoute.printPath(AppRoute.Review({ params: { token: reviewToken } })));
+    await startPostHog(() => Promise.resolve(stubSdk));
     captureAppPageview(AppRoute.printPath(AppRoute.Review({ params: { token: reviewToken } })));
     captureAppPageview(AppRoute.printPath(AppRoute.Connect({ params: { token: connectToken } })));
     captureAppPageview(
@@ -738,19 +763,10 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
         }),
       ),
     );
-
-    const queued = pendingPostHogActionsSnapshot();
-    assert.equal(queued.length, 3);
-    const queuedJson = JSON.stringify(queued);
-    assert.notInclude(queuedJson, reviewToken);
-    assert.notInclude(queuedJson, connectToken);
-    assert.notInclude(queuedJson, inviteToken);
-    assert.notInclude(queuedJson, inviteEmail);
-    assert.deepStrictEqual(
-      queued.map((action) => (action._tag === "capture" ? action.properties?.["path"] : null)),
-      ["/review/:token", "/connect/:token", "/invite/:token"],
-    );
+    assert.deepStrictEqual(captured, []);
+    stopPostHog();
     resetPostHogOnSignOut();
+    configurePostHog({ apiKey: undefined });
 
     const scrubbedAutocapture = scrubPostHogEvent({
       $set_once: {

@@ -11,7 +11,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { stripTrailingSlashes } from "../state/WorkspaceData.ts";
-import { currentPostHogSessionHeader, initPostHog } from "../telemetry/PostHogClient.ts";
+import { configurePostHog, currentPostHogSessionHeader } from "../telemetry/PostHogClient.ts";
 import type {} from "../vite-env.d.ts";
 
 export type RemoteResult<T> =
@@ -685,7 +685,8 @@ export const resetRuntimeConfig = (): void => {
 
 /**
  * Fetches `/api/config` once per page load, locks runtime API/App origins for split-origin deployments,
- * and activates the first-party EU PostHog relay when `POSTHOG_PUBLIC_KEY` is configured on the server.
+ * and stores the first-party EU PostHog relay configuration when `POSTHOG_PUBLIC_KEY` is configured on
+ * the server (PostHog itself stays unloaded until the signed-in user grants consent).
  */
 export const bootRuntimeConfig = (): Promise<RuntimePublicConfig | null> => {
   if (cachedRuntimeConfigPromise !== null) {
@@ -717,7 +718,7 @@ export const bootRuntimeConfig = (): Promise<RuntimePublicConfig | null> => {
       const relayHost = normalizedProxy.startsWith("/")
         ? `${apiUrl(normalizedProxy)}/`
         : `${normalizedProxy}/`;
-      void initPostHog({
+      configurePostHog({
         apiKey: cfg.posthogPublicKey,
         relayHost,
       });

@@ -2,6 +2,7 @@ import { initialsOf } from "@peal/ui/app";
 import { Command } from "effect/ui";
 import { isLiveBrowserSession, setActiveBackendWorkspaceId } from "../../api/PealBackendClient.ts";
 import { makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
+import { clearAnalyticsConsentRecord } from "../../persistence/AppPersistence.ts";
 import {
   clearPersistedSessionScope,
   clearUserPersistence,
@@ -115,10 +116,28 @@ const resolveAuthRouteSearchParams = (route: AppUpdate<"EmailAuthCompleted">["mo
   return { planParam: undefined, redirectTarget: undefined };
 };
 
+const analyticsConsentSwitchPatch = (previousUserId: string | undefined, nextUserId: string) => {
+  const prev = previousUserId?.trim() ?? "";
+  const next = nextUserId.trim();
+  if (prev === next) {
+    return {};
+  }
+
+  if (prev.length > 0) {
+    resetPostHogOnSignOut();
+  }
+
+  return {
+    analyticsConsent: "unavailable" as const,
+    analyticsConsentUserId: null,
+  };
+};
+
 const completeEmailAuthWithoutWorkspace = (
   $: AppUpdate<"EmailAuthCompleted">,
   input: {
     readonly billingEnabled: boolean | null;
+    readonly consentSwitchPatch: ReturnType<typeof analyticsConsentSwitchPatch>;
     readonly githubEnabled: boolean;
     readonly googleEnabled: boolean;
     readonly nextAvatar: string;
@@ -148,6 +167,7 @@ const completeEmailAuthWithoutWorkspace = (
   };
 
   const evolvedNoWs = $.evolve({
+    ...input.consentSwitchPatch,
     acctAvatarDraft: input.nextAvatar,
     acctDefaultWorkspaceDraft: "",
     acctEmailDraft: input.resolvedEmail,
@@ -294,6 +314,7 @@ export const authHandlers = {
     }
 
     clearSessionPersistenceForAccount($.model.snapshot.account.id);
+    clearAnalyticsConsentRecord();
     setActiveBackendWorkspaceId("");
     saveOnboardingRole(null);
     resetPostHogOnSignOut();
@@ -438,6 +459,8 @@ export const authHandlers = {
       validSavedDefault ??
       mergedWorkspaces[0];
 
+    const consentSwitchPatch = analyticsConsentSwitchPatch($.model.snapshot.account.id, userId);
+
     identifyAppUser(userId, { email: resolvedEmail, name: resolvedName });
 
     const redirectTarget =
@@ -450,6 +473,7 @@ export const authHandlers = {
       $.model.pendingOAuthQuery.length > 0
     ) {
       return $.evolve({
+        ...consentSwitchPatch,
         acctAvatarDraft: nextAvatar,
         acctEmailDraft: resolvedEmail,
         acctNameDraft: resolvedName,
@@ -499,6 +523,7 @@ export const authHandlers = {
       };
 
       const state = $.evolve({
+        ...consentSwitchPatch,
         acctAvatarDraft: nextAvatar,
         acctDefaultWorkspaceDraft: "",
         acctEmailDraft: resolvedEmail,
@@ -590,6 +615,7 @@ export const authHandlers = {
       : undefined;
 
     const nextState = $.evolve({
+      ...consentSwitchPatch,
       acctAvatarDraft: nextAvatar,
       acctDefaultWorkspaceDraft: resolvedDefaultSlug,
       acctEmailDraft: resolvedEmail,
@@ -755,6 +781,7 @@ export const authHandlers = {
     }
 
     clearSessionPersistenceForAccount($.model.snapshot.account.id);
+    clearAnalyticsConsentRecord();
     resetPostHogOnSignOut();
     captureAppEvent("account_deleted");
 
@@ -853,6 +880,11 @@ export const authHandlers = {
     const { firstWs, shouldHydrateFirst, validSavedDefault } =
       selectInitialSignedInWorkspace(mergedWorkspaces);
 
+    const emailConsentSwitchPatch = analyticsConsentSwitchPatch(
+      $.model.snapshot.account.id,
+      resolvedUserId,
+    );
+
     if (resolvedUserId.length > 0) {
       identifyAppUser(resolvedUserId, { email: resolvedEmail, name: resolvedName });
     }
@@ -862,6 +894,7 @@ export const authHandlers = {
     if (firstWs === undefined) {
       return completeEmailAuthWithoutWorkspace($, {
         billingEnabled,
+        consentSwitchPatch: emailConsentSwitchPatch,
         githubEnabled,
         googleEnabled,
         nextAvatar,
@@ -901,6 +934,7 @@ export const authHandlers = {
 
     const initialSignedInDraft = makeDefaultComposerDraft(firstWs.connections, firstWs.timezone);
     const evolvedSignedIn = $.evolve({
+      ...emailConsentSwitchPatch,
       acctAvatarDraft: nextAvatar,
       acctDefaultWorkspaceDraft: resolvedDefaultSlug,
       acctEmailDraft: resolvedEmail,

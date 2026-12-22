@@ -7,6 +7,7 @@ import type {
   PostHog,
   Properties,
 } from "posthog-js";
+import { purgePostHogBrowserStorage } from "../persistence/AppPersistence.ts";
 
 type PostHogClientEvent =
   | "account_deleted"
@@ -30,15 +31,50 @@ interface PostHogClientConfig {
 
 type PostHogProps = Readonly<Record<string, string | number | boolean>>;
 
-type PendingPostHogAction =
-  | { readonly _tag: "capture"; readonly event: string; readonly properties?: PostHogProps }
-  | {
-      readonly _tag: "group";
-      readonly groupKey: string;
-      readonly groupType: string;
-      readonly properties?: PostHogProps;
-    }
-  | { readonly _tag: "identify"; readonly distinctId: string; readonly properties?: PostHogProps };
+interface PendingPostHogCapture {
+  readonly _tag: "capture";
+  readonly event: string;
+  readonly properties?: PostHogProps;
+}
+
+/** The part of posthog-js Peal uses, so tests can supply a stand-in. */
+export type PostHogSdk = Pick<
+  PostHog,
+  | "capture"
+  | "get_session_id"
+  | "group"
+  | "identify"
+  | "opt_in_capturing"
+  | "opt_out_capturing"
+  | "reset"
+  | "startSessionRecording"
+  | "stopSessionRecording"
+> & {
+  readonly init: (token: string, config?: Parameters<PostHog["init"]>[1], name?: string) => unknown;
+};
+
+type PostHogPhase =
+  | { readonly _tag: "Off" }
+  | { readonly _tag: "Loading"; readonly queue: PendingPostHogCapture[] }
+  | { readonly _tag: "On"; readonly client: PostHogSdk };
+
+interface PostHogTarget {
+  readonly apiKey: string;
+  readonly relayHost: string;
+}
+
+interface PostHogContext {
+  group: {
+    readonly groupKey: string;
+    readonly groupType: string;
+    readonly properties?: PostHogProps;
+  } | null;
+  identity: {
+    readonly distinctId: string;
+    readonly properties?: PostHogProps;
+  } | null;
+  path: string | null;
+}
 
 const MAX_PENDING_ACTIONS = 40;
 const ERROR_DEDUP_WINDOW_MS = 60_000;
@@ -57,6 +93,7 @@ const SECRET_PREFIX_RE =
 const URL_WITH_QUERY_OR_HASH_RE = /(https?:\/\/[^\s?#]+)[?#][^\s]*/giu;
 const LONG_TOKEN_BLOB_RE = /\b[A-Za-z0-9_-]{32,}\b/gu;
 const SENSITIVE_ROUTE_RE = /^\/(api\/public\/)?(review|connect|invite)\/[^/]+/u;
+const VISITOR_ROUTE_RE = /^\/(?:api\/public\/)?(?:review|connect|invite)(?:\/|$)/u;
 const INLINE_SENSITIVE_ROUTE_RE =
   /\/(api\/public\/)?(review|connect|invite)\/[^/\s"'<>?#);]+(?:[?#][^\s"'<>);]*)?/gu;
 const MAX_SCRUB_DEPTH = 16;
@@ -102,9 +139,10 @@ interface GlobalErrorEventTarget {
   };
 }
 
-let posthogClient: PostHog | null = null;
-let posthogLoading: Promise<boolean> | null = null;
-let pendingActions: PendingPostHogAction[] = [];
+let phase: PostHogPhase = { _tag: "Off" };
+let configuredTarget: PostHogTarget | null = null;
+let initializedSdk: PostHogSdk | null = null;
+let context: PostHogContext = { group: null, identity: null, path: null };
 let detachErrorListeners: (() => void) | null = null;
 
 /** Scrubs secrets, emails, query strings, and dynamic token blobs from client error messages. */
@@ -430,8 +468,14 @@ const attachGlobalErrorListeners = (
   };
 };
 
-const installWindowErrorListeners = (client: PostHog): void => {
-  if (detachErrorListeners !== null || !("window" in globalThis)) {
+const installWindowErrorListeners = (client: PostHogSdk): void => {
+  if (
+    detachErrorListeners !== null ||
+    !("window" in globalThis) ||
+    globalThis.window === undefined ||
+    !Predicate.isFunction(globalThis.window.addEventListener) ||
+    !Predicate.isFunction(globalThis.window.removeEventListener)
+  ) {
     return;
   }
 
@@ -440,78 +484,182 @@ const installWindowErrorListeners = (client: PostHog): void => {
   });
 };
 
-const enqueueAction = (action: PendingPostHogAction): void => {
-  if (pendingActions.length >= MAX_PENDING_ACTIONS) {
-    pendingActions.shift();
-  }
-
-  pendingActions.push(action);
+const defaultLoadPostHog = async (): Promise<PostHogSdk> => {
+  const { default: posthog } = await import("posthog-js");
+  return posthog;
 };
 
-const flushPendingActions = (client: PostHog): void => {
-  const queued = pendingActions;
-  pendingActions = [];
+/** Stores the configured PostHog key and first-party relay host without loading or initializing the SDK. */
+export const configurePostHog = (config: PostHogClientConfig): void => {
+  const apiKey = config.apiKey?.trim() ?? "";
+
+  if (apiKey.length === 0) {
+    configuredTarget = null;
+    if (phase._tag === "Off") {
+      initializedSdk = null;
+    }
+    return;
+  }
+
+  const relayHost = config.relayHost ?? "/pulse/site/e/";
+  if (
+    phase._tag === "Off" &&
+    (configuredTarget === null ||
+      configuredTarget.apiKey !== apiKey ||
+      configuredTarget.relayHost !== relayHost)
+  ) {
+    initializedSdk = null;
+  }
+
+  configuredTarget = { apiKey, relayHost };
+};
+
+/** Returns true when the server supplied a non-empty `POSTHOG_PUBLIC_KEY`. */
+export const isPostHogConfigured = (): boolean => configuredTarget !== null;
+
+const initializePostHogSdk = (sdk: PostHogSdk, target: PostHogTarget): void => {
+  sdk.init(target.apiKey, {
+    advanced_disable_feature_flags: true,
+    api_host: target.relayHost,
+    before_send: (event) =>
+      event !== null && phase._tag === "On" ? scrubPostHogEvent(event) : null,
+    capture_pageleave: true,
+    capture_pageview: false,
+    disable_surveys: true,
+    opt_out_capturing_by_default: true,
+    opt_out_persistence_by_default: true,
+    person_profiles: "identified_only",
+    session_recording: {
+      maskAllInputs: true,
+      maskCapturedNetworkRequestFn: scrubPostHogNetworkRequest,
+      maskTextSelector: "[data-ph-no-capture]",
+    },
+    ui_host: "https://eu.posthog.com",
+  });
+  initializedSdk = sdk;
+};
+
+const flushContextAndQueue = (sdk: PostHogSdk, queued: readonly PendingPostHogCapture[]): void => {
+  if (context.identity !== null) {
+    sdk.identify(context.identity.distinctId, context.identity.properties);
+  }
+  if (context.group !== null) {
+    sdk.group(context.group.groupType, context.group.groupKey, context.group.properties);
+  }
+  if (context.path !== null) {
+    sdk.capture("$pageview", { path: context.path });
+  }
 
   for (const action of queued) {
-    if (action._tag === "identify") {
-      client.identify(action.distinctId, action.properties);
-    } else if (action._tag === "group") {
-      client.group(action.groupType, action.groupKey, action.properties);
-    } else {
-      client.capture(action.event, action.properties);
+    sdk.capture(action.event, action.properties);
+  }
+};
+
+const loadOrReuseSdk = async (
+  load: () => Promise<PostHogSdk>,
+): Promise<{ readonly reused: boolean; readonly sdk: PostHogSdk } | null> => {
+  if (initializedSdk !== null) {
+    return { reused: true, sdk: initializedSdk };
+  }
+
+  try {
+    return { reused: false, sdk: await load() };
+  } catch {
+    return null;
+  }
+};
+
+const runSafely = (fn: () => void): void => {
+  try {
+    fn();
+  } catch {
+    // Ignore SDK/listener errors so teardown and storage purge always complete.
+  }
+};
+
+const activateLoadedSdk = (
+  loaded: { readonly reused: boolean; readonly sdk: PostHogSdk },
+  target: PostHogTarget,
+): boolean => {
+  try {
+    if (!loaded.reused) {
+      initializePostHogSdk(loaded.sdk, target);
     }
+
+    phase = { _tag: "On", client: loaded.sdk };
+    loaded.sdk.opt_in_capturing({ captureEventName: false });
+    if (loaded.reused) {
+      loaded.sdk.startSessionRecording();
+    }
+
+    return true;
+  } catch {
+    phase = { _tag: "Off" };
+    purgePostHogBrowserStorage();
+    return false;
   }
 };
 
 /**
- * Lazily loads and initializes PostHog in the browser via the first-party `/pulse/site/e/` relay
- * only when `POSTHOG_PUBLIC_KEY` is configured — keeping `posthog-js` completely off the critical
- * initial bundle for self-hosters and initial LCP. Replays any queued initial pageviews,
- * `identify`, `group`, or funnel events captured while `posthog-js` was loading.
+ * Lazily loads, initializes (once), and enables PostHog after explicit user consent.
+ * Fails closed if not configured, already starting/on, or stopped while loading.
  */
-export const initPostHog = (config: PostHogClientConfig): Promise<boolean> => {
-  const apiKey = config.apiKey?.trim() ?? "";
+export const startPostHog = async (
+  load: () => Promise<PostHogSdk> = defaultLoadPostHog,
+): Promise<boolean> => {
+  const target = configuredTarget;
+  if (target === null || phase._tag !== "Off") {
+    return false;
+  }
 
-  if (posthogClient !== null || apiKey.length === 0) {
-    if (apiKey.length === 0) {
-      pendingActions = [];
+  const loadingPhase: Extract<PostHogPhase, { readonly _tag: "Loading" }> = {
+    _tag: "Loading",
+    queue: [],
+  };
+  phase = loadingPhase;
+
+  const loaded = await loadOrReuseSdk(load);
+  if (loaded === null) {
+    if (phase === loadingPhase) {
+      phase = { _tag: "Off" };
     }
-
-    return Promise.resolve(posthogClient !== null);
+    return false;
   }
 
-  if (posthogLoading !== null) {
-    return posthogLoading;
+  if (phase !== loadingPhase) {
+    return false;
   }
 
-  posthogLoading = import("posthog-js")
-    .then(({ default: posthog }) => {
-      posthog.init(apiKey, {
-        api_host: config.relayHost ?? "/pulse/site/e/",
-        before_send: scrubPostHogEvent,
-        capture_pageleave: true,
-        capture_pageview: false,
-        person_profiles: "identified_only",
-        session_recording: {
-          maskAllInputs: true,
-          maskCapturedNetworkRequestFn: scrubPostHogNetworkRequest,
-          maskTextSelector: "[data-ph-no-capture]",
-        },
-        ui_host: "https://eu.posthog.com",
-      });
-      posthogClient = posthog;
-      installWindowErrorListeners(posthog);
-      flushPendingActions(posthog);
+  const queued = loadingPhase.queue;
+  if (!activateLoadedSdk(loaded, target)) {
+    return false;
+  }
 
-      return true;
-    })
-    .catch(() => {
-      posthogLoading = null;
+  flushContextAndQueue(loaded.sdk, queued);
+  installWindowErrorListeners(loaded.sdk);
+  return true;
+};
 
-      return false;
-    });
+/**
+ * Immediately halts PostHog capturing and session recording, detaches error listeners,
+ * resets SDK state, and purges all `ph_*` / `__ph_*` browser storage and cookies.
+ */
+export const stopPostHog = (): void => {
+  const activeClient = phase._tag === "On" ? phase.client : null;
+  phase = { _tag: "Off" };
 
-  return posthogLoading;
+  if (detachErrorListeners !== null) {
+    runSafely(detachErrorListeners);
+    detachErrorListeners = null;
+  }
+
+  if (activeClient !== null) {
+    runSafely(() => activeClient.stopSessionRecording());
+    runSafely(() => activeClient.opt_out_capturing());
+    runSafely(() => activeClient.reset());
+  }
+
+  purgePostHogBrowserStorage();
 };
 
 /** Identifies a signed-in Peal user for person profiles and group analytics. */
@@ -522,17 +670,12 @@ export const identifyAppUser = (distinctId: string, properties?: PostHogProps): 
     return;
   }
 
-  if (posthogClient === null) {
-    enqueueAction(
-      properties !== undefined
-        ? { _tag: "identify", distinctId: trimmed, properties }
-        : { _tag: "identify", distinctId: trimmed },
-    );
+  context.identity =
+    properties !== undefined ? { distinctId: trimmed, properties } : { distinctId: trimmed };
 
-    return;
+  if (phase._tag === "On") {
+    phase.client.identify(trimmed, properties);
   }
-
-  posthogClient.identify(trimmed, properties);
 };
 
 /** Associates subsequent events with the active workspace group (`workspace`). */
@@ -543,73 +686,66 @@ export const groupAppWorkspace = (workspaceId: string, properties?: PostHogProps
     return;
   }
 
-  if (posthogClient === null) {
-    enqueueAction(
-      properties !== undefined
-        ? { _tag: "group", groupKey: trimmed, groupType: "workspace", properties }
-        : { _tag: "group", groupKey: trimmed, groupType: "workspace" },
-    );
+  context.group =
+    properties !== undefined
+      ? { groupKey: trimmed, groupType: "workspace", properties }
+      : { groupKey: trimmed, groupType: "workspace" };
 
+  if (phase._tag === "On") {
+    phase.client.group("workspace", trimmed, properties);
+  }
+};
+
+/** Captures a structured workspace funnel event when PostHog is active (or queues while loading; dropped when off). */
+export const captureAppEvent = (event: PostHogClientEvent, properties?: PostHogProps): void => {
+  if (phase._tag === "Off") {
     return;
   }
 
-  posthogClient.group("workspace", trimmed, properties);
-};
-
-/** Captures a structured workspace funnel event when PostHog is active (or queues while loading). */
-export const captureAppEvent = (event: PostHogClientEvent, properties?: PostHogProps): void => {
-  if (posthogClient === null) {
-    enqueueAction(
+  if (phase._tag === "Loading") {
+    if (phase.queue.length >= MAX_PENDING_ACTIONS) {
+      phase.queue.shift();
+    }
+    phase.queue.push(
       properties !== undefined
         ? { _tag: "capture", event, properties }
         : { _tag: "capture", event },
     );
-
     return;
   }
 
-  posthogClient.capture(event, properties);
+  phase.client.capture(event, properties);
 };
 
-/** Records an explicit virtual pageview on Effect UI route navigation (queued until PostHog finishes loading). */
+/** Records an explicit virtual pageview on Effect UI route navigation (ignores visitor review/connect/invite routes). */
 export const captureAppPageview = (path: string): void => {
   const scrubbedPath = scrubClientRoute(path);
 
-  if (posthogClient === null) {
-    enqueueAction({ _tag: "capture", event: "$pageview", properties: { path: scrubbedPath } });
-
+  if (VISITOR_ROUTE_RE.test(scrubbedPath)) {
+    context.path = null;
     return;
   }
 
-  posthogClient.capture("$pageview", { path: scrubbedPath });
+  context.path = scrubbedPath;
+
+  if (phase._tag === "On") {
+    phase.client.capture("$pageview", { path: scrubbedPath });
+  }
 };
 
 /** Returns the active `x-posthog-session-id` header for backend Effect tracing correlation. */
 export const currentPostHogSessionHeader = (): Readonly<Record<string, string>> => {
-  if (posthogClient === null) {
+  if (phase._tag !== "On") {
     return {};
   }
 
-  const sessionId = posthogClient.get_session_id();
+  const sessionId = phase.client.get_session_id();
 
   return sessionId.length > 0 ? { "x-posthog-session-id": sessionId } : {};
 };
 
-/** Resets PostHog identity, pending queue, and session cookies cleanly on sign-out or account erasure. */
+/** Clears identity/group/page context and stops PostHog cleanly on sign-out or account erasure. */
 export const resetPostHogOnSignOut = (): void => {
-  pendingActions = [];
-
-  if (posthogClient === null) {
-    return;
-  }
-
-  posthogClient.reset();
+  context = { group: null, identity: null, path: null };
+  stopPostHog();
 };
-
-/** Test-only snapshot of queued pre-init actions (for unit verification of lazy-load replay). */
-export const pendingPostHogQueueLength = (): number => pendingActions.length;
-
-/** Test-only read-only copy of queued pre-init actions (for unit verification of scrubbing). */
-export const pendingPostHogActionsSnapshot = (): readonly PendingPostHogAction[] => [
-  ...pendingActions,
-];

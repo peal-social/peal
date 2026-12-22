@@ -23,6 +23,7 @@ import {
 } from "../../features/settings/WorkspaceSettingsViews.ts";
 import { AppRoute } from "../../routes.ts";
 import type { SampleWorkspace } from "../../state/WorkspaceData.ts";
+import { effectiveAnalyticsConsentOf } from "../handlers/privacy.ts";
 import type { AppModel } from "../handlers/shared.ts";
 import { AppMessage, isLiveMutating } from "../handlers/shared.ts";
 
@@ -45,6 +46,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
       AccountGeneralSettingsView(h, {
         account,
         accountDeleted: model.accountDeleted,
+        analyticsConsent: model.isDemoMode ? "unavailable" : effectiveAnalyticsConsentOf(model),
         avatarDraft: model.acctAvatarDraft,
         avatarMenuOpen: model.identityMediaMenuOpen,
         copiedFieldId: model.copiedFieldId,
@@ -58,6 +60,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
           AppMessage.ChangedAccountDefaultWorkspaceDraft({ slug }),
         onChangeEmailDraft: (email) => AppMessage.ChangedAccountEmailDraft({ email }),
         onChangeNameDraft: (name) => AppMessage.ChangedAccountNameDraft({ name }),
+        onChooseAnalyticsConsent: (choice) => AppMessage.ChoseAnalyticsConsent({ choice }),
         onCloseAvatarMenu: AppMessage.ClosedOverlays(),
         onCopyUserId: AppMessage.CopiedValue({
           fieldId: "acct-user-id",

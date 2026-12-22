@@ -8,6 +8,7 @@ import { bootRuntimeConfig } from "./api/PealBackendClient.ts";
 import { App } from "./App.ts";
 import {
   makeAppPersistenceLayer,
+  purgeUnconsentedPostHogStorage,
   readPersistedSessionScope,
 } from "./persistence/AppPersistence.ts";
 import { AppRoute } from "./routes.ts";
@@ -16,6 +17,8 @@ import { WorkspaceSnapshotQuery } from "./state/WorkspaceData.ts";
 const rootElement = document.getElementById("app");
 
 if (rootElement !== null) {
+  purgeUnconsentedPostHogStorage();
+
   const isDemoPath =
     window.location.pathname === "/demo" || window.location.pathname.startsWith("/demo/");
 
