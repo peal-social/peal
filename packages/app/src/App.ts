@@ -62,6 +62,7 @@ import {
 import type { PublishViewMode } from "./features/publish/PublishView.ts";
 import { defaultPublishDisplayProps } from "./features/publish/PublishView.ts";
 import { defaultDevLogsDisplayProps } from "./features/settings/DeveloperSettingsViews.ts";
+import { defaultWebhookEvents } from "./features/settings/WebhookEventCatalog.ts";
 import {
   defaultAuditDisplayProps,
   defaultConnectionsDisplayProps,
@@ -237,7 +238,6 @@ export const App = Html.component({
       browserOnline: true,
       byoXClientIdDraft: activeWorkspace.byoXAppClientId ?? "",
       byoXClientSecretDraft: "",
-      byoXConnectionsOnOtherClient: 0,
       calendarPeriodOffset: 0,
       calendarRange: "week",
       chartRange: "14d",
@@ -291,7 +291,7 @@ export const App = Html.component({
       newApiKeyName: "",
       newOAuthAppName: "",
       newOAuthRedirectUri: "",
-      newWebhookEvents: ["post.published", "post.failed", "social_account.reconnect_required"],
+      newWebhookEvents: [...defaultWebhookEvents],
       newWebhookUrl: "",
       newWorkspaceName: "",
       newWorkspaceSlug: "",

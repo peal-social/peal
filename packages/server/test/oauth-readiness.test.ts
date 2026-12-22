@@ -1,7 +1,13 @@
 import { DEFAULT_API_VERSION as DISTILLED_LINKEDIN_VERSION } from "@distilled.cloud/linkedin/Credentials";
 import { DEFAULT_API_VERSION as DISTILLED_META_VERSION } from "@distilled.cloud/meta-business/Credentials";
 import { describe, expect, it } from "@effect/vitest";
-import { ConnectAdAccount, ConnectSocialAccount, CreateWorkspace, PealApi } from "@peal/domain";
+import {
+  ConnectAdAccount,
+  ConnectSocialAccount,
+  CreateWorkspace,
+  DisconnectSocialAccount,
+  PealApi,
+} from "@peal/domain";
 import { AdAccountId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
@@ -1892,6 +1898,13 @@ const PutByoXRespSchema = Schema.Struct({
   connectionsOnOtherClient: Schema.Finite,
 });
 
+const GetByoXRespSchema = Schema.Struct({
+  clientId: Schema.NullOr(Schema.String),
+  configured: Schema.Boolean,
+  connectionsOnOtherClient: Schema.optional(Schema.Finite),
+  updatedAtIso: Schema.NullOr(Schema.String),
+});
+
 const DeleteByoXRespSchema = Schema.Struct({
   configured: Schema.Boolean,
 });
@@ -2290,6 +2303,13 @@ describe("BYO X issuing client tracking and refresh safety", () => {
             expect(rotateSecretRes.status).toBe(200);
             const rotateBody = yield* readJsonAs(rotateSecretRes, PutByoXRespSchema);
             expect(rotateBody.connectionsOnOtherClient).toBe(1);
+            const getAfterRotate = yield* req(`/api/oauth/${wsId}/social/x/byo-app`, {
+              headers: ownerAuth,
+              method: "GET",
+            });
+            expect(getAfterRotate.status).toBe(200);
+            const getAfterRotateBody = yield* readJsonAs(getAfterRotate, GetByoXRespSchema);
+            expect(getAfterRotateBody.connectionsOnOtherClient).toBe(1);
             yield* runtime.control.drain;
 
             const connsAfterSecretRotate = yield* peal.WorkspaceConnections.get(wsId, {
@@ -2318,6 +2338,13 @@ describe("BYO X issuing client tracking and refresh safety", () => {
             expect(putB.status).toBe(200);
             const putBBody = yield* readJsonAs(putB, PutByoXRespSchema);
             expect(putBBody.connectionsOnOtherClient).toBe(2);
+            const getAfterPutB = yield* req(`/api/oauth/${wsId}/social/x/byo-app`, {
+              headers: ownerAuth,
+              method: "GET",
+            });
+            expect(getAfterPutB.status).toBe(200);
+            const getAfterPutBBody = yield* readJsonAs(getAfterPutB, GetByoXRespSchema);
+            expect(getAfterPutBBody.connectionsOnOtherClient).toBe(2);
             yield* runtime.control.drain;
 
             const connsAfterSwap = yield* peal.WorkspaceConnections.get(wsId, {
@@ -2325,9 +2352,83 @@ describe("BYO X issuing client tracking and refresh safety", () => {
             });
             expect(connsAfterSwap?.connections[accByoA]?.status).toBe("needsReconnect");
             expect(connsAfterSwap?.connections[accPlat]?.status).toBe("active");
+
+            // Disconnecting an X account on an older client lowers the GET count.
+            yield* peal.DisconnectSocialAccount(
+              new DisconnectSocialAccount({
+                socialAccountId: accPlat,
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* vault.deleteCredential(wsId, accPlat);
+            yield* runtime.control.drain;
+            const getAfterDisconnect = yield* req(`/api/oauth/${wsId}/social/x/byo-app`, {
+              headers: ownerAuth,
+              method: "GET",
+            });
+            expect(getAfterDisconnect.status).toBe(200);
+            const getAfterDisconnectBody = yield* readJsonAs(getAfterDisconnect, GetByoXRespSchema);
+            expect(getAfterDisconnectBody.connectionsOnOtherClient).toBe(1);
           }).pipe(Effect.provide(sharedLayer));
         }),
       ),
+  );
+
+  it.live("omits connectionsOnOtherClient from GET byo-app when listing social tokens fails", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const wsId = WorkspaceId.make("ws_byo_get_token_err");
+        const ownerId = UserId.make("usr_byo_get_token_err");
+        let failTokenList = false;
+
+        const { req, runtime, sharedLayer } = yield* makeHarness({
+          config: {
+            xClientId: Option.some("x_plat_get_err"),
+            xClientSecret: Option.some(Redacted.make("x_plat_get_err_secret")),
+          },
+          wrapOpStore: (base) => ({
+            ...base,
+            listWorkspaceTokens: (workspaceId, kind) =>
+              failTokenList
+                ? Effect.fail(new OperationalStoreError({ reason: "token store unavailable" }))
+                : base.listWorkspaceTokens(workspaceId, kind),
+          }),
+        });
+
+        yield* Effect.gen(function* () {
+          yield* seedOwnerWorkspace(wsId, ownerId, "byogeterr");
+          yield* runtime.control.drain;
+
+          const ownerAuth = {
+            authorization: "Bearer byogeterr_owner",
+            "content-type": "application/json",
+          };
+
+          const putRes = yield* req(`/api/oauth/${wsId}/social/x/byo-app`, {
+            body: JSON.stringify({
+              clientId: "byo_client_get_err",
+              clientSecret: "byo_secret_get_err_v1",
+            }),
+            headers: ownerAuth,
+            method: "PUT",
+          });
+          expect(putRes.status).toBe(200);
+
+          failTokenList = true;
+          const getRes = yield* req(`/api/oauth/${wsId}/social/x/byo-app`, {
+            headers: ownerAuth,
+            method: "GET",
+          });
+          expect(getRes.status).toBe(200);
+          const body = yield* readJsonAs(getRes, GetByoXRespSchema);
+          expect(body.configured).toBe(true);
+          expect(body.clientId).toBe("byo_client_get_err");
+          expect(body.connectionsOnOtherClient).toBeUndefined();
+          failTokenList = false;
+        }).pipe(Effect.provide(sharedLayer));
+      }),
+    ),
   );
 
   it.live(

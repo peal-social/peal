@@ -139,7 +139,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
       WorkspaceBillingSettingsView(h, {
         byoXClientIdDraft: model.byoXClientIdDraft,
         byoXClientSecretDraft: model.byoXClientSecretDraft,
-        byoXConnectionsOnOtherClient: model.byoXConnectionsOnOtherClient,
+        byoXConnectionsOnOtherClient: workspace.byoXConnectionsOnOtherClient ?? 0,
         onChangeByoXClientId: (value) => AppMessage.ChangedByoXClientId({ value }),
         onChangeByoXClientSecret: (value) => AppMessage.ChangedByoXClientSecret({ value }),
         onChangePlanTier: (tier) => AppMessage.ChangedPlanTier({ tier }),

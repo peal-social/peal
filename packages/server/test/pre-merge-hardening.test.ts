@@ -4392,7 +4392,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             expect(blockedPost?.status).toBe("failed");
             const blockedJob = yield* store.getJob(`pub_${wsCloud}_${blockedPostId}`);
             expect(blockedJob?.lastError).toBe(
-              "This X account was connected with Peal's X app. Reconnect it to publish with your own X app.",
+              "This X account was connected with a different X app. Reconnect it in Settings → Connections to publish with your own X app.",
             );
 
             // Reconnect the same account under the BYO app and repost identical content -> proves fingerprint was released!
@@ -4951,6 +4951,213 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             expect(failedEntJob?.status).toBe("failed");
             expect(failedEntJob?.lastError).toContain("temporarily unavailable");
             failEntitlementsRead = false;
+          }).pipe(Effect.provide(appLayer));
+        }),
+      ),
+  );
+
+  it.effect(
+    "fails immediately without calling X or leaking raw AES details when saved BYO X credentials are permanently unreadable",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* TestClock.setTime(Date.UTC(2026, 6, 1, 12, 0, 0));
+          const xPublishCalls = yield* Ref.make<readonly string[]>([]);
+
+          const fakeHttp = PublicHttpFake((outboundReq) => {
+            if (outboundReq.url === "https://api.x.com/2/tweets") {
+              const body =
+                outboundReq.body._tag === "Uint8Array"
+                  ? new TextDecoder().decode(outboundReq.body.body)
+                  : "";
+              return Ref.update(xPublishCalls, (items) => [...items, body]).pipe(
+                Effect.as({
+                  body: JSON.stringify({ data: { id: "tweet_corrupt_1", text: "ok" } }),
+                  status: 201,
+                }),
+              );
+            }
+            return { body: "{}", status: 200 };
+          });
+
+          const cfg = ServerConfigTest({
+            billingEnabled: true,
+            xClientId: Option.some("x_plat_corrupt_pub"),
+            xClientSecret: Option.some(Redacted.make("x_plat_corrupt_pub_secret")),
+          });
+          const runtime = makePealRuntimeInMemory({ manual: true });
+          const payments = makePaymentProviderMemory();
+          const baseInfra = Layer.mergeAll(
+            cfg,
+            fakeHttp,
+            OperationalStoreMemory,
+            MailerMemory,
+            PostHogServiceMemory,
+            MediaStorageMemory,
+            SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
+            AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+          );
+          const authAndVault = Layer.mergeAll(
+            PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
+            TokenVaultLive.pipe(Layer.provide(baseInfra)),
+          );
+          const fullInfra = Layer.mergeAll(
+            baseInfra,
+            authAndVault,
+            AuthServiceLive.pipe(Layer.provide(Layer.mergeAll(baseInfra, authAndVault))),
+            AdCredentialStoreVaultLive.pipe(Layer.provide(authAndVault)),
+          );
+          const externals = Layer.mergeAll(
+            SessionLive,
+            ErasureCascadeLive,
+            ReconnectAlertsLive,
+            payments.layer,
+            PublishDispatcherLive,
+            makeAdExecutorMemory().layer,
+          ).pipe(Layer.provide(fullInfra));
+          const domainLayer = runtime.layer.pipe(Layer.provide(externals));
+          const appLayer = Layer.mergeAll(fullInfra, externals, domainLayer);
+
+          yield* Effect.gen(function* () {
+            const auth = yield* AuthService;
+            const store = yield* OperationalStore;
+            const vault = yield* TokenVault;
+            const peal = yield* PealApi.Client;
+            const nowMs = yield* Clock.currentTimeMillis;
+
+            const wsId = WorkspaceId.make("ws_byo_corrupt_pub");
+            const ownerId = UserId.make("usr_byo_corrupt_pub");
+            yield* store.upsertMembership({
+              email: "corrupt-pub@peal.example",
+              mfaEnabled: true,
+              name: "Corrupt BYO Owner",
+              role: "owner",
+              userId: ownerId,
+              workspaceId: wsId,
+            });
+            yield* auth.registerSession({
+              secondFactor: true,
+              token: "cp_person",
+              userId: ownerId,
+            });
+            yield* auth.registerSession({
+              role: "owner",
+              secondFactor: true,
+              token: "cp_owner",
+              userId: ownerId,
+              workspaceId: wsId,
+            });
+            yield* peal.CreateWorkspace(
+              new CreateWorkspace({
+                name: "Corrupt BYO WS",
+                ownerId,
+                slug: "corrupt-byo-ws",
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: wsId,
+              }),
+              { headers: Headers.fromInput({ authorization: "Bearer cp_person" }) },
+            );
+            const ownerHeaders = Headers.fromInput({ authorization: "Bearer cp_owner" });
+            const sysHeaders = yield* auth.internalSystemHeaders("corrupt-byo-setup");
+            yield* peal
+              .InitializeBilling(
+                new InitializeBilling({ billingEnabled: true, workspaceId: wsId }),
+                { headers: sysHeaders },
+              )
+              .pipe(Effect.catchTag("BillingAlreadyInitialized", () => Effect.void));
+            yield* store.saveByoXApp({
+              clientId: "byo_corrupt_pub_cid",
+              clientSecretCiphertext: "v1:not-valid-base64.corrupted-ciphertext",
+              updatedAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+              workspaceId: wsId,
+            });
+            yield* peal.SetByoXAppConfigured(
+              new SetByoXAppConfigured({ configured: true, workspaceId: wsId }),
+              { headers: sysHeaders },
+            );
+            yield* peal.ConfigureXGuardrail(
+              new ConfigureXGuardrail({
+                mode: "byoApp",
+                monthlyCapCents: 0,
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* runtime.control.drain;
+
+            const accByo = SocialAccountId.make("soc_x_corrupt_pub");
+            yield* peal.ConnectSocialAccount(
+              new ConnectSocialAccount({
+                displayName: "@corrupt_pub",
+                externalAccountId: "ext_corrupt_pub",
+                handle: "@corrupt_pub",
+                loginKind: null,
+                platform: "x",
+                socialAccountId: accByo,
+                tokenExpiresAt: DateTime.makeUnsafe(nowMs + 7_200_000),
+                vaultRef: `vault:${wsId}:${accByo}`,
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* vault.storeSocialCredential({
+              accountRefId: accByo,
+              credentials: {
+                accessToken: Redacted.make("tok_corrupt_pub"),
+                externalAccountId: "ext_corrupt_pub",
+                handle: "@corrupt_pub",
+              },
+              expiresAtMs: nowMs + 7_200_000,
+              oauthClientId: "byo_corrupt_pub_cid",
+              platform: "x",
+              refreshToken: Redacted.make("ref_corrupt_pub"),
+              scopes: "tweet.read tweet.write offline.access",
+              workspaceId: wsId,
+              xAnalyticsOptIn: false,
+            });
+            yield* runtime.control.drain;
+
+            const postId = PostId.make("post_byo_corrupt_fail");
+            yield* peal.CreatePost(
+              new CreatePost({
+                idempotencyKey: "ik_byo_corrupt_fail",
+                parts: [{ mediaIds: [], text: "Hello with unreadable BYO credentials" }],
+                postId,
+                targets: [
+                  {
+                    options: { platform: "x" },
+                    platform: "x",
+                    socialAccountId: accByo,
+                    targetId: PostTargetId.make("tgt_byo_corrupt_fail"),
+                  },
+                ],
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* peal.SchedulePost(
+              new SchedulePost({
+                postId,
+                scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* runtime.control.drain;
+
+            yield* runPostDispatchOnce();
+            yield* runtime.control.drain;
+
+            expect((yield* Ref.get(xPublishCalls)).length).toBe(0);
+            const posts = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
+            expect(posts?.posts[postId]?.status).toBe("failed");
+
+            const job = yield* store.getJob(`pub_${wsId}_${postId}`);
+            expect(job?.status).toBe("failed");
+            expect(job?.attempts).toBe(1);
+            expect(job?.lastError).toContain("Settings → Billing");
+            expect(job?.lastError).not.toContain("AES");
           }).pipe(Effect.provide(appLayer));
         }),
       ),

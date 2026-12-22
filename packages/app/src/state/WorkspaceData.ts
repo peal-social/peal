@@ -360,6 +360,7 @@ export const SampleWorkspace = Schema.Struct({
   billingCancelled: Schema.Boolean,
   byoXAppClientId: Schema.optional(Schema.NullOr(Schema.String)),
   byoXAppConfigured: Schema.optional(Schema.Boolean),
+  byoXConnectionsOnOtherClient: Schema.optional(Schema.Finite),
   cardOnFile: Schema.NullOr(Schema.String),
   changeProposals: Schema.Array(SampleChangeProposal),
   clientConnectLink: Schema.String,

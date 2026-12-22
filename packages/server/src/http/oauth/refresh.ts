@@ -79,9 +79,6 @@ const selectXRefreshCredentials = (input: {
   if (byoCreds !== null && storedClientId === byoCreds.clientId) {
     return { _tag: "ok" as const, creds: byoCreds };
   }
-  if (platformCreds !== null && storedClientId === platformCreds.clientId) {
-    return { _tag: "ok" as const, creds: platformCreds };
-  }
 
   return { _tag: "unconfigured" as const };
 };

@@ -1126,4 +1126,240 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
         }),
       ),
   );
+
+  it.effect(
+    "isolates per-account social and ad adapter defects so sibling accounts still record and emit analytics.synced",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const logCapture = makeLogCapture();
+          const harness = yield* makeHarness({
+            fetchNativePosts: (platform, credentials) => {
+              if (credentials.externalAccountId === "ext_defect_a") {
+                return Effect.die(new Error("unexpected social adapter crash"));
+              }
+              return Effect.yieldNow.pipe(
+                Effect.andThen(Effect.yieldNow),
+                Effect.as([sampleOrganicPost(platform, "post_healthy_b_1", 42)]),
+              );
+            },
+            fetchPaidDaily: ({ credentials, network }) => {
+              if (credentials.externalAccountId === "act_defect_a") {
+                return Effect.succeed([]);
+              }
+              return Effect.yieldNow.pipe(
+                Effect.andThen(Effect.yieldNow),
+                Effect.as([sampleDailyPaidRow(network, "cmp_healthy_b_1", "2026-12-18", 350)]),
+              );
+            },
+            fetchPaidMtd: ({ credentials, network }) => {
+              if (credentials.externalAccountId === "act_defect_a") {
+                return Effect.die(new Error("unexpected ad adapter crash"));
+              }
+              return Effect.yieldNow.pipe(
+                Effect.andThen(Effect.yieldNow),
+                Effect.as([
+                  {
+                    attributionWindow: "1d_view_7d_click",
+                    campaignName: "Healthy B Campaign",
+                    clicks: 14,
+                    conversionAction: "purchase",
+                    conversionValueUsdCents: 1200,
+                    conversions: 2,
+                    currency: "USD",
+                    externalCampaignId: "cmp_healthy_b_1",
+                    impressions: 240,
+                    network,
+                    spendUsdCents: 350,
+                  },
+                ]),
+              );
+            },
+          });
+
+          yield* connectSocial({
+            externalAccountId: "ext_defect_a",
+            handle: "@defect-a",
+            ownerHeaders: harness.ownerHeaders,
+            peal: harness.peal,
+            platform: "linkedin",
+            socialAccountId: SocialAccountId.make("sa_defect_a"),
+            vault: harness.vault,
+            workspaceId: harness.workspaceId,
+          });
+          yield* connectSocial({
+            externalAccountId: "ext_healthy_b",
+            handle: "@healthy-b",
+            ownerHeaders: harness.ownerHeaders,
+            peal: harness.peal,
+            platform: "instagram",
+            socialAccountId: SocialAccountId.make("sa_healthy_b"),
+            vault: harness.vault,
+            workspaceId: harness.workspaceId,
+          });
+          yield* connectAd({
+            adAccountId: AdAccountId.make("ad_defect_a"),
+            externalAccountId: "act_defect_a",
+            network: "meta",
+            ownerHeaders: harness.ownerHeaders,
+            peal: harness.peal,
+            vault: harness.vault,
+            workspaceId: harness.workspaceId,
+          });
+          yield* connectAd({
+            adAccountId: AdAccountId.make("ad_healthy_b"),
+            externalAccountId: "act_healthy_b",
+            network: "meta",
+            ownerHeaders: harness.ownerHeaders,
+            peal: harness.peal,
+            vault: harness.vault,
+            workspaceId: harness.workspaceId,
+          });
+          yield* harness.drain;
+
+          const summary = yield* syncWorkspaceMetricsOnce({
+            workspaceId: harness.workspaceId,
+          }).pipe(Effect.provide([harness.sharedLayer, logCapture.layer]));
+
+          expect(summary.organicPostsSynced).toBe(1);
+          expect(summary.adAccountsSpendSynced).toBe(1);
+          expect(summary.paidCampaignRowsSynced).toBe(1);
+
+          const delta = yield* harness.platformStore.readAnalyticsDelta({
+            includePaidAds: true,
+            limit: 100,
+            sinceSeq: 0,
+            workspaceId: harness.workspaceId,
+          });
+          expect(delta.items.some((item) => item.scope === "organic_post")).toBe(true);
+          expect(delta.items.some((item) => item.scope === "paid_ad")).toBe(true);
+
+          const jobs = yield* harness.opStore.claimDueJobs("webhookDelivery", 50);
+          const envelopes = jobs.map((job) => decodeAnalyticsSyncedJob(job.payloadJson).envelope);
+          expect(
+            envelopes.filter((e) => e.type === "analytics.synced" && e.data.kind === "organicPost"),
+          ).toHaveLength(1);
+          expect(
+            envelopes.filter((e) => e.type === "analytics.synced" && e.data.kind === "adCampaign"),
+          ).toHaveLength(1);
+
+          const socialDefectWarn = logCapture.entries.find(
+            (entry) =>
+              entry.level === "Warn" &&
+              entry.annotations["operation"] === "sync_social_account_metrics" &&
+              entry.annotations["entityId"] === "sa_defect_a",
+          );
+          expect(socialDefectWarn).toBeDefined();
+
+          const adDefectWarn = logCapture.entries.find(
+            (entry) =>
+              entry.level === "Warn" &&
+              entry.annotations["operation"] === "sync_ad_account_metrics" &&
+              entry.annotations["entityId"] === "ad_defect_a",
+          );
+          expect(adDefectWarn).toBeDefined();
+        }),
+      ),
+  );
+
+  it.effect(
+    "skips invalid empty campaign IDs in MTD paid sync while preserving total month spend and running daily sync",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const logCapture = makeLogCapture();
+          let dailySyncRan = false;
+          const adAccountId = AdAccountId.make("ad_empty_cmp");
+          const harness = yield* makeHarness({
+            fetchPaidDaily: ({ network }) => {
+              dailySyncRan = true;
+              return Effect.succeed([sampleDailyPaidRow(network, "good", "2026-12-18", 700)]);
+            },
+            fetchPaidMtd: ({ network }) =>
+              Effect.succeed([
+                {
+                  attributionWindow: "1d_view_7d_click",
+                  campaignName: "Empty ID Campaign",
+                  clicks: 5,
+                  conversionAction: "purchase",
+                  conversionValueUsdCents: 0,
+                  conversions: 1,
+                  currency: "USD",
+                  externalCampaignId: "",
+                  impressions: 100,
+                  network,
+                  spendUsdCents: 500,
+                },
+                {
+                  attributionWindow: "1d_view_7d_click",
+                  campaignName: "Good Campaign",
+                  clicks: 12,
+                  conversionAction: "purchase",
+                  conversionValueUsdCents: 2100,
+                  conversions: Number.NaN,
+                  currency: "",
+                  externalCampaignId: "good",
+                  impressions: 300,
+                  network,
+                  spendUsdCents: 700,
+                },
+              ]),
+          });
+
+          yield* connectAd({
+            adAccountId,
+            externalAccountId: "act_empty_cmp",
+            network: "meta",
+            ownerHeaders: harness.ownerHeaders,
+            peal: harness.peal,
+            vault: harness.vault,
+            workspaceId: harness.workspaceId,
+          });
+          yield* harness.drain;
+
+          const summary = yield* syncWorkspaceMetricsOnce({
+            workspaceId: harness.workspaceId,
+          }).pipe(Effect.provide([harness.sharedLayer, logCapture.layer]));
+          yield* harness.drain;
+
+          expect(summary.adAccountsSpendSynced).toBe(1);
+          expect(summary.paidCampaignRowsSynced).toBe(1);
+          expect(dailySyncRan).toBe(true);
+
+          const adsView = yield* harness.peal.WorkspaceAds.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
+          });
+          expect(adsView?.accounts[adAccountId]?.currentMonthSpendCents).toBe(1200);
+
+          const analyticsView = yield* harness.peal.WorkspaceAnalytics.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
+          });
+          const recordedPaid = Object.values(analyticsView?.paidCampaigns ?? {});
+          expect(recordedPaid).toHaveLength(1);
+          expect(recordedPaid[0]?.campaignId).toBe("good");
+          expect(recordedPaid[0]?.conversions).toBe(0);
+          expect(recordedPaid[0]?.currency).toBe("USD");
+
+          const jobs = yield* harness.opStore.claimDueJobs("webhookDelivery", 50);
+          expect(jobs).toHaveLength(1);
+          const firstJob = jobs[0];
+          expect(firstJob).toBeDefined();
+          if (firstJob === undefined) {
+            return;
+          }
+          const { envelope } = decodeAnalyticsSyncedJob(firstJob.payloadJson);
+          expect(envelope.type === "analytics.synced" ? envelope.data.kind : null).toBe(
+            "adCampaign",
+          );
+
+          const badRowWarn = logCapture.entries.find(
+            (entry) =>
+              entry.level === "Warn" &&
+              entry.annotations["operation"] === "record_paid_snapshot" &&
+              entry.annotations["entityId"] === adAccountId,
+          );
+          expect(badRowWarn).toBeDefined();
+        }),
+      ),
+  );
 });

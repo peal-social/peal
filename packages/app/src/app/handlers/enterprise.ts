@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { Command } from "effect/ui";
 import { EnterpriseBackendStateSchema } from "../../api/PealBackendClient.ts";
 import { defaultDevLogsDisplayProps } from "../../features/settings/DeveloperSettingsViews.ts";
+import { defaultWebhookEvents } from "../../features/settings/WebhookEventCatalog.ts";
 import { defaultAuditDisplayProps } from "../../features/settings/WorkspaceSettingsViews.ts";
 import {
   CreateApiKeyCommand,
@@ -477,7 +478,7 @@ export const enterpriseHandlers = {
 
     return $.evolve({
       activeModal: "none" as const,
-      newWebhookEvents: ["post.published", "post.failed", "social_account.reconnect_required"],
+      newWebhookEvents: [...defaultWebhookEvents],
       newWebhookUrl: "",
       nextSeq: seq + 1,
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
@@ -743,24 +744,28 @@ export const enterpriseHandlers = {
       });
     }
 
-    const nextSnap = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
-      ...ws,
-      webhooks: [
-        {
-          active: true,
-          events: [...events],
-          id: endpointId,
-          lastDeliveryStatus: "Pending first event",
-          signingSecret: secret,
-          url,
-        },
-        ...ws.webhooks,
-      ],
-    }));
+    const nextSnap = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => {
+      const existing = ws.webhooks.find((hook) => hook.id === endpointId);
+
+      return {
+        ...ws,
+        webhooks: [
+          {
+            active: true,
+            events: [...events],
+            id: endpointId,
+            lastDeliveryStatus: existing?.lastDeliveryStatus ?? "Pending first event",
+            signingSecret: secret,
+            url,
+          },
+          ...ws.webhooks.filter((hook) => hook.id !== endpointId),
+        ],
+      };
+    });
 
     return applyWebhookSecretRevealWithHydration($, {
       activeExtraPatch: {
-        newWebhookEvents: ["post.published", "post.failed", "social_account.reconnect_required"],
+        newWebhookEvents: [...defaultWebhookEvents],
         newWebhookUrl: "",
       },
       extraPatch: clearModal,
