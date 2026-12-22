@@ -500,6 +500,50 @@ describe("code quality, UI, and HTML safety invariants", () => {
     expect(repoImports).toStrictEqual([]);
   });
 
+  it("forwards every ServerConfig environment variable in docker-compose.yaml (modulo documented exclusions)", () => {
+    const serverConfigSource = readFileSync(
+      path.join(repoRoot, "packages/server/src/config/ServerConfig.ts"),
+      "utf-8"
+    );
+
+    const composeSource = readFileSync(
+      path.join(repoRoot, "docker-compose.yaml"),
+      "utf-8"
+    );
+
+    // Explicitly excluded ServerConfig variables that must not be forwarded in docker-compose.yaml:
+    // - NODE_ENV: fixed to `production` inside the container image (`Dockerfile`).
+    // - PEAL_ENABLE_DEV_SEED: local dev/test-only seed flag (forbidden when NODE_ENV=production).
+    // - PEAL_SERVER_IMAGE: infra stack image ref (`docker-compose.yaml` uses `PEAL_IMAGE` instead).
+    const excludedFromCompose = new Set([
+      "NODE_ENV",
+      "PEAL_ENABLE_DEV_SEED",
+      "PEAL_SERVER_IMAGE",
+    ]);
+
+    const declaredVars = [
+      ...serverConfigSource.matchAll(
+        /(?:Config\.(?:String|Boolean|Int|Redacted)|optionalNonEmpty(?:String|Redacted))\("(?<name>[A-Z0-9_]+)"\)/gu
+      ),
+    ]
+      .flatMap((match) => {
+        const name = match.groups?.["name"];
+
+        return name === undefined ? [] : [name];
+      })
+      .toSorted();
+
+    expect(declaredVars.length).toBeGreaterThan(50);
+
+    const missingFromCompose = declaredVars.filter(
+      (name) =>
+        !excludedFromCompose.has(name) &&
+        !new RegExp(`^\\s+${name}:`, "mu").test(composeSource)
+    );
+
+    expect(missingFromCompose).toStrictEqual([]);
+  });
+
   it("has no orphan marketing blocks in packages/site/src/components/blocks", () => {
     const siteSrcDir = path.join(repoRoot, "packages/site/src");
     const blocksDir = path.join(siteSrcDir, "components/blocks");

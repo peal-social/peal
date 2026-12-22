@@ -12,6 +12,7 @@ import {
   WorkspaceId,
 } from "../src/Ids.ts";
 import {
+  canUseAtCostCappedX,
   computeXPostUsageChargeCents,
   effectiveMonthlyXUsage,
   entitlementsFor,
@@ -209,12 +210,53 @@ describe("Standard Webhooks catalogue", () => {
       }),
     ).toBe(false);
 
+    expect(
+      canUseAtCostCappedX({
+        hasPaymentMethod: true,
+        tier: "pro",
+        xBillingMode: "atCostCapped",
+      }),
+    ).toBe(true);
+    expect(
+      canUseAtCostCappedX({
+        hasPaymentMethod: true,
+        tier: "free",
+        xBillingMode: "atCostCapped",
+      }),
+    ).toBe(false);
+    expect(
+      canUseAtCostCappedX({
+        hasPaymentMethod: false,
+        tier: "pro",
+        xBillingMode: "atCostCapped",
+      }),
+    ).toBe(false);
+    expect(
+      canUseAtCostCappedX({
+        hasPaymentMethod: true,
+        tier: "pro",
+        xBillingMode: "includedAllowance",
+      }),
+    ).toBe(false);
+
     expect(utcYearMonth(Date.UTC(2026, 11, 20))).toBe("2026-12");
-    expect(hasUsageMonthAdvanced(undefined, "2026-12")).toBe(false);
-    expect(hasUsageMonthAdvanced("", "2026-12")).toBe(false);
+    expect(hasUsageMonthAdvanced(undefined, "2026-12")).toBe(true);
+    expect(hasUsageMonthAdvanced("", "2026-12")).toBe(true);
+    expect(hasUsageMonthAdvanced(undefined, "")).toBe(false);
     expect(hasUsageMonthAdvanced("2026-12", "2026-12")).toBe(false);
     expect(hasUsageMonthAdvanced("2027-01", "2026-12")).toBe(false);
     expect(hasUsageMonthAdvanced("2026-11", "2026-12")).toBe(true);
+
+    const legacyRolled = effectiveMonthlyXUsage(
+      { usageMonth: undefined, xMonthSpendCents: 6, xStandardPostsUsed: 30 },
+      Date.UTC(2026, 11, 28),
+    );
+    expect(legacyRolled).toEqual({
+      currentMonth: "2026-12",
+      rolledOver: true,
+      xMonthSpendCents: 0,
+      xStandardPostsUsed: 0,
+    });
 
     const sameMonth = effectiveMonthlyXUsage(
       { usageMonth: "2026-12", xMonthSpendCents: 6, xStandardPostsUsed: 25 },

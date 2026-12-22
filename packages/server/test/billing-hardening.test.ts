@@ -2,14 +2,17 @@ import * as StripeRetry from "@distilled.cloud/stripe/Retry";
 import { describe, expect, it } from "@effect/vitest";
 import {
   ChangePlanTier,
+  CloseBillingAccount,
   ConfigureXGuardrail,
   ConnectSocialAccount,
   CreateWorkspace,
+  Forbidden,
   InitializeBilling,
   MarkNeedsReconnect,
   MarkTokenExpiringSoon,
   PaymentProvider,
   PealApi,
+  ReconnectAlerts,
   RecordXPostUsage,
 } from "@peal/domain";
 import { PostId, PostTargetId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
@@ -477,7 +480,8 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
         expect((yield* store.getWorkspaceBilling(wsId))?.tier).toBe("scale");
         expect((yield* store.getWorkspaceBilling(wsId))?.stripeSubscriptionId).toBe("sub_2");
 
-        // 5. Record X usage, then invoice.paid carrying workspaceId ONLY in parent.subscription_details.metadata resets it
+        // 5. Record X usage in current month, then invoice.paid carrying workspaceId ONLY in
+        //    parent.subscription_details.metadata is handled without double-resetting same-month usage
         yield* peal.RecordXPostUsage(
           new RecordXPostUsage({ hasLink: false, postCount: 5, workspaceId: wsId }),
           { headers: sysHeaders },
@@ -507,8 +511,9 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           type: "invoice.paid",
         });
         expect(invoiceRes.handled).toBe(true);
+        expect(invoiceRes.workspaceId).toBe(wsId);
         const afterReset = yield* peal.WorkspaceEntitlements.get(wsId, { headers: sysHeaders });
-        expect(afterReset?.xStandardPostsUsed).toBe(0);
+        expect(afterReset?.xStandardPostsUsed).toBe(5);
       }).pipe(Effect.provide(env.layer));
     },
   );
@@ -1028,11 +1033,19 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           makePublishDispatcherMemory().layer,
           makeAdExecutorMemory().layer,
         ).pipe(Layer.provide(Layer.mergeAll(baseInfra, mailerLayer)));
+        const runtimeContextLayer = Layer.succeed(RuntimeContext, {
+          Type: "Peal.TestRuntimeContext",
+          env: {},
+          get: <T>() => Effect.succeed<T | undefined>(undefined),
+          id: "test-reconnect-events",
+          set: (key: string) => Effect.succeed(key),
+        });
         const fullLayer = Layer.mergeAll(
           baseInfra,
           mailerLayer,
           vaultLayer,
           externals,
+          runtimeContextLayer,
           runtime.layer.pipe(Layer.provide(externals)),
         );
 
@@ -1227,6 +1240,621 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           yield* runTokenHealthOnce();
           yield* runtime.control.drain;
           expect((yield* mailer.getSentEmails).length).toBe(countAfterFirstWorkerReminder);
+        }).pipe(Effect.provide(fullLayer));
+      }),
+  );
+
+  it.effect(
+    "cancels an unpaid incomplete subscription before creating a fresh Checkout session, and returns 502 without Checkout if cancelling fails",
+    () =>
+      Effect.gen(function* () {
+        let cancelFails = false;
+        const stripeCalls = yield* Ref.make<
+          readonly { readonly method: string; readonly url: string }[]
+        >([]);
+
+        const fakeHttp = PublicHttpFake((req) =>
+          Effect.gen(function* () {
+            yield* Ref.update(stripeCalls, (items) => [
+              ...items,
+              { method: req.method, url: req.url },
+            ]);
+
+            if (req.url.includes("api.stripe.com/v1/subscriptions/sub_incomplete_1")) {
+              if (req.method === "GET") {
+                return {
+                  body: JSON.stringify({
+                    cancel_at_period_end: false,
+                    customer: "cus_inc_1",
+                    id: "sub_incomplete_1",
+                    items: { data: [{ id: "si_inc_1", price: { id: "price_test_pro" } }] },
+                    object: "subscription",
+                    status: "incomplete",
+                  }),
+                  status: 200,
+                };
+              }
+
+              if (req.method === "DELETE") {
+                if (cancelFails) {
+                  return {
+                    body: JSON.stringify({ error: { message: "Stripe delete unavailable" } }),
+                    status: 503,
+                  };
+                }
+
+                return {
+                  body: JSON.stringify({
+                    id: "sub_incomplete_1",
+                    object: "subscription",
+                    status: "canceled",
+                  }),
+                  status: 200,
+                };
+              }
+            }
+
+            if (req.url.includes("api.stripe.com/v1/checkout/sessions")) {
+              return {
+                body: JSON.stringify({
+                  id: "cs_fresh_after_incomplete",
+                  object: "checkout.session",
+                  url: "https://checkout.stripe.com/c/pay/cs_fresh_after_incomplete",
+                }),
+                status: 200,
+              };
+            }
+
+            if (req.url.includes("api.stripe.com/v1/billing_portal/sessions")) {
+              return {
+                body: JSON.stringify({
+                  id: "bps_unexpected",
+                  object: "billing_portal.session",
+                  url: "https://billing.stripe.com/p/session/bps_unexpected",
+                }),
+                status: 200,
+              };
+            }
+
+            return { body: "{}", status: 200 };
+          }),
+        );
+
+        const cfg = ServerConfigTest({
+          apiUrl: "https://api.peal.example",
+          appUrl: "https://app.peal.example",
+          billingEnabled: true,
+          stripeApiKey: Option.some(Redacted.make("sk_test_synthetic_incomplete")),
+          stripePriceAgency: Option.some("price_test_agency"),
+          stripePricePro: Option.some("price_test_pro"),
+          stripePriceScale: Option.some("price_test_scale"),
+        });
+
+        const infra = Layer.mergeAll(cfg, AuthServiceMemory, OperationalStoreMemory, fakeHttp);
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const auth = yield* AuthService;
+            const store = yield* OperationalStore;
+            const { dispose, handler } = HttpRouter.toWebHandler(
+              BillingRoutes.pipe(
+                Layer.provide(
+                  Layer.mergeAll(
+                    cfg,
+                    Layer.succeed(AuthService, auth),
+                    Layer.succeed(OperationalStore, store),
+                    fakeHttp,
+                  ),
+                ),
+              ),
+            );
+            try {
+              const wsId = WorkspaceId.make("ws_incomplete_checkout");
+              const ownerId = UserId.make("usr_incomplete_owner");
+
+              yield* auth.registerSession({
+                role: "owner",
+                secondFactor: true,
+                token: "inc_owner_tok",
+                userId: ownerId,
+                workspaceId: wsId,
+              });
+              yield* store.upsertWorkspaceBilling({
+                billingEnabled: true,
+                byoXAppConfigured: false,
+                stripeCustomerId: "cus_inc_1",
+                stripeSubscriptionId: "sub_incomplete_1",
+                tier: "free",
+                workspaceId: wsId,
+              });
+
+              // 1. Live `incomplete` subscription -> DELETE cancel + fresh Checkout session (no Billing Portal)
+              const okRes = yield* Effect.promise(() =>
+                handler(
+                  new Request(`https://api.peal.example/api/billing/${wsId}/checkout`, {
+                    body: JSON.stringify({ tier: "pro" }),
+                    headers: {
+                      authorization: "Bearer inc_owner_tok",
+                      "content-type": "application/json",
+                    },
+                    method: "POST",
+                  }),
+                ),
+              );
+              expect(okRes.status).toBe(200);
+              const okJson = yield* Effect.promise(() => okRes.json());
+              const okPayload = Schema.decodeUnknownSync(
+                Schema.Struct({ sessionId: Schema.String, url: Schema.String }),
+              )(okJson);
+              expect(okPayload.sessionId).toBe("cs_fresh_after_incomplete");
+
+              const okCalls = yield* Ref.get(stripeCalls);
+              expect(
+                okCalls.filter(
+                  (c) =>
+                    c.method === "DELETE" && c.url.includes("/v1/subscriptions/sub_incomplete_1"),
+                ).length,
+              ).toBe(1);
+              expect(
+                okCalls.filter(
+                  (c) => c.method === "POST" && c.url.includes("/v1/checkout/sessions"),
+                ).length,
+              ).toBe(1);
+              expect(okCalls.some((c) => c.url.includes("/v1/billing_portal/sessions"))).toBe(
+                false,
+              );
+
+              // 2. If DELETE fails -> returns 502 with zero Checkout and zero Billing Portal calls
+              yield* Ref.set(stripeCalls, []);
+              cancelFails = true;
+              const errRes = yield* Effect.promise(() =>
+                handler(
+                  new Request(`https://api.peal.example/api/billing/${wsId}/checkout`, {
+                    body: JSON.stringify({ tier: "pro" }),
+                    headers: {
+                      authorization: "Bearer inc_owner_tok",
+                      "content-type": "application/json",
+                    },
+                    method: "POST",
+                  }),
+                ),
+              );
+              expect(errRes.status).toBe(502);
+              const errCalls = yield* Ref.get(stripeCalls);
+              expect(errCalls.some((c) => c.url.includes("/v1/checkout/sessions"))).toBe(false);
+              expect(errCalls.some((c) => c.url.includes("/v1/billing_portal/sessions"))).toBe(
+                false,
+              );
+            } finally {
+              yield* Effect.promise(() => dispose());
+            }
+          }).pipe(Effect.provide(infra), StripeRetry.none),
+        );
+      }),
+  );
+
+  it.effect(
+    "treats 400 update on an already-canceled subscription as idempotent via GetSubscription, fails if active, and sends idempotent Stripe invoice items",
+    () =>
+      Effect.gen(function* () {
+        let fetchedStatus: "canceled" | "active" = "canceled";
+        const invoiceItemRequests = yield* Ref.make<
+          readonly { readonly body: string; readonly idempotencyKey: string | undefined }[]
+        >([]);
+
+        const fakeHttp = PublicHttpFake((req) =>
+          Effect.gen(function* () {
+            if (req.url.includes("api.stripe.com/v1/subscriptions/sub_400_check")) {
+              if (req.method === "POST") {
+                return {
+                  body: JSON.stringify({
+                    error: {
+                      message:
+                        "A canceled subscription can only update its cancellation_details and metadata.",
+                      type: "invalid_request_error",
+                    },
+                  }),
+                  status: 400,
+                };
+              }
+
+              if (req.method === "GET") {
+                return {
+                  body: JSON.stringify({
+                    id: "sub_400_check",
+                    object: "subscription",
+                    status: fetchedStatus,
+                  }),
+                  status: 200,
+                };
+              }
+            }
+
+            if (req.url.includes("api.stripe.com/v1/invoiceitems") && req.method === "POST") {
+              yield* Ref.update(invoiceItemRequests, (items) => [
+                ...items,
+                {
+                  body: readRequestBody(req.body),
+                  idempotencyKey: req.headers["idempotency-key"],
+                },
+              ]);
+
+              return {
+                body: JSON.stringify({
+                  amount: 4,
+                  currency: "usd",
+                  customer: "cus_ii_1",
+                  id: "ii_live_1",
+                  object: "invoiceitem",
+                }),
+                status: 200,
+              };
+            }
+
+            return { body: "{}", status: 200 };
+          }),
+        );
+
+        const cfg = ServerConfigTest({
+          billingEnabled: true,
+          stripeApiKey: Option.some(Redacted.make("sk_test_synthetic_400_check")),
+        });
+        const runtimeContextLayer = Layer.succeed(RuntimeContext, {
+          Type: "Peal.TestRuntimeContext",
+          env: {},
+          get: <T>() => Effect.succeed<T | undefined>(undefined),
+          id: "test-stripe-400-check",
+          set: (key: string) => Effect.succeed(key),
+        });
+        const infra = Layer.mergeAll(cfg, fakeHttp, runtimeContextLayer);
+        const paymentLayer = StripePaymentProviderLive.pipe(Layer.provide(infra));
+
+        yield* Effect.gen(function* () {
+          const payments = yield* PaymentProvider;
+          const wsId = WorkspaceId.make("ws_400_check");
+
+          // 1. 400 on update + GetSubscription("canceled") -> idempotent success
+          fetchedStatus = "canceled";
+          const okRes = yield* payments.cancelSubscription({
+            cancelImmediately: false,
+            stripeSubscriptionId: "sub_400_check",
+            workspaceId: wsId,
+          });
+          expect(okRes.canceled).toBe(true);
+
+          // 2. 400 on update + GetSubscription("active") -> still fails with PaymentSyncFailed
+          fetchedStatus = "active";
+          const failExit = yield* Effect.exit(
+            payments.cancelSubscription({
+              cancelImmediately: false,
+              stripeSubscriptionId: "sub_400_check",
+              workspaceId: wsId,
+            }),
+          );
+          expect(Exit.isFailure(failExit)).toBe(true);
+
+          // 3. createInvoiceItem sends amount, currency=usd, customer, and Idempotency-Key header
+          const iiRes = yield* payments.createInvoiceItem({
+            amountCents: 4,
+            description: "Peal X API overage (2026-12 UTC)",
+            idempotencyKey: "x-overage:ws_400_check:7",
+            stripeCustomerId: "cus_ii_1",
+            usageMonth: "2026-12",
+            workspaceId: wsId,
+          });
+          expect(iiRes.invoiceItemId).toBe("ii_live_1");
+
+          const iiCalls = yield* Ref.get(invoiceItemRequests);
+          expect(iiCalls.length).toBe(1);
+          expect(iiCalls[0]?.idempotencyKey).toBe("x-overage:ws_400_check:7");
+          const params = new URLSearchParams(iiCalls[0]?.body ?? "");
+          expect(params.get("amount")).toBe("4");
+          expect(params.get("currency")).toBe("usd");
+          expect(params.get("customer")).toBe("cus_ii_1");
+        }).pipe(Effect.provide([infra, paymentLayer]), StripeRetry.none);
+      }),
+  );
+
+  it.effect(
+    "ignores late customer.subscription.deleted webhooks after workspace erasure without recreating billing, audit, or developer log rows",
+    () => {
+      const env = makeStripeHarness();
+
+      return Effect.gen(function* () {
+        const auth = yield* AuthService;
+        const peal = yield* PealApi.Client;
+        const store = yield* OperationalStore;
+        const wsId = WorkspaceId.make("ws_erased_webhook");
+        const ownerId = UserId.make("usr_erased_owner");
+
+        yield* auth.registerSession({
+          role: "owner",
+          secondFactor: true,
+          token: "erased_owner",
+          userId: ownerId,
+          workspaceId: wsId,
+        });
+        yield* peal.CreateWorkspace(
+          new CreateWorkspace({
+            name: "Erased WS",
+            ownerId,
+            slug: "erased-ws",
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+          { headers: Headers.fromInput({ authorization: "Bearer erased_owner" }) },
+        );
+        const sysHeaders = yield* auth.internalSystemHeaders("erased-webhook-test");
+        yield* peal
+          .InitializeBilling(new InitializeBilling({ billingEnabled: true, workspaceId: wsId }), {
+            headers: sysHeaders,
+          })
+          .pipe(Effect.catchTag("BillingAlreadyInitialized", () => Effect.void));
+        yield* peal.ChangePlanTier(
+          new ChangePlanTier({
+            hasPaymentMethod: true,
+            stripeCustomerId: "cus_erased_1",
+            stripeSubscriptionId: "sub_erased_1",
+            tier: "pro",
+            workspaceId: wsId,
+          }),
+          { headers: sysHeaders },
+        );
+        yield* store.upsertWorkspaceBilling({
+          billingEnabled: true,
+          byoXAppConfigured: false,
+          stripeCustomerId: "cus_erased_1",
+          stripeSubscriptionId: "sub_erased_1",
+          tier: "pro",
+          workspaceId: wsId,
+        });
+        yield* env.runtime.control.drain;
+
+        // Close billing account and purge all DB tables for the erased workspace
+        yield* peal.CloseBillingAccount(new CloseBillingAccount({ workspaceId: wsId }), {
+          headers: Headers.fromInput({ authorization: "Bearer erased_owner" }),
+        });
+        yield* env.runtime.control.drain;
+        yield* eraseWorkspaceCascade({ workspaceId: wsId });
+
+        const billingBeforeLate = yield* store.getWorkspaceBilling(wsId);
+        const auditsBeforeLate = yield* store.listAuditEvents(wsId);
+        const logsBeforeLate = yield* store.listDeveloperLogs(wsId);
+        expect(billingBeforeLate).toBeNull();
+        expect(auditsBeforeLate.length).toBe(0);
+        expect(logsBeforeLate.length).toBe(0);
+
+        // Late Stripe customer.subscription.deleted webhook arrives after erasure
+        const rawBody = JSON.stringify({
+          created: 9000,
+          data: {
+            object: {
+              customer: "cus_erased_1",
+              id: "sub_erased_1",
+              metadata: { workspaceId: wsId },
+              status: "canceled",
+            },
+          },
+          id: "evt_late_sub_deleted_after_erasure",
+          type: "customer.subscription.deleted",
+        });
+        const nowSec = Math.floor((yield* Clock.currentTimeMillis) / 1000);
+        const sig = yield* signStripeWebhookPayload(rawBody, env.secret, nowSec);
+        const res = yield* processStripeWebhook({ rawBody, signatureHeader: sig });
+        yield* env.runtime.control.drain;
+
+        expect(res.handled).toBe(false);
+        const billingAfterLate = yield* store.getWorkspaceBilling(wsId);
+        const auditsAfterLate = yield* store.listAuditEvents(wsId);
+        const logsAfterLate = yield* store.listDeveloperLogs(wsId);
+        expect(billingAfterLate).toBeNull();
+        expect(auditsAfterLate.length).toBe(0);
+        expect(logsAfterLate.length).toBe(0);
+      }).pipe(Effect.provide(env.layer));
+    },
+  );
+
+  it.effect(
+    "uses distinct Resend idempotency keys across separate disconnects with identical reason while preserving key on redelivery, and sends worker alert when WorkspaceConnections read fails",
+    () =>
+      Effect.gen(function* () {
+        const resendIdempotencyKeys = yield* Ref.make<readonly string[]>([]);
+        const fakeHttp = PublicHttpFake((req) =>
+          Effect.gen(function* () {
+            if (req.url.includes("api.resend.com/emails")) {
+              yield* Ref.update(resendIdempotencyKeys, (keys) => [
+                ...keys,
+                req.headers["idempotency-key"] ?? "",
+              ]);
+
+              return { body: '{"id":"re_dedupe_2"}', status: 200 };
+            }
+
+            return { body: "{}", status: 200 };
+          }),
+        );
+
+        const cfg = ServerConfigTest({
+          appUrl: "https://app.peal.example",
+          resendApiKey: Option.some(Redacted.make("re_test_synthetic_dedupe_2")),
+        });
+        const runtime = makePealRuntimeInMemory({ manual: true });
+        const baseInfra = Layer.mergeAll(
+          cfg,
+          AuthServiceMemory,
+          OperationalStoreMemory,
+          PostHogServiceMemory,
+          fakeHttp,
+        );
+        const mailerLayer = MailerLive.pipe(Layer.provide(baseInfra));
+        const vaultLayer = TokenVaultLive.pipe(Layer.provide(baseInfra));
+        const externals = Layer.mergeAll(
+          SessionLive,
+          ErasureNotifierLive,
+          ReconnectAlertsLive,
+          makePaymentProviderMemory().layer,
+          makePublishDispatcherMemory().layer,
+          makeAdExecutorMemory().layer,
+        ).pipe(Layer.provide(Layer.mergeAll(baseInfra, mailerLayer)));
+        const runtimeContextLayer = Layer.succeed(RuntimeContext, {
+          Type: "Peal.TestRuntimeContext",
+          env: {},
+          get: <T>() => Effect.succeed<T | undefined>(undefined),
+          id: "test-reconnect-events",
+          set: (key: string) => Effect.succeed(key),
+        });
+        const fullLayer = Layer.mergeAll(
+          baseInfra,
+          mailerLayer,
+          vaultLayer,
+          externals,
+          runtimeContextLayer,
+          runtime.layer.pipe(Layer.provide(externals)),
+        );
+
+        yield* Effect.gen(function* () {
+          const auth = yield* AuthService;
+          const store = yield* OperationalStore;
+          const vault = yield* TokenVault;
+          const mailer = yield* Mailer;
+          const alerts = yield* ReconnectAlerts;
+          const peal = yield* PealApi.Client;
+          const wsId = WorkspaceId.make("ws_reconnect_events");
+          const ownerId = UserId.make("usr_reconnect_events");
+          const accId = SocialAccountId.make("sa_reconnect_twice");
+
+          yield* auth.registerSession({
+            role: "owner",
+            secondFactor: true,
+            token: "rec_twice_owner",
+            userId: ownerId,
+            workspaceId: wsId,
+          });
+          yield* peal.CreateWorkspace(
+            new CreateWorkspace({
+              name: "Reconnect Events WS",
+              ownerId,
+              slug: "reconnect-events-ws",
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: wsId,
+            }),
+            { headers: Headers.fromInput({ authorization: "Bearer rec_twice_owner" }) },
+          );
+          yield* store.upsertMembership({
+            email: "owner@events.example",
+            mfaEnabled: true,
+            name: "Owner",
+            role: "owner",
+            userId: ownerId,
+            workspaceId: wsId,
+          });
+
+          const ownerHeaders = Headers.fromInput({ authorization: "Bearer rec_twice_owner" });
+          const sysHeaders = yield* auth.internalSystemHeaders("reconnect-events-test");
+
+          // 1. Two separate disconnects with the EXACT same reason within 24h must use distinct keys
+          yield* peal.ConnectSocialAccount(
+            new ConnectSocialAccount({
+              displayName: "@twice",
+              externalAccountId: "ext_twice_1",
+              handle: "@twice",
+              loginKind: null,
+              platform: "x",
+              socialAccountId: accId,
+              tokenExpiresAt: null,
+              vaultRef: `vault:${wsId}:${accId}`,
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          yield* peal.MarkNeedsReconnect(
+            new MarkNeedsReconnect({
+              reason: "OAuth token expired",
+              socialAccountId: accId,
+              workspaceId: wsId,
+            }),
+            { headers: sysHeaders },
+          );
+          yield* runtime.control.drain;
+
+          // Reconnect and disconnect a second time with the identical reason
+          yield* peal.ConnectSocialAccount(
+            new ConnectSocialAccount({
+              displayName: "@twice",
+              externalAccountId: "ext_twice_1",
+              handle: "@twice",
+              loginKind: null,
+              platform: "x",
+              socialAccountId: accId,
+              tokenExpiresAt: null,
+              vaultRef: `vault:${wsId}:${accId}:v2`,
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          yield* peal.MarkNeedsReconnect(
+            new MarkNeedsReconnect({
+              reason: "OAuth token expired",
+              socialAccountId: accId,
+              workspaceId: wsId,
+            }),
+            { headers: sysHeaders },
+          );
+          yield* runtime.control.drain;
+
+          const disconnectKeys = yield* Ref.get(resendIdempotencyKeys);
+          expect(disconnectKeys.length).toBe(2);
+          expect(disconnectKeys[0]).not.toBe(disconnectKeys[1]);
+
+          // 2. Redelivery of the exact same eventId keeps the exact same Resend idempotency key
+          yield* Ref.set(resendIdempotencyKeys, []);
+          const sameEventArgs = {
+            eventId: "seq-9-1797900000000",
+            expiresAt: null,
+            platform: "x" as const,
+            reason: "OAuth token expired",
+            socialAccountId: accId,
+            workspaceId: wsId,
+          };
+          yield* alerts.notifyReconnectRequired(sameEventArgs);
+          yield* alerts.notifyReconnectRequired(sameEventArgs);
+          const redeliveryKeys = yield* Ref.get(resendIdempotencyKeys);
+          expect(redeliveryKeys.length).toBe(2);
+          expect(redeliveryKeys[0]).toBe(redeliveryKeys[1]);
+
+          // 3. When WorkspaceConnections.get fails in TokenHealthWorker, worker MUST still send the email
+          const nowMs = yield* Clock.currentTimeMillis;
+          const expiresIn36hMs = nowMs + 36 * 60 * 60 * 1000;
+          const failingReadAccId = SocialAccountId.make("sa_failed_read_3d");
+          yield* vault.storeSocialCredential({
+            accountRefId: failingReadAccId,
+            credentials: {
+              accessToken: Redacted.make("x_acc_failed_read"),
+              externalAccountId: "ext_failed_read_1",
+              handle: "@failedread",
+            },
+            expiresAtMs: expiresIn36hMs,
+            platform: "x",
+            refreshToken: null,
+            scopes: "tweet.write",
+            workspaceId: wsId,
+            xAnalyticsOptIn: false,
+          });
+
+          const failingConnectionsPeal: typeof peal = {
+            ...peal,
+            WorkspaceConnections: {
+              ...peal.WorkspaceConnections,
+              get: () =>
+                Effect.fail(new Forbidden({ reason: "Simulated WorkspaceConnections outage" })),
+            },
+          };
+
+          const sentBefore = (yield* mailer.getSentEmails).length;
+          yield* runTokenHealthOnce().pipe(
+            Effect.provideService(PealApi.Client, failingConnectionsPeal),
+          );
+          const sentAfter = (yield* mailer.getSentEmails).length;
+          expect(sentAfter).toBe(sentBefore + 1);
         }).pipe(Effect.provide(fullLayer));
       }),
   );

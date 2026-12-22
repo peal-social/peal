@@ -746,7 +746,7 @@ export const processStripeWebhook = (input: {
                 ? StripeId.make(existingBilling.stripeCustomerId)
                 : null);
 
-            yield* peal
+            const billingActive = yield* peal
               .ChangePlanTier(
                 new ChangePlanTier({
                   cancelAtPeriodEnd: false,
@@ -759,7 +759,8 @@ export const processStripeWebhook = (input: {
                 { headers },
               )
               .pipe(
-                Effect.catchTag("BillingNotActive", () => Effect.void),
+                Effect.as(true),
+                Effect.catchTag("BillingNotActive", () => Effect.succeed(false)),
                 Effect.catch((err) =>
                   failStripeWebhook(
                     500,
@@ -768,6 +769,18 @@ export const processStripeWebhook = (input: {
                   ),
                 ),
               );
+
+            // When a workspace has already been erased (no DB billing row and billing aggregate
+            // is Closed/Absent), ignore late subscription.deleted webhooks so erasure is never undone.
+            if (!billingActive && existingBilling === null) {
+              return {
+                eventId: event.id,
+                eventType: event.type,
+                handled: false,
+                workspaceId,
+              };
+            }
+
             syncedTier = config.billingEnabled ? "free" : "selfHosted";
             emittedFunnelEvent = "plan_canceled";
             handled = true;

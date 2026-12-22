@@ -1462,10 +1462,12 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
 
           const pendingSummary = yield* runWebhookDeliveryOnce(10);
           expect(pendingSummary.delivered).toBe(2);
-          expect(deliveredIds).toEqual([
-            `wh_ep_r3f10_${postId}_post.scheduled_seq_2`,
-            `wh_ep_r3f10_${postId}_post.scheduled_seq_4`,
-          ]);
+          expect([...deliveredIds].toSorted()).toEqual(
+            [
+              `wh_ep_r3f10_${postId}_post.scheduled_seq_2`,
+              `wh_ep_r3f10_${postId}_post.scheduled_seq_4`,
+            ].toSorted(),
+          );
 
           // 2. Two distinct events while first is `running` -> two separate jobs
           yield* dispatcher.emitWebhook({
@@ -1880,12 +1882,22 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         });
         expect(ent28?.xStandardPostsUsed).toBe(30);
 
-        // Scenario 3: Free / no-card workspace with stale `atCostCapped` at included allowance -> blocked before XAdapter!
+        // Scenario 3: Downgraded Free workspace with stale `atCostCapped` at included allowance -> blocked before XAdapter!
         const wsIneligibleFree = yield* seedWorkspaceAccounts({
           platforms: ["x"],
           workspaceId: "ws_r2_x_ineligible_free",
         });
         yield* harness.runtime.control.drain;
+        yield* peal.ChangePlanTier(
+          new ChangePlanTier({
+            hasPaymentMethod: true,
+            stripeCustomerId: "cus_stale_free",
+            stripeSubscriptionId: "sub_stale_free",
+            tier: "pro",
+            workspaceId: wsIneligibleFree.wsId,
+          }),
+          { headers: sysHeaders },
+        );
         yield* peal.ConfigureXGuardrail(
           new ConfigureXGuardrail({
             mode: "atCostCapped",
@@ -1893,6 +1905,16 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
             workspaceId: wsIneligibleFree.wsId,
           }),
           { headers: wsIneligibleFree.ownerHeaders },
+        );
+        yield* peal.ChangePlanTier(
+          new ChangePlanTier({
+            hasPaymentMethod: false,
+            stripeCustomerId: "cus_stale_free",
+            stripeSubscriptionId: null,
+            tier: "free",
+            workspaceId: wsIneligibleFree.wsId,
+          }),
+          { headers: sysHeaders },
         );
         yield* peal.RecordXPostUsage(
           new RecordXPostUsage({
@@ -1936,7 +1958,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           `pub_${wsIneligibleFree.wsId}_${postIneligibleFree}`,
         );
 
-        // Also test paid `pro` tier with `hasPaymentMethod: false` and `atCostCapped` at included allowance!
+        // Also test paid `pro` tier whose payment method was removed while stale `atCostCapped` remained set!
         const wsIneligibleNoCard = yield* seedWorkspaceAccounts({
           platforms: ["x"],
           workspaceId: "ws_r2_x_ineligible_nocard",
@@ -1944,7 +1966,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         yield* harness.runtime.control.drain;
         yield* peal.ChangePlanTier(
           new ChangePlanTier({
-            hasPaymentMethod: false,
+            hasPaymentMethod: true,
             stripeCustomerId: "cus_nocard",
             stripeSubscriptionId: "sub_nocard",
             tier: "pro",
@@ -1959,6 +1981,16 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
             workspaceId: wsIneligibleNoCard.wsId,
           }),
           { headers: wsIneligibleNoCard.ownerHeaders },
+        );
+        yield* peal.ChangePlanTier(
+          new ChangePlanTier({
+            hasPaymentMethod: false,
+            stripeCustomerId: "cus_nocard",
+            stripeSubscriptionId: "sub_nocard",
+            tier: "pro",
+            workspaceId: wsIneligibleNoCard.wsId,
+          }),
+          { headers: sysHeaders },
         );
         yield* peal.RecordXPostUsage(
           new RecordXPostUsage({

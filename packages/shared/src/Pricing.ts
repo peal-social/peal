@@ -119,6 +119,22 @@ export const isXLinkPostBlocked = (input: {
     input.xBillingMode !== "byoApp",
   ]);
 
+/**
+ * Returns `true` when a workspace is eligible to bill X overages under `atCostCapped`:
+ * the workspace must be on a paid plan (`tier !== "free"`) with a saved payment method
+ * (`hasPaymentMethod === true`) and have `xBillingMode === "atCostCapped"`.
+ */
+export const canUseAtCostCappedX = (input: {
+  readonly hasPaymentMethod: boolean;
+  readonly tier: PlanTier;
+  readonly xBillingMode: XBillingMode;
+}): boolean =>
+  Boolean.every([
+    input.xBillingMode === "atCostCapped",
+    input.tier !== "free",
+    input.hasPaymentMethod,
+  ]);
+
 /** Returns the UTC calendar month key (`YYYY-MM`) for a `DateTime.Utc` or epoch millisecond timestamp. */
 export const utcYearMonth = (now: DateTime.Utc | number): string => {
   const utc = Predicate.isNumber(now) ? DateTime.makeUnsafe(now) : now;
@@ -126,11 +142,16 @@ export const utcYearMonth = (now: DateTime.Utc | number): string => {
   return DateTime.formatIsoDateUtc(utc).slice(0, 7);
 };
 
-/** Returns `true` when `currentMonth` (`YYYY-MM`) is strictly later than `previousMonth`. */
+/**
+ * Returns `true` when `currentMonth` (`YYYY-MM`) is strictly later than `previousMonth`,
+ * or when legacy persisted state has a missing/empty `previousMonth` and `currentMonth` is non-empty.
+ */
 export const hasUsageMonthAdvanced = (
   previousMonth: string | undefined,
   currentMonth: string,
-): boolean => previousMonth !== undefined && previousMonth !== "" && previousMonth < currentMonth;
+): boolean =>
+  currentMonth !== "" &&
+  (previousMonth === undefined || previousMonth === "" || previousMonth < currentMonth);
 
 export interface EffectiveMonthlyXUsage {
   readonly currentMonth: string;
@@ -141,9 +162,8 @@ export interface EffectiveMonthlyXUsage {
 
 /**
  * Returns the effective monthly X post usage and spend for `now`, automatically rolling over to
- * zero when the UTC calendar month advances past `state.usageMonth`.
- * Legacy persisted state without `usageMonth` retains its recorded usage for the active month
- * and adopts the current UTC month on the next usage or reset event.
+ * zero when the UTC calendar month advances past `state.usageMonth` (or when legacy persisted
+ * state has no `usageMonth` recorded yet, preventing pre-rollover capped workspaces from staying locked).
  */
 export const effectiveMonthlyXUsage = (
   state: {
@@ -171,6 +191,11 @@ export const effectiveMonthlyXUsage = (
   };
 };
 
+const freeStandardXAllowance = planRateCard.free.includedMonthlyStandardXPosts ?? 0;
+const proStandardXAllowance = planRateCard.pro.includedMonthlyStandardXPosts ?? 0;
+const agencyStandardXAllowance = planRateCard.agency.includedMonthlyStandardXPosts ?? 0;
+const scaleStandardXAllowance = planRateCard.scale.includedMonthlyStandardXPosts ?? 0;
+
 /**
  * Computes the whole-cent pass-through charge for publishing `postCount` standard X posts
  * (e.g. a single post or multi-part X thread) starting from `standardPostsUsed`.
@@ -194,11 +219,11 @@ export const computeXPostUsageChargeCents = (input: {
     return 0;
   }
 
-  const allowance = entitlementsFor(input.tier, input.billingEnabled).includedMonthlyStandardXPosts;
-
-  if (allowance === null) {
-    return 0;
-  }
+  const allowance =
+    Number(input.tier === "free") * freeStandardXAllowance +
+    Number(input.tier === "pro") * proStandardXAllowance +
+    Number(input.tier === "agency") * agencyStandardXAllowance +
+    Number(input.tier === "scale") * scaleStandardXAllowance;
 
   const normalizedCount = Math.max(1, Math.trunc(input.postCount));
   const remainingIncluded = Math.max(0, allowance - input.standardPostsUsed);

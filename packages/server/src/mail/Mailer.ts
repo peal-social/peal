@@ -192,6 +192,21 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
     }),
   );
 
+const resolveReconnectEventBucket = (args: {
+  readonly eventId?: string | undefined;
+  readonly expiresAt: DateTime.Utc | null;
+}): string => {
+  if (args.eventId !== undefined && args.eventId.length > 0) {
+    return args.eventId;
+  }
+
+  if (args.expiresAt !== null) {
+    return `exp-${String(Math.floor(DateTime.toEpochMillis(args.expiresAt) / 86_400_000))}`;
+  }
+
+  return "needs-reconnect";
+};
+
 /**
  * Domain `ReconnectAlerts` ExternalSystem implementation sending immediate reconnect emails via `Mailer`.
  */
@@ -215,10 +230,7 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
             ? [`alerts+${args.workspaceId}@${fromDomain}`]
             : [];
         const recipients = ownerEmails.length > 0 ? ownerEmails : fallbackRecipients;
-        const eventBucket =
-          args.expiresAt !== null
-            ? `exp-${String(Math.floor(DateTime.toEpochMillis(args.expiresAt) / 86_400_000))}`
-            : "needs-reconnect";
+        const eventBucket = resolveReconnectEventBucket(args);
         const reasonDigest = (yield* sha256Hex(args.reason)).slice(0, 12);
 
         yield* Effect.forEach(

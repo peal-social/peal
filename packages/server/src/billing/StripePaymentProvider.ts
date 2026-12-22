@@ -1,9 +1,11 @@
 import type { StripeOpError } from "@distilled.cloud/stripe";
 import * as StripeCredentials from "@distilled.cloud/stripe/Credentials";
 import {
+  CreateInvoiceitem,
   CreatePaymentMethodDetach,
   DeleteSubscription,
   GetCustomerPaymentMethods,
+  GetSubscription,
   UpdateSubscription,
 } from "@distilled.cloud/stripe/stripe";
 import { PaymentProvider, PaymentSyncFailed } from "@peal/domain";
@@ -41,6 +43,9 @@ export const isStripeAlreadyGoneError = (error: StripeOpError): boolean => {
     normalized.includes("already been canceled")
   );
 };
+
+const isStripeInvalidRequestOrBadRequestError = (error: StripeOpError): boolean =>
+  error._tag === "InvalidRequestError" || error._tag === "BadRequest";
 
 /**
  * Live domain `PaymentProvider` backed by `@distilled.cloud/stripe/stripe` over Effect `HttpClient`.
@@ -95,11 +100,51 @@ export const StripePaymentProviderLive = PaymentProvider.toLayer(
             Effect.provide(creds),
             Effect.provideService(HttpClient.HttpClient, httpClient),
             Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void),
+            Effect.catchIf(isStripeInvalidRequestOrBadRequestError, (updateErr) =>
+              GetSubscription({
+                subscription_exposed_id: args.stripeSubscriptionId,
+              }).pipe(
+                Effect.provide(creds),
+                Effect.provideService(HttpClient.HttpClient, httpClient),
+                Effect.catchIf(isStripeAlreadyGoneError, () =>
+                  Effect.succeed({ status: "canceled" as const }),
+                ),
+                Effect.flatMap((sub) =>
+                  sub.status === "canceled" || sub.status === "incomplete_expired"
+                    ? Effect.void
+                    : Effect.fail(updateErr),
+                ),
+              ),
+            ),
             Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
           );
         }
 
         return { canceled: true };
+      }),
+      createInvoiceItem: Effect.fn(function* (args) {
+        if (!config.billingEnabled && Option.isNone(config.stripeApiKey)) {
+          return { invoiceItemId: `ii_selfhosted_${args.idempotencyKey}` };
+        }
+
+        const creds = yield* requireStripeLayer();
+        const item = yield* CreateInvoiceitem({
+          amount: args.amountCents,
+          currency: "usd",
+          customer: args.stripeCustomerId,
+          description: args.description,
+          idempotencyKey: args.idempotencyKey,
+          metadata: {
+            ...(args.usageMonth !== undefined ? { usageMonth: args.usageMonth } : {}),
+            workspaceId: args.workspaceId,
+          },
+        }).pipe(
+          Effect.provide(creds),
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+          Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
+        );
+
+        return { invoiceItemId: item.id };
       }),
       detachPaymentMethods: Effect.fn(function* (args) {
         if (!config.billingEnabled && Option.isNone(config.stripeApiKey)) {
@@ -147,7 +192,9 @@ export const StripePaymentProviderLive = PaymentProvider.toLayer(
 );
 
 export interface RecordedPaymentAction {
-  readonly kind: "cancelSubscription" | "detachPaymentMethods";
+  readonly amountCents?: number;
+  readonly idempotencyKey?: string;
+  readonly kind: "cancelSubscription" | "createInvoiceItem" | "detachPaymentMethods";
   readonly targetId: string;
   readonly workspaceId: string;
 }
@@ -169,6 +216,18 @@ export const makePaymentProviderMemory = () => {
         yield* Ref.update(actionsRef, (items) => [...items, entry]);
 
         return { canceled: true };
+      }),
+      createInvoiceItem: Effect.fn(function* (args) {
+        const entry: RecordedPaymentAction = {
+          amountCents: args.amountCents,
+          idempotencyKey: args.idempotencyKey,
+          kind: "createInvoiceItem",
+          targetId: args.stripeCustomerId,
+          workspaceId: args.workspaceId,
+        };
+        yield* Ref.update(actionsRef, (items) => [...items, entry]);
+
+        return { invoiceItemId: `ii_mem_${args.idempotencyKey}` };
       }),
       detachPaymentMethods: Effect.fn(function* (args) {
         const entry: RecordedPaymentAction = {
