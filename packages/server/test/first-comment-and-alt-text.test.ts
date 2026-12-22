@@ -53,6 +53,8 @@ import {
 } from "../src/workers/PostDispatchWorker.ts";
 import { workerOpFailuresTotal } from "../src/workers/WorkerMetrics.ts";
 
+const YOUTUBE_API_HOSTS = new Set(["youtube.googleapis.com", "www.googleapis.com"]);
+
 interface CapturedPublishCall {
   readonly firstComment?: string;
   readonly media: readonly SocialMediaAttachment[];
@@ -938,7 +940,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           };
         }
         if (
-          parsed.hostname.endsWith("googleapis.com") &&
+          YOUTUBE_API_HOSTS.has(parsed.hostname) &&
           parsed.pathname.includes("videos") &&
           outboundReq.method === "POST"
         ) {
@@ -952,7 +954,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           };
         }
         if (
-          parsed.hostname.endsWith("googleapis.com") &&
+          YOUTUBE_API_HOSTS.has(parsed.hostname) &&
           parsed.searchParams.get("upload_id") === "yt_gate_off_sess" &&
           outboundReq.method === "PUT"
         ) {
@@ -962,7 +964,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           };
         }
         if (
-          parsed.hostname.endsWith("googleapis.com") &&
+          YOUTUBE_API_HOSTS.has(parsed.hostname) &&
           parsed.pathname.includes("videos") &&
           outboundReq.method === "GET"
         ) {

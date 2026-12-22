@@ -2533,11 +2533,29 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           },
           {
             expiresInDays: 30,
+            handle: "@northstar_yt_2",
+            health: "connected",
+            id: "sa_yt_gate_2",
+            name: "Northstar YouTube Clips",
+            platform: "youtube",
+            xAnalyticsOptIn: false,
+          },
+          {
+            expiresInDays: 30,
             handle: "@northstar_li",
             health: "connected",
             id: "sa_li_gate",
             name: "Northstar LinkedIn",
             platform: "linkedin",
+            xAnalyticsOptIn: false,
+          },
+          {
+            expiresInDays: 30,
+            handle: "@northstar_x",
+            health: "connected",
+            id: "sa_x_gate",
+            name: "Northstar X",
+            platform: "x",
             xAnalyticsOptIn: false,
           },
         ];
@@ -2546,8 +2564,14 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         const renderProbe = (input: {
           readonly firstComment: string;
           readonly name: string;
-          readonly platforms: readonly ("linkedin" | "youtube")[];
-          readonly previewPlatform: "linkedin" | "youtube";
+          readonly platforms: readonly ("linkedin" | "x" | "youtube")[];
+          readonly previewPlatform: "linkedin" | "x" | "youtube";
+          readonly targetFirstComments?: readonly {
+            readonly firstComment: string;
+            readonly platform: "linkedin" | "x" | "youtube";
+            readonly socialAccountId: string;
+          }[];
+          readonly targetIdByKey?: Readonly<Record<string, string>>;
           readonly youtubeFirstCommentEnabled: boolean;
         }) => {
           const draft = {
@@ -2560,6 +2584,10 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
             platforms: [...input.platforms],
             scheduledAt: null,
             scheduledAtLabel: "Not scheduled",
+            ...(input.targetFirstComments !== undefined
+              ? { targetFirstComments: [...input.targetFirstComments] }
+              : {}),
+            ...(input.targetIdByKey !== undefined ? { targetIdByKey: input.targetIdByKey } : {}),
             text: "Launch video announcement",
             threadFollowUp: "",
             tiktokMode: "directPost" as const,
@@ -2681,7 +2709,125 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           .toExist();
         ytLiYouTubePreviewScene.expect(Locator.text("Shared launch link")).toBeAbsent();
 
-        // 4. Flag ON + YouTube-only draft: First comment field and preview are restored without note
+        // 4. Flag OFF + YouTube-only draft with differing targetFirstComments:
+        // hides First comment field, hides Per-target first comments box, and keeps draft targets untouched
+        const ytOnlyPerTargetComments = [
+          {
+            firstComment: "YT A comment",
+            platform: "youtube" as const,
+            socialAccountId: "sa_yt_gate",
+          },
+          {
+            firstComment: "YT B comment",
+            platform: "youtube" as const,
+            socialAccountId: "sa_yt_gate_2",
+          },
+        ];
+        const ytOnlyPerTargetOffScene = yield* HtmlScene.make(
+          renderProbe({
+            firstComment: "",
+            name: "YtOnlyPerTargetOffProbe",
+            platforms: ["youtube"],
+            previewPlatform: "youtube",
+            targetFirstComments: ytOnlyPerTargetComments,
+            targetIdByKey: {
+              "youtube:sa_yt_gate": "tgt_yt_a",
+              "youtube:sa_yt_gate_2": "tgt_yt_b",
+            },
+            youtubeFirstCommentEnabled: false,
+          }),
+          {},
+        );
+        ytOnlyPerTargetOffScene
+          .expect(HtmlLocator.role("textbox", { name: "First comment" }))
+          .toBeAbsent();
+        ytOnlyPerTargetOffScene.expect(Locator.text("Per-target first comments")).toBeAbsent();
+        ytOnlyPerTargetOffScene.expect(Locator.text("YT A comment")).toBeAbsent();
+        ytOnlyPerTargetOffScene.expect(Locator.text("YT B comment")).toBeAbsent();
+
+        // 5. Flag OFF + LinkedIn + YouTube draft with differing targetFirstComments:
+        // displays LinkedIn comment and note, omits YouTube comment line from editor and preview
+        const liYtPerTargetComments = [
+          {
+            firstComment: "LinkedIn target comment",
+            platform: "linkedin" as const,
+            socialAccountId: "sa_li_gate",
+          },
+          {
+            firstComment: "YouTube hidden target comment",
+            platform: "youtube" as const,
+            socialAccountId: "sa_yt_gate",
+          },
+        ];
+        const liYtPerTargetLinkedInScene = yield* HtmlScene.make(
+          renderProbe({
+            firstComment: "",
+            name: "LiYtPerTargetOffLinkedInProbe",
+            platforms: ["linkedin", "youtube"],
+            previewPlatform: "linkedin",
+            targetFirstComments: liYtPerTargetComments,
+            targetIdByKey: {
+              "linkedin:sa_li_gate": "tgt_li_1",
+              "youtube:sa_yt_gate": "tgt_yt_1",
+            },
+            youtubeFirstCommentEnabled: false,
+          }),
+          {},
+        );
+        liYtPerTargetLinkedInScene
+          .expect(
+            Locator.text(
+              "YouTube comments aren't available yet. Your video will publish without one.",
+            ),
+          )
+          .toExist();
+        liYtPerTargetLinkedInScene
+          .expect(Locator.text("First comment: LinkedIn target comment"))
+          .toExist();
+        liYtPerTargetLinkedInScene
+          .expect(Locator.text("YouTube hidden target comment"))
+          .toBeAbsent();
+
+        const liYtPerTargetYouTubeScene = yield* HtmlScene.make(
+          renderProbe({
+            firstComment: "",
+            name: "LiYtPerTargetOffYouTubeProbe",
+            platforms: ["linkedin", "youtube"],
+            previewPlatform: "youtube",
+            targetFirstComments: liYtPerTargetComments,
+            targetIdByKey: {
+              "linkedin:sa_li_gate": "tgt_li_1",
+              "youtube:sa_yt_gate": "tgt_yt_1",
+            },
+            youtubeFirstCommentEnabled: false,
+          }),
+          {},
+        );
+        liYtPerTargetYouTubeScene
+          .expect(Locator.text("YouTube hidden target comment"))
+          .toBeAbsent();
+
+        // 6. Flag OFF + X-only draft with a leftover shared firstComment (no YouTube selected):
+        // preserves main behavior and still displays the saved comment box
+        const xOnlyLeftoverOffScene = yield* HtmlScene.make(
+          renderProbe({
+            firstComment: "Leftover X shared comment",
+            name: "XOnlyLeftoverOffProbe",
+            platforms: ["x"],
+            previewPlatform: "x",
+            youtubeFirstCommentEnabled: false,
+          }),
+          {},
+        );
+        xOnlyLeftoverOffScene
+          .expect(HtmlLocator.role("textbox", { name: "First comment" }))
+          .toBeAbsent();
+        xOnlyLeftoverOffScene.expect(Locator.text("Per-target first comments")).toExist();
+        xOnlyLeftoverOffScene
+          .expect(Locator.text("First comment: Leftover X shared comment"))
+          .toExist();
+
+        // 7. Flag ON + YouTube-only draft: First comment field and preview are restored without note
         const ytOnlyOnScene = yield* HtmlScene.make(
           renderProbe({
             firstComment: "Saved YouTube comment",
