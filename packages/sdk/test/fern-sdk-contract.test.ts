@@ -13,6 +13,21 @@ import os from "node:os";
 import path from "node:path";
 
 import { signStandardWebhook } from "@peal/server/adapters/Registry";
+import { toWebhookDeliveryBody } from "@peal/server/workers/WebhookEmitter";
+import {
+  AdAccountId,
+  AdChangeProposalId,
+  MediaAssetId,
+  PostId,
+  PostTargetId,
+  ProfileId,
+  ReviewBatchId,
+  SocialAccountId,
+  WorkspaceId,
+} from "@peal/shared/Ids";
+import type { ToldWebhookEvent } from "@peal/shared/WebhookEvents";
+import { WebhookDeliveryBody } from "@peal/shared/WebhookEvents";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -21,6 +36,7 @@ import {
   PealWebhookVerificationError,
   verifyStandardWebhookSignature,
 } from "../fern/custom/typescript/webhooks.ts";
+import type { PealWebhookDataValue } from "../fern/custom/typescript/webhooks.ts";
 
 const sdkDir = path.resolve(import.meta.dirname, "..");
 
@@ -569,6 +585,296 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
       ],
       type: "post.published",
     });
+  });
+
+  it("verifies all 18 new PR D webhook event envelopes plus sendTestWebhook in both TypeScript and Python constructEvent", async () => {
+    const secret = `whsec_${btoa("peal_all_18_contract_secret")}`;
+    const timestampSeconds = 1_797_350_400;
+    const instant = DateTime.makeUnsafe(timestampSeconds * 1000);
+    const workspaceId = WorkspaceId.make("ws_contract_18");
+    const postId = PostId.make("post_contract_18");
+    const socialAccountId = SocialAccountId.make("sa_contract_18");
+    const profileId = ProfileId.make("prof_contract_18");
+    const reviewBatchId = ReviewBatchId.make("rev_contract_18");
+    const mediaId = MediaAssetId.make("med_contract_18");
+    const adAccountId = AdAccountId.make("ad_contract_18");
+    const proposalId = AdChangeProposalId.make("prop_contract_18");
+    const targetId = PostTargetId.make("tgt_contract_18");
+
+    const sampleTargets = [
+      {
+        failureReason: null,
+        liveVerification: "verifiedPublic" as const,
+        permalink: "https://linkedin.com/posts/18",
+        platform: "linkedin" as const,
+        socialAccountId,
+        status: "published" as const,
+        targetId,
+      },
+    ];
+
+    const newEvents: readonly ToldWebhookEvent[] = [
+      {
+        data: {
+          finishedAt: instant,
+          outcome: "published",
+          postId,
+          round: 1,
+          targets: sampleTargets,
+        },
+        type: "post.finished",
+      },
+      {
+        data: {
+          failedCount: 1,
+          finishedAt: instant,
+          postId,
+          publishedCount: 1,
+          round: 1,
+          targets: sampleTargets,
+        },
+        type: "post.partial",
+      },
+      {
+        data: { expiresAt: instant, postIds: [postId], reviewBatchId },
+        type: "review.batch_created",
+      },
+      {
+        data: {
+          decidedAt: instant,
+          decision: "approved",
+          postId,
+          reviewBatchId,
+        },
+        type: "review.decision_recorded",
+      },
+      {
+        data: { platform: "linkedin", reconnected: false, socialAccountId },
+        type: "social_account.connected",
+      },
+      {
+        data: {
+          organizationId: workspaceId,
+          platform: "linkedin",
+          profileId,
+          reconnected: false,
+          socialAccountId,
+        },
+        type: "connection.connected",
+      },
+      {
+        data: { platform: "linkedin", socialAccountId },
+        type: "social_account.disconnected",
+      },
+      {
+        data: {
+          organizationId: workspaceId,
+          platform: "linkedin",
+          profileId,
+          socialAccountId,
+        },
+        type: "connection.revoked",
+      },
+      {
+        data: { expiresAt: instant, platform: "linkedin", socialAccountId },
+        type: "social_account.reconnect_required",
+      },
+      {
+        data: {
+          expiresAt: null,
+          organizationId: workspaceId,
+          platform: "linkedin",
+          profileId,
+          socialAccountId,
+        },
+        type: "connection.reauth_required",
+      },
+      {
+        data: { contentType: "image/png", mediaId },
+        type: "media.ready",
+      },
+      {
+        data: {
+          adAccountId,
+          kind: "updateBudget",
+          network: "meta",
+          proposalId,
+        },
+        type: "ad_change.proposed",
+      },
+      {
+        data: { adAccountId, network: "meta", proposalId, updatedAt: instant },
+        type: "ad_change.approved",
+      },
+      {
+        data: { adAccountId, network: "meta", proposalId, updatedAt: instant },
+        type: "ad_change.verified",
+      },
+      {
+        data: {
+          adAccountId,
+          network: "meta",
+          proposalId,
+          reason: "Meta API rejected budget",
+          updatedAt: instant,
+        },
+        type: "ad_change.failed",
+      },
+      {
+        data: { adAccountId, network: "meta", proposalId, updatedAt: instant },
+        type: "ad_change.rejected",
+      },
+      {
+        data: { adAccountId, network: "meta", proposalId, updatedAt: instant },
+        type: "ad_change.rolled_back",
+      },
+      {
+        data: {
+          adAccountId,
+          network: "meta",
+          proposalId,
+          status: "executing",
+          updatedAt: instant,
+        },
+        type: "ad_change.updated",
+      },
+    ];
+
+    const WebhookDeliveryBodyJson = Schema.fromJsonString(WebhookDeliveryBody);
+
+    const verifiedNewEvents = await Promise.all(
+      newEvents.map(async (evt, idx) => {
+        const eventId = `evt_contract_${String(idx)}`;
+
+        const deliveryBody = toWebhookDeliveryBody(evt, {
+          event_id: eventId,
+          timestamp: timestampSeconds,
+          workspaceId,
+        });
+
+        const rawBody = Schema.encodeSync(WebhookDeliveryBodyJson)(
+          deliveryBody
+        );
+
+        const signature = await Effect.runPromise(
+          signStandardWebhook({
+            body: rawBody,
+            eventId,
+            secret,
+            timestampSeconds,
+          })
+        );
+
+        const verified = await constructStandardWebhookEvent(
+          rawBody,
+          {
+            "webhook-id": eventId,
+            "webhook-signature": signature,
+            "webhook-timestamp": String(timestampSeconds),
+          },
+          secret,
+          { nowSeconds: timestampSeconds + 5 }
+        );
+
+        expect(verified.type).toBe(evt.type);
+        expect(verified.event_id).toBe(eventId);
+
+        // Confirm widened PealWebhookDataValue accepts nested arrays & objects in TypeScript
+        const dataValues: readonly PealWebhookDataValue[] = Object.values(
+          verified.data
+        );
+
+        expect(dataValues.length).toBeGreaterThan(0);
+
+        return {
+          body: rawBody,
+          eventId,
+          signature,
+          type: evt.type,
+        };
+      })
+    );
+
+    const signedPayloads = [...verifiedNewEvents];
+
+    // Also verify sendTestWebhook payload format (dual keys: event_id + timestamp + eventId + occurredAt)
+    const testDeliveryId = "whd_test_contract_1";
+
+    const testWebhookBody = JSON.stringify({
+      data: { endpointId: "wh_ep_1", synthetic: true, workspaceId },
+      event_id: testDeliveryId,
+      eventId: testDeliveryId,
+      occurredAt: DateTime.formatIso(instant),
+      timestamp: timestampSeconds,
+      type: "post.published",
+    });
+
+    const testWebhookSig = await Effect.runPromise(
+      signStandardWebhook({
+        body: testWebhookBody,
+        eventId: testDeliveryId,
+        secret,
+        timestampSeconds,
+      })
+    );
+
+    const verifiedTest = await constructStandardWebhookEvent(
+      testWebhookBody,
+      {
+        "webhook-id": testDeliveryId,
+        "webhook-signature": testWebhookSig,
+        "webhook-timestamp": String(timestampSeconds),
+      },
+      secret,
+      { nowSeconds: timestampSeconds + 5 }
+    );
+
+    expect(verifiedTest.event_id).toBe(testDeliveryId);
+    expect(verifiedTest.type).toBe("post.published");
+
+    signedPayloads.push({
+      body: testWebhookBody,
+      eventId: testDeliveryId,
+      signature: testWebhookSig,
+      type: "post.published",
+    });
+
+    // Cross-verify every single one of the 19 payloads in Python
+    const pythonDir = path.join(sdkDir, "fern/custom/python");
+
+    const pythonOut = execFileSync(
+      "python3",
+      [
+        "-B",
+        "-c",
+        [
+          "import json, sys",
+          "sys.path.insert(0, sys.argv[1])",
+          "from webhooks_custom import construct_standard_webhook_event",
+          "items = json.loads(sys.argv[2])",
+          "ts = sys.argv[3]",
+          "secret = sys.argv[4]",
+          "verified_types = []",
+          "for item in items:",
+          "  evt = construct_standard_webhook_event(",
+          "    item['body'],",
+          "    {'webhook-id': item['eventId'], 'webhook-timestamp': ts, 'webhook-signature': item['signature']},",
+          "    secret,",
+          "    now_seconds=int(ts) + 5,",
+          "  )",
+          "  assert evt['event_id'] == item['eventId']",
+          "  verified_types.append(evt['type'])",
+          "print(json.dumps(verified_types))",
+        ].join("\n"),
+        pythonDir,
+        JSON.stringify(signedPayloads),
+        String(timestampSeconds),
+        secret,
+      ],
+      { encoding: "utf-8" }
+    ).trim();
+
+    expect(JSON.parse(pythonOut)).toEqual(signedPayloads.map((p) => p.type));
   });
 
   it("ensures custom TypeScript and Python SDK client wrappers forward options without conflicting base_url/environment or explicit undefined", () => {

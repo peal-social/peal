@@ -8,12 +8,14 @@ import { Workspace } from "./access/Workspace.aggregate.ts";
 import { WorkspaceKeys } from "./access/WorkspaceKeys.view.ts";
 import { WorkspaceMembers } from "./access/WorkspaceMembers.view.ts";
 import { AccountsHandlers } from "./accounts/Accounts.model.ts";
+import { AccountWebhooks } from "./accounts/AccountWebhooks.policy.ts";
 import { ConnectLink } from "./accounts/ConnectLink.aggregate.ts";
 import { SocialAccount } from "./accounts/SocialAccount.aggregate.ts";
 import { TokenExpiryAlerting } from "./accounts/TokenExpiryAlerting.policy.ts";
 import { WorkspaceConnections } from "./accounts/WorkspaceConnections.view.ts";
 import { AdAccount } from "./ads/AdAccount.aggregate.ts";
 import { AdChangeProposal, ApproveAdChangeDecision } from "./ads/AdChangeProposal.aggregate.ts";
+import { AdChangeWebhooks } from "./ads/AdChangeWebhooks.policy.ts";
 import { AdChangeExecution, AdsHandlers, WorkspaceAds } from "./ads/Ads.model.ts";
 import {
   AdCampaignSnapshot,
@@ -26,6 +28,7 @@ import { BillingAccount } from "./billing/BillingAccount.aggregate.ts";
 import { BillingSync } from "./billing/BillingSync.policy.ts";
 import { WorkspaceEntitlements } from "./billing/WorkspaceEntitlements.view.ts";
 import { MediaAsset } from "./publishing/MediaAsset.aggregate.ts";
+import { MediaWebhooks } from "./publishing/MediaWebhooks.policy.ts";
 import { Post } from "./publishing/Post.aggregate.ts";
 import {
   PublishingHandlers,
@@ -36,6 +39,7 @@ import { Queue, WebhookEndpoint } from "./publishing/QueueAndWebhooks.aggregate.
 import { WorkspaceQueueSlots } from "./publishing/WorkspaceQueueSlots.view.ts";
 import { WorkspaceWebhooks } from "./publishing/WorkspaceWebhooks.view.ts";
 import { ReviewBatch, ReviewsHandlers, WorkspaceReviews } from "./reviews/Reviews.model.ts";
+import { ReviewWebhooks } from "./reviews/ReviewWebhooks.policy.ts";
 
 /**
  * Unified Peal V2 domain model composing all 7 bounded contexts into one deployable
@@ -63,9 +67,13 @@ export class Peal extends Domain.Model("Peal", {
   policies: [
     ErasureCleanup,
     TokenExpiryAlerting,
+    AccountWebhooks,
     BillingSync,
     PublishNotifications,
+    MediaWebhooks,
+    ReviewWebhooks,
     AdChangeExecution,
+    AdChangeWebhooks,
   ],
   views: [
     WorkspaceMembers,

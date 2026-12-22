@@ -51,6 +51,7 @@ import type * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
@@ -73,6 +74,7 @@ import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 import { buildCapabilitiesFromConfig, PostHogService } from "../telemetry/PostHogService.ts";
 import { WEBHOOK_MAX_ATTEMPTS } from "../workers/WebhookDeliveryWorker.ts";
+import { enqueueWorkspaceWebhookEvent } from "../workers/WebhookEmitter.ts";
 import { ConnectVisitorMetadataSchema } from "./DomainSync.ts";
 import { randomTokenHex } from "./HttpHelpers.ts";
 import type { BlueskyConnectFlowError } from "./OAuthConnectRoutes.ts";
@@ -1098,6 +1100,54 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       return MEDIA_MIME_BY_EXTENSION.get(name.slice(lastDot).toLowerCase());
     };
 
+    const emitMediaReadyWebhookBestEffort = (input: {
+      readonly contentType: string;
+      readonly mediaId: string;
+      readonly occurredAt: DateTime.Utc;
+      readonly opStore: OperationalStore["Service"];
+      readonly workspaceId: string;
+    }): Effect.Effect<void> => {
+      const wsId = Schema.decodeOption(WorkspaceId)(input.workspaceId);
+      const medId = Schema.decodeOption(MediaAssetId)(input.mediaId);
+      if (Option.isNone(wsId) || Option.isNone(medId)) {
+        return Effect.logWarning(
+          "Skipped media.ready webhook: invalid workspaceId or mediaId",
+        ).pipe(
+          Effect.annotateLogs({
+            mediaId: input.mediaId,
+            workspaceId: input.workspaceId,
+          }),
+        );
+      }
+
+      return enqueueWorkspaceWebhookEvent({
+        event: {
+          data: {
+            contentType: input.contentType,
+            mediaId: medId.value,
+          },
+          type: "media.ready",
+        },
+        eventIdentity: "ready",
+        occurredAt: input.occurredAt,
+        subjectId: medId.value,
+        workspaceId: wsId.value,
+      }).pipe(
+        Effect.provideService(OperationalStore, input.opStore),
+        Effect.asVoid,
+        Effect.catch((error) =>
+          Effect.logWarning("Failed to enqueue media.ready webhook").pipe(
+            Effect.annotateLogs({
+              errorTag: error._tag,
+              mediaId: input.mediaId,
+              reason: error.reason,
+              workspaceId: input.workspaceId,
+            }),
+          ),
+        ),
+      );
+    };
+
     const persistCompletedUploadAsset = (
       pending: UploadSessionRecord,
       workspaceId: string,
@@ -1107,16 +1157,18 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
         onSome: (opStore) =>
           Effect.gen(function* () {
             const nowMs = yield* Clock.currentTimeMillis;
+            const now = DateTime.makeUnsafe(nowMs);
             const fallbackFileName = pending.objectKey.split("/").pop() ?? "asset.bin";
             const fileName = pending.fileName ?? fallbackFileName;
+            const contentType =
+              pending.mimeType ??
+              inferMediaMimeTypeFromName(fileName) ??
+              "application/octet-stream";
             yield* opStore
               .saveMediaAsset({
                 byteSize: pending.byteSize ?? 0,
-                contentType:
-                  pending.mimeType ??
-                  inferMediaMimeTypeFromName(fileName) ??
-                  "application/octet-stream",
-                createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+                contentType,
+                createdAtIso: DateTime.formatIso(now),
                 fileName,
                 mediaAssetId: pending.mediaId,
                 objectKey: pending.objectKey,
@@ -1146,6 +1198,14 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     }),
                 ),
               );
+
+            yield* emitMediaReadyWebhookBestEffort({
+              contentType,
+              mediaId: pending.mediaId,
+              occurredAt: now,
+              opStore,
+              workspaceId,
+            });
           }),
       });
 
@@ -2209,8 +2269,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
 
               if (Option.isSome(maybeOpStore)) {
                 const nowMs = yield* Clock.currentTimeMillis;
-                const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
-                yield* maybeOpStore.value
+                const now = DateTime.makeUnsafe(nowMs);
+                const nowIso = DateTime.formatIso(now);
+                const saveResult = yield* maybeOpStore.value
                   .saveMediaAsset({
                     byteSize: 0,
                     contentType: resolvedMimeType,
@@ -2221,7 +2282,17 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     publicUrl,
                     workspaceId,
                   })
-                  .pipe(Effect.ignore);
+                  .pipe(Effect.result);
+
+                if (Result.isSuccess(saveResult)) {
+                  yield* emitMediaReadyWebhookBestEffort({
+                    contentType: resolvedMimeType,
+                    mediaId,
+                    occurredAt: now,
+                    opStore: maybeOpStore.value,
+                    workspaceId,
+                  });
+                }
               }
 
               return {
@@ -2666,10 +2737,13 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               });
             }
 
+            const timestampSeconds = Math.floor(nowMs / 1000);
             const syntheticBody = yield* encodeJson({
               data: { endpointId: target.id, synthetic: true, workspaceId },
+              event_id: deliveryId,
               eventId: deliveryId,
               occurredAt: nowIso,
+              timestamp: timestampSeconds,
               type: eventType,
             });
             const jobPayload = yield* encodeJson({

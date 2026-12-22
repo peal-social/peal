@@ -9,7 +9,9 @@ import {
   Session,
   domainModels,
 } from "@peal/domain";
+import type { ToldWebhookEvent } from "@peal/shared/WebhookEvents";
 import * as Clock from "effect/Clock";
+import type * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
@@ -33,17 +35,21 @@ import {
 } from "./PostgresClusterRuntime.ts";
 
 export interface RecordedPublishDispatch {
+  readonly event?: ToldWebhookEvent;
   readonly eventIdentity?: string;
   readonly eventType?: string;
   readonly externalPostId?: string;
   readonly kind:
     | "cancelScheduledPublish"
     | "emitWebhook"
+    | "emitWorkspaceEvent"
     | "enqueueLiveVerification"
     | "enqueueScheduledPublish";
+  readonly occurredAt?: DateTime.Utc;
   readonly platform?: string;
   readonly postId: string;
   readonly socialAccountId?: string;
+  readonly subjectId?: string;
   readonly targetId?: string;
   readonly workspaceId: string;
 }
@@ -72,6 +78,21 @@ export const makePublishDispatcherMemory = () => {
           eventType: args.eventType,
           kind: "emitWebhook",
           postId: args.postId,
+          workspaceId: args.workspaceId,
+        };
+        yield* Ref.update(dispatchesRef, (items) => [...items, entry]);
+
+        return { queued: true };
+      }),
+      emitWorkspaceEvent: Effect.fn(function* (args) {
+        const entry: RecordedPublishDispatch = {
+          event: args.event,
+          eventIdentity: args.eventIdentity,
+          eventType: args.event.type,
+          kind: "emitWorkspaceEvent",
+          occurredAt: args.occurredAt,
+          postId: args.subjectId,
+          subjectId: args.subjectId,
           workspaceId: args.workspaceId,
         };
         yield* Ref.update(dispatchesRef, (items) => [...items, entry]);

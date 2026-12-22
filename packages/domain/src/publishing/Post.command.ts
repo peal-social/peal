@@ -3,7 +3,7 @@ import { MediaAssetId, PostId, PostTargetId, SocialAccountId, WorkspaceId } from
 import { SocialPlatform } from "@peal/shared/Platforms";
 import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
-import { LiveVerificationState } from "@peal/shared/WebhookEvents";
+import { FinishedWebhookTarget, LiveVerificationState } from "@peal/shared/WebhookEvents";
 import * as Schema from "effect/Schema";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
@@ -106,6 +106,8 @@ export class TargetOutcomeRecorded extends Domain.Event("TargetOutcomeRecorded",
   platform: Schema.optionalKey(SocialPlatform),
   platformPostId: Schema.NullOr(Schema.String),
   postId: PostId,
+  round: Schema.optionalKey(Schema.Int),
+  settledTargets: Schema.optionalKey(Schema.Array(FinishedWebhookTarget)),
   socialAccountId: Schema.optionalKey(SocialAccountId),
   status: TargetOutcomeStatus,
   targetId: PostTargetId,

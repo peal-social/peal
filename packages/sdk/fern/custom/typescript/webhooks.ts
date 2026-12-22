@@ -9,7 +9,13 @@ export interface StandardWebhookHeaders {
   readonly "webhook-timestamp"?: string | undefined;
 }
 
-export type PealWebhookDataValue = string | number | boolean | null;
+export type PealWebhookDataValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly PealWebhookDataValue[]
+  | { readonly [key: string]: PealWebhookDataValue };
 
 export interface VerifiedPealWebhookEvent {
   readonly data: Readonly<Record<string, PealWebhookDataValue>>;

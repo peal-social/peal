@@ -41,6 +41,7 @@ import {
 import { Mailer } from "../mail/Mailer.ts";
 import { MediaStorage, isSafeMediaObjectKey } from "../media/MediaStorage.ts";
 import { WEBHOOK_MAX_ATTEMPTS, WebhookDeliveryPayloadSchema } from "./WebhookDeliveryWorker.ts";
+import { enqueueWorkspaceWebhookEvent } from "./WebhookEmitter.ts";
 import {
   catchAndWarnWorkerFailure,
   formatTaggedError,
@@ -2711,6 +2712,12 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
         );
 
         return { queued: true };
+      }),
+      emitWorkspaceEvent: Effect.fn(function* (args) {
+        return yield* enqueueWorkspaceWebhookEvent(args).pipe(
+          Effect.provideService(OperationalStore, store),
+          Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })),
+        );
       }),
       enqueueLiveVerification: Effect.fn(function* (args) {
         const nowMs = yield* Clock.currentTimeMillis;
