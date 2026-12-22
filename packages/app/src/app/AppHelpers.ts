@@ -10,6 +10,7 @@ import * as Option from "effect/Option";
 import { Command, Router } from "effect/ui";
 import type { EnterpriseBackendState } from "../api/PealBackendClient.ts";
 import type { ComposerDraft } from "../features/composer/ComposerView.ts";
+import { hasDistinctOrSubsetTargetComments } from "../features/publish/FirstCommentDisplay.ts";
 import { AppRoute } from "../routes.ts";
 import type {
   SamplePost,
@@ -689,18 +690,26 @@ export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft =
           scheduledAtLocal: utcToLocalDateTimeInput(parsedScheduled, timeZone),
         }
       : defaultFutureScheduleInZone(timeZone);
+  const targetFirstComments =
+    post.targetFirstComments !== undefined && post.targetFirstComments.length > 0
+      ? [...post.targetFirstComments]
+      : undefined;
+  const preservePerTargetInput =
+    targetFirstComments !== undefined &&
+    hasDistinctOrSubsetTargetComments({
+      platforms: post.platforms,
+      targetFirstComments,
+    });
 
   return {
     ...scheduleFields,
     editingPostId: post.id,
-    firstComment: post.firstComment,
+    firstComment: preservePerTargetInput ? "" : post.firstComment,
     instagramFormat: post.instagramFormat,
     mediaIds: [...post.mediaIds],
     pendingPostId: null,
     platforms: [...post.platforms],
-    ...(post.targetFirstComments !== undefined && post.targetFirstComments.length > 0
-      ? { targetFirstComments: [...post.targetFirstComments] }
-      : {}),
+    ...(targetFirstComments !== undefined ? { targetFirstComments } : {}),
     text: post.text,
     threadFollowUp: post.threadFollowUp,
     tiktokMode: post.tiktokMode,

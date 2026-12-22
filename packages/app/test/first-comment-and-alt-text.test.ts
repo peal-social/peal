@@ -17,7 +17,11 @@ import { resetRuntimeConfig } from "../src/api/PealBackendClient.ts";
 import { App, AppMessage } from "../src/App.ts";
 import { HydrateWorkspaceCommand, SavePostCommand } from "../src/app/AppCommands.ts";
 import { AppNavigation, postToDraft } from "../src/app/AppHelpers.ts";
-import { mapPublicReviewPayload, mergeHydratedWorkspace } from "../src/app/handlers/shared.ts";
+import {
+  isComposerDraftDirty,
+  mapPublicReviewPayload,
+  mergeHydratedWorkspace,
+} from "../src/app/handlers/shared.ts";
 import { ComposerView, evaluateComposerDraft } from "../src/features/composer/ComposerView.ts";
 import { OverviewView } from "../src/features/overview/OverviewView.ts";
 import { PublishView } from "../src/features/publish/PublishView.ts";
@@ -53,6 +57,8 @@ const WirePostTargetSchema = Schema.Struct({
   firstComment: Schema.optional(Schema.String),
   overrideParts: Schema.optional(Schema.Array(WirePostPartSchema)),
   platform: Schema.String,
+  socialAccountId: Schema.optional(Schema.String),
+  targetId: Schema.optional(Schema.String),
 });
 
 const WirePostCommandPayloadSchema = Schema.Struct({
@@ -1399,6 +1405,400 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           loadedPosts.find((p) => p.id === "post_x_only_fc")?.targetFirstComments,
           [{ firstComment: "X comment", platform: "x", socialAccountId: "sa_x_1" }],
         );
+      }).pipe(Effect.scoped),
+  );
+
+  it("roundtrips per-target firstComments and multi-account targets across all 4 save scenarios via UpdatePost RPC without overwriting or dropping targets", async () => {
+    const connections: readonly SampleConnection[] = [
+      {
+        expiresInDays: 30,
+        handle: "@northstar_fb",
+        health: "connected",
+        id: "sa_fb_1",
+        name: "Northstar FB",
+        platform: "facebook",
+        xAnalyticsOptIn: false,
+      },
+      {
+        expiresInDays: 30,
+        handle: "@northstar_main",
+        health: "connected",
+        id: "sa_yt_a",
+        name: "Northstar Main YT",
+        platform: "youtube",
+        xAnalyticsOptIn: false,
+      },
+      {
+        expiresInDays: 30,
+        handle: "@northstar_clips",
+        health: "connected",
+        id: "sa_yt_b",
+        name: "Northstar Clips YT",
+        platform: "youtube",
+        xAnalyticsOptIn: false,
+      },
+      {
+        expiresInDays: null,
+        handle: "@northstar_x",
+        health: "connected",
+        id: "sa_x_1",
+        name: "Northstar X",
+        platform: "x",
+        xAnalyticsOptIn: false,
+      },
+    ];
+
+    const mapped = mapDomainPostsViewToSamplePosts(
+      {
+        post_s1_fb_yt: {
+          parts: [{ mediaIds: [], text: "Scenario 1: FB + YT differing comments" }],
+          previewText: "Scenario 1: FB + YT differing comments",
+          scheduledAt: null,
+          status: "inReview",
+          targets: [
+            {
+              firstComment: "FB comment",
+              platform: "facebook",
+              socialAccountId: "sa_fb_1",
+              targetId: "tgt_s1_fb",
+            },
+            {
+              firstComment: "YT comment",
+              platform: "youtube",
+              socialAccountId: "sa_yt_a",
+              targetId: "tgt_s1_yt",
+            },
+          ],
+        },
+        post_s2_two_yt: {
+          parts: [{ mediaIds: [], text: "Scenario 2: Two YouTube accounts" }],
+          previewText: "Scenario 2: Two YouTube accounts",
+          scheduledAt: null,
+          status: "inReview",
+          targets: [
+            {
+              firstComment: "YT A",
+              platform: "youtube",
+              socialAccountId: "sa_yt_a",
+              targetId: "tgt_s2_yt_a",
+            },
+            {
+              firstComment: "YT B",
+              platform: "youtube",
+              socialAccountId: "sa_yt_b",
+              targetId: "tgt_s2_yt_b",
+            },
+          ],
+        },
+        post_s3_fb_only_fc: {
+          parts: [{ mediaIds: [], text: "Scenario 3: FB comment + YT none" }],
+          previewText: "Scenario 3: FB comment + YT none",
+          scheduledAt: null,
+          status: "inReview",
+          targets: [
+            {
+              firstComment: "FB comment",
+              platform: "facebook",
+              socialAccountId: "sa_fb_1",
+              targetId: "tgt_s3_fb",
+            },
+            {
+              platform: "youtube",
+              socialAccountId: "sa_yt_a",
+              targetId: "tgt_s3_yt",
+            },
+          ],
+        },
+        post_s4_x_fc_fb_none: {
+          parts: [{ mediaIds: [], text: "Scenario 4: X comment + FB none" }],
+          previewText: "Scenario 4: X comment + FB none",
+          scheduledAt: null,
+          status: "inReview",
+          targets: [
+            {
+              firstComment: "X comment",
+              platform: "x",
+              socialAccountId: "sa_x_1",
+              targetId: "tgt_s4_x",
+            },
+            {
+              platform: "facebook",
+              socialAccountId: "sa_fb_1",
+              targetId: "tgt_s4_fb",
+            },
+          ],
+        },
+      },
+      [],
+      "UTC",
+    );
+
+    const capturedCalls: CapturedRpcCall[] = [];
+    const rpcHandler: typeof fetch = async (_input, init) => {
+      const requests = await parseRpcRequests(init?.body);
+      const responses = requests.map((req) => {
+        const payloadJson = JSON.stringify(req.payload ?? {});
+        capturedCalls.push({ payloadJson, tag: req.tag });
+        return JSON.stringify({
+          _tag: "Exit",
+          exit: {
+            _tag: "Success",
+            value: {
+              commandId: "cmd_ok",
+              commits: [{ stream: "post", version: 2 }],
+              reply: null,
+              stream: "post",
+              version: 2,
+            },
+          },
+          requestId: req.id,
+        });
+      });
+
+      return new Response(`${responses.join("\n")}\n`, {
+        headers: { "content-type": "application/ndjson" },
+        status: 200,
+      });
+    };
+
+    const roundtripPost = async (postId: string) => {
+      const post = mapped.find((item) => item.id === postId);
+      assert.isDefined(post);
+      const draft = postToDraft(post, "UTC");
+      assert.equal(draft.firstComment, "");
+      assert.isFalse(isComposerDraftDirty(draft, draft));
+      const { targetFirstComments: _cleared, ...clearedDraft } = draft;
+      assert.isTrue(isComposerDraftDirty(clearedDraft, draft));
+
+      capturedCalls.length = 0;
+      const res = await withMockLiveFetch(rpcHandler, () =>
+        savePostRpc({
+          connections,
+          editingPostId: draft.editingPostId,
+          existingTargetIdByKey: post.targetIdByKey,
+          firstComment: draft.firstComment,
+          instagramFormat: draft.instagramFormat,
+          mediaIds: draft.mediaIds,
+          mode: "draft",
+          platforms: draft.platforms,
+          scheduledAt: null,
+          targetFirstComments: draft.targetFirstComments,
+          text: draft.text,
+          threadFollowUp: draft.threadFollowUp,
+          tiktokMode: draft.tiktokMode,
+          timeZone: "UTC",
+          workspaceId: "ws_northstar",
+          xOverrideText: draft.xOverrideText,
+          xThreadFollowUpOverride: draft.xThreadFollowUpOverride ?? null,
+        }),
+      );
+      assert.isTrue(res.ok);
+      const updateCall = capturedCalls.find((call) => call.tag.includes("UpdatePost"));
+      assert.isDefined(updateCall);
+      return decodeWirePostPayload(updateCall.payloadJson);
+    };
+
+    // Scenario 1: FB "FB comment" + YT "YT comment"
+    const s1 = await roundtripPost("post_s1_fb_yt");
+    assert.deepStrictEqual(
+      s1.targets.map((t) => ({
+        firstComment: t.firstComment,
+        platform: t.platform,
+        socialAccountId: t.socialAccountId,
+        targetId: t.targetId,
+      })),
+      [
+        {
+          firstComment: "FB comment",
+          platform: "facebook",
+          socialAccountId: "sa_fb_1",
+          targetId: "tgt_s1_fb",
+        },
+        {
+          firstComment: "YT comment",
+          platform: "youtube",
+          socialAccountId: "sa_yt_a",
+          targetId: "tgt_s1_yt",
+        },
+      ],
+    );
+
+    // Scenario 2: Two YouTube accounts "YT A" and "YT B" both preserved
+    const s2 = await roundtripPost("post_s2_two_yt");
+    assert.deepStrictEqual(
+      s2.targets.map((t) => ({
+        firstComment: t.firstComment,
+        platform: t.platform,
+        socialAccountId: t.socialAccountId,
+        targetId: t.targetId,
+      })),
+      [
+        {
+          firstComment: "YT A",
+          platform: "youtube",
+          socialAccountId: "sa_yt_a",
+          targetId: "tgt_s2_yt_a",
+        },
+        {
+          firstComment: "YT B",
+          platform: "youtube",
+          socialAccountId: "sa_yt_b",
+          targetId: "tgt_s2_yt_b",
+        },
+      ],
+    );
+
+    // Scenario 3: FB "FB comment" + YT (no comment) -> YouTube stays without firstComment
+    const s3 = await roundtripPost("post_s3_fb_only_fc");
+    assert.deepStrictEqual(
+      s3.targets.map((t) => ({
+        firstComment: t.firstComment,
+        platform: t.platform,
+        socialAccountId: t.socialAccountId,
+        targetId: t.targetId,
+      })),
+      [
+        {
+          firstComment: "FB comment",
+          platform: "facebook",
+          socialAccountId: "sa_fb_1",
+          targetId: "tgt_s3_fb",
+        },
+        {
+          firstComment: undefined,
+          platform: "youtube",
+          socialAccountId: "sa_yt_a",
+          targetId: "tgt_s3_yt",
+        },
+      ],
+    );
+
+    // Scenario 4: X "X comment" + FB (no comment) -> kept on X, NOT copied onto Facebook
+    const s4 = await roundtripPost("post_s4_x_fc_fb_none");
+    assert.deepStrictEqual(
+      s4.targets.map((t) => ({
+        firstComment: t.firstComment,
+        platform: t.platform,
+        socialAccountId: t.socialAccountId,
+        targetId: t.targetId,
+      })),
+      [
+        {
+          firstComment: "X comment",
+          platform: "x",
+          socialAccountId: "sa_x_1",
+          targetId: "tgt_s4_x",
+        },
+        {
+          firstComment: undefined,
+          platform: "facebook",
+          socialAccountId: "sa_fb_1",
+          targetId: "tgt_s4_fb",
+        },
+      ],
+    );
+  });
+
+  it.effect(
+    "labels subset-only first comments by platform and warns in Composer that editing replaces per-target comments",
+    () =>
+      Effect.gen(function* () {
+        const connections: readonly SampleConnection[] = [
+          {
+            expiresInDays: 30,
+            handle: "@northstar_fb",
+            health: "connected",
+            id: "sa_fb_1",
+            name: "Northstar FB",
+            platform: "facebook",
+            xAnalyticsOptIn: false,
+          },
+          {
+            expiresInDays: 30,
+            handle: "@northstar_yt",
+            health: "connected",
+            id: "sa_yt_a",
+            name: "Northstar YT",
+            platform: "youtube",
+            xAnalyticsOptIn: false,
+          },
+        ];
+
+        const [subsetPost] = mapDomainPostsViewToSamplePosts(
+          {
+            post_subset_fb_yt: {
+              parts: [{ mediaIds: [], text: "Subset comment post" }],
+              previewText: "Subset comment post",
+              scheduledAt: null,
+              status: "inReview",
+              targets: [
+                {
+                  firstComment: "FB comment",
+                  platform: "facebook",
+                  socialAccountId: "sa_fb_1",
+                  targetId: "tgt_sub_fb",
+                },
+                {
+                  platform: "youtube",
+                  socialAccountId: "sa_yt_a",
+                  targetId: "tgt_sub_yt",
+                },
+              ],
+            },
+          },
+          [],
+          "UTC",
+        );
+        assert.isDefined(subsetPost);
+
+        const ProbeMessage = UiSchema.TaggedEnum({ Noop: {} });
+        const draft = postToDraft(subsetPost, "UTC");
+        const evaluation = evaluateComposerDraft(draft, [], true, connections);
+
+        const SubsetComposerProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "SubsetFirstCommentComposerProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            ComposerView(
+              h,
+              {
+                connections,
+                draft,
+                mediaAssets: [],
+                onChangeFirstComment: () => ProbeMessage.Noop(),
+                onChangeInstagramFormat: () => ProbeMessage.Noop(),
+                onChangeScheduledAt: () => ProbeMessage.Noop(),
+                onChangeText: () => ProbeMessage.Noop(),
+                onChangeThreadFollowUp: () => ProbeMessage.Noop(),
+                onChangeTiktokMode: () => ProbeMessage.Noop(),
+                onChangeTitle: () => ProbeMessage.Noop(),
+                onChangeXOverride: () => ProbeMessage.Noop(),
+                onMoveXLinkToReply: ProbeMessage.Noop(),
+                onRemoveXLinksForCloud: ProbeMessage.Noop(),
+                onSaveDraft: ProbeMessage.Noop(),
+                onSchedulePost: ProbeMessage.Noop(),
+                onSelectPreviewPlatform: () => ProbeMessage.Noop(),
+                onSubmitForReview: ProbeMessage.Noop(),
+                onToggleMedia: () => ProbeMessage.Noop(),
+                onTogglePlatform: () => ProbeMessage.Noop(),
+                onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
+                previewPlatform: "youtube",
+                savedNotice: null,
+                timeZone: "UTC",
+                xLinkPostsBlockedOnCloud: true,
+              },
+              evaluation,
+            ),
+        });
+
+        const scene = yield* HtmlScene.make(SubsetComposerProbe, {});
+        scene.expect(Locator.text("First comment (Facebook): FB comment")).toExist();
+        scene.expect(Locator.text("Editing this field replaces per-target comments.")).toExist();
+        scene.expect(HtmlLocator.role("textbox", { name: "First comment" })).toHaveValue("");
       }).pipe(Effect.scoped),
   );
 });

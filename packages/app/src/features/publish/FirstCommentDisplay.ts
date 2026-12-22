@@ -1,3 +1,4 @@
+import type { SocialPlatform } from "@peal/shared/Platforms";
 import { socialPlatformMeta } from "@peal/ui/app";
 import type { SampleConnection, TargetFirstComment } from "../../state/WorkspaceData.ts";
 
@@ -7,6 +8,17 @@ interface FormattedFirstCommentLine {
   readonly label: string;
   readonly text: string;
 }
+
+const normalizeTargetComments = (
+  targetFirstComments: readonly TargetFirstComment[] | undefined,
+): readonly TargetFirstComment[] =>
+  (targetFirstComments ?? [])
+    .map((entry) => ({
+      firstComment: entry.firstComment.trim(),
+      platform: entry.platform,
+      socialAccountId: entry.socialAccountId.trim(),
+    }))
+    .filter((entry) => entry.firstComment.length > 0);
 
 const resolveAccountDisambiguator = (
   entry: TargetFirstComment,
@@ -35,7 +47,7 @@ const formatDistinctTargetLines = (
   entries: readonly TargetFirstComment[],
   connections: readonly SampleConnection[] | undefined,
 ): readonly FormattedFirstCommentLine[] => {
-  const countByPlatform = new Map<TargetFirstComment["platform"], number>();
+  const countByPlatform = new Map<SocialPlatform, number>();
   for (const entry of entries) {
     countByPlatform.set(entry.platform, (countByPlatform.get(entry.platform) ?? 0) + 1);
   }
@@ -67,22 +79,39 @@ const formatDistinctTargetLines = (
 };
 
 /**
+ * Returns true when `targetFirstComments` carries differing comments across targets
+ * or applies only to a subset of the post's target platforms.
+ */
+export const hasDistinctOrSubsetTargetComments = (input: {
+  readonly platforms?: readonly SocialPlatform[] | undefined;
+  readonly targetFirstComments?: readonly TargetFirstComment[] | undefined;
+}): boolean => {
+  const entries = normalizeTargetComments(input.targetFirstComments);
+  if (entries.length === 0) {
+    return false;
+  }
+
+  const distinctTexts = new Set(entries.map((entry) => entry.firstComment));
+  if (distinctTexts.size > 1) {
+    return true;
+  }
+
+  const commentPlatforms = new Set(entries.map((entry) => entry.platform));
+  return (input.platforms ?? []).some((platform) => !commentPlatforms.has(platform));
+};
+
+/**
  * Formats every distinct non-empty first comment for a post so reviewers never
- * miss per-target comments across different platforms or multiple accounts on
- * the same platform.
+ * miss per-target comments across different platforms, subsets of targets, or
+ * multiple accounts on the same platform.
  */
 export const formatFirstCommentLines = (input: {
   readonly connections?: readonly SampleConnection[] | undefined;
   readonly firstComment: string;
+  readonly platforms?: readonly SocialPlatform[] | undefined;
   readonly targetFirstComments?: readonly TargetFirstComment[] | undefined;
 }): readonly FormattedFirstCommentLine[] => {
-  const entries = (input.targetFirstComments ?? [])
-    .map((entry) => ({
-      firstComment: entry.firstComment.trim(),
-      platform: entry.platform,
-      socialAccountId: entry.socialAccountId.trim(),
-    }))
-    .filter((entry) => entry.firstComment.length > 0);
+  const entries = normalizeTargetComments(input.targetFirstComments);
 
   if (entries.length === 0) {
     const trimmed = input.firstComment.trim();
@@ -98,18 +127,17 @@ export const formatFirstCommentLines = (input: {
         ];
   }
 
-  const distinctTexts = new Set(entries.map((entry) => entry.firstComment));
-  if (distinctTexts.size === 1) {
-    const shared = entries[0]?.firstComment ?? "";
-    return [
-      {
-        formatted: `First comment: ${shared}`,
-        key: "shared",
-        label: "First comment",
-        text: shared,
-      },
-    ];
+  if (hasDistinctOrSubsetTargetComments(input)) {
+    return formatDistinctTargetLines(entries, input.connections);
   }
 
-  return formatDistinctTargetLines(entries, input.connections);
+  const shared = entries[0]?.firstComment ?? "";
+  return [
+    {
+      formatted: `First comment: ${shared}`,
+      key: "shared",
+      label: "First comment",
+      text: shared,
+    },
+  ];
 };

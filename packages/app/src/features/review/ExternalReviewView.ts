@@ -479,6 +479,7 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                         (() => {
                           const commentLines = formatFirstCommentLines({
                             firstComment: post.firstComment,
+                            platforms: post.platforms,
                             targetFirstComments: post.targetFirstComments,
                           });
                           if (commentLines.length === 0) {

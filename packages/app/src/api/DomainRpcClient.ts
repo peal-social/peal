@@ -93,6 +93,7 @@ import type {
   SampleOrganicMetric,
   SamplePost,
   SampleTeamMember,
+  TargetFirstComment,
   SampleWorkspace,
   WorkspaceHydrationSection,
 } from "../state/WorkspaceData.ts";
@@ -1385,11 +1386,64 @@ const buildXOverrideParts = (input: {
 
 const resolveTargetFirstComment = (
   platform: SocialPlatform,
+  socialAccountId: string,
   trimmedFirstComment: string,
-): string | undefined =>
-  trimmedFirstComment.length > 0 && platformRules[platform].followUps?.kind === "comment"
+  targetFirstComments: readonly TargetFirstComment[] | undefined,
+): string | undefined => {
+  if (targetFirstComments !== undefined && targetFirstComments.length > 0) {
+    const matched =
+      targetFirstComments.find(
+        (entry) => entry.platform === platform && entry.socialAccountId === socialAccountId,
+      ) ??
+      targetFirstComments.find(
+        (entry) => entry.platform === platform && entry.socialAccountId.trim().length === 0,
+      );
+    const trimmed = matched?.firstComment.trim() ?? "";
+
+    return trimmed.length > 0 ? trimmed : undefined;
+  }
+
+  return trimmedFirstComment.length > 0 && platformRules[platform].followUps?.kind === "comment"
     ? trimmedFirstComment
     : undefined;
+};
+
+const resolveTargetAccountsForPlatform = (
+  platform: SocialPlatform,
+  connections: readonly SampleConnection[],
+  existingTargetIdByKey: Readonly<Record<string, string>> | undefined,
+  targetFirstComments: readonly TargetFirstComment[] | undefined,
+): readonly string[] => {
+  const preservedIds: string[] = [];
+  const addUnique = (id: string) => {
+    const trimmed = id.trim();
+    if (trimmed.length > 0 && !preservedIds.includes(trimmed)) {
+      preservedIds.push(trimmed);
+    }
+  };
+
+  if (existingTargetIdByKey !== undefined) {
+    const prefix = `${platform}:`;
+    for (const key of Object.keys(existingTargetIdByKey)) {
+      if (key.startsWith(prefix)) {
+        addUnique(key.slice(prefix.length));
+      }
+    }
+  }
+
+  for (const entry of targetFirstComments ?? []) {
+    if (entry.platform === platform) {
+      addUnique(entry.socialAccountId);
+    }
+  }
+
+  if (preservedIds.length > 0) {
+    return preservedIds;
+  }
+
+  const fallbackConnection = connections.find((item) => item.platform === platform);
+  return fallbackConnection !== undefined ? [fallbackConnection.id] : [];
+};
 
 const resolveStablePostTargetId = (
   platform: SocialPlatform,
@@ -1446,6 +1500,7 @@ const buildPostPartsAndTargets = (input: {
   readonly instagramFormat: "feed" | "reel" | "story";
   readonly mediaIds: readonly string[];
   readonly platforms: readonly SocialPlatform[];
+  readonly targetFirstComments?: readonly TargetFirstComment[] | undefined;
   readonly text: string;
   readonly threadFollowUp: string;
   readonly tiktokMode: "directPost" | "draftInbox";
@@ -1474,38 +1529,41 @@ const buildPostPartsAndTargets = (input: {
   ];
 
   const targets = input.platforms.flatMap((platform) => {
-    const connection = input.connections.find((item) => item.platform === platform);
-    if (connection === undefined) {
-      return [];
-    }
-
-    const options = buildTargetPlatformOptions(platform, input.instagramFormat, input.tiktokMode);
-    const targetFirstComment = resolveTargetFirstComment(platform, trimmedFirstComment);
-    const overrideParts = resolveTargetOverrideParts({
-      ...input,
-      altTextField,
-      hasSelfReply: parts.length > 1,
+    const accountIds = resolveTargetAccountsForPlatform(
       platform,
-      primaryPart,
-      safeMediaIds,
-      targetFirstComment,
-    });
-    const targetId = resolveStablePostTargetId(
-      platform,
-      connection.id,
+      input.connections,
       input.existingTargetIdByKey,
+      input.targetFirstComments,
     );
 
-    return [
-      {
+    return accountIds.map((accountId) => {
+      const options = buildTargetPlatformOptions(platform, input.instagramFormat, input.tiktokMode);
+      const targetFirstComment = resolveTargetFirstComment(
+        platform,
+        accountId,
+        trimmedFirstComment,
+        input.targetFirstComments,
+      );
+      const overrideParts = resolveTargetOverrideParts({
+        ...input,
+        altTextField,
+        hasSelfReply: parts.length > 1,
+        platform,
+        primaryPart,
+        safeMediaIds,
+        targetFirstComment,
+      });
+      const targetId = resolveStablePostTargetId(platform, accountId, input.existingTargetIdByKey);
+
+      return {
         ...(targetFirstComment !== undefined ? { firstComment: targetFirstComment } : {}),
         ...(options !== undefined ? { options } : {}),
         ...(overrideParts !== undefined ? { overrideParts } : {}),
         platform,
-        socialAccountId: SocialAccountId.make(connection.id),
+        socialAccountId: SocialAccountId.make(accountId),
         targetId,
-      },
-    ];
+      };
+    });
   });
 
   return { parts, targets };
@@ -1524,6 +1582,7 @@ export const savePostRpc = (input: {
   readonly pendingPostId?: string | null | undefined;
   readonly platforms: readonly SocialPlatform[];
   readonly scheduledAt: string | null;
+  readonly targetFirstComments?: readonly TargetFirstComment[] | undefined;
   readonly text: string;
   readonly threadFollowUp: string;
   readonly tiktokMode: "directPost" | "draftInbox";

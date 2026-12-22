@@ -107,7 +107,11 @@ import type {
   SampleWorkspace,
   WorkspaceHydrationSection,
 } from "../state/WorkspaceData.ts";
-import { makeEmptyWorkspaceRecord, SampleConnection } from "../state/WorkspaceData.ts";
+import {
+  makeEmptyWorkspaceRecord,
+  SampleConnection,
+  TargetFirstComment,
+} from "../state/WorkspaceData.ts";
 import { isSafeBrowserRedirect } from "./AppHelpers.ts";
 import { probeMediaFileMetadata } from "./MediaProbe.ts";
 
@@ -1428,6 +1432,7 @@ export const SavePostCommand = Command.make(
       pendingPostId: Schema.optional(Schema.NullOr(Schema.String)),
       platforms: Schema.Array(SocialPlatform),
       scheduledAt: Schema.NullOr(Schema.String),
+      targetFirstComments: Schema.optional(Schema.Array(TargetFirstComment)),
       text: Schema.String,
       threadFollowUp: Schema.String,
       tiktokMode: Schema.Literals(["directPost", "draftInbox"]),

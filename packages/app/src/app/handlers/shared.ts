@@ -1685,10 +1685,31 @@ export const makeSessionHydrateCommand = (sessionEpoch: number) =>
 const arraysEqual = (left: readonly string[], right: readonly string[]): boolean =>
   left.length === right.length && left.every((item, idx) => item === right[idx]);
 
+const targetFirstCommentsEqual = (
+  left: readonly TargetFirstComment[] | undefined,
+  right: readonly TargetFirstComment[] | undefined,
+): boolean => {
+  const normalizedLeft = left ?? [];
+  const normalizedRight = right ?? [];
+  return (
+    normalizedLeft.length === normalizedRight.length &&
+    normalizedLeft.every((item, idx) => {
+      const other = normalizedRight[idx];
+      return (
+        other !== undefined &&
+        item.platform === other.platform &&
+        item.socialAccountId === other.socialAccountId &&
+        item.firstComment === other.firstComment
+      );
+    })
+  );
+};
+
 export const isComposerDraftDirty = (current: ComposerDraft, baseline: ComposerDraft): boolean =>
   current.text !== baseline.text ||
   current.title !== baseline.title ||
   current.firstComment !== baseline.firstComment ||
+  !targetFirstCommentsEqual(current.targetFirstComments, baseline.targetFirstComments) ||
   current.threadFollowUp !== baseline.threadFollowUp ||
   current.xOverrideText !== baseline.xOverrideText ||
   (current.xThreadFollowUpOverride ?? null) !== (baseline.xThreadFollowUpOverride ?? null) ||

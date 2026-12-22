@@ -27,7 +27,10 @@ import {
 } from "../../app/ScheduleTime.ts";
 import type { SampleConnection, SampleMediaAsset } from "../../state/WorkspaceData.ts";
 import { TargetFirstComment } from "../../state/WorkspaceData.ts";
-import { formatFirstCommentLines } from "../publish/FirstCommentDisplay.ts";
+import {
+  formatFirstCommentLines,
+  hasDistinctOrSubsetTargetComments,
+} from "../publish/FirstCommentDisplay.ts";
 
 export const ComposerDraft = Schema.Struct({
   dayOfWeek: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
@@ -451,10 +454,15 @@ export const ComposerView = <M>(
   const firstCommentLines = formatFirstCommentLines({
     connections: options.connections,
     firstComment: draft.firstComment,
+    platforms: draft.platforms,
     targetFirstComments: draft.targetFirstComments,
   });
   const hasPerTargetFirstComments =
-    firstCommentLines.length > 1 || (!supportsFirstComment && firstCommentLines.length > 0);
+    hasDistinctOrSubsetTargetComments({
+      platforms: draft.platforms,
+      targetFirstComments: draft.targetFirstComments,
+    }) ||
+    (!supportsFirstComment && firstCommentLines.length > 0);
   const previewShowsFirstComment =
     firstCommentLines.length > 0 &&
     (hasPerTargetFirstComments ||
@@ -606,9 +614,17 @@ export const ComposerView = <M>(
               id: "composer-first-comment",
               label: "First comment",
               onInput: options.onChangeFirstComment,
-              placeholder: "Auto-posted as the first comment…",
+              placeholder: hasPerTargetFirstComments
+                ? "Enter a single comment to replace per-target comments…"
+                : "Auto-posted as the first comment…",
               value: draft.firstComment,
             }),
+          supportsFirstComment &&
+            hasPerTargetFirstComments &&
+            h.p
+              .key("composer-first-comment-replace-note")
+              .class("text-[11px] text-muted-foreground")
+              .children("Editing this field replaces per-target comments."),
           hasPerTargetFirstComments &&
             h.div
               .key("composer-per-target-first-comments")

@@ -518,6 +518,7 @@ const renderPostCardFirstComment = <M>(
   const lines = formatFirstCommentLines({
     connections,
     firstComment: post.firstComment,
+    platforms: post.platforms,
     targetFirstComments: post.targetFirstComments,
   });
   if (lines.length === 0) {
