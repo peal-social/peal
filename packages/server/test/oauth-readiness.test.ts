@@ -4,7 +4,10 @@ import { describe, expect, it } from "@effect/vitest";
 import { ConnectAdAccount, ConnectSocialAccount, CreateWorkspace, PealApi } from "@peal/domain";
 import { AdAccountId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Headers from "effect/http/Headers";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -25,7 +28,13 @@ import { AdCredentialStoreVaultLive, TokenVault, TokenVaultLive } from "../src/a
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import type { ServerConfigValues } from "../src/config/ServerConfig.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
-import { OperationalStore, OperationalStoreMemory, sha256Hex } from "../src/db/OperationalStore.ts";
+import type { OperationalStoreShape } from "../src/db/OperationalStore.ts";
+import {
+  OperationalStore,
+  OperationalStoreError,
+  OperationalStoreMemory,
+  sha256Hex,
+} from "../src/db/OperationalStore.ts";
 import {
   resolveDataDeletionSiteOrigin,
   signMetaSignedRequest,
@@ -40,7 +49,7 @@ import {
   resolveSocialProfile,
 } from "../src/http/OAuthConnectRoutes.ts";
 import { PealFullServerRoutes } from "../src/http/PealHttpServer.ts";
-import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
+import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import { PublicHttp, PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
@@ -102,6 +111,7 @@ const readJsonAs = <S extends Schema.Decoder<unknown, never>>(
 const makeHarness = (input: {
   readonly config?: Partial<ServerConfigValues>;
   readonly onOutbound?: Parameters<typeof PublicHttpFake>[0];
+  readonly wrapOpStore?: (base: OperationalStoreShape) => OperationalStoreShape;
 }) =>
   Effect.gen(function* () {
     const fakeHttp = PublicHttpFake(input.onOutbound ?? (() => ({ body: "{}", status: 200 })));
@@ -113,10 +123,16 @@ const makeHarness = (input: {
 
     const runtime = makePealRuntimeInMemory({ manual: true });
     const payments = makePaymentProviderMemory();
+    const storeLayer =
+      input.wrapOpStore !== undefined
+        ? Layer.effect(OperationalStore, Effect.map(OperationalStore, input.wrapOpStore)).pipe(
+            Layer.provide(OperationalStoreMemory),
+          )
+        : OperationalStoreMemory;
     const baseInfra = Layer.mergeAll(
       cfg,
       fakeHttp,
-      OperationalStoreMemory,
+      storeLayer,
       MailerMemory,
       PostHogServiceMemory,
       MediaStorageMemory,
@@ -1784,6 +1800,918 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
             expect(googleApiCalls.length).toBeGreaterThanOrEqual(2);
             expect(googleApiCalls.every((h) => !h.hasDevToken)).toBe(true);
           }).pipe(Effect.provide(gads.sharedLayer));
+        }),
+      ),
+  );
+});
+
+const PutByoXRespSchema = Schema.Struct({
+  clientId: Schema.String,
+  configured: Schema.Boolean,
+  connectionsOnOtherClient: Schema.Finite,
+});
+
+const DeleteByoXRespSchema = Schema.Struct({
+  configured: Schema.Boolean,
+});
+
+const expectedBasicAuthHeader = (clientId: string, clientSecret: string): string =>
+  `Basic ${Buffer.from(`${clientId}:${clientSecret}`, "utf8").toString("base64")}`;
+
+describe("BYO X issuing client tracking and refresh safety", () => {
+  it.live(
+    "refreshes a platform-issued X token with the platform client even after a BYO X app is added (scenario 1)",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const wsId = WorkspaceId.make("ws_byo_x_plat_refresh");
+          const ownerId = UserId.make("usr_byo_x_plat_refresh");
+          const refreshCalls: Array<{
+            readonly authorization: string | undefined;
+            readonly body: string;
+          }> = [];
+
+          const { req, runtime, sharedLayer } = yield* makeHarness({
+            config: {
+              xClientId: Option.some("x_plat_client_1"),
+              xClientSecret: Option.some(Redacted.make("x_plat_secret_1")),
+            },
+            onOutbound: (outboundReq) => {
+              const body = decodeRequestBody(outboundReq);
+              if (outboundReq.url === "https://api.x.com/2/oauth2/token") {
+                const params = new URLSearchParams(body);
+                if (params.get("grant_type") === "refresh_token") {
+                  refreshCalls.push({
+                    authorization: outboundReq.headers["authorization"],
+                    body,
+                  });
+                  return {
+                    body: JSON.stringify({
+                      access_token: "x_plat_access_rotated",
+                      expires_in: 7200,
+                      refresh_token: "x_plat_refresh_rotated",
+                    }),
+                    status: 200,
+                  };
+                }
+
+                return {
+                  body: JSON.stringify({
+                    access_token: "x_plat_access_1",
+                    expires_in: 600,
+                    refresh_token: "x_plat_refresh_1",
+                    scope: "tweet.read tweet.write users.read media.write offline.access",
+                  }),
+                  status: 200,
+                };
+              }
+
+              if (outboundReq.url === "https://api.x.com/2/users/me") {
+                return {
+                  body: JSON.stringify({
+                    data: { id: "x_ext_1", name: "Platform X User", username: "platx" },
+                  }),
+                  status: 200,
+                };
+              }
+
+              return { body: "{}", status: 404 };
+            },
+          });
+
+          yield* Effect.gen(function* () {
+            yield* seedOwnerWorkspace(wsId, ownerId, "byoplat");
+            yield* runtime.control.drain;
+
+            const ownerAuth = {
+              authorization: "Bearer byoplat_owner",
+              "content-type": "application/json",
+            };
+
+            const startRes = yield* req(`/api/oauth/${wsId}/social/x/start`, {
+              body: "{}",
+              headers: ownerAuth,
+              method: "POST",
+            });
+            expect(startRes.status).toBe(200);
+            const started = yield* readJsonAs(startRes, StartRespSchema);
+            const cookie = (startRes.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+
+            const cbRes = yield* req(
+              `/api/oauth/social/x/callback?code=x_code_plat&state=${encodeURIComponent(started.state)}`,
+              { headers: { cookie } },
+            );
+            expect(cbRes.status).toBe(302);
+            const accountId =
+              new URL(cbRes.headers.get("location") ?? "https://app.peal.social").searchParams.get(
+                "accountId",
+              ) ?? "";
+            yield* runtime.control.drain;
+
+            const vault = yield* TokenVault;
+            const beforeAdd = yield* vault.getSocialCredential(accountId, {
+              platform: "x",
+              workspaceId: wsId,
+            });
+            expect(beforeAdd.oauthClientId).toBe("x_plat_client_1");
+
+            // Add a first BYO X app — platform-issued account keeps working and is counted in connectionsOnOtherClient
+            const putRes = yield* req(`/api/oauth/${wsId}/social/x/byo-app`, {
+              body: JSON.stringify({
+                clientId: "byo_x_client_first",
+                clientSecret: "byo_x_secret_first_1234",
+              }),
+              headers: ownerAuth,
+              method: "PUT",
+            });
+            expect(putRes.status).toBe(200);
+            const putBody = yield* readJsonAs(putRes, PutByoXRespSchema);
+            expect(putBody.connectionsOnOtherClient).toBe(1);
+            yield* runtime.control.drain;
+
+            const peal = yield* PealApi.Client;
+            const connsAfterPut = yield* peal.WorkspaceConnections.get(wsId, {
+              headers: Headers.fromInput({ authorization: "Bearer byoplat_owner" }),
+            });
+            expect(connsAfterPut?.connections[accountId]?.status).toBe("active");
+
+            // Refresh must carry the platform client_id and platform Basic auth header, NOT BYO
+            const summary = yield* runTokenHealthOnce();
+            yield* runtime.control.drain;
+
+            expect(summary.refreshedCount).toBe(1);
+            expect(refreshCalls).toHaveLength(1);
+            const refreshParams = new URLSearchParams(refreshCalls[0]?.body ?? "");
+            expect(refreshParams.get("client_id")).toBe("x_plat_client_1");
+            expect(refreshCalls[0]?.authorization).toBe(
+              expectedBasicAuthHeader("x_plat_client_1", "x_plat_secret_1"),
+            );
+
+            const afterRefresh = yield* vault.getSocialCredential(accountId, {
+              platform: "x",
+              workspaceId: wsId,
+            });
+            expect(afterRefresh.oauthClientId).toBe("x_plat_client_1");
+            expect(Redacted.value(afterRefresh.credentials.accessToken)).toBe(
+              "x_plat_access_rotated",
+            );
+          }).pipe(Effect.provide(sharedLayer));
+        }),
+      ),
+  );
+
+  it.live(
+    "marks BYO-issued X accounts needsReconnect with one owner email and makes zero X requests when BYO is removed (scenario 2)",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const wsId = WorkspaceId.make("ws_byo_x_removed");
+          const ownerId = UserId.make("usr_byo_x_removed");
+          const xRefreshRequests: string[] = [];
+
+          const { req, runtime, sharedLayer } = yield* makeHarness({
+            config: {
+              xClientId: Option.some("x_plat_client_2"),
+              xClientSecret: Option.some(Redacted.make("x_plat_secret_2")),
+            },
+            onOutbound: (outboundReq) => {
+              const body = decodeRequestBody(outboundReq);
+              if (outboundReq.url === "https://api.x.com/2/oauth2/token") {
+                const params = new URLSearchParams(body);
+                if (params.get("grant_type") === "refresh_token") {
+                  xRefreshRequests.push(body);
+                  return { body: JSON.stringify({ error: "invalid_client" }), status: 401 };
+                }
+                return {
+                  body: JSON.stringify({
+                    access_token: "x_byo_access_1",
+                    expires_in: 600,
+                    refresh_token: "x_byo_refresh_1",
+                    scope: "tweet.read tweet.write users.read media.write offline.access",
+                  }),
+                  status: 200,
+                };
+              }
+              if (outboundReq.url === "https://api.x.com/2/users/me") {
+                return {
+                  body: JSON.stringify({
+                    data: { id: "x_ext_byo_1", name: "BYO X User", username: "byox1" },
+                  }),
+                  status: 200,
+                };
+              }
+              return { body: "{}", status: 404 };
+            },
+          });
+
+          yield* Effect.gen(function* () {
+            yield* seedOwnerWorkspace(wsId, ownerId, "byorm");
+            yield* runtime.control.drain;
+
+            const ownerAuth = {
+              authorization: "Bearer byorm_owner",
+              "content-type": "application/json",
+            };
+
+            const putRes = yield* req(`/api/oauth/${wsId}/social/x/byo-app`, {
+              body: JSON.stringify({
+                clientId: "byo_x_client_a",
+                clientSecret: "byo_x_secret_a_1234",
+              }),
+              headers: ownerAuth,
+              method: "PUT",
+            });
+            expect(putRes.status).toBe(200);
+
+            const startRes = yield* req(`/api/oauth/${wsId}/social/x/start`, {
+              body: "{}",
+              headers: ownerAuth,
+              method: "POST",
+            });
+            const started = yield* readJsonAs(startRes, StartRespSchema);
+            const cookie = (startRes.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+            const cbRes = yield* req(
+              `/api/oauth/social/x/callback?code=x_code_byo&state=${encodeURIComponent(started.state)}`,
+              { headers: { cookie } },
+            );
+            expect(cbRes.status).toBe(302);
+            const accountId =
+              new URL(cbRes.headers.get("location") ?? "https://app.peal.social").searchParams.get(
+                "accountId",
+              ) ?? "";
+            yield* runtime.control.drain;
+
+            const delRes = yield* req(`/api/oauth/${wsId}/social/x/byo-app`, {
+              headers: { authorization: "Bearer byorm_owner" },
+              method: "DELETE",
+            });
+            expect(delRes.status).toBe(200);
+            const delBody = yield* readJsonAs(delRes, DeleteByoXRespSchema);
+            expect(delBody.configured).toBe(false);
+            yield* runtime.control.drain;
+
+            const peal = yield* PealApi.Client;
+            const conns = yield* peal.WorkspaceConnections.get(wsId, {
+              headers: Headers.fromInput({ authorization: "Bearer byorm_owner" }),
+            });
+            expect(conns?.connections[accountId]?.status).toBe("needsReconnect");
+
+            const vault = yield* TokenVault;
+            const stored = yield* vault.getSocialCredential(accountId, {
+              platform: "x",
+              workspaceId: wsId,
+            });
+            const directRefresh = yield* refreshSocialOAuthToken(stored).pipe(Effect.exit);
+            expect(Exit.isFailure(directRefresh)).toBe(true);
+
+            // Running TokenHealthWorker makes zero X requests and does not duplicate the owner email
+            yield* runTokenHealthOnce();
+            yield* runtime.control.drain;
+
+            expect(xRefreshRequests).toHaveLength(0);
+            const mailer = yield* Mailer;
+            const sentEmails = yield* mailer.getSentEmails;
+            expect(sentEmails).toHaveLength(1);
+            expect(sentEmails[0]?.email.kind).toBe("accountReconnectRequired");
+          }).pipe(Effect.provide(sharedLayer));
+        }),
+      ),
+  );
+
+  it.live(
+    "replaces BYO A with BYO B marking only A-issued accounts, and rotates secret without reconnect (scenarios 3 & 4)",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const wsId = WorkspaceId.make("ws_byo_x_swap");
+          const ownerId = UserId.make("usr_byo_x_swap");
+          const refreshAuthHeaders: Array<string | undefined> = [];
+
+          const { req, runtime, sharedLayer } = yield* makeHarness({
+            config: {
+              xClientId: Option.some("x_plat_client_3"),
+              xClientSecret: Option.some(Redacted.make("x_plat_secret_3")),
+            },
+            onOutbound: (outboundReq) => {
+              if (outboundReq.url === "https://api.x.com/2/oauth2/token") {
+                refreshAuthHeaders.push(outboundReq.headers["authorization"]);
+                return {
+                  body: JSON.stringify({
+                    access_token: "x_secret_rotated_access",
+                    expires_in: 7200,
+                    refresh_token: "x_secret_rotated_refresh",
+                  }),
+                  status: 200,
+                };
+              }
+              return { body: "{}", status: 404 };
+            },
+          });
+
+          yield* Effect.gen(function* () {
+            yield* seedOwnerWorkspace(wsId, ownerId, "byoswap");
+            yield* runtime.control.drain;
+
+            const peal = yield* PealApi.Client;
+            const vault = yield* TokenVault;
+            const mailer = yield* Mailer;
+            const nowMs = yield* Clock.currentTimeMillis;
+            const ownerHeaders = Headers.fromInput({ authorization: "Bearer byoswap_owner" });
+            const ownerAuth = {
+              authorization: "Bearer byoswap_owner",
+              "content-type": "application/json",
+            };
+
+            const accPlat = SocialAccountId.make("soc_x_plat_swap");
+            const accByoA = SocialAccountId.make("soc_x_byoa_swap");
+
+            yield* peal.ConnectSocialAccount(
+              new ConnectSocialAccount({
+                displayName: "Platform X",
+                externalAccountId: "ext_x_plat_swap",
+                handle: "@plat_swap",
+                loginKind: null,
+                platform: "x",
+                socialAccountId: accPlat,
+                tokenExpiresAt: DateTime.makeUnsafe(nowMs + 7_200_000),
+                vaultRef: `vault:${wsId}:${accPlat}`,
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* vault.storeSocialCredential({
+              accountRefId: accPlat,
+              credentials: {
+                accessToken: Redacted.make("acc_plat_swap"),
+                externalAccountId: "ext_x_plat_swap",
+                handle: "@plat_swap",
+              },
+              expiresAtMs: nowMs + 7_200_000,
+              oauthClientId: "x_plat_client_3",
+              platform: "x",
+              refreshToken: Redacted.make("ref_plat_swap"),
+              scopes: "tweet.read tweet.write offline.access",
+              workspaceId: wsId,
+              xAnalyticsOptIn: false,
+            });
+
+            // Configure BYO A and connect accByoA with it
+            const putA = yield* req(`/api/oauth/${wsId}/social/x/byo-app`, {
+              body: JSON.stringify({
+                clientId: "byo_client_alpha",
+                clientSecret: "byo_secret_alpha_v1",
+              }),
+              headers: ownerAuth,
+              method: "PUT",
+            });
+            expect(putA.status).toBe(200);
+
+            yield* peal.ConnectSocialAccount(
+              new ConnectSocialAccount({
+                displayName: "BYO A X",
+                externalAccountId: "ext_x_byoa_swap",
+                handle: "@byoa_swap",
+                loginKind: null,
+                platform: "x",
+                socialAccountId: accByoA,
+                tokenExpiresAt: DateTime.makeUnsafe(nowMs + 600_000),
+                vaultRef: `vault:${wsId}:${accByoA}`,
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* vault.storeSocialCredential({
+              accountRefId: accByoA,
+              credentials: {
+                accessToken: Redacted.make("acc_byoa_swap"),
+                externalAccountId: "ext_x_byoa_swap",
+                handle: "@byoa_swap",
+              },
+              expiresAtMs: nowMs + 600_000,
+              oauthClientId: "byo_client_alpha",
+              platform: "x",
+              refreshToken: Redacted.make("ref_byoa_swap"),
+              scopes: "tweet.read tweet.write offline.access",
+              workspaceId: wsId,
+              xAnalyticsOptIn: false,
+            });
+            yield* runtime.control.drain;
+
+            // Scenario 4: Same client ID, new secret -> nothing marked, refresh uses new secret
+            const rotateSecretRes = yield* req(`/api/oauth/${wsId}/social/x/byo-app`, {
+              body: JSON.stringify({
+                clientId: "byo_client_alpha",
+                clientSecret: "byo_secret_alpha_v2",
+              }),
+              headers: ownerAuth,
+              method: "PUT",
+            });
+            expect(rotateSecretRes.status).toBe(200);
+            const rotateBody = yield* readJsonAs(rotateSecretRes, PutByoXRespSchema);
+            expect(rotateBody.connectionsOnOtherClient).toBe(1);
+            yield* runtime.control.drain;
+
+            const connsAfterSecretRotate = yield* peal.WorkspaceConnections.get(wsId, {
+              headers: ownerHeaders,
+            });
+            expect(connsAfterSecretRotate?.connections[accByoA]?.status).toBe("active");
+            expect(connsAfterSecretRotate?.connections[accPlat]?.status).toBe("active");
+            expect((yield* mailer.getSentEmails).length).toBe(0);
+
+            const refreshSummary = yield* runTokenHealthOnce();
+            yield* runtime.control.drain;
+            expect(refreshSummary.refreshedCount).toBe(1);
+            expect(refreshAuthHeaders).toEqual([
+              expectedBasicAuthHeader("byo_client_alpha", "byo_secret_alpha_v2"),
+            ]);
+
+            // Scenario 3: Replace BYO A with BYO B -> ONLY accByoA marked needsReconnect, accPlat stays active
+            const putB = yield* req(`/api/oauth/${wsId}/social/x/byo-app`, {
+              body: JSON.stringify({
+                clientId: "byo_client_beta",
+                clientSecret: "byo_secret_beta_v1",
+              }),
+              headers: ownerAuth,
+              method: "PUT",
+            });
+            expect(putB.status).toBe(200);
+            const putBBody = yield* readJsonAs(putB, PutByoXRespSchema);
+            expect(putBBody.connectionsOnOtherClient).toBe(2);
+            yield* runtime.control.drain;
+
+            const connsAfterSwap = yield* peal.WorkspaceConnections.get(wsId, {
+              headers: ownerHeaders,
+            });
+            expect(connsAfterSwap?.connections[accByoA]?.status).toBe("needsReconnect");
+            expect(connsAfterSwap?.connections[accPlat]?.status).toBe("active");
+          }).pipe(Effect.provide(sharedLayer));
+        }),
+      ),
+  );
+
+  it.live(
+    "fails closed on BYO store errors during start, callback, CRUD, and refresh without burning tokens or alerting, then succeeds on retry (scenario 5)",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const wsId = WorkspaceId.make("ws_byo_store_err");
+          const ownerId = UserId.make("usr_byo_store_err");
+          let failByoRead = false;
+          let failByoDelete = false;
+          const xRefreshCalls: string[] = [];
+
+          const { req, runtime, sharedLayer } = yield* makeHarness({
+            config: {
+              xClientId: Option.some("x_plat_client_5"),
+              xClientSecret: Option.some(Redacted.make("x_plat_secret_5")),
+            },
+            onOutbound: (outboundReq) => {
+              if (outboundReq.url === "https://api.x.com/2/oauth2/token") {
+                xRefreshCalls.push(decodeRequestBody(outboundReq));
+                return {
+                  body: JSON.stringify({
+                    access_token: "x_recovered_access",
+                    expires_in: 7200,
+                    refresh_token: "x_recovered_refresh",
+                  }),
+                  status: 200,
+                };
+              }
+              return { body: "{}", status: 404 };
+            },
+            wrapOpStore: (base) => ({
+              ...base,
+              deleteByoXApp: (id) =>
+                failByoDelete
+                  ? Effect.fail(new OperationalStoreError({ reason: "pg connection reset" }))
+                  : base.deleteByoXApp(id),
+              getByoXApp: (id) =>
+                failByoRead
+                  ? Effect.fail(new OperationalStoreError({ reason: "pg read timeout" }))
+                  : base.getByoXApp(id),
+            }),
+          });
+
+          yield* Effect.gen(function* () {
+            yield* seedOwnerWorkspace(wsId, ownerId, "byoerr");
+            yield* runtime.control.drain;
+
+            const peal = yield* PealApi.Client;
+            const store = yield* OperationalStore;
+            const vault = yield* TokenVault;
+            const mailer = yield* Mailer;
+            const nowMs = yield* Clock.currentTimeMillis;
+            const ownerHeaders = Headers.fromInput({ authorization: "Bearer byoerr_owner" });
+            const ownerAuth = {
+              authorization: "Bearer byoerr_owner",
+              "content-type": "application/json",
+            };
+
+            const putOk = yield* req(`/api/oauth/${wsId}/social/x/byo-app`, {
+              body: JSON.stringify({
+                clientId: "byo_client_err_test",
+                clientSecret: "byo_secret_err_test",
+              }),
+              headers: ownerAuth,
+              method: "PUT",
+            });
+            expect(putOk.status).toBe(200);
+
+            const accId = SocialAccountId.make("soc_x_store_err");
+            const initialExpiry = nowMs + 600_000;
+            yield* peal.ConnectSocialAccount(
+              new ConnectSocialAccount({
+                displayName: "BYO Err X",
+                externalAccountId: "ext_x_store_err",
+                handle: "@err_x",
+                loginKind: null,
+                platform: "x",
+                socialAccountId: accId,
+                tokenExpiresAt: DateTime.makeUnsafe(initialExpiry),
+                vaultRef: `vault:${wsId}:${accId}`,
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* vault.storeSocialCredential({
+              accountRefId: accId,
+              credentials: {
+                accessToken: Redacted.make("acc_err_initial"),
+                externalAccountId: "ext_x_store_err",
+                handle: "@err_x",
+              },
+              expiresAtMs: initialExpiry,
+              oauthClientId: "byo_client_err_test",
+              platform: "x",
+              refreshToken: Redacted.make("ref_err_initial"),
+              scopes: "tweet.read tweet.write offline.access",
+              workspaceId: wsId,
+              xAnalyticsOptIn: false,
+            });
+            yield* runtime.control.drain;
+
+            // Prepare a valid OAuth state before injecting BYO read failure to test callback 503
+            const preStartRes = yield* req(`/api/oauth/${wsId}/social/x/start`, {
+              body: "{}",
+              headers: ownerAuth,
+              method: "POST",
+            });
+            expect(preStartRes.status).toBe(200);
+            const preStarted = yield* readJsonAs(preStartRes, StartRespSchema);
+            const preCookie = (preStartRes.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+
+            const rowBefore = yield* store.getEncryptedToken(accId);
+
+            // Inject transient BYO store read failure
+            failByoRead = true;
+
+            const startFailRes = yield* req(`/api/oauth/${wsId}/social/x/start`, {
+              body: "{}",
+              headers: ownerAuth,
+              method: "POST",
+            });
+            expect(startFailRes.status).toBe(503);
+
+            const cbFailRes = yield* req(
+              `/api/oauth/social/x/callback?code=x_code_fail&state=${encodeURIComponent(preStarted.state)}`,
+              { headers: { cookie: preCookie } },
+            );
+            expect(cbFailRes.status).toBe(503);
+
+            const putFailRes = yield* req(`/api/oauth/${wsId}/social/x/byo-app`, {
+              body: JSON.stringify({
+                clientId: "byo_client_new_blocked",
+                clientSecret: "byo_secret_new_blocked",
+              }),
+              headers: ownerAuth,
+              method: "PUT",
+            });
+            expect(putFailRes.status).toBe(500);
+
+            const storedCred = yield* vault.getSocialCredential(accId, {
+              platform: "x",
+              workspaceId: wsId,
+            });
+            // canAutoRefreshSocialToken treats store errors as refreshable so no false alert fires
+            const canAutoRefreshOnStoreErr = yield* canAutoRefreshSocialToken(storedCred, nowMs);
+            expect(canAutoRefreshOnStoreErr).toBe(true);
+
+            // TokenHealthWorker skips cleanly with zero X requests, unchanged row, and zero alerts
+            const firstRun = yield* runTokenHealthOnce();
+            yield* runtime.control.drain;
+            expect(firstRun.refreshedCount).toBe(0);
+            expect(firstRun.refreshFailedCount).toBe(0);
+            expect(xRefreshCalls).toHaveLength(0);
+            expect((yield* mailer.getSentEmails).length).toBe(0);
+            const rowAfterFail = yield* store.getEncryptedToken(accId);
+            expect(rowAfterFail).toEqual(rowBefore);
+
+            // Recover BYO read, inject BYO delete failure -> DELETE must return 500 instead of configured: false
+            failByoRead = false;
+            failByoDelete = true;
+            const delFailRes = yield* req(`/api/oauth/${wsId}/social/x/byo-app`, {
+              headers: { authorization: "Bearer byoerr_owner" },
+              method: "DELETE",
+            });
+            expect(delFailRes.status).toBe(500);
+            failByoDelete = false;
+
+            // Next worker run succeeds now that the store recovered
+            const secondRun = yield* runTokenHealthOnce();
+            yield* runtime.control.drain;
+            expect(secondRun.refreshedCount).toBe(1);
+            expect(xRefreshCalls).toHaveLength(1);
+            const afterRecover = yield* vault.getSocialCredential(accId, {
+              platform: "x",
+              workspaceId: wsId,
+            });
+            expect(Redacted.value(afterRecover.credentials.accessToken)).toBe("x_recovered_access");
+          }).pipe(Effect.provide(sharedLayer));
+        }),
+      ),
+  );
+
+  it.live(
+    "stamps legacy NULL oauth_client_id on refresh, stamps before DELETE, and preserves client ID on rollback (scenario 6)",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const wsRefresh = WorkspaceId.make("ws_byo_null_refresh");
+          const ownerRefresh = UserId.make("usr_byo_null_refresh");
+          const wsDelete = WorkspaceId.make("ws_byo_null_delete");
+          const ownerDelete = UserId.make("usr_byo_null_delete");
+
+          const { req, runtime, sharedLayer } = yield* makeHarness({
+            config: {
+              xClientId: Option.some("x_plat_client_6"),
+              xClientSecret: Option.some(Redacted.make("x_plat_secret_6")),
+            },
+            onOutbound: (outboundReq) => {
+              if (outboundReq.url === "https://api.x.com/2/oauth2/token") {
+                const params = new URLSearchParams(decodeRequestBody(outboundReq));
+                const code = params.get("code");
+                if (code === "rb_plat" || code === "rb_null") {
+                  return {
+                    body: JSON.stringify({
+                      access_token: `access_${code}`,
+                      expires_in: 7200,
+                      refresh_token: `refresh_${code}`,
+                      scope: "tweet.read tweet.write offline.access",
+                    }),
+                    status: 200,
+                  };
+                }
+                return {
+                  body: JSON.stringify({
+                    access_token: "x_null_stamped_access",
+                    expires_in: 7200,
+                    refresh_token: "x_null_stamped_refresh",
+                  }),
+                  status: 200,
+                };
+              }
+              if (outboundReq.url === "https://api.x.com/2/users/me") {
+                const auth = outboundReq.headers["authorization"] ?? "";
+                if (auth.includes("access_rb_plat")) {
+                  return {
+                    body: JSON.stringify({
+                      data: { id: "ext_soc_x_rb_plat", name: "RB Plat", username: "soc_x_rb_plat" },
+                    }),
+                    status: 200,
+                  };
+                }
+                if (auth.includes("access_rb_null")) {
+                  return {
+                    body: JSON.stringify({
+                      data: { id: "ext_soc_x_rb_null", name: "RB Null", username: "soc_x_rb_null" },
+                    }),
+                    status: 200,
+                  };
+                }
+              }
+              return { body: "{}", status: 404 };
+            },
+          });
+
+          yield* Effect.gen(function* () {
+            yield* seedOwnerWorkspace(wsRefresh, ownerRefresh, "nullref");
+            yield* seedOwnerWorkspace(wsDelete, ownerDelete, "nulldel");
+            yield* runtime.control.drain;
+
+            const peal = yield* PealApi.Client;
+            const store = yield* OperationalStore;
+            const vault = yield* TokenVault;
+            const nowMs = yield* Clock.currentTimeMillis;
+
+            // Part A: legacy NULL row refreshed as today -> stamped with platform client ID
+            const accNullRef = SocialAccountId.make("soc_x_null_ref");
+            const headersRef = Headers.fromInput({ authorization: "Bearer nullref_owner" });
+            yield* peal.ConnectSocialAccount(
+              new ConnectSocialAccount({
+                displayName: "Legacy Null Ref X",
+                externalAccountId: "ext_null_ref",
+                handle: "@null_ref",
+                loginKind: null,
+                platform: "x",
+                socialAccountId: accNullRef,
+                tokenExpiresAt: DateTime.makeUnsafe(nowMs + 600_000),
+                vaultRef: `vault:${wsRefresh}:${accNullRef}`,
+                workspaceId: wsRefresh,
+              }),
+              { headers: headersRef },
+            );
+            yield* vault.storeSocialCredential({
+              accountRefId: accNullRef,
+              credentials: {
+                accessToken: Redacted.make("acc_null_ref_1"),
+                externalAccountId: "ext_null_ref",
+                handle: "@null_ref",
+              },
+              expiresAtMs: nowMs + 600_000,
+              oauthClientId: null,
+              platform: "x",
+              refreshToken: Redacted.make("ref_null_ref_1"),
+              scopes: "tweet.read tweet.write offline.access",
+              workspaceId: wsRefresh,
+              xAnalyticsOptIn: false,
+            });
+            yield* runtime.control.drain;
+
+            expect((yield* store.getEncryptedToken(accNullRef))?.oauthClientId).toBeNull();
+            const summary = yield* runTokenHealthOnce();
+            yield* runtime.control.drain;
+            expect(summary.refreshedCount).toBe(1);
+            expect((yield* store.getEncryptedToken(accNullRef))?.oauthClientId).toBe(
+              "x_plat_client_6",
+            );
+
+            // Part B: legacy NULL row with BYO configured + DELETE before any refresh -> stamped with old BYO ID, then marked needsReconnect
+            const headersDel = Headers.fromInput({ authorization: "Bearer nulldel_owner" });
+            const accNullDel = SocialAccountId.make("soc_x_null_del");
+            yield* vault.storeByoXAppCredentials({
+              clientId: "byo_legacy_before_delete",
+              clientSecret: Redacted.make("byo_legacy_secret_1234"),
+              workspaceId: wsDelete,
+            });
+            yield* peal.ConnectSocialAccount(
+              new ConnectSocialAccount({
+                displayName: "Legacy Null Del X",
+                externalAccountId: "ext_null_del",
+                handle: "@null_del",
+                loginKind: null,
+                platform: "x",
+                socialAccountId: accNullDel,
+                tokenExpiresAt: DateTime.makeUnsafe(nowMs + 7_200_000),
+                vaultRef: `vault:${wsDelete}:${accNullDel}`,
+                workspaceId: wsDelete,
+              }),
+              { headers: headersDel },
+            );
+            yield* vault.storeSocialCredential({
+              accountRefId: accNullDel,
+              credentials: {
+                accessToken: Redacted.make("acc_null_del_1"),
+                externalAccountId: "ext_null_del",
+                handle: "@null_del",
+              },
+              expiresAtMs: nowMs + 7_200_000,
+              oauthClientId: null,
+              platform: "x",
+              refreshToken: Redacted.make("ref_null_del_1"),
+              scopes: "tweet.read tweet.write offline.access",
+              workspaceId: wsDelete,
+              xAnalyticsOptIn: false,
+            });
+            yield* runtime.control.drain;
+
+            expect((yield* store.getEncryptedToken(accNullDel))?.oauthClientId).toBeNull();
+
+            const delRes = yield* req(`/api/oauth/${wsDelete}/social/x/byo-app`, {
+              headers: { authorization: "Bearer nulldel_owner" },
+              method: "DELETE",
+            });
+            expect(delRes.status).toBe(200);
+            yield* runtime.control.drain;
+
+            expect((yield* store.getEncryptedToken(accNullDel))?.oauthClientId).toBe(
+              "byo_legacy_before_delete",
+            );
+            const connsDel = yield* peal.WorkspaceConnections.get(wsDelete, {
+              headers: headersDel,
+            });
+            expect(connsDel?.connections[accNullDel]?.status).toBe("needsReconnect");
+
+            // Part C: rollbackCredentialOnConnectFailure restores non-null oauthClientId (via COALESCE)
+            // and stamps resolved client ID explicitly when rolling back a legacy NULL row
+            const rbAccPlat = SocialAccountId.make("soc_x_rb_plat");
+            const rbAccNull = SocialAccountId.make("soc_x_rb_null");
+            // Claim both IDs in wsRefresh domain so ConnectSocialAccount in wsDelete fails with Forbidden
+            for (const id of [rbAccPlat, rbAccNull]) {
+              yield* peal.ConnectSocialAccount(
+                new ConnectSocialAccount({
+                  displayName: `Owner ${id}`,
+                  externalAccountId: `ext_${id}`,
+                  handle: `@${id}`,
+                  loginKind: null,
+                  platform: "x",
+                  socialAccountId: id,
+                  tokenExpiresAt: DateTime.makeUnsafe(nowMs + 7_200_000),
+                  vaultRef: `vault:${wsRefresh}:${id}`,
+                  workspaceId: wsRefresh,
+                }),
+                { headers: headersRef },
+              );
+            }
+            yield* runtime.control.drain;
+
+            yield* vault.storeByoXAppCredentials({
+              clientId: "byo_rb_new_client",
+              clientSecret: Redacted.make("byo_rb_new_secret_1234"),
+              workspaceId: wsDelete,
+            });
+
+            // Seed existing platform-client row in wsDelete, then trigger failed reconnect under BYO
+            yield* vault.storeSocialCredential({
+              accountRefId: rbAccPlat,
+              credentials: {
+                accessToken: Redacted.make("acc_rb_old_plat"),
+                externalAccountId: `ext_${rbAccPlat}`,
+                handle: `@${rbAccPlat}`,
+              },
+              expiresAtMs: nowMs + 7_200_000,
+              oauthClientId: "x_plat_client_6",
+              platform: "x",
+              refreshToken: Redacted.make("ref_rb_old_plat"),
+              scopes: "tweet.read tweet.write offline.access",
+              workspaceId: wsDelete,
+              xAnalyticsOptIn: false,
+            });
+
+            const rbStart1 = yield* req(`/api/oauth/${wsDelete}/social/x/start`, {
+              body: "{}",
+              headers: {
+                authorization: "Bearer nulldel_owner",
+                "content-type": "application/json",
+              },
+              method: "POST",
+            });
+            expect(rbStart1.status).toBe(200);
+            const rbStarted1 = yield* readJsonAs(rbStart1, StartRespSchema);
+            const rbCookie1 = (rbStart1.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+            const rbCb1 = yield* req(
+              `/api/oauth/social/x/callback?code=rb_plat&state=${encodeURIComponent(rbStarted1.state)}`,
+              { headers: { cookie: rbCookie1 } },
+            );
+            expect(rbCb1.status).toBe(302);
+            expect(rbCb1.headers.get("location")).toContain("oauth_error=connect_failed");
+            const restoredPlat = yield* vault.getSocialCredential(rbAccPlat, {
+              platform: "x",
+              workspaceId: wsDelete,
+            });
+            expect(restoredPlat.oauthClientId).toBe("x_plat_client_6");
+            expect(Redacted.value(restoredPlat.credentials.accessToken)).toBe("acc_rb_old_plat");
+
+            // Seed existing NULL row in wsDelete, then trigger failed reconnect under BYO
+            yield* vault.storeSocialCredential({
+              accountRefId: rbAccNull,
+              credentials: {
+                accessToken: Redacted.make("acc_rb_old_null"),
+                externalAccountId: `ext_${rbAccNull}`,
+                handle: `@${rbAccNull}`,
+              },
+              expiresAtMs: nowMs + 7_200_000,
+              oauthClientId: null,
+              platform: "x",
+              refreshToken: Redacted.make("ref_rb_old_null"),
+              scopes: "tweet.read tweet.write offline.access",
+              workspaceId: wsDelete,
+              xAnalyticsOptIn: false,
+            });
+
+            const rbStart2 = yield* req(`/api/oauth/${wsDelete}/social/x/start`, {
+              body: "{}",
+              headers: {
+                authorization: "Bearer nulldel_owner",
+                "content-type": "application/json",
+              },
+              method: "POST",
+            });
+            expect(rbStart2.status).toBe(200);
+            const rbStarted2 = yield* readJsonAs(rbStart2, StartRespSchema);
+            const rbCookie2 = (rbStart2.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+            const rbCb2 = yield* req(
+              `/api/oauth/social/x/callback?code=rb_null&state=${encodeURIComponent(rbStarted2.state)}`,
+              { headers: { cookie: rbCookie2 } },
+            );
+            expect(rbCb2.status).toBe(302);
+            expect(rbCb2.headers.get("location")).toContain("oauth_error=connect_failed");
+            const restoredNull = yield* vault.getSocialCredential(rbAccNull, {
+              platform: "x",
+              workspaceId: wsDelete,
+            });
+            expect(restoredNull.oauthClientId).toBe("byo_rb_new_client");
+            expect(Redacted.value(restoredNull.credentials.accessToken)).toBe("acc_rb_old_null");
+          }).pipe(Effect.provide(sharedLayer));
         }),
       ),
   );

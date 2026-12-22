@@ -694,6 +694,29 @@ const resolveExpiredTargetTextAndMedia = (
 
 const SETTLED_TARGET_STATUSES = new Set(["published", "unconfirmed", "failed"]);
 
+const isMismatchedByoXClient = (input: {
+  readonly byoXApp: { readonly clientId: string } | null;
+  readonly effectiveXBillingMode: "atCostCapped" | "byoApp" | "includedAllowance";
+  readonly entitlements: {
+    readonly billingEnabled: boolean;
+    readonly tier: string;
+  } | null;
+  readonly platform: SocialPlatform;
+  readonly storedOAuthClientId: string | null | undefined;
+}): boolean =>
+  input.platform === "x" &&
+  input.entitlements !== null &&
+  input.entitlements.billingEnabled &&
+  input.entitlements.tier !== "selfHosted" &&
+  input.effectiveXBillingMode === "byoApp" &&
+  input.byoXApp !== null &&
+  input.storedOAuthClientId !== undefined &&
+  input.storedOAuthClientId !== null &&
+  input.storedOAuthClientId !== input.byoXApp.clientId;
+
+const BYO_X_CLIENT_MISMATCH_PUBLISH_REASON =
+  "This X account was connected with Peal's X app. Reconnect it to publish with your own X app.";
+
 const recordPublishedOutcomeWithRetry = (input: {
   readonly headers: Readonly<Record<string, string>>;
   readonly liveVerification: "pending" | "verifiedPublic";
@@ -1923,6 +1946,40 @@ export const runPostDispatchOnce = (
                 }
 
                 const storedCred = storedCredResult.success;
+
+                // Close BYO X cost leak: when a Cloud workspace is in `byoApp` billing mode,
+                // never publish with an X token issued by a different client (e.g. Peal's X app).
+                if (
+                  isMismatchedByoXClient({
+                    byoXApp,
+                    effectiveXBillingMode,
+                    entitlements,
+                    platform: target.platform,
+                    storedOAuthClientId: storedCred.oauthClientId,
+                  })
+                ) {
+                  yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(
+                    catchAndWarnWorkerFailure({
+                      entityId: parsed.postId,
+                      message:
+                        "Failed to release publish fingerprint after BYO X issuing-client mismatch",
+                      operation: "release_fingerprint",
+                      worker: "post-dispatch",
+                      workspaceId: parsed.workspaceId,
+                    }),
+                  );
+                  deferredFailures.push({
+                    countInSummary: true,
+                    failureReason: BYO_X_CLIENT_MISMATCH_PUBLISH_REASON,
+                    platform: target.platform,
+                    postPreview: target.text,
+                    status: "failed",
+                    targetId,
+                    targetIdRaw: target.targetId,
+                    unconfirmed: false,
+                  });
+                  return;
+                }
 
                 // Pre-check X monthly standard-post allowance & spend cap on Peal Cloud BEFORE calling X API
                 // so exhausted workspaces never incur unbilled X API usage (rolling over automatically on

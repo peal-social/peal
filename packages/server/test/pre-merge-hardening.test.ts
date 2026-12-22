@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   CancelPost,
   CloseBillingAccount,
+  ConfigureXGuardrail,
   ConnectSocialAccount,
   CreatePost,
   CreateWorkspace,
@@ -10,6 +11,7 @@ import {
   MarkTokenExpiringSoon,
   PealApi,
   SchedulePost,
+  SetByoXAppConfigured,
 } from "@peal/domain";
 import {
   AdAccountId,
@@ -4160,5 +4162,450 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(bskyCred.expiresAtMs).toBe(bskyExpSec * 1000);
         }).pipe(Effect.provide(sharedLayer));
       }),
+  );
+
+  it.live(
+    "blocks Cloud byoApp X publishing when account token was issued by platform app, while keeping legacy NULL and self-hosted publishing unaffected (BYO X cost leak closure)",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const xPublishCalls = yield* Ref.make<readonly string[]>([]);
+
+          const makeCostLeakEnv = (billingEnabled: boolean) => {
+            const fakeHttp = PublicHttpFake((outboundReq) => {
+              if (outboundReq.url === "https://api.x.com/2/tweets") {
+                const body =
+                  outboundReq.body._tag === "Uint8Array"
+                    ? new TextDecoder().decode(outboundReq.body.body)
+                    : "";
+                return Ref.update(xPublishCalls, (items) => [...items, body]).pipe(
+                  Effect.as({
+                    body: JSON.stringify({ data: { id: "tweet_ok_1", text: "ok" } }),
+                    status: 201,
+                  }),
+                );
+              }
+              return { body: "{}", status: 200 };
+            });
+
+            const cfg = ServerConfigTest({
+              billingEnabled,
+              xClientId: Option.some("x_plat_cost_leak"),
+              xClientSecret: Option.some(Redacted.make("x_plat_cost_secret")),
+            });
+            const runtime = makePealRuntimeInMemory({ manual: true });
+            const payments = makePaymentProviderMemory();
+            const baseInfra = Layer.mergeAll(
+              cfg,
+              fakeHttp,
+              OperationalStoreMemory,
+              MailerMemory,
+              PostHogServiceMemory,
+              MediaStorageMemory,
+              SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
+              AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+            );
+            const authAndVault = Layer.mergeAll(
+              PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
+              TokenVaultLive.pipe(Layer.provide(baseInfra)),
+            );
+            const fullInfra = Layer.mergeAll(
+              baseInfra,
+              authAndVault,
+              AuthServiceLive.pipe(Layer.provide(Layer.mergeAll(baseInfra, authAndVault))),
+              AdCredentialStoreVaultLive.pipe(Layer.provide(authAndVault)),
+            );
+            const externals = Layer.mergeAll(
+              SessionLive,
+              ErasureCascadeLive,
+              ReconnectAlertsLive,
+              payments.layer,
+              PublishDispatcherLive,
+              makeAdExecutorMemory().layer,
+            ).pipe(Layer.provide(fullInfra));
+            const appLayer = Layer.mergeAll(
+              fullInfra,
+              externals,
+              runtime.layer.pipe(Layer.provide(externals)),
+            );
+
+            return { appLayer, runtime };
+          };
+
+          const cloudEnv = makeCostLeakEnv(true);
+
+          yield* Effect.gen(function* () {
+            const auth = yield* AuthService;
+            const store = yield* OperationalStore;
+            const vault = yield* TokenVault;
+            const peal = yield* PealApi.Client;
+            const nowMs = yield* Clock.currentTimeMillis;
+
+            const wsCloud = WorkspaceId.make("ws_cost_cloud");
+            const ownerId = UserId.make("usr_cost_cloud");
+            yield* store.upsertMembership({
+              email: "costcloud@peal.example",
+              mfaEnabled: true,
+              name: "Cost Leak Owner",
+              role: "owner",
+              userId: ownerId,
+              workspaceId: wsCloud,
+            });
+            yield* auth.registerSession({
+              secondFactor: true,
+              token: "costcloud_person",
+              userId: ownerId,
+            });
+            yield* auth.registerSession({
+              role: "owner",
+              secondFactor: true,
+              token: "costcloud_owner",
+              userId: ownerId,
+              workspaceId: wsCloud,
+            });
+            yield* peal.CreateWorkspace(
+              new CreateWorkspace({
+                name: "costcloud",
+                ownerId,
+                slug: "costcloud",
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: wsCloud,
+              }),
+              { headers: Headers.fromInput({ authorization: "Bearer costcloud_person" }) },
+            );
+            const cloudHeaders = Headers.fromInput({ authorization: "Bearer costcloud_owner" });
+            const sysHeaders = yield* auth.internalSystemHeaders("cost-leak-setup");
+            yield* peal
+              .InitializeBilling(
+                new InitializeBilling({ billingEnabled: true, workspaceId: wsCloud }),
+                { headers: sysHeaders },
+              )
+              .pipe(Effect.catchTag("BillingAlreadyInitialized", () => Effect.void));
+            yield* vault.storeByoXAppCredentials({
+              clientId: "byo_x_client_cost",
+              clientSecret: Redacted.make("byo_x_secret_cost_1234"),
+              workspaceId: wsCloud,
+            });
+            yield* peal.SetByoXAppConfigured(
+              new SetByoXAppConfigured({ configured: true, workspaceId: wsCloud }),
+              { headers: sysHeaders },
+            );
+            yield* peal.ConfigureXGuardrail(
+              new ConfigureXGuardrail({
+                mode: "byoApp",
+                monthlyCapCents: 0,
+                workspaceId: wsCloud,
+              }),
+              { headers: cloudHeaders },
+            );
+            yield* cloudEnv.runtime.control.drain;
+
+            const connectX = (input: {
+              readonly accountId: SocialAccountId;
+              readonly handle: string;
+              readonly oauthClientId: string | null;
+            }) =>
+              Effect.gen(function* () {
+                yield* peal.ConnectSocialAccount(
+                  new ConnectSocialAccount({
+                    displayName: input.handle,
+                    externalAccountId: `ext_${input.accountId}`,
+                    handle: input.handle,
+                    loginKind: null,
+                    platform: "x",
+                    socialAccountId: input.accountId,
+                    tokenExpiresAt: DateTime.makeUnsafe(nowMs + 7_200_000),
+                    vaultRef: `vault:${wsCloud}:${input.accountId}`,
+                    workspaceId: wsCloud,
+                  }),
+                  { headers: cloudHeaders },
+                );
+                yield* vault.storeSocialCredential({
+                  accountRefId: input.accountId,
+                  credentials: {
+                    accessToken: Redacted.make(`tok_${input.accountId}`),
+                    externalAccountId: `ext_${input.accountId}`,
+                    handle: input.handle,
+                  },
+                  expiresAtMs: nowMs + 7_200_000,
+                  oauthClientId: input.oauthClientId,
+                  platform: "x",
+                  refreshToken: Redacted.make(`ref_${input.accountId}`),
+                  scopes: "tweet.read tweet.write offline.access",
+                  workspaceId: wsCloud,
+                  xAnalyticsOptIn: false,
+                });
+              });
+
+            // 1. Cloud byoApp with platform-issued X token -> blocked before X adapter, fingerprint released
+            const accPlat = SocialAccountId.make("soc_x_cost_plat");
+            yield* connectX({
+              accountId: accPlat,
+              handle: "@cost_plat",
+              oauthClientId: "x_plat_cost_leak",
+            });
+
+            const blockedPostId = PostId.make("post_cost_blocked");
+            const blockedTargetId = PostTargetId.make("tgt_cost_blocked");
+            yield* peal.CreatePost(
+              new CreatePost({
+                idempotencyKey: "ik_cost_blocked",
+                parts: [{ mediaIds: [], text: "Check https://example.com/cost-leak" }],
+                postId: blockedPostId,
+                targets: [
+                  {
+                    options: { platform: "x" },
+                    platform: "x",
+                    socialAccountId: accPlat,
+                    targetId: blockedTargetId,
+                  },
+                ],
+                workspaceId: wsCloud,
+              }),
+              { headers: cloudHeaders },
+            );
+            yield* peal.SchedulePost(
+              new SchedulePost({
+                postId: blockedPostId,
+                scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: wsCloud,
+              }),
+              { headers: cloudHeaders },
+            );
+            yield* cloudEnv.runtime.control.drain;
+
+            yield* runPostDispatchOnce();
+            yield* cloudEnv.runtime.control.drain;
+
+            expect((yield* Ref.get(xPublishCalls)).length).toBe(0);
+            const cloudPosts = yield* peal.WorkspacePosts.get(wsCloud, { headers: cloudHeaders });
+            const blockedPost = cloudPosts?.posts[blockedPostId];
+            expect(blockedPost?.status).toBe("failed");
+            const blockedJob = yield* store.getJob(`pub_${wsCloud}_${blockedPostId}`);
+            expect(blockedJob?.lastError).toBe(
+              "This X account was connected with Peal's X app. Reconnect it to publish with your own X app.",
+            );
+
+            // Reconnect the same account under the BYO app and repost identical content -> proves fingerprint was released!
+            yield* vault.storeSocialCredential({
+              accountRefId: accPlat,
+              credentials: {
+                accessToken: Redacted.make("tok_byo_reconnected"),
+                externalAccountId: `ext_${accPlat}`,
+                handle: "@cost_plat",
+              },
+              expiresAtMs: nowMs + 7_200_000,
+              oauthClientId: "byo_x_client_cost",
+              platform: "x",
+              refreshToken: Redacted.make("ref_byo_reconnected"),
+              scopes: "tweet.read tweet.write offline.access",
+              workspaceId: wsCloud,
+              xAnalyticsOptIn: false,
+            });
+            const retryPostId = PostId.make("post_cost_after_reconnect");
+            yield* peal.CreatePost(
+              new CreatePost({
+                idempotencyKey: "ik_cost_after_reconnect",
+                parts: [{ mediaIds: [], text: "Check https://example.com/cost-leak" }],
+                postId: retryPostId,
+                targets: [
+                  {
+                    options: { platform: "x" },
+                    platform: "x",
+                    socialAccountId: accPlat,
+                    targetId: PostTargetId.make("tgt_cost_after_reconnect"),
+                  },
+                ],
+                workspaceId: wsCloud,
+              }),
+              { headers: cloudHeaders },
+            );
+            yield* peal.SchedulePost(
+              new SchedulePost({
+                postId: retryPostId,
+                scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: wsCloud,
+              }),
+              { headers: cloudHeaders },
+            );
+            yield* cloudEnv.runtime.control.drain;
+            yield* runPostDispatchOnce();
+            yield* cloudEnv.runtime.control.drain;
+            expect((yield* Ref.get(xPublishCalls)).length).toBe(1);
+
+            // 2. Legacy NULL oauthClientId on Cloud byoApp keeps today's behavior
+            const accNull = SocialAccountId.make("soc_x_cost_null");
+            yield* connectX({
+              accountId: accNull,
+              handle: "@cost_null",
+              oauthClientId: null,
+            });
+            const nullPostId = PostId.make("post_cost_null");
+            yield* peal.CreatePost(
+              new CreatePost({
+                idempotencyKey: "ik_cost_null",
+                parts: [{ mediaIds: [], text: "Legacy row post" }],
+                postId: nullPostId,
+                targets: [
+                  {
+                    options: { platform: "x" },
+                    platform: "x",
+                    socialAccountId: accNull,
+                    targetId: PostTargetId.make("tgt_cost_null"),
+                  },
+                ],
+                workspaceId: wsCloud,
+              }),
+              { headers: cloudHeaders },
+            );
+            yield* peal.SchedulePost(
+              new SchedulePost({
+                postId: nullPostId,
+                scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: wsCloud,
+              }),
+              { headers: cloudHeaders },
+            );
+            yield* cloudEnv.runtime.control.drain;
+            yield* runPostDispatchOnce();
+            yield* cloudEnv.runtime.control.drain;
+            expect((yield* Ref.get(xPublishCalls)).length).toBe(2);
+          }).pipe(Effect.provide(cloudEnv.appLayer));
+
+          // 3. Self-hosted workspace is unaffected even if token oauthClientId differs from BYO app
+          const selfHostedEnv = makeCostLeakEnv(false);
+          yield* Effect.gen(function* () {
+            const auth = yield* AuthService;
+            const store = yield* OperationalStore;
+            const vault = yield* TokenVault;
+            const peal = yield* PealApi.Client;
+            const nowMs = yield* Clock.currentTimeMillis;
+
+            const wsSelfHosted = WorkspaceId.make("ws_cost_selfhosted");
+            const ownerId = UserId.make("usr_cost_selfhosted");
+            yield* store.upsertMembership({
+              email: "costsh@peal.example",
+              mfaEnabled: true,
+              name: "Self Hosted Owner",
+              role: "owner",
+              userId: ownerId,
+              workspaceId: wsSelfHosted,
+            });
+            yield* auth.registerSession({
+              secondFactor: true,
+              token: "costsh_person",
+              userId: ownerId,
+            });
+            yield* auth.registerSession({
+              role: "owner",
+              secondFactor: true,
+              token: "costsh_owner",
+              userId: ownerId,
+              workspaceId: wsSelfHosted,
+            });
+            yield* peal.CreateWorkspace(
+              new CreateWorkspace({
+                name: "costsh",
+                ownerId,
+                slug: "costsh",
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: wsSelfHosted,
+              }),
+              { headers: Headers.fromInput({ authorization: "Bearer costsh_person" }) },
+            );
+            const shHeaders = Headers.fromInput({ authorization: "Bearer costsh_owner" });
+            const sysHeaders = yield* auth.internalSystemHeaders("cost-leak-sh-setup");
+            yield* peal
+              .InitializeBilling(
+                new InitializeBilling({ billingEnabled: false, workspaceId: wsSelfHosted }),
+                { headers: sysHeaders },
+              )
+              .pipe(Effect.catchTag("BillingAlreadyInitialized", () => Effect.void));
+            yield* vault.storeByoXAppCredentials({
+              clientId: "byo_x_client_cost",
+              clientSecret: Redacted.make("byo_x_secret_cost_1234"),
+              workspaceId: wsSelfHosted,
+            });
+            yield* peal.SetByoXAppConfigured(
+              new SetByoXAppConfigured({ configured: true, workspaceId: wsSelfHosted }),
+              { headers: sysHeaders },
+            );
+            yield* peal.ConfigureXGuardrail(
+              new ConfigureXGuardrail({
+                mode: "byoApp",
+                monthlyCapCents: 0,
+                workspaceId: wsSelfHosted,
+              }),
+              { headers: shHeaders },
+            );
+            yield* selfHostedEnv.runtime.control.drain;
+
+            const accSh = SocialAccountId.make("soc_x_cost_sh");
+            yield* peal.ConnectSocialAccount(
+              new ConnectSocialAccount({
+                displayName: "@cost_sh",
+                externalAccountId: `ext_${accSh}`,
+                handle: "@cost_sh",
+                loginKind: null,
+                platform: "x",
+                socialAccountId: accSh,
+                tokenExpiresAt: DateTime.makeUnsafe(nowMs + 7_200_000),
+                vaultRef: `vault:${wsSelfHosted}:${accSh}`,
+                workspaceId: wsSelfHosted,
+              }),
+              { headers: shHeaders },
+            );
+            yield* vault.storeSocialCredential({
+              accountRefId: accSh,
+              credentials: {
+                accessToken: Redacted.make("tok_cost_sh"),
+                externalAccountId: `ext_${accSh}`,
+                handle: "@cost_sh",
+              },
+              expiresAtMs: nowMs + 7_200_000,
+              oauthClientId: "x_plat_cost_leak",
+              platform: "x",
+              refreshToken: Redacted.make("ref_cost_sh"),
+              scopes: "tweet.read tweet.write offline.access",
+              workspaceId: wsSelfHosted,
+              xAnalyticsOptIn: false,
+            });
+            const shPostId = PostId.make("post_cost_sh");
+            yield* peal.CreatePost(
+              new CreatePost({
+                idempotencyKey: "ik_cost_sh",
+                parts: [{ mediaIds: [], text: "Self-hosted https://example.com/ok" }],
+                postId: shPostId,
+                targets: [
+                  {
+                    options: { platform: "x" },
+                    platform: "x",
+                    socialAccountId: accSh,
+                    targetId: PostTargetId.make("tgt_cost_sh"),
+                  },
+                ],
+                workspaceId: wsSelfHosted,
+              }),
+              { headers: shHeaders },
+            );
+            yield* peal.SchedulePost(
+              new SchedulePost({
+                postId: shPostId,
+                scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: wsSelfHosted,
+              }),
+              { headers: shHeaders },
+            );
+            yield* selfHostedEnv.runtime.control.drain;
+            yield* runPostDispatchOnce();
+            yield* selfHostedEnv.runtime.control.drain;
+            expect((yield* Ref.get(xPublishCalls)).length).toBe(3);
+          }).pipe(Effect.provide(selfHostedEnv.appLayer));
+        }),
+      ),
   );
 });

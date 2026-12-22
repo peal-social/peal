@@ -1320,6 +1320,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               next.set(record.accountRefId, {
                 ...record,
                 currency: record.currency ?? existing?.currency ?? null,
+                oauthClientId: record.oauthClientId ?? existing?.oauthClientId ?? null,
                 providerUserId: record.providerUserId ?? existing?.providerUserId ?? null,
               });
 
@@ -1456,6 +1457,25 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           });
 
           return { ...state, scimConfigs: next };
+        }),
+
+      stampMissingXClientId: (workspaceId, clientId) =>
+        Ref.update(stateRef, (state) => {
+          let changed = false;
+          const next = new Map(state.tokens);
+          for (const [id, rec] of state.tokens) {
+            if (
+              rec.workspaceId === workspaceId &&
+              rec.accountKind === "social" &&
+              rec.platform === "x" &&
+              (rec.oauthClientId === undefined || rec.oauthClientId === null)
+            ) {
+              next.set(id, { ...rec, oauthClientId: clientId });
+              changed = true;
+            }
+          }
+
+          return changed ? { ...state, tokens: next } : state;
         }),
 
       updateTokenCurrency: (workspaceId, accountRefId, currency) =>

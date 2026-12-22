@@ -48,6 +48,7 @@ export interface EncryptedOAuthTokenRecord {
   readonly externalAccountId: string;
   readonly handle: string;
   readonly loginCustomerId: string | null;
+  readonly oauthClientId?: string | null;
   readonly platform: string;
   readonly providerUserId?: string | null;
   readonly refreshTokenCiphertext: string | null;
@@ -417,6 +418,10 @@ export interface OperationalStoreShape {
   ) => Effect.Effect<readonly EncryptedOAuthTokenRecord[], OperationalStoreError>;
   readonly saveEncryptedToken: (
     record: EncryptedOAuthTokenRecord,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly stampMissingXClientId: (
+    workspaceId: string,
+    clientId: string,
   ) => Effect.Effect<void, OperationalStoreError>;
   readonly updateTokenCurrency: (
     workspaceId: string,
