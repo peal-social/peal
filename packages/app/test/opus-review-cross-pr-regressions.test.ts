@@ -2379,6 +2379,429 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
   );
 
   // ---------------------------------------------------------------------------
+  // PR C: Show every X thread part, override-only media, and omitted reply count in client review
+  // ---------------------------------------------------------------------------
+  it.effect(
+    "PR C: renders every X thread part (3+ parts), override-only media, omitted self-reply count, and hides identical 3-part threads",
+    () =>
+      Effect.gen(function* () {
+        const batchPayload = {
+          expiresAtIso: "2026-12-30T00:00:00.000Z",
+          posts: [
+            {
+              media: [
+                {
+                  altText: "Shared cover image",
+                  contentType: "image/png",
+                  dimensions: "1200×675",
+                  fileName: "shared-cover.png",
+                  id: "med_shared_0",
+                  publicUrl: "https://cdn.peal.example/shared-cover.png",
+                },
+                {
+                  altText: "X thread chart",
+                  contentType: "image/png",
+                  dimensions: "1600×900",
+                  fileName: "x-override-chart.png",
+                  id: "med_x_only_3",
+                  publicUrl: "https://cdn.peal.example/x-override-chart.png",
+                },
+              ],
+              partCount: 3,
+              parts: [
+                { mediaIds: ["med_shared_0"], text: "Thread intro shared across platforms" },
+                { mediaIds: [], text: "Second part shared across platforms" },
+                { mediaIds: [], text: "Third part original shared copy" },
+              ],
+              postId: "post_x_four_parts",
+              previewText: "Thread intro shared across platforms",
+              scheduledAt: "2026-12-26T16:00:00.000Z",
+              status: "inReview",
+              targetCount: 2,
+              targets: [
+                {
+                  platform: "bluesky",
+                  socialAccountId: "sa_bsky_1",
+                  targetId: "tgt_bsky_c1",
+                },
+                {
+                  overrideParts: [
+                    { mediaIds: ["med_shared_0"], text: "Thread intro shared across platforms" },
+                    { mediaIds: [], text: "Second part shared across platforms" },
+                    { mediaIds: [], text: "Third part tailored specifically for X" },
+                    { mediaIds: ["med_x_only_3"], text: "Fourth extra X-only closing reply" },
+                  ],
+                  platform: "x",
+                  socialAccountId: "sa_x_1",
+                  targetId: "tgt_x_c1",
+                },
+              ],
+              timeZone: "America/New_York",
+            },
+            {
+              media: [
+                {
+                  altText: "Identical attachment",
+                  contentType: "image/png",
+                  dimensions: "1080×1080",
+                  fileName: "identical-card.png",
+                  id: "med_ident_1",
+                  publicUrl: "https://cdn.peal.example/identical-card.png",
+                },
+              ],
+              partCount: 3,
+              parts: [
+                { mediaIds: ["med_ident_1"], text: "Same part one" },
+                { mediaIds: [], text: "Same part two" },
+                { mediaIds: [], text: "Same part three" },
+              ],
+              postId: "post_x_identical_three",
+              previewText: "Same part one",
+              scheduledAt: null,
+              status: "inReview",
+              targetCount: 1,
+              targets: [
+                {
+                  overrideParts: [
+                    { mediaIds: ["med_ident_1"], text: "Same part one" },
+                    { mediaIds: [], text: "Same part two" },
+                    { mediaIds: [], text: "Same part three" },
+                  ],
+                  platform: "x",
+                  socialAccountId: "sa_x_1",
+                  targetId: "tgt_x_c2",
+                },
+              ],
+              timeZone: null,
+            },
+            {
+              media: [],
+              partCount: 3,
+              parts: [
+                { mediaIds: [], text: "Shortened thread headline" },
+                { mediaIds: [], text: "Shared reply two" },
+                { mediaIds: [], text: "Shared reply three" },
+              ],
+              postId: "post_x_two_omitted",
+              previewText: "Shortened thread headline",
+              scheduledAt: null,
+              status: "inReview",
+              targetCount: 2,
+              targets: [
+                {
+                  platform: "threads",
+                  socialAccountId: "sa_threads_1",
+                  targetId: "tgt_threads_c3",
+                },
+                {
+                  overrideParts: [
+                    { mediaIds: [], text: "Shortened thread headline" },
+                    { mediaIds: [], text: "   " },
+                  ],
+                  platform: "x",
+                  socialAccountId: "sa_x_1",
+                  targetId: "tgt_x_c3",
+                },
+              ],
+              timeZone: null,
+            },
+            {
+              media: [
+                {
+                  altText: "Shared product shot",
+                  contentType: "image/png",
+                  dimensions: "1200×800",
+                  fileName: "shared-shot.png",
+                  id: "med_swap_shared",
+                  publicUrl: "https://cdn.peal.example/shared-shot.png",
+                },
+                {
+                  altText: "X crop shot",
+                  contentType: "image/png",
+                  dimensions: "1600×900",
+                  fileName: "x-crop-shot.png",
+                  id: "med_swap_x",
+                  publicUrl: "https://cdn.peal.example/x-crop-shot.png",
+                },
+              ],
+              partCount: 2,
+              parts: [
+                { mediaIds: ["med_swap_shared"], text: "Same caption with swapped X media" },
+                { mediaIds: [], text: "Shared follow-up" },
+              ],
+              postId: "post_x_media_only_override",
+              previewText: "Same caption with swapped X media",
+              scheduledAt: null,
+              status: "inReview",
+              targetCount: 1,
+              targets: [
+                {
+                  overrideParts: [
+                    { mediaIds: ["med_swap_x"], text: "Same caption with swapped X media" },
+                    { mediaIds: [], text: "Shared follow-up" },
+                    { mediaIds: ["med_swap_x"], text: "" },
+                  ],
+                  platform: "x",
+                  socialAccountId: "sa_x_1",
+                  targetId: "tgt_x_c4",
+                },
+              ],
+              timeZone: null,
+            },
+            {
+              media: [],
+              partCount: 1,
+              parts: [{ mediaIds: [], text: "LinkedIn only post without X override" }],
+              postId: "post_no_x_override",
+              previewText: "LinkedIn only post without X override",
+              scheduledAt: null,
+              status: "inReview",
+              targetCount: 1,
+              targets: [
+                {
+                  platform: "linkedin",
+                  socialAccountId: "sa_li_1",
+                  targetId: "tgt_li_c5",
+                },
+              ],
+              timeZone: null,
+            },
+          ],
+          reviewBatchId: "rvb_x_thread_parts",
+          title: "X Thread Parts Review",
+          workspaceId: "ws_x_parts",
+        };
+
+        const fetched = yield* Effect.promise(() =>
+          withMockLiveFetch(
+            async () =>
+              new Response(JSON.stringify(batchPayload), {
+                headers: { "content-type": "application/json" },
+                status: 200,
+              }),
+            () => fetchPublicReviewBatchRemote("tok_x_thread_parts_12345"),
+          ),
+        );
+
+        assert.isTrue(fetched.ok);
+        if (!fetched.ok) {
+          return;
+        }
+
+        const mapped = mapPublicReviewPayload("tok_x_thread_parts_12345", fetched.data);
+        const fourPartsPost = mapped.posts[0];
+        const identicalThreePost = mapped.posts[1];
+        const twoOmittedPost = mapped.posts[2];
+        const mediaSwapPost = mapped.posts[3];
+        const noXPost = mapped.posts[4];
+        assert.isDefined(fourPartsPost);
+        assert.isDefined(identicalThreePost);
+        assert.isDefined(twoOmittedPost);
+        assert.isDefined(mediaSwapPost);
+        assert.isDefined(noXPost);
+
+        assert.strictEqual(fourPartsPost.xOverrideParts?.length, 4);
+        assert.deepStrictEqual(fourPartsPost.xOverrideParts?.[3], {
+          mediaIds: ["med_x_only_3"],
+          text: "Fourth extra X-only closing reply",
+        });
+        assert.isUndefined(noXPost.xOverrideParts);
+
+        const toSamplePost = (
+          item: (typeof mapped.posts)[number],
+          sortOrder: number,
+        ): SamplePost => ({
+          dayOfWeek: "Sat",
+          draftPreservedOnFailure: false,
+          failureReason: null,
+          firstComment: item.firstComment ?? "",
+          id: item.id,
+          instagramFormat: "feed",
+          linkedAdCampaignId: null,
+          liveVerified: false,
+          liveVerifiedNote: null,
+          mediaIds: item.parts?.[0]?.mediaIds ?? [],
+          platforms: [...item.platforms],
+          scheduledAt: item.scheduledAt ?? null,
+          scheduledAtLabel: item.scheduledAtLabel,
+          sortOrder,
+          status: "inReview",
+          text: item.text,
+          threadFollowUp: item.parts?.[1]?.text ?? "",
+          tiktokMode: "directPost",
+          title: item.title,
+          xOverrideText: item.xOverrideText ?? "",
+          ...(item.xReplyRemoved === true ? { xReplyRemoved: true } : {}),
+          ...(item.xThreadFollowUpOverride !== undefined
+            ? { xThreadFollowUpOverride: item.xThreadFollowUpOverride }
+            : {}),
+        });
+
+        const renderSinglePostHtml = (item: (typeof mapped.posts)[number]) => {
+          const Probe = Html.component({
+            message: ProbeMessage,
+            model: Schema.Null,
+            name: `ReviewXPartsProbe_${item.id}`,
+          }).make({
+            init: ($) => $.set(null),
+            update: { Noop: ($) => $.model },
+            view: (h) =>
+              ExternalReviewView(h, {
+                commentDrafts: {},
+                decisions: [],
+                onChangeComment: () => ProbeMessage.Noop(),
+                onChangeReviewerName: () => ProbeMessage.Noop(),
+                onRecordDecision: () => ProbeMessage.Noop(),
+                postMediaById: { [item.id]: item.media ?? [] },
+                postPartsById: { [item.id]: item.parts ?? [] },
+                ...(item.xOverrideParts !== undefined
+                  ? { postXPartsById: { [item.id]: item.xOverrideParts } }
+                  : {}),
+                posts: [toSamplePost(item, 1)],
+                reviewerName: "Dana Sterling",
+                token: "tok_x_thread_parts_12345",
+                workspaceName: mapped.title,
+              }),
+          });
+
+          return HtmlServer.renderToHtml(Probe, {});
+        };
+
+        // 1. Parts 0 & 1 equal while parts 2 & 3 differ / are extra: all 4 parts + override-only media render
+        const { html: fourPartsHtml } = yield* renderSinglePostHtml(fourPartsPost);
+        assert.include(fourPartsHtml, "X override");
+        assert.include(fourPartsHtml, "Third part tailored specifically for X");
+        assert.include(fourPartsHtml, "Fourth extra X-only closing reply");
+        assert.include(fourPartsHtml, 'src="https://cdn.peal.example/x-override-chart.png"');
+        assert.notInclude(fourPartsHtml, "omitted on X");
+        // Shared media on part 0 is identical to shared[0], so it is not duplicated in the X override box
+        assert.strictEqual(
+          fourPartsHtml.split('src="https://cdn.peal.example/shared-cover.png"').length - 1,
+          1,
+        );
+
+        // 2. Identical 3-part threads hide the X override box
+        const { html: identicalThreeHtml } = yield* renderSinglePostHtml(identicalThreePost);
+        assert.notInclude(identicalThreeHtml, "X override");
+        assert.notInclude(identicalThreeHtml, "omitted on X");
+
+        // 3. 1-part override of a 3-part post shows "2 self-replies omitted on X"
+        const { html: twoOmittedHtml } = yield* renderSinglePostHtml(twoOmittedPost);
+        assert.include(twoOmittedHtml, "X override");
+        assert.include(twoOmittedHtml, "2 self-replies omitted on X");
+
+        // 4. Media attached/swapped only on X override (including media-only part with empty text) renders
+        const { html: mediaSwapHtml } = yield* renderSinglePostHtml(mediaSwapPost);
+        assert.include(mediaSwapHtml, "X override");
+        assert.include(mediaSwapHtml, 'src="https://cdn.peal.example/x-crop-shot.png"');
+        assert.strictEqual(
+          mediaSwapHtml.split('src="https://cdn.peal.example/x-crop-shot.png"').length - 1,
+          2,
+        );
+
+        // 5. Composer fallback (no postXPartsById) preserves shared[2+] and renders workspaceMediaById
+        const ComposerFallbackProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "ReviewXComposerFallbackProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            ExternalReviewView(h, {
+              commentDrafts: {},
+              decisions: [],
+              onChangeComment: () => ProbeMessage.Noop(),
+              onChangeReviewerName: () => ProbeMessage.Noop(),
+              onRecordDecision: () => ProbeMessage.Noop(),
+              postPartsById: {
+                post_composer_fb: [
+                  { mediaIds: [], text: "Shared lead" },
+                  { mediaIds: [], text: "Shared second" },
+                  { mediaIds: [], text: "Shared third preserved" },
+                ],
+              },
+              posts: [
+                {
+                  ...toSamplePost(noXPost, 1),
+                  id: "post_composer_fb",
+                  platforms: ["x", "linkedin"],
+                  text: "Shared lead",
+                  threadFollowUp: "Shared second",
+                  xOverrideText: "Short X lead",
+                  xThreadFollowUpOverride: "Custom X second",
+                },
+              ],
+              reviewerName: "Dana Sterling",
+              token: "tok_x_thread_parts_12345",
+              workspaceName: mapped.title,
+            }),
+        });
+
+        const { html: composerFallbackHtml } = yield* HtmlServer.renderToHtml(
+          ComposerFallbackProbe,
+          {},
+        );
+        assert.include(composerFallbackHtml, "X override");
+        assert.include(composerFallbackHtml, "Short X lead");
+        assert.include(composerFallbackHtml, "Custom X second");
+        assert.include(composerFallbackHtml, "Shared third preserved");
+
+        // 6. Full /review/:token route wiring through buildPublicReviewLookups
+        yield* Effect.acquireUseRelease(
+          Effect.sync(() => {
+            const origWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+            const mockLocation = {
+              assign: () => undefined,
+              href: "https://app.peal.example/review/tok_x_thread_parts_12345",
+              origin: "https://app.peal.example",
+              pathname: "/review/tok_x_thread_parts_12345",
+              protocol: "https:",
+              search: "",
+            };
+            Object.defineProperty(globalThis, "window", {
+              configurable: true,
+              value: {
+                localStorage: makeMemoryStorage(new Map()),
+                location: mockLocation,
+                sessionStorage: makeMemoryStorage(new Map()),
+              },
+              writable: true,
+            });
+            return origWindow;
+          }),
+          () =>
+            Effect.gen(function* () {
+              const reviewScene = yield* HtmlScene.make(App, {
+                route: AppRoute.Review({ params: { token: "tok_x_thread_parts_12345" } }),
+              }).pipe(Effect.provide(makeTestAppLayer("/review/tok_x_thread_parts_12345")));
+              reviewScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+              reviewScene.resolve(
+                LoadPublicReviewCommand.make({ token: "tok_x_thread_parts_12345" }),
+                {
+                  data: fetched.data,
+                  ok: true,
+                },
+              );
+              reviewScene.expect(Locator.text("Third part tailored specifically for X")).toExist();
+              reviewScene.expect(Locator.text("Fourth extra X-only closing reply")).toExist();
+              reviewScene.expect(Locator.text("x-override-chart.png")).toExist();
+              reviewScene.expect(Locator.text("2 self-replies omitted on X")).toExist();
+              reviewScene.expect(Locator.text("x-crop-shot.png")).toExist();
+            }),
+          (origWindow) =>
+            Effect.sync(() => {
+              Object.defineProperty(
+                globalThis,
+                "window",
+                origWindow ?? { configurable: true, value: undefined, writable: true },
+              );
+            }),
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  // ---------------------------------------------------------------------------
   // OPUS-FINAL-POLISH #6: Partial UpdateAccountProfile failure preserves saved name
   // ---------------------------------------------------------------------------
   it.effect(

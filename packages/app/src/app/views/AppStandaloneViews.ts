@@ -135,18 +135,22 @@ const mapPublicReviewPost = (
 
 const buildPublicReviewLookups = (publicRev: NonNullable<AppModel["publicReview"]>) => {
   const postPartsById: Record<string, readonly ExternalReviewPart[]> = {};
+  const postXPartsById: Record<string, readonly ExternalReviewPart[]> = {};
   const postMediaById: Record<string, readonly ExternalReviewMediaItem[]> = {};
 
   for (const post of publicRev.posts) {
     if (post.parts !== undefined && post.parts.length > 0) {
       postPartsById[post.id] = post.parts;
     }
+    if (post.xOverrideParts !== undefined && post.xOverrideParts.length > 0) {
+      postXPartsById[post.id] = post.xOverrideParts;
+    }
     if (post.media !== undefined && post.media.length > 0) {
       postMediaById[post.id] = post.media;
     }
   }
 
-  return { postMediaById, postPartsById };
+  return { postMediaById, postPartsById, postXPartsById };
 };
 
 const renderReviewView = (
