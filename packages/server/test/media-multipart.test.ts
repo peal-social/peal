@@ -8,12 +8,14 @@ import * as Schema from "effect/Schema";
 import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
+import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
 import { PealServerRoutes } from "../src/http/PealHttpServer.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import {
   isSafeMediaObjectKey,
   MediaStorage,
   MediaStorageMemory,
+  sanitizeFilename,
 } from "../src/media/MediaStorage.ts";
 import {
   makeAdExecutorMemory,
@@ -32,8 +34,16 @@ const ResignResponseSchema = Schema.Struct({
   }),
 });
 const ReadyResponseSchema = Schema.Struct({ data: MediaReadyDto });
+const FromUrlResponseSchema = Schema.Struct({
+  data: Schema.Struct({
+    mediaId: Schema.String,
+    objectKey: Schema.String,
+    publicUrl: Schema.String,
+    status: Schema.Literal("ready"),
+  }),
+});
 
-const makeServerLayer = () => {
+const makeServerLayer = (onOpStore?: (store: OperationalStore["Service"]) => void) => {
   const payments = makePaymentProviderMemory();
   const dispatcher = makePublishDispatcherMemory();
   const executor = makeAdExecutorMemory();
@@ -42,6 +52,7 @@ const makeServerLayer = () => {
   const infra = Layer.mergeAll(
     AuthServiceMemory,
     MailerMemory,
+    OperationalStoreMemory,
     PostHogServiceMemory,
     MediaStorageMemory,
     ServerConfigTest({ apiUrl: "https://api.peal.example", appUrl: "https://app.peal.example" }),
@@ -65,6 +76,10 @@ const makeServerLayer = () => {
   const seed = Layer.effectDiscard(
     Effect.gen(function* () {
       const auth = yield* AuthService;
+      if (onOpStore !== undefined) {
+        const opStore = yield* OperationalStore;
+        onOpStore(opStore);
+      }
       yield* auth.registerApiKey({
         apiKeyId: ApiKeyId.make("key_media_1"),
         revoked: false,
@@ -207,6 +222,138 @@ describe("PR #4 Zero-buffering S3 multipart & URL media uploads", () => {
         }).pipe(Effect.provide(MediaStorageMemory)),
       );
       expect(traversalExit._tag).toBe("Failure");
+    } finally {
+      await dispose();
+    }
+  });
+
+  it("sanitizes /v1/media/from-url filenames consistently with presigned uploads and preserves raw MIME inference", async () => {
+    let opStore: OperationalStore["Service"] | undefined;
+    const { dispose, handler } = HttpRouter.toWebHandler(
+      makeServerLayer((store) => {
+        opStore = store;
+      }),
+    );
+
+    const authHeaders = {
+      authorization: "Bearer sk_media_1",
+      "content-type": "application/json",
+    };
+
+    try {
+      const cases = [
+        { expected: "asset.bin", fileName: ".." },
+        { expected: "asset.bin", fileName: "." },
+        { expected: "asset.bin", fileName: "..." },
+        { expected: "a.b.jpg", fileName: "a..b.jpg" },
+        { expected: "hidden.png", fileName: "...hidden.png" },
+        { expected: "-.-etc-passwd", fileName: "../../etc/passwd" },
+      ] as const;
+
+      for (const testCase of cases) {
+        const expectedSuffix = sanitizeFilename(testCase.fileName);
+        expect(expectedSuffix).toBe(testCase.expected);
+
+        const fromUrlRes = await handler(
+          new Request("https://api.peal.example/v1/media/from-url", {
+            body: JSON.stringify({
+              fileName: testCase.fileName,
+              mimeType: "image/jpeg",
+              sourceUrl: "https://cdn.peal.example/assets/opaque-item",
+            }),
+            headers: authHeaders,
+            method: "POST",
+          }),
+        );
+        expect(fromUrlRes.status).toBe(200);
+        const fromUrlBody = Schema.decodeUnknownSync(FromUrlResponseSchema)(
+          await fromUrlRes.json(),
+        );
+
+        const presignRes = await handler(
+          new Request("https://api.peal.example/v1/media/uploads", {
+            body: JSON.stringify({
+              byteSize: 1024,
+              fileName: testCase.fileName,
+              mimeType: "image/jpeg",
+            }),
+            headers: authHeaders,
+            method: "POST",
+          }),
+        );
+        expect(presignRes.status).toBe(200);
+        const presignBody = Schema.decodeUnknownSync(InitResponseSchema)(await presignRes.json());
+
+        const fromUrlSuffix = fromUrlBody.data.objectKey.split("/").pop();
+        const presignSuffix = presignBody.data.objectKey.split("/").pop();
+
+        expect(fromUrlSuffix).toBe(expectedSuffix);
+        expect(fromUrlSuffix).toBe(presignSuffix);
+        expect(fromUrlBody.data.objectKey).toBe(
+          `workspaces/${wsId}/media/${fromUrlBody.data.mediaId}/${expectedSuffix}`,
+        );
+        expect(isSafeMediaObjectKey(fromUrlBody.data.objectKey, wsId)).toBe(true);
+
+        expect(opStore).toBeDefined();
+        if (opStore !== undefined) {
+          const saved = await Effect.runPromise(
+            opStore.getMediaAsset(wsId, fromUrlBody.data.mediaId),
+          );
+          expect(saved?.fileName).toBe(expectedSuffix);
+          expect(saved?.objectKey).toBe(fromUrlBody.data.objectKey);
+          expect(saved?.contentType).toBe("image/jpeg");
+        }
+      }
+
+      // Raw uppercase extension without explicit mimeType still infers image/jpeg
+      const upperRes = await handler(
+        new Request("https://api.peal.example/v1/media/from-url", {
+          body: JSON.stringify({
+            fileName: "photo.JPG",
+            sourceUrl: "https://cdn.peal.example/assets/opaque-photo",
+          }),
+          headers: authHeaders,
+          method: "POST",
+        }),
+      );
+      expect(upperRes.status).toBe(200);
+      const upperBody = Schema.decodeUnknownSync(FromUrlResponseSchema)(await upperRes.json());
+      expect(upperBody.data.objectKey).toBe(
+        `workspaces/${wsId}/media/${upperBody.data.mediaId}/photo.JPG`,
+      );
+      expect(isSafeMediaObjectKey(upperBody.data.objectKey, wsId)).toBe(true);
+
+      // Leading-dot filename infers MIME from the raw name before sanitization strips leading dots
+      const dotExtRes = await handler(
+        new Request("https://api.peal.example/v1/media/from-url", {
+          body: JSON.stringify({
+            fileName: ".jpg",
+            sourceUrl: "https://cdn.peal.example/assets/opaque-dot-ext",
+          }),
+          headers: authHeaders,
+          method: "POST",
+        }),
+      );
+      expect(dotExtRes.status).toBe(200);
+      const dotExtBody = Schema.decodeUnknownSync(FromUrlResponseSchema)(await dotExtRes.json());
+      expect(dotExtBody.data.objectKey).toBe(
+        `workspaces/${wsId}/media/${dotExtBody.data.mediaId}/jpg`,
+      );
+      expect(isSafeMediaObjectKey(dotExtBody.data.objectKey, wsId)).toBe(true);
+
+      if (opStore !== undefined) {
+        const savedUpper = await Effect.runPromise(
+          opStore.getMediaAsset(wsId, upperBody.data.mediaId),
+        );
+        expect(savedUpper?.contentType).toBe("image/jpeg");
+        expect(savedUpper?.fileName).toBe("photo.JPG");
+
+        const savedDotExt = await Effect.runPromise(
+          opStore.getMediaAsset(wsId, dotExtBody.data.mediaId),
+        );
+        expect(savedDotExt?.contentType).toBe("image/jpeg");
+        expect(savedDotExt?.fileName).toBe("jpg");
+      }
     } finally {
       await dispose();
     }
