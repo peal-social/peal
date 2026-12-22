@@ -160,7 +160,7 @@ const classifyAdErrorByStatus = (status: number): AdAdapterErrorKind | null => {
   if (status === 400 || status === 404 || status === 409 || status === 422) {
     return "invalid_request";
   }
-  if (status >= 500) {
+  if (status >= 500 && status < 600) {
     return "network_error";
   }
   return null;

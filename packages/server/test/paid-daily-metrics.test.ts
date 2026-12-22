@@ -1,5 +1,12 @@
+import * as TikTokBusinessRetry from "@distilled.cloud/tiktok-business/Retry";
 import { describe, expect, it } from "@effect/vitest";
-import { ConnectAdAccount, CreateWorkspace, DisconnectAdAccount, PealApi } from "@peal/domain";
+import {
+  ConnectAdAccount,
+  CreateWorkspace,
+  DisconnectAdAccount,
+  Forbidden,
+  PealApi,
+} from "@peal/domain";
 import type { AdNetwork, AttributionWindow } from "@peal/shared/Ads";
 import { AdAccountId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
@@ -384,6 +391,7 @@ const makeWorkerHarness = (options: {
       baseMs,
       drain: runtime.control.drain,
       handler,
+      opStore,
       ownerHeaders,
       peal,
       platformStore,
@@ -929,10 +937,10 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
         expect(Exit.isFailure(injectionExit)).toBe(true);
         expect(queries.length).toBe(beforeInjection);
 
-        // 5. TikTok Ads & X Ads keep daily paid metrics disabled/excluded
+        // 5. TikTok Ads now exposes daily paid metrics; X Ads stays excluded
         const tiktok = makeTikTokAdsAdapter(httpClient);
         const xAds = makeXAdsAdapter(httpClient);
-        expect(tiktok.fetchDailyCampaignMetrics).toBeUndefined();
+        expect(tiktok.fetchDailyCampaignMetrics).toBeDefined();
         expect(xAds.fetchDailyCampaignMetrics).toBeUndefined();
       }),
   );
@@ -2057,6 +2065,795 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           }).pipe(Effect.provide(noStoreShared));
 
           expect(dailyFetchCalls).toBe(countBeforeNoStore);
+        }),
+      ),
+  );
+
+  it.effect(
+    "TikTokAdsAdapter.fetchDailyCampaignMetrics paginates 2 pages with STATUS_ALL, parses dates & purchase sums, converts USD/JPY/KWD, rejects >30d and >100 pages, and includes deleted campaigns in MTD",
+    () =>
+      Effect.gen(function* () {
+        const seenRequests: { readonly url: string }[] = [];
+        const httpClient = makeStubHttpClient(({ url }) => {
+          seenRequests.push({ url });
+          const parsed = new URL(url);
+          const page = Number(parsed.searchParams.get("page") ?? "1");
+          const advertiserId = parsed.searchParams.get("advertiser_id");
+          const dimensions = parsed.searchParams.get("dimensions") ?? "";
+
+          // MTD report (dimensions: ["campaign_id"]) with a deleted campaign
+          if (!dimensions.includes("stat_time_day")) {
+            return {
+              body: {
+                code: 0,
+                data: {
+                  list: [
+                    {
+                      dimensions: { campaign_id: "tt_active_1" },
+                      metrics: {
+                        campaign_name: "Active Campaign",
+                        clicks: "40",
+                        complete_payment: "2",
+                        conversion: "99",
+                        impressions: "1000",
+                        onsite_total_purchase: "1",
+                        onsite_total_purchase_value: "25.00",
+                        reach: "800",
+                        spend: "10.50",
+                        total_complete_payment_rate: "50.00",
+                        total_purchase: "-",
+                        total_purchase_value: "-",
+                      },
+                    },
+                    {
+                      dimensions: { campaign_id: "tt_deleted_2" },
+                      metrics: {
+                        campaign_name: "Deleted Campaign",
+                        clicks: "20",
+                        complete_payment: "1",
+                        conversion: "50",
+                        impressions: "500",
+                        spend: "14.68",
+                        total_complete_payment_rate: "30.00",
+                      },
+                    },
+                  ],
+                  page_info: { page: 1, page_size: 1000, total_number: 2, total_page: 1 },
+                },
+                message: "OK",
+              },
+            };
+          }
+
+          // Currency conversion test advertisers (14.68 in USD, JPY, KWD)
+          if (advertiserId === "adv_jpy" || advertiserId === "adv_kwd") {
+            return {
+              body: {
+                code: 0,
+                data: {
+                  list: [
+                    {
+                      dimensions: {
+                        campaign_id: `cmp_${advertiserId}`,
+                        stat_time_day: "2026-12-17 00:00:00",
+                      },
+                      metrics: {
+                        campaign_name: "Currency Test",
+                        clicks: "10",
+                        complete_payment: "1",
+                        impressions: "100",
+                        reach: "90",
+                        spend: "14.68",
+                        total_complete_payment_rate: "14.68",
+                      },
+                    },
+                  ],
+                  page_info: { page: 1, page_size: 1000, total_number: 1, total_page: 1 },
+                },
+                message: "OK",
+              },
+            };
+          }
+
+          // Multi-page daily report for adv_usd (2 pages, including malformed stat_time_day and "-" dashes)
+          if (page === 1) {
+            return {
+              body: {
+                code: 0,
+                data: {
+                  list: [
+                    {
+                      dimensions: {
+                        campaign_id: "tt_cmp_1",
+                        stat_time_day: "2026-12-16 00:00:00",
+                      },
+                      metrics: {
+                        campaign_name: "TikTok Launch",
+                        clicks: "55",
+                        complete_payment: "3",
+                        conversion: "999",
+                        impressions: "2400",
+                        onsite_total_purchase: "1",
+                        onsite_total_purchase_value: "10.25",
+                        reach: "1900",
+                        spend: "14.68",
+                        total_complete_payment_rate: "40.50",
+                        total_purchase: "2",
+                        total_purchase_value: "19.25",
+                      },
+                    },
+                    {
+                      dimensions: {
+                        campaign_id: "tt_cmp_malformed",
+                        stat_time_day: "not-a-valid-date",
+                      },
+                      metrics: {
+                        campaign_name: "Bad Date Row",
+                        clicks: "1",
+                        impressions: "10",
+                        spend: "1.00",
+                      },
+                    },
+                    {
+                      dimensions: {
+                        campaign_id: "tt_cmp_feb30",
+                        stat_time_day: "2026-02-30 00:00:00",
+                      },
+                      metrics: {
+                        campaign_name: "Impossible Date Row",
+                        clicks: "1",
+                        impressions: "10",
+                        spend: "1.00",
+                      },
+                    },
+                  ],
+                  page_info: { page: 1, page_size: 1000, total_number: 4, total_page: 2 },
+                },
+                message: "OK",
+              },
+            };
+          }
+
+          return {
+            body: {
+              code: 0,
+              data: {
+                list: [
+                  {
+                    dimensions: {
+                      campaign_id: "tt_cmp_2",
+                      stat_time_day: "2026-12-17 00:00:00",
+                    },
+                    metrics: {
+                      campaign_name: "TikTok Retargeting",
+                      clicks: "12",
+                      complete_payment: "-",
+                      conversion: "7",
+                      impressions: "800",
+                      onsite_total_purchase: "-",
+                      onsite_total_purchase_value: "-",
+                      reach: "-",
+                      spend: "5.00",
+                      total_complete_payment_rate: "-",
+                      total_purchase: "-",
+                      total_purchase_value: "-",
+                    },
+                  },
+                ],
+                page_info: { page: 2, page_size: 1000, total_number: 4, total_page: 2 },
+              },
+              message: "OK",
+            },
+          };
+        });
+
+        const tiktok = makeTikTokAdsAdapter(httpClient);
+        const fetchDaily = tiktok.fetchDailyCampaignMetrics;
+        expect(fetchDaily).toBeDefined();
+        if (fetchDaily === undefined) {
+          return;
+        }
+
+        const usdCreds: AdCredentials = {
+          accessToken: Redacted.make("tok_tt_daily"),
+          currency: "USD",
+          externalAccountId: "adv_usd",
+        };
+
+        // 1. Two-page daily fetch with purchase sum, dashes -> null, malformed dates skipped
+        const dailyRows = yield* fetchDaily({
+          attributionWindow: "7d_click",
+          conversionAction: "purchase",
+          credentials: usdCreds,
+          since: "2026-12-01",
+          until: "2026-12-30", // exactly 30 days -> accepted
+        });
+
+        expect(seenRequests).toHaveLength(2);
+        const req1 = new URL(seenRequests[0]?.url ?? "https://invalid.test");
+        expect(req1.searchParams.get("dimensions")).toBe('["campaign_id","stat_time_day"]');
+        expect(req1.searchParams.get("start_date")).toBe("2026-12-01");
+        expect(req1.searchParams.get("end_date")).toBe("2026-12-30");
+        expect(req1.searchParams.get("page_size")).toBe("1000");
+        expect(req1.searchParams.get("filtering")).toContain("STATUS_ALL");
+
+        // 2 valid rows (both malformed date rows skipped)
+        expect(dailyRows).toHaveLength(2);
+        expect(dailyRows[0]).toMatchObject({
+          campaignName: "TikTok Launch",
+          clicks: 55,
+          conversionAction: "purchase",
+          conversionValueMinorUnits: 7000, // 40.50 + 19.25 + 10.25 = 70.00 -> 7000 cents
+          conversions: 6, // 3 + 2 + 1 = 6 (ignores conversion=999)
+          currency: "USD",
+          day: "2026-12-16",
+          externalCampaignId: "tt_cmp_1",
+          impressions: 2400,
+          network: "tiktok",
+          reach: 1900,
+          spendMinorUnits: 1468, // 14.68 USD -> 1468
+        });
+        expect(dailyRows[1]).toMatchObject({
+          campaignName: "TikTok Retargeting",
+          clicks: 12,
+          conversionAction: "purchase",
+          conversionValueMinorUnits: null, // all "-" -> null
+          conversions: 0, // ignores conversion=7 for purchase
+          currency: "USD",
+          day: "2026-12-17",
+          externalCampaignId: "tt_cmp_2",
+          impressions: 800,
+          network: "tiktok",
+          reach: null, // "-" -> null
+          spendMinorUnits: 500,
+        });
+
+        // 2. Non-purchase conversionAction uses `conversion` with null value
+        const leadRows = yield* fetchDaily({
+          attributionWindow: "7d_click",
+          conversionAction: "lead",
+          credentials: usdCreds,
+          since: "2026-12-16",
+          until: "2026-12-17",
+        });
+        expect(leadRows[0]?.conversions).toBe(999);
+        expect(leadRows[0]?.conversionValueMinorUnits).toBeNull();
+        expect(leadRows[1]?.conversions).toBe(7);
+        expect(leadRows[1]?.conversionValueMinorUnits).toBeNull();
+
+        // 3. JPY and KWD minor-unit conversions for 14.68
+        const jpyRows = yield* fetchDaily({
+          attributionWindow: "7d_click",
+          conversionAction: "purchase",
+          credentials: {
+            accessToken: Redacted.make("tok_tt_jpy"),
+            currency: "JPY",
+            externalAccountId: "adv_jpy",
+          },
+          since: "2026-12-17",
+          until: "2026-12-17",
+        });
+        expect(jpyRows[0]?.spendMinorUnits).toBe(15);
+        expect(jpyRows[0]?.conversionValueMinorUnits).toBe(15);
+
+        const kwdRows = yield* fetchDaily({
+          attributionWindow: "7d_click",
+          conversionAction: "purchase",
+          credentials: {
+            accessToken: Redacted.make("tok_tt_kwd"),
+            currency: "KWD",
+            externalAccountId: "adv_kwd",
+          },
+          since: "2026-12-17",
+          until: "2026-12-17",
+        });
+        expect(kwdRows[0]?.spendMinorUnits).toBe(14_680);
+        expect(kwdRows[0]?.conversionValueMinorUnits).toBe(14_680);
+
+        // 4. 31-day range rejected BEFORE making any HTTP request
+        const countBefore31 = seenRequests.length;
+        const tooLongExit = yield* Effect.exit(
+          fetchDaily({
+            attributionWindow: "7d_click",
+            conversionAction: "purchase",
+            credentials: usdCreds,
+            since: "2026-12-01",
+            until: "2026-12-31", // 31 days
+          }),
+        );
+        expect(Exit.isFailure(tooLongExit)).toBe(true);
+        expect(seenRequests.length).toBe(countBefore31);
+
+        // 5. MTD report includes deleted campaigns (STATUS_ALL) and purchase mapping
+        yield* TestClock.setTime(Date.UTC(2026, 11, 18, 12, 0, 0));
+        const mtdCountBefore = seenRequests.length;
+        const mtdRows = yield* tiktok.fetchCampaignSnapshots({
+          attributionWindow: "7d_click",
+          conversionAction: "purchase",
+          credentials: usdCreds,
+        });
+        const mtdReq = new URL(seenRequests[mtdCountBefore]?.url ?? "https://invalid.test");
+        expect(mtdReq.searchParams.get("filtering")).toContain("STATUS_ALL");
+        expect(mtdRows).toHaveLength(2);
+        expect(mtdRows.map((row) => row.externalCampaignId)).toEqual([
+          "tt_active_1",
+          "tt_deleted_2",
+        ]);
+        expect(mtdRows.reduce((sum, row) => sum + row.spendUsdCents, 0)).toBe(2518); // 1050 + 1468
+        expect(mtdRows[0]?.conversions).toBe(3); // 2 + 1 (ignores conversion=99)
+        expect(mtdRows[0]?.conversionValueUsdCents).toBe(7500); // 50 + 25
+
+        // 6. >100 pages fails instead of returning a partial total
+        let overPageRequests = 0;
+        const overPageClient = makeStubHttpClient(({ url }) => {
+          overPageRequests += 1;
+          const page = Number(new URL(url).searchParams.get("page") ?? "1");
+          return {
+            body: {
+              code: 0,
+              data: {
+                list: [
+                  {
+                    dimensions: {
+                      campaign_id: `tt_p_${String(page)}`,
+                      stat_time_day: "2026-12-17 00:00:00",
+                    },
+                    metrics: { campaign_name: "Paged", spend: "1.00" },
+                  },
+                ],
+                page_info: { page, page_size: 1000, total_number: 101_000, total_page: 101 },
+              },
+              message: "OK",
+            },
+          };
+        });
+        const overPageAdapter = makeTikTokAdsAdapter(overPageClient);
+        const overPageDaily = overPageAdapter.fetchDailyCampaignMetrics;
+        expect(overPageDaily).toBeDefined();
+        if (overPageDaily !== undefined) {
+          const overPageExit = yield* Effect.exit(
+            overPageDaily({
+              attributionWindow: "7d_click",
+              conversionAction: "purchase",
+              credentials: usdCreds,
+              since: "2026-12-17",
+              until: "2026-12-17",
+            }),
+          );
+          expect(Exit.isFailure(overPageExit)).toBe(true);
+          expect(overPageRequests).toBe(100);
+        }
+      }),
+  );
+
+  it.effect(
+    "TikTokAdsAdapter maps every HTTP 200 TikTok return code in Spec 4D §3.3 to the right AdAdapterError kind",
+    () =>
+      Effect.gen(function* () {
+        const cases: readonly (readonly [number, AdAdapterError["kind"]])[] = [
+          [40_016, "rate_limited"],
+          [40_100, "rate_limited"],
+          [40_132, "rate_limited"],
+          [40_133, "rate_limited"],
+          [40_102, "auth_expired"],
+          [40_104, "auth_expired"],
+          [40_105, "auth_expired"],
+          [50_000, "network_error"],
+          [50_002, "network_error"],
+          [51_305, "network_error"],
+          [60_001, "network_error"],
+          [40_001, "permission_denied"],
+          [40_300, "permission_denied"],
+          [40_002, "invalid_request"],
+          [20_001, "invalid_request"],
+        ];
+
+        for (const [code, expectedKind] of cases) {
+          const httpClient = makeStubHttpClient(() => ({
+            body: { code, data: {}, message: `TikTok return code ${String(code)}` },
+            status: 200,
+          }));
+          const tiktok = makeTikTokAdsAdapter(httpClient);
+          const fetchDaily = tiktok.fetchDailyCampaignMetrics;
+          expect(fetchDaily).toBeDefined();
+          if (fetchDaily === undefined) {
+            return;
+          }
+
+          const result = yield* fetchDaily({
+            attributionWindow: "7d_click",
+            conversionAction: "purchase",
+            credentials: {
+              accessToken: Redacted.make("tok_tt_err"),
+              currency: "USD",
+              externalAccountId: "adv_err",
+            },
+            since: "2026-12-17",
+            until: "2026-12-17",
+          }).pipe(TikTokBusinessRetry.none, Effect.result);
+
+          expect(result._tag).toBe("Failure");
+          if (result._tag === "Failure") {
+            expect(result.failure.kind).toBe(expectedKind);
+            expect(result.failure.network).toBe("tiktok");
+          }
+        }
+      }),
+  );
+
+  it.effect(
+    "MetricsSyncWorker disconnects TikTok Ads account, deletes token, and audits connection.ads.revoked_upstream only when both report and advertiserInfo fail with auth_expired/permission_denied (never on Meta, rate limit, outage, or second-opinion success)",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const ttRevokedId = AdAccountId.make("ad_tt_revoked");
+          const ttSecondOkId = AdAccountId.make("ad_tt_second_ok");
+          const ttRateLimitId = AdAccountId.make("ad_tt_ratelimit");
+          const ttOutageId = AdAccountId.make("ad_tt_outage");
+          const metaAuthFailId = AdAccountId.make("ad_meta_auth_fail");
+
+          let metaCurrencyCalls = 0;
+          let ttRateLimitCurrencyCalls = 0;
+          let ttOutageCurrencyCalls = 0;
+
+          const makeHttpForTikTok = () =>
+            makeStubHttpClient(({ url }) => {
+              const parsed = new URL(url);
+              const isAdvertiserInfo = parsed.pathname.includes("advertiser/info");
+              const advertiserId = isAdvertiserInfo
+                ? (parsed.searchParams.get("advertiser_ids") ?? "")
+                : (parsed.searchParams.get("advertiser_id") ?? "");
+
+              if (advertiserId.includes("adv_revoked")) {
+                return { body: { code: 40_105, data: {}, message: "Access token revoked" } };
+              }
+              if (advertiserId.includes("adv_second_ok")) {
+                if (isAdvertiserInfo) {
+                  return {
+                    body: {
+                      code: 0,
+                      data: { list: [{ advertiser_id: "adv_second_ok", currency: "USD" }] },
+                      message: "OK",
+                    },
+                  };
+                }
+                return { body: { code: 40_105, data: {}, message: "Report token error" } };
+              }
+              if (advertiserId.includes("adv_ratelimit")) {
+                if (isAdvertiserInfo) {
+                  ttRateLimitCurrencyCalls += 1;
+                }
+                return { body: { code: 40_100, data: {}, message: "Rate limited" } };
+              }
+              if (advertiserId.includes("adv_outage")) {
+                if (isAdvertiserInfo) {
+                  ttOutageCurrencyCalls += 1;
+                }
+                return { body: { code: 50_000, data: {}, message: "Internal error" } };
+              }
+              return { body: { code: 0, data: { list: [] }, message: "OK" } };
+            });
+
+          const realTikTokAdapter = makeTikTokAdsAdapter(makeHttpForTikTok());
+          const harness = yield* makeWorkerHarness({
+            adapters: {
+              meta: {
+                applyAndVerify: () =>
+                  Effect.fail(
+                    new AdAdapterError({ kind: "unknown", network: "meta", reason: "unused" }),
+                  ),
+                fetchAccountCurrency: () => {
+                  metaCurrencyCalls += 1;
+                  return Effect.fail(
+                    new AdAdapterError({
+                      kind: "auth_expired",
+                      network: "meta",
+                      reason: "Meta token expired",
+                    }),
+                  );
+                },
+                fetchCampaignSnapshots: () =>
+                  Effect.fail(
+                    new AdAdapterError({
+                      kind: "auth_expired",
+                      network: "meta",
+                      reason: "Meta token expired",
+                    }),
+                  ),
+                network: "meta",
+                rollbackChange: () =>
+                  Effect.fail(
+                    new AdAdapterError({ kind: "unknown", network: "meta", reason: "unused" }),
+                  ),
+              },
+              tiktok: realTikTokAdapter,
+            },
+          });
+
+          for (const acct of [
+            {
+              externalAccountId: "adv_revoked",
+              id: ttRevokedId,
+              name: "TikTok Revoked",
+              network: "tiktok" as const,
+            },
+            {
+              externalAccountId: "adv_second_ok",
+              id: ttSecondOkId,
+              name: "TikTok Second Opinion OK",
+              network: "tiktok" as const,
+            },
+            {
+              externalAccountId: "adv_ratelimit",
+              id: ttRateLimitId,
+              name: "TikTok Rate Limited",
+              network: "tiktok" as const,
+            },
+            {
+              externalAccountId: "adv_outage",
+              id: ttOutageId,
+              name: "TikTok Outage",
+              network: "tiktok" as const,
+            },
+            {
+              externalAccountId: "act_meta_expired",
+              id: metaAuthFailId,
+              name: "Meta Expired",
+              network: "meta" as const,
+            },
+          ]) {
+            yield* connectTestAdAccount({
+              adAccountId: acct.id,
+              currency: "USD",
+              displayName: acct.name,
+              externalAccountId: acct.externalAccountId,
+              network: acct.network,
+              ownerHeaders: harness.ownerHeaders,
+              peal: harness.peal,
+              vault: harness.vault,
+              workspaceId: harness.workspaceId,
+            });
+          }
+          yield* harness.drain;
+
+          yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
+            TikTokBusinessRetry.none,
+            Effect.provide(harness.sharedLayer),
+          );
+          yield* harness.drain;
+
+          const adsView = yield* harness.peal.WorkspaceAds.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
+          });
+          // 1. Both calls 40105 on TikTok -> disconnected, token deleted, audit event recorded
+          expect(adsView?.accounts[ttRevokedId]?.status).toBe("disconnected");
+          const revokedToken = yield* harness.opStore.getEncryptedToken(ttRevokedId);
+          expect(revokedToken).toBeNull();
+
+          const auditEvents = yield* harness.opStore.listAuditEvents(harness.workspaceId, 50);
+          const revocationEvents = auditEvents.filter(
+            (event) =>
+              event.action === "connection.ads.revoked_upstream" && event.targetId === ttRevokedId,
+          );
+          expect(revocationEvents).toHaveLength(1);
+
+          // 2. 40105 followed by advertiser/info success -> stays connected & token kept
+          expect(adsView?.accounts[ttSecondOkId]?.status).toBe("connectedReadOnly");
+          const secondOkToken = yield* harness.opStore.getEncryptedToken(ttSecondOkId);
+          expect(secondOkToken).not.toBeNull();
+
+          // 3. 40100 rate limit & 50000 outage -> never call second opinion, stay connected
+          expect(ttRateLimitCurrencyCalls).toBe(0);
+          expect(ttOutageCurrencyCalls).toBe(0);
+          expect(adsView?.accounts[ttRateLimitId]?.status).toBe("connectedReadOnly");
+          expect(adsView?.accounts[ttOutageId]?.status).toBe("connectedReadOnly");
+          const rateLimitToken = yield* harness.opStore.getEncryptedToken(ttRateLimitId);
+          const outageToken = yield* harness.opStore.getEncryptedToken(ttOutageId);
+          expect(rateLimitToken).not.toBeNull();
+          expect(outageToken).not.toBeNull();
+
+          // 4. Meta auth_expired -> never calls second opinion, stays connected & token kept
+          expect(metaCurrencyCalls).toBe(0);
+          expect(adsView?.accounts[metaAuthFailId]?.status).toBe("connectedReadOnly");
+          const metaToken = yield* harness.opStore.getEncryptedToken(metaAuthFailId);
+          expect(metaToken).not.toBeNull();
+        }),
+      ),
+  );
+
+  it.effect(
+    "MetricsSyncWorker skips ad spend sync when currency resolution fails or returns null, and skips vault currency backfill when already set",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const failCurrId = AdAccountId.make("ad_curr_fail");
+          const nullCurrId = AdAccountId.make("ad_curr_null");
+          const knownCurrId = AdAccountId.make("ad_curr_known");
+          let snapshotCalls = 0;
+
+          const harness = yield* makeWorkerHarness({
+            adapters: {
+              meta: {
+                applyAndVerify: () =>
+                  Effect.fail(
+                    new AdAdapterError({ kind: "unknown", network: "meta", reason: "unused" }),
+                  ),
+                fetchAccountCurrency: (creds) =>
+                  creds.externalAccountId === "act_curr_fail"
+                    ? Effect.fail(
+                        new AdAdapterError({
+                          kind: "network_error",
+                          network: "meta",
+                          reason: "upstream 503",
+                        }),
+                      )
+                    : Effect.succeed(null),
+                fetchCampaignSnapshots: () => {
+                  snapshotCalls += 1;
+                  return Effect.succeed([]);
+                },
+                network: "meta",
+                rollbackChange: () =>
+                  Effect.fail(
+                    new AdAdapterError({ kind: "unknown", network: "meta", reason: "unused" }),
+                  ),
+              },
+            },
+          });
+
+          for (const acct of [
+            { currency: undefined, ext: "act_curr_fail", id: failCurrId },
+            { currency: undefined, ext: "act_curr_null", id: nullCurrId },
+            { currency: "USD" as const, ext: "act_curr_known", id: knownCurrId },
+          ]) {
+            yield* harness.vault.storeAdCredential({
+              accountRefId: acct.id,
+              credentials: {
+                accessToken: Redacted.make(`tok_${acct.id}`),
+                ...(acct.currency !== undefined ? { currency: acct.currency } : {}),
+                externalAccountId: acct.ext,
+              },
+              expiresAtMs: null,
+              network: "meta",
+              refreshToken: null,
+              workspaceId: harness.workspaceId,
+            });
+          }
+
+          let backfillCalls = 0;
+          const spyVault = Layer.succeed(TokenVault, {
+            ...harness.vault,
+            updateAdAccountCurrency: (wsId, accountId, ccy) => {
+              backfillCalls += 1;
+              return harness.vault.updateAdAccountCurrency(wsId, accountId, ccy);
+            },
+          });
+
+          yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
+            Effect.provide([harness.sharedLayer, spyVault]),
+          );
+
+          // Only knownCurrId fetches snapshots (both failCurrId and nullCurrId skipped), and no redundant backfill occurs
+          expect(snapshotCalls).toBe(1);
+          expect(backfillCalls).toBe(0);
+        }),
+      ),
+  );
+
+  it.effect(
+    "MetricsSyncWorker keeps token and skips revoked audit event when DisconnectAdAccount fails once, retries cleanly on next sync, and still deletes orphan tokens on AdAccountNotFound",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const retryAcctId = AdAccountId.make("ad_tt_disc_retry");
+          const orphanAcctId = AdAccountId.make("ad_tt_orphan_tok");
+
+          const revokedClient = makeStubHttpClient(() => ({
+            body: { code: 40_105, data: {}, message: "Access token revoked" },
+          }));
+          const harness = yield* makeWorkerHarness({
+            adapters: {
+              tiktok: makeTikTokAdsAdapter(revokedClient),
+            },
+          });
+
+          // 1. Connected TikTok account whose DisconnectAdAccount will fail once
+          yield* connectTestAdAccount({
+            adAccountId: retryAcctId,
+            currency: "USD",
+            displayName: "TikTok Disconnect Retry",
+            externalAccountId: "adv_disc_retry",
+            network: "tiktok",
+            ownerHeaders: harness.ownerHeaders,
+            peal: harness.peal,
+            vault: harness.vault,
+            workspaceId: harness.workspaceId,
+          });
+
+          // 2. Orphan TikTok token with no AdAccount aggregate (DisconnectAdAccount -> AdAccountNotFound)
+          yield* harness.vault.storeAdCredential({
+            accountRefId: orphanAcctId,
+            credentials: {
+              accessToken: Redacted.make("tok_orphan_tt"),
+              currency: "USD",
+              externalAccountId: "adv_orphan_tt",
+            },
+            expiresAtMs: null,
+            network: "tiktok",
+            refreshToken: null,
+            workspaceId: harness.workspaceId,
+          });
+          yield* harness.drain;
+
+          let failOnce = true;
+          const flakyDisconnectPeal = Layer.succeed(PealApi.Client, {
+            ...harness.peal,
+            DisconnectAdAccount: (cmd, opts) => {
+              if (cmd.adAccountId === retryAcctId && failOnce) {
+                failOnce = false;
+                return Effect.fail(
+                  new Forbidden({ reason: "Simulated transient disconnect failure" }),
+                );
+              }
+              return harness.peal.DisconnectAdAccount(cmd, opts);
+            },
+          });
+
+          // Sync 1: DisconnectAdAccount fails for retryAcctId -> token & connectedReadOnly stay intact, 0 audit events for retryAcctId;
+          // orphanAcctId hits AdAccountNotFound -> orphan token IS deleted & audited!
+          yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
+            TikTokBusinessRetry.none,
+            Effect.provide([harness.sharedLayer, flakyDisconnectPeal]),
+          );
+          yield* harness.drain;
+
+          const adsAfterSync1 = yield* harness.peal.WorkspaceAds.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
+          });
+          expect(adsAfterSync1?.accounts[retryAcctId]?.status).toBe("connectedReadOnly");
+          const retryTokenAfterSync1 = yield* harness.opStore.getEncryptedToken(retryAcctId);
+          expect(retryTokenAfterSync1).not.toBeNull();
+          const orphanTokenAfterSync1 = yield* harness.opStore.getEncryptedToken(orphanAcctId);
+          expect(orphanTokenAfterSync1).toBeNull();
+
+          const auditsAfterSync1 = yield* harness.opStore.listAuditEvents(harness.workspaceId, 50);
+          expect(
+            auditsAfterSync1.filter(
+              (event) =>
+                event.action === "connection.ads.revoked_upstream" &&
+                event.targetId === retryAcctId,
+            ),
+          ).toHaveLength(0);
+          expect(
+            auditsAfterSync1.filter(
+              (event) =>
+                event.action === "connection.ads.revoked_upstream" &&
+                event.targetId === orphanAcctId,
+            ),
+          ).toHaveLength(1);
+
+          // Sync 2: DisconnectAdAccount succeeds for retryAcctId -> disconnected, token deleted, audit event recorded!
+          yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
+            TikTokBusinessRetry.none,
+            Effect.provide([harness.sharedLayer, flakyDisconnectPeal]),
+          );
+          yield* harness.drain;
+
+          const adsAfterSync2 = yield* harness.peal.WorkspaceAds.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
+          });
+          expect(adsAfterSync2?.accounts[retryAcctId]?.status).toBe("disconnected");
+          const retryTokenAfterSync2 = yield* harness.opStore.getEncryptedToken(retryAcctId);
+          expect(retryTokenAfterSync2).toBeNull();
+
+          const auditsAfterSync2 = yield* harness.opStore.listAuditEvents(harness.workspaceId, 50);
+          expect(
+            auditsAfterSync2.filter(
+              (event) =>
+                event.action === "connection.ads.revoked_upstream" &&
+                event.targetId === retryAcctId,
+            ),
+          ).toHaveLength(1);
         }),
       ),
   );

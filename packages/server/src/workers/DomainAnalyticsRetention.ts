@@ -271,7 +271,7 @@ export const cleanupStaleXDomainMetrics = (input: {
   );
 };
 
-const discoverRetentionWorkspaces = (
+export const discoverRetentionWorkspaces = (
   store: OperationalStore["Service"],
   maybeSql: Option.Option<SqlClient>,
 ): Effect.Effect<readonly string[]> =>

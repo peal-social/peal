@@ -1,10 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
+  AdAccount,
   ChangeQueueSlots,
   CompactPostMetricSnapshot,
+  ConnectAdAccount,
   ConnectSocialAccount,
   CreatePost,
   CreateWorkspace,
+  DisconnectAdAccount,
   DisconnectSocialAccount,
   EraseWorkspace,
   ForgetOrganicPostMetrics,
@@ -13,8 +16,11 @@ import {
   PostMetricSnapshot,
   PurgePostMetricSnapshot,
   RecordOrganicPostMetrics,
+  RecordPaidCampaignSnapshot,
   RegisterWebhookEndpoint,
   SchedulePost,
+  SyncAdAccountMonthSpend,
+  workspacePaidCampaignKey,
 } from "@peal/domain";
 import {
   AdAdapterRegistryLive,
@@ -56,6 +62,8 @@ import {
 } from "@peal/server";
 import type { PlatformStore } from "@peal/server";
 import {
+  AdAccountId,
+  AdCampaignId,
   PostId,
   PostTargetId,
   SocialAccountId,
@@ -3142,6 +3150,282 @@ describePostgres(
 
               // Clean up synthetic test records from shared dev Postgres
               yield* opStore.deleteWorkspaceData(wsCross);
+              yield* sql`DELETE FROM alchemy_domain_objects WHERE object LIKE ${`%${escapeLike(suffix)}%`}`;
+            }).pipe(Effect.provide(stackLayer))
+          );
+        }),
+      { timeout: 60_000 }
+    );
+
+    it.live(
+      "PR 4D-1 (live Postgres 18): purges paid campaign snapshots and scrubs disconnected ad accounts so no metrics, spend totals, account names, or external account IDs remain in alchemy_domain_objects (only opaque framework bookkeeping pointers)",
+      () =>
+        Effect.gen(function* runPaidDataDeletionProof() {
+          const databaseUrl = postgresUrl;
+
+          if (databaseUrl === undefined || databaseUrl.length === 0) {
+            return;
+          }
+
+          const suffix = `pr4d1_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+          const wsId = WorkspaceId.make(`ws_paid_del_${suffix}`);
+          const ownerId = UserId.make(`usr_paid_del_${suffix}`);
+          const discAcct = AdAccountId.make(`ad_tt_del_${suffix}`);
+          const keepAcct = AdAccountId.make(`ad_meta_keep_${suffix}`);
+          const discCampaignId = AdCampaignId.make(`camp_secret_${suffix}`);
+          const keepCampaignId = AdCampaignId.make(`camp_keep_${suffix}`);
+          const discExtAccountId = `tt_ext_secret_${suffix}`;
+          const discDisplayName = `Secret Brand TikTok ${suffix}`;
+          const keepExtAccountId = `act_keep_${suffix}`;
+          const keepDisplayName = `Active Brand Meta ${suffix}`;
+          const stackLayer = buildPostgresStackLayer(databaseUrl);
+
+          yield* Effect.scoped(
+            Effect.gen(function* verifyPostgresPaidDeletion() {
+              const peal = yield* PealApi.Client;
+              const auth = yield* AuthService;
+              const sql = yield* SqlClient;
+              const opStore = yield* OperationalStore;
+              const vault = yield* TokenVault;
+
+              yield* opStore.upsertMembership({
+                email: `paid-del-${suffix}@peal.example`,
+                mfaEnabled: true,
+                name: "Paid Deletion Owner",
+                role: "owner",
+                userId: ownerId,
+                workspaceId: wsId,
+              });
+              yield* auth.registerSession({
+                role: "owner",
+                secondFactor: true,
+                token: `pg_paid_del_${suffix}`,
+                userId: ownerId,
+                workspaceId: wsId,
+              });
+
+              const ownerHeaders = Headers.fromInput({
+                authorization: `Bearer pg_paid_del_${suffix}`,
+              });
+
+              const sysHeaders =
+                yield* auth.internalSystemHeaders("pg-paid-del");
+
+              const syncedAt = DateTime.makeUnsafe(Date.now());
+
+              for (const acct of [
+                {
+                  adAccountId: discAcct,
+                  campaignId: discCampaignId,
+                  displayName: discDisplayName,
+                  externalAccountId: discExtAccountId,
+                  network: "tiktok" as const,
+                  spendCents: 48_900,
+                },
+                {
+                  adAccountId: keepAcct,
+                  campaignId: keepCampaignId,
+                  displayName: keepDisplayName,
+                  externalAccountId: keepExtAccountId,
+                  network: "meta" as const,
+                  spendCents: 12_300,
+                },
+              ]) {
+                yield* peal.ConnectAdAccount(
+                  new ConnectAdAccount({
+                    adAccountId: acct.adAccountId,
+                    currency: "USD",
+                    defaultAttributionWindow: "7d_click",
+                    displayName: acct.displayName,
+                    externalAccountId: acct.externalAccountId,
+                    network: acct.network,
+                    vaultRef: `vault/${acct.adAccountId}`,
+                    workspaceId: wsId,
+                  }),
+                  { consistency: "strong", headers: ownerHeaders }
+                );
+                yield* vault.storeAdCredential({
+                  accountRefId: acct.adAccountId,
+                  credentials: {
+                    accessToken: Redacted.make(`tok_${acct.adAccountId}`),
+                    currency: "USD",
+                    externalAccountId: acct.externalAccountId,
+                  },
+                  expiresAtMs: null,
+                  network: acct.network,
+                  refreshToken: null,
+                  workspaceId: wsId,
+                });
+                yield* peal.SyncAdAccountMonthSpend(
+                  new SyncAdAccountMonthSpend({
+                    adAccountId: acct.adAccountId,
+                    currency: "USD",
+                    currentMonthSpendCents: acct.spendCents,
+                    workspaceId: wsId,
+                  }),
+                  { consistency: "strong", headers: sysHeaders }
+                );
+                yield* peal.RecordPaidCampaignSnapshot(
+                  new RecordPaidCampaignSnapshot({
+                    row: {
+                      adAccountId: acct.adAccountId,
+                      attributionWindow: "7d_click",
+                      campaignId: acct.campaignId,
+                      clicks: 88,
+                      conversionAction: "purchase",
+                      conversions: 7,
+                      currency: "USD",
+                      impressions: 5400,
+                      linkedPostId: null,
+                      network: acct.network,
+                      spendCents: acct.spendCents,
+                    },
+                    syncedAt,
+                    workspaceId: wsId,
+                  }),
+                  { consistency: "strong", headers: sysHeaders }
+                );
+              }
+
+              // Wait for both views to project the seeded data before disconnecting
+              const viewsSeeded = yield* waitForSqlCondition(
+                Effect.gen(function* viewsSeeded() {
+                  const [adsView, analyticsView] = yield* Effect.all([
+                    peal.WorkspaceAds.get(wsId, { headers: sysHeaders }),
+                    peal.WorkspaceAnalytics.get(wsId, { headers: sysHeaders }),
+                  ]);
+
+                  return (
+                    adsView?.accounts[discAcct]?.currentMonthSpendCents ===
+                      48_900 &&
+                    analyticsView?.paidCampaigns[
+                      workspacePaidCampaignKey(discAcct, discCampaignId)
+                    ]?.spendCents === 48_900
+                  );
+                })
+              );
+
+              expect(viewsSeeded).toBe(true);
+
+              // Disconnect the TikTok account, then re-seed its token to simulate a failed REST token deletion (proving step 1 repair)
+              yield* peal.DisconnectAdAccount(
+                new DisconnectAdAccount({
+                  adAccountId: discAcct,
+                  workspaceId: wsId,
+                }),
+                { consistency: "strong", headers: ownerHeaders }
+              );
+              yield* vault.storeAdCredential({
+                accountRefId: discAcct,
+                credentials: {
+                  accessToken: Redacted.make(`tok_${discAcct}`),
+                  currency: "USD",
+                  externalAccountId: discExtAccountId,
+                },
+                expiresAtMs: null,
+                network: "tiktok",
+                refreshToken: null,
+                workspaceId: wsId,
+              });
+
+              // Wait for WorkspaceAds view to observe disconnected status
+              const discProjected = yield* waitForSqlCondition(
+                peal.WorkspaceAds.get(wsId, { headers: sysHeaders }).pipe(
+                  Effect.map(
+                    (view) =>
+                      view?.accounts[discAcct]?.status === "disconnected"
+                  )
+                )
+              );
+
+              expect(discProjected).toBe(true);
+
+              // Run the hourly retention sweep
+              const summary = yield* runScheduledJobRetentionOnce();
+              expect(summary.leftoverAdTokensDeleted).toBeGreaterThanOrEqual(1);
+              expect(summary.domainPaidCampaignsPurged).toBeGreaterThanOrEqual(
+                1
+              );
+              expect(
+                summary.disconnectedAdAccountsScrubbed
+              ).toBeGreaterThanOrEqual(1);
+
+              // Wait for all rewrite revisions to settle in Postgres `alchemy_domain_objects`:
+              // 1. ZERO rows anywhere (any key) may contain the scrubbed account's externalAccountId,
+              //    displayName, or disconnected spend total (48900).
+              // 2. ZERO event/in/entry rows OR view/aggregate `snapshot.state` payloads may contain
+              //    the purged campaignId (only opaque aggregate-ID checkpoints/directory pointers stay).
+              const findLeakingRows = () =>
+                sql<{ readonly key: string; readonly object: string }>`
+                  SELECT object, key
+                  FROM alchemy_domain_objects
+                  WHERE value LIKE ${`%${escapeLike(discExtAccountId)}%`}
+                     OR value LIKE ${`%${escapeLike(discDisplayName)}%`}
+                     OR value LIKE '%"spendCents":48900%'
+                     OR value LIKE '%"currentMonthSpendCents":48900%'
+                     OR (
+                       (starts_with(key, 'event:') OR starts_with(key, 'in:') OR starts_with(key, 'entry:'))
+                       AND value LIKE ${`%${escapeLike(discCampaignId)}%`}
+                     )
+                     OR (
+                       key = 'snapshot'
+                       AND (value::jsonb -> 'state')::text LIKE ${`%${escapeLike(discCampaignId)}%`}
+                     )
+                `;
+
+              yield* waitForSqlCondition(
+                findLeakingRows().pipe(Effect.map((rows) => rows.length === 0)),
+                80
+              );
+
+              const leakingRows = yield* findLeakingRows();
+              expect(leakingRows).toEqual([]);
+
+              // Confirm views and aggregate state reflect scrubbed disconnected account and untouched active account
+              const adAccounts = yield* AdAccount;
+
+              const [adsAfter, analyticsAfter, discAggState] =
+                yield* Effect.all([
+                  peal.WorkspaceAds.get(wsId, { headers: sysHeaders }),
+                  peal.WorkspaceAnalytics.get(wsId, { headers: sysHeaders }),
+                  adAccounts.get(discAcct),
+                ]);
+
+              expect(adsAfter?.accounts[discAcct]?.displayName).toBe(
+                "Disconnected ad account"
+              );
+              expect(adsAfter?.accounts[discAcct]?.currentMonthSpendCents).toBe(
+                0
+              );
+              expect(discAggState._tag).toBe("Connected");
+
+              if (discAggState._tag === "Connected") {
+                expect(discAggState.displayName).toBe(
+                  "Disconnected ad account"
+                );
+                expect(discAggState.externalAccountId).toBe("removed");
+                expect(discAggState.currentMonthSpendCents).toBe(0);
+              }
+
+              expect(adsAfter?.accounts[keepAcct]?.displayName).toBe(
+                keepDisplayName
+              );
+              expect(adsAfter?.accounts[keepAcct]?.currentMonthSpendCents).toBe(
+                12_300
+              );
+              expect(
+                analyticsAfter?.paidCampaigns[
+                  workspacePaidCampaignKey(discAcct, discCampaignId)
+                ]
+              ).toBeUndefined();
+              expect(
+                analyticsAfter?.paidCampaigns[
+                  workspacePaidCampaignKey(keepAcct, keepCampaignId)
+                ]?.spendCents
+              ).toBe(12_300);
+
+              // Clean up synthetic test records from Postgres
+              yield* opStore.deleteWorkspaceData(wsId);
               yield* sql`DELETE FROM alchemy_domain_objects WHERE object LIKE ${`%${escapeLike(suffix)}%`}`;
             }).pipe(Effect.provide(stackLayer))
           );

@@ -354,12 +354,6 @@ const renderConnectAdNetworkButtons = <M>(
     size: "sm",
     variant: "secondary",
   }),
-  PealButton(h, {
-    children: ["Connect TikTok Ads"],
-    onPress: onConnectAdNetwork("tiktok"),
-    size: "sm",
-    variant: "secondary",
-  }),
 ];
 
 const renderBoostCallout = <M>(

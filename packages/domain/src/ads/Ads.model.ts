@@ -18,7 +18,12 @@ import { CurrentActor } from "../shared/CurrentActor.context.ts";
 import { policyRetrySchedule } from "../shared/PolicyRetry.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
-import { AdAccount, AdCents, ReleaseAdAccountCommittedSpend } from "./AdAccount.aggregate.ts";
+import {
+  AdAccount,
+  AdCents,
+  ReleaseAdAccountCommittedSpend,
+  ScrubDisconnectedAdAccount,
+} from "./AdAccount.aggregate.ts";
 import {
   AdChangeApproved,
   AdChangeExecutionFailed,
@@ -583,6 +588,7 @@ export class Ads extends Domain.Model("Ads", {
   aggregates: [AdAccount, AdChangeProposal],
   decisions: [ApproveAdChangeDecision],
   policies: [AdChangeExecution, AdChangeWebhooks],
+  rewrites: [ScrubDisconnectedAdAccount],
   views: [WorkspaceAds],
 }) {}
 
