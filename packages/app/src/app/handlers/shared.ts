@@ -480,6 +480,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   OpenedNewPostForDate: { date: Schema.String },
   OpenedPostInComposer: { postId: Schema.String },
   OpenedReviewBatchPreview: {},
+  PickedNextQueueSlot: {},
   PickedUploadFile: {},
   PostSavedRemote: {
     draft: ComposerDraft,

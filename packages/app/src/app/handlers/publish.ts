@@ -3,6 +3,7 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { Command } from "effect/ui";
+import type { ComposerDraft } from "../../features/composer/ComposerView.ts";
 import {
   evaluateComposerDraft,
   makeDefaultComposerDraft,
@@ -43,6 +44,7 @@ import {
 import {
   dayOfWeekInZone,
   formatDateTimeInZone,
+  nextOpenQueueSlot,
   parseLocalDateTimeInput,
   scheduledEpochMsOf,
   scheduleForDateInZone,
@@ -439,6 +441,23 @@ const isCurrentComposerDraftForPost = (
   );
 };
 
+const applyComposerScheduledAt = (
+  draft: ComposerDraft,
+  value: string,
+  timeZone: string,
+): ComposerDraft => {
+  const parsedUtc = parseLocalDateTimeInput(value, timeZone);
+
+  return {
+    ...draft,
+    dayOfWeek: parsedUtc !== null ? dayOfWeekInZone(parsedUtc, timeZone) : draft.dayOfWeek,
+    scheduledAt: parsedUtc !== null ? DateTime.formatIso(parsedUtc) : null,
+    scheduledAtLabel:
+      parsedUtc !== null ? formatDateTimeInZone(parsedUtc, timeZone) : "Not scheduled",
+    scheduledAtLocal: value,
+  };
+};
+
 export const publishHandlers = {
   AddedQueueSlot: ($: AppUpdate<"AddedQueueSlot">) => {
     const workspace = activeWorkspaceOf($.model.snapshot);
@@ -515,22 +534,9 @@ export const publishHandlers = {
     { value }: AppMsg<"ChangedComposerScheduledAt">,
   ) => {
     const workspace = activeWorkspaceOf($.model.snapshot);
-    const parsedUtc = parseLocalDateTimeInput(value, workspace.timezone);
 
     return $.evolve({
-      composerDraft: {
-        ...$.model.composerDraft,
-        dayOfWeek:
-          parsedUtc !== null
-            ? dayOfWeekInZone(parsedUtc, workspace.timezone)
-            : $.model.composerDraft.dayOfWeek,
-        scheduledAt: parsedUtc !== null ? DateTime.formatIso(parsedUtc) : null,
-        scheduledAtLabel:
-          parsedUtc !== null
-            ? formatDateTimeInZone(parsedUtc, workspace.timezone)
-            : "Not scheduled",
-        scheduledAtLocal: value,
-      },
+      composerDraft: applyComposerScheduledAt($.model.composerDraft, value, workspace.timezone),
       composerSavedNotice: null,
     });
   },
@@ -959,6 +965,33 @@ export const publishHandlers = {
         params: { token },
       }).pipe(Command.asNoop),
     );
+  },
+
+  PickedNextQueueSlot: ($: AppUpdate<"PickedNextQueueSlot">) => {
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    const editingPostId = $.model.composerDraft.editingPostId;
+    const takenAt = workspace.posts
+      .filter((post) => post.status === "scheduled" && post.id !== editingPostId)
+      .map((post) => post.scheduledAt);
+    const nextLocal = nextOpenQueueSlot(
+      workspace.queueSlots ?? [],
+      workspace.timezone,
+      takenAt,
+      Effect.runSync(Clock.currentTimeMillis),
+    );
+    if (nextLocal === null) {
+      const seq = $.model.nextSeq;
+
+      return $.evolve({
+        nextSeq: seq + 1,
+        toasts: appendToast($.model.toasts, seq, "No open queue slot available", "info"),
+      });
+    }
+
+    return $.evolve({
+      composerDraft: applyComposerScheduledAt($.model.composerDraft, nextLocal, workspace.timezone),
+      composerSavedNotice: null,
+    });
   },
 
   PostSavedRemote: (

@@ -119,6 +119,7 @@ export interface ComposerViewOptions<M> {
   readonly onChangeTitle: (value: string) => M;
   readonly onChangeXOverride: (value: string) => M;
   readonly onMoveXLinkToReply: M;
+  readonly onPickNextQueueSlot?: M;
   readonly onRemoveXLinksForCloud: M;
   readonly onSaveDraft: M;
   readonly onSchedulePost: M;
@@ -342,7 +343,15 @@ export const ComposerStickyFooter = <M>(
             type: "datetime-local",
             value: scheduleInputValue,
           }),
-          h.div.class("flex h-10 items-center gap-2").children(
+          h.div.class("flex min-h-10 flex-wrap items-center gap-2").children(
+            options.onPickNextQueueSlot !== undefined &&
+              PealButton(h, {
+                children: ["Next queue slot"],
+                key: "composer-next-queue-slot",
+                onPress: options.onPickNextQueueSlot,
+                size: "sm",
+                variant: "secondary",
+              }),
             PealBadge(h, {
               label: options.timeZone,
               tone: "neutral",
