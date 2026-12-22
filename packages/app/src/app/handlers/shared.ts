@@ -156,6 +156,7 @@ const PublicReviewPostItemSchema = Schema.Struct({
   scheduledAtLabel: Schema.String,
   text: Schema.String,
   title: Schema.String,
+  xOverrideParts: Schema.optional(Schema.Array(PublicReviewPartSchema)),
   xOverrideText: Schema.optional(Schema.String),
   xReplyRemoved: Schema.optional(Schema.Boolean),
   xThreadFollowUpOverride: Schema.optional(Schema.String),
@@ -1772,6 +1773,14 @@ const extractPublicReviewTargetExtras = (
 
   return {
     ...(firstComment !== undefined && firstComment.length > 0 ? { firstComment } : {}),
+    ...(hasXOverrideParts
+      ? {
+          xOverrideParts: xOverrideParts.map((part) => ({
+            mediaIds: [...part.mediaIds],
+            text: part.text,
+          })),
+        }
+      : {}),
     ...(xOverrideText !== undefined && xOverrideText.trim().length > 0 ? { xOverrideText } : {}),
     ...(xReplyRemoved ? { xReplyRemoved: true } : {}),
     ...(xThreadFollowUpOverride !== undefined && xThreadFollowUpOverride.trim().length > 0
