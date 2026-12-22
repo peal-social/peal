@@ -144,6 +144,15 @@ const collectDocsSearchItems = (
   return results;
 };
 
+const collectEndpointItems = (): readonly SearchIndexEntry[] =>
+  listApiEndpoints().map((endpoint) => ({
+    description: `${endpoint.method === "SSE" ? "GET" : endpoint.method} ${endpoint.path}`,
+    href: endpoint.href,
+    keywords: ["api", "sdk", endpoint.groupLabel, endpoint.path],
+    section: "api",
+    title: `${endpoint.summary} (${endpoint.group}.${endpoint.sdkMethod})`,
+  }));
+
 export const GET: APIRoute = async () => {
   const [docs, blog, changelog] = await Promise.all([
     getCollection("docs"),
@@ -201,17 +210,8 @@ export const GET: APIRoute = async () => {
       title: "Changelog",
     },
     ...collectDocsSearchItems(docs),
+    ...collectEndpointItems(),
   ];
-
-  for (const endpoint of listApiEndpoints()) {
-    items.push({
-      description: `${endpoint.method === "SSE" ? "GET" : endpoint.method} ${endpoint.path}`,
-      href: endpoint.href,
-      keywords: ["api", "sdk", endpoint.groupLabel, endpoint.path],
-      section: "api",
-      title: `${endpoint.summary} (${endpoint.group}.${endpoint.sdkMethod})`,
-    });
-  }
 
   const publishedBlog = blog
     .filter((entry) => entry.data.draft !== true)

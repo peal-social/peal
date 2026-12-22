@@ -87,6 +87,70 @@ const findEndpoint = (
     .toSorted((left, right) => left.pathParams.length - right.pathParams.length)
     .find((endpoint) => matchesPath(endpoint.path, pathname));
 
+interface CurlCall {
+  readonly endpoint: ApiReferenceEndpoint | undefined;
+  readonly json: string | undefined;
+  readonly method: string;
+  readonly pathname: string;
+}
+
+const curlCallsIn = (code: string): readonly CurlCall[] =>
+  code.split(/^(?=curl )/mu).flatMap((command) => {
+    const pathname = /https:\/\/api\.peal\.social(?<path>\/v1\/[^"?\s]+)/u.exec(
+      command
+    )?.groups?.["path"];
+
+    if (pathname === undefined) {
+      return [];
+    }
+
+    const method =
+      /-X (?<method>[A-Z]+)/u.exec(command)?.groups?.["method"] ?? "GET";
+
+    const body = /-d (?<quote>['"])(?<json>\{[\s\S]*\})\k<quote>/u.exec(
+      command
+    )?.groups;
+
+    // Double-quoted bodies expand shell variables, so undo their escaping.
+    const json =
+      body?.["quote"] === '"'
+        ? body["json"]?.replaceAll('\\"', '"')
+        : body?.["json"];
+
+    return [
+      { endpoint: findEndpoint(method, pathname), json, method, pathname },
+    ];
+  });
+
+/** A field is only required in a sample when the sample includes its parent. */
+const hasParent = (name: string, used: readonly string[]): boolean =>
+  !name.includes(".") ||
+  used.includes(name.slice(0, name.lastIndexOf(".")).replace(/\[\]$/u, ""));
+
+const bodyProblems = (
+  endpoint: ApiReferenceEndpoint,
+  json: string
+): readonly string[] => {
+  const decoded = decodeObject(json);
+
+  if (decoded._tag === "None") {
+    return ["the body isn't valid JSON"];
+  }
+
+  const known = new Set(endpoint.bodyParams.map((param) => param.name));
+  const used = keyPaths(decoded.value);
+
+  const missing = endpoint.bodyParams.filter(
+    ({ name, required }) =>
+      required === true && hasParent(name, used) && !used.includes(name)
+  );
+
+  return [
+    ...used.filter((key) => !known.has(key)).map((key) => `unknown: ${key}`),
+    ...missing.map((param) => `missing: ${param.name}`),
+  ];
+};
+
 describe("documentation structure", () => {
   it("lists every page in the navigation exactly once", () => {
     expect(orderedPageIds.toSorted()).toStrictEqual(
@@ -109,73 +173,26 @@ describe("documentation structure", () => {
 
 describe("API samples in the docs", () => {
   it("calls endpoints that exist, with fields that exist", () => {
-    let checked = 0;
+    const calls = pages.flatMap(({ id, source }) =>
+      fencesOf(source, "bash")
+        .flatMap(curlCallsIn)
+        .map((call) => ({
+          ...call,
+          id,
+        }))
+    );
 
-    for (const { id, source } of pages) {
-      for (const code of fencesOf(source, "bash")) {
-        for (const command of code.split(/^(?=curl )/mu)) {
-          const url =
-            /https:\/\/api\.peal\.social(?<path>\/v1\/[^"?\s]+)/u.exec(command);
+    for (const { endpoint, id, json, method, pathname } of calls) {
+      expect(endpoint, `${id}: ${method} ${pathname}`).toBeDefined();
 
-          if (url === null) {
-            continue;
-          }
-
-          const method =
-            /-X (?<method>[A-Z]+)/u.exec(command)?.groups?.["method"] ?? "GET";
-
-          const endpoint = findEndpoint(method, url.groups?.["path"] ?? "");
-
-          expect(endpoint, `${id}: ${method} ${url[0]}`).toBeDefined();
-
-          // Double-quoted bodies expand shell variables, so undo their escaping first.
-          const body = /-d (?<quote>['"])(?<json>\{[\s\S]*\})\k<quote>/u.exec(
-            command
-          );
-
-          if (body !== null && endpoint !== undefined) {
-            const raw = body.groups?.["json"] ?? "";
-
-            const decoded = decodeObject(
-              body.groups?.["quote"] === '"' ? raw.replaceAll('\\"', '"') : raw
-            );
-
-            expect(decoded._tag, `${id}: body isn't valid JSON`).toBe("Some");
-
-            if (decoded._tag === "Some") {
-              const known = new Set(
-                endpoint.bodyParams.map((param) => param.name)
-              );
-
-              const used = keyPaths(decoded.value);
-
-              expect(
-                used.filter((key) => !known.has(key)),
-                id
-              ).toStrictEqual([]);
-              expect(
-                endpoint.bodyParams
-                  .filter((param) => param.required === true)
-                  .map((param) => param.name)
-                  // Only fields whose parent is present are required in this sample.
-                  .filter((name) => {
-                    const parent = name
-                      .slice(0, name.lastIndexOf("."))
-                      .replace(/\[\]$/u, "");
-
-                    return !name.includes(".") || used.includes(parent);
-                  })
-                  .filter((name) => !used.includes(name)),
-                id
-              ).toStrictEqual([]);
-              checked += 1;
-            }
-          }
-        }
+      if (json !== undefined && endpoint !== undefined) {
+        expect(bodyProblems(endpoint, json), id).toStrictEqual([]);
       }
     }
 
-    expect(checked).toBeGreaterThan(4);
+    expect(
+      calls.filter((call) => call.json !== undefined).length
+    ).toBeGreaterThan(4);
   });
 
   it("uses SDK methods that exist and that an API key may call", () => {

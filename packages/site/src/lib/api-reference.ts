@@ -402,6 +402,29 @@ const sampleRecordKeys: ReadonlyMap<string, string> = new Map([
   ["proposals", "prop_meta_01"],
 ]);
 
+const enumExample = (
+  schema: JsonObject,
+  sample: Json | undefined
+): Json | undefined => {
+  const values = listAt(schema, "enum");
+
+  return sample !== undefined && values.includes(sample) ? sample : values[0];
+};
+
+const scalarExample = (schema: JsonObject): Json => {
+  const { minimum, type } = schema;
+
+  if (type === "boolean") {
+    return true;
+  }
+
+  if (type === "integer" || type === "number") {
+    return isNumber(minimum) && minimum > 0 ? minimum : 0;
+  }
+
+  return type === "null" ? null : "string";
+};
+
 const makeSchemaTools = (components: JsonObject): SchemaTools => {
   const resolve = (schema: JsonObject): JsonObject => {
     const ref = textAt(schema, "$ref");
@@ -537,13 +560,10 @@ const makeSchemaTools = (components: JsonObject): SchemaTools => {
   const exampleOf: SchemaTools["exampleOf"] = (schema, name, depth = 0) => {
     const sample = sampleValues.get(name);
     const resolved = resolve(schema);
-    const values = listAt(resolved, "enum");
-    const [firstValue] = values;
+    const allowed = enumExample(resolved, sample);
 
-    if (firstValue !== undefined) {
-      return sample !== undefined && values.includes(sample)
-        ? sample
-        : firstValue;
+    if (allowed !== undefined) {
+      return allowed;
     }
 
     const { type } = resolved;
@@ -568,17 +588,7 @@ const makeSchemaTools = (components: JsonObject): SchemaTools => {
       return exampleObject(resolved, name, depth);
     }
 
-    if (type === "boolean") {
-      return true;
-    }
-
-    if (type === "integer" || type === "number") {
-      const { minimum } = resolved;
-
-      return isNumber(minimum) && minimum > 0 ? minimum : 0;
-    }
-
-    return type === "null" ? null : "string";
+    return scalarExample(resolved);
   };
 
   return { exampleOf, flatten };
@@ -589,10 +599,23 @@ const indentAfterFirst = (text: string, spaces: number): string =>
 
 const IDENTIFIER_RE = /^[A-Za-z_$][\w$]*$/u;
 
-const toTypeScript = (value: Json, depth = 0): string => {
-  const pad = "  ".repeat(depth + 1);
-  const close = "  ".repeat(depth);
+/** Wraps entries in braces, one per line. */
+const formatObject = (
+  value: JsonObject,
+  indent: string,
+  depth: number,
+  formatEntry: (key: string, item: Json) => string
+): string => {
+  const lines = Object.entries(value).map(
+    ([key, item]) => `${indent.repeat(depth + 1)}${formatEntry(key, item)},\n`
+  );
 
+  return lines.length === 0
+    ? "{}"
+    : `{\n${lines.join("")}${indent.repeat(depth)}}`;
+};
+
+const toTypeScript = (value: Json, depth = 0): string => {
   if (isList(value)) {
     return value.length === 0
       ? "[]"
@@ -600,25 +623,19 @@ const toTypeScript = (value: Json, depth = 0): string => {
   }
 
   if (isObject(value)) {
-    const entries = Object.entries(value);
-
-    return entries.length === 0
-      ? "{}"
-      : `{\n${entries
-          .map(
-            ([key, item]) =>
-              `${pad}${IDENTIFIER_RE.test(key) ? key : JSON.stringify(key)}: ${toTypeScript(item, depth + 1)},`
-          )
-          .join("\n")}\n${close}}`;
+    return formatObject(
+      value,
+      "  ",
+      depth,
+      (key, item) =>
+        `${IDENTIFIER_RE.test(key) ? key : JSON.stringify(key)}: ${toTypeScript(item, depth + 1)}`
+    );
   }
 
   return JSON.stringify(value);
 };
 
 const toPython = (value: Json, depth = 0): string => {
-  const pad = "    ".repeat(depth + 1);
-  const close = "    ".repeat(depth);
-
   if (value === null) {
     return "None";
   }
@@ -634,22 +651,18 @@ const toPython = (value: Json, depth = 0): string => {
   }
 
   if (isObject(value)) {
-    const entries = Object.entries(value);
-
-    return entries.length === 0
-      ? "{}"
-      : `{\n${entries
-          .map(
-            ([key, item]) =>
-              `${pad}"${snake(key)}": ${toPython(item, depth + 1)},`
-          )
-          .join("\n")}\n${close}}`;
+    return formatObject(
+      value,
+      "    ",
+      depth,
+      (key, item) => `"${snake(key)}": ${toPython(item, depth + 1)}`
+    );
   }
 
   return JSON.stringify(value);
 };
 
-const buildRequestTabs = (input: {
+interface RequestInput {
   readonly access: ApiAccess;
   readonly body: Json | undefined;
   readonly group: string;
@@ -658,51 +671,61 @@ const buildRequestTabs = (input: {
   readonly pathNames: readonly string[];
   readonly sdkMethod: string;
   readonly streaming: boolean;
-}): readonly ApiEndpointRequestTab[] => {
-  // An API key can never call these, so a copy-paste example would only return a 403.
-  if (input.access.kind === "session") {
-    return [];
-  }
+}
 
-  const samplePathValue = (name: string): string => {
-    const sample = sampleValues.get(name);
+const samplePathValue = (name: string): string => {
+  const sample = sampleValues.get(name);
 
-    return isText(sample) ? sample : `${snake(name)}_123`;
-  };
+  return isText(sample) ? sample : `${snake(name)}_123`;
+};
 
-  const pathValues = input.pathNames.map((name) =>
-    JSON.stringify(samplePathValue(name))
-  );
+const quotedPathValues = (input: RequestInput): readonly string[] =>
+  input.pathNames.map((name) => JSON.stringify(samplePathValue(name)));
 
-  const tsArgs = [
-    ...pathValues,
+const typeScriptSample = (input: RequestInput): string => {
+  const args = [
+    ...quotedPathValues(input),
     ...(input.body === undefined ? [] : [toTypeScript(input.body)]),
   ].join(", ");
 
-  const tsCall = `peal.${input.group}.${input.sdkMethod}(${tsArgs})`;
+  const call = `peal.${input.group}.${input.sdkMethod}(${args})`;
+
+  return input.streaming
+    ? `for await (const event of await ${call}) {\n  console.log(event);\n}`
+    : `const result = await ${call};`;
+};
+
+const pythonSample = (input: RequestInput): string => {
+  const pathValues = quotedPathValues(input);
   const bodyEntries = isObject(input.body) ? Object.entries(input.body) : [];
 
-  const pyArgs = [
+  const lines = [
     ...pathValues.map((value) => `    ${value},`),
     ...bodyEntries.map(
       ([key, value]) => `    ${snake(key)}=${toPython(value, 1)},`
     ),
   ];
 
-  const pyArgList =
+  const args =
     bodyEntries.length === 0
       ? pathValues.join(", ")
-      : `\n${pyArgs.join("\n")}\n`;
+      : `\n${lines.join("\n")}\n`;
 
-  const pyCall = `client.${snake(input.group)}.${snake(input.sdkMethod)}(${pyArgList})`;
+  const call = `client.${snake(input.group)}.${snake(input.sdkMethod)}(${args})`;
 
+  return input.streaming
+    ? `for event in ${call}:\n    print(event)`
+    : `result = ${call}`;
+};
+
+const curlSample = (input: RequestInput): string => {
   let concretePath = input.path;
 
   for (const name of input.pathNames) {
     concretePath = concretePath.replace(`{${name}}`, samplePathValue(name));
   }
 
-  const curl = [
+  return [
     `curl${input.streaming ? " -N" : ""}${input.httpMethod === "GET" ? "" : ` -X ${input.httpMethod}`} "https://api.peal.social${concretePath}"`,
     ...(input.access.kind === "public"
       ? []
@@ -714,27 +737,29 @@ const buildRequestTabs = (input: {
           `  -d '${indentAfterFirst(JSON.stringify(input.body, null, 2).replaceAll("'", String.raw`'\''`), 2)}'`,
         ]),
   ].join(" \\\n");
-
-  return [
-    {
-      code: input.streaming
-        ? `for await (const event of await ${tsCall}) {\n  console.log(event);\n}`
-        : `const result = await ${tsCall};`,
-      id: "ts",
-      label: "TypeScript",
-      lang: "ts",
-    },
-    {
-      code: input.streaming
-        ? `for event in ${pyCall}:\n    print(event)`
-        : `result = ${pyCall}`,
-      id: "py",
-      label: "Python",
-      lang: "python",
-    },
-    { code: curl, id: "curl", label: "cURL", lang: "bash" },
-  ];
 };
+
+/** An API key can never call session endpoints, so a sample would only return a 403. */
+const buildRequestTabs = (
+  input: RequestInput
+): readonly ApiEndpointRequestTab[] =>
+  input.access.kind === "session"
+    ? []
+    : [
+        {
+          code: typeScriptSample(input),
+          id: "ts",
+          label: "TypeScript",
+          lang: "ts",
+        },
+        {
+          code: pythonSample(input),
+          id: "py",
+          label: "Python",
+          lang: "python",
+        },
+        { code: curlSample(input), id: "curl", label: "cURL", lang: "bash" },
+      ];
 
 const HTTP_METHODS: readonly (readonly [
   key: string,
@@ -784,6 +809,79 @@ const paramRows = (
       };
     });
 
+const jsonContentOf = (container: JsonObject): JsonObject =>
+  objectAt(objectAt(container, "content"), "application/json");
+
+const errorsOf = (responses: JsonObject): ApiReferenceEndpoint["errors"] =>
+  Object.entries(responses).flatMap(([code, response]) => {
+    const status = Number(code);
+    const names = isObject(response) ? errorNamesOf(status, response) : [];
+
+    return names.length === 0 ? [] : [{ names, status }];
+  });
+
+const responseSample = (
+  responses: JsonObject,
+  streaming: boolean,
+  tools: SchemaTools
+): Pick<ApiReferenceEndpoint, "responseExample" | "responseLang"> => {
+  if (streaming) {
+    return {
+      responseExample:
+        'event: snapshot\ndata: {"state":{…},"cursor":1,"position":{"stream":"workspace:ws_northstar","seq":1}}',
+      responseLang: "text",
+    };
+  }
+
+  const json = jsonContentOf(objectAt(responses, "200"));
+
+  return {
+    responseExample: JSON.stringify(
+      json["example"] ?? tools.exampleOf(objectAt(json, "schema"), "response"),
+      null,
+      2
+    ),
+    responseLang: "json",
+  };
+};
+
+interface RequestBody {
+  readonly body: Json | undefined;
+  readonly bodyParams: readonly ParamRow[];
+}
+
+const requestBodyOf = (
+  operation: JsonObject,
+  tools: SchemaTools
+): RequestBody => {
+  const json = jsonContentOf(objectAt(operation, "requestBody"));
+
+  if (Object.keys(json).length === 0) {
+    return { body: undefined, bodyParams: [] };
+  }
+
+  const schema = objectAt(json, "schema");
+
+  return {
+    body: json["example"] ?? tools.exampleOf(schema, "body"),
+    bodyParams: tools.flatten(schema),
+  };
+};
+
+const requireListed = <Value>(
+  entries: ReadonlyMap<string, Value>,
+  key: string,
+  listName: string
+): Value => {
+  const value = entries.get(key);
+
+  if (value === undefined) {
+    throw new Error(`Add ${key} to ${listName} in src/lib/api-reference.ts`);
+  }
+
+  return value;
+};
+
 const buildEndpoint = (
   path: string,
   httpMethod: Exclude<ApiEndpointMethod, "SSE">,
@@ -791,57 +889,28 @@ const buildEndpoint = (
   tools: SchemaTools
 ): ApiReferenceEndpoint => {
   const operationId = textAt(operation, "operationId") ?? "";
-  const access = accessByOperation.get(operationId);
 
-  if (access === undefined) {
-    throw new Error(
-      `Add ${operationId} to accessByOperation in src/lib/api-reference.ts`
-    );
-  }
+  const access = requireListed(
+    accessByOperation,
+    operationId,
+    "accessByOperation"
+  );
 
   const group = textAt(operation, "x-fern-sdk-group-name") ?? "";
-  const info = groupInfo.get(group);
-
-  if (info === undefined) {
-    throw new Error(`Add ${group} to groupInfo in src/lib/api-reference.ts`);
-  }
-
+  const info = requireListed(groupInfo, group, "groupInfo");
   const sdkMethod = textAt(operation, "x-fern-sdk-method-name") ?? operationId;
   const streaming = operation["x-fern-streaming"] !== undefined;
-
-  const requestJson = objectAt(
-    objectAt(objectAt(operation, "requestBody"), "content"),
-    "application/json"
-  );
-
-  const requestSchema = objectAt(requestJson, "schema");
-  const hasBody = Object.keys(requestJson).length > 0;
   const responses = objectAt(operation, "responses");
-
-  const okJson = objectAt(
-    objectAt(objectAt(responses, "200"), "content"),
-    "application/json"
-  );
-
   const pathParams = paramRows(operation, "path", tools);
-
-  const body = hasBody
-    ? (requestJson["example"] ?? tools.exampleOf(requestSchema, "body"))
-    : undefined;
-
+  const { body, bodyParams } = requestBodyOf(operation, tools);
   const groupSlug = kebab(group);
   const slug = kebab(sdkMethod);
 
   return {
     access,
-    bodyParams: hasBody ? tools.flatten(requestSchema) : [],
+    bodyParams,
     description: textAt(operation, "description") ?? "",
-    errors: Object.entries(responses).flatMap(([code, response]) => {
-      const status = Number(code);
-      const names = isObject(response) ? errorNamesOf(status, response) : [];
-
-      return names.length === 0 ? [] : [{ names, status }];
-    }),
+    errors: errorsOf(responses),
     group,
     groupLabel: info.label,
     groupSlug,
@@ -860,15 +929,7 @@ const buildEndpoint = (
       sdkMethod,
       streaming,
     }),
-    responseExample: streaming
-      ? 'event: snapshot\ndata: {"state":{…},"cursor":1,"position":{"stream":"workspace:ws_northstar","seq":1}}'
-      : JSON.stringify(
-          okJson["example"] ??
-            tools.exampleOf(objectAt(okJson, "schema"), "response"),
-          null,
-          2
-        ),
-    responseLang: streaming ? "text" : "json",
+    ...responseSample(responses, streaming, tools),
     sdkMethod,
     slug,
     summary: textAt(operation, "summary") ?? sdkMethod,

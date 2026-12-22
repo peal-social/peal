@@ -1,16 +1,7 @@
 ---
-import { getCollection } from "astro:content";
-
 import DocContent from "../../components/docs/doc-content.astro";
 
-export const getStaticPaths = async () => {
-  const entries = await getCollection("docs", (entry) => entry.id !== "index");
-
-  return entries.map((entry) => ({
-    params: { slug: entry.id },
-    props: { entry },
-  }));
-};
+export { getStaticPaths } from "../../lib/docs-paths.ts";
 
 const { entry } = Astro.props;
 ---

@@ -1584,18 +1584,21 @@ const buildPlatformMatrixRegion = (): string =>
     ])
   );
 
+const describeFilesPerPost = (platform: SocialPlatform): string => {
+  const { maxMedia, media } = platformRules[platform];
+  const maxVideos = media?.maxVideos;
+
+  return maxVideos === undefined || maxMedia === maxVideos
+    ? describeMaxMedia(platform)
+    : `${describeMaxMedia(platform)}, or ${String(maxVideos)} video`;
+};
+
 const buildPlatformLimitsRegion = (platform: SocialPlatform): string => {
   const rules = platformRules[platform];
-  const maxVideos = rules.media?.maxVideos;
 
   const rows: (readonly [string, string])[] = [
     ["Text", describeText(platform)],
-    [
-      "Files per post",
-      maxVideos === undefined || rules.maxMedia === maxVideos
-        ? describeMaxMedia(platform)
-        : `${describeMaxMedia(platform)}, or ${String(maxVideos)} video`,
-    ],
+    ["Files per post", describeFilesPerPost(platform)],
     ["Text-only posts", yesNo(!rules.mediaRequired)],
   ];
 
@@ -1611,23 +1614,20 @@ const buildPlatformLimitsRegion = (platform: SocialPlatform): string => {
     }
   }
 
-  if (rules.media?.maxAltTextLength !== undefined) {
-    rows.push([
-      "Alt text",
-      `${formatCount(rules.media.maxAltTextLength)} characters`,
-    ]);
+  const altTextLength = rules.media?.maxAltTextLength;
+
+  if (altTextLength !== undefined) {
+    rows.push(["Alt text", `${formatCount(altTextLength)} characters`]);
   }
 
-  if (rules.maxHashtags !== undefined) {
-    rows.push(["Hashtags", `Up to ${String(rules.maxHashtags)}`]);
-  }
-
-  if (rules.maxMentions !== undefined) {
-    rows.push(["Mentions", `Up to ${String(rules.maxMentions)}`]);
-  }
-
-  if (rules.maxLinks !== undefined) {
-    rows.push(["Links", `Up to ${String(rules.maxLinks)}`]);
+  for (const [label, limit] of [
+    ["Hashtags", rules.maxHashtags],
+    ["Mentions", rules.maxMentions],
+    ["Links", rules.maxLinks],
+  ] as const) {
+    if (limit !== undefined) {
+      rows.push([label, `Up to ${String(limit)}`]);
+    }
   }
 
   rows.push(["Follow-up", describeFollowUp(platform)]);
